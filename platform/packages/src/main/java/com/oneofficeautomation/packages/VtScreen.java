@@ -19,6 +19,13 @@ final class VtScreen {
     private int state;
     private final StringBuilder params = new StringBuilder();
     private final StringBuilder replies = new StringBuilder();
+    /** Text at the last column moves on to the next row (the host can turn this off and on, as on a real terminal). */
+    private boolean autoWrap = true;
+    /** What the screen answers when the host asks which terminal it is (Device Attributes). */
+    private String deviceAttributes = "\033[?1;2c";
+    /** Rows that scrolled off the top of the main screen, oldest first (up to {@link #HISTORY_LIMIT}). */
+    private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
+    static final int HISTORY_LIMIT = 2000;
 
     VtScreen(int rows, int cols) {
         this.rows = rows; this.cols = cols;
@@ -44,6 +51,26 @@ final class VtScreen {
     }
 
     synchronized int[] cursor() { return new int[]{row, Math.min(col, cols - 1)}; }
+
+    /** Whether text at the last column moves on to the next row; true by default. */
+    synchronized void autoWrap(boolean on) { autoWrap = on; if (!on) wrapNext = false; }
+
+    /**
+     * The answer to the host's Device Attributes request (which terminal is this?), e.g. ESC [?62;1;6c for a VT220; just
+     * the inner part ("?62;1;6") is wrapped as ESC [ ... c. Empty keeps the VT100 answer.
+     */
+    synchronized void deviceAttributes(String answer) {
+        if (answer == null || answer.isEmpty()) return;
+        deviceAttributes = answer.charAt(0) == 27 ? answer : "\033[" + answer + (answer.endsWith("c") ? "" : "c");
+    }
+
+    /** The rows that scrolled off the top, oldest first, followed by the screen's rows. */
+    synchronized List<String> linesWithHistory() {
+        List<String> out = new ArrayList<>(history.size() + rows);
+        out.addAll(history);
+        for (char[] r : cells) out.add(new String(r));
+        return out;
+    }
 
     /** Up to len characters from a position, continuing onto the next rows. */
     synchronized String text(int r, int c, int len) {
@@ -85,7 +112,7 @@ final class VtScreen {
     private void print(char c) {
         if (wrapNext) { col = 0; lineFeed(); wrapNext = false; }
         cells[row][col] = c;
-        if (col == cols - 1) wrapNext = true; else col++;
+        if (col == cols - 1) wrapNext = autoWrap; else col++;
     }
 
     private void lineFeed() { if (row == bottom) scrollUp(top, bottom, 1); else if (row < rows - 1) row++; }
@@ -94,6 +121,10 @@ final class VtScreen {
 
     private void scrollUp(int from, int to, int n) {
         for (int i = 0; i < n; i++) {
+            if (from == 0 && saved == null) {   // a row leaves the top of the main screen: keep it for Get screen text
+                history.addLast(new String(cells[0]));
+                if (history.size() > HISTORY_LIMIT) history.removeFirst();
+            }
             for (int r = from; r < to; r++) cells[r] = cells[r + 1];
             cells[to] = blankRow();
         }
@@ -193,10 +224,13 @@ final class VtScreen {
                 if (mode == 6) replies.append("\033[").append(row + 1).append(';').append(Math.min(col, cols - 1) + 1).append('R');
                 else if (mode == 5) replies.append("\033[0n");
             }
-            case 'c' -> { if (!priv && mode == 0) replies.append("\033[?1;2c"); }
+            case 'c' -> { if (!priv && mode == 0) replies.append(deviceAttributes); }
             case 'h', 'l' -> {
                 if (!priv) return;
-                for (int m : n) if (m == 47 || m == 1047 || m == 1049) alternate(f == 'h', m == 1049);
+                for (int m : n) {
+                    if (m == 47 || m == 1047 || m == 1049) alternate(f == 'h', m == 1049);
+                    else if (m == 7) autoWrap = f == 'h';
+                }
             }
             default -> { }
         }

@@ -56,6 +56,8 @@ final class Tn5250Session extends TerminalPackage.Session {
     private final OutputStream toHost;
     private final String termType, deviceName;
     private final boolean wide;
+    /** TN5250E (RFC 4777): the device, keyboard and code page told to the host; null for plain TN5250. */
+    private final Map<String, String> environment;
     private final char[] toChar = new char[256];
     private final short[] fromChar = new short[65536];
 
@@ -72,11 +74,11 @@ final class Tn5250Session extends TerminalPackage.Session {
     private volatile String lastProblem;
     private final Map<Integer, Saved> saved = new HashMap<>();
 
-    private Tn5250Session(Socket socket, String termType, String deviceName, Charset cs) throws IOException {
-        this.socket = socket; this.termType = termType; this.deviceName = deviceName;
+    private Tn5250Session(Socket socket, String termType, String deviceName, Charset cs, Map<String, String> environment) throws IOException {
+        this.socket = socket; this.termType = termType; this.deviceName = deviceName; this.environment = environment;
         this.fromHost = new BufferedInputStream(socket.getInputStream());
         this.toHost = new BufferedOutputStream(socket.getOutputStream());
-        wide = termType.equals("IBM-3477-FC");
+        wide = WIDE.contains(termType);
         Arrays.fill(fromChar, (short) -1);
         var dec = cs.newDecoder().onMalformedInput(CodingErrorAction.REPLACE).onUnmappableCharacter(CodingErrorAction.REPLACE).replaceWith(" ");
         for (int b = 0; b < 256; b++) {
@@ -93,6 +95,15 @@ final class Tn5250Session extends TerminalPackage.Session {
 
     /** Opens the connection (TLS when asked, with the host name checked) and starts reading. */
     static Tn5250Session open(String host, int port, boolean tls, String termType, String deviceName, Charset cs, int timeoutMs) {
+        return open(host, port, tls, termType, deviceName, cs, timeoutMs, null);
+    }
+
+    /**
+     * As above; with extendedCodePage not null (empty for the default, cp037) the session speaks TN5250E and tells the
+     * host its device name, keyboard type, code page and character set.
+     */
+    static Tn5250Session open(String host, int port, boolean tls, String termType, String deviceName, Charset cs, int timeoutMs, String extendedCodePage) {
+        Map<String, String> env = extendedCodePage == null ? null : environment(deviceName, extendedCodePage);
         Socket s = new Socket();
         try {
             s.connect(new InetSocketAddress(host, port), timeoutMs);
@@ -104,9 +115,9 @@ final class Tn5250Session extends TerminalPackage.Session {
                 ss.setSoTimeout(timeoutMs);
                 ss.startHandshake();
                 ss.setSoTimeout(0);
-                return new Tn5250Session(ss, termType, deviceName, cs);
+                return new Tn5250Session(ss, termType, deviceName, cs, env);
             }
-            return new Tn5250Session(s, termType, deviceName, cs);
+            return new Tn5250Session(s, termType, deviceName, cs, env);
         } catch (UnknownHostException e) {
             close(s);
             throw new ActionException("TERMINAL.CONNECT_FAILED", "Unknown host " + host, "Check the host name.");
@@ -123,12 +134,39 @@ final class Tn5250Session extends TerminalPackage.Session {
 
     private static void close(Socket s) { try { s.close(); } catch (IOException ignored) { } }
 
-    /** The terminal type told to the host: 24 x 80 (3179-2) or 27 x 132 (3477-FC). 3270 model names count as 24 x 80, except model 5. */
+    /** The 5250 displays a session can be: 3477-FC, 3477-FG and 3180-2 show 27 x 132, the others 24 x 80. */
+    static final List<String> MODELS = List.of("3179-2", "3180-2", "3196-A1", "3477-FC", "3477-FG", "3486-BA", "3487-HA", "3487-HC", "5251-11", "5291-1", "5292-2");
+    /** Terminal types of the 27 x 132 displays. */
+    static final Set<String> WIDE = Set.of("IBM-3477-FC", "IBM-3477-FG", "IBM-3180-2");
+
+    /** The terminal type told to the host, e.g. IBM-3179-2. 3270 model names count as 24 x 80 (3179-2), except model 5 (3477-FC). */
     static String termType(String model) {
-        String m = model == null ? "" : model.trim().toUpperCase(Locale.ROOT);
-        if (m.isEmpty() || m.equals("3179-2") || m.matches("327[89]-[234]")) return "IBM-3179-2";
-        if (m.equals("3477-FC") || m.matches("327[89]-5")) return "IBM-3477-FC";
-        throw new ActionException("TERMINAL.BAD_MODEL", "Model '" + model + "' is not a 5250 display", "Use 3179-2 (24 x 80) or 3477-FC (27 x 132).");
+        String m = model == null ? "" : model.trim().toUpperCase(Locale.ROOT).replaceFirst("^IBM-", "");
+        if (m.isEmpty() || m.matches("327[89]-[234](-E)?")) return "IBM-3179-2";
+        if (m.matches("327[89]-5(-E)?")) return "IBM-3477-FC";
+        if (MODELS.contains(m)) return "IBM-" + m;
+        throw new ActionException("TERMINAL.BAD_MODEL", "Model '" + model + "' is not a 5250 display", "Use one of " + String.join(", ", MODELS) + " (3477-FC, 3477-FG and 3180-2 are 27 x 132).");
+    }
+
+    /**
+     * The TN5250E environment (RFC 4777): the device name when given, and the keyboard type, code page and character set
+     * of the host code page (cp037, the US one, when empty).
+     */
+    static Map<String, String> environment(String deviceName, String codePage) {
+        String digits = codePage == null || codePage.isBlank() ? "37" : codePage.replaceAll("\\D", "").replaceFirst("^0+(?=\\d)", "");
+        if (digits.isEmpty()) digits = "37";
+        String keyboard = switch (digits) {
+            case "37", "1140" -> "USB"; case "273", "1141" -> "AGB"; case "277", "1142" -> "DMB"; case "278", "1143" -> "FAB";
+            case "280", "1144" -> "ITB"; case "284", "1145" -> "SPB"; case "285", "1146" -> "UKB"; case "297", "1147" -> "FNB";
+            case "500", "1148" -> "BLB"; case "871", "1149" -> "ICB";
+            default -> null;
+        };
+        Map<String, String> env = new LinkedHashMap<>();
+        if (deviceName != null && !deviceName.isBlank()) env.put("DEVNAME", deviceName.trim());
+        if (keyboard != null) env.put("KBDTYPE", keyboard);
+        env.put("CODEPAGE", digits);
+        env.put("CHARSET", digits.startsWith("114") && digits.length() == 4 ? "695" : "697");
+        return env;
     }
 
     /** The host code page as a single-byte character set; cp037 (US and Canada) when empty. */
@@ -173,7 +211,7 @@ final class Tn5250Session extends TerminalPackage.Session {
 
     private void negotiate(int verb, int opt) throws IOException {
         if (verb == DO) {
-            boolean yes = opt == BINARY || opt == OPT_EOR || opt == TTYPE || (opt == NEW_ENVIRON && deviceName != null);
+            boolean yes = opt == BINARY || opt == OPT_EOR || opt == TTYPE || (opt == NEW_ENVIRON && (deviceName != null || environment != null));
             sendRaw(IAC, yes ? WILL : WONT, opt);
         } else if (verb == WILL) {
             sendRaw(IAC, opt == BINARY || opt == OPT_EOR ? DO : DONT, opt);
@@ -198,9 +236,10 @@ final class Tn5250Session extends TerminalPackage.Session {
             r.writeBytes(termType.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         } else if (d[0] == NEW_ENVIRON) {
             r.write(NEW_ENVIRON); r.write(0);
-            if (deviceName != null) {
-                r.write(3); r.writeBytes("DEVNAME".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-                r.write(1); r.writeBytes(deviceName.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            Map<String, String> env = environment != null ? environment : deviceName != null ? Map.of("DEVNAME", deviceName) : Map.of();
+            for (Map.Entry<String, String> e : env.entrySet()) {
+                r.write(3); r.writeBytes(e.getKey().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                r.write(1); r.writeBytes(e.getValue().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             }
         } else return;
         r.write(IAC); r.write(SE);
@@ -724,7 +763,9 @@ final class Tn5250Session extends TerminalPackage.Session {
     // ---- Reading the screen ----
 
     /** The screen as text; attribute positions, nulls and characters under a non-display attribute show as blanks. */
-    private char[] rendered() {
+    private char[] rendered() { return rendered(false); }
+
+    private char[] rendered(boolean showHidden) {
         char[] out = new char[size()];
         boolean[] hidden = new boolean[size()];
         for (Field f : fields) if (f.hidden()) for (int i = 0; i < f.length; i++) hidden[(f.start + i) % size()] = true;
@@ -732,7 +773,7 @@ final class Tn5250Session extends TerminalPackage.Session {
         for (int i = 0; i < out.length; i++) {
             int b = buf[i] & 0xff;
             if (b >= 0x20 && b <= 0x3F) { attr = b; out[i] = ' '; continue; }
-            out[i] = hidden[i] || (attr & 0x07) == 0x07 ? ' ' : b == 0x1C ? '*' : toChar[b];
+            out[i] = !showHidden && (hidden[i] || (attr & 0x07) == 0x07) ? ' ' : b == 0x1C ? '*' : toChar[b];
         }
         return out;
     }
@@ -796,7 +837,25 @@ final class Tn5250Session extends TerminalPackage.Session {
         }
     }
 
+    @Override TerminalPackage.Snapshot snapshot() {
+        synchronized (lock) {
+            List<String> l = lines();
+            return new TerminalPackage.Snapshot(l, cursor / cols, cursor % cols, ended);
+        }
+    }
+
+    /** The screen as text with the characters of hidden (non-display) fields shown, for Get screen text when asked. */
+    List<String> linesWithHidden() {
+        synchronized (lock) {
+            char[] s = rendered(true);
+            List<String> out = new ArrayList<>(rows);
+            for (int r = 0; r < rows; r++) out.add(new String(s, r * cols, cols));
+            return out;
+        }
+    }
+
     @Override public void close() {
+        closeScreenWindow();
         ended = true;
         try { socket.close(); } catch (IOException ignored) { }
     }

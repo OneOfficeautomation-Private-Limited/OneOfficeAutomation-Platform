@@ -363,8 +363,11 @@ class EnterpriseGapsTest {
         t.setCursor(ctx, 2, 4, "terminal");
         t.clearScreen(ctx, false, "terminal");
         t.clearScreen(ctx, true, "terminal");
-        t.showTerminal(ctx, "terminal");
-        t.hideTerminal(ctx, "terminal");
+        TerminalPackage.screenWindows = false;   // only what Show and Hide send to the host is checked here
+        try {
+            t.showTerminal(ctx, "terminal");
+            t.hideTerminal(ctx, "terminal");
+        } finally { TerminalPackage.screenWindows = true; }
         assertEquals(List.of("MoveCursor(1,3)", "EraseInput", "Clear", "Wait(30,InputField)"), eng.commands);
 
         Map<String, Object> maps = t.setKeyMapping(ctx, Map.of("Submit", "Enter", "Exit", "pf3"), "terminal");

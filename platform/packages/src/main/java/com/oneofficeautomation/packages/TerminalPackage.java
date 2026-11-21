@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Terminal automation: IBM mainframe (TN3270) hosts through the open-source x3270 scripting engine
  * (s3270 on Linux/macOS, ws3270 from the wc3270 installer on Windows), IBM i (TN5250) hosts through
- * {@link Tn5250Session}, and VT100/ANSI hosts over SSH through {@link VtSshSession}. Rows and columns are 1-based, as on screen.
+ * {@link Tn5250Session}, and VT100/ANSI, Linux and SCO ANSI hosts over SSH or Telnet through {@link VtSession}. Rows and columns are 1-based, as on screen.
  */
 @OoaPackage(id = "ooa.terminal", name = "Terminal emulator", version = "1.2.0",
         description = "Connect to IBM mainframe 3270 screens, IBM i (AS/400) 5250 screens or VT100/ANSI hosts over SSH, type into fields, press Enter and function keys, and read screen text. 3270 needs the free wc3270 engine on the runner (wc3270 installer); 5250 and SSH need nothing.")
@@ -45,9 +45,15 @@ public final class TerminalPackage {
         final Process proc; final BufferedWriter in; final BufferedReader out;
         /** Friendly key names set with Set key mapping (upper-case name to key). */
         final Map<String, String> keyAliases = new java.util.concurrent.ConcurrentHashMap<>();
-        /** True for VT100/ANSI (SSH) hosts, which take escape sequences instead of 3270 keys. */
-        boolean isVt() { return this instanceof VtSshSession; }
-        /** For engines that answer the commands themselves instead of through a process ({@link VtSshSession}). */
+        /** The host this session talks to (shown in the screen window's title). */
+        volatile String host = "";
+        /** The prompt the host shows when it is ready for the next command, set on Connect; null for a shell prompt. */
+        volatile java.util.regex.Pattern prompt;
+        /** The live screen window of an attended run (Show terminal), or null. */
+        volatile TerminalScreenWindow window;
+        /** True for VT100/ANSI hosts (SSH or Telnet), which take escape sequences instead of 3270 keys. */
+        boolean isVt() { return this instanceof VtSession; }
+        /** For engines that answer the commands themselves instead of through a process ({@link VtSession}). */
         Session() { proc = null; in = null; out = null; }
         Session(Process p) { this(p, new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8), new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8)); }
         /** Also used by tests with an in-memory engine (no process). */
@@ -67,12 +73,28 @@ public final class TerminalPackage {
                 throw new ActionException("TERMINAL.ENDED", "The terminal engine stopped unexpectedly", "Check the host address and network.");
             } catch (IOException e) { throw new ActionException("TERMINAL.IO_ERROR", e.getMessage(), "Check that the file or folder exists, is not open in another program, and that the runner's account may read and write it.", true); }
         }
+        /** The current screen and cursor, for the screen window; engines that keep the screen themselves read it without waiting for a step. */
+        Snapshot snapshot() {
+            List<String> lines = cmd("Ascii()");
+            int[] c = cursor(this);
+            return new Snapshot(lines, c[0] - 1, c[1] - 1, false);
+        }
+        /** Closes the screen window, when one is open. */
+        final void closeScreenWindow() {
+            TerminalScreenWindow w = window;
+            window = null;
+            if (w != null) w.close();
+        }
         @Override public void close() {
+            closeScreenWindow();
             try { cmd("Quit"); } catch (RuntimeException ignored) { }
             if (proc == null) return;
             try { if (!proc.waitFor(3, TimeUnit.SECONDS)) proc.destroyForcibly(); } catch (InterruptedException e) { proc.destroyForcibly(); Thread.currentThread().interrupt(); }
         }
     }
+
+    /** What the screen shows: its rows, the cursor (0-based row and column) and whether the host has closed the connection. */
+    record Snapshot(List<String> lines, int row, int column, boolean ended) { }
 
     static String quote(String s) {
         StringBuilder b = new StringBuilder("\"");
@@ -89,55 +111,98 @@ public final class TerminalPackage {
     private static final String D_SESSION = "Session name.";
     private static final String D_WAIT = "Seconds to wait for the host to unlock the keyboard after the key.";
 
-    private static final String VT = "terminal_type=vt-ssh", TN3270 = "terminal_type!=vt-ssh";
+    private static final String VT = "terminal_type=vt-ssh|vt-telnet", SSH = "terminal_type=vt-ssh", BLOCK = "terminal_type=tn3270e|tn3270|tn5250|tn5250e";
+    /** The kinds of host Connect reaches. */
+    static final List<String> TYPES = List.of("tn3270e", "tn3270", "tn5250", "tn5250e", "vt-ssh", "vt-telnet");
+    /** 3270 screen models (an -E model also takes colours and other extended attributes); 5250 displays follow in {@link Tn5250Session#MODELS}. */
+    static final java.util.regex.Pattern MODEL_3270 = java.util.regex.Pattern.compile("327[89]-[2-5](-E)?");
 
-    @Action(id = "connect", name = "Connect", category = "Terminal", timeoutSeconds = 120, capabilities = "network", description = "Connect to a TN3270 or TN5250 host, or sign in to a VT100/ANSI host over SSH, and wait for the first screen. 3270 needs the free wc3270 engine installed on the runner; 5250 and SSH need nothing.",
-            panel = "host, port, terminal_type, tls, model, code_page, user, password, [Sign in with a key file: key_file, key_passphrase], [Ask for a specific device name: lu_name], [Wait for text on the first screen: wait_for_text], session"
-                    + " | connect_timeout_seconds, wait_for_input_field, host_key_fingerprint, emulation, screen_rows, screen_columns")
+    @Action(id = "connect", name = "Connect", category = "Terminal", timeoutSeconds = 120, capabilities = "network", description = "Connect to an IBM 3270 or 5250 host, or to a VT100/ANSI, Linux or SCO ANSI host over SSH or Telnet, and wait for the first screen. 3270 needs the free wc3270 engine installed on the runner; the others need nothing.",
+            panel = "host, port, terminal_type, emulation, tls, model, code_page, encoding, user, password, [Sign in with a key file: key_file, key_passphrase], [Ask for a specific device name: lu_name], [Wait for text on the first screen: wait_for_text], show_window, session"
+                    + " | prompt, connect_timeout_seconds, wait_for_input_field, host_key_fingerprint, auto_wrap, device_attributes, screen_rows, screen_columns")
     public Map<String, Object> connect(ActionContext ctx,
-            @Input(name = "host", type = OoaType.STRING, description = "Host name or address.") String host,
-            @Input(name = "port", type = OoaType.NUMBER, required = false, min = 1, max = 65535, description = "Port; 23 for 3270 and 5250 (992 is common with TLS) and 22 for SSH when empty.") Integer port,
-            @Input(name = "tls", type = OoaType.BOOLEAN, required = false, defaultValue = "false", visibleWhen = TN3270, description = "Use a TLS-encrypted connection.") boolean tls,
-            @Input(name = "model", type = OoaType.STRING, required = false, defaultValue = "\"3279-2\"", enumValues = {"3279-2", "3279-3", "3279-4", "3279-5", "3278-2", "3278-3", "3278-4", "3278-5", "3179-2", "3477-FC"}, visibleWhen = TN3270,
-                    description = "Screen model. 3270: 2 = 24x80, 3 = 32x80, 4 = 43x80, 5 = 27x132; 3278 is monochrome. 5250: 3179-2 = 24x80, 3477-FC = 27x132 (a 3270 model 5 also means 27x132).") String model,
+            @Input(name = "host", type = OoaType.STRING, acceptsCredential = true, description = "Host name or address, typed or from the vault.") String host,
+            @Input(name = "port", type = OoaType.NUMBER, required = false, min = 1, max = 65535, description = "Port; 23 for 3270, 5250 and Telnet (992 is common with TLS) and 22 for SSH when empty.") Integer port,
+            @Input(name = "tls", type = OoaType.BOOLEAN, required = false, defaultValue = "false", visibleWhen = BLOCK, description = "Use a TLS-encrypted connection.") boolean tls,
+            @Input(name = "model", type = OoaType.STRING, required = false, defaultValue = "\"3279-2\"", enumValues = {"3279-2", "3279-3", "3279-4", "3279-5", "3278-2", "3278-3", "3278-4", "3278-5",
+                    "3279-2-E", "3279-3-E", "3279-4-E", "3279-5-E", "3278-2-E", "3278-3-E", "3278-4-E", "3278-5-E",
+                    "3179-2", "3180-2", "3196-A1", "3477-FC", "3477-FG", "3486-BA", "3487-HA", "3487-HC", "5251-11", "5291-1", "5292-2"}, visibleWhen = BLOCK,
+                    description = "Screen model. 3270: 2 = 24x80, 3 = 32x80, 4 = 43x80, 5 = 27x132, 3278 is monochrome and -E adds extended attributes (colours, highlighting). 5250: 3477-FC, 3477-FG and 3180-2 are 27x132, the others 24x80.") String model,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = D_SESSION) String session,
-            @Input(name = "terminal_type", type = OoaType.STRING, required = false, defaultValue = "\"tn3270e\"", enumValues = {"tn3270e", "tn3270", "tn5250", "vt-ssh"},
-                    description = "tn3270e (extended 3270, the usual mainframe choice), plain tn3270 for hosts that refuse the extensions, tn5250 for IBM i (AS/400) hosts, or vt-ssh for a VT100/ANSI host reached over SSH.") String terminalType,
+            @Input(name = "terminal_type", type = OoaType.STRING, required = false, defaultValue = "\"tn3270e\"", enumValues = {"tn3270e", "tn3270", "tn5250", "tn5250e", "vt-ssh", "vt-telnet"},
+                    description = "tn3270e (extended 3270, the usual mainframe choice) or plain tn3270; tn5250 or tn5250e (extended: tells the host the device, keyboard and code page) for IBM i hosts; vt-ssh or vt-telnet for VT100/ANSI, Linux or SCO ANSI hosts.") String terminalType,
             @Input(name = "connect_timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "30", description = "Seconds to wait for the connection and the first screen.") int connectTimeout,
-            @Input(name = "lu_name", type = OoaType.STRING, required = false, visibleWhen = TN3270, description = "Device name to request from the host (3270 logical unit, or 5250 display device); any free one when empty.") String luName,
-            @Input(name = "code_page", type = OoaType.STRING, required = false, example = "cp037", visibleWhen = TN3270, description = "Host code page, e.g. cp037 (US), cp273 (German), cp500; the engine default (5250: cp037) when empty.") String codePage,
-            @Input(name = "wait_for_input_field", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = "Wait until the first screen has a field to type into (on SSH: until the host stops sending); turn off for hosts that show a read-only banner first.") boolean waitForInput,
+            @Input(name = "lu_name", type = OoaType.STRING, required = false, visibleWhen = BLOCK, description = "Device name to request from the host (3270 logical unit, or 5250 display device); any free one when empty.") String luName,
+            @Input(name = "code_page", type = OoaType.STRING, required = false, example = "cp037",
+                    description = "Code page. 3270 and 5250: cp037 (US, Canada), cp273 (Germany, Austria), cp277 (Denmark, Norway), cp278 (Finland, Sweden), cp280 (Italy), cp284 (Spain), cp285 (UK), cp297 (France), cp500 (international), cp1047, or cp1140 to cp1149 (with the euro); the engine default (cp037) when empty. VT with ansi or dbcs encoding: e.g. 1252 or 932.") String codePage,
+            @Input(name = "wait_for_input_field", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = "Wait until the first screen has a field to type into (on VT hosts: until the host stops sending); turn off for hosts that show a read-only banner first.") boolean waitForInput,
             @Input(name = "wait_for_text", type = OoaType.STRING, required = false, example = "USERID", description = "Text the first screen must show (e.g. a logon prompt) before the agent continues; no check when empty.") String waitText,
-            @Input(name = "user", type = OoaType.STRING, required = false, visibleWhen = VT, description = "SSH user name.") String user,
-            @Input(name = "password", type = OoaType.CREDENTIAL, required = false, visibleWhen = VT, description = "SSH password from the vault; leave empty when signing in with a key file.") Object password,
-            @Input(name = "key_file", type = OoaType.FILE, required = false, visibleWhen = VT, description = "Private key file for SSH sign-in (instead of, or as well as, a password).") String keyFile,
-            @Input(name = "key_passphrase", type = OoaType.CREDENTIAL, required = false, visibleWhen = VT, description = "Passphrase of the key file, when it has one.") Object keyPassphrase,
-            @Input(name = "host_key_fingerprint", type = OoaType.STRING, required = false, example = "SHA256:...", visibleWhen = VT, description = "Expected SSH host fingerprint; the connection stops when the host shows a different one. Strongly recommended.") String fingerprint,
-            @Input(name = "emulation", type = OoaType.STRING, required = false, defaultValue = "\"vt100\"", enumValues = {"vt100", "vt220", "xterm", "ansi"}, visibleWhen = VT, description = "Terminal kind reported to the SSH host; it decides which control codes the host sends.") String emulation,
-            @Input(name = "screen_rows", type = OoaType.NUMBER, required = false, defaultValue = "24", min = 5, max = 255, visibleWhen = VT, description = "Screen height in rows for SSH hosts.") int screenRows,
-            @Input(name = "screen_columns", type = OoaType.NUMBER, required = false, defaultValue = "80", min = 20, max = 255, visibleWhen = VT, description = "Screen width in columns for SSH hosts.") int screenCols) {
+            @Input(name = "user", type = OoaType.STRING, required = false, acceptsCredential = true, visibleWhen = SSH, description = "SSH user name, typed or from the vault.") String user,
+            @Input(name = "password", type = OoaType.CREDENTIAL, required = false, visibleWhen = SSH, description = "SSH password from the vault; leave empty when signing in with a key file.") Object password,
+            @Input(name = "key_file", type = OoaType.FILE, required = false, visibleWhen = SSH, description = "Private key file for SSH sign-in (instead of, or as well as, a password).") String keyFile,
+            @Input(name = "key_passphrase", type = OoaType.CREDENTIAL, required = false, visibleWhen = SSH, description = "Passphrase of the key file, when it has one.") Object keyPassphrase,
+            @Input(name = "host_key_fingerprint", type = OoaType.STRING, required = false, example = "SHA256:...", visibleWhen = SSH, description = "Expected SSH host fingerprint; the connection stops when the host shows a different one. Strongly recommended.") String fingerprint,
+            @Input(name = "emulation", type = OoaType.STRING, required = false, defaultValue = "\"vt100\"", enumValues = {"vt100", "vt220", "xterm", "ansi", "linux", "scoansi"}, visibleWhen = VT,
+                    description = "Terminal kind told to the host; it decides which control codes the host sends and which codes the function keys send (linux and scoansi have their own).") String emulation,
+            @Input(name = "screen_rows", type = OoaType.NUMBER, required = false, defaultValue = "24", min = 5, max = 255, visibleWhen = VT, description = "Screen height in rows for VT hosts.") int screenRows,
+            @Input(name = "screen_columns", type = OoaType.NUMBER, required = false, defaultValue = "80", min = 20, max = 255, visibleWhen = VT, description = "Screen width in columns for VT hosts.") int screenCols,
+            @Input(name = "encoding", type = OoaType.STRING, required = false, defaultValue = "\"utf-8\"", enumValues = {"utf-8", "ansi", "dbcs"}, visibleWhen = VT,
+                    description = "Text encoding on VT hosts: utf-8, ansi (a single-byte code page, Windows-1252 unless code_page says otherwise) or dbcs (a double-byte one, Japanese Shift-JIS 932 unless code_page says otherwise).") String encoding,
+            @Input(name = "device_attributes", type = OoaType.STRING, required = false, example = "\\e[?62;1;6c", visibleWhen = VT,
+                    description = "Answer sent when a VT host asks which terminal this is, e.g. \\e[?62;1;6c for a VT220; the VT100 answer when empty.") String deviceAttributes,
+            @Input(name = "auto_wrap", type = OoaType.BOOLEAN, required = false, defaultValue = "true", visibleWhen = VT, description = "Text that reaches the right edge continues on the next row; when off it stays on the last column.") boolean autoWrap,
+            @Input(name = "prompt", type = OoaType.STRING, required = false, example = "$",
+                    description = "The prompt the host shows when it is ready for the next command, e.g. $ or ===> (re: and a regular expression for a pattern); later steps can wait for it.") String prompt,
+            @Input(name = "show_window", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
+                    description = "Show a window with the live screen while the agent works (attended runs on a desktop; ignored without one).") boolean showWindow) {
         if (host == null || !host.matches("^[A-Za-z0-9.-]{1,253}$")) throw new ActionException("TERMINAL.BAD_HOST", "Invalid host '" + host + "'", "Give a host name or IP address (letters, digits, . - and :).");
         String type = terminalType == null || terminalType.isBlank() ? "tn3270e" : terminalType.trim().toLowerCase(Locale.ROOT);
-        if (!List.of("tn3270e", "tn3270", "tn5250", "vt-ssh").contains(type))
-            throw new ActionException("TERMINAL.UNSUPPORTED_TYPE", "Terminal type '" + terminalType + "' is not supported", "Use tn3270e or tn3270 for IBM 3270 hosts, tn5250 for IBM i hosts, or vt-ssh for VT100/ANSI hosts over SSH.");
+        if (!TYPES.contains(type))
+            throw new ActionException("TERMINAL.UNSUPPORTED_TYPE", "Terminal type '" + terminalType + "' is not supported", "Use tn3270e or tn3270 for IBM 3270 hosts, tn5250 or tn5250e for IBM i hosts, or vt-ssh or vt-telnet for VT100/ANSI, Linux and SCO ANSI hosts.");
         int p = port == null ? (type.equals("vt-ssh") ? 22 : 23) : port;
         if (p < 1 || p > 65535) throw new ActionException("TERMINAL.BAD_PORT", "Invalid port " + p, "Use 23 for telnet, 992 for TLS or 22 for SSH.");
-        if (type.equals("vt-ssh")) return connectVt(ctx, host, p, session, connectTimeout, waitForInput, waitText, user, password, keyFile, keyPassphrase, fingerprint, emulation, screenRows, screenCols);
-        if (luName != null && !luName.isBlank() && !luName.matches("^[A-Za-z0-9#@$._-]{1,16}$")) throw new ActionException("TERMINAL.BAD_LU", "Invalid LU name '" + luName + "'", "Give the LU name as the host administrator gave it (letters and digits).");
-        if (codePage != null && !codePage.isBlank() && !codePage.matches("^[A-Za-z0-9_-]{1,32}$")) throw new ActionException("TERMINAL.BAD_CODE_PAGE", "Invalid code page '" + codePage + "'", "Example: cp037.");
-        int wait = Math.max(1, connectTimeout <= 0 ? 30 : connectTimeout);
-        if (type.equals("tn5250")) {
-            Session t = Tn5250Session.open(host, p, tls, Tn5250Session.termType(model), luName == null || luName.isBlank() ? null : luName.trim(),
-                    Tn5250Session.charset(codePage), (int) Math.min(600_000L, wait * 1000L));
-            return started(ctx, t, session, wait, waitForInput ? "InputField" : "3270Mode", waitText);
+        java.util.regex.Pattern promptPattern = promptPattern(prompt);
+        Map<String, Object> out;
+        if (type.startsWith("vt-")) out = connectVt(ctx, type, host, p, session, connectTimeout, waitForInput, waitText, user, password, keyFile, keyPassphrase, fingerprint, emulation, screenRows, screenCols,
+                encoding, codePage, deviceAttributes, autoWrap);
+        else {
+            if (luName != null && !luName.isBlank() && !luName.matches("^[A-Za-z0-9#@$._-]{1,16}$")) throw new ActionException("TERMINAL.BAD_LU", "Invalid LU name '" + luName + "'", "Give the LU name as the host administrator gave it (letters and digits).");
+            if (codePage != null && !codePage.isBlank() && !codePage.matches("^[A-Za-z0-9_-]{1,32}$")) throw new ActionException("TERMINAL.BAD_CODE_PAGE", "Invalid code page '" + codePage + "'", "Example: cp037.");
+            int wait = Math.max(1, connectTimeout <= 0 ? 30 : connectTimeout);
+            if (type.startsWith("tn5250")) {
+                Session t = Tn5250Session.open(host, p, tls, Tn5250Session.termType(model), luName == null || luName.isBlank() ? null : luName.trim(),
+                        Tn5250Session.charset(codePage), (int) Math.min(600_000L, wait * 1000L), type.equals("tn5250e") ? (codePage == null ? "" : codePage) : null);
+                t.host = host;
+                out = started(ctx, t, session, wait, waitForInput ? "InputField" : "3270Mode", waitText);
+            } else out = connect3270(ctx, type, host, p, tls, model, session, wait, luName, codePage, waitForInput, waitText);
         }
-        List<String> command = new ArrayList<>(List.of(exe(), "-model", model == null || model.isBlank() ? "3279-2" : model));
+        Session t = s(ctx, session);
+        t.prompt = promptPattern;
+        if (showWindow) openWindow(ctx, session, t, false);
+        return out;
+    }
+
+    /** Earlier signature, kept for callers written before Telnet, encodings, the session prompt and the screen window. */
+    public Map<String, Object> connect(ActionContext ctx, String host, Integer port, boolean tls, String model, String session, String terminalType, int connectTimeout,
+                                       String luName, String codePage, boolean waitForInput, String waitText, String user, Object password, String keyFile, Object keyPassphrase,
+                                       String fingerprint, String emulation, int screenRows, int screenCols) {
+        return connect(ctx, host, port, tls, model, session, terminalType, connectTimeout, luName, codePage, waitForInput, waitText, user, password, keyFile, keyPassphrase,
+                fingerprint, emulation, screenRows, screenCols, "utf-8", null, true, null, false);
+    }
+
+    private Map<String, Object> connect3270(ActionContext ctx, String type, String host, int p, boolean tls, String model, String session, int wait,
+                                            String luName, String codePage, boolean waitForInput, String waitText) {
+        String m = model == null || model.isBlank() ? "3279-2" : model.trim().toUpperCase(Locale.ROOT);
+        if (!MODEL_3270.matcher(m).matches()) throw new ActionException("TERMINAL.BAD_MODEL", "Model '" + model + "' is not a 3270 display",
+                "Use 3278-n or 3279-n with n from 2 to 5, with -E for extended attributes (for example 3279-2-E); the 5250 models need terminal type tn5250.");
+        List<String> command = new ArrayList<>(List.of(exe(), "-model", m));
         if (codePage != null && !codePage.isBlank()) { command.add("-codepage"); command.add(codePage.trim()); }
         Session t;
         try {
             EngineStarter hook = testStarter;
             t = hook != null ? hook.start(command) : new Session(new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start());
         } catch (IOException e) { throw new ActionException("TERMINAL.NOT_INSTALLED", "The x3270 terminal engine is not installed", "Install wc3270 (Windows) or s3270, or set OOA_S3270 to its path."); }
+        t.host = host;
         String target = (tls ? "L:" : "") + (type.equals("tn3270") ? "N:" : "") + (luName == null || luName.isBlank() ? "" : luName.trim() + "@") + host + ":" + p;
         try {
             t.cmd("Connect(" + target + ")");
@@ -149,6 +214,21 @@ public final class TerminalPackage {
             catch (RuntimeException e) { ctx.sessions().remove(session); t.close(); throw e; }
         }
         return Map.of();
+    }
+
+    /**
+     * A prompt as Connect takes it: plain text the line before the cursor ends with (blanks after it allowed), or
+     * re: and a regular expression; null when empty.
+     */
+    static java.util.regex.Pattern promptPattern(String prompt) {
+        if (prompt == null || prompt.isBlank()) return null;
+        String p = prompt.strip();
+        try {
+            if (p.regionMatches(true, 0, "re:", 0, 3)) return java.util.regex.Pattern.compile(p.substring(3));
+            return java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(p) + "\\s*$");
+        } catch (java.util.regex.PatternSyntaxException e) {
+            throw new ActionException("TERMINAL.BAD_PATTERN", "Invalid prompt pattern: " + e.getDescription(), "Write the prompt as plain text (e.g. $), or re: and a regular expression such as re:[$#>]\\s*$.");
+        }
     }
 
     /** Earlier signature, kept for callers written before the extra connect options. */
@@ -163,19 +243,45 @@ public final class TerminalPackage {
                 null, null, null, null, null, "vt100", 24, 80);
     }
 
-    private Map<String, Object> connectVt(ActionContext ctx, String host, int port, String session, int connectTimeout, boolean waitForInput, String waitText,
-                                          String user, Object password, String keyFile, Object keyPassphrase, String fingerprint, String emulation, int screenRows, int screenCols) {
-        if (user == null || user.isBlank()) throw new ActionException("TERMINAL.NO_USER", "SSH hosts need a user name", "Fill in user.");
-        boolean hasKey = keyFile != null && !keyFile.isBlank();
-        String pw = password instanceof SecureString ss ? ss.reveal() : password == null ? null : com.oneofficeautomation.runner.Values.text(password);
-        if ((pw == null || pw.isEmpty()) && !hasKey) throw new ActionException("TERMINAL.NO_SIGN_IN", "Give a password or a key file to sign in to " + host, "Fill in password (a Credential) or key_file.");
+    private Map<String, Object> connectVt(ActionContext ctx, String type, String host, int port, String session, int connectTimeout, boolean waitForInput, String waitText,
+                                          String user, Object password, String keyFile, Object keyPassphrase, String fingerprint, String emulation, int screenRows, int screenCols,
+                                          String encoding, String codePage, String deviceAttributes, boolean autoWrap) {
+        boolean ssh = type.equals("vt-ssh");
+        String term = VtSession.termName(emulation);
+        java.nio.charset.Charset cs = VtSession.charset(encoding, codePage);
         if (screenRows < 5 || screenRows > 255 || screenCols < 20 || screenCols > 255)
             throw new ActionException("TERMINAL.BAD_SCREEN_SIZE", "Screen size " + screenRows + " x " + screenCols + " is out of range", "Use 5-255 rows and 20-255 columns; 24 x 80 suits most hosts.");
+        VtScreen screen = new VtScreen(screenRows, screenCols);
+        screen.autoWrap(autoWrap);
+        screen.deviceAttributes(deviceAnswer(deviceAttributes));
         int wait = Math.max(1, connectTimeout <= 0 ? 30 : connectTimeout);
-        String kp = keyPassphrase instanceof SecureString ks ? ks.reveal() : null;
-        Session t = VtSshSession.open(host, port, user.strip(), pw == null || pw.isEmpty() ? null : pw, hasKey ? ctx.resolvePath(keyFile) : null, kp, fingerprint,
-                VtSshSession.termName(emulation), screenRows, screenCols, (int) Math.min(600_000L, wait * 1000L), ctx::warn);
+        int timeoutMs = (int) Math.min(600_000L, wait * 1000L);
+        Session t;
+        if (ssh) {
+            if (user == null || user.isBlank()) throw new ActionException("TERMINAL.NO_USER", "SSH hosts need a user name", "Fill in user.");
+            boolean hasKey = keyFile != null && !keyFile.isBlank();
+            String pw = password instanceof SecureString ss ? ss.reveal() : password == null ? null : com.oneofficeautomation.runner.Values.text(password);
+            if ((pw == null || pw.isEmpty()) && !hasKey) throw new ActionException("TERMINAL.NO_SIGN_IN", "Give a password or a key file to sign in to " + host, "Fill in password (a Credential) or key_file.");
+            String kp = keyPassphrase instanceof SecureString ks ? ks.reveal() : null;
+            t = VtSshSession.open(host, port, user.strip(), pw == null || pw.isEmpty() ? null : pw, hasKey ? ctx.resolvePath(keyFile) : null, kp, fingerprint,
+                    term, screen, cs, timeoutMs, ctx::warn);
+        } else {
+            ctx.warn("Telnet sends what is typed, passwords included, without encryption; use vt-ssh where the host offers SSH.");
+            t = VtTelnetSession.open(host, port, term, screen, cs, timeoutMs);
+        }
+        t.host = host;
         return started(ctx, t, session, wait, waitForInput ? "InputField" : null, waitText);
+    }
+
+    /** The Device Attributes answer as typed (\e or ^[ for Escape allowed), checked; null when empty. */
+    static String deviceAnswer(String typed) {
+        if (typed == null || typed.isBlank()) return null;
+        String s = typed.strip();
+        String answer = s.contains("\\") || s.contains("^") ? escapeSequence(s) : s;
+        if (answer.length() > 64 || !answer.chars().allMatch(c -> c == 27 || (c >= 32 && c < 127)))
+            throw new ActionException("TERMINAL.BAD_DEVICE_ANSWER", "The device answer must be up to 64 plain characters, with \\e for Escape",
+                    "Write it as the host expects, e.g. \\e[?62;1;6c for a VT220, or leave it empty for the VT100 answer.");
+        return answer;
     }
 
     /** After an SSH or 5250 connection: wait for the first screen (what: an engine Wait condition, or null), and its text when asked, then keep the session. */
@@ -604,7 +710,7 @@ public final class TerminalPackage {
     record Fields(List<Field> list, int cols, int rows) { }
 
     static Fields fields(Session t) {
-        if (t instanceof VtSshSession v) return new Fields(vtFields(v.screen.lines()), v.screen.cols, v.screen.rows);
+        if (t instanceof VtSession v) return new Fields(vtFields(v.screen.lines()), v.screen.cols, v.screen.rows);
         if (t instanceof Tn5250Session f) return new Fields(f.fieldList(), f.cols(), f.rows());
         List<String> buf = buffer(t);
         return new Fields(parseFields(buf), columns(buf), buf.size());
@@ -707,7 +813,7 @@ public final class TerminalPackage {
         String v = text instanceof SecureString ss ? ss.reveal() : com.oneofficeautomation.runner.Values.text(text);
         if (v.length() > f.length()) throw new ActionException("TERMINAL.TOO_LONG", "The value has " + v.length() + " characters but the field holds " + f.length(), "Shorten the value.");
         t.cmd("MoveCursor(" + (f.row() - 1) + "," + (f.column() - 1) + ")");
-        if (t instanceof VtSshSession vt) vt.erase(f.text().stripTrailing().length()); else t.cmd("EraseEOF");
+        if (t instanceof VtSession vt) vt.erase(f.text().stripTrailing().length()); else t.cmd("EraseEOF");
         if (!v.isEmpty()) t.cmd("String(" + quote(v) + ")");
         if (pressKey != null && !pressKey.isBlank()) press(t, pressKey, true, timeout);
         after(ctx, session, 0, waitText, timeout);
@@ -800,19 +906,40 @@ public final class TerminalPackage {
         return Map.of();
     }
 
-    @Action(id = "show_terminal", name = "Show terminal", category = "Terminal", description = "Ask for a visible terminal window; the scripting engine has no window, so this only records a note in the log.",
-            panel = "session")
-    public Map<String, Object> showTerminal(ActionContext ctx, @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = "Session name.") String session) {
-        s(ctx, session);
-        ctx.info("The terminal runs without a window; use Get screen text to see what the host shows.");
+    /** Screen windows open on a desktop; tests that only check what Show and Hide send to the host turn them off. */
+    static volatile boolean screenWindows = true;
+
+    /** Opens (or brings to the front) the live screen window of a session; without a desktop it only notes that in the log. */
+    private static void openWindow(ActionContext ctx, String session, Session t, boolean onTop) {
+        if (!screenWindows || java.awt.GraphicsEnvironment.isHeadless()) {
+            ctx.info("This runner has no desktop to show the terminal on; the session goes on without a window (Get screen text reads what the host shows).");
+            return;
+        }
+        TerminalScreenWindow w = t.window;
+        if (w != null && w.isOpen()) { w.toFront(); return; }
+        try { t.window = TerminalScreenWindow.open(TerminalScreenWindow.title(session, t.host), t::snapshot, onTop); }
+        catch (RuntimeException e) { ctx.warn("The terminal screen window could not open (" + e.getMessage() + "); the session goes on without it."); }
+    }
+
+    @Action(id = "show_terminal", name = "Show terminal", category = "Terminal",
+            description = "Show a read-only window with the session's live screen and cursor, for a person watching an attended run; without a desktop it only notes that in the log.",
+            panel = "session | always_on_top")
+    public Map<String, Object> showTerminal(ActionContext ctx,
+            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = "Session name.") String session,
+            @Input(name = "always_on_top", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Keep the window in front of other windows.") boolean onTop) {
+        openWindow(ctx, session, s(ctx, session), onTop);
         return Map.of();
     }
 
-    @Action(id = "hide_terminal", name = "Hide terminal", category = "Terminal", description = "Hide the terminal window; the scripting engine is always hidden, so nothing changes.",
+    /** Earlier signature, kept for callers written before always_on_top. */
+    public Map<String, Object> showTerminal(ActionContext ctx, String session) { return showTerminal(ctx, session, false); }
+
+    @Action(id = "hide_terminal", name = "Hide terminal", category = "Terminal", description = "Close the session's screen window; the session stays connected.",
             panel = "session")
     public Map<String, Object> hideTerminal(ActionContext ctx, @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = "Session name.") String session) {
-        s(ctx, session);
-        ctx.info("The terminal already runs without a window.");
+        Session t = s(ctx, session);
+        if (t.window == null) ctx.info("No screen window is open for session '" + session + "'.");
+        t.closeScreenWindow();
         return Map.of();
     }
 
