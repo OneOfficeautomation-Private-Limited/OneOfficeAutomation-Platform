@@ -16,7 +16,7 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
  * search and filters by state, severity and rule, a row opening what the alert is about, a menu per alert and per rule,
  * and deleting a rule asked first.
  */
-type Scope = "agent" | "runner" | "queue" | "connection";
+type Scope = "agent" | "runner" | "queue" | "connection" | "schedule";
 const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [string, number]; window?: [string, number]; hint: string }> = {
   run_failed: { label: "A run fails", scope: "agent", hint: "One alert for each failed run. It stays until someone acknowledges it." },
   failure_rate: { label: "Too many runs fail", scope: "agent", threshold: ["Failed share of finished runs (%)", 50], window: ["Over the last (minutes)", 60],
@@ -26,13 +26,17 @@ const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [strin
   queue_overdue: { label: "Work queue items are overdue", scope: "queue", threshold: ["Overdue items, at least", 1], hint: "Only queues with a target time count. Clears when no item is overdue." },
   ai_budget: { label: "An AI budget is nearly used", scope: "connection", threshold: ["Share of the monthly budget (%)", 80], hint: "Only connections with a monthly token budget count. Raised once a month." },
   agent_raised: { label: "An agent raises an alert", scope: "agent", hint: "Sent when an agent's Raise alert step runs, with the agent's message and severity. It stays until someone acknowledges it." },
+  // 29 Nov 2026: a schedule's run did not start (a holiday skip is meant, so it raises nothing)
+  schedule_missed: { label: "A schedule did not run", scope: "schedule",
+    hint: "When a run was skipped because its time was missed or the previous run was still going, or could not be started (owner disabled, no runner, a licence limit). Holidays raise nothing. It stays until someone acknowledges it." },
 };
-const SCOPE_ANY: Record<Scope, string> = { agent: "Any agent", runner: "Any runner", queue: "Any work queue", connection: "Any model connection" };
+const SCOPE_ANY: Record<Scope, string> = { agent: "Any agent", runner: "Any runner", queue: "Any work queue", connection: "Any model connection", schedule: "Any schedule" };
 const STATUS: Record<Alert["status"], string> = { open: "Open", acknowledged: "Acknowledged", cleared: "Cleared" };
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const sentTo = (d: Alert["delivery"]) => !d ? "" : [d.inbox?.length ? "Inbox: " + d.inbox.join(", ") : "", d.emailed?.length ? "E-mail: " + d.emailed.join(", ") : "",
-  d.not_emailed?.length ? "Not e-mailed: " + d.not_emailed.join(", ") : "", d.webhook ? "Webhook" : ""].filter(Boolean).join(" · ");
+  d.not_emailed?.length ? "Not e-mailed: " + d.not_emailed.join(", ") : "", d.teams?.length ? "Teams: " + d.teams.join(", ") : "",
+  d.not_teams?.length ? "Not sent to Teams: " + d.not_teams.join(", ") : "", d.webhook ? "Webhook" : ""].filter(Boolean).join(" · ");
 type Choices = Record<Scope, { value: string; label: string }[]>;
 
 const HELP: HelpTopic = { title: "Alerts", about: "Rules that watch runs, runners, work queues and AI budgets once a minute, "
@@ -75,7 +79,7 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
   // #/alerts?new=1 (Overview's New alert rule) opens the new rule straight away
   const [editing, setEditing] = useState<AlertRule | "new" | null>(() => user.permissions.includes("alerts.manage") && /[?&]new=1/.test(location.hash) ? "new" : null);
   const [deleting, setDeleting] = useState<AlertRule | null>(null);   // a rule to delete, asked first
-  const [choices, setChoices] = useState<Choices>({ agent: [], runner: [], queue: [], connection: [] });
+  const [choices, setChoices] = useState<Choices>({ agent: [], runner: [], queue: [], connection: [], schedule: [] });
   const can = (p: string) => user.permissions.includes(p);
   const manage = can("alerts.manage");
 
@@ -90,9 +94,10 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
   useEffect(() => {   // the names behind each rule's scope, and the choices when making one
     const list = <T,>(ok: boolean, p: () => Promise<T[]>) => ok ? p().catch(() => [] as T[]) : Promise.resolve([] as T[]);
     Promise.all([list(can("repo.view"), () => api.agents()), list(can("devices.view"), () => api.runners()), list(can("queues.view"), () => api.queues()),
-      list(can("connections.manage"), () => api.modelConnections())]).then(([a, d, q, c]) => setChoices({
+      list(can("connections.manage"), () => api.modelConnections()), list(true, () => api.schedules())]).then(([a, d, q, c, s]) => setChoices({
       agent: a.map((x) => ({ value: x.path, label: name(x.path) })), runner: d.map((x) => ({ value: x.id, label: x.name })),
-      queue: q.map((x) => ({ value: x.id, label: x.name })), connection: c.map((x) => ({ value: x.name, label: x.name })) }));
+      queue: q.map((x) => ({ value: x.id, label: x.name })), connection: c.map((x) => ({ value: x.name, label: x.name })),
+      schedule: s.map((x) => ({ value: x.id, label: x.name })) }));
   }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const scopeLabel = (r: AlertRule) => { const k = KINDS[r.kind]; if (!r.scope) return SCOPE_ANY[k.scope]; return choices[k.scope].find((c) => c.value === r.scope)?.label ?? (k.scope === "agent" ? name(r.scope) : r.scope); };
@@ -216,15 +221,18 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
 /** Making or changing a rule: what to watch, when it counts, and who hears of it. */
 function RuleDialog({ api, rule, choices, onClose, onSaved }: { api: CrApi; rule: AlertRule | null; choices: Choices; onClose: () => void; onSaved: (t: string) => void }) {
   const [v, setV] = useState({ name: rule?.name ?? "", kind: (rule?.kind ?? "run_failed") as AlertKind, scope: rule?.scope ?? "", threshold: rule?.threshold != null ? String(rule.threshold) : "",
-    window: rule?.window_minutes != null ? String(rule.window_minutes) : "", people: (rule?.notify_to ?? ["role:admin"]).filter((t) => !t.includes("@")).join(", "),
-    mail: (rule?.notify_to ?? []).filter((t) => t.includes("@")).join(", "), webhook: rule?.webhook_url ?? "", severity: rule?.severity ?? "warning" });
+    window: rule?.window_minutes != null ? String(rule.window_minutes) : "",
+    people: (rule?.notify_to ?? ["role:admin"]).filter((t) => !t.includes("@") && !t.startsWith("teams:")).join(", "),
+    mail: (rule?.notify_to ?? []).filter((t) => t.includes("@") && !t.startsWith("teams:")).join(", "),
+    teams: (rule?.notify_to ?? []).filter((t) => t.startsWith("teams:")).map((t) => t.slice(6)).join(", "),
+    webhook: rule?.webhook_url ?? "", severity: rule?.severity ?? "warning" });
   const [error, setError] = useState<string | null>(null);
   const who = useCallback(() => principalDirectory(api), [api]);
   const k = KINDS[v.kind];
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
   const save = () => api.saveAlertRule(rule?.id ?? null, { name: v.name.trim(), kind: v.kind, scope: v.scope || null, severity: v.severity, enabled: rule?.enabled ?? true,
     threshold: k.threshold && v.threshold ? Number(v.threshold) : null, window_minutes: k.window && v.window ? Number(v.window) : null,
-    notify_to: [...list(v.people), ...list(v.mail)], webhook_url: v.webhook.trim() || null })
+    notify_to: [...list(v.people), ...list(v.mail), ...list(v.teams).map((t) => "teams:" + t)], webhook_url: v.webhook.trim() || null })
     .then(() => onSaved((rule ? "Saved " : "Made ") + v.name.trim() + ": checked once a minute."), (e) => setError(message(e)));
   return (
     <Dialog open title={rule ? "Alert rule " + rule.name : "New alert rule"} width={640} onClose={onClose}
@@ -244,7 +252,10 @@ function RuleDialog({ api, rule, choices, onClose, onSaved }: { api: CrApi; rule
       <h3 className="cc-log-title">Tell</h3>
       <Field label="People, in their task inbox">{(id) => <PrincipalPicker id={id} label="People" kinds={["user", "role"]} source={who} value={v.people} onChange={(x) => setV({ ...v, people: x })} />}</Field>
       <Field label="E-mail addresses" hint="Sent through Manage > Settings > E-mail">{(id) => <TextInput id={id} value={v.mail} placeholder="ops@example.com" onChange={(e) => setV({ ...v, mail: e.target.value })} />}</Field>
-      <Field label="Webhook address" hint="Each alert is posted as JSON (Teams, Slack or your incident tool)">{(id) => <TextInput id={id} type="url" value={v.webhook} placeholder="https://" onChange={(e) => setV({ ...v, webhook: e.target.value })} />}</Field>
+      <Field label="Microsoft Teams (address in the vault)"
+        hint="Vault folder/credential/attribute holding the channel's Teams Workflows or incoming-webhook address, e.g. ops/teams-alerts/url. Each alert is posted as a card. Several: separate with commas.">
+        {(id) => <TextInput id={id} value={v.teams} placeholder="ops/teams-alerts/url" onChange={(e) => setV({ ...v, teams: e.target.value })} />}</Field>
+      <Field label="Webhook address" hint="Each alert is posted as JSON (Slack or your incident tool)">{(id) => <TextInput id={id} type="url" value={v.webhook} placeholder="https://" onChange={(e) => setV({ ...v, webhook: e.target.value })} />}</Field>
     </Dialog>
   );
 }

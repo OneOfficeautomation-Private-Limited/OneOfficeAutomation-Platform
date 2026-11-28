@@ -626,8 +626,9 @@ The page refreshes every 30 seconds.
 
 ### Alerts
 
-An **alert rule** watches one thing and tells people when it happens: in their **Task inbox**, by e-mail, or by a
-webhook (for example to Teams or Slack).
+An **alert rule** watches one thing and tells people when it happens: in their **Task inbox**, by e-mail, in a
+**Microsoft Teams** channel, or by a webhook (for example to Slack). For Teams, keep the channel's Teams Workflows (or
+incoming webhook) address in the vault and give its reference, such as `ops/teams-alerts/url`; each alert arrives as a card.
 
 | Watch for | Clears |
 | --- | --- |
@@ -638,6 +639,7 @@ webhook (for example to Teams or Slack).
 | Work queue items are overdue | When no item is overdue |
 | An AI budget is nearly used | The next month |
 | An agent raises an alert (its **Raise alert** step) | When someone acknowledges it |
+| A schedule did not run (skipped, or could not start; not on holidays) | When someone acknowledges it |
 
 An agent can raise an alert itself with the **Jobs and alerts** toolkit's **Raise alert** step: a message, Warning or
 Critical, and what it is about. It goes to the people of the rules of kind **An agent raises an alert** (for every

@@ -885,6 +885,16 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Make the rule" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "alert-rules", body: { name: "Queue late", kind: "queue_overdue", scope: "q1", severity: "warning",
       enabled: true, threshold: 3, window_minutes: null, notify_to: ["role:admin", "ops@example.com"], webhook_url: null } }));
+    // 29 Nov 2026: a schedule that did not run, told in Teams through an address kept in the vault
+    fireEvent.click(screen.getByRole("button", { name: "Create alert rule" }));
+    const s = await screen.findByRole("dialog", { name: "New alert rule" });
+    fireEvent.change(within(s).getByLabelText("Name"), { target: { value: "Schedules" } });
+    fireEvent.change(within(s).getByLabelText("Watch for"), { target: { value: "schedule_missed" } });
+    expect(within(within(s).getByLabelText("In")).getByRole("option", { name: "Any schedule" })).toBeTruthy();
+    fireEvent.change(within(s).getByLabelText("Microsoft Teams (address in the vault)"), { target: { value: "ops/teams/url" } });
+    await act(async () => { fireEvent.click(within(s).getByRole("button", { name: "Make the rule" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "alert-rules", body: expect.objectContaining({ name: "Schedules", kind: "schedule_missed",
+      scope: null, notify_to: ["role:admin", "teams:ops/teams/url"] }) }));
     await menu("Backup failing", "Delete…");
     const ask = screen.getByRole("alert");
     expect(ask.textContent).toContain("Delete the alert rule Backup failing?");

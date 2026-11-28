@@ -127,4 +127,58 @@ class AlertsTest {
         cr.modules.service(Alerts.class).check();
         assertEquals(0, open(silent).size());   // a rule that is off is not checked
     }
+
+    /** 29 Nov 2026: a schedule that did not run raises an alert; a holiday skip does not. */
+    @Test @Order(10)
+    void aScheduleThatDidNotRunRaisesAnAlert() throws Exception {
+        Alerts alerts = cr.modules.service(Alerts.class);
+        assertEquals("CR.NOT_FOUND", code(() -> alerts.saveRule(admin, null, Map.of("name", "x", "kind", "schedule_missed", "scope", "sch_nope", "notify_to", List.of("role:admin")), null)));
+        String id = (String) alerts.saveRule(admin, null, Map.of("name", "Schedules", "kind", "schedule_missed", "notify_to", List.of("role:admin")), null).get("id");
+        Thread.sleep(3);
+        cr.audit.record("scheduler", "schedule.skip_overlap", "schedule", "sch_a", "the previous run is still going", "ok", null);
+        cr.audit.record("scheduler", "schedule.skip_missed", "schedule", "sch_b", Map.of("due", "x"), "ok", null);
+        cr.audit.record("scheduler", "schedule.fire", "schedule", "sch_c", "owner bob is disabled or deleted", "failed", null);
+        cr.audit.record("scheduler", "schedule.skip_holiday", "schedule", "sch_d", "India", "ok", null);   // meant: no alert
+        cr.audit.record("scheduler", "schedule.fire", "schedule", "sch_e", "started", "ok", null);          // started: no alert
+        Thread.sleep(3);
+        alerts.check();
+        alerts.check();   // each problem is raised once
+        List<String> msgs = open(id).stream().map(a -> String.valueOf(a.get("message"))).sorted().toList();
+        assertEquals(3, msgs.size(), msgs.toString());
+        assertTrue(msgs.get(0).startsWith("Schedule sch_a did not run: the previous run was still going"), msgs.get(0));
+        assertTrue(msgs.get(1).startsWith("Schedule sch_b did not run: its time was missed"), msgs.get(1));
+        assertTrue(msgs.get(2).contains("sch_c did not run: it could not be started: owner bob is disabled or deleted"), msgs.get(2));
+        alerts.deleteRule(admin, id, null);
+    }
+
+    /** 29 Nov 2026: Teams alerts go to an address kept in the vault, as an Adaptive Card; a value that is no https address is not used. */
+    @Test @Order(11)
+    @SuppressWarnings("unchecked")
+    void teamsAlertsUseTheAddressInTheVault() throws Exception {
+        Alerts alerts = cr.modules.service(Alerts.class);
+        assertEquals("CR.BAD_INPUT", code(() -> alerts.saveRule(admin, null, Map.of("name", "x", "kind", "run_failed", "notify_to", List.of("teams:no-slashes")), null)));
+        assertEquals("CR.FORBIDDEN", code(() -> alerts.saveRule(admin, null, Map.of("name", "x", "kind", "run_failed", "notify_to", List.of("teams:nofolder/teams/url")), null)));
+        cr.createLocker(admin, "ops", "Operations", "user:admin", null);
+        db.update("INSERT INTO credentials (locker, name, attribute, ciphertext, updated, updated_by) VALUES (?,?,?,?,?,?)",
+                "ops", "teams", "url", cr.vault.encrypt("http://not-https.example/hook", "ops/teams/url"), Instant.now(), "admin");
+        String id = (String) alerts.saveRule(admin, null, Map.of("name", "Teams", "kind", "run_failed", "scope", "Ops/Backup.flow.json",
+                "notify_to", List.of("teams:ops/teams/url", "teams:ops/missing/url")), null).get("id");
+        run("Ops/Backup.flow.json", "failed", "FILE.NOT_FOUND");
+        alerts.check();
+        Map<String, Object> d = (Map<String, Object>) open(id).get(0).get("delivery");
+        assertEquals(List.of("ops/teams/url", "ops/missing/url"), d.get("not_teams"));
+        assertNotNull(d.get("teams_note"));
+        alerts.deleteRule(admin, id, null);
+        // the card itself
+        Map<String, Object> card = Alerts.teamsCard("Critical alert: Pay", "Pay failed: X", Map.of("name", "Pay", "severity", "critical"), "#/activity?run=r1",
+                "Finance/Pay.flow.json", "https://cc.example.com/");
+        assertEquals("message", card.get("type"));
+        Map<String, Object> att = (Map<String, Object>) ((List<Object>) card.get("attachments")).get(0);
+        assertEquals("application/vnd.microsoft.card.adaptive", att.get("contentType"));
+        Map<String, Object> content = (Map<String, Object>) att.get("content");
+        assertEquals("AdaptiveCard", content.get("type"));
+        String json = JsonLite.write(content);
+        assertTrue(json.contains("Attention") && json.contains("Pay failed: X") && json.contains("\"Agent\"") && json.contains("https://cc.example.com/next/#/activity?run=r1"), json);
+        assertFalse(JsonLite.write(Alerts.teamsCard("t", "m", Map.of("name", "n"), "#/x", null, "")).contains("Action.OpenUrl"));   // no public address: no button
+    }
 }

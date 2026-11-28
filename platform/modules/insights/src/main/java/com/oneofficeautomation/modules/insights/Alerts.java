@@ -16,8 +16,9 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  * Alerts (Monitor > Alerts), as UiPath's real-time monitoring alerts on processes, queues and machines and
  * AA's notifications (checked 31 Oct 2026). A rule watches one condition; the server clock checks the rules once a
  * minute on the leader node. Each condition met raises one alert per subject (a run, an agent, a runner, a queue, a
- * connection) and sends it to the task inbox (user:NAME, role:NAME), to e-mail addresses (Settings > E-mail) and to a
- * webhook. Alerts on a state (a failure rate, a runner offline, a queue overdue, a run running long) clear by
+ * connection) and sends it to the task inbox (user:NAME, role:NAME), to e-mail addresses (Settings > E-mail), to Microsoft
+ * Teams (teams:FOLDER/CREDENTIAL/ATTRIBUTE: the Teams Workflows or incoming-webhook address kept in the vault; an Adaptive
+ * Card) and to a webhook. Alerts on a state (a failure rate, a runner offline, a queue overdue, a run running long) clear by
  * themselves when the state ends; alerts on an event (a failed run) stay open until someone acknowledges them.
  * <pre>
  *   kind            scope (optional)   threshold                   window_minutes
@@ -28,6 +29,7 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  *   queue_overdue   queue id           overdue items (1)           -
  *   ai_budget       model connection   % of the monthly budget (80) -
  *   agent_raised    agent path         -                           -
+ *   schedule_missed schedule id        -                           -
  * </pre>
  * agent_raised: an agent's Raise alert step (gap G32) raises the alert itself, when it runs; the rule only says who
  * gets the alerts of all agents, or of one. An agent's alert that no rule takes is still listed, for those who see alerts.
@@ -35,9 +37,18 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  * rules needs alerts.manage.
  */
 public final class Alerts {
-    public static final List<String> KINDS = List.of("run_failed", "failure_rate", "run_long", "runner_offline", "queue_overdue", "ai_budget", "agent_raised");
+    public static final List<String> KINDS = List.of("run_failed", "failure_rate", "run_long", "runner_offline", "queue_overdue", "ai_budget", "agent_raised",
+            "schedule_missed");
     /** Kinds that raise an alert per event (cleared by acknowledging); the others follow a state. */
-    public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised");
+    public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised", "schedule_missed");
+    /**
+     * schedule_missed (29 Nov 2026): a schedule's run did not start: its time was missed, the previous run was still
+     * going, or starting it failed (its owner disabled, no runner, a licence limit...). A holiday skip is meant, so it
+     * raises nothing. What the scheduler wrote to the audit trail is read.
+     */
+    static final List<String> SCHEDULE_PROBLEMS = List.of("schedule.skip_missed", "schedule.skip_overlap", "schedule.fire");
+    /** Teams recipients: teams:FOLDER/CREDENTIAL/ATTRIBUTE, the Teams address kept in the vault (anyone with it can post). */
+    static final String TEAMS = "teams:[A-Za-z0-9_.\\- ]{1,80}/[A-Za-z0-9_.\\- ]{1,120}/[A-Za-z0-9_.\\- ]{1,80}";
     public static final Set<String> AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised");
     /** Alerts one run may raise: an agent stuck in a loop cannot flood people. */
     public static final int PER_RUN = 20;
@@ -90,8 +101,11 @@ public final class Alerts {
         if (b.get("notify_to") instanceof List<?> l) for (Object o : l) {
             String s = String.valueOf(o).trim();
             if (s.isEmpty()) continue;
-            if (!s.matches("(role|user):[A-Za-z0-9_.@-]{1,80}") && !s.matches("[^@\\s,]{1,80}@[^@\\s,]{1,200}"))
-                throw new OoaException("CR.BAD_INPUT", "Send to user:NAME, role:NAME or an e-mail address: " + s);
+            if (!s.matches("(role|user):[A-Za-z0-9_.@-]{1,80}") && !s.matches("[^@\\s,]{1,80}@[^@\\s,]{1,200}") && !s.matches(TEAMS))
+                throw new OoaException("CR.BAD_INPUT", "Send to user:NAME, role:NAME, an e-mail address or teams:FOLDER/CREDENTIAL/ATTRIBUTE (the Teams address in the vault): " + s);
+            if (s.startsWith("teams:") && !ctx.consumesVaultFolder(by.username(), by.role(), s.substring(6, s.indexOf('/'))))
+                throw new OoaException("CR.FORBIDDEN", "You may not use the vault folder " + s.substring(6, s.indexOf('/')) + " for the Teams address",
+                        "Ask the folder's owner to add you as a consumer, or keep the Teams address in a vault folder you may use.");
             to.add(s);
         }
         if (to.size() > 30) throw new OoaException("CR.BAD_INPUT", "At most 30 recipients");
@@ -125,6 +139,7 @@ public final class Alerts {
             case "runner_offline" -> { if (db.one("SELECT id FROM devices WHERE id = ?", scope) == null) throw notFound("Runner"); }
             case "queue_overdue" -> { if (db.one("SELECT id FROM queues WHERE id = ?", scope) == null) throw notFound("Work queue"); }
             case "ai_budget" -> { if (db.one("SELECT name FROM model_connections WHERE name = ?", scope) == null) throw notFound("Model connection"); }
+            case "schedule_missed" -> { if (db.one("SELECT id FROM schedules WHERE id = ?", scope) == null) throw notFound("Schedule"); }
             default -> { }
         }
     }
@@ -233,6 +248,25 @@ public final class Alerts {
                         + " ORDER BY finished LIMIT 1000", scope == null ? new Object[] {since, now} : new Object[] {since, now, scope}))
                     hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), name((String) r.get("bot_path")) + " failed" + errorText(r.get("error")),
                             "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+            }
+            case "schedule_missed" -> {
+                for (Map<String, Object> r : db.query("SELECT seq, object_id, action, details, result FROM audit WHERE action IN (?,?,?) AND ts > ? AND ts <= ?"
+                        + (scope == null ? "" : " AND object_id = ?") + " ORDER BY seq LIMIT 1000",
+                        scope == null ? new Object[] {SCHEDULE_PROBLEMS.get(0), SCHEDULE_PROBLEMS.get(1), SCHEDULE_PROBLEMS.get(2), since, now}
+                                : new Object[] {SCHEDULE_PROBLEMS.get(0), SCHEDULE_PROBLEMS.get(1), SCHEDULE_PROBLEMS.get(2), since, now, scope})) {
+                    String action = (String) r.get("action");
+                    if (action.equals("schedule.fire") && !"failed".equals(r.get("result"))) continue;
+                    String sid = (String) r.get("object_id");
+                    Map<String, Object> s = db.one("SELECT name, bot_path FROM schedules WHERE id = ?", sid);
+                    String label = s == null ? sid : String.valueOf(s.get("name"));
+                    String why = switch (action) {
+                        case "schedule.skip_missed" -> "its time was missed (the server was off or busy) and it is set to skip missed runs";
+                        case "schedule.skip_overlap" -> "the previous run was still going and it is set to skip overlapping runs";
+                        default -> "it could not be started" + detailText(r.get("details"));
+                    };
+                    hits.add(new Hit("audit:" + r.get("seq"), label, "Schedule " + label + " did not run: " + why, "#/schedules",
+                            s == null ? null : (String) s.get("bot_path")));
+                }
             }
             case "failure_rate" -> {
                 Instant from = now.minus(Duration.ofMinutes(window));
@@ -359,8 +393,8 @@ public final class Alerts {
 
     /** Sends an alert to the rule's inbox recipients, e-mail addresses and webhook; says what was sent and what was not. */
     private Map<String, Object> deliver(Map<String, Object> rule, String alertId, String message, String link, String bot) {
-        List<String> inbox = new ArrayList<>(), mail = new ArrayList<>();
-        for (String t : csv(rule.get("notify_to"))) if (t.startsWith("user:") || t.startsWith("role:")) inbox.add(t); else mail.add(t);
+        List<String> inbox = new ArrayList<>(), mail = new ArrayList<>(), teams = new ArrayList<>();
+        for (String t : csv(rule.get("notify_to"))) if (t.startsWith("user:") || t.startsWith("role:")) inbox.add(t); else if (t.startsWith("teams:")) teams.add(t.substring(6)); else mail.add(t);
         String title = ("critical".equals(rule.get("severity")) ? "Critical alert: " : "Alert: ") + rule.get("name");
         Map<String, Object> sent = new LinkedHashMap<>();
         if (!inbox.isEmpty()) {
@@ -375,6 +409,18 @@ public final class Alerts {
                 catch (OoaException e) { sent.put("not_emailed", mail); sent.put("note", e.getMessage()); }
             }
         }
+        List<String> teamsSent = new ArrayList<>(), teamsNot = new ArrayList<>();
+        for (String ref : teams) {
+            String url;
+            try { url = ctx.systemCredential(ref); }
+            catch (OoaException e) { teamsNot.add(ref); sent.put("teams_note", "The Teams address in the vault (" + ref + ") cannot be read: " + e.getMessage()); continue; }
+            if (url == null || !url.trim().startsWith("https://")) { teamsNot.add(ref); sent.put("teams_note", "The vault value " + ref + " is not an https address"); continue; }
+            Object base = ctx.setting("public_url");
+            post(url.trim(), alertId, teamsCard(title, message, rule, link, bot, base == null ? "" : String.valueOf(base)));
+            teamsSent.add(ref);
+        }
+        if (!teamsSent.isEmpty()) sent.put("teams", teamsSent);
+        if (!teamsNot.isEmpty()) sent.put("not_teams", teamsNot);
         if (rule.get("webhook_url") instanceof String url && !url.isBlank()) {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("alert_id", alertId); body.put("rule", rule.get("name")); body.put("kind", rule.get("kind")); body.put("severity", rule.get("severity"));
@@ -383,6 +429,32 @@ public final class Alerts {
             sent.put("webhook", "sent in the background");
         }
         return sent;
+    }
+
+    /**
+     * A Microsoft Teams message with an Adaptive Card, as Teams Workflows ("When a Teams webhook request is received") and
+     * incoming webhooks take it: the title in red for critical alerts, the message, the rule and agent, and a button to
+     * the alert in One CommandCenter when its address is known.
+     */
+    public static Map<String, Object> teamsCard(String title, String message, Map<String, Object> rule, String link, String bot, String publicUrl) {
+        List<Object> facts = new ArrayList<>();
+        facts.add(Map.of("title", "Rule", "value", String.valueOf(rule.get("name"))));
+        facts.add(Map.of("title", "Severity", "value", "critical".equals(rule.get("severity")) ? "Critical" : "Warning"));
+        if (bot != null) facts.add(Map.of("title", "Agent", "value", name(bot)));
+        facts.add(Map.of("title", "Raised", "value", now().toString()));
+        List<Object> body = new ArrayList<>();
+        body.add(new LinkedHashMap<>(Map.of("type", "TextBlock", "text", title, "weight", "Bolder", "size", "Medium", "wrap", true,
+                "color", "critical".equals(rule.get("severity")) ? "Attention" : "Warning")));
+        body.add(Map.of("type", "TextBlock", "text", message, "wrap", true));
+        body.add(Map.of("type", "FactSet", "facts", facts));
+        Map<String, Object> card = new LinkedHashMap<>();
+        card.put("type", "AdaptiveCard");
+        card.put("$schema", "http://adaptivecards.io/schemas/adaptive-card.json");
+        card.put("version", "1.4");
+        card.put("body", body);
+        String base = publicUrl == null ? "" : publicUrl.trim().replaceAll("/+$", "");   // Settings > public_url
+        if (link != null && !base.isBlank()) card.put("actions", List.of(Map.of("type", "Action.OpenUrl", "title", "Open in One CommandCenter", "url", base + "/next/" + link)));
+        return Map.of("type", "message", "attachments", List.of(Map.of("contentType", "application/vnd.microsoft.card.adaptive", "content", card)));
     }
 
     /** Posts to the webhook in the background (3 attempts, like run callbacks); the outcome is audited, never raised. */
@@ -423,6 +495,13 @@ public final class Alerts {
             if (e instanceof Map<?, ?> m) return ": " + (m.get("code") != null ? m.get("code") + " " : "") + (m.get("message") != null ? m.get("message") : "");
         } catch (RuntimeException ignored) { }
         return ": " + error;
+    }
+
+    /** ": why" from an audit entry's details (text or JSON), empty when there is none. */
+    static String detailText(Object details) {
+        if (details == null || String.valueOf(details).isBlank()) return "";
+        String d = String.valueOf(details);
+        return ": " + (d.length() > 300 ? d.substring(0, 300) : d);
     }
 
     private static List<String> csv(Object v) {
