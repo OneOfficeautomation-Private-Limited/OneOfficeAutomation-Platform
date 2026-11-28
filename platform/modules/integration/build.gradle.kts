@@ -7,11 +7,11 @@ dependencies {
     implementation(project(":control-room"))
     implementation(project(":sdk"))
     // Git sync of the agent repository (pure Java: the server needs no git installed)
-    implementation("org.eclipse.jgit:org.eclipse.jgit:6.10.0.202406032230-r")
+    implementation("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
     // the MCP server builds tool schemas from agents with the conversation library's BotTools
     implementation(project(":conversation"))
     testImplementation(kernelTestKit)
-    testImplementation("org.eclipse.jgit:org.eclipse.jgit:6.10.0.202406032230-r")
+    testImplementation("org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r")
     testImplementation(project(":packages"))
     testImplementation(project(":runner"))
     testRuntimeOnly("com.h2database:h2:2.2.224")
