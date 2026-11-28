@@ -847,6 +847,7 @@ public final class Platform {
         cr.audit.record(by.username(), "queue.save", "queue", qid, Map.of("name", name), "ok", ip);
         // "Encrypt item data" (G31): the queue's items are re-written encrypted (or plain) at once
         if (q.get("encrypt_data") instanceof Boolean enc) queueTools.setEncryption(by, qid, enc, ip);
+        if (q.containsKey("retry_delay_seconds") || q.containsKey("dead_letter_queue")) saveRetryPolicy(qid, q);
         return Map.of("id", qid);
     }
 
@@ -1314,7 +1315,10 @@ public final class Platform {
         Map<String, Object> def = new LinkedHashMap<>();
         def.put("format", "ooa.queue"); def.put("format_version", 1); def.put("exported_at", now().toString()); def.put("exported_by", by.username());
         Map<String, Object> settings = new LinkedHashMap<>();
-        for (String k : List.of("name", "description", "bot_path", "sla_minutes", "max_attempts")) settings.put(k, q.get(k));
+        for (String k : List.of("name", "description", "bot_path", "sla_minutes", "max_attempts", "retry_delay_seconds", "retry_doubling", "retry_max_delay_seconds")) settings.put(k, q.get(k));
+        // the dead-letter queue by its name (ids differ between Command Centers)
+        Map<String, Object> dead = q.get("dead_letter_queue") == null ? null : db.one("SELECT name FROM queues WHERE id = ?", q.get("dead_letter_queue"));
+        settings.put("dead_letter_queue_name", dead == null ? null : dead.get("name"));
         if (Boolean.TRUE.equals(q.get("encrypt_data"))) settings.put("encrypt_data", true);
         Map<String, Object> pool = q.get("pool_id") == null ? null : db.one("SELECT name FROM device_pools WHERE id = ?", q.get("pool_id"));
         settings.put("pool_name", pool == null ? null : pool.get("name"));
@@ -1375,6 +1379,11 @@ public final class Platform {
         body.put("name", name); body.put("description", q.get("description")); body.put("bot_path", bot); body.put("pool_id", pool == null ? null : pool.get("id"));
         body.put("sla_minutes", q.get("sla_minutes")); body.put("max_attempts", q.get("max_attempts") instanceof Number n ? n : 1); body.put("model_id", modelId);
         if (Boolean.TRUE.equals(q.get("encrypt_data"))) body.put("encrypt_data", true);
+        if (q.get("retry_delay_seconds") != null) { body.put("retry_delay_seconds", q.get("retry_delay_seconds")); body.put("retry_doubling", q.get("retry_doubling"));
+            body.put("retry_max_delay_seconds", q.get("retry_max_delay_seconds")); }
+        Map<String, Object> dead = q.get("dead_letter_queue_name") == null ? null : db.one("SELECT id FROM queues WHERE name = ?", q.get("dead_letter_queue_name"));
+        if (dead != null) body.put("dead_letter_queue", dead.get("id"));
+        else if (q.get("dead_letter_queue_name") != null) notes.add("There is no queue called " + q.get("dead_letter_queue_name") + " here for items that fail for good");
         String qid = (String) saveQueue(by, null, body, ip).get("id");
         List<Object> members = new ArrayList<>();
         for (Object o : def.get("members") instanceof List<?> l ? l : List.of()) {
@@ -1574,13 +1583,13 @@ public final class Platform {
             for (int guard = 0; guard < 50; guard++) {
                 // new and retry items, and deferred items whose time has come
                 Instant t = now();
-                Map<String, Object> next = db.one("SELECT id, data FROM queue_items WHERE queue_id = ? AND (status IN ('new', 'retry') OR (status = 'deferred' AND defer_until <= ?)) "
+                Map<String, Object> next = db.one("SELECT id, data FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status IN ('retry', 'deferred') AND (defer_until IS NULL OR defer_until <= ?))) "
                         + "ORDER BY priority DESC, created LIMIT 1", q.get("id"), t);
                 if (next == null) break;
                 String device = pickIdle((String) q.get("pool_id"));
                 if (device == null) break;
                 if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
-                        + "AND (status IN ('new', 'retry') OR (status = 'deferred' AND defer_until <= ?))", device, now(), next.get("id"), t) != 1) continue;
+                        + "AND (status = 'new' OR (status IN ('retry', 'deferred') AND (defer_until IS NULL OR defer_until <= ?)))", device, now(), next.get("id"), t) != 1) continue;
                 try {
                     Map<String, Object> inputs = new LinkedHashMap<>();
                     Map<String, Object> declared = declaredInputs((String) q.get("bot_path"));
@@ -1619,6 +1628,61 @@ public final class Platform {
         return out;
     }
 
+    /**
+     * A queue's retry policy (29 Nov 2026): retry_delay_seconds (0 to 1 day; empty: at once), retry_doubling (each wait
+     * twice the last), retry_max_delay_seconds (the longest wait, up to 7 days) and dead_letter_queue (another queue that
+     * items failing for good are moved to, or empty).
+     */
+    void saveRetryPolicy(String qid, Map<String, Object> q) {
+        Integer delay = seconds(q.get("retry_delay_seconds"), 86_400, "The wait before trying again is 0 seconds to 1 day");
+        Integer most = seconds(q.get("retry_max_delay_seconds"), 604_800, "The longest wait is up to 7 days");
+        if (delay != null && most != null && most < delay) throw new OoaException("CR.BAD_INPUT", "The longest wait cannot be shorter than the first wait");
+        String dlq = q.get("dead_letter_queue") instanceof String d && !d.isBlank() ? d.strip() : null;
+        if (dlq != null && dlq.equals(qid)) throw new OoaException("CR.BAD_INPUT", "A queue cannot be its own dead-letter queue");
+        if (dlq != null && db.one("SELECT id FROM queues WHERE id = ?", dlq) == null) throw notFound("Dead-letter queue");
+        db.update("UPDATE queues SET retry_delay_seconds = ?, retry_doubling = ?, retry_max_delay_seconds = ?, dead_letter_queue = ? WHERE id = ?",
+                delay == null || delay == 0 ? null : delay, Boolean.TRUE.equals(q.get("retry_doubling")), most, dlq, qid);
+    }
+
+    private static Integer seconds(Object v, int max, String rule) {
+        if (v == null || String.valueOf(v).isBlank()) return null;
+        int n;
+        try { n = v instanceof Number x ? x.intValue() : Integer.parseInt(String.valueOf(v).trim()); }
+        catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", rule); }
+        if (n < 0 || n > max) throw new OoaException("CR.BAD_INPUT", rule);
+        return n;
+    }
+
+    /** How long to wait before the next try, after this many tries: the first wait, doubled each time when asked, up to the longest. */
+    static long retryWait(Map<String, Object> q, int attempts) {
+        long delay = q.get("retry_delay_seconds") instanceof Number n ? n.longValue() : 0;
+        if (delay <= 0) return 0;
+        long wait = delay;
+        if (Boolean.TRUE.equals(q.get("retry_doubling"))) for (int i = 1; i < attempts && wait < 604_800; i++) wait *= 2;
+        long most = q.get("retry_max_delay_seconds") instanceof Number n && n.longValue() > 0 ? n.longValue() : 604_800;
+        return Math.min(wait, most);
+    }
+
+    /**
+     * After an item's try failed: a retry waits as the queue's policy says; an item failing for good moves to the queue's
+     * dead-letter queue (still failed, with moved_from), when it has one. Returns the item's status now.
+     */
+    public String afterFailure(String itemId, String queueId, int attempts, String next) {
+        if (!next.equals("retry") && !next.equals("failed")) return next;
+        Map<String, Object> q = db.one("SELECT retry_delay_seconds, retry_doubling, retry_max_delay_seconds, dead_letter_queue FROM queues WHERE id = ?", queueId);
+        if (q == null) return next;
+        if (next.equals("retry")) {
+            long wait = retryWait(q, attempts);
+            if (wait > 0) db.update("UPDATE queue_items SET defer_until = ? WHERE id = ?", now().plusSeconds(wait), itemId);
+            return next;
+        }
+        if (q.get("dead_letter_queue") instanceof String dlq && !dlq.isBlank() && db.one("SELECT id FROM queues WHERE id = ?", dlq) != null) {
+            db.update("UPDATE queue_items SET queue_id = ?, moved_from = ?, updated = ? WHERE id = ?", dlq, queueId, now(), itemId);
+            cr.audit.record("system", "queue.item_dead_letter", "work_item", itemId, Map.of("from", queueId, "to", dlq), "ok", null);
+        }
+        return next;
+    }
+
     /** After a run of a queue item ends: success, or retry while attempts remain, or failed. */
     void itemFinished(String runId, String status, Object error, Object outputs) {
         Map<String, Object> r = db.one("SELECT queue_item_id FROM runs WHERE id = ?", runId);
@@ -1635,6 +1699,7 @@ public final class Platform {
                 error == null ? null : JsonLite.write(error), outputs == null ? null : JsonLite.write(outputs), now(),
                 next.equals("retry") || next.equals("review") ? null : now(), item.get("id"));
         if (error != null && (next.equals("retry") || next.equals("failed"))) db.update("UPDATE queue_items SET error_kind = 'system' WHERE id = ?", item.get("id"));
+        next = afterFailure((String) item.get("id"), (String) item.get("queue_id"), ((Number) item.get("attempts")).intValue(), next);
         cr.events.emit("queue.item_finished", QueueTools.item((String) item.get("id"), (String) item.get("queue_id"), (String) item.get("reference"), next, runId));
         if (next.equals("review")) cr.audit.record("system", "queue.item_review", "work_item", (String) item.get("id"), Map.of("queue", item.get("queue_id")), "ok", null);
     }
