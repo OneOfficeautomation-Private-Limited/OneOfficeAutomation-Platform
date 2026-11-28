@@ -114,7 +114,7 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
     ...(can("queues.manage") ? [{ key: "edit", label: "Change settings…", onSelect: () => setDialog({ kind: "edit", queue: x }) }] : []),
   ];
 
-  const form = dialog?.kind === "edit" && <QueueForm api={api} queue={dialog.queue} pools={pools} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); setVersion((v) => v + 1); load(); }} />;
+  const form = dialog?.kind === "edit" && <QueueForm api={api} queue={dialog.queue} pools={pools} queues={list ?? []} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); setVersion((v) => v + 1); load(); }} />;
   if (openId) return (
     <section className="st-page cc-home cc-explorer" aria-label="Work queue">
       <QueueView key={openId} api={api} id={openId} version={version} can={can} poolName={poolName} onClose={() => { setOpenId(null); load(); }} onNotice={onNotice}
@@ -174,17 +174,20 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
 }
 
 /** Create or change a queue: its name, item model, agent, pool, service level and attempts. */
-function QueueForm({ api, queue: x, pools, onClose, onSaved }: { api: CrApi; queue: WorkQueue | null; pools: RunnerPool[]; onClose: () => void; onSaved: (t: string) => void }) {
+export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved }: { api: CrApi; queue: WorkQueue | null; pools: RunnerPool[]; queues?: WorkQueue[]; onClose: () => void; onSaved: (t: string) => void }) {
   const [agents, setAgents] = useState<string[]>([]);
   const [models, setModels] = useState<ItemModel[]>([]);
   const [v, setV] = useState({ name: x?.name ?? "", description: x?.description ?? "", model: x?.model_id ?? "", bot: x?.bot_path ?? "", pool: x?.pool_id ?? "",
-    sla: x?.sla_minutes ? String(x.sla_minutes) : "", attempts: String(x?.max_attempts ?? 2) });
+    sla: x?.sla_minutes ? String(x.sla_minutes) : "", attempts: String(x?.max_attempts ?? 2),
+    wait: x?.retry_delay_seconds ? String(x.retry_delay_seconds) : "", longest: x?.retry_max_delay_seconds ? String(x.retry_max_delay_seconds) : "", dead: x?.dead_letter_queue ?? "" });
+  const [doubling, setDoubling] = useState(!!x?.retry_doubling);
   const [encrypt, setEncrypt] = useState(!!x?.encrypt_data);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.liveAgents().then((b) => setAgents(b.map((a) => a.path)), (e) => reportMinor("the list of agents", e)); api.itemModels().then(setModels, (e) => reportMinor("the item models", e)); }, [api]);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   const submit = () => api.saveQueue(x?.id ?? null, { name: v.name.trim(), description: v.description, bot_path: v.bot || null, pool_id: v.pool || null,
-    sla_minutes: v.sla ? Number(v.sla) : null, max_attempts: Number(v.attempts), model_id: v.model || null, encrypt_data: encrypt }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
+    sla_minutes: v.sla ? Number(v.sla) : null, max_attempts: Number(v.attempts), model_id: v.model || null, encrypt_data: encrypt,
+    retry_delay_seconds: v.wait ? Number(v.wait) : 0, retry_doubling: doubling, retry_max_delay_seconds: v.longest ? Number(v.longest) : null, dead_letter_queue: v.dead || null }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
   return (
     <Dialog open title={x ? "Work queue " + x.name : "Create work queue"} width={620} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!v.name.trim()} onClick={submit}>{x ? "Save changes" : "Create work queue"}</Button></>}>
@@ -201,10 +204,19 @@ function QueueForm({ api, queue: x, pools, onClose, onSaved }: { api: CrApi; que
         <Field label="Service level (minutes from added to done)">{(id) => <TextInput id={id} type="number" min={0} value={v.sla} placeholder="240" onChange={set("sla")} />}</Field>
         <Field label="Attempts per item">{(id) => <TextInput id={id} type="number" min={1} max={10} value={v.attempts} onChange={set("attempts")} />}</Field>
       </div>
+      <h3 className="cc-log-title">When an item fails</h3>
+      <div className="cc-grid2">
+        <Field label="Wait before trying again (seconds)" hint="Empty or 0: at once, as before">{(id) => <TextInput id={id} type="number" min={0} max={86400} value={v.wait} placeholder="0" onChange={set("wait")} />}</Field>
+        <Field label="Longest wait (seconds)" hint="With doubling, the wait stops growing here">{(id) => <TextInput id={id} type="number" min={0} max={604800} value={v.longest} placeholder="3600" onChange={set("longest")} />}</Field>
+      </div>
+      <label className="cc-switch"><input type="checkbox" role="switch" aria-label="Double the wait each time" checked={doubling} onChange={(e) => setDoubling(e.target.checked)} />
+        <span className="cc-switch-track" aria-hidden="true" />Double the wait each time</label>
+      <Field label="Move items that fail for good to" hint="A dead-letter queue: the item keeps its error and says where it came from; fix it there and move it back">
+        {(id) => <Select id={id} value={v.dead} onChange={set("dead")} options={[{ value: "", label: "Keep them here" }, ...queues.filter((q) => q.id !== x?.id).map((q) => ({ value: q.id, label: q.name }))]} />}</Field>
       <label className="cc-switch"><input type="checkbox" role="switch" aria-label="Encrypt item data" checked={encrypt} onChange={(e) => setEncrypt(e.target.checked)} />
         <span className="cc-switch-track" aria-hidden="true" />Encrypt item data</label>
       <p className="cc-list-hint">Encrypted items are kept in the database with the credential vault's key and shown only to people and agents allowed to see the queue; searching their data no longer finds them.</p>
-      <p className="cc-list-hint">The agent receives each item in an input named work_item and its id in work_item_id. A failed run retries the item until its attempts are used.</p>
+      <p className="cc-list-hint">The agent receives each item in an input named work_item and its id in work_item_id. A failed run retries the item until its attempts are used, after the wait above.</p>
     </Dialog>
   );
 }
@@ -334,6 +346,7 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
           <dt>Attempts per item</dt><dd>{x.max_attempts}</dd><dt>Service level</dt><dd>{x.sla_minutes ? x.sla_minutes + " minutes" : "None"}</dd>
           <dt>Processing</dt><dd>{x.processing ? "On" + (x.run_as ? " (as " + x.run_as + ")" : "") : "Off"}</dd>{x.model && <><dt>Item model</dt><dd>{x.model.name}</dd></>}
           <dt>Item data</dt><dd>{x.encrypt_data ? "Encrypted in the database" : "Not encrypted"}</dd>
+          <dt>Retry wait</dt><dd>{x.retry_delay_seconds ? x.retry_delay_seconds + " s" + (x.retry_doubling ? ", doubled each time" : "") + (x.retry_max_delay_seconds ? ", at most " + x.retry_max_delay_seconds + " s" : "") : "At once"}</dd>
         </dl>
         {manage && <span><Button kind="secondary" onClick={() => onEdit(x)}>Edit settings</Button></span>}
       </div>}

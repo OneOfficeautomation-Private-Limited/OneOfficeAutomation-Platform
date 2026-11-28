@@ -385,8 +385,9 @@ one by one on a runner pool, with retries and a service level.
    list**; then **Save model**. While queues using a model have items, it can gain optional fields but not lose or
    change fields.
 2. Press **Create work queue**: **Name**, **Description**, **Work item model**, **Agent that works the items**,
-   **Runner pool**, **Service level (minutes from added to done)**, **Attempts per item** (1 to 10) and **Encrypt
-   item data**.
+   **Runner pool**, **Service level (minutes from added to done)**, **Attempts per item** (1 to 10), **When an item
+   fails** (**Wait before trying again**, **Double the wait each time**, **Longest wait**, and **Move items that fail
+   for good to** another queue) and **Encrypt item data**.
 3. Press **Create work queue** in the dialog.
 
 **Encrypt item data** keeps each item's data encrypted in the database with the credential vault's key (the same

@@ -215,4 +215,45 @@ class WorkQueueUpgradesTest {
         // the CSV export is readable too
         assertTrue(cr.platform.exportCsv(admin, qid, null).contains("GB29NWBK60161331926819"));
     }
+
+    /** 29 Nov 2026: a queue's retry policy (a wait, doubled, up to a longest wait) and its dead-letter queue. */
+    @Test void retryWaitsAndADeadLetterQueue() {
+        String dlq = (String) cr.platform.saveQueue(admin, null, Map.of("name", "Invoices to fix", "max_attempts", 1), null).get("id");
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.saveQueue(admin, qid, Map.of("name", "Invoices", "max_attempts", 3, "retry_delay_seconds", 90_000), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.saveQueue(admin, qid, Map.of("name", "Invoices", "max_attempts", 3, "retry_delay_seconds", 60, "retry_max_delay_seconds", 30), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.saveQueue(admin, qid, Map.of("name", "Invoices", "max_attempts", 3, "dead_letter_queue", qid), null)));
+        cr.platform.saveQueue(admin, qid, Map.of("name", "Invoices", "max_attempts", 3, "retry_delay_seconds", 60, "retry_doubling", true,
+                "retry_max_delay_seconds", 100, "dead_letter_queue", dlq), null);
+        // the waits: 60, then 120 capped at 100
+        Map<String, Object> q = db.one("SELECT * FROM queues WHERE id = ?", qid);
+        assertEquals(60, Platform.retryWait(q, 1));
+        assertEquals(100, Platform.retryWait(q, 2));
+        run("run_1", "running");
+        String id = add(Map.of("n", 1));
+        assertEquals(id, bot("run_1", Map.of("op", "get_next", "queue", "Invoices")).get("item_id"));
+        assertEquals(true, bot("run_1", Map.of("op", "fail", "queue", "Invoices", "item_id", id, "error", "portal down")).get("will_retry"));
+        Map<String, Object> row = db.one("SELECT status, defer_until FROM queue_items WHERE id = ?", id);
+        assertEquals("retry", row.get("status"));
+        assertNotNull(row.get("defer_until"));
+        assertEquals(false, bot("run_1", Map.of("op", "get_next", "queue", "Invoices")).get("found"), "waiting: not taken yet");
+        db.update("UPDATE queue_items SET defer_until = ? WHERE id = ?", Instant.now().minusSeconds(1), id);
+        assertEquals(id, bot("run_1", Map.of("op", "get_next", "queue", "Invoices")).get("item_id"), "the wait is over");
+        assertEquals(true, bot("run_1", Map.of("op", "fail", "queue", "Invoices", "item_id", id, "error", "portal down")).get("will_retry"));
+        db.update("UPDATE queue_items SET defer_until = ? WHERE id = ?", Instant.now().minusSeconds(1), id);
+        bot("run_1", Map.of("op", "get_next", "queue", "Invoices"));
+        assertEquals(false, bot("run_1", Map.of("op", "fail", "queue", "Invoices", "item_id", id, "error", "portal down")).get("will_retry"), "third try: no more");
+        // failed for good: moved to the dead-letter queue, still failed, saying where it came from
+        Map<String, Object> moved = db.one("SELECT queue_id, status, moved_from FROM queue_items WHERE id = ?", id);
+        assertEquals(dlq, moved.get("queue_id"));
+        assertEquals("failed", moved.get("status"));
+        assertEquals(qid, moved.get("moved_from"));
+        assertTrue(audited("queue.item_dead_letter"));
+        // an item of a queue without a policy is retried at once, as before
+        cr.platform.saveQueue(admin, qid, Map.of("name", "Invoices", "max_attempts", 3, "retry_delay_seconds", 0, "dead_letter_queue", ""), null);
+        String id2 = add(Map.of("n", 2));
+        bot("run_1", Map.of("op", "get_next", "queue", "Invoices"));
+        bot("run_1", Map.of("op", "fail", "queue", "Invoices", "item_id", id2, "error", "x"));
+        assertNull(db.one("SELECT defer_until FROM queue_items WHERE id = ?", id2).get("defer_until"));
+        assertEquals(id2, bot("run_1", Map.of("op", "get_next", "queue", "Invoices")).get("item_id"));
+    }
 }

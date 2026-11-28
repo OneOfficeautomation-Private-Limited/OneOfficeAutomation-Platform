@@ -150,7 +150,9 @@ export type Trigger = { id: string; name: string; kind: string; bot_path: string
   folder?: string | null; pattern?: string | null; config?: Record<string, unknown> | null };
 /** A work queue: items an agent works one by one on a runner pool, with a service level and attempts per item. */
 export type WorkQueue = { id: string; name: string; description?: string | null; bot_path?: string | null; pool_id?: string | null; sla_minutes?: number | null; max_attempts: number;
-  model_id?: string | null; processing: boolean; run_as?: string | null; counts: Record<string, number>; overdue?: number; encrypt_data?: boolean | null };
+  model_id?: string | null; processing: boolean; run_as?: string | null; counts: Record<string, number>; overdue?: number; encrypt_data?: boolean | null;
+  /** Retry policy (29 Nov 2026): wait before trying a failed item again, doubled each time up to the longest wait; dead-letter queue for items failing for good. */
+  retry_delay_seconds?: number | null; retry_doubling?: boolean | null; retry_max_delay_seconds?: number | null; dead_letter_queue?: string | null };
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
   data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null };
 /** The fields every item of a queue has (AA's work item template). */

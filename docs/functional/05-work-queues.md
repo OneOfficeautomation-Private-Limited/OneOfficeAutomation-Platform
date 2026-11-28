@@ -32,6 +32,8 @@ agent was unsure about, queue members, export and import, retention and permissi
 | Agent | The agent that processes items; its live production version runs. Required before processing can start. |
 | Runner pool | The pool whose runners process items. Required before processing can start. |
 | Attempts per item | 1-10 (default 1) |
+| Wait before trying again | 0 seconds to 1 day (empty or 0: at once); optionally doubled after each try, up to a longest wait (up to 7 days) |
+| Move items that fail for good to | Optional dead-letter queue (another queue) |
 | Service level (minutes) | Optional; items waiting longer count as overdue |
 | Work item model | Optional; can only be changed while the queue has no items |
 | Processing | On or off; off for a new queue |
@@ -111,7 +113,13 @@ Transitions:
 ## 6. Attempts, retries and deferral
 
 - Attempts per item (1-10) is the total number of runs an item may get. A failed run with attempts left puts the item
-  in `retry`, so it is picked up again automatically.
+  in `retry`, so it is picked up again automatically: at once, or (29 Nov 2026) after the queue's **wait before trying
+  again** (`defer_until`), doubled after each try when **Double the wait each time** is on, never longer than the
+  **longest wait**.
+- An item that fails for good (no attempts left, or a business exception) moves to the queue's dead-letter queue when it
+  has one: still `failed`, with its error and `moved_from` (the queue it came from); the move is audited
+  (`queue.item_dead_letter`). Fix it there and **Move** it back. Queue export and import carry the policy (the
+  dead-letter queue by name).
 - A stopped run never leads to a retry.
 - A person can **Retry** failed or deferred items (attempts start again from 0), and **Defer** waiting or failed items
   to put them aside, optionally until a time (`until`, an ISO time): once that time has passed, processing picks the
