@@ -68,6 +68,10 @@ public final class InsightsModule implements CommandCenterModule {
             Object out;
             if (m.equals("GET") && route.isEmpty()) out = alerts.list(u, ctx.query(ex));
             else if (m.equals("POST") && route.equals("acknowledge")) out = alerts.acknowledge(u, (List<?>) ctx.jsonBody(ex).getOrDefault("ids", List.of()), ip);
+            // Notify me (29 Nov 2026): a person's own notices about an agent or a run, in their task inbox
+            else if (m.equals("POST") && route.equals("notify-me")) out = alerts.notifyMe(u, ctx.jsonBody(ex), ip);
+            else if (m.equals("GET") && route.equals("mine")) out = Map.of("notices", alerts.mine(u));
+            else if (m.equals("DELETE") && route.startsWith("mine/")) { alerts.removeMine(u, route.substring(5), ip); out = Map.of("ok", true); }
             else throw ModuleContext.notFound("The route /api/alerts/" + route);
             ctx.sendJson(ex, 200, out);
         });

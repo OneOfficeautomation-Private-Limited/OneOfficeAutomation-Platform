@@ -8,6 +8,7 @@ import { AgentAnalysis, ExportAgents, ImportAgents, RepoFiles } from "./RepoTool
 import { Analysis, ColumnsDialog, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText } from "../studio/columns";
 import { PageIntro } from "../shell/PageIntro";
 import { ShareTemplate } from "./ShareTemplate";
+import { NotifyMeDialog } from "../modules/insights/NotifyMe";
 import { HelpLinks } from "../shell/HelpLinks";
 import { varRef } from "../studio/variables";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
@@ -34,7 +35,7 @@ const AgentIcon = ({ kind }: { kind: string }) => <span className={"cc-aico is-"
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const ACCESS = [["view", "View: see and export"], ["run", "Run: also run and schedule"], ["edit", "Edit: also check out, check in, move, delete"], ["manage", "Manage: also live version and labels"]];
 
-type Dlg = null | { kind: "agent"; a: RepoAgent } | { kind: "folder"; parent: string } | { kind: "rename" } | { kind: "permissions" } | { kind: "deleted" } | { kind: "approvals" }
+type Dlg = null | { kind: "agent"; a: RepoAgent } | { kind: "notify"; a: RepoAgent } | { kind: "folder"; parent: string } | { kind: "rename" } | { kind: "permissions" } | { kind: "deleted" } | { kind: "approvals" }
   | { kind: "run"; a: RepoAgent; from?: "agent" } | { kind: "export" } | { kind: "import" } | { kind: "share"; a: RepoAgent };
 
 const HELP: HelpTopic = { title: "Agents",
@@ -120,6 +121,8 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
   const rowMenu = (a: RepoAgent) => [
     { key: "open", label: "Open", onSelect: () => setDialog({ kind: "agent", a }) },
     ...(can("runs.start") && a.production_version && kindOf(a.path) === "Agent" ? [{ key: "run", label: "Run…", onSelect: () => setDialog({ kind: "run", a }) }] : []),
+    // Notify me (29 Nov 2026): anyone who sees the agent can be told when its runs fail or succeed
+    ...(kindOf(a.path) === "Agent" ? [{ key: "notify", label: "Notify me…", onSelect: () => setDialog({ kind: "notify", a }) }] : []),
     { key: "folder", label: "Show its folder", onSelect: () => setFolder(folderOf(a.path)) },
     ...(can("apitasks.manage") && kindOf(a.path) === "Agent" ? [apis.has(a.path)
       ? { key: "api", label: "Open its Agent API", onSelect: () => { location.hash = "#/apitasks"; } }
@@ -293,6 +296,7 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
       {dialog?.kind === "deleted" && <Deleted api={api} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); load(); }} />}
       {dialog?.kind === "approvals" && <Approvals api={api} user={user} onClose={() => { setDialog(null); load(); }} onNotice={onNotice} />}
       {dialog?.kind === "export" && <ExportAgents api={api} onClose={() => setDialog(null)} onNotice={onNotice} />}
+      {dialog?.kind === "notify" && <NotifyMeDialog api={api} path={dialog.a.path} onClose={() => setDialog(null)} onNotice={onNotice} />}
       {dialog?.kind === "share" && sharing && <ShareTemplate api={api} categories={sharing} path={dialog.a.path} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); setDialog(null); }} />}
       {dialog?.kind === "import" && <ImportAgents api={api} folder={folder} onClose={() => { setDialog(null); load(); }} onDone={(m) => { onNotice(m); load(); }} />}
     </section>

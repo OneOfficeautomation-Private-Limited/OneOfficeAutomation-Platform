@@ -181,4 +181,37 @@ class AlertsTest {
         assertTrue(json.contains("Attention") && json.contains("Pay failed: X") && json.contains("\"Agent\"") && json.contains("https://cc.example.com/next/#/activity?run=r1"), json);
         assertFalse(JsonLite.write(Alerts.teamsCard("t", "m", Map.of("name", "n"), "#/x", null, "")).contains("Action.OpenUrl"));   // no public address: no button
     }
+
+    /** 29 Nov 2026: Notify me: a person's own notices about an agent's runs or one run, without alerts.manage. */
+    @Test @Order(12)
+    void notifyMeTellsThePersonAboutAnAgentOrOneRun() throws Exception {
+        Alerts alerts = cr.modules.service(Alerts.class);
+        assertEquals("CR.BAD_INPUT", code(() -> alerts.notifyMe(carl, Map.of(), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> alerts.notifyMe(admin, Map.of("agent", "Ops/Backup.flow.json", "on", "sometimes"), null)));
+        // either: two notices, asked twice still two
+        alerts.notifyMe(admin, Map.of("agent", "Ops/Backup.flow.json", "on", "either"), null);
+        Map<String, Object> again = alerts.notifyMe(admin, Map.of("agent", "Ops/Backup.flow.json", "on", "either"), null);
+        assertEquals(2, ((List<?>) again.get("notices")).size());
+        assertEquals(List.of("Backup fails", "Backup succeeds"), alerts.mine(admin).stream().map(n -> String.valueOf(n.get("name"))).sorted().toList());
+        int before = db.query("SELECT id FROM human_tasks WHERE kind = 'notification' AND assignee = 'user:admin'").size();
+        run("Ops/Backup.flow.json", "success", null);
+        alerts.check();
+        assertEquals(before + 1, db.query("SELECT id FROM human_tasks WHERE kind = 'notification' AND assignee = 'user:admin'").size());
+        // one run: told when it ends, then the notice is gone
+        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, inputs, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "run_long1", "Finance/Pay.flow.json", 1, device, "running", "{}", "admin", "manual", Instant.now(), false, false);
+        alerts.notifyMe(admin, Map.of("run", "run_long1"), null);
+        alerts.check();
+        assertTrue(alerts.mine(admin).stream().anyMatch(n -> "run_ended".equals(n.get("kind"))));   // still running: still waiting
+        db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ?", Instant.now(), JsonLite.write(Map.of("code", "WEB.TIMEOUT", "message", "slow")), "run_long1");
+        alerts.check();
+        assertFalse(alerts.mine(admin).stream().anyMatch(n -> "run_ended".equals(n.get("kind"))));   // told once, then removed
+        Map<String, Object> told = db.one("SELECT title, description FROM human_tasks WHERE kind = 'notification' AND description LIKE 'Pay failed%'");
+        assertNotNull(told);
+        // only the owner removes a notice
+        String id = (String) alerts.mine(admin).get(0).get("id");
+        assertEquals("CR.NOT_FOUND", code(() -> alerts.removeMine(carl, id, null)));
+        alerts.removeMine(admin, id, null);
+        assertEquals(1, alerts.mine(admin).size());
+    }
 }

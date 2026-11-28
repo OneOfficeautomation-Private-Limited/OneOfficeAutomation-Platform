@@ -14,6 +14,7 @@ import { repeats } from "./Schedules";
 import { logFields } from "../studio/flowEdit";
 import { SuspendedRuns } from "./SuspendedRuns";
 import { PageIntro } from "../shell/PageIntro";
+import "../modules/insights/consoleApi";
 import { errorLink } from "../components/errorLink";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
@@ -278,6 +279,9 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     const one = (what: string, call: () => Promise<unknown>) => call().then(() => { onNotice(what + "."); load(); loadSummary(); }, (e) => setError(message(e)));
     return [
       { key: "open", label: "Open", onSelect: () => openRun(r.id) },
+      // Notify me (29 Nov 2026): told once in one's own task inbox when this run ends
+      ...(active ? [{ key: "notify", label: "Notify me when it ends", onSelect: () => api.notifyMe({ run: r.id }).then(
+        () => onNotice("You will be told in your task inbox when this run of " + name(r.bot_path) + " ends."), (e) => setError(message(e))) }] : []),
       ...(can("runs.start") && active ? [{ key: "stop", label: "Stop", onSelect: () => one("Stop asked for the run of " + name(r.bot_path) + " (after the current step)", () => api.control(r.id, "stop")) }] : []),
       ...(can("runs.start") && !active ? [{ key: "rerun", label: "Run again", onSelect: () => one("Started " + name(r.bot_path) + " again", () => api.rerun(r.id)) }] : []),
       ...(can("repo.view") ? [{ key: "agent", label: "Open the agent in Agents", onSelect: () => { location.hash = "#/automation?q=" + encodeURIComponent(name(r.bot_path)); } }] : []),
