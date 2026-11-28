@@ -61,6 +61,7 @@ Read a document's status and what Document Automation read from it, by its id: f
 | `file_name` | Text | The document's file name. |
 | `reviewed_by` | Text | Who approved or rejected it, when reviewed. |
 | `error` | Text | Why reading failed, when it failed. |
+| `parts` | List | When the file held several documents (a process that recognises and splits): each one's document_id, status, doc_type and file_name. Empty otherwise. |
 
 *Time limit 60 s; safe to repeat.*
 
@@ -131,10 +132,11 @@ Send a document to a live Document Automation process. Optionally wait until it 
 
 | Name | Type | Description |
 | --- | --- | --- |
-| `document_id` | Text | The document's id in Document Automation. |
+| `document_id` | Text | The document's id in Document Automation (when the file was one document of a process that recognises types: that document's id). |
 | `status` | Text | processing, success (read and checked), validation (waits for a reviewer), invalid or failed. |
 | `needs_review` | Yes/No | True when a person must review it (only known when waiting). |
 | `fields` | Dictionary | The fields read, by name (only when waiting). |
+| `parts` | List | When the file held several documents (a process that recognises and splits): each one's document_id, status, doc_type and file_name. Empty otherwise. |
 
 *Time limit 900 s; needs: filesystem.*
 
@@ -190,5 +192,6 @@ Wait until a document is read, or until it is also reviewed when it needs a revi
 | `file_name` | Text | The document's file name. |
 | `reviewed_by` | Text | Who approved or rejected it, when reviewed. |
 | `error` | Text | Why reading failed, when it failed. |
+| `parts` | List | When the file held several documents (a process that recognises and splits): each one's document_id, status, doc_type and file_name. Empty otherwise. |
 
 *Time limit 86400 s.*

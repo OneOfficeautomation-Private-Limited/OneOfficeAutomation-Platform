@@ -69,7 +69,10 @@ export function DocumentAutomation({ api, user }: { api: CrApi; user?: CrUser })
   if (plugin && user) {
     const tenant = (user as CrUser & { tenant?: string }).tenant;
     return <App api={docflow} embedded user={user.display_name || user.username} tenants={tenant ? [tenant] : []}
-      status={service ? <span className={"cc-pill is-" + PILL[service.status]} title={service.message}><span className="cc-pill-dot" />DocFlow {service.version ?? ""} · {LABEL[service.status]}</span> : undefined} />;
+      status={service ? <>
+        <span className={"cc-pill is-" + PILL[service.status]} title={service.message}><span className="cc-pill-dot" />DocFlow {service.version ?? ""} · {LABEL[service.status]}</span>
+        {service.callback === false && <span className="cc-pill is-pending" role="note" title={service.callbackMessage}><span className="cc-pill-dot" />Cannot call back</span>}
+      </> : undefined} />;
   }
   return (
     <section className="st-page cc-home cc-list df-start" aria-labelledby="cc-da-title">
@@ -93,6 +96,7 @@ export function DocumentAutomation({ api, user }: { api: CrApi; user?: CrUser })
               <p className="df-start-state"><span className={"cc-pill is-" + PILL[service.status]}><span className="cc-pill-dot" />{LABEL[service.status]}</span>
                 {service.version && <strong>DocFlow {service.version}</strong>}</p>
               <p>{service.message}</p>
+              {service.callback === false && <p className="df-text-warn" role="note">{service.callbackMessage}</p>}
               <p className="st-muted">This release is tested with DocFlow {service.tested} (works from {service.minimum}).</p>
             </> : <p className="st-muted">The service's state is not available here.</p>}
           </div>

@@ -132,7 +132,9 @@ export const HINTS = {
   reviewReject: "The document is marked as rejected and nothing is delivered.",
   changeType: "Read the document again as another document type.",
   einvoiceFirst: "Uses an e-invoice's own XML instead of reading the page, and checks the values read against its QR code. Choose which standards below; all by default.",
-  fieldThresholds: "A field listed here goes to review under its own level, not the one above: for example the total under 99%.",
+  fieldThresholds: "A field listed here goes to review under its own level, not the one above: for example the total under 99%. "
+    + "A level can also be lower: the built-in reader is 75% sure of names it takes from a heading (supplier, provider), so set those at 70%, "
+    + "or let a Reference data lookup in step 5 confirm them.",
   wronglyAutoApproved: "Went straight through with a wrong value, so no one checked it. Keep this at 0.",
   addToTestSet: "Copies this document and its approved values into a test set, to test engines on it later.",
 };

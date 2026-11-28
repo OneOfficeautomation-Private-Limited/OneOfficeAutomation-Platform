@@ -8,6 +8,8 @@ import { CrApi } from "../../api/cr";
 export interface DocFlowVersion {
   status: "compatible" | "newer" | "too_old" | "other_contract" | "unreachable" | "not_set_up" | "unknown";
   compatible: boolean; version: string | null; tested: string; minimum: string; contract: string; message: string;
+  /** Whether DocFlow knows this One CommandCenter's address (DocFlow 3.4.3; null or absent: not said), and what to do when not. */
+  callback?: boolean | null; callbackMessage?: string;
 }
 
 declare module "../../api/cr" {

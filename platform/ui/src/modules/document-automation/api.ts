@@ -439,6 +439,8 @@ export interface DocFlowApi {
   agentPaths(): Promise<string[]>;
   /** Step 7: the runner pools an agent can run on. */
   runnerPools(): Promise<{ id: string; name: string }[]>;
+  /** Step 7: whether the person has a default runner (null: not known here), for "Your default runner". */
+  hasDefaultRunner(): Promise<boolean | null>;
   /** Step 8: a dry run of the saved process on one document (DocFlow 3.4.1); nothing is kept, reviewed or sent. */
   tryInProcess(processId: string, file: File): Promise<ProcessTryResult>;
   /** DA-1: whether "Sign in with Microsoft" is offered for email inboxes (a Microsoft app is set up). */
@@ -847,6 +849,7 @@ export class SampleApi implements DocFlowApi {
   }
   async agentPaths() { return ["Finance/Post invoice to ERP.flow.json", "Finance/Upload to SharePoint.flow.json", "Shared/Send to SFTP.flow.json"]; }
   async runnerPools() { return [{ id: "finance", name: "Finance runners" }, { id: "night", name: "Night shift" }]; }
+  async hasDefaultRunner() { return true; }
   async vaultRefs() { return [{ ref: "mail/invoices/password", label: "mail · invoices · password" }, { ref: "m365/app/secret", label: "m365 · app · secret" }]; }
   private msPolls = 0;
   async msSignInReady() { return true; }

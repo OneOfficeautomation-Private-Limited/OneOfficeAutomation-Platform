@@ -392,6 +392,12 @@ export class HttpDocFlowApi implements DocFlowApi {
     return ((await r.json() as { pools?: { id: string; name: string }[] }).pools ?? []).map((p) => ({ id: p.id, name: p.name }));
   }
 
+  async hasDefaultRunner(): Promise<boolean | null> {
+    const r = await this.fetcher("/api/me/devices", { credentials: "same-origin" }).catch(() => null);
+    if (!r || !r.ok) return null;
+    return !!(await r.json() as { default_runner?: string | null }).default_runner;
+  }
+
   async vaultRefs(): Promise<{ ref: string; label: string }[]> {
     // the platform's vault folders the person may use, with their credentials' attributes (never the values)
     const r = await this.fetcher("/api/lockers", { credentials: "same-origin" });

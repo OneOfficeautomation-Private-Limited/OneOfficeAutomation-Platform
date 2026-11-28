@@ -166,6 +166,15 @@ class DocFlowProxyTest {
             assertEquals("too_old", proxy(cr).version().get("status"));
             versionJson = "{}";
             assertEquals("unknown", proxy(cr).version().get("status"));
+            // 28 Nov 2026: DocFlow 3.4.3 says whether it can call this One CommandCenter back
+            versionJson = "{\"version\":\"" + PINNED + "\",\"platformCallback\":false}";
+            Map<String, Object> noCall = proxy(cr).version();
+            assertEquals(false, noCall.get("callback"));
+            assertTrue(String.valueOf(noCall.get("callbackMessage")).contains("DOCAUTO_PLATFORM_URL"));
+            versionJson = "{\"version\":\"" + PINNED + "\",\"platformCallback\":true}";
+            Map<String, Object> calls = proxy(cr).version();
+            assertEquals(true, calls.get("callback"));
+            assertNull(calls.get("callbackMessage"));
         } finally { versionJson = "{\"version\":\"" + PINNED + "\"}"; }
         assertTrue(Rbac.allowed("viewer", "docs.view"));                       // everyone who may see the page may see this
     }

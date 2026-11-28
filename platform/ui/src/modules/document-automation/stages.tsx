@@ -528,11 +528,13 @@ export function DeliveryDialog({ open, value, onClose, onSave, api, processId }:
   // step 7: the agents, runner pools and vault entries offered as lists (null: not readable here, so typed)
   const [agents, setAgents] = useState<string[] | null | undefined>(undefined);
   const [pools, setPools] = useState<{ id: string; name: string }[] | null>(null);
+  const [hasRunner, setHasRunner] = useState<boolean | null>(null);   // the person's default runner (null: not known)
   const [vault, setVault] = useState<VaultRef[] | null | undefined>(undefined);
   useEffect(() => {
     if (!api) { setAgents(null); setVault(null); return; }
     api.agentPaths().then(setAgents, () => setAgents(null));
     api.runnerPools().then(setPools, () => setPools(null));
+    api.hasDefaultRunner().then(setHasRunner, () => setHasRunner(null));
     api.vaultRefs().then((rs) => setVault(rs.map((r) => { const [locker = "", name = "", attribute = ""] = r.ref.split("/"); return { locker, name, attribute }; })), () => setVault(null));
   }, [api]);
   return (
@@ -587,6 +589,9 @@ export function DeliveryDialog({ open, value, onClose, onSave, api, processId }:
             : <TextInput id={id} value={d.pool ?? ""} placeholder="pool id" onChange={(e) => setD({ ...d, pool: e.target.value })} />}
         </Field>
       )}
+      {d.type === "start_bot" && !d.pool && hasRunner === false && <p className="df-small df-text-warn" role="alert" style={{ margin: 0 }}>
+        You have no default runner, so this agent would not start: choose a runner pool above, or first set your default
+        runner in My account (your name at the top right, then My devices).</p>}
       <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
         <legend style={{ fontWeight: 600, padding: 0, marginBottom: 6 }}>Send when a document is</legend>
         <p className="df-small" style={{ margin: "0 0 6px" }}>Usually: Done with no review, and Approved by a reviewer.</p>
@@ -717,7 +722,7 @@ export function CheckDialog({ open, value, design, tables, processes = [], onClo
   const ready = (() => {
     switch (c.type) {
       case "expression": return !!String(p.expression ?? "").trim();
-      case "lookup": return known("field") && !!(p.table && p.column);
+      case "lookup": return known("field") && !!(p.table && p.column) && (!p.whereColumn || !!String(p.whereValue ?? "").trim());
       case "threshold": return known("field") && !isNaN(parseAmount(p.value)) && (p.op !== "between" && p.op !== "outside" || !isNaN(parseAmount(p.value2)));
       case "pattern": return known("field") && !!String(p.pattern ?? "").trim() && (() => { try { new RegExp(String(p.pattern)); return true; } catch { return false; } })();
       case "date_range": return known("field") && (!!p.notFuture || !!p.notOlderThanDays || !!p.notLaterThanDays);
@@ -789,6 +794,12 @@ export function CheckDialog({ open, value, design, tables, processes = [], onClo
             options={[{ value: "", label: tables.length ? "Choose a table" : "No tables yet" }, ...tables.map((t) => ({ value: t.id, label: t.name }))]} />}</Field>
           <Field label="Column to match">{(id) => <Select id={id} value={String(p.column ?? "")} onChange={(e) => setP({ column: e.target.value })}
             options={[{ value: "", label: "Choose a column" }, ...(table?.columns ?? []).map((col) => ({ value: col, label: col }))]} />}</Field>
+          {/* DocFlow 3.4.3: the row found must also have a value in another column, for example Status = active */}
+          <Field label="Only rows where (optional)" hint="For example Status: a supplier marked blocked then fails the check.">
+            {(id) => <Select id={id} value={String(p.whereColumn ?? "")} onChange={(e) => setP({ whereColumn: e.target.value || undefined, whereValue: e.target.value ? p.whereValue : undefined })}
+              options={[{ value: "", label: "Any row" }, ...(table?.columns ?? []).filter((col) => col !== p.column).map((col) => ({ value: col, label: col }))]} />}</Field>
+          {!!p.whereColumn && <Field label="is">{(id) => <TextInput id={id} value={String(p.whereValue ?? "")} placeholder="active"
+            onChange={(e) => setP({ whereValue: e.target.value })} />}</Field>}
         </div>
       )}
       {c.type === "duplicate" && fieldList("fields", "Same values in these fields means a duplicate")}

@@ -25,10 +25,11 @@ public final class DocumentAutomationPackage {
     @Action(id = "send", name = "Send document to process", category = "Document Automation", timeoutSeconds = 900, capabilities = "filesystem",
             description = "Send a document to a live Document Automation process. Optionally wait until it is read, to use its fields and status in the agent.",
             panel = "process, path, [Wait for the fields: wait] | process_version")
-    @Output(name = "document_id", type = OoaType.STRING, description = "The document's id in Document Automation.")
+    @Output(name = "document_id", type = OoaType.STRING, description = "The document's id in Document Automation (when the file was one document of a process that recognises types: that document's id).")
     @Output(name = "status", type = OoaType.STRING, description = "processing, success (read and checked), validation (waits for a reviewer), invalid or failed.")
     @Output(name = "needs_review", type = OoaType.BOOLEAN, description = "True when a person must review it (only known when waiting).")
     @Output(name = "fields", type = OoaType.DICTIONARY, description = "The fields read, by name (only when waiting).")
+    @Output(name = "parts", type = OoaType.LIST, description = "When the file held several documents (a process that recognises and splits): each one's document_id, status, doc_type and file_name. Empty otherwise.")
     @SuppressWarnings("unchecked")
     public Map<String, Object> send(ActionContext ctx,
             @Input(name = "process", type = OoaType.STRING, description = "The process's name (or id) as shown in Document Automation. It must be live.") String process,
@@ -47,8 +48,10 @@ public final class DocumentAutomationPackage {
         if (processVersion != null && processVersion > 0) req.put("process_version", processVersion);
         Map<String, Object> r = docflow(ctx).apply(req);
         ctx.info("Sent " + name + " to " + r.getOrDefault("process", process) + ": " + r.get("status"));
+        if (r.get("parts") instanceof List<?> parts && !parts.isEmpty())
+            ctx.info(name + " held " + parts.size() + " documents: use the parts output (each one's document_id) to read them");
         return Out.of("document_id", r.get("document_id"), "status", String.valueOf(r.get("status")), "needs_review", Boolean.TRUE.equals(r.get("needs_review")),
-                "fields", r.get("fields") instanceof Map<?, ?> f ? f : Map.of());
+                "fields", r.get("fields") instanceof Map<?, ?> f ? f : Map.of(), "parts", r.get("parts") instanceof List<?> l ? l : List.of());
     }
 
     private static Function<Map<String, Object>, Map<String, Object>> docflow(ActionContext ctx) {
@@ -79,6 +82,7 @@ public final class DocumentAutomationPackage {
     @Output(name = "file_name", type = OoaType.STRING, description = "The document's file name.")
     @Output(name = "reviewed_by", type = OoaType.STRING, description = "Who approved or rejected it, when reviewed.")
     @Output(name = "error", type = OoaType.STRING, description = "Why reading failed, when it failed.")
+    @Output(name = "parts", type = OoaType.LIST, description = "When the file held several documents (a process that recognises and splits): each one's document_id, status, doc_type and file_name. Empty otherwise.")
     public Map<String, Object> getResult(ActionContext ctx,
             @Input(name = "document_id", type = OoaType.STRING, description = D_DOC_ID) String documentId) {
         return outputs(ask(ctx, Map.of("op", "get", "document_id", id(documentId))));
@@ -98,6 +102,7 @@ public final class DocumentAutomationPackage {
     @Output(name = "file_name", type = OoaType.STRING, description = "The document's file name.")
     @Output(name = "reviewed_by", type = OoaType.STRING, description = "Who approved or rejected it, when reviewed.")
     @Output(name = "error", type = OoaType.STRING, description = "Why reading failed, when it failed.")
+    @Output(name = "parts", type = OoaType.LIST, description = "When the file held several documents (a process that recognises and splits): each one's document_id, status, doc_type and file_name. Empty otherwise.")
     public Map<String, Object> waitForDocument(ActionContext ctx,
             @Input(name = "document_id", type = OoaType.STRING, description = D_DOC_ID) String documentId,
             @Input(name = "until", type = OoaType.STRING, required = false, defaultValue = "\"read\"", enumValues = {"read", "reviewed"},
@@ -282,6 +287,7 @@ public final class DocumentAutomationPackage {
         return Out.of("status", String.valueOf(r.get("status")), "done", Boolean.TRUE.equals(r.get("done")), "needs_review", Boolean.TRUE.equals(r.get("needs_review")),
                 "reviewed", Boolean.TRUE.equals(r.get("reviewed")), "fields", r.get("fields") instanceof Map<?, ?> f ? f : Map.of(), "tables", tables,
                 "confidence", r.get("confidence") instanceof Map<?, ?> c ? c : Map.of(), "document_type", r.get("doc_type"), "file_name", r.get("file_name"),
-                "reviewed_by", r.get("validated_by"), "error", r.get("error") == null ? null : String.valueOf(r.get("error")));
+                "reviewed_by", r.get("validated_by"), "error", r.get("error") == null ? null : String.valueOf(r.get("error")),
+                "parts", r.get("parts") instanceof List<?> p ? p : List.of());
     }
 }

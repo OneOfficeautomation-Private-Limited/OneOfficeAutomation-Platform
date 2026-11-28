@@ -730,11 +730,16 @@ public final class DocFlowProxy {
         out.put("process", flow.get("name"));
         out.put("status", d.get("status"));
         if (wait && d.get("documentId") != null) {
-            HttpResponse<byte[]> full = send("GET", "df/documents/" + d.get("documentId"), null, null, null, person);
-            if (full.statusCode() == 200 && JsonLite.parse(new String(full.body(), StandardCharsets.UTF_8)) instanceof Map<?, ?> fd) {
+            // 28 Nov 2026: a file that turned out to be one document answers with that document, not its batch (older
+            // DocFlow answers with the batch); a mixed batch lists its parts
+            try {
+                Map<String, Object> fd = docOf(String.valueOf(d.get("documentId")));
+                out.put("document_id", fd.get("id"));
                 out.put("status", fd.get("status"));
                 out.put("fields", fd.get("fields"));
-            }
+                Object parts = result(fd).get("parts");
+                if (parts != null) out.put("parts", parts);
+            } catch (OoaException e) { /* not readable now: the status sent stays */ }
         }
         out.put("needs_review", "validation".equals(out.get("status")));
         return out;
@@ -887,9 +892,13 @@ public final class DocFlowProxy {
                 if (!Set.of("csv", "json", "original").contains(kind)) throw new OoaException("CR.BAD_INPUT", "Unknown kind '" + kind + "'; use csv, json or original");
                 Map<String, Object> d = docOf(id);
                 need(user, processFolders().getOrDefault(String.valueOf(d.get("flowId")), ""), "view", all, "see this document");
-                HttpResponse<byte[]> r = kind.equals("original") ? send("GET", "documents/" + id + "/file", null, null, null, "Command Center")
-                        : send("GET", "documents/" + id + "/export", "format=" + kind, null, null, "Command Center");
-                if (r.statusCode() == 404) throw new OoaException("CR.NOT_FOUND", "Document " + id + " has no " + (kind.equals("original") ? "file" : "result") + " yet", "Wait until the document is read, then try again.");
+                String fileId = d.get("id") != null ? String.valueOf(d.get("id")) : id;
+                if (!kind.equals("original") && "failed".equals(String.valueOf(d.get("status"))))
+                    throw new OoaException("DOCS.FAILED", "Document " + fileId + " could not be read" + failure(d.get("error")) + ": it has no results",
+                            "Download kind original to get the file it was sent as, or send a readable copy again.");
+                HttpResponse<byte[]> r = kind.equals("original") ? send("GET", "documents/" + fileId + "/file", null, null, null, "Command Center")
+                        : send("GET", "documents/" + fileId + "/export", "format=" + kind, null, null, "Command Center");
+                if (r.statusCode() == 404) throw new OoaException("CR.NOT_FOUND", "Document " + fileId + " has no " + (kind.equals("original") ? "file" : "result") + " yet", "Wait until the document is read, then try again.");
                 if (r.statusCode() >= 300) throw new OoaException("DOCS.REFUSED", "Document Automation did not give the document: " + refusal(r), "Check that the Document Automation service is running.");
                 if (r.body().length > MAX_DOWNLOAD) throw new OoaException("CR.TOO_LARGE", "The document is larger than " + (MAX_DOWNLOAD >> 20) + " MB", "Open it in Document Automation instead.");
                 String base = d.get("file_name") instanceof String n && !n.isBlank() ? n : id;
@@ -915,6 +924,12 @@ public final class DocFlowProxy {
         return new User((String) user.get("id"), by, (String) user.get("role"), (String) user.get("display_name"), false);
     }
 
+    /** " (why)" from a failed document's error ({code, message} or text); empty when there is none. */
+    static String failure(Object error) {
+        Object m = error instanceof Map<?, ?> e ? e.get("message") : error;
+        return m == null || String.valueOf(m).isBlank() ? "" : " (" + String.valueOf(m).strip() + ")";
+    }
+
     private static String docId(Object o) {
         String id = o == null ? "" : String.valueOf(o).strip();
         if (!DOC_ID.matcher(id).matches()) throw new OoaException("CR.BAD_INPUT", "'" + id + "' is not a document id", "Use the document id that Send document to process gave.");
@@ -937,7 +952,18 @@ public final class DocFlowProxy {
         if (r.statusCode() == 404) throw new OoaException("CR.NOT_FOUND", "No document '" + id + "' in Document Automation", "Use the document id that Send document to process gave.");
         if (r.statusCode() != 200 || !(JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8)) instanceof Map<?, ?> m))
             throw new OoaException("DOCS.REFUSED", "Document Automation did not give the document: HTTP " + r.statusCode(), "Check that the Document Automation service is running and set up (Manage > Settings > Document Automation); the message has its answer.");
-        return (Map<String, Object>) m;
+        Map<String, Object> d = new LinkedHashMap<>((Map<String, Object>) m);
+        if ("split".equals(String.valueOf(d.get("status")))) {   // a batch of one document: that document is the answer
+            Object only = d.get("onlyPart");
+            List<?> kids = d.get("children") instanceof List<?> l ? l : List.of();
+            if (only == null && kids.size() == 1 && kids.get(0) instanceof Map<?, ?> k) only = k.get("id");
+            if (only != null && !String.valueOf(only).equals(id)) {
+                Map<String, Object> part = docOf(String.valueOf(only));
+                part.put("batch_id", id);
+                return part;
+            }
+        }
+        return d;
     }
 
     /**
@@ -945,6 +971,10 @@ public final class DocFlowProxy {
      * (single values), the tables (fields whose value is a list of rows, such as line items) and each field's confidence.
      */
     @SuppressWarnings("unchecked")
+    static final String CALLBACK_MISSING = "DocFlow cannot reach One CommandCenter: agents started by deliveries, triggers \"On Document Automation\", "
+            + "e-mail deliveries and AI engine keys from Model connections will not work. Set DOCAUTO_PLATFORM_URL in DocFlow's config\\local.env "
+            + "to this One CommandCenter's address (for example http://127.0.0.1:8720) and restart DocFlow.";
+
     static Map<String, Object> result(Map<String, Object> d) {
         String st = String.valueOf(d.get("status"));
         Map<String, Object> out = new LinkedHashMap<>();
@@ -964,6 +994,19 @@ public final class DocFlowProxy {
         out.put("tables", tables);
         out.put("confidence", d.get("confidence") instanceof Map<?, ?> c ? c : Map.of());
         if (d.get("error") != null) out.put("error", d.get("error"));
+        if (d.get("batch_id") != null) out.put("batch_id", d.get("batch_id"));
+        if ("split".equals(st) && d.get("children") instanceof List<?> kids && !kids.isEmpty()) {   // a mixed batch: its documents
+            List<Object> parts = new ArrayList<>();
+            for (Object o : kids) if (o instanceof Map<?, ?> k) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("document_id", k.get("id"));
+                p.put("status", k.get("status"));
+                p.put("doc_type", k.get("doctype_id"));
+                p.put("file_name", k.get("file_name"));
+                parts.add(p);
+            }
+            out.put("parts", parts);
+        }
         return out;
     }
 
@@ -1068,6 +1111,7 @@ public final class DocFlowProxy {
         out.put("tested", pinned);
         out.put("minimum", minimum);
         String version = null, status;
+        Boolean callback = null;
         if (!configured()) status = "not_set_up";
         else {
             try {
@@ -1075,6 +1119,7 @@ public final class DocFlowProxy {
                         HttpResponse.BodyHandlers.ofByteArray());
                 Object body = r.statusCode() == 200 ? JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8)) : null;
                 if (body instanceof Map<?, ?> m && m.get("version") != null) version = String.valueOf(m.get("version"));
+                if (body instanceof Map<?, ?> m && m.get("platformCallback") instanceof Boolean b) callback = b;   // DocFlow 3.4.3
                 status = version == null ? "unknown" : compare(version, minimum, pinned);
             } catch (IOException | IllegalArgumentException e) {
                 status = "unreachable";
@@ -1086,6 +1131,9 @@ public final class DocFlowProxy {
         out.put("version", version);
         out.put("status", status);
         out.put("compatible", status.equals("compatible") || status.equals("newer"));
+        // 28 Nov 2026: whether DocFlow knows this One CommandCenter's address (null: an older DocFlow does not say)
+        out.put("callback", callback);
+        if (Boolean.FALSE.equals(callback)) out.put("callbackMessage", CALLBACK_MISSING);
         out.put("message", switch (status) {
             case "compatible" -> "DocFlow " + version + " works with this One CommandCenter.";
             case "newer" -> "DocFlow " + version + " is newer than the version tested with this release (" + pinned + "). It should work; tell support if something looks wrong.";
