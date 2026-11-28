@@ -44,15 +44,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
       # Gradle's build cache between runs (phase 7, docs/architecture/13-modules.md): on a branch a module whose inputs
       # did not change takes its test results from the cache; master runs every task again and refreshes the cache
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/setup-node@v4   # the new Studio (platform/ui) is built by npm inside the Gradle build
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-node@v7   # the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
@@ -93,14 +93,14 @@ jobs:
           }
           Write-Host "Setup package OK: $($zip.Name), $([math]::Round($zip.Length / 1MB)) MB"
       - name: Software bill of materials
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: platform/cli/build/sbom/sbom.cdx.json
           retention-days: 30
       - name: Test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports-windows
           path: platform/**/build/reports/tests/
@@ -114,8 +114,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -138,7 +138,7 @@ jobs:
           ./gradlew :control-room:test --console=plain "-Pooa.test.db=jdbc:sqlserver://localhost:1433;encrypt=false" -Pooa.test.db.user=sa "-Pooa.test.db.password=$MSSQL_PW"
       - name: Test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports-sqlserver
           path: platform/control-room/build/reports/tests/
@@ -152,8 +152,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -176,7 +176,7 @@ jobs:
           ./gradlew :control-room:test --console=plain "-Pooa.test.db=jdbc:postgresql://localhost:5432/" -Pooa.test.db.user=postgres "-Pooa.test.db.password=$PG_PW"
       - name: Test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports-postgres
           path: platform/control-room/build/reports/tests/
@@ -194,7 +194,7 @@ jobs:
       kernel: ${{ steps.affected.outputs.kernel }}
       apps: ${{ steps.affected.outputs.apps }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Affected modules
         id: affected
@@ -215,21 +215,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Which DocFlow this release is tested with
         id: pin
         run: echo "ref=$(sed -n 's/^ref=//p' modules/document-automation/src/main/resources/docflow-compat.properties | tr -d '\r')" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: OneOfficeautomation-Private-Limited/oneoffice-docauto
           ref: ${{ steps.pin.outputs.ref }}
           path: docauto
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Start PostgreSQL 16 for DocFlow
@@ -273,7 +273,7 @@ jobs:
         run: tail -n 200 "$RUNNER_TEMP/docflow.log" || true
       - name: Test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports-docflow
           path: platform/modules/document-automation/build/reports/tests/
@@ -295,26 +295,26 @@ jobs:
         if: env.HAS_ONECHAT_TOKEN != 'true'
         working-directory: .
         run: echo "::warning title=OneChat live test skipped::Add the repository secret ONECHAT_CHECKOUT_TOKEN (Contents read on OneOfficeAutomation-OneChat) to run Studio's assistant against OneChat's model server."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_ONECHAT_TOKEN == 'true'
       - name: Which OneChat this release is tested with
         if: env.HAS_ONECHAT_TOKEN == 'true'
         id: pin
         run: echo "ref=$(sed -n 's/^model_server_ref=//p' modules/one-chat/src/main/resources/onechat-compat.properties | tr -d '\r')" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_ONECHAT_TOKEN == 'true'
         with:
           repository: OneOfficeautomation-Private-Limited/OneOfficeAutomation-OneChat
           ref: ${{ steps.pin.outputs.ref }}
           token: ${{ secrets.ONECHAT_CHECKOUT_TOKEN }}
           path: onechat
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         if: env.HAS_ONECHAT_TOKEN == 'true'
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: env.HAS_ONECHAT_TOKEN == 'true'
         with:
           python-version: "3.12"
@@ -345,7 +345,7 @@ jobs:
         run: tail -n 100 "$RUNNER_TEMP/onechat.log" || true
       - name: Test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports-onechat
           path: platform/modules/one-chat/build/reports/tests/
@@ -359,8 +359,8 @@ jobs:
       run:
         working-directory: reference
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install and run its tests (the shared conformance cases among them)
@@ -377,8 +377,8 @@ jobs:
       run:
         working-directory: platform/deploy/helm
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
       - name: Lint, render the defaults, and refuse set-ups that cannot work
         run: |
           helm lint oneofficeautomation
@@ -398,13 +398,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: actions/setup-node@v4   # the new Studio (platform/ui) is built by npm inside the Gradle build
+      - uses: actions/setup-node@v7   # the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
@@ -415,7 +415,7 @@ jobs:
           ./gradlew :sdk:test :runner:test :agent:test :cli:test --tests "*ControlRoomE2ETest*" --tests "*ConformanceTest*" --tests "*RunnerLifecycleTest*" --tests "*TriggerRunnerE2ETest*" --console=plain
       - name: Test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports-headless-${{ matrix.os }}
           path: |
@@ -435,14 +435,14 @@ jobs:
         shell: bash
         working-directory: platform
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: graalvm/setup-graalvm@v1
         with:
           distribution: graalvm-community
           java-version: "21"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           cache: gradle
-      - uses: actions/setup-node@v4   # the new Studio (platform/ui) is built by npm inside the Gradle build
+      - uses: actions/setup-node@v7   # the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
@@ -473,7 +473,7 @@ jobs:
           "$OOA" run excel.flow.json > run.txt 2>&1 && bad=1
           grep -q "ACTION.NOT_IN_THIS_PROGRAM" run.txt || { cat run.txt; bad=1; }
           exit $bad
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ooa-native-${{ runner.os }}
           path: platform/cli/build/native/ooa*
@@ -484,13 +484,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: actions/setup-node@v4   # the new Studio (platform/ui) is built by npm inside the Gradle build
+      - uses: actions/setup-node@v7   # the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
@@ -631,13 +631,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: actions/setup-node@v4   # the new Studio (platform/ui) is built by npm inside the Gradle build
+      - uses: actions/setup-node@v7   # the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
@@ -676,13 +676,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: actions/setup-node@v4   # the new Studio (platform/ui) is built by npm inside the Gradle build
+      - uses: actions/setup-node@v7   # the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
@@ -703,13 +703,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "$LASTEXITCODE MSI check(s) failed" }
       - name: MSI test logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: msi-test-logs
           path: ${{ runner.temp }}/msi-test
           retention-days: 14
       - name: The MSI
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ooa-msi
           path: platform/cli/build/distributions/ooa-*.msi
@@ -724,18 +724,18 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: actions/setup-node@v4   # the new Studio (platform/ui) is built by npm inside the Gradle build
+      - uses: actions/setup-node@v7   # the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: platform/ui/package-lock.json
-      - uses: actions/setup-python@v5   # what DocFlow's installer looks for (winget is not on the runner)
+      - uses: actions/setup-python@v7   # what DocFlow's installer looks for (winget is not on the runner)
         with:
           python-version: "3.12"
       - name: Tesseract OCR (DocFlow's installer would use winget)
