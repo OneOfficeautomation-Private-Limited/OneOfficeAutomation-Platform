@@ -381,8 +381,8 @@ third-party systems agents automate.
 - Runner updates are checked by SHA-256 over the TLS connection, not separately signed.
 - The local listeners (Studio, the internal runner listener, the browser connector host) trust any process on the same
   computer.
-- Unattended runners cannot sign a Windows user in by themselves; screen agents need a session that is signed in and
-  unlocked.
+- Unattended runners can sign Windows in after a restart (automatic sign-in, the password kept as an LSA secret), but
+  cannot unlock a locked session; screen agents need a session that is signed in and unlocked.
 - No hardware security module (PKCS#11) for the vault key.
 
 ### 14.5 Before the test

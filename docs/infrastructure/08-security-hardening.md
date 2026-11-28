@@ -23,6 +23,7 @@ security operations and administrators preparing for production or an audit.
 12. Agents, toolkits and uploads
 13. Recommended settings checklist
 14. Known gaps
+15. Security scans of the code
 
 ## 1. Threat model in brief
 
@@ -274,8 +275,25 @@ security-relevant settings are checked:
 - Local listeners (Studio, the internal runner listener, browser connector) trust any process on the same computer.
 - SAML assertions cannot be encrypted, and sign-ins started at the identity provider are refused.
 - No HSM support for the vault key.
-- Unattended runners cannot sign a Windows user in by themselves; screen agents need a session that is signed in and
-  unlocked.
+- Unattended runners can sign Windows in after a restart (automatic sign-in), but cannot unlock a locked session;
+  screen agents need a session that is signed in and unlocked.
+
+## 15. Security scans of the code
+
+Since 28 Nov 2026 the GitHub workflow `.github/workflows/security.yml` and `.github/dependabot.yml` check the code itself, apart from the
+build (CI):
+
+| Scan | When | What fails | Where the results are |
+|---|---|---|---|
+| CodeQL code scanning (Java, TypeScript/JavaScript, Python, workflows) | pushes to master, pull requests, weekly | nothing by itself; new findings are flagged on a pull request | Security > Code scanning |
+| Secret scan (TruffleHog) | pushes to master and pull requests (their new commits), weekly (the whole history) | a secret TruffleHog verified as real (made-up test values do not) | the run's log |
+| Dependency review | pull requests | a new or upgraded dependency with a known high or critical advisory | the pull request (a comment) |
+| Java dependencies sent to GitHub | pushes to master, weekly | nothing | Insights > Dependency graph; Dependabot alerts |
+| Dependabot updates (Gradle, npm, GitHub Actions, Docker) | weekly, Monday 02:00 IST | nothing; minor and patch updates come as one pull request per ecosystem | Pull requests |
+
+CI also stops the build on high or critical npm audit findings and writes a software bill of materials (CycloneDX).
+Repository settings that only an owner can turn on (Settings > Code security): Dependabot alerts and security updates,
+secret scanning with push protection, and private vulnerability reporting.
 
 ## Related documents
 
