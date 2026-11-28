@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "DA-RESULTS.md")
 scen = json.load(open(os.path.join(HERE, "scenario-results.json"), encoding="utf-8"))
 
-AGENT = [  # UT Document Automation v3, run run_ac6a7b7cdf2b4ae6 (rerun on DocFlow 3.4.3 + platform fix/da-test-findings), 26 cases
+AGENT = [  # UT Document Automation v3, run run_a91209731d014ac7 (rerun on DocFlow 3.4.3 + platform fix/da-test-findings), 26 cases
     ("send", "a clean invoice goes straight through; its values are used (net = total - VAT, payment terms from the supplier list)", True, ""),
     ("send", "an invoice from an unknown supplier waits for a person", True, ""),
     ("send", "a password-protected PDF cannot be read (status failed)", True, ""),
@@ -44,8 +44,13 @@ STARTED = [
      "First refused (CR.NO_DEFAULT_RUNNER: admin had no default runner; the log said only 'HTTP 400', finding 4). After "
      "PRABHU was set as admin's default runner: run_18171e49610d45d7 started for the clean invoice with inputs "
      "invoice_number INV-ACME-1001, total 11500; Get document result agreed; line written to da-out/delivered-agent.csv"),
-    ("Rerun: the agent run started 2 delivery agents and 1 trigger agent", True,
-     "run_c28469e8ec3a4f21, run_8470aa8d71124ada (delivery), run_b9170e5ff5904b4c (trigger): all success"),
+    ("Rerun: the agent run started 3 delivery agents and 1 trigger agent", True,
+     "run_66707042adc84d04, run_8808163540f746a8, run_e65dd8bcd9ba40b2 (delivery), run_c31e5b0fce7c4c0c (trigger): all success"),
+    ("Live check of finding 9: a process with one document is deleted", True,
+     "Overview total 1 before, 0 after; the document is still readable by its id"),
+    ("Live check of finding 10: a delivery agent asks for a document the test reset had removed", True,
+     "run_978f1e9f373d495e failed with CR.NOT_FOUND 'No document ... in Document Automation' (was 'HTTP 400'); the runner "
+     "shows a general hint instead of the suggested fix (pre-existing, small)"),
     ("Watched folder (Facilities - Utility bills): a PDF dropped in the folder is read and moved to processed", True,
      "source folder; the file waits 2 s after copying before it is taken"),
 ]
@@ -74,9 +79,9 @@ FINDINGS = [
      "lookup confirms the name (as AP - Supplier invoices now does).", "B05, B07, B08"),
     ("8", "DocFlow", "A Reference data lookup only checks that the value is in the column: a supplier "
      "marked 'blocked' in the list passes. There is no condition such as Status = active. Confirmed with a dry run: an invoice from Old Vendor Ltd (blocked) went straight through.", "dry run (Try in this process)"),
-    ("9", "DocFlow (new, not fixed)", "Deleting a process keeps its documents: the Overview still counts them, though no "
+    ("9", "DocFlow (found in the rerun)", "Deleting a process keeps its documents: the Overview still counts them, though no "
      "process lists them.", "rerun E02 (documents of the deleted F01/F02 test processes)"),
-    ("10", "Platform (new, not fixed)", "Get document result of a document DocFlow no longer has stops with 'Document "
+    ("10", "Platform (found in the rerun)", "Get document result of a document DocFlow no longer has stops with 'Document "
      "Automation did not give the document: HTTP 400' (DocFlow answers 400 'unknown document', which is only mapped to "
      "CR.NOT_FOUND when it is a 404).", "delivery agents started for documents the test reset had already removed"),
 ]
@@ -111,13 +116,13 @@ def main():
           "First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1-8. Rerun after the fixes "
           "(DocFlow 3.4.3 branch da-test-findings, platform branch fix/da-test-findings): everything below passes.", "",
           "## Findings", "", "| # | Where | What | Seen in | Fixed in |", "|---|---|---|---|---|"]
-    FIXED = {'1': 'DocFlow 3.4.3', '2': 'DocFlow 3.4.3 + platform', '3': 'DocFlow 3.4.3', '4': 'DocFlow 3.4.3 + platform', '5': 'platform', '6': 'DocFlow 3.4.3 + platform (warning)', '7': 'platform (step 6 hint)', '8': 'DocFlow 3.4.3 + platform'}
+    FIXED = {'1': 'DocFlow 3.4.3', '2': 'DocFlow 3.4.3 + platform', '3': 'DocFlow 3.4.3', '4': 'DocFlow 3.4.3 + platform', '5': 'platform', '6': 'DocFlow 3.4.3 + platform (warning)', '7': 'platform (step 6 hint)', '8': 'DocFlow 3.4.3 + platform', '9': 'DocFlow 3.4.3 (56f83c7)', '10': 'platform (9a4822a3)'}
     L += [f"| {n} | {w} | {t} | {c} | {FIXED.get(n, 'not yet')} |" for n, w, t, c in FINDINGS]
     L += ["", "## Process scenarios", "", "| Case | Area | Kind | Scenario | Expected | Result | Actual |", "|---|---|---|---|---|---|---|"]
     for x in scen:
         act = x["actual"].replace("|", "/").replace("\n", " ")[:220]
         L.append(f"| {x['id']} | {x['area']} | {x['kind']} | {x['title']} | {x['expected']} | {'PASS' if x['pass'] else '**FAIL**'} | {act} |")
-    L += ["", "## Agent commands (rerun run_ac6a7b7cdf2b4ae6, 27 s)", "", "| # | Command | Case | Result | Note |", "|---|---|---|---|---|"]
+    L += ["", "## Agent commands (rerun run_a91209731d014ac7, 30 s)", "", "| # | Command | Case | Result | Note |", "|---|---|---|---|---|"]
     for i, (c, t, ok, note) in enumerate(AGENT, 1):
         L.append(f"| {i} | {c} | {t} | {'PASS' if ok else '**FAIL**'} | {note} |")
     L += ["", "## Started by Document Automation, and folder intake", "", "| Scenario | Result | Note |", "|---|---|---|"]

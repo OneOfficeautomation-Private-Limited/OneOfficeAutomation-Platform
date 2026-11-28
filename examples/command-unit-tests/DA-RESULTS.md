@@ -16,8 +16,8 @@ DocFlow 3.4.2 (local, C:\OOA\oneoffice-docauto) with One CommandCenter on http:/
 |---|---|---|
 | Process scenarios (DocFlow API, rerun) | 52 | 0 |
 | Agent commands (UT Document Automation) | 26 | 0 |
-| Started by Document Automation, folder intake | 4 | 0 |
-| **All** | **82** | **0** |
+| Started by Document Automation, folder intake | 6 | 0 |
+| **All** | **84** | **0** |
 
 First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1-8. Rerun after the fixes (DocFlow 3.4.3 branch da-test-findings, platform branch fix/da-test-findings): everything below passes.
 
@@ -33,8 +33,8 @@ First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1
 | 6 | Local setup | DocFlow's local settings had no DOCAUTO_PLATFORM_URL, so 'Start an agent' deliveries, document events (triggers), e-mail deliveries and engine keys from Model connections could never reach One CommandCenter. Added http://127.0.0.1:8720 (backup local.env.bak-20261128). Settings > Document Automation could warn when DocFlow cannot call back. | setup | DocFlow 3.4.3 + platform (warning) |
 | 7 | DocFlow (observation) | The built-in field reader rates names taken from a heading (supplier, provider) at 75 %, under the default 85 % review level, so most documents of those types go to review unless a reference-data lookup confirms the name (as AP - Supplier invoices now does). | B05, B07, B08 | platform (step 6 hint) |
 | 8 | DocFlow | A Reference data lookup only checks that the value is in the column: a supplier marked 'blocked' in the list passes. There is no condition such as Status = active. Confirmed with a dry run: an invoice from Old Vendor Ltd (blocked) went straight through. | dry run (Try in this process) | DocFlow 3.4.3 + platform |
-| 9 | DocFlow (new, not fixed) | Deleting a process keeps its documents: the Overview still counts them, though no process lists them. | rerun E02 (documents of the deleted F01/F02 test processes) | not yet |
-| 10 | Platform (new, not fixed) | Get document result of a document DocFlow no longer has stops with 'Document Automation did not give the document: HTTP 400' (DocFlow answers 400 'unknown document', which is only mapped to CR.NOT_FOUND when it is a 404). | delivery agents started for documents the test reset had already removed | not yet |
+| 9 | DocFlow (found in the rerun) | Deleting a process keeps its documents: the Overview still counts them, though no process lists them. | rerun E02 (documents of the deleted F01/F02 test processes) | DocFlow 3.4.3 (56f83c7) |
+| 10 | Platform (found in the rerun) | Get document result of a document DocFlow no longer has stops with 'Document Automation did not give the document: HTTP 400' (DocFlow answers 400 'unknown document', which is only mapped to CR.NOT_FOUND when it is a 404). | delivery agents started for documents the test reset had already removed | platform (9a4822a3) |
 
 ## Process scenarios
 
@@ -47,7 +47,7 @@ First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1
 | A05 | AP - Supplier invoices | review | VAT and total do not add up | validation: tax check | PASS | status=validation type=invoice / Total does not equal subtotal + tax; Check failed: Amounts add up (subtotal - discount + charges + tax = total); Total does not equal subtotal + tax |
 | A06 | AP - Supplier invoices | review | Total over the 25,000 approval limit | validation: approval limit | PASS | status=validation type=invoice / Total is over the 25,000 approval limit; Total is over the 25,000 approval limit |
 | A07 | AP - Supplier invoices | review | Invoice dated in the future | validation: in the future | PASS | status=validation type=invoice / invoice_date is in the future; invoice_date is in the future |
-| A08 | AP - Supplier invoices | review | Same invoice sent twice (copy of A01) | validation: possible duplicate | PASS | status=validation type=invoice / Possible duplicate of document e59df5ed (same invoice_number, supplier_vat); Possible duplicate of document e59df5ed (same invoice_number, supplier_vat) |
+| A08 | AP - Supplier invoices | review | Same invoice sent twice (copy of A01) | validation: possible duplicate | PASS | status=validation type=invoice / Possible duplicate of document 463a74d4 (same invoice_number, supplier_vat); Possible duplicate of document 463a74d4 (same invoice_number, supplier_vat) |
 | A09 | AP - Supplier invoices | review | Invoice without an invoice number | validation: invoice_number required | PASS | status=validation type=invoice / invoice_number is required; Required, but not found on the document; invoice_number is required |
 | A10 | AP - Supplier invoices | negative | Password-protected PDF | failed with a reason (or refused) | PASS | status=failed type=invoice / error: {'code': 'INTERNAL', 'message': 'Failed to load document (PDFium: Incorrect password error).'} |
 | A11 | AP - Supplier invoices | negative | Corrupt PDF | failed with a reason (or refused) | PASS | status=failed type=invoice / error: {'code': 'INTERNAL', 'message': 'Failed to load document (PDFium: Data format error).'} |
@@ -55,7 +55,7 @@ First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1
 | A13 | AP - Supplier invoices | negative | Text file (not a document) | refused or failed | PASS | refused 400: {'code': 'INVALID_INPUT', 'message': "'R9 Notes (not a document).txt' is not a file Document Automation reads: PDF, PNG, JPG, TIFF, BMP, WEBP or an XML e-invoic |
 | A14 | AP - Supplier invoices | review | A letter sent to the invoice process (type check on) | validation: document type not recognised | PASS | status=validation / The document type was not recognised: choose it; Document type not recognised |
 | A15 | AP - Invoices only (strict) | negative | A letter sent to the strict process is rejected | invalid (rejected) with the reason | PASS | status=invalid / Document type not recognised |
-| A16 | AP - Supplier invoices | negative | A draft-only upload: requireLive on a live process works | accepted (process is live) | PASS | status=validation type=invoice / Possible duplicate of document 1f2ecc0f (same invoice_number, supplier_vat); Possible duplicate of document 1f2ecc0f (same invoice_number, supplier_vat) |
+| A16 | AP - Supplier invoices | negative | A draft-only upload: requireLive on a live process works | accepted (process is live) | PASS | status=validation type=invoice / Possible duplicate of document dba932a1 (same invoice_number, supplier_vat); Possible duplicate of document dba932a1 (same invoice_number, supplier_vat) |
 | B01 | AP - Credit notes | review | Review mode 'every document': a confident credit note still goes to a person | validation | PASS | status=validation type=credit_note / Every document is reviewed in this process / credit_note_number='CN-ACME-0007' |
 | B02 | Expenses - Receipts | positive | Review mode 'none': a small receipt goes straight through | success; total 69 | PASS | status=success type=receipt / total=69.0 |
 | B03 | Expenses - Receipts | review | Review mode 'none' still stops a receipt over the expense limit | validation: over the expense limit | PASS | status=validation type=receipt / Receipt is over the 500 expense limit; Receipt is over the 500 expense limit |
@@ -73,8 +73,8 @@ First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1
 | B15 | Mailroom - Mixed documents | review | A letter in the mailroom fits no type: a person chooses | a part with no type, waiting for review | PASS | status=validation / The document type was not recognised: choose it; Document type not recognised / part: status=validation / The document type was not recognised: choose it; Document type not recognised |
 | C01 | Review | positive | Approve a waiting invoice with a corrected value | validated; corrected total kept; corrected_count 1 | PASS | 200 / status=validated type=invoice / Total is over the 25,000 approval limit; Total is over the 25,000 approval limit / po_number=PO-7001-B corrected=1 by=da-tests |
 | C02 | Review | negative | Reject a waiting invoice with a reason | invalid; reason kept | PASS | 200 / status=invalid type=invoice / Supplier VAT number is not on the approved list; Confidence 75% is under the 85% needed; Supplier VAT number is not on the approved list |
-| C03 | Review | positive | Change the type of a document (credit note read as an invoice) | type becomes credit_note | PASS | before=credit_note -> new document 7db97f18 type=invoice status=validation type=invoice / Required, but not found on the document |
-| C04 | Review | positive | Review queue lists the waiting documents and the next one | queue not empty; next is one of them | PASS | 19 waiting; next=76b8d2bab3d54f6996884b0876910a68 |
+| C03 | Review | positive | Change the type of a document (credit note read as an invoice) | type becomes credit_note | PASS | before=credit_note -> new document 1bdcbbc8 type=invoice status=validation type=invoice / Required, but not found on the document |
+| C04 | Review | positive | Review queue lists the waiting documents and the next one | queue not empty; next is one of them | PASS | 19 waiting; next=3ce28b39770341379750a20048081a0a |
 | C05 | Review | negative | Review with an unknown action is refused | 400 | PASS | 400 {'detail': "action must be 'submit' or 'invalid'"} |
 | D01 | Try in this process | positive | Dry run of a document: checks shown, nothing kept | result with status; document count unchanged | PASS | 200 keys=['status', 'doctypeId', 'doctypeName', 'fields', 'confidence', 'flags', 'reviewReasons', 'warnings', 'deliveries', 'live'] / status=validation / docs 13->13 |
 | D02 | Deliveries | positive | Send a test to the folder delivery | ok | PASS | 200 [{'delivery': 'Save to AP invoices', 'type': 'folder', 'ok': True, 'detail': 'C:\\Users\\virup\\OOA Unit tests\\da-out\\AP invoices\\validated'}] |
@@ -93,7 +93,7 @@ First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1
 | F04 | AP - Supplier invoices | review | The amounts check is named in plain words (3.4.3) | reason 'Amounts add up ...', no formula | PASS | Total does not equal subtotal + tax; Check failed: Amounts add up (subtotal - discount + charges + tax = total); Total does not equal subtotal + tax |
 | E04 | Versions | positive | Each document keeps the process version that read it | instance_version = process version | PASS | process v4; documents read with {4} |
 
-## Agent commands (rerun run_ac6a7b7cdf2b4ae6, 27 s)
+## Agent commands (rerun run_a91209731d014ac7, 30 s)
 
 | # | Command | Case | Result | Note |
 |---|---|---|---|---|
@@ -130,7 +130,9 @@ First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1
 |---|---|---|
 | Trigger 'On Document Automation: Review approved' (AP - Supplier invoices, invoice) starts DA Invoice approved | PASS | run_196732cf34524946: inputs document_id, invoice_number INV-ACME-1004, total 46000; Get document result agreed; line written to da-out/approved-trigger.csv |
 | Delivery 'Start an agent' of AP - Supplier invoices starts DA Invoice delivered | PASS | First refused (CR.NO_DEFAULT_RUNNER: admin had no default runner; the log said only 'HTTP 400', finding 4). After PRABHU was set as admin's default runner: run_18171e49610d45d7 started for the clean invoice with inputs invoice_number INV-ACME-1001, total 11500; Get document result agreed; line written to da-out/delivered-agent.csv |
-| Rerun: the agent run started 2 delivery agents and 1 trigger agent | PASS | run_c28469e8ec3a4f21, run_8470aa8d71124ada (delivery), run_b9170e5ff5904b4c (trigger): all success |
+| Rerun: the agent run started 3 delivery agents and 1 trigger agent | PASS | run_66707042adc84d04, run_8808163540f746a8, run_e65dd8bcd9ba40b2 (delivery), run_c31e5b0fce7c4c0c (trigger): all success |
+| Live check of finding 9: a process with one document is deleted | PASS | Overview total 1 before, 0 after; the document is still readable by its id |
+| Live check of finding 10: a delivery agent asks for a document the test reset had removed | PASS | run_978f1e9f373d495e failed with CR.NOT_FOUND 'No document ... in Document Automation' (was 'HTTP 400'); the runner shows a general hint instead of the suggested fix (pre-existing, small) |
 | Watched folder (Facilities - Utility bills): a PDF dropped in the folder is read and moved to processed | PASS | source folder; the file waits 2 s after copying before it is taken |
 
 ## Not covered

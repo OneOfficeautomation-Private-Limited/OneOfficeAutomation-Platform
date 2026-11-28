@@ -68,7 +68,7 @@
   "kind": "review",
   "title": "Same invoice sent twice (copy of A01)",
   "expected": "validation: possible duplicate",
-  "actual": "status=validation type=invoice | Possible duplicate of document e59df5ed (same invoice_number, supplier_vat); Possible duplicate of document e59df5ed (same invoice_number, supplier_vat)",
+  "actual": "status=validation type=invoice | Possible duplicate of document 463a74d4 (same invoice_number, supplier_vat); Possible duplicate of document 463a74d4 (same invoice_number, supplier_vat)",
   "pass": true
  },
  {
@@ -140,7 +140,7 @@
   "kind": "negative",
   "title": "A draft-only upload: requireLive on a live process works",
   "expected": "accepted (process is live)",
-  "actual": "status=validation type=invoice | Possible duplicate of document 1f2ecc0f (same invoice_number, supplier_vat); Possible duplicate of document 1f2ecc0f (same invoice_number, supplier_vat)",
+  "actual": "status=validation type=invoice | Possible duplicate of document dba932a1 (same invoice_number, supplier_vat); Possible duplicate of document dba932a1 (same invoice_number, supplier_vat)",
   "pass": true
  },
  {
@@ -302,7 +302,7 @@
   "kind": "positive",
   "title": "Change the type of a document (credit note read as an invoice)",
   "expected": "type becomes credit_note",
-  "actual": "before=credit_note -> new document 7db97f18 type=invoice status=validation type=invoice | Required, but not found on the document",
+  "actual": "before=credit_note -> new document 1bdcbbc8 type=invoice status=validation type=invoice | Required, but not found on the document",
   "pass": true
  },
  {
@@ -311,7 +311,7 @@
   "kind": "positive",
   "title": "Review queue lists the waiting documents and the next one",
   "expected": "queue not empty; next is one of them",
-  "actual": "19 waiting; next=76b8d2bab3d54f6996884b0876910a68",
+  "actual": "19 waiting; next=3ce28b39770341379750a20048081a0a",
   "pass": true
  },
  {
