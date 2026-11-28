@@ -48,11 +48,11 @@ export type CodeReport = { path: string; version: number; errors: number; warnin
   violations: { rule: string; severity: "error" | "warning"; step?: string | null; message: string }[] };
 /** A file kept in the repository (a template, workbook or list agents use); runners receive it before a run. */
 export type RepoFile = { path: string; size: number; sha256?: string; content_type?: string; updated?: string; updated_by?: string; version: number; folder: string; access: string };
-export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised";
+export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised" | "schedule_missed";
 /** An alert a rule raised: open, acknowledged (seen) or cleared (its state ended, or its rule was deleted). */
 export type Alert = { id: string; rule_id: string; rule_name?: string; kind: AlertKind; subject: string; subject_label?: string; message: string; severity: "warning" | "critical";
   status: "open" | "acknowledged" | "cleared"; raised: string; cleared?: string | null; acknowledged?: string | null; acknowledged_by?: string | null; link?: string | null;
-  delivery?: { inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string } | null };
+  delivery?: { inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string; teams?: string[]; not_teams?: string[]; teams_note?: string } | null };
 /** A feature module running in this One CommandCenter (Settings > This One CommandCenter). */
 export type ModuleInfo = { id: string; name: string; version: string; schema: number };
 

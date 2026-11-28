@@ -182,8 +182,10 @@ default) sets an agent's minutes.
 
 **Alerts** (new console) holds rules that watch one condition each. The server checks them once a minute on the leader
 node; each condition met raises one alert per subject and sends it to the task inbox (`user:NAME`, `role:NAME`), to
-e-mail addresses (Settings > E-mail) and to a webhook (posted as JSON, three attempts; on a SaaS tenant only to public
-addresses). A rule is **Warning** or **Critical** and can be turned off.
+e-mail addresses (Settings > E-mail), to Microsoft Teams (`teams:FOLDER/CREDENTIAL/ATTRIBUTE`: the channel's Teams
+Workflows or incoming-webhook address kept in the vault, which the rule's author must be allowed to use; each alert is an
+Adaptive Card with a button to it when `public_url` is set) and to a webhook (posted as JSON, three attempts; on a SaaS
+tenant only to public addresses). A rule is **Warning** or **Critical** and can be turned off.
 
 | Watch for | In (optional) | When | Clears |
 | --- | --- | --- | --- |
@@ -193,6 +195,7 @@ addresses). A rule is **Warning** or **Critical** and can be turned off.
 | A runner stops reporting | a runner | an enabled runner not in maintenance is silent for the time (default 5 minutes) | when it reports |
 | Work queue items are overdue | a queue | at least the number of items (default 1) wait longer than the queue's target time | when none is overdue |
 | An AI budget is nearly used | a model connection | tokens this month reach the share of the budget (default 80%) | next month |
+| A schedule did not run | a schedule (or all) | the scheduler skipped a run because its time was missed or the previous run was still going, or could not start it (owner disabled, no runner, a licence limit); read from the audit trail (`schedule.skip_missed`, `schedule.skip_overlap`, a failed `schedule.fire`); a holiday skip raises nothing | when acknowledged |
 | An agent raises an alert | an agent (or all) | an agent's Raise alert step runs (`ooa.jobs/raise_alert`: message, severity, subject); the subject once per run, at most 20 per run; with no rule it is listed under "Raised by an agent" and sent to nobody | when acknowledged |
 
 A new rule counts what happens after it is made. One check raises at most 20 alerts per rule and one more that says
