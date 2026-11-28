@@ -66,8 +66,15 @@ export type ValueRow = { runs: number; minutes: number; hours: number; money: nu
 export type DashWidget = { title?: string; type?: "number" | "bars" | "line" | "table" | "pie"; source?: "kpi" | "runs" | "output"; kpi?: string; agg?: "sum" | "avg" | "count" | "min" | "max" | "last";
   metric?: "runs" | "success_rate" | "failed" | "avg_seconds" | "hours_saved"; bot?: string; group?: "none" | "day" | "week" | "month" | "agent" | "value"; by?: string; days?: number };
 
+/** Notify me (29 Nov 2026): one of a person's own notices, about an agent's runs or one run. */
+export type MyNotice = { id: string; name: string; kind: "run_failed" | "run_succeeded" | "run_ended"; scope: string; created?: string };
+
 declare module "../../api/cr" {
   interface CrApi {
+    /** Be told in one's own task inbox when the agent's runs fail, succeed or either, or when one run ends. */
+    notifyMe(target: { agent: string; on: "failure" | "success" | "either" } | { run: string }): Promise<{ ids: string[]; notices: MyNotice[] }>;
+    myNotices(): Promise<MyNotice[]>;
+    removeNotice(id: string): Promise<void>;
     acknowledgeAlerts(ids: string[]): Promise<{
       acknowledged: number;
     }>;
@@ -134,6 +141,9 @@ declare module "../../api/cr" {
 }
 
 CrApi.prototype.acknowledgeAlerts = function (ids: string[]) { return this.request<{ acknowledged: number }>("POST", "alerts/acknowledge", { ids }); };
+CrApi.prototype.notifyMe = function (target: Record<string, unknown>) { return this.request<{ ids: string[]; notices: MyNotice[] }>("POST", "alerts/notify-me", target); };
+CrApi.prototype.myNotices = async function () { return (await this.request<{ notices?: MyNotice[] }>("GET", "alerts/mine")).notices ?? []; };
+CrApi.prototype.removeNotice = async function (id: string) { await this.request("DELETE", "alerts/mine/" + encodeURIComponent(id)); };
 CrApi.prototype.alertRules = async function () { return (await this.request<{ rules?: AlertRule[] }>("GET", "alert-rules")).rules ?? []; };
 CrApi.prototype.saveAlertRule = function (id: string | null, b: Record<string, unknown>) { return this.request<{ id: string }>(id ? "PUT" : "POST", "alert-rules" + (id ? "/" + encodeURIComponent(id) : ""), b); };
 CrApi.prototype.setAlertRuleEnabled = async function (id: string, enabled: boolean) { await this.request("PATCH", "alert-rules/" + encodeURIComponent(id), { enabled }); };

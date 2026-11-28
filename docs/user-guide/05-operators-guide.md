@@ -641,6 +641,10 @@ incoming webhook) address in the vault and give its reference, such as `ops/team
 | An agent raises an alert (its **Raise alert** step) | When someone acknowledges it |
 | A schedule did not run (skipped, or could not start; not on holidays) | When someone acknowledges it |
 
+**Notify me** (anyone, for themselves): in **Agents**, an agent's menu has **Notify me…**: choose to be told when a run
+fails, succeeds or either. In **Activity**, a running run's menu has **Notify me when it ends**: you are told once, then
+that notice goes. Notices arrive in your own **Task inbox**; the agent's **Notify me…** lists yours with **Remove**.
+
 An agent can raise an alert itself with the **Jobs and alerts** toolkit's **Raise alert** step: a message, Warning or
 Critical, and what it is about. It goes to the people of the rules of kind **An agent raises an alert** (for every
 agent or that one); with no such rule it is only listed under Alerts. A run raises at most 20 alerts. The same

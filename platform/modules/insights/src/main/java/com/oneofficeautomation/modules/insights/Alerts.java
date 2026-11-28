@@ -38,9 +38,16 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  */
 public final class Alerts {
     public static final List<String> KINDS = List.of("run_failed", "failure_rate", "run_long", "runner_offline", "queue_overdue", "ai_budget", "agent_raised",
-            "schedule_missed");
+            "schedule_missed", "run_succeeded", "run_ended");
     /** Kinds that raise an alert per event (cleared by acknowledging); the others follow a state. */
-    public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised", "schedule_missed");
+    public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised", "schedule_missed", "run_succeeded", "run_ended");
+    /**
+     * Notify me (29 Nov 2026): anyone who may see an agent can ask to be told, in their own task inbox, when its runs fail
+     * or succeed (rules run_failed / run_succeeded scoped to the agent), or when one run ends (run_ended, scoped to the run,
+     * removed once it has told them). These personal rules need no alerts.manage; their owner lists and removes them.
+     */
+    static final String MINE = "My notice: ";
+    static final Set<String> RUN_ENDS = Set.of("success", "failed", "stopped");
     /**
      * schedule_missed (29 Nov 2026): a schedule's run did not start: its time was missed, the previous run was still
      * going, or starting it failed (its owner disabled, no runner, a licence limit...). A holiday skip is meant, so it
@@ -49,7 +56,7 @@ public final class Alerts {
     static final List<String> SCHEDULE_PROBLEMS = List.of("schedule.skip_missed", "schedule.skip_overlap", "schedule.fire");
     /** Teams recipients: teams:FOLDER/CREDENTIAL/ATTRIBUTE, the Teams address kept in the vault (anyone with it can post). */
     static final String TEAMS = "teams:[A-Za-z0-9_.\\- ]{1,80}/[A-Za-z0-9_.\\- ]{1,120}/[A-Za-z0-9_.\\- ]{1,80}";
-    public static final Set<String> AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised");
+    public static final Set<String> AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised", "run_succeeded");
     /** Alerts one run may raise: an agent stuck in a loop cannot flood people. */
     public static final int PER_RUN = 20;
     /** At most this many new alerts per rule per check: a storm of failures raises a summary for the rest (up to 1,000 failures a check are read). */
@@ -140,6 +147,12 @@ public final class Alerts {
             case "queue_overdue" -> { if (db.one("SELECT id FROM queues WHERE id = ?", scope) == null) throw notFound("Work queue"); }
             case "ai_budget" -> { if (db.one("SELECT name FROM model_connections WHERE name = ?", scope) == null) throw notFound("Model connection"); }
             case "schedule_missed" -> { if (db.one("SELECT id FROM schedules WHERE id = ?", scope) == null) throw notFound("Schedule"); }
+            case "run_succeeded" -> ctx.requirePathAccess(by.username(), by.role(), scope, "view", "watch this agent");
+            case "run_ended" -> {
+                Map<String, Object> run = db.one("SELECT bot_path FROM runs WHERE id = ?", scope);
+                if (run == null) throw notFound("Run");
+                ctx.requirePathAccess(by.username(), by.role(), (String) run.get("bot_path"), "view", "watch this run");
+            }
             default -> { }
         }
     }
@@ -174,6 +187,61 @@ public final class Alerts {
         Map<String, Object> sent = deliver(rule, "test_" + id("t"), "Test of the alert rule " + rule.get("name") + ", sent by " + by.username() + ".", "#/alerts", null);
         ctx.audit(by.username(), "alert.rule.test", "alert_rule", id, sent, "ok", ip);
         return sent;
+    }
+
+    // ---------- Notify me (personal rules) ----------
+
+    /**
+     * Tells the person in their task inbox: when the agent's runs fail, succeed or either (b.agent, b.on), or when one run
+     * ends (b.run). Needs only that they may see the agent. Asking again for the same thing changes nothing.
+     */
+    public Map<String, Object> notifyMe(User by, Map<String, Object> b, String ip) {
+        String to = "user:" + by.username();
+        List<String[]> wanted = new ArrayList<>();   // {kind, scope, label}
+        if (b.get("run") instanceof String run && !run.isBlank()) {
+            checkScope(by, "run_ended", run.strip());
+            Map<String, Object> r = db.one("SELECT bot_path FROM runs WHERE id = ?", run.strip());
+            wanted.add(new String[] {"run_ended", run.strip(), name((String) r.get("bot_path")) + " (this run) ends"});
+        } else if (b.get("agent") instanceof String agent && !agent.isBlank()) {
+            String on = String.valueOf(b.getOrDefault("on", "failure"));
+            if (!Set.of("failure", "success", "either").contains(on)) throw new OoaException("CR.BAD_INPUT", "on is failure, success or either");
+            ctx.requirePathAccess(by.username(), by.role(), agent.strip(), "view", "be told about this agent");
+            if (!on.equals("success")) wanted.add(new String[] {"run_failed", agent.strip(), name(agent.strip()) + " fails"});
+            if (!on.equals("failure")) wanted.add(new String[] {"run_succeeded", agent.strip(), name(agent.strip()) + " succeeds"});
+        } else throw new OoaException("CR.BAD_INPUT", "Give the agent (and on: failure, success or either) or the run to be told about");
+        List<String> ids = new ArrayList<>();
+        for (String[] w : wanted) {
+            Map<String, Object> have = db.one("SELECT id FROM alert_rules WHERE kind = ? AND scope = ? AND notify_to = ? AND created_by = ?", w[0], w[1], to, by.username());
+            if (have != null) { ids.add((String) have.get("id")); continue; }
+            String id = id("alrule");
+            db.update("INSERT INTO alert_rules (id, name, kind, scope, threshold, window_minutes, notify_to, webhook_url, severity, enabled, created_by, created, updated, updated_by, last_checked) "
+                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, MINE + w[2], w[0], w[1], null, null, to, null, "warning", true, by.username(), now(), now(), by.username(), now());
+            ctx.audit(by.username(), "alert.notify_me", "alert_rule", id, Map.of("kind", w[0], "scope", w[1]), "ok", ip);
+            ids.add(id);
+        }
+        return Map.of("ids", ids, "notices", mine(by));
+    }
+
+    /** The person's own notices: what each tells them about. */
+    public List<Map<String, Object>> mine(User by) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id, name, kind, scope, created FROM alert_rules WHERE created_by = ? AND notify_to = ? ORDER BY created",
+                by.username(), "user:" + by.username())) {
+            if (!String.valueOf(r.get("name")).startsWith(MINE)) continue;
+            Map<String, Object> m = new LinkedHashMap<>(r);
+            m.put("name", String.valueOf(r.get("name")).substring(MINE.length()));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** Removes one of the person's own notices. */
+    public void removeMine(User by, String id, String ip) {
+        Map<String, Object> r = db.one("SELECT name FROM alert_rules WHERE id = ? AND created_by = ? AND notify_to = ?", id, by.username(), "user:" + by.username());
+        if (r == null || !String.valueOf(r.get("name")).startsWith(MINE)) throw notFound("Notice");
+        db.update("DELETE FROM alert_rules WHERE id = ?", id);
+        db.update("UPDATE alerts SET status = 'cleared', cleared = ? WHERE rule_id = ? AND status <> 'cleared'", now(), id);
+        ctx.audit(by.username(), "alert.notify_me.remove", "alert_rule", id, null, "ok", ip);
     }
 
     // ---------- alerts ----------
@@ -248,6 +316,20 @@ public final class Alerts {
                         + " ORDER BY finished LIMIT 1000", scope == null ? new Object[] {since, now} : new Object[] {since, now, scope}))
                     hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), name((String) r.get("bot_path")) + " failed" + errorText(r.get("error")),
                             "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+            }
+            case "run_succeeded" -> {
+                for (Map<String, Object> r : db.query("SELECT id, bot_path FROM runs WHERE status = 'success' AND finished > ? AND finished <= ?" + (scope == null ? "" : " AND bot_path = ?")
+                        + " ORDER BY finished LIMIT 1000", scope == null ? new Object[] {since, now} : new Object[] {since, now, scope}))
+                    hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), name((String) r.get("bot_path")) + " finished successfully",
+                            "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+            }
+            case "run_ended" -> {   // one run: told once when it ends, however it ends (it may have ended before the check)
+                Map<String, Object> r = scope == null ? null : db.one("SELECT id, bot_path, status, error FROM runs WHERE id = ?", scope);
+                if (r != null && RUN_ENDS.contains(String.valueOf(r.get("status")))) {
+                    String st = String.valueOf(r.get("status"));
+                    hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), name((String) r.get("bot_path")) + (st.equals("success") ? " finished successfully"
+                            : st.equals("failed") ? " failed" + errorText(r.get("error")) : " ended: " + st.replace('_', ' ')), "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+                } else if (r == null) db.update("DELETE FROM alert_rules WHERE id = ?", rule.get("id"));   // the run is gone: nothing to wait for
             }
             case "schedule_missed" -> {
                 for (Map<String, Object> r : db.query("SELECT seq, object_id, action, details, result FROM audit WHERE action IN (?,?,?) AND ts > ? AND ts <= ?"
@@ -372,6 +454,7 @@ public final class Alerts {
             raised++;
         }
         if (held > 0) insert(rule, "burst@" + now, String.valueOf(rule.get("name")), held + (held == 1 ? " more alert" : " more alerts") + " of this rule held back: look at the agents' runs", "#/activity?tab=completed&status=failed", null, now);
+        if (kind.equals("run_ended") && !hits.isEmpty()) db.update("DELETE FROM alert_rules WHERE id = ?", ruleId);   // a one-run notice has told
         if (!event)
             for (Map<String, Object> a : db.query("SELECT id, subject FROM alerts WHERE rule_id = ? AND status <> 'cleared'", ruleId))
                 if (!current.contains((String) a.get("subject"))) db.update("UPDATE alerts SET status = 'cleared', cleared = ? WHERE id = ?", now, a.get("id"));

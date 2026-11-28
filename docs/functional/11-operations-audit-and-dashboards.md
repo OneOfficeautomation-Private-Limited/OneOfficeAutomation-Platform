@@ -207,6 +207,7 @@ are shown only to people who may see it. Overview shows the open alerts.
 | --- | --- |
 | `GET /api/alerts?status=open\|acknowledged\|cleared\|all&rule=&limit=&offset=` | Alerts, newest first, with the number open |
 | `POST /api/alerts/acknowledge` `{ids}` | Acknowledges open alerts |
+| `POST /api/alerts/notify-me` `{agent, on: failure|success|either}` or `{run}`; `GET /api/alerts/mine`; `DELETE /api/alerts/mine/{id}` | Notify me: a person's own notices (kinds `run_failed`, `run_succeeded` for an agent, `run_ended` for one run, removed once it told), sent to their task inbox; needs only that they may see the agent |
 | `GET /api/alert-rules`, `POST`, `PUT /api/alert-rules/{id}`, `PATCH` `{enabled}`, `DELETE` | The rules (`kind`, `scope`, `threshold`, `window_minutes`, `notify_to`, `webhook_url`, `severity`, `enabled`) |
 | `POST /api/alert-rules/{id}/test` | Sends a test alert |
 
