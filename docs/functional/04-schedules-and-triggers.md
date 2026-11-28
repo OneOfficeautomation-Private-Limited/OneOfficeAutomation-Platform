@@ -96,6 +96,19 @@ A preview of the next times (`POST /api/schedules/preview`, needs `schedules.vie
 and returns `next_runs`, each with `time` (UTC), `local` (in the time zone, with its offset) and `holiday` (skipped by
 the calendar). Nothing is stored.
 
+Since 29 Nov 2026:
+
+- **The timing changes in place**: `PUT /api/schedules/{id}` with `kind` (and `every_minutes`, `at_time`, `days`,
+  `rule`, `time_zone` as for a new schedule) checks it the same way, works out the next run again (an enabled schedule)
+  and audits the old and new timing (`schedule.timing`). The agent and where it runs still change by a copy.
+- **Overlaps**: `POST /api/schedules/conflicts` takes a draft's timing with `device_id` or `pool_id`, `bot_path` and its
+  own `id` (left out of the comparison) and lists up to 20 times in the next 7 days (`days_ahead` 1-14) when its runs
+  would overlap another enabled schedule's on the same runner or pool; each run is taken to last as long as its
+  agent's last 20 finished runs on average (10 minutes when it has none). The console warns under **Next runs**.
+- **History**: `GET /api/schedules/{id}/history?limit=` (1-200, default 50) lists the runs the schedule started
+  (`source` `schedule:<id>`) and, from the audit trail, the times it skipped (holiday, missed time, run still going), a
+  start that failed, and timing changes, newest first. **Open** shows it.
+
 ### Monthly rules
 
 Parts separated by `;`, stored the tidy way (for example `days=1,15,last;every=3;start=2026-11`):

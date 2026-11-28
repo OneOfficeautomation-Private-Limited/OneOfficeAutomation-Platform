@@ -2588,6 +2588,18 @@ public final class ControlRoom {
             else if (cur.get("device_id") == null && cur.get("pool_id") == null) throw new OoaException("CR.BAD_INPUT", "The schedule has no runner of its own; keep a run-as user or set a runner");
             db.update("UPDATE schedules SET run_as = ? WHERE id = ?", ra, sid);
         }
+        if (changes.get("kind") instanceof String) {
+            // 29 Nov 2026: the timing changes in place (it was changed by making a copy); the next run is worked out again
+            Map<String, Object> before = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", sid));
+            Map<String, Object> t = scheduleTiming(changes);
+            Instant next = nextRun(t, now());
+            db.update("UPDATE schedules SET kind = ?, every_minutes = ?, at_time = ?, days = ?, time_zone = ?, timing_rule = ?, next_run = ? WHERE id = ?",
+                    t.get("kind"), t.get("every_minutes"), t.get("at_time"), t.get("days"), t.get("time_zone"), t.get("rule"),
+                    Boolean.TRUE.equals(before.get("enabled")) ? next : before.get("next_run"), sid);
+            Map<String, Object> was = new LinkedHashMap<>();
+            for (String k : List.of("kind", "every_minutes", "at_time", "days", "time_zone", "rule")) if (before.get(k) != null) was.put(k, before.get(k));
+            audit.record(by.username(), "schedule.timing", "schedule", sid, Map.of("was", was, "now", t), "ok", ip);
+        }
         if (changes.containsKey("missed_runs")) db.update("UPDATE schedules SET missed_runs = ? WHERE id = ?", scheduleOption(changes.get("missed_runs"), MISSED_RUNS), sid);
         if (changes.containsKey("overlap")) db.update("UPDATE schedules SET overlap = ? WHERE id = ?", scheduleOption(changes.get("overlap"), OVERLAP), sid);
         if (changes.containsKey("enabled")) setScheduleEnabled(by, sid, Boolean.TRUE.equals(changes.get("enabled")), ip);
@@ -2604,6 +2616,92 @@ public final class ControlRoom {
             if (last != null) { m.put("last_run_id", last.get("id")); m.put("last_status", last.get("status")); }
             out.add(m);
         }
+        return out;
+    }
+
+    /**
+     * A schedule's history (29 Nov 2026): the runs it started (newest first) and the times it did not start one (skipped
+     * for a holiday, a missed time or a run still going, or a start that failed), from the audit trail; at most limit
+     * (1 to 200, default 50) of each.
+     */
+    public Map<String, Object> scheduleHistory(User by, String sid, int limit) {
+        require(by, "schedules.view", "view schedules");
+        if (db.one("SELECT id FROM schedules WHERE id = ?", sid) == null) throw notFound("Schedule");
+        int n = Math.max(1, Math.min(200, limit <= 0 ? 50 : limit));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT " + n, "schedule:" + sid)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("at", r.get("created")); m.put("what", "run"); m.put("run_id", r.get("id")); m.put("status", r.get("status"));
+            m.put("duration_ms", r.get("duration_ms")); m.put("error", r.get("error"));
+            rows.add(m);
+        }
+        for (Map<String, Object> a : db.query("SELECT ts, action, details, result FROM audit WHERE object_type = 'schedule' AND object_id = ? AND action IN "
+                + "('schedule.skip_holiday', 'schedule.skip_missed', 'schedule.skip_overlap', 'schedule.fire', 'schedule.timing') ORDER BY seq DESC LIMIT " + n, sid)) {
+            String action = (String) a.get("action");
+            if (action.equals("schedule.fire") && !"failed".equals(a.get("result"))) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("at", a.get("ts"));
+            m.put("what", switch (action) {
+                case "schedule.skip_holiday" -> "skipped: holiday";
+                case "schedule.skip_missed" -> "skipped: time missed";
+                case "schedule.skip_overlap" -> "skipped: previous run still going";
+                case "schedule.timing" -> "timing changed";
+                default -> "not started";
+            });
+            m.put("details", a.get("details"));
+            rows.add(m);
+        }
+        rows.sort((x, y) -> String.valueOf(y.get("at")).compareTo(String.valueOf(x.get("at"))));
+        return Map.of("history", rows.size() > n ? rows.subList(0, n) : rows);
+    }
+
+    /** How long an agent's runs usually take (its last 20 finished runs), or 10 minutes when it has none yet. */
+    long typicalRunMinutes(String botPath) {
+        long sum = 0, n = 0;
+        for (Map<String, Object> r : db.query("SELECT duration_ms FROM runs WHERE bot_path = ? AND duration_ms IS NOT NULL ORDER BY created DESC LIMIT 20", botPath))
+            if (r.get("duration_ms") instanceof Number x) { sum += x.longValue(); n++; }
+        return n == 0 || sum <= 0 ? 10 : Math.max(1, (sum / n + 59_999) / 60_000);
+    }
+
+    /**
+     * Would this schedule's runs overlap another enabled schedule's on the same runner or pool, in the next days (1 to 14,
+     * default 7)? Each run is taken to last as long as its agent's runs usually take. Returns up to 20 overlaps, each with
+     * the other schedule and when. Nothing is stored.
+     */
+    public Map<String, Object> scheduleConflicts(User by, Map<String, Object> s) {
+        require(by, "schedules.view", "view schedules");
+        Map<String, Object> t = scheduleTiming(s);
+        String device = s.get("device_id") instanceof String d && !d.isBlank() ? d : null, pool = s.get("pool_id") instanceof String p && !p.isBlank() ? p : null;
+        String self = s.get("id") instanceof String i ? i : "";
+        int days = s.get("days_ahead") instanceof Number n ? Math.max(1, Math.min(14, n.intValue())) : 7;
+        Instant until = now().plus(Duration.ofDays(days));
+        long mine = s.get("bot_path") instanceof String b ? typicalRunMinutes(b) : 10;
+        List<Instant> runs = upcoming(t, until);
+        List<Map<String, Object>> found = new ArrayList<>();
+        if (device == null && pool == null) return Map.of("conflicts", found, "minutes", mine);
+        for (Map<String, Object> o : scheduleRows(db.query("SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND (" + (device != null ? "device_id = ?" : "pool_id = ?") + ")", self,
+                device != null ? device : pool))) {
+            long theirs = typicalRunMinutes((String) o.get("bot_path"));
+            Map<String, Object> ot = new HashMap<>(o);
+            ot.put("rule", o.get("rule"));
+            for (Instant b : upcoming(ot, until))
+                for (Instant a : runs)
+                    if (a.isBefore(b.plus(Duration.ofMinutes(theirs))) && b.isBefore(a.plus(Duration.ofMinutes(mine)))) {
+                        Map<String, Object> c = new LinkedHashMap<>();
+                        c.put("schedule_id", o.get("id")); c.put("schedule", o.get("name")); c.put("at", a.toString()); c.put("theirs_at", b.toString());
+                        found.add(c);
+                        if (found.size() >= 20) return Map.of("conflicts", found, "minutes", mine);
+                    }
+        }
+        return Map.of("conflicts", found, "minutes", mine);
+    }
+
+    /** A schedule's run times from now until a time (at most 500). */
+    private static List<Instant> upcoming(Map<String, Object> t, Instant until) {
+        List<Instant> out = new ArrayList<>();
+        Instant at = now();
+        try { while (out.size() < 500 && (at = nextRun(t, at)) != null && at.isBefore(until)) out.add(at); }
+        catch (RuntimeException ignored) { /* a timing that cannot be read has no runs here */ }
         return out;
     }
 

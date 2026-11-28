@@ -144,6 +144,10 @@ export type Schedule = { id: string; name: string; bot_path: string; device_id?:
   last_run_id?: string | null; last_status?: string | null };
 /** A draft schedule's next times: UTC (time), in its time zone (local, with the offset), and whether a holiday skips it. */
 export type SchedulePreview = { kind: string; time_zone: string; rule?: string; next_runs: { time: string; local: string; holiday: boolean }[] };
+/** 29 Nov 2026: runs of other schedules on the same runner or pool that this schedule's runs would overlap. */
+export type ScheduleConflicts = { minutes: number; conflicts: { schedule_id: string; schedule: string; at: string; theirs_at: string }[] };
+/** 29 Nov 2026: what a schedule did: the runs it started, and the times it did not start one. */
+export type ScheduleHistoryRow = { at: string; what: string; run_id?: string; status?: string; duration_ms?: number | null; error?: string | null; details?: string | null };
 /** A trigger: an event that starts an agent, watched on a runner or checked by One CommandCenter (evaluated_on). */
 export type Trigger = { id: string; name: string; kind: string; bot_path: string; device_id?: string | null; run_as?: string | null; created_by?: string; enabled: boolean;
   status?: string | null; evaluated_on?: "runner" | "server" | null; windows_only?: boolean; fire_count?: number; last_fired?: string | null; last_error?: string | null;
@@ -444,6 +448,8 @@ export class CrApi {
   runSchedule(id: string) { return this.call<{ run_id: string }>("POST", "schedules/" + encodeURIComponent(id) + "/run"); }
   /** The next times a draft schedule would run (nothing is saved); each says whether its holiday calendar skips it. */
   previewSchedule(b: Record<string, unknown>) { return this.call<SchedulePreview>("POST", "schedules/preview", b); }
+  scheduleConflicts(b: Record<string, unknown>) { return this.call<ScheduleConflicts>("POST", "schedules/conflicts", b); }
+  async scheduleHistory(id: string, limit = 30) { return (await this.call<{ history?: ScheduleHistoryRow[] }>("GET", "schedules/" + encodeURIComponent(id) + "/history?limit=" + limit)).history ?? []; }
   bulkSchedules(ids: string[], action: "enable" | "disable" | "owner", owner?: string) { return this.call<{ changed: number }>("POST", "schedules/bulk", { ids, action, ...(owner ? { owner } : {}) }); }
   async calendars() { return (await this.call<{ calendars?: HolidayCalendar[] }>("GET", "calendars")).calendars ?? []; }
   /** Saves a calendar's dates; its weekend too when given (days MON..SUN; an empty list means every day is a working day). */
