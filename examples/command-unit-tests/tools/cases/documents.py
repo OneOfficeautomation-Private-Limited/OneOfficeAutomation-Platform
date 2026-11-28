@@ -140,10 +140,18 @@ def add(ua):
         f.act(D + "download", document_id="$dc_rev$", kind="original", folder="${ut_dir}/da-out/agent",
               delete_after=False, out={"path": "dc_path"})
         ua.check("endsWith", "$dc_path$", ".pdf", what="the saved file")
+    with ua.case(D + "download", "a failed document has no results, but its file can be saved",
+                 "Download as CSV of the locked PDF stops with DOCS.FAILED, saying it could not be read; kind original "
+                 "still saves the file it was sent as."):
+        ua.expect_error("DOCS.FAILED", lambda ff: ff.act(D + "download", document_id="$dc_bad$", kind="csv",
+                                                         folder="${ut_dir}/da-out/agent"))
+        f.act(D + "download", document_id="$dc_bad$", kind="original", folder="${ut_dir}/da-out/agent",
+              out={"path": "dc_path"})
+        ua.check("endsWith", "$dc_path$", ".pdf", what="the saved file")
     with ua.case(D + "download", "CSV results, then Document Automation's copy is removed",
                  "Download as CSV with delete_after on: the results are saved and the service is asked to remove its "
                  "copy (when the service keeps documents, the step warns and goes on)."):
-        f.act(D + "download", document_id="$dc_bad$", kind="csv", folder="${ut_dir}/da-out/agent",
+        f.act(D + "download", document_id="$dc_scan$", kind="csv", folder="${ut_dir}/da-out/agent",
               out={"path": "dc_path", "deleted": "dc_deleted"})
         ua.check("endsWith", "$dc_path$", ".csv", what="the saved file")
 

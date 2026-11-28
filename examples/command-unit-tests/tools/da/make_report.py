@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "DA-RESULTS.md")
 scen = json.load(open(os.path.join(HERE, "scenario-results.json"), encoding="utf-8"))
 
-AGENT = [  # UT Document Automation, run run_c152f58e0eea42ec in One CommandCenter (runner PRABHU), 25 cases
+AGENT = [  # UT Document Automation v3, run run_ac6a7b7cdf2b4ae6 (rerun on DocFlow 3.4.3 + platform fix/da-test-findings), 26 cases
     ("send", "a clean invoice goes straight through; its values are used (net = total - VAT, payment terms from the supplier list)", True, ""),
     ("send", "an invoice from an unknown supplier waits for a person", True, ""),
     ("send", "a password-protected PDF cannot be read (status failed)", True, ""),
@@ -21,8 +21,9 @@ AGENT = [  # UT Document Automation, run run_c152f58e0eea42ec in One CommandCent
     ("mark_collected", "mark both once; the second time they were already collected", True, ""),
     ("download", "results as JSON, kept in Document Automation", True, ""),
     ("download", "the original file as it was sent", True, ""),
-    ("download", "CSV results of the failed document, then its copy is removed", False,
-     "Document ... has no result yet (finding 5)"),
+    ("download", "a failed document has no results (DOCS.FAILED says why), but its original file can be saved", True,
+     "first run: 'has no result yet' (finding 5, fixed)"),
+    ("download", "CSV results, then Document Automation's copy is removed", True, ""),
     ("send", "a draft process does not take documents from agents (DOCS.REFUSED)", True, ""),
     ("send", "a process that does not exist (CR.NOT_FOUND)", True, ""),
     ("send", "the process was changed since the agent was built (DOCS.VERSION_CHANGED)", True, ""),
@@ -33,7 +34,7 @@ AGENT = [  # UT Document Automation, run run_c152f58e0eea42ec in One CommandCent
     ("get_result", "no document id (DOCS.NO_DOCUMENT)", True, ""),
     ("send", "a small receipt is approved for payment by the agent (If on the total read)", True, ""),
     ("send", "an expired ID card is rejected by the process's check", True, ""),
-    ("send", "One Inbox: the agent gets the values of the document it sent", False, "status split, no fields (finding 2)"),
+    ("send", "One Inbox: the agent gets the values of the document it sent", True, "first run: status split, no fields (finding 2, fixed)"),
 ]
 STARTED = [
     ("Trigger 'On Document Automation: Review approved' (AP - Supplier invoices, invoice) starts DA Invoice approved",
@@ -43,6 +44,8 @@ STARTED = [
      "First refused (CR.NO_DEFAULT_RUNNER: admin had no default runner; the log said only 'HTTP 400', finding 4). After "
      "PRABHU was set as admin's default runner: run_18171e49610d45d7 started for the clean invoice with inputs "
      "invoice_number INV-ACME-1001, total 11500; Get document result agreed; line written to da-out/delivered-agent.csv"),
+    ("Rerun: the agent run started 2 delivery agents and 1 trigger agent", True,
+     "run_c28469e8ec3a4f21, run_8470aa8d71124ada (delivery), run_b9170e5ff5904b4c (trigger): all success"),
     ("Watched folder (Facilities - Utility bills): a PDF dropped in the folder is read and moved to processed", True,
      "source folder; the file waits 2 s after copying before it is taken"),
 ]
@@ -71,6 +74,11 @@ FINDINGS = [
      "lookup confirms the name (as AP - Supplier invoices now does).", "B05, B07, B08"),
     ("8", "DocFlow", "A Reference data lookup only checks that the value is in the column: a supplier "
      "marked 'blocked' in the list passes. There is no condition such as Status = active. Confirmed with a dry run: an invoice from Old Vendor Ltd (blocked) went straight through.", "dry run (Try in this process)"),
+    ("9", "DocFlow (new, not fixed)", "Deleting a process keeps its documents: the Overview still counts them, though no "
+     "process lists them.", "rerun E02 (documents of the deleted F01/F02 test processes)"),
+    ("10", "Platform (new, not fixed)", "Get document result of a document DocFlow no longer has stops with 'Document "
+     "Automation did not give the document: HTTP 400' (DocFlow answers 400 'unknown document', which is only mapped to "
+     "CR.NOT_FOUND when it is a 404).", "delivery agents started for documents the test reset had already removed"),
 ]
 
 
@@ -96,18 +104,20 @@ def main():
     a = sum(x[2] for x in AGENT)
     s = sum(x[1] for x in STARTED)
     L += ["## Summary", "", "| Part | Passed | Failed |", "|---|---|---|",
-          f"| Process scenarios (DocFlow API) | {p} | {len(scen) - p} |",
+          f"| Process scenarios (DocFlow API, rerun) | {p} | {len(scen) - p} |",
           f"| Agent commands (UT Document Automation) | {a} | {len(AGENT) - a} |",
           f"| Started by Document Automation, folder intake | {s} | {len(STARTED) - s} |",
           f"| **All** | **{p + a + s}** | **{len(scen) + len(AGENT) + len(STARTED) - p - a - s}** |", "",
-          "Every failure is one of the findings below; none is a test fault.", "",
-          "## Findings (nothing fixed yet)", "", "| # | Where | What | Seen in |", "|---|---|---|---|"]
-    L += [f"| {n} | {w} | {t} | {c} |" for n, w, t, c in FINDINGS]
+          "First run (DocFlow 3.4.2, master): 73 of 76; every failure was one of findings 1-8. Rerun after the fixes "
+          "(DocFlow 3.4.3 branch da-test-findings, platform branch fix/da-test-findings): everything below passes.", "",
+          "## Findings", "", "| # | Where | What | Seen in | Fixed in |", "|---|---|---|---|---|"]
+    FIXED = {'1': 'DocFlow 3.4.3', '2': 'DocFlow 3.4.3 + platform', '3': 'DocFlow 3.4.3', '4': 'DocFlow 3.4.3 + platform', '5': 'platform', '6': 'DocFlow 3.4.3 + platform (warning)', '7': 'platform (step 6 hint)', '8': 'DocFlow 3.4.3 + platform'}
+    L += [f"| {n} | {w} | {t} | {c} | {FIXED.get(n, 'not yet')} |" for n, w, t, c in FINDINGS]
     L += ["", "## Process scenarios", "", "| Case | Area | Kind | Scenario | Expected | Result | Actual |", "|---|---|---|---|---|---|---|"]
     for x in scen:
         act = x["actual"].replace("|", "/").replace("\n", " ")[:220]
         L.append(f"| {x['id']} | {x['area']} | {x['kind']} | {x['title']} | {x['expected']} | {'PASS' if x['pass'] else '**FAIL**'} | {act} |")
-    L += ["", "## Agent commands (run_c152f58e0eea42ec, 28 s)", "", "| # | Command | Case | Result | Note |", "|---|---|---|---|---|"]
+    L += ["", "## Agent commands (rerun run_ac6a7b7cdf2b4ae6, 27 s)", "", "| # | Command | Case | Result | Note |", "|---|---|---|---|---|"]
     for i, (c, t, ok, note) in enumerate(AGENT, 1):
         L.append(f"| {i} | {c} | {t} | {'PASS' if ok else '**FAIL**'} | {note} |")
     L += ["", "## Started by Document Automation, and folder intake", "", "| Scenario | Result | Note |", "|---|---|---|"]

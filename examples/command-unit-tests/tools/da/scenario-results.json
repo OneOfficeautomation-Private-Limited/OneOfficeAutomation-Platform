@@ -41,7 +41,7 @@
   "kind": "review",
   "title": "VAT and total do not add up",
   "expected": "validation: tax check",
-  "actual": "status=validation type=invoice | Total does not equal subtotal + tax; Check failed: abs(value_or(subtotal, total - value_or(vat_amount, 0)) - value_or(discount, 0) + value_or(other_charges, 0) + value_or(vat_amount, 0) - total) <= max(0.05, abs(total) * 0.001); Total does not equal subtotal + tax",
+  "actual": "status=validation type=invoice | Total does not equal subtotal + tax; Check failed: Amounts add up (subtotal - discount + charges + tax = total); Total does not equal subtotal + tax",
   "pass": true
  },
  {
@@ -68,7 +68,7 @@
   "kind": "review",
   "title": "Same invoice sent twice (copy of A01)",
   "expected": "validation: possible duplicate",
-  "actual": "status=validation type=invoice | Possible duplicate of document 7440a30e (same invoice_number, supplier_vat); Possible duplicate of document 7440a30e (same invoice_number, supplier_vat)",
+  "actual": "status=validation type=invoice | Possible duplicate of document e59df5ed (same invoice_number, supplier_vat); Possible duplicate of document e59df5ed (same invoice_number, supplier_vat)",
   "pass": true
  },
  {
@@ -122,7 +122,7 @@
   "kind": "review",
   "title": "A letter sent to the invoice process (type check on)",
   "expected": "validation: document type not recognised",
-  "actual": "status=validation type=invoice | Check failed: abs(value_or(subtotal, total - value_or(vat_amount, 0)) - value_or(discount, 0) + value_or(other_charges, 0) + value_or(vat_amount, 0) - total) <= max(0.05, abs(total) * 0.001) (TypeError); Required, but not found on the document; Required, but not found on the document; Confidence 75%",
+  "actual": "status=validation | The document type was not recognised: choose it; Document type not recognised",
   "pass": true
  },
  {
@@ -131,7 +131,7 @@
   "kind": "negative",
   "title": "A letter sent to the strict process is rejected",
   "expected": "invalid (rejected) with the reason",
-  "actual": "status=invalid type=invoice | Check failed: abs(value_or(subtotal, total - value_or(vat_amount, 0)) - value_or(discount, 0) + value_or(other_charges, 0) + value_or(vat_amount, 0) - total) <= max(0.05, abs(total) * 0.001) (TypeError); Required, but not found on the document; Required, but not found on the document; Confidence 75%",
+  "actual": "status=invalid | Document type not recognised",
   "pass": true
  },
  {
@@ -140,7 +140,7 @@
   "kind": "negative",
   "title": "A draft-only upload: requireLive on a live process works",
   "expected": "accepted (process is live)",
-  "actual": "status=validation type=invoice | Possible duplicate of document f453d14f (same invoice_number, supplier_vat); Possible duplicate of document f453d14f (same invoice_number, supplier_vat)",
+  "actual": "status=validation type=invoice | Possible duplicate of document 1f2ecc0f (same invoice_number, supplier_vat); Possible duplicate of document 1f2ecc0f (same invoice_number, supplier_vat)",
   "pass": true
  },
  {
@@ -266,7 +266,7 @@
   "kind": "positive",
   "title": "One Inbox recognises the type of a document",
   "expected": "its part is classified as invoice",
-  "actual": "status=split | part: status=validation type=invoice | Confidence 75% is under the 85% needed",
+  "actual": "status=validation type=invoice | Confidence 75% is under the 85% needed | part: status=validation type=invoice | Confidence 75% is under the 85% needed",
   "pass": true
  },
  {
@@ -275,7 +275,7 @@
   "kind": "review",
   "title": "A letter in the mailroom fits no type: a person chooses",
   "expected": "a part with no type, waiting for review",
-  "actual": "status=split | part: status=validation | The document type was not recognised: choose it; Document type not recognised",
+  "actual": "status=validation | The document type was not recognised: choose it; Document type not recognised | part: status=validation | The document type was not recognised: choose it; Document type not recognised",
   "pass": true
  },
  {
@@ -302,7 +302,7 @@
   "kind": "positive",
   "title": "Change the type of a document (credit note read as an invoice)",
   "expected": "type becomes credit_note",
-  "actual": "before=credit_note -> new document 99fa483c type=invoice status=validation type=invoice | Required, but not found on the document",
+  "actual": "before=credit_note -> new document 7db97f18 type=invoice status=validation type=invoice | Required, but not found on the document",
   "pass": true
  },
  {
@@ -311,7 +311,7 @@
   "kind": "positive",
   "title": "Review queue lists the waiting documents and the next one",
   "expected": "queue not empty; next is one of them",
-  "actual": "19 waiting; next=585fe076a5e74e4686c1fea664430263",
+  "actual": "19 waiting; next=76b8d2bab3d54f6996884b0876910a68",
   "pass": true
  },
  {
@@ -347,7 +347,7 @@
   "kind": "positive",
   "title": "Deliveries ran for the documents that went straight through",
   "expected": "log has ok entries for A01",
-  "actual": "7 entries; A01: [('Add to the register', 1, 'C:\\\\Users\\\\virup\\\\OOA Unit tests\\\\da-out\\\\AP invoices\\\\register.xl'), ('Save to AP invoices', 1, 'C:\\\\Users\\\\virup\\\\OOA Unit tests\\\\da-out\\\\AP invoices\\\\success')]",
+  "actual": "10 entries; A01: [('Start DA Invoice delivered', 1, 'HTTP 200'), ('Add to the register', 1, 'C:\\\\Users\\\\virup\\\\OOA Unit tests\\\\da-out\\\\AP invoices\\\\register.xl'), ('Save to AP invoices', 1, 'C:\\\\Users\\\\virup\\\\OOA Unit tests\\\\da-out\\\\AP invoices\\\\success')]",
   "pass": true
  },
  {
@@ -401,7 +401,7 @@
   "kind": "positive",
   "title": "Overview counts match the documents",
   "expected": "processed/byStatus consistent",
-  "actual": "overview byStatus={'queued': 0, 'processing': 0, 'success': 5, 'validation': 19, 'validated': 2, 'invalid': 4, 'failed': 2, 'split': 0} processed=30 stp=0.1667 | flows total=32",
+  "actual": "overview byStatus={'queued': 0, 'processing': 0, 'success': 5, 'validation': 19, 'validated': 2, 'invalid': 3, 'failed': 2, 'split': 0} processed=29 stp=0.1724 | flows total=31",
   "pass": true
  },
  {
@@ -419,8 +419,44 @@
   "kind": "negative",
   "title": "A document whose type was changed is not counted as rejected",
   "expected": "the replaced copy is not in the rejected count",
-  "actual": "replaced copy: status=invalid validated_by=reclassified; listed as invalid: True",
-  "pass": false
+  "actual": "replaced copy: status=replaced validated_by=reclassified; listed as invalid: False",
+  "pass": true
+ },
+ {
+  "id": "F01",
+  "area": "Reference data",
+  "kind": "review",
+  "title": "A supplier on the list but marked blocked is stopped (lookup with a condition, 3.4.3)",
+  "expected": "validation: its Status is 'blocked', not 'active'",
+  "actual": "status=validation type=invoice | supplier_vat '300111111100003' is in Approved suppliers, but its Status is 'blocked', not 'active'; supplier_vat '300111111100003' is in Approved suppliers, but its Status is 'blocked', not 'active'",
+  "pass": true
+ },
+ {
+  "id": "F02",
+  "area": "Deliveries",
+  "kind": "negative",
+  "title": "A refused delivery keeps the receiver's reason in the log (3.4.3)",
+  "expected": "detail has One CommandCenter's message, not only HTTP 400",
+  "actual": "HTTP 404: Agent No such folder/No agent.flow.json not found Reload the page and choose it again; it may have been renamed, moved or deleted. (after 1 attempt)",
+  "pass": true
+ },
+ {
+  "id": "F03",
+  "area": "Setup",
+  "kind": "positive",
+  "title": "DocFlow says whether it can call One CommandCenter back (3.4.3)",
+  "expected": "platformCallback true",
+  "actual": "version 3.4.3 platformCallback=True",
+  "pass": true
+ },
+ {
+  "id": "F04",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "The amounts check is named in plain words (3.4.3)",
+  "expected": "reason 'Amounts add up ...', no formula",
+  "actual": "Total does not equal subtotal + tax; Check failed: Amounts add up (subtotal - discount + charges + tax = total); Total does not equal subtotal + tax",
+  "pass": true
  },
  {
   "id": "E04",
@@ -428,7 +464,7 @@
   "kind": "positive",
   "title": "Each document keeps the process version that read it",
   "expected": "instance_version = process version",
-  "actual": "process v3; documents read with {3}",
+  "actual": "process v4; documents read with {4}",
   "pass": true
  }
 ]

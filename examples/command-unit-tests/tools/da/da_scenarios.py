@@ -35,7 +35,8 @@ def reset():
     from docauto.store import Store
     st = Store(os.environ.get("DOCAUTO_DATA_DIR") or "./data", os.environ.get("DOCAUTO_DATABASE_URL") or None)
     q = ",".join("?" * len(TEST_FLOWS))
-    docs = [r["id"] for r in st._all(f"SELECT id FROM documents WHERE instance_id IN ({q})", tuple(TEST_FLOWS))]
+    docs = [r["id"] for r in st._all(f"SELECT id FROM documents WHERE instance_id IN ({q}) OR instance_id LIKE 'da-test-%'",
+                                     tuple(TEST_FLOWS))]
     for d in docs:
         for t in ("df_deliveries", "df_dedupe", "outbox", "corrections"):
             st._exec(f"DELETE FROM {t} WHERE document_id=?", (d,))
@@ -240,6 +241,15 @@ def main():
          lambda: export(AP))
     case("E05", "Overview", "negative", "A document whose type was changed is not counted as rejected",
          "the replaced copy is not in the rejected count", lambda: reclassified_not_rejected())
+    case("F01", "Reference data", "review", "A supplier on the list but marked blocked is stopped (lookup with a condition, 3.4.3)",
+         "validation: its Status is 'blocked', not 'active'", lambda: blocked_supplier())
+    case("F02", "Deliveries", "negative", "A refused delivery keeps the receiver's reason in the log (3.4.3)",
+         "detail has One CommandCenter's message, not only HTTP 400", lambda: refused_reason())
+    case("F03", "Setup", "positive", "DocFlow says whether it can call One CommandCenter back (3.4.3)", "platformCallback true",
+         lambda: (lambda v: (v.get("platformCallback") is True, f"version {v.get('version')} platformCallback={v.get('platformCallback')}"))(
+             call("GET", "/admin/version")[1]))
+    case("F04", "AP - Supplier invoices", "review", "The amounts check is named in plain words (3.4.3)",
+         "reason 'Amounts add up ...', no formula", lambda: named_check())
     case("E04", "Versions", "positive", "Each document keeps the process version that read it", "instance_version = process version",
          lambda: versions(AP))
 
@@ -275,7 +285,7 @@ def mixed_split():
 
 def child(d, i=0):
     kids = d.get("children") or []
-    return doc(kids[i]["id"]) if len(kids) > i else {}
+    return doc(kids[i]["id"]) if len(kids) > i else d   # 3.4.3: one document comes back as itself
 
 
 def inbox_type():
@@ -381,6 +391,53 @@ def missing_table():
     s2, b2 = call("POST", f"/df/flows/{fl['id']}/live?live=true")
     call("DELETE", "/df/flows/" + fl["id"])
     return s2 >= 400 or "table" in str(b2).lower(), f"go live: {s2} {str(b2)[:200]}"
+
+
+def temp_flow(body):
+    s, fl = call("POST", "/df/flows", body)
+    assert s < 300, fl
+    call("POST", f"/df/flows/{fl['id']}/live?live=true")
+    return fl
+
+
+def blocked_supplier():
+    sys.path.insert(0, "C:/OOA/unit-tests/examples/command-unit-tests/tools")
+    import datetime
+    from pathlib import Path
+    import da_docs
+    da_docs.OUT = Path(os.path.dirname(os.path.abspath(__file__)))
+    da_docs.pdf("blocked-vendor.pdf", [da_docs.invoice("INV-OLD-1", "Old Vendor Ltd", "300111111100003", datetime.date(2026, 11, 20),
+                                                       [("Paper", 1, 100.0)], 100.0, 15.0, 115.0)])
+    fl = temp_flow({"name": "DA test - active suppliers only", "docTypes": ["invoice"], "rules": [
+        {"type": "lookup", "name": "Supplier is active", "params": {"field": "supplier_vat", "table": "approved-suppliers",
+                                                                     "column": "VAT number", "whereColumn": "Status", "whereValue": "active"}}]})
+    try:
+        s, b = call("POST", f"/df/flows/{fl['id']}/documents?wait=true",
+                    files=[("files", os.path.join(os.path.dirname(os.path.abspath(__file__)), "blocked-vendor.pdf"))])
+        d = doc(b["documents"][0]["documentId"])
+        return d.get("status") == "validation" and any("blocked" in str(m) for m in reasons(d)), short(d)
+    finally:
+        call("DELETE", "/df/flows/" + fl["id"])
+
+
+def refused_reason():
+    fl = temp_flow({"name": "DA test - refused delivery", "docTypes": ["invoice"], "deliveries": [
+        {"type": "start_bot", "name": "Start a missing agent", "on": ["success", "validated", "validation"], "params": {"platform": True, "bot": "No such folder/No agent.flow.json",
+                                                                          "requestedBy": "admin"}}]})
+    try:
+        upload(fl["id"], "12 Invoice - ACME Trading (second clean invoice).pdf")   # its delivery runs on any outcome
+        time.sleep(2)
+        log = call("GET", f"/df/flows/{fl['id']}/deliveries")[1]
+        detail = str(log[0].get("detail") if log else "no delivery logged")
+        return detail.startswith("HTTP 4") and ": " in detail, detail[:220]
+    finally:
+        call("DELETE", "/df/flows/" + fl["id"])
+
+
+def named_check():
+    d = doc(DOCIDS["R2 Invoice - totals do not add up.pdf"])
+    rs = [str(m) for m in reasons(d)]
+    return any(m.startswith("Check failed: Amounts add up") for m in rs) and not any("value_or" in m for m in rs), "; ".join(rs)[:220]
 
 
 def failed_errors(flow):
