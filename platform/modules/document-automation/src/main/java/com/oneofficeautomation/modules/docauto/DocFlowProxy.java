@@ -924,6 +924,11 @@ public final class DocFlowProxy {
         return new User((String) user.get("id"), by, (String) user.get("role"), (String) user.get("display_name"), false);
     }
 
+    /** DocFlow's answer for a document id it does not have (400, "unknown document '<id>'"). */
+    static boolean unknownDocument(HttpResponse<byte[]> r) {
+        return r.statusCode() == 400 && new String(r.body(), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT).contains("unknown document");
+    }
+
     /** " (why)" from a failed document's error ({code, message} or text); empty when there is none. */
     static String failure(Object error) {
         Object m = error instanceof Map<?, ?> e ? e.get("message") : error;
@@ -949,7 +954,8 @@ public final class DocFlowProxy {
     @SuppressWarnings("unchecked")
     private Map<String, Object> docOf(String id) {
         HttpResponse<byte[]> r = send("GET", "df/documents/" + id, null, null, null, "Command Center");
-        if (r.statusCode() == 404) throw new OoaException("CR.NOT_FOUND", "No document '" + id + "' in Document Automation", "Use the document id that Send document to process gave.");
+        // 28 Nov 2026: DocFlow answers a document it does not have with 400 "unknown document": that is "not found" too
+        if (r.statusCode() == 404 || unknownDocument(r)) throw new OoaException("CR.NOT_FOUND", "No document '" + id + "' in Document Automation", "It may have been removed (for example by the service's retention); use the document id that Send document to process gave.");
         if (r.statusCode() != 200 || !(JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8)) instanceof Map<?, ?> m))
             throw new OoaException("DOCS.REFUSED", "Document Automation did not give the document: HTTP " + r.statusCode(), "Check that the Document Automation service is running and set up (Manage > Settings > Document Automation); the message has its answer.");
         Map<String, Object> d = new LinkedHashMap<>((Map<String, Object>) m);

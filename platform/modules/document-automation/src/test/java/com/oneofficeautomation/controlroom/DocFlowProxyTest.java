@@ -562,6 +562,8 @@ class DocFlowProxyTest {
                 + "\"validated_by\":\"ann\",\"fields\":{\"total\":115,\"lines\":[{\"item\":\"Laptop\",\"qty\":3}]},\"confidence\":{\"total\":0.62}}"});
         canned.put("GET df/documents/r2", new Object[]{200, "{\"id\":\"r2\",\"flowId\":\"ap-results\",\"status\":\"success\",\"fields\":{}}"});
         canned.put("GET df/documents/gone", new Object[]{404, "{\"detail\":\"not found\"}"});
+        // 28 Nov 2026: DocFlow answers a document it no longer has with 400 "unknown document": not found as well
+        canned.put("GET df/documents/removed", new Object[]{400, "{\"code\":\"INVALID_INPUT\",\"message\":\"unknown document 'removed'\"}"});
         canned.put("GET df/flows/ap-results/documents", new Object[]{200, "[{\"id\":\"r1\",\"status\":\"validated\",\"file_name\":\"INV-1.pdf\",\"validated_by\":\"ann\"},"
                 + "{\"id\":\"r2\",\"status\":\"success\",\"file_name\":\"INV-2.pdf\"},{\"id\":\"r3\",\"status\":\"processing\"},{\"id\":\"r4\",\"status\":\"validation\"}]"});
         java.util.function.Function<String, HttpResponse<String>> ask = body -> {
@@ -581,6 +583,7 @@ class DocFlowProxyTest {
             assertFalse(((Map<?, ?>) g.get("fields")).containsKey("lines"), "a list of rows is a table, not a field");
             assertEquals(1, ((List<?>) ((Map<?, ?>) g.get("tables")).get("lines")).size());
             assertEquals(404, ask.apply("{\"run_id\":\"RUN\",\"op\":\"get\",\"document_id\":\"gone\"}").statusCode());
+            assertEquals(404, ask.apply("{\"run_id\":\"RUN\",\"op\":\"get\",\"document_id\":\"removed\"}").statusCode());
             assertEquals(400, ask.apply("{\"run_id\":\"RUN\",\"op\":\"get\",\"document_id\":\"../admin\"}").statusCode());
 
             java.util.function.Supplier<List<Object>> ids = () -> ((List<Object>) ((Map<String, Object>) JsonLite.parse(
