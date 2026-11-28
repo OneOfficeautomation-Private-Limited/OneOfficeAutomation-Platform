@@ -328,7 +328,7 @@ public final class BrowserPackage {
     static String defaultBrowser() {
         if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return "chrome";
         try {
-            Process p = new ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", "/v", "ProgId")
+            Process p = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("reg"), "query", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", "/v", "ProgId")
                     .redirectErrorStream(true).start();
             String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);

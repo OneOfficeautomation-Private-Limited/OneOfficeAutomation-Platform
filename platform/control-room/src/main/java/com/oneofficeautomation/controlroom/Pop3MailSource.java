@@ -1,9 +1,6 @@
 package com.oneofficeautomation.controlroom;
 
-import javax.net.SocketFactory;
-import javax.net.ssl.SSLSocketFactory;
 import java.io.*;
-import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -63,10 +60,7 @@ public final class Pop3MailSource implements MailSource {
     }
 
     Session open() throws IOException {
-        SocketFactory f = ssl ? SSLSocketFactory.getDefault() : SocketFactory.getDefault();
-        Socket s = f.createSocket();
-        s.connect(new InetSocketAddress(host, port), timeoutMs);
-        s.setSoTimeout(timeoutMs);
+        Socket s = MailSockets.open(host, port, ssl, timeoutMs);
         Session p = new Session(s);
         try {
             p.ok(null, "Not a POP3 server");

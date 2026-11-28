@@ -9,6 +9,9 @@ const shortName = (path: string) => path.replace(/\.flow\.json$/, "");
 /** An agent's name and its folder, as Automation shows them. */
 const nameOf = (path: string) => shortName(path).split("/").pop()!;
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
+/** The typed One CommandCenter address as a link, only when it is a web address (http or https): a "javascript:" one
+ *  must not run when clicked (code scanning, 28 Nov 2026). */
+export const webAddress = (url: string) => (/^https?:\/\//i.test(url.trim()) ? url.trim().replace(/\/+$/, "") + "/" : undefined);
 
 /**
  * Signing in to One CommandCenter, for the public agent repository. The person types their own password; Studio sends it
@@ -54,7 +57,7 @@ export function SignIn({ api, status, home, onSignedIn }: { api: StudioApi; stat
       <Field label="User name">{(id) => <TextInput id={id} autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} />}</Field>
       <Field label="Password">{(id) => <TextInput id={id} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
       {mustAccept && <label className="st-check-line"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> I have read and accept
-        the sign-in notice of One CommandCenter (<a href={url.replace(/\/+$/, "") + "/"} target="ooa-control-room">read it</a>)</label>}
+        the sign-in notice of One CommandCenter (<a href={webAddress(url)} target="ooa-control-room" rel="noopener">read it</a>)</label>}
       <Field label="Two-step code" hint="Only if your account asks for one.">{(id) => <TextInput id={id} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
       {error && <p className="st-cr-error" role="alert">{error}</p>}
       <div className="st-cr-acts"><Button kind="primary" type="submit" disabled={busy || !url.trim() || !user.trim() || (mustAccept && !accepted)}>{busy ? "Signing in…" : "Sign in"}</Button></div>

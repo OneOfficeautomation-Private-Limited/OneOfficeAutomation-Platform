@@ -8,7 +8,9 @@
 /** The files DocFlow reads (its SUPPORTED_EXT): every file picker of Document Automation offers these. */
 export const READABLE_FILES = ".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.xml";
 
-export interface FieldFormat { id: string; label: string; group: string; pattern: string; accepts: string; ok: string[]; bad: string[] }
+export interface FieldFormat { id: string; label: string; group: string; pattern: string; accepts: string; ok: string[]; bad: string[];
+  /** Earlier patterns of this format that accept the same values, so fields saved with them are still recognised. */
+  replaces?: string[] }
 
 const D = "(?:0[1-9]|[12]\\d|3[01])", M = "(?:0[1-9]|1[0-2])";
 const f = (group: string, id: string, label: string, pattern: string, accepts: string, ok: string[], bad: string[]): FieldFormat =>
@@ -16,8 +18,10 @@ const f = (group: string, id: string, label: string, pattern: string, accepts: s
 
 export const FORMATS: FieldFormat[] = [
   f("General", "digits", "Digits only", "^\\d+$", "Only the digits 0 to 9, such as 004512.", ["004512"], ["12a"]),
-  f("General", "invoice-number", "Invoice number (letters and digits)", "^[A-Za-z]{1,6}(?:[-/]?\\d+)+$",
-    "1 to 6 letters, then digits, with dashes or slashes between groups allowed, such as INV-2026-0187 or PO1234.", ["INV-2026-0187", "PO1234"], ["2026-0187"]),
+  // 28 Nov 2026 (code scanning): written so a long run of digits cannot make it backtrack for ever, here or in DocFlow
+  { ...f("General", "invoice-number", "Invoice number (letters and digits)", "^[A-Za-z]{1,6}[-/]?\\d+(?:[-/]\\d+)*$",
+    "1 to 6 letters, then digits, with dashes or slashes between groups allowed, such as INV-2026-0187 or PO1234.",
+    ["INV-2026-0187", "PO1234", "INV2026/0187"], ["2026-0187", "INV--2026", "INV-2026-"]), replaces: ["^[A-Za-z]{1,6}(?:[-/]?\\d+)+$"] },
   f("General", "email", "E-mail address", "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", "An e-mail address, such as name@example.com.", ["name@example.com"], ["name@"]),
   f("General", "phone", "Phone number", "^\\+?[\\d\\s().-]{7,20}$",
     "7 to 20 digits, spaces, dots, dashes or brackets, with an optional + in front, such as +44 20 7946 0958.", ["+44 20 7946 0958", "(022) 555-0101", "030.1234.5678"], ["12"]),
@@ -71,4 +75,4 @@ export const FORMATS: FieldFormat[] = [
 ];
 
 /** The common format a pattern is, if it is one of them. */
-export const formatOf = (pattern: string) => FORMATS.find((f) => f.pattern === pattern);
+export const formatOf = (pattern: string) => FORMATS.find((f) => f.pattern === pattern || f.replaces?.includes(pattern));

@@ -191,9 +191,29 @@ final class HttpJson {
         return !ct.contains("xml") && (head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("<head") || head.startsWith("<body"));
     }
 
+    /** The text without its script and style blocks (an unclosed block runs to the end). */
+    static String withoutBlocks(String html) {
+        StringBuilder out = new StringBuilder();
+        String low = html.toLowerCase(java.util.Locale.ROOT);
+        int i = 0;
+        while (i < html.length()) {
+            int s = low.indexOf("<script", i), t = low.indexOf("<style", i);
+            int start = s < 0 ? t : t < 0 ? s : Math.min(s, t);
+            if (start < 0) { out.append(html, i, html.length()); break; }
+            out.append(html, i, start).append(' ');
+            String close = start == s ? "</script" : "</style";
+            int end = low.indexOf(close, start);
+            if (end < 0) break;
+            int gt = low.indexOf('>', end);
+            i = gt < 0 ? html.length() : gt + 1;
+        }
+        return out.toString();
+    }
+
     /** The visible start of a page, without tags, for an error message. */
     static String snippet(String html) {
-        String t = html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ").replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").strip();
+        // the start of the page only, and script/style cut by searching: a server's page cannot make this slow (code scanning, 28 Nov 2026)
+        String t = withoutBlocks(html.length() > 20_000 ? html.substring(0, 20_000) : html).replaceAll("<[^>]*+>", " ").replaceAll("\\s++", " ").strip();
         return t.isEmpty() ? "(empty page)" : t.length() > 160 ? t.substring(0, 160) + "..." : t;
     }
 

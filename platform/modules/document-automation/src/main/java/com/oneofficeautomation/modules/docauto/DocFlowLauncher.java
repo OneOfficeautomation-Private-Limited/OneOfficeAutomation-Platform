@@ -120,7 +120,7 @@ final class DocFlowLauncher {
         try {
             Path log = data.resolve("logs").resolve("docflow.log");
             Files.createDirectories(log.getParent());
-            ProcessBuilder pb = new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
+            ProcessBuilder pb = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("powershell.exe"), "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
                     "-File", home.resolve("windows").resolve("start.ps1").toString()).directory(home.toFile()).redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
             started = pb.start();

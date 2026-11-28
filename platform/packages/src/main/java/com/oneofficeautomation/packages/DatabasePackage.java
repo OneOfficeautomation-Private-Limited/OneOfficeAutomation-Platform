@@ -30,7 +30,7 @@ public final class DatabasePackage {
         void guard(String what, String sql) {
             if (!readOnly) return;
             // quoted text and quoted names cannot hold statements: 'please delete me' does not make a SELECT a change
-            boolean reading = sql != null && READING.matcher(sql.replaceAll("'(?:[^']|'')*'", "''").replaceAll("\"(?:[^\"]|\"\")*\"", "\"\"")).lookingAt();
+            boolean reading = sql != null && reads(sql.replaceAll("'(?:[^']|'')*'", "''").replaceAll("\"(?:[^\"]|\"\")*\"", "\"\""));
             if (what == null && (enforced || reading)) return;
             if (what != null && what.equals("procedure") && enforced) return;
             throw new ActionException("DB.READ_ONLY", "The session was opened read-only, so " + (what == null ? "this statement" : what.equals("procedure") ? "stored procedures (which may change data)" : what)
@@ -41,9 +41,31 @@ public final class DatabasePackage {
         @Override public void close() throws SQLException { if (!conn.isClosed()) { if (!conn.getAutoCommit()) conn.rollback(); conn.close(); } }
     }
 
-    /** Statements that only read: SELECT, WITH ... SELECT, VALUES, SHOW, DESCRIBE/DESC, EXPLAIN, TABLE, PRAGMA (after comments). */
-    static final java.util.regex.Pattern READING = java.util.regex.Pattern.compile(
-            "(?is)\\s*(?:(?:--[^\\n]*\\n|/\\*.*?\\*/)\\s*)*\\(?\\s*(SELECT|WITH|VALUES|SHOW|DESCRIBE|DESC|EXPLAIN|TABLE|PRAGMA)\\b(?!.*\\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE)\\b\\s)");
+    /** Words a statement that only reads starts with: SELECT, WITH ... SELECT, VALUES, SHOW, DESCRIBE/DESC, EXPLAIN, TABLE, PRAGMA. */
+    static final java.util.Set<String> READING_WORDS = java.util.Set.of("SELECT", "WITH", "VALUES", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "TABLE", "PRAGMA");
+    /** A word that changes data, followed by a space, anywhere after the first word. */
+    static final java.util.regex.Pattern CHANGING = java.util.regex.Pattern.compile("(?i)\\b(?:INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE)\\b\\s");
+
+    /**
+     * Whether a statement (its quoted text already blanked) only reads: after spaces and -- or /* comments and an
+     * optional "(", its first word is a reading word, and no changing word follows. Done step by step, not with one
+     * pattern, so a long statement cannot make it slow (code scanning, 28 Nov 2026).
+     */
+    static boolean reads(String sql) {
+        int i = 0, n = sql.length();
+        while (i < n) {
+            if (Character.isWhitespace(sql.charAt(i))) { i++; continue; }
+            if (sql.startsWith("--", i)) { int e = sql.indexOf('\n', i); if (e < 0) return false; i = e + 1; continue; }
+            if (sql.startsWith("/*", i)) { int e = sql.indexOf("*/", i + 2); if (e < 0) return false; i = e + 2; continue; }
+            break;
+        }
+        if (i < n && sql.charAt(i) == '(') { i++; while (i < n && Character.isWhitespace(sql.charAt(i))) i++; }
+        int start = i;
+        while (i < n && Character.isLetter(sql.charAt(i))) i++;
+        if (i == start || (i < n && (Character.isLetterOrDigit(sql.charAt(i)) || sql.charAt(i) == '_'))) return false;
+        if (!READING_WORDS.contains(sql.substring(start, i).toUpperCase(java.util.Locale.ROOT))) return false;
+        return !CHANGING.matcher(sql).region(i, n).find();
+    }
 
     /** Drivers whose read-only connections are enforced by the database server. */
     static boolean enforcesReadOnly(String url) {

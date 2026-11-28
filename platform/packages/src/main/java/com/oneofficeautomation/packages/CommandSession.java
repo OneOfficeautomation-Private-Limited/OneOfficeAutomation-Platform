@@ -164,7 +164,7 @@ final class CommandSession implements AutoCloseable {
         c = Charset.defaultCharset();
         if (ProcessRunner.WINDOWS) {
             try {
-                Process p = new ProcessBuilder("cmd.exe", "/d", "/c", "chcp").redirectErrorStream(true).start();
+                Process p = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("cmd.exe"), "/d", "/c", "chcp").redirectErrorStream(true).start();
                 String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.US_ASCII);
                 p.waitFor(10, TimeUnit.SECONDS);
                 Matcher m = Pattern.compile("(\\d+)\\D*$").matcher(out.strip());

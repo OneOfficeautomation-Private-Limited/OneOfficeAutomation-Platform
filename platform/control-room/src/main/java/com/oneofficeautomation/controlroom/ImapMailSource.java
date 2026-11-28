@@ -1,9 +1,6 @@
 package com.oneofficeautomation.controlroom;
 
-import javax.net.SocketFactory;
-import javax.net.ssl.SSLSocketFactory;
 import java.io.*;
-import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -27,10 +24,7 @@ public final class ImapMailSource implements MailSource {
     }
 
     @Override public Batch fetch(String cursor, boolean fireExisting) throws IOException {
-        SocketFactory f = ssl ? SSLSocketFactory.getDefault() : SocketFactory.getDefault();
-        try (Socket s = f.createSocket()) {
-            s.connect(new InetSocketAddress(host, port), timeoutMs);
-            s.setSoTimeout(timeoutMs);
+        try (Socket s = MailSockets.open(host, port, ssl, timeoutMs)) {
             Conn c = new Conn(new BufferedInputStream(s.getInputStream()), s.getOutputStream());
             String greet = c.line();
             if (greet == null || !greet.startsWith("* OK")) throw new IOException("Not an IMAP server: " + greet);
@@ -64,10 +58,7 @@ public final class ImapMailSource implements MailSource {
 
     /** The message's attached files: the whole message is fetched (without marking it read) and its MIME parts read. */
     @Override public List<Attachment> attachments(Map<String, Object> message) throws IOException {
-        SocketFactory f = ssl ? SSLSocketFactory.getDefault() : SocketFactory.getDefault();
-        try (Socket s = f.createSocket()) {
-            s.connect(new InetSocketAddress(host, port), timeoutMs);
-            s.setSoTimeout(timeoutMs);
+        try (Socket s = MailSockets.open(host, port, ssl, timeoutMs)) {
             Conn c = new Conn(new BufferedInputStream(s.getInputStream()), s.getOutputStream());
             String greet = c.line();
             if (greet == null || !greet.startsWith("* OK")) throw new IOException("Not an IMAP server: " + greet);
@@ -106,10 +97,7 @@ public final class ImapMailSource implements MailSource {
 
     /** Signs in, opens the folder (read-write), does the work, and signs out. */
     private void session(Work work) throws IOException {
-        SocketFactory f = ssl ? SSLSocketFactory.getDefault() : SocketFactory.getDefault();
-        try (Socket s = f.createSocket()) {
-            s.connect(new InetSocketAddress(host, port), timeoutMs);
-            s.setSoTimeout(timeoutMs);
+        try (Socket s = MailSockets.open(host, port, ssl, timeoutMs)) {
             Conn c = new Conn(new BufferedInputStream(s.getInputStream()), s.getOutputStream());
             String greet = c.line();
             if (greet == null || !greet.startsWith("* OK")) throw new IOException("Not an IMAP server: " + greet);

@@ -292,6 +292,8 @@ build (CI):
 | Dependabot updates (Gradle, npm, GitHub Actions, Docker) | weekly, Monday 02:00 IST | nothing; minor and patch updates come as one pull request per ecosystem | Pull requests |
 
 CI also stops the build on high or critical npm audit findings and writes a software bill of materials (CycloneDX).
+CodeQL uses its security-extended rules (security findings only). Every GitHub Action in the workflows is pinned to
+an exact commit, so a moved tag cannot change what runs; Dependabot proposes the new commits.
 Repository settings that only an owner can turn on (Settings > Code security): Dependabot alerts and security updates,
 secret scanning with push protection, and private vulnerability reporting.
 

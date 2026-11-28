@@ -128,7 +128,7 @@
   const pressKey = (el, spec) => {
     const parts = String(spec).split("+").map((s) => s.trim());
     const key = KEYS[parts[parts.length - 1].toLowerCase()] || parts[parts.length - 1];
-    const mods = { ctrlKey: parts.some((p) => /^ctrl|control$/i.test(p)), shiftKey: parts.some((p) => /^shift$/i.test(p)), altKey: parts.some((p) => /^alt$/i.test(p)) };
+    const mods = { ctrlKey: parts.some((p) => /^(?:ctrl|control)$/i.test(p)), shiftKey: parts.some((p) => /^shift$/i.test(p)), altKey: parts.some((p) => /^alt$/i.test(p)) };
     if (el.focus) el.focus();
     fire(el, "keydown", Object.assign({ key }, mods)); fire(el, "keypress", Object.assign({ key }, mods)); fire(el, "keyup", Object.assign({ key }, mods));
     if (key === "Enter" && el.form && el.tagName === "INPUT") { if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit(); }

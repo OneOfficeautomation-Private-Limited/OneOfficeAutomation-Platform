@@ -287,7 +287,7 @@ public final class Ooa {
             if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE))
                 java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
             else if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"))
-                new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start();
+                new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("rundll32"), "url.dll,FileProtocolHandler", url).start();
         } catch (Exception | LinkageError e) { System.out.println("  (Open " + url + " in your browser.)"); }
     }
 

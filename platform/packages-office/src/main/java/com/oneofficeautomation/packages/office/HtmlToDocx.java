@@ -37,7 +37,9 @@ final class HtmlToDocx {
     static final Set<String> VOID = Set.of("br", "img", "hr", "meta", "link", "input", "col", "area", "base", "wbr");
     static final Set<String> SKIP = Set.of("script", "style", "head", "title", "noscript");
     static final Set<String> CLOSES_P = Set.of("p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "hr");
-    private static final Pattern TAG = Pattern.compile("<(/?)([A-Za-z][A-Za-z0-9:-]*)((?:\\s+[^\\s=>/]+(?:\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+))?)*)\\s*(/?)>", Pattern.DOTALL);
+    // possessive (*+, ++): an attribute list that does not end in > fails at once instead of being split every possible way
+    // (code scanning, 28 Nov 2026)
+    private static final Pattern TAG = Pattern.compile("<(/?)([A-Za-z][A-Za-z0-9:-]*+)((?:\\s++[^\\s=>/]++(?:\\s*+=\\s*+(?:\"[^\"]*+\"|'[^']*+'|[^\\s>]++))?)*+)\\s*+(/?)>", Pattern.DOTALL);
     private static final Pattern ATTR = Pattern.compile("([^\\s=>/]+)(?:\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+)))?");
 
     static Node parse(String html) {

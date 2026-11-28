@@ -123,6 +123,9 @@ public final class Sso {
         return out;
     }
 
+    /** The ID token signatures accepted. */
+    static final java.util.Set<String> ALGORITHMS = java.util.Set.of("RS256", "RS384", "RS512", "ES256");
+
     /** Verifies an ID token and returns its claims. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> verify(String jwt, String clientId, String nonce) {
@@ -132,6 +135,8 @@ public final class Sso {
         Map<String, Object> header = (Map<String, Object>) JsonLite.parse(new String(d.decode(parts[0]), StandardCharsets.UTF_8));
         Map<String, Object> claims = (Map<String, Object>) JsonLite.parse(new String(d.decode(parts[1]), StandardCharsets.UTF_8));
         String alg = String.valueOf(header.get("alg"));
+        // only these signatures (code scanning, 28 Nov 2026): a token must not choose a weaker check, such as SHA-1
+        if (!ALGORITHMS.contains(alg)) throw new OoaException("SSO.BAD_TOKEN", "Unsupported ID token algorithm " + alg, "Set the identity provider to sign ID tokens with RS256.");
         Map<String, Object> key = key(String.valueOf(header.get("kid")), alg);
         try {
             byte[] signed = (parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII);
