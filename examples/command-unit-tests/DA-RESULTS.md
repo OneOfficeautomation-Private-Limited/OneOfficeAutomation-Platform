@@ -16,8 +16,8 @@ DocFlow 3.4.2 (local, C:\OOA\oneoffice-docauto) with One CommandCenter on http:/
 |---|---|---|
 | Process scenarios (DocFlow API) | 47 | 1 |
 | Agent commands (UT Document Automation) | 23 | 2 |
-| Started by Document Automation, folder intake | 2 | 1 |
-| **All** | **72** | **4** |
+| Started by Document Automation, folder intake | 3 | 0 |
+| **All** | **73** | **3** |
 
 Every failure is one of the findings below; none is a test fault.
 
@@ -122,7 +122,7 @@ Every failure is one of the findings below; none is a test fault.
 | Scenario | Result | Note |
 |---|---|---|
 | Trigger 'On Document Automation: Review approved' (AP - Supplier invoices, invoice) starts DA Invoice approved | PASS | run_196732cf34524946: inputs document_id, invoice_number INV-ACME-1004, total 46000; Get document result agreed; line written to da-out/approved-trigger.csv |
-| Delivery 'Start an agent' of AP - Supplier invoices starts DA Invoice delivered | **FAIL** | One CommandCenter refused: CR.NO_DEFAULT_RUNNER (admin has no default runner, no runner pool exists); DocFlow's delivery log shows only 'HTTP 400 (after 1 attempt)' (finding 4). Not run to the end. |
+| Delivery 'Start an agent' of AP - Supplier invoices starts DA Invoice delivered | PASS | First refused (CR.NO_DEFAULT_RUNNER: admin had no default runner; the log said only 'HTTP 400', finding 4). After PRABHU was set as admin's default runner: run_18171e49610d45d7 started for the clean invoice with inputs invoice_number INV-ACME-1001, total 11500; Get document result agreed; line written to da-out/delivered-agent.csv |
 | Watched folder (Facilities - Utility bills): a PDF dropped in the folder is read and moved to processed | PASS | source folder; the file waits 2 s after copying before it is taken |
 
 ## Not covered
