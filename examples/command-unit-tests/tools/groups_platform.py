@@ -42,9 +42,11 @@ GROUPS = {
                                     "The target is deleted at the end."},
     "documents": {"id": "ut_documents", "name": "UT Document Automation", "toolkits": ["ooa.documents"],
                   "needs": "commandcenter",
-                  "about": "Unit tests of every Document Automation command: send a made-up invoice to the live "
-                           "process ut_invoices, wait for it, read, correct, list, mark collected and download the "
-                           "results. Needs One CommandCenter."},
+                  "about": "Unit tests of every Document Automation command on the named test processes (AP - "
+                           "Supplier invoices, Expenses - Receipts, HR - Identity documents, Legal - Contracts, One "
+                           "Inbox): send, wait, read, correct, list, mark collected and download, using the values "
+                           "read in later steps, and every error an agent can meet. Needs One CommandCenter and the "
+                           "documents of tools/da_docs.py."},
     "forms": {"id": "ut_forms", "name": "UT Interactive forms", "toolkits": ["ooa.forms"], "needs": "desktop",
               "about": "Unit tests of every Interactive form command: the form UT Item Form.form.json is shown without "
                        "waiting, every change is made by the agent itself and read back, then the form is closed. It "

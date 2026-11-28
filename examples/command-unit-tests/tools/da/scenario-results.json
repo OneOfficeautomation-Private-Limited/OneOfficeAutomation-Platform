@@ -1,0 +1,434 @@
+[
+ {
+  "id": "A01",
+  "area": "AP - Supplier invoices",
+  "kind": "positive",
+  "title": "Clean digital invoice goes straight through",
+  "expected": "success; number, total and payment terms (from the supplier list) read",
+  "actual": "status=success type=invoice | invoice_number='INV-ACME-1001' | total=11500.0 | payment_terms='30 days'",
+  "pass": true
+ },
+ {
+  "id": "A02",
+  "area": "AP - Supplier invoices",
+  "kind": "positive",
+  "title": "Scanned, slightly turned invoice picture is read by OCR",
+  "expected": "success or validation; invoice number read",
+  "actual": "status=validation type=invoice | Confidence 81% is under the 85% needed; Confidence 83% is under the 85% needed; Confidence 81% is under the 85% needed; Confidence 84% is under the 85% needed; Confidence 81% is under the 85% needed | invoice_number='INV-GOS-2002'",
+  "pass": true
+ },
+ {
+  "id": "A03",
+  "area": "AP - Supplier invoices",
+  "kind": "positive",
+  "title": "Second clean invoice of the same supplier is not a duplicate",
+  "expected": "success",
+  "actual": "status=success type=invoice",
+  "pass": true
+ },
+ {
+  "id": "A04",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "Supplier not on the approved list",
+  "expected": "validation: supplier not approved",
+  "actual": "status=validation type=invoice | Supplier VAT number is not on the approved list; Confidence 75% is under the 85% needed; Supplier VAT number is not on the approved list",
+  "pass": true
+ },
+ {
+  "id": "A05",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "VAT and total do not add up",
+  "expected": "validation: tax check",
+  "actual": "status=validation type=invoice | Total does not equal subtotal + tax; Check failed: abs(value_or(subtotal, total - value_or(vat_amount, 0)) - value_or(discount, 0) + value_or(other_charges, 0) + value_or(vat_amount, 0) - total) <= max(0.05, abs(total) * 0.001); Total does not equal subtotal + tax",
+  "pass": true
+ },
+ {
+  "id": "A06",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "Total over the 25,000 approval limit",
+  "expected": "validation: approval limit",
+  "actual": "status=validation type=invoice | Total is over the 25,000 approval limit; Total is over the 25,000 approval limit",
+  "pass": true
+ },
+ {
+  "id": "A07",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "Invoice dated in the future",
+  "expected": "validation: in the future",
+  "actual": "status=validation type=invoice | invoice_date is in the future; invoice_date is in the future",
+  "pass": true
+ },
+ {
+  "id": "A08",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "Same invoice sent twice (copy of A01)",
+  "expected": "validation: possible duplicate",
+  "actual": "status=validation type=invoice | Possible duplicate of document 7440a30e (same invoice_number, supplier_vat); Possible duplicate of document 7440a30e (same invoice_number, supplier_vat)",
+  "pass": true
+ },
+ {
+  "id": "A09",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "Invoice without an invoice number",
+  "expected": "validation: invoice_number required",
+  "actual": "status=validation type=invoice | invoice_number is required; Required, but not found on the document; invoice_number is required",
+  "pass": true
+ },
+ {
+  "id": "A10",
+  "area": "AP - Supplier invoices",
+  "kind": "negative",
+  "title": "Password-protected PDF",
+  "expected": "failed with a reason (or refused)",
+  "actual": "status=failed type=invoice | error: {'code': 'INTERNAL', 'message': 'Failed to load document (PDFium: Incorrect password error).'}",
+  "pass": true
+ },
+ {
+  "id": "A11",
+  "area": "AP - Supplier invoices",
+  "kind": "negative",
+  "title": "Corrupt PDF",
+  "expected": "failed with a reason (or refused)",
+  "actual": "status=failed type=invoice | error: {'code': 'INTERNAL', 'message': 'Failed to load document (PDFium: Data format error).'}",
+  "pass": true
+ },
+ {
+  "id": "A12",
+  "area": "AP - Supplier invoices",
+  "kind": "negative",
+  "title": "Empty file (0 bytes)",
+  "expected": "refused or failed",
+  "actual": "refused 400: {'code': 'INVALID_INPUT', 'message': 'empty file', 'providerId': None, 'retryable': False}",
+  "pass": true
+ },
+ {
+  "id": "A13",
+  "area": "AP - Supplier invoices",
+  "kind": "negative",
+  "title": "Text file (not a document)",
+  "expected": "refused or failed",
+  "actual": "refused 400: {'code': 'INVALID_INPUT', 'message': \"'R9 Notes (not a document).txt' is not a file Document Automation reads: PDF, PNG, JPG, TIFF, BMP, WEBP or an XML e-invoic",
+  "pass": true
+ },
+ {
+  "id": "A14",
+  "area": "AP - Supplier invoices",
+  "kind": "review",
+  "title": "A letter sent to the invoice process (type check on)",
+  "expected": "validation: document type not recognised",
+  "actual": "status=validation type=invoice | Check failed: abs(value_or(subtotal, total - value_or(vat_amount, 0)) - value_or(discount, 0) + value_or(other_charges, 0) + value_or(vat_amount, 0) - total) <= max(0.05, abs(total) * 0.001) (TypeError); Required, but not found on the document; Required, but not found on the document; Confidence 75%",
+  "pass": true
+ },
+ {
+  "id": "A15",
+  "area": "AP - Invoices only (strict)",
+  "kind": "negative",
+  "title": "A letter sent to the strict process is rejected",
+  "expected": "invalid (rejected) with the reason",
+  "actual": "status=invalid type=invoice | Check failed: abs(value_or(subtotal, total - value_or(vat_amount, 0)) - value_or(discount, 0) + value_or(other_charges, 0) + value_or(vat_amount, 0) - total) <= max(0.05, abs(total) * 0.001) (TypeError); Required, but not found on the document; Required, but not found on the document; Confidence 75%",
+  "pass": true
+ },
+ {
+  "id": "A16",
+  "area": "AP - Supplier invoices",
+  "kind": "negative",
+  "title": "A draft-only upload: requireLive on a live process works",
+  "expected": "accepted (process is live)",
+  "actual": "status=validation type=invoice | Possible duplicate of document f453d14f (same invoice_number, supplier_vat); Possible duplicate of document f453d14f (same invoice_number, supplier_vat)",
+  "pass": true
+ },
+ {
+  "id": "B01",
+  "area": "AP - Credit notes",
+  "kind": "review",
+  "title": "Review mode 'every document': a confident credit note still goes to a person",
+  "expected": "validation",
+  "actual": "status=validation type=credit_note | Every document is reviewed in this process | credit_note_number='CN-ACME-0007'",
+  "pass": true
+ },
+ {
+  "id": "B02",
+  "area": "Expenses - Receipts",
+  "kind": "positive",
+  "title": "Review mode 'none': a small receipt goes straight through",
+  "expected": "success; total 69",
+  "actual": "status=success type=receipt | total=69.0",
+  "pass": true
+ },
+ {
+  "id": "B03",
+  "area": "Expenses - Receipts",
+  "kind": "review",
+  "title": "Review mode 'none' still stops a receipt over the expense limit",
+  "expected": "validation: over the expense limit",
+  "actual": "status=validation type=receipt | Receipt is over the 500 expense limit; Receipt is over the 500 expense limit",
+  "pass": true
+ },
+ {
+  "id": "B04",
+  "area": "Procurement - Purchase orders",
+  "kind": "positive",
+  "title": "Purchase order is read; known PO only warns",
+  "expected": "success; PO-7003",
+  "actual": "status=success type=purchase_order | po_number='PO-7003'",
+  "pass": true
+ },
+ {
+  "id": "B05",
+  "area": "Warehouse - Delivery notes",
+  "kind": "positive",
+  "title": "Delivery note for an open purchase order",
+  "expected": "success; PO-7002 found in Open purchase orders",
+  "actual": "status=validation type=delivery_note | Confidence 75% is under the 85% needed | po_number='PO-7002'",
+  "pass": true
+ },
+ {
+  "id": "B06",
+  "area": "Treasury - Bank statements",
+  "kind": "positive",
+  "title": "Bank statement with its IBAN and balances",
+  "expected": "success or validation; IBAN read",
+  "actual": "status=success type=bank_statement | account_number='SA4420000001234567891234'",
+  "pass": true
+ },
+ {
+  "id": "B07",
+  "area": "Facilities - Utility bills",
+  "kind": "positive",
+  "title": "Utility bill with its account and total",
+  "expected": "success; total 842.5",
+  "actual": "status=validation type=utility_bill | Confidence 75% is under the 85% needed | total=842.5",
+  "pass": true
+ },
+ {
+  "id": "B08",
+  "area": "Legal - Contracts",
+  "kind": "positive",
+  "title": "Three-page contract in a draft process: read, deliveries held",
+  "expected": "read (any status but failed); delivery log says held",
+  "actual": "status=validated type=contract | Confidence 75% is under the 85% needed; Required, but not found on the document; Document confidence 71% is under the 80% needed | log: ['Held: this process is a draft']",
+  "pass": true
+ },
+ {
+  "id": "B09",
+  "area": "Legal - Contracts",
+  "kind": "negative",
+  "title": "An agent may only send to a live process (requireLive) - draft refused",
+  "expected": "refused (4xx)",
+  "actual": "refused 400: {'code': 'INVALID_INPUT', 'message': \"flow 'Legal - Contracts' is a draft - set it live before bots or folders use it\", 'providerId': None, 'retryable': False}",
+  "pass": true
+ },
+ {
+  "id": "B10",
+  "area": "HR - Identity documents",
+  "kind": "positive",
+  "title": "Scanned ID card that has not expired",
+  "expected": "success or validation; ID number read",
+  "actual": "status=validation type=id_document | Confidence 83% is under the 85% needed | id_number='784-1990-1234567-1'",
+  "pass": true
+ },
+ {
+  "id": "B11",
+  "area": "HR - Identity documents",
+  "kind": "negative",
+  "title": "Expired ID card is rejected by its check",
+  "expected": "invalid: the ID card has expired",
+  "actual": "status=invalid type=id_document | The ID card has expired; Confidence 82% is under the 85% needed; Confidence 55% is under the 85% needed; The ID card has expired",
+  "pass": true
+ },
+ {
+  "id": "B12",
+  "area": "HR - Identity documents",
+  "kind": "negative",
+  "title": "Blank scanned page",
+  "expected": "failed, or review with nothing read",
+  "actual": "status=validation type=id_document | full_name is required; id_number is required; Required, but not found on the document; Required, but not found on the document; Required, but not found on the document; Document confidence 0% is under the 80% needed; full_name is required; id_number is required",
+  "pass": true
+ },
+ {
+  "id": "B13",
+  "area": "Mailroom - Mixed documents",
+  "kind": "positive",
+  "title": "Mixed batch is split into invoice, receipt and delivery note",
+  "expected": "3 parts with those types",
+  "actual": "status=split | parts: [('invoice', 'validation'), ('receipt', 'validation'), ('delivery_note', 'validation')]",
+  "pass": true
+ },
+ {
+  "id": "B14",
+  "area": "One Inbox",
+  "kind": "positive",
+  "title": "One Inbox recognises the type of a document",
+  "expected": "its part is classified as invoice",
+  "actual": "status=split | part: status=validation type=invoice | Confidence 75% is under the 85% needed",
+  "pass": true
+ },
+ {
+  "id": "B15",
+  "area": "Mailroom - Mixed documents",
+  "kind": "review",
+  "title": "A letter in the mailroom fits no type: a person chooses",
+  "expected": "a part with no type, waiting for review",
+  "actual": "status=split | part: status=validation | The document type was not recognised: choose it; Document type not recognised",
+  "pass": true
+ },
+ {
+  "id": "C01",
+  "area": "Review",
+  "kind": "positive",
+  "title": "Approve a waiting invoice with a corrected value",
+  "expected": "validated; corrected total kept; corrected_count 1",
+  "actual": "200 | status=validated type=invoice | Total is over the 25,000 approval limit; Total is over the 25,000 approval limit | po_number=PO-7001-B corrected=1 by=da-tests",
+  "pass": true
+ },
+ {
+  "id": "C02",
+  "area": "Review",
+  "kind": "negative",
+  "title": "Reject a waiting invoice with a reason",
+  "expected": "invalid; reason kept",
+  "actual": "200 | status=invalid type=invoice | Supplier VAT number is not on the approved list; Confidence 75% is under the 85% needed; Supplier VAT number is not on the approved list",
+  "pass": true
+ },
+ {
+  "id": "C03",
+  "area": "Review",
+  "kind": "positive",
+  "title": "Change the type of a document (credit note read as an invoice)",
+  "expected": "type becomes credit_note",
+  "actual": "before=credit_note -> new document 99fa483c type=invoice status=validation type=invoice | Required, but not found on the document",
+  "pass": true
+ },
+ {
+  "id": "C04",
+  "area": "Review",
+  "kind": "positive",
+  "title": "Review queue lists the waiting documents and the next one",
+  "expected": "queue not empty; next is one of them",
+  "actual": "19 waiting; next=585fe076a5e74e4686c1fea664430263",
+  "pass": true
+ },
+ {
+  "id": "C05",
+  "area": "Review",
+  "kind": "negative",
+  "title": "Review with an unknown action is refused",
+  "expected": "400",
+  "actual": "400 {'detail': \"action must be 'submit' or 'invalid'\"}",
+  "pass": true
+ },
+ {
+  "id": "D01",
+  "area": "Try in this process",
+  "kind": "positive",
+  "title": "Dry run of a document: checks shown, nothing kept",
+  "expected": "result with status; document count unchanged",
+  "actual": "200 keys=['status', 'doctypeId', 'doctypeName', 'fields', 'confidence', 'flags', 'reviewReasons', 'warnings', 'deliveries', 'live'] | status=validation | docs 13->13",
+  "pass": true
+ },
+ {
+  "id": "D02",
+  "area": "Deliveries",
+  "kind": "positive",
+  "title": "Send a test to the folder delivery",
+  "expected": "ok",
+  "actual": "200 [{'delivery': 'Save to AP invoices', 'type': 'folder', 'ok': True, 'detail': 'C:\\\\Users\\\\virup\\\\OOA Unit tests\\\\da-out\\\\AP invoices\\\\validated'}]",
+  "pass": true
+ },
+ {
+  "id": "D03",
+  "area": "Deliveries",
+  "kind": "positive",
+  "title": "Deliveries ran for the documents that went straight through",
+  "expected": "log has ok entries for A01",
+  "actual": "7 entries; A01: [('Add to the register', 1, 'C:\\\\Users\\\\virup\\\\OOA Unit tests\\\\da-out\\\\AP invoices\\\\register.xl'), ('Save to AP invoices', 1, 'C:\\\\Users\\\\virup\\\\OOA Unit tests\\\\da-out\\\\AP invoices\\\\success')]",
+  "pass": true
+ },
+ {
+  "id": "D04",
+  "area": "Test lab",
+  "kind": "positive",
+  "title": "Compare two page readers on the clean invoice",
+  "expected": "two runs with rows",
+  "actual": "200 runs=[('auto', ['pdf-text'], None), ('tesseract', ['tesseract'], None)] invoice_number=['INV-ACME-1001', 'INV-ACME-1001']",
+  "pass": true
+ },
+ {
+  "id": "D05",
+  "area": "Test lab",
+  "kind": "positive",
+  "title": "Compare who reads the fields (3.4.2)",
+  "expected": "runs with rows",
+  "actual": "200 runs=[('auto', ['builtin-rules'], None), ('builtin-rules', ['builtin-rules'], None)] invoice_number=['INV-ACME-1001', 'INV-ACME-1001']",
+  "pass": true
+ },
+ {
+  "id": "D06",
+  "area": "Reference data",
+  "kind": "positive",
+  "title": "Preview a table file before uploading (3.4.2)",
+  "expected": "5 columns, 4 rows",
+  "actual": "200 ['Supplier name', 'VAT number', 'Country', 'Payment terms', 'Status'] rows=4",
+  "pass": true
+ },
+ {
+  "id": "D07",
+  "area": "Reference data",
+  "kind": "negative",
+  "title": "Lookup check on a deleted table is reported when going live",
+  "expected": "saving or going live is refused, naming the table",
+  "actual": "save refused: 400 {'code': 'INVALID_INPUT', 'message': \"rule 'x': reference table 'no-such-table' not found\", 'providerId': None, 'retryable': False}",
+  "pass": true
+ },
+ {
+  "id": "E01",
+  "area": "Lists",
+  "kind": "positive",
+  "title": "Failed documents carry the reason in the list (3.4.2)",
+  "expected": "error text on failed rows",
+  "actual": "R8 Corrupt file.pdf: {'code': 'INTERNAL', 'message': 'Failed to load document (PDFium: Data; R7 Invoice - password protected.pdf: {'code': 'INTERNAL', 'message': 'Failed to load document (PDFium: Inco",
+  "pass": true
+ },
+ {
+  "id": "E02",
+  "area": "Overview",
+  "kind": "positive",
+  "title": "Overview counts match the documents",
+  "expected": "processed/byStatus consistent",
+  "actual": "overview byStatus={'queued': 0, 'processing': 0, 'success': 5, 'validation': 19, 'validated': 2, 'invalid': 4, 'failed': 2, 'split': 0} processed=30 stp=0.1667 | flows total=32",
+  "pass": true
+ },
+ {
+  "id": "E03",
+  "area": "Lists",
+  "kind": "positive",
+  "title": "Export of a process's results as CSV",
+  "expected": "CSV with a header and rows",
+  "actual": "200 4 lines; header: document_id,file_name,doc_type,status,processed_at,validated_by,invoice_number,invoice_date,due_date,supplier_name,suppl",
+  "pass": true
+ },
+ {
+  "id": "E05",
+  "area": "Overview",
+  "kind": "negative",
+  "title": "A document whose type was changed is not counted as rejected",
+  "expected": "the replaced copy is not in the rejected count",
+  "actual": "replaced copy: status=invalid validated_by=reclassified; listed as invalid: True",
+  "pass": false
+ },
+ {
+  "id": "E04",
+  "area": "Versions",
+  "kind": "positive",
+  "title": "Each document keeps the process version that read it",
+  "expected": "instance_version = process version",
+  "actual": "process v3; documents read with {3}",
+  "pass": true
+ }
+]

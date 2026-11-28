@@ -3,7 +3,7 @@
   "kind": "TaskBot",
   "id": "ut_documents",
   "name": "UT Document Automation",
-  "description": "Unit tests of every Document Automation command: send a made-up invoice to the live process ut_invoices, wait for it, read, correct, list, mark collected and download the results. Needs One CommandCenter.",
+  "description": "Unit tests of every Document Automation command on the named test processes (AP - Supplier invoices, Expenses - Receipts, HR - Identity documents, Legal - Contracts, One Inbox): send, wait, read, correct, list, mark collected and download, using the values read in later steps, and every error an agent can meet. Needs One CommandCenter and the documents of tools/da_docs.py.",
   "tags": [
     "unit-test",
     "commands"
@@ -62,7 +62,17 @@
       "direction": "local"
     },
     {
-      "name": "dc_id2",
+      "name": "dc_rev",
+      "type": "String",
+      "direction": "local"
+    },
+    {
+      "name": "dc_bad",
+      "type": "String",
+      "direction": "local"
+    },
+    {
+      "name": "dc_scan",
       "type": "String",
       "direction": "local"
     },
@@ -77,12 +87,37 @@
       "direction": "local"
     },
     {
+      "name": "dc_conf",
+      "type": "Dictionary",
+      "direction": "local"
+    },
+    {
+      "name": "dc_tables",
+      "type": "Dictionary",
+      "direction": "local"
+    },
+    {
       "name": "dc_done",
       "type": "Boolean",
       "direction": "local"
     },
     {
+      "name": "dc_review",
+      "type": "Boolean",
+      "direction": "local"
+    },
+    {
       "name": "dc_text",
+      "type": "String",
+      "direction": "local"
+    },
+    {
+      "name": "dc_type",
+      "type": "String",
+      "direction": "local"
+    },
+    {
+      "name": "dc_by",
       "type": "String",
       "direction": "local"
     },
@@ -97,6 +132,16 @@
       "direction": "local"
     },
     {
+      "name": "dc_total",
+      "type": "Number",
+      "direction": "local"
+    },
+    {
+      "name": "dc_net",
+      "type": "Number",
+      "direction": "local"
+    },
+    {
       "name": "dc_path",
       "type": "String",
       "direction": "local"
@@ -107,13 +152,13 @@
       "direction": "local"
     },
     {
-      "name": "dc_review",
-      "type": "Boolean",
+      "name": "dc_table",
+      "type": "Table",
       "direction": "local"
     },
     {
-      "name": "dc_table",
-      "type": "Table",
+      "name": "dc_decision",
+      "type": "String",
       "direction": "local"
     }
   ],
@@ -129,7 +174,7 @@
           "id": "s2",
           "action": "core/comment",
           "args": {
-            "text": "Unit tests of every Document Automation command: send a made-up invoice to the live process ut_invoices, wait for it, read, correct, list, mark collected and download the results. Needs One CommandCenter."
+            "text": "Unit tests of every Document Automation command on the named test processes (AP - Supplier invoices, Expenses - Receipts, HR - Identity documents, Legal - Contracts, One Inbox): send, wait, read, correct, list, mark collected and download, using the values read in later steps, and every error an agent can meet. Needs One CommandCenter and the documents of tools/da_docs.py."
           }
         },
         {
@@ -148,14 +193,14 @@
       "id": "s33",
       "action": "core/step",
       "args": {
-        "title": "1. ooa.documents/send - send an invoice and wait until it is read"
+        "title": "1. ooa.documents/send - a clean invoice goes straight through; its values are used"
       },
       "children": [
         {
           "id": "s34",
           "action": "core/comment",
           "args": {
-            "text": "Send document sends a PDF to a live Document Automation process; with wait on it comes back once read, with its id, status and the fields read. The made-up invoice is written first."
+            "text": "Send document with wait on gives the document's id, status and the fields read. The clean ACME invoice needs no person: status success. Its values are then used as numbers: total less VAT is the net amount 10,000, and the payment terms come from the approved-supplier list."
           }
         },
         {
@@ -165,19 +210,10 @@
           "children": [
             {
               "id": "s36",
-              "action": "ooa.file/write_text",
-              "args": {
-                "path": "ut-docs/ut-invoice.pdf",
-                "text": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n4 0 obj\n<< /Length 231 >>\nstream\nBT /F1 12 Tf 72 760 Td 16 TL (UT Supplies Ltd) Tj T* (Invoice number: INV-UT-1) Tj T* (Invoice date: 2026-11-20) Tj T* (PO number: PO-4711) Tj T* (Currency: EUR) Tj T* (Net: 100.00) Tj T* (Tax: 20.50) Tj T* (Total: 120.50) Tj T* ET\nendstream\nendobj\n5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000523 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n593\n%%EOF\n"
-              },
-              "description": "Write the made-up invoice PDF"
-            },
-            {
-              "id": "s37",
               "action": "ooa.documents/send",
               "args": {
-                "process": "ut_invoices",
-                "path": "ut-docs/ut-invoice.pdf",
+                "process": "AP - Supplier invoices",
+                "path": "${ut_dir}/da-docs/01 Invoice - ACME Trading (clean).pdf",
                 "wait": true
               },
               "out": {
@@ -188,79 +224,87 @@
               }
             },
             {
-              "id": "s38",
+              "id": "s37",
               "action": "core/if",
               "args": {
                 "condition": {
-                  "op": "notEmpty",
-                  "left": "$dc_id$"
+                  "op": "eq",
+                  "left": "$dc_status$",
+                  "right": "success"
                 }
               },
               "children": [
                 {
-                  "id": "s39",
+                  "id": "s38",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check the document id",
+              "description": "Check dc_status",
               "else": [
                 {
-                  "id": "s40",
+                  "id": "s39",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "the document id: expected notEmpty , got ${dc_id}"
+                    "message": "dc_status: expected eq \"success\", got ${dc_status}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s41",
+              "id": "s40",
               "action": "core/if",
               "args": {
                 "condition": {
-                  "op": "in",
-                  "left": "$dc_status$",
-                  "right": [
-                    "success",
-                    "validation"
-                  ]
+                  "op": "eq",
+                  "left": "$dc_review$",
+                  "right": false
                 }
               },
               "children": [
                 {
-                  "id": "s42",
+                  "id": "s41",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check status",
+              "description": "Check dc_review",
               "else": [
                 {
-                  "id": "s43",
+                  "id": "s42",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "status: expected in [\"success\", \"validation\"], got ${dc_status}"
+                    "message": "dc_review: expected eq false, got ${dc_review}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
+            },
+            {
+              "id": "s43",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_text",
+                "value": {
+                  "expr": "$dc_fields.invoice_number"
+                }
+              }
             },
             {
               "id": "s44",
               "action": "core/if",
               "args": {
                 "condition": {
-                  "op": "contains",
-                  "left": "$dc_fields$",
-                  "right": "invoice_number"
+                  "op": "eq",
+                  "left": "$dc_text$",
+                  "right": "INV-ACME-1001"
                 }
               },
               "children": [
@@ -272,14 +316,14 @@
                   }
                 }
               ],
-              "description": "Check the fields read",
+              "description": "Check dc_text",
               "else": [
                 {
                   "id": "s46",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "the fields read: expected contains \"invoice_number\", got ${dc_fields}"
+                    "message": "dc_text: expected eq \"INV-ACME-1001\", got ${dc_text}"
                   },
                   "description": "Stop the case: the check failed"
                 }
@@ -287,6 +331,100 @@
             },
             {
               "id": "s47",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_total",
+                "value": {
+                  "expr": "$dc_fields.total"
+                }
+              }
+            },
+            {
+              "id": "s48",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_net",
+                "value": {
+                  "expr": "$dc_fields.total - $dc_fields.vat_amount"
+                }
+              }
+            },
+            {
+              "id": "s49",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_net$",
+                  "right": 10000
+                }
+              },
+              "children": [
+                {
+                  "id": "s50",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the net amount (total less VAT)",
+              "else": [
+                {
+                  "id": "s51",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the net amount (total less VAT): expected eq 10000, got ${dc_net}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s52",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_text",
+                "value": {
+                  "expr": "$dc_fields.payment_terms"
+                }
+              }
+            },
+            {
+              "id": "s53",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_text$",
+                  "right": "30 days"
+                }
+              },
+              "children": [
+                {
+                  "id": "s54",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_text",
+              "else": [
+                {
+                  "id": "s55",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_text: expected eq \"30 days\", got ${dc_text}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s56",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -297,11 +435,11 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s48",
+              "id": "s57",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/send: send an invoice and wait until it is read\n"
+                "value": "${ut_report}PASS  ooa.documents/send: a clean invoice goes straight through; its values are used\n"
               },
               "description": "Add a PASS line to the report"
             }
@@ -314,7 +452,7 @@
               ],
               "children": [
                 {
-                  "id": "s49",
+                  "id": "s58",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -325,11 +463,11 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s50",
+                  "id": "s59",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/send: send an invoice and wait until it is read: ${ut_err}\n"
+                    "value": "${ut_report}FAIL  ooa.documents/send: a clean invoice goes straight through; its values are used: ${ut_err}\n"
                   },
                   "description": "Add a FAIL line with the reason"
                 }
@@ -339,37 +477,886 @@
           ]
         }
       ],
-      "description": "1. ooa.documents/send - send an invoice and wait until it is read"
+      "description": "1. ooa.documents/send - a clean invoice goes straight through; its values are used"
     },
     {
-      "id": "s51",
+      "id": "s60",
       "action": "core/step",
       "args": {
-        "title": "2. ooa.documents/send - only PDF and pictures are sent"
+        "title": "2. ooa.documents/send - an invoice from an unknown supplier waits for a person"
       },
       "children": [
         {
-          "id": "s52",
+          "id": "s61",
           "action": "core/comment",
           "args": {
-            "text": "Send document refuses other files before sending anything: a .txt fails with DOCS.FILE_TYPE."
+            "text": "The supplier's VAT number is not on the approved list, so the process stops it for review: status validation and needs_review true."
           }
         },
         {
-          "id": "s53",
+          "id": "s62",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s54",
-              "action": "ooa.file/write_text",
+              "id": "s63",
+              "action": "ooa.documents/send",
               "args": {
-                "path": "ut-docs/notes.txt",
-                "text": "not a document"
+                "process": "AP - Supplier invoices",
+                "path": "${ut_dir}/da-docs/R1 Invoice - unknown supplier.pdf",
+                "wait": true
+              },
+              "out": {
+                "document_id": "dc_rev",
+                "status": "dc_status",
+                "needs_review": "dc_review"
               }
             },
             {
-              "id": "s55",
+              "id": "s64",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_status$",
+                  "right": "validation"
+                }
+              },
+              "children": [
+                {
+                  "id": "s65",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_status",
+              "else": [
+                {
+                  "id": "s66",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_status: expected eq \"validation\", got ${dc_status}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s67",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_review$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s68",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_review",
+              "else": [
+                {
+                  "id": "s69",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_review: expected eq true, got ${dc_review}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s70",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s71",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: an invoice from an unknown supplier waits for a person\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s72",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s73",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: an invoice from an unknown supplier waits for a person: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "2. ooa.documents/send - an invoice from an unknown supplier waits for a person"
+    },
+    {
+      "id": "s74",
+      "action": "core/step",
+      "args": {
+        "title": "3. ooa.documents/send - a password-protected PDF cannot be read"
+      },
+      "children": [
+        {
+          "id": "s75",
+          "action": "core/comment",
+          "args": {
+            "text": "Document Automation cannot open a locked PDF: the document is kept with status failed."
+          }
+        },
+        {
+          "id": "s76",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s77",
+              "action": "ooa.documents/send",
+              "args": {
+                "process": "AP - Supplier invoices",
+                "path": "${ut_dir}/da-docs/R7 Invoice - password protected.pdf",
+                "wait": true
+              },
+              "out": {
+                "document_id": "dc_bad",
+                "status": "dc_status"
+              }
+            },
+            {
+              "id": "s78",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_status$",
+                  "right": "failed"
+                }
+              },
+              "children": [
+                {
+                  "id": "s79",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_status",
+              "else": [
+                {
+                  "id": "s80",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_status: expected eq \"failed\", got ${dc_status}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s81",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s82",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: a password-protected PDF cannot be read\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s83",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s84",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: a password-protected PDF cannot be read: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "3. ooa.documents/send - a password-protected PDF cannot be read"
+    },
+    {
+      "id": "s85",
+      "action": "core/step",
+      "args": {
+        "title": "4. ooa.documents/get_result - a failed document says why"
+      },
+      "children": [
+        {
+          "id": "s86",
+          "action": "core/comment",
+          "args": {
+            "text": "Get document result of the locked PDF: done (nothing more will happen) and the error says why it could not be read."
+          }
+        },
+        {
+          "id": "s87",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s88",
+              "action": "ooa.documents/get_result",
+              "args": {
+                "document_id": "$dc_bad$"
+              },
+              "out": {
+                "done": "dc_done",
+                "error": "dc_text",
+                "status": "dc_status"
+              }
+            },
+            {
+              "id": "s89",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_status$",
+                  "right": "failed"
+                }
+              },
+              "children": [
+                {
+                  "id": "s90",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_status",
+              "else": [
+                {
+                  "id": "s91",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_status: expected eq \"failed\", got ${dc_status}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s92",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_done$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s93",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_done",
+              "else": [
+                {
+                  "id": "s94",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_done: expected eq true, got ${dc_done}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s95",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "contains",
+                  "left": "$dc_text$",
+                  "right": "password"
+                }
+              },
+              "children": [
+                {
+                  "id": "s96",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the error",
+              "else": [
+                {
+                  "id": "s97",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the error: expected contains \"password\", got ${dc_text}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s98",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s99",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/get_result: a failed document says why\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s100",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s101",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/get_result: a failed document says why: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "4. ooa.documents/get_result - a failed document says why"
+    },
+    {
+      "id": "s102",
+      "action": "core/step",
+      "args": {
+        "title": "5. ooa.documents/wait_for_document - send a scanned invoice without waiting, then wait until it is read"
+      },
+      "children": [
+        {
+          "id": "s103",
+          "action": "core/comment",
+          "args": {
+            "text": "Send document without wait returns at once; Wait for document then waits until the scanned picture is read by OCR and gives its file name and invoice number."
+          }
+        },
+        {
+          "id": "s104",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s105",
+              "action": "ooa.documents/send",
+              "args": {
+                "process": "AP - Supplier invoices",
+                "path": "${ut_dir}/da-docs/02 Invoice - Gulf Office Supplies (scanned).png"
+              },
+              "out": {
+                "document_id": "dc_scan"
+              }
+            },
+            {
+              "id": "s106",
+              "action": "ooa.documents/wait_for_document",
+              "args": {
+                "document_id": "$dc_scan$",
+                "until": "read",
+                "timeout_seconds": 300,
+                "check_every_seconds": 2
+              },
+              "out": {
+                "done": "dc_done",
+                "file_name": "dc_text",
+                "fields": "dc_fields"
+              }
+            },
+            {
+              "id": "s107",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_done$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s108",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_done",
+              "else": [
+                {
+                  "id": "s109",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_done: expected eq true, got ${dc_done}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s110",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_text$",
+                  "right": "02 Invoice - Gulf Office Supplies (scanned).png"
+                }
+              },
+              "children": [
+                {
+                  "id": "s111",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_text",
+              "else": [
+                {
+                  "id": "s112",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_text: expected eq \"02 Invoice - Gulf Office Supplies (scanned).png\", got ${dc_text}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s113",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_text",
+                "value": {
+                  "expr": "$dc_fields.invoice_number"
+                }
+              }
+            },
+            {
+              "id": "s114",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_text$",
+                  "right": "INV-GOS-2002"
+                }
+              },
+              "children": [
+                {
+                  "id": "s115",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_text",
+              "else": [
+                {
+                  "id": "s116",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_text: expected eq \"INV-GOS-2002\", got ${dc_text}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s117",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s118",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/wait_for_document: send a scanned invoice without waiting, then wait until it is read\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s119",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s120",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/wait_for_document: send a scanned invoice without waiting, then wait until it is read: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "5. ooa.documents/wait_for_document - send a scanned invoice without waiting, then wait until it is read"
+    },
+    {
+      "id": "s121",
+      "action": "core/step",
+      "args": {
+        "title": "6. ooa.documents/get_result - type, confidence and fields of the clean invoice"
+      },
+      "children": [
+        {
+          "id": "s122",
+          "action": "core/comment",
+          "args": {
+            "text": "Get document result by id: the document type, how sure each value is (0 to 1) and that no person has reviewed it."
+          }
+        },
+        {
+          "id": "s123",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s124",
+              "action": "ooa.documents/get_result",
+              "args": {
+                "document_id": "$dc_id$"
+              },
+              "out": {
+                "document_type": "dc_type",
+                "confidence": "dc_conf",
+                "reviewed": "dc_review",
+                "tables": "dc_tables"
+              }
+            },
+            {
+              "id": "s125",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_type$",
+                  "right": "invoice"
+                }
+              },
+              "children": [
+                {
+                  "id": "s126",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_type",
+              "else": [
+                {
+                  "id": "s127",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_type: expected eq \"invoice\", got ${dc_type}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s128",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_review$",
+                  "right": false
+                }
+              },
+              "children": [
+                {
+                  "id": "s129",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_review",
+              "else": [
+                {
+                  "id": "s130",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_review: expected eq false, got ${dc_review}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s131",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_n",
+                "value": {
+                  "expr": "$dc_conf.invoice_number"
+                }
+              }
+            },
+            {
+              "id": "s132",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "ge",
+                  "left": "$dc_n$",
+                  "right": 0.85
+                }
+              },
+              "children": [
+                {
+                  "id": "s133",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the invoice number's confidence",
+              "else": [
+                {
+                  "id": "s134",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the invoice number's confidence: expected ge 0.85, got ${dc_n}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s135",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s136",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/get_result: type, confidence and fields of the clean invoice\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s137",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s138",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/get_result: type, confidence and fields of the clean invoice: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "6. ooa.documents/get_result - type, confidence and fields of the clean invoice"
+    },
+    {
+      "id": "s139",
+      "action": "core/step",
+      "args": {
+        "title": "7. ooa.documents/wait_for_document - waiting for a review that does not come times out"
+      },
+      "children": [
+        {
+          "id": "s140",
+          "action": "core/comment",
+          "args": {
+            "text": "Wait for document until reviewed gives up after timeout_seconds with DOCS.WAIT_TIMEOUT while the unknown supplier's invoice still waits for a person."
+          }
+        },
+        {
+          "id": "s141",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s142",
               "action": "core/set",
               "args": {
                 "variable": "ut_got_error",
@@ -377,28 +1364,30 @@
               }
             },
             {
-              "id": "s56",
+              "id": "s143",
               "action": "core/try",
               "args": {},
               "children": [
                 {
-                  "id": "s57",
-                  "action": "ooa.documents/send",
+                  "id": "s144",
+                  "action": "ooa.documents/wait_for_document",
                   "args": {
-                    "process": "ut_invoices",
-                    "path": "ut-docs/notes.txt"
+                    "document_id": "$dc_rev$",
+                    "until": "reviewed",
+                    "timeout_seconds": 4,
+                    "check_every_seconds": 1
                   }
                 }
               ],
-              "description": "These steps should fail with DOCS.FILE_TYPE",
+              "description": "These steps should fail with DOCS.WAIT_TIMEOUT",
               "catch": [
                 {
                   "codes": [
-                    "DOCS.FILE_TYPE"
+                    "DOCS.WAIT_TIMEOUT"
                   ],
                   "children": [
                     {
-                      "id": "s58",
+                      "id": "s145",
                       "action": "core/set",
                       "args": {
                         "variable": "ut_got_error",
@@ -411,7 +1400,7 @@
               ]
             },
             {
-              "id": "s59",
+              "id": "s146",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -422,28 +1411,28 @@
               },
               "children": [
                 {
-                  "id": "s60",
+                  "id": "s147",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check error DOCS.FILE_TYPE",
+              "description": "Check error DOCS.WAIT_TIMEOUT",
               "else": [
                 {
-                  "id": "s61",
+                  "id": "s148",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "error DOCS.FILE_TYPE: expected eq true, got ${ut_got_error}"
+                    "message": "error DOCS.WAIT_TIMEOUT: expected eq true, got ${ut_got_error}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s62",
+              "id": "s149",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -454,11 +1443,11 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s63",
+              "id": "s150",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/send: only PDF and pictures are sent\n"
+                "value": "${ut_report}PASS  ooa.documents/wait_for_document: waiting for a review that does not come times out\n"
               },
               "description": "Add a PASS line to the report"
             }
@@ -471,7 +1460,7 @@
               ],
               "children": [
                 {
-                  "id": "s64",
+                  "id": "s151",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -482,11 +1471,11 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s65",
+                  "id": "s152",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/send: only PDF and pictures are sent: ${ut_err}\n"
+                    "value": "${ut_report}FAIL  ooa.documents/wait_for_document: waiting for a review that does not come times out: ${ut_err}\n"
                   },
                   "description": "Add a FAIL line with the reason"
                 }
@@ -496,359 +1485,34 @@
           ]
         }
       ],
-      "description": "2. ooa.documents/send - only PDF and pictures are sent"
+      "description": "7. ooa.documents/wait_for_document - waiting for a review that does not come times out"
     },
     {
-      "id": "s66",
+      "id": "s153",
       "action": "core/step",
       "args": {
-        "title": "3. ooa.documents/wait_for_document - send without waiting, then wait until read"
+        "title": "8. ooa.documents/update_result - the agent approves the waiting invoice with a corrected value"
       },
       "children": [
         {
-          "id": "s67",
+          "id": "s154",
           "action": "core/comment",
           "args": {
-            "text": "Wait for document waits until a document sent without waiting is read, then gives its result: done, and the file name sent."
+            "text": "Update document result writes corrected values back as a review by the run's user: the document becomes validated, Get document result says reviewed, by whom, and gives the corrected value."
           }
         },
         {
-          "id": "s68",
+          "id": "s155",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s69",
-              "action": "ooa.documents/send",
-              "args": {
-                "process": "ut_invoices",
-                "path": "ut-docs/ut-invoice.pdf"
-              },
-              "out": {
-                "document_id": "dc_id2"
-              }
-            },
-            {
-              "id": "s70",
-              "action": "ooa.documents/wait_for_document",
-              "args": {
-                "document_id": "$dc_id2$",
-                "until": "read",
-                "timeout_seconds": 600,
-                "check_every_seconds": 5
-              },
-              "out": {
-                "done": "dc_done",
-                "file_name": "dc_text"
-              }
-            },
-            {
-              "id": "s71",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "eq",
-                  "left": "$dc_done$",
-                  "right": true
-                }
-              },
-              "children": [
-                {
-                  "id": "s72",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check dc_done",
-              "else": [
-                {
-                  "id": "s73",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "dc_done: expected eq true, got ${dc_done}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s74",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "eq",
-                  "left": "$dc_text$",
-                  "right": "ut-invoice.pdf"
-                }
-              },
-              "children": [
-                {
-                  "id": "s75",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check dc_text",
-              "else": [
-                {
-                  "id": "s76",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "dc_text: expected eq \"ut-invoice.pdf\", got ${dc_text}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s77",
-              "action": "core/set",
-              "args": {
-                "variable": "ut_pass",
-                "value": {
-                  "expr": "$ut_pass + 1"
-                }
-              },
-              "description": "Count the case as passed"
-            },
-            {
-              "id": "s78",
-              "action": "core/set",
-              "args": {
-                "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/wait_for_document: send without waiting, then wait until read\n"
-              },
-              "description": "Add a PASS line to the report"
-            }
-          ],
-          "description": "Run the command and check what it gave back",
-          "catch": [
-            {
-              "codes": [
-                "*"
-              ],
-              "children": [
-                {
-                  "id": "s79",
-                  "action": "core/set",
-                  "args": {
-                    "variable": "ut_fail",
-                    "value": {
-                      "expr": "$ut_fail + 1"
-                    }
-                  },
-                  "description": "Count the case as failed"
-                },
-                {
-                  "id": "s80",
-                  "action": "core/set",
-                  "args": {
-                    "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/wait_for_document: send without waiting, then wait until read: ${ut_err}\n"
-                  },
-                  "description": "Add a FAIL line with the reason"
-                }
-              ],
-              "message_to": "ut_err"
-            }
-          ]
-        }
-      ],
-      "description": "3. ooa.documents/wait_for_document - send without waiting, then wait until read"
-    },
-    {
-      "id": "s81",
-      "action": "core/step",
-      "args": {
-        "title": "4. ooa.documents/get_result - status, fields and confidence by id"
-      },
-      "children": [
-        {
-          "id": "s82",
-          "action": "core/comment",
-          "args": {
-            "text": "Get result reads a document's status and what was read, by its id: done, the invoice number INV-UT-1 and a confidence for it."
-          }
-        },
-        {
-          "id": "s83",
-          "action": "core/try",
-          "args": {},
-          "children": [
-            {
-              "id": "s84",
-              "action": "ooa.documents/get_result",
-              "args": {
-                "document_id": "$dc_id$"
-              },
-              "out": {
-                "done": "dc_done",
-                "fields": "dc_fields"
-              }
-            },
-            {
-              "id": "s85",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "eq",
-                  "left": "$dc_done$",
-                  "right": true
-                }
-              },
-              "children": [
-                {
-                  "id": "s86",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check dc_done",
-              "else": [
-                {
-                  "id": "s87",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "dc_done: expected eq true, got ${dc_done}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s88",
-              "action": "core/set",
-              "args": {
-                "variable": "dc_text",
-                "value": {
-                  "expr": "$dc_fields.invoice_number"
-                }
-              }
-            },
-            {
-              "id": "s89",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "contains",
-                  "left": "$dc_text$",
-                  "right": "INV-UT-1"
-                }
-              },
-              "children": [
-                {
-                  "id": "s90",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check the invoice number read",
-              "else": [
-                {
-                  "id": "s91",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "the invoice number read: expected contains \"INV-UT-1\", got ${dc_text}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s92",
-              "action": "core/set",
-              "args": {
-                "variable": "ut_pass",
-                "value": {
-                  "expr": "$ut_pass + 1"
-                }
-              },
-              "description": "Count the case as passed"
-            },
-            {
-              "id": "s93",
-              "action": "core/set",
-              "args": {
-                "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/get_result: status, fields and confidence by id\n"
-              },
-              "description": "Add a PASS line to the report"
-            }
-          ],
-          "description": "Run the command and check what it gave back",
-          "catch": [
-            {
-              "codes": [
-                "*"
-              ],
-              "children": [
-                {
-                  "id": "s94",
-                  "action": "core/set",
-                  "args": {
-                    "variable": "ut_fail",
-                    "value": {
-                      "expr": "$ut_fail + 1"
-                    }
-                  },
-                  "description": "Count the case as failed"
-                },
-                {
-                  "id": "s95",
-                  "action": "core/set",
-                  "args": {
-                    "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/get_result: status, fields and confidence by id: ${ut_err}\n"
-                  },
-                  "description": "Add a FAIL line with the reason"
-                }
-              ],
-              "message_to": "ut_err"
-            }
-          ]
-        }
-      ],
-      "description": "4. ooa.documents/get_result - status, fields and confidence by id"
-    },
-    {
-      "id": "s96",
-      "action": "core/step",
-      "args": {
-        "title": "5. ooa.documents/update_result - corrected values count as an approval"
-      },
-      "children": [
-        {
-          "id": "s97",
-          "action": "core/comment",
-          "args": {
-            "text": "Update result writes corrected field values back; they are kept as a review by the run's user, so the document is then approved (validated) with the corrected values."
-          }
-        },
-        {
-          "id": "s98",
-          "action": "core/try",
-          "args": {},
-          "children": [
-            {
-              "id": "s99",
+              "id": "s156",
               "action": "ooa.documents/update_result",
               "args": {
-                "document_id": "$dc_id$",
+                "document_id": "$dc_rev$",
                 "fields": {
-                  "invoice_number": "INV-UT-1",
-                  "total": 120.5
+                  "po_number": "PO-7001-AGENT"
                 }
               },
               "out": {
@@ -857,7 +1521,7 @@
               }
             },
             {
-              "id": "s100",
+              "id": "s157",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -868,7 +1532,7 @@
               },
               "children": [
                 {
-                  "id": "s101",
+                  "id": "s158",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -878,7 +1542,7 @@
               "description": "Check dc_status",
               "else": [
                 {
-                  "id": "s102",
+                  "id": "s159",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -889,18 +1553,19 @@
               ]
             },
             {
-              "id": "s103",
+              "id": "s160",
               "action": "ooa.documents/get_result",
               "args": {
-                "document_id": "$dc_id$"
+                "document_id": "$dc_rev$"
               },
               "out": {
                 "reviewed": "dc_review",
-                "fields": "dc_fields"
+                "fields": "dc_fields",
+                "reviewed_by": "dc_by"
               }
             },
             {
-              "id": "s104",
+              "id": "s161",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -911,7 +1576,7 @@
               },
               "children": [
                 {
-                  "id": "s105",
+                  "id": "s162",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -921,7 +1586,7 @@
               "description": "Check dc_review",
               "else": [
                 {
-                  "id": "s106",
+                  "id": "s163",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -932,49 +1597,80 @@
               ]
             },
             {
-              "id": "s107",
-              "action": "core/set",
-              "args": {
-                "variable": "dc_n",
-                "value": {
-                  "expr": "$dc_fields.total"
-                }
-              }
-            },
-            {
-              "id": "s108",
+              "id": "s164",
               "action": "core/if",
               "args": {
                 "condition": {
-                  "op": "eq",
-                  "left": "$dc_n$",
-                  "right": 120.5
+                  "op": "notEmpty",
+                  "left": "$dc_by$"
                 }
               },
               "children": [
                 {
-                  "id": "s109",
+                  "id": "s165",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check the corrected total",
+              "description": "Check who reviewed it",
               "else": [
                 {
-                  "id": "s110",
+                  "id": "s166",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "the corrected total: expected eq 120.5, got ${dc_n}"
+                    "message": "who reviewed it: expected notEmpty , got ${dc_by}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s111",
+              "id": "s167",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_text",
+                "value": {
+                  "expr": "$dc_fields.po_number"
+                }
+              }
+            },
+            {
+              "id": "s168",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_text$",
+                  "right": "PO-7001-AGENT"
+                }
+              },
+              "children": [
+                {
+                  "id": "s169",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_text",
+              "else": [
+                {
+                  "id": "s170",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_text: expected eq \"PO-7001-AGENT\", got ${dc_text}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s171",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -985,11 +1681,11 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s112",
+              "id": "s172",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/update_result: corrected values count as an approval\n"
+                "value": "${ut_report}PASS  ooa.documents/update_result: the agent approves the waiting invoice with a corrected value\n"
               },
               "description": "Add a PASS line to the report"
             }
@@ -1002,7 +1698,7 @@
               ],
               "children": [
                 {
-                  "id": "s113",
+                  "id": "s173",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1013,11 +1709,11 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s114",
+                  "id": "s174",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/update_result: corrected values count as an approval: ${ut_err}\n"
+                    "value": "${ut_report}FAIL  ooa.documents/update_result: the agent approves the waiting invoice with a corrected value: ${ut_err}\n"
                   },
                   "description": "Add a FAIL line with the reason"
                 }
@@ -1027,33 +1723,33 @@
           ]
         }
       ],
-      "description": "5. ooa.documents/update_result - corrected values count as an approval"
+      "description": "8. ooa.documents/update_result - the agent approves the waiting invoice with a corrected value"
     },
     {
-      "id": "s115",
+      "id": "s175",
       "action": "core/step",
       "args": {
-        "title": "6. ooa.documents/list_finished - the approved invoice is listed for a new collector"
+        "title": "9. ooa.documents/list_finished - both finished invoices are listed for a new collector"
       },
       "children": [
         {
-          "id": "s116",
+          "id": "s176",
           "action": "core/comment",
           "args": {
-            "text": "List finished documents lists the process's documents that need nothing more and that this collector has not collected; the approved invoice is among them."
+            "text": "List finished documents lists the process's documents that need nothing more and that this collector has not collected: the clean invoice and the one the agent approved."
           }
         },
         {
-          "id": "s117",
+          "id": "s177",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s118",
+              "id": "s178",
               "action": "ooa.documents/list_finished",
               "args": {
-                "process": "ut_invoices",
-                "collector": "ut_collector"
+                "process": "AP - Supplier invoices",
+                "collector": "ut_da_collector"
               },
               "out": {
                 "document_ids": "dc_ids",
@@ -1062,7 +1758,7 @@
               }
             },
             {
-              "id": "s119",
+              "id": "s179",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1073,7 +1769,7 @@
               },
               "children": [
                 {
-                  "id": "s120",
+                  "id": "s180",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1083,7 +1779,7 @@
               "description": "Check the listed ids",
               "else": [
                 {
-                  "id": "s121",
+                  "id": "s181",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1094,39 +1790,39 @@
               ]
             },
             {
-              "id": "s122",
+              "id": "s182",
               "action": "core/if",
               "args": {
                 "condition": {
-                  "op": "ge",
-                  "left": "$dc_n$",
-                  "right": 1
+                  "op": "contains",
+                  "left": "$dc_ids$",
+                  "right": "$dc_rev$"
                 }
               },
               "children": [
                 {
-                  "id": "s123",
+                  "id": "s183",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check documents listed",
+              "description": "Check the listed ids",
               "else": [
                 {
-                  "id": "s124",
+                  "id": "s184",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "documents listed: expected ge 1, got ${dc_n}"
+                    "message": "the listed ids: expected contains \"dc_rev\", got ${dc_ids}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s125",
+              "id": "s185",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -1137,11 +1833,11 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s126",
+              "id": "s186",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/list_finished: the approved invoice is listed for a new collector\n"
+                "value": "${ut_report}PASS  ooa.documents/list_finished: both finished invoices are listed for a new collector\n"
               },
               "description": "Add a PASS line to the report"
             }
@@ -1154,7 +1850,7 @@
               ],
               "children": [
                 {
-                  "id": "s127",
+                  "id": "s187",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1165,11 +1861,11 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s128",
+                  "id": "s188",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/list_finished: the approved invoice is listed for a new collector: ${ut_err}\n"
+                    "value": "${ut_report}FAIL  ooa.documents/list_finished: both finished invoices are listed for a new collector: ${ut_err}\n"
                   },
                   "description": "Add a FAIL line with the reason"
                 }
@@ -1179,128 +1875,73 @@
           ]
         }
       ],
-      "description": "6. ooa.documents/list_finished - the approved invoice is listed for a new collector"
+      "description": "9. ooa.documents/list_finished - both finished invoices are listed for a new collector"
     },
     {
-      "id": "s129",
+      "id": "s189",
       "action": "core/step",
       "args": {
-        "title": "7. ooa.documents/mark_collected - mark once; the second time it was already collected"
+        "title": "10. ooa.documents/list_finished - only reviewed documents"
       },
       "children": [
         {
-          "id": "s130",
+          "id": "s190",
           "action": "core/comment",
           "args": {
-            "text": "Mark collected marks documents for a collector: marked 1 the first time, already_collected 1 the second; then List finished documents leaves it out for that collector."
+            "text": "With reviewed_only on, only documents a person approved or rejected are listed: the approved invoice, not the one that went straight through."
           }
         },
         {
-          "id": "s131",
+          "id": "s191",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s132",
-              "action": "ooa.documents/mark_collected",
-              "args": {
-                "document_ids": [
-                  "$dc_id$"
-                ],
-                "collector": "ut_collector"
-              },
-              "out": {
-                "marked": "dc_n"
-              }
-            },
-            {
-              "id": "s133",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "eq",
-                  "left": "$dc_n$",
-                  "right": 1
-                }
-              },
-              "children": [
-                {
-                  "id": "s134",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check marked",
-              "else": [
-                {
-                  "id": "s135",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "marked: expected eq 1, got ${dc_n}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s136",
-              "action": "ooa.documents/mark_collected",
-              "args": {
-                "document_ids": "$dc_id$",
-                "collector": "ut_collector"
-              },
-              "out": {
-                "already_collected": "dc_n"
-              }
-            },
-            {
-              "id": "s137",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "eq",
-                  "left": "$dc_n$",
-                  "right": 1
-                }
-              },
-              "children": [
-                {
-                  "id": "s138",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check already collected",
-              "else": [
-                {
-                  "id": "s139",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "already collected: expected eq 1, got ${dc_n}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s140",
+              "id": "s192",
               "action": "ooa.documents/list_finished",
               "args": {
-                "process": "ut_invoices",
-                "collector": "ut_collector"
+                "process": "AP - Supplier invoices",
+                "reviewed_only": true,
+                "collector": "ut_da_collector"
               },
               "out": {
                 "document_ids": "dc_ids"
               }
             },
             {
-              "id": "s141",
+              "id": "s193",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "contains",
+                  "left": "$dc_ids$",
+                  "right": "$dc_rev$"
+                }
+              },
+              "children": [
+                {
+                  "id": "s194",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the listed ids",
+              "else": [
+                {
+                  "id": "s195",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the listed ids: expected contains \"dc_rev\", got ${dc_ids}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s196",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1311,7 +1952,7 @@
               },
               "children": [
                 {
-                  "id": "s142",
+                  "id": "s197",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1321,7 +1962,7 @@
               "description": "Check the listed ids",
               "else": [
                 {
-                  "id": "s143",
+                  "id": "s198",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1332,7 +1973,7 @@
               ]
             },
             {
-              "id": "s144",
+              "id": "s199",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -1343,11 +1984,11 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s145",
+              "id": "s200",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/mark_collected: mark once; the second time it was already collected\n"
+                "value": "${ut_report}PASS  ooa.documents/list_finished: only reviewed documents\n"
               },
               "description": "Add a PASS line to the report"
             }
@@ -1360,7 +2001,7 @@
               ],
               "children": [
                 {
-                  "id": "s146",
+                  "id": "s201",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1371,11 +2012,11 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s147",
+                  "id": "s202",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/mark_collected: mark once; the second time it was already collected: ${ut_err}\n"
+                    "value": "${ut_report}FAIL  ooa.documents/list_finished: only reviewed documents: ${ut_err}\n"
                   },
                   "description": "Add a FAIL line with the reason"
                 }
@@ -1385,117 +2026,164 @@
           ]
         }
       ],
-      "description": "7. ooa.documents/mark_collected - mark once; the second time it was already collected"
+      "description": "10. ooa.documents/list_finished - only reviewed documents"
     },
     {
-      "id": "s148",
+      "id": "s203",
       "action": "core/step",
       "args": {
-        "title": "8. ooa.documents/download - results as JSON, kept in Document Automation"
+        "title": "11. ooa.documents/mark_collected - mark both once; the second time they were already collected"
       },
       "children": [
         {
-          "id": "s149",
+          "id": "s204",
           "action": "core/comment",
           "args": {
-            "text": "Download saves a document's results to a folder; with delete_after off the document stays. The JSON holds the corrected invoice number."
+            "text": "Mark collected marks documents for a collector: 2 marked, then 2 already collected, and List finished documents leaves them out for that collector."
           }
         },
         {
-          "id": "s150",
+          "id": "s205",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s151",
-              "action": "ooa.documents/download",
+              "id": "s206",
+              "action": "ooa.documents/mark_collected",
               "args": {
-                "document_id": "$dc_id$",
-                "kind": "json",
-                "folder": "ut-docs/out",
-                "delete_after": false
+                "document_ids": [
+                  "$dc_id$",
+                  "$dc_rev$"
+                ],
+                "collector": "ut_da_collector"
               },
               "out": {
-                "path": "dc_path",
-                "deleted": "dc_deleted"
+                "marked": "dc_n"
               }
             },
             {
-              "id": "s152",
+              "id": "s207",
               "action": "core/if",
               "args": {
                 "condition": {
                   "op": "eq",
-                  "left": "$dc_deleted$",
-                  "right": false
+                  "left": "$dc_n$",
+                  "right": 2
                 }
               },
               "children": [
                 {
-                  "id": "s153",
+                  "id": "s208",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check dc_deleted",
+              "description": "Check marked",
               "else": [
                 {
-                  "id": "s154",
+                  "id": "s209",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "dc_deleted: expected eq false, got ${dc_deleted}"
+                    "message": "marked: expected eq 2, got ${dc_n}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s155",
-              "action": "ooa.file/read_text",
+              "id": "s210",
+              "action": "ooa.documents/mark_collected",
               "args": {
-                "path": "$dc_path$"
+                "document_ids": [
+                  "$dc_id$",
+                  "$dc_rev$"
+                ],
+                "collector": "ut_da_collector"
               },
               "out": {
-                "text": "dc_text"
+                "already_collected": "dc_n"
               }
             },
             {
-              "id": "s156",
+              "id": "s211",
               "action": "core/if",
               "args": {
                 "condition": {
-                  "op": "contains",
-                  "left": "$dc_text$",
-                  "right": "INV-UT-1"
+                  "op": "eq",
+                  "left": "$dc_n$",
+                  "right": 2
                 }
               },
               "children": [
                 {
-                  "id": "s157",
+                  "id": "s212",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check the JSON",
+              "description": "Check already collected",
               "else": [
                 {
-                  "id": "s158",
+                  "id": "s213",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "the JSON: expected contains \"INV-UT-1\", got ${dc_text}"
+                    "message": "already collected: expected eq 2, got ${dc_n}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s159",
+              "id": "s214",
+              "action": "ooa.documents/list_finished",
+              "args": {
+                "process": "AP - Supplier invoices",
+                "collector": "ut_da_collector"
+              },
+              "out": {
+                "document_ids": "dc_ids"
+              }
+            },
+            {
+              "id": "s215",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "notContains",
+                  "left": "$dc_ids$",
+                  "right": "$dc_id$"
+                }
+              },
+              "children": [
+                {
+                  "id": "s216",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the listed ids",
+              "else": [
+                {
+                  "id": "s217",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the listed ids: expected notContains \"dc_id\", got ${dc_ids}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s218",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -1506,7 +2194,170 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s160",
+              "id": "s219",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/mark_collected: mark both once; the second time they were already collected\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s220",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s221",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/mark_collected: mark both once; the second time they were already collected: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "11. ooa.documents/mark_collected - mark both once; the second time they were already collected"
+    },
+    {
+      "id": "s222",
+      "action": "core/step",
+      "args": {
+        "title": "12. ooa.documents/download - results as JSON, kept in Document Automation"
+      },
+      "children": [
+        {
+          "id": "s223",
+          "action": "core/comment",
+          "args": {
+            "text": "Download saves what was read as JSON; with delete_after off the document stays. The file holds the invoice number."
+          }
+        },
+        {
+          "id": "s224",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s225",
+              "action": "ooa.documents/download",
+              "args": {
+                "document_id": "$dc_id$",
+                "kind": "json",
+                "folder": "${ut_dir}/da-out/agent",
+                "delete_after": false
+              },
+              "out": {
+                "path": "dc_path",
+                "deleted": "dc_deleted"
+              }
+            },
+            {
+              "id": "s226",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_deleted$",
+                  "right": false
+                }
+              },
+              "children": [
+                {
+                  "id": "s227",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_deleted",
+              "else": [
+                {
+                  "id": "s228",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_deleted: expected eq false, got ${dc_deleted}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s229",
+              "action": "ooa.file/read_text",
+              "args": {
+                "path": "$dc_path$"
+              },
+              "out": {
+                "text": "dc_text"
+              }
+            },
+            {
+              "id": "s230",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "contains",
+                  "left": "$dc_text$",
+                  "right": "INV-ACME-1001"
+                }
+              },
+              "children": [
+                {
+                  "id": "s231",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the JSON",
+              "else": [
+                {
+                  "id": "s232",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the JSON: expected contains \"INV-ACME-1001\", got ${dc_text}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s233",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s234",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -1523,7 +2374,7 @@
               ],
               "children": [
                 {
-                  "id": "s161",
+                  "id": "s235",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1534,7 +2385,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s162",
+                  "id": "s236",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -1548,85 +2399,53 @@
           ]
         }
       ],
-      "description": "8. ooa.documents/download - results as JSON, kept in Document Automation"
+      "description": "12. ooa.documents/download - results as JSON, kept in Document Automation"
     },
     {
-      "id": "s163",
+      "id": "s237",
       "action": "core/step",
       "args": {
-        "title": "9. ooa.documents/download - tidy up: CSV results, then the documents are deleted"
+        "title": "13. ooa.documents/download - the original file as it was sent"
       },
       "children": [
         {
-          "id": "s164",
+          "id": "s238",
           "action": "core/comment",
           "args": {
-            "text": "Download with delete_after on (the default) saves the results and deletes the document from Document Automation; both test documents are removed this way."
+            "text": "Download with kind original saves the document that was sent (a PDF)."
           }
         },
         {
-          "id": "s165",
+          "id": "s239",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s166",
+              "id": "s240",
               "action": "ooa.documents/download",
               "args": {
-                "document_id": "$dc_id$",
-                "kind": "csv",
-                "folder": "ut-docs/out"
+                "document_id": "$dc_rev$",
+                "kind": "original",
+                "folder": "${ut_dir}/da-out/agent",
+                "delete_after": false
               },
               "out": {
-                "deleted": "dc_deleted",
                 "path": "dc_path"
               }
             },
             {
-              "id": "s167",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "eq",
-                  "left": "$dc_deleted$",
-                  "right": true
-                }
-              },
-              "children": [
-                {
-                  "id": "s168",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check dc_deleted",
-              "else": [
-                {
-                  "id": "s169",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "dc_deleted: expected eq true, got ${dc_deleted}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s170",
+              "id": "s241",
               "action": "core/if",
               "args": {
                 "condition": {
                   "op": "endsWith",
                   "left": "$dc_path$",
-                  "right": ".csv"
+                  "right": ".pdf"
                 }
               },
               "children": [
                 {
-                  "id": "s171",
+                  "id": "s242",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1636,62 +2455,18 @@
               "description": "Check the saved file",
               "else": [
                 {
-                  "id": "s172",
+                  "id": "s243",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "the saved file: expected endsWith \".csv\", got ${dc_path}"
+                    "message": "the saved file: expected endsWith \".pdf\", got ${dc_path}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s173",
-              "action": "ooa.documents/download",
-              "args": {
-                "document_id": "$dc_id2$",
-                "kind": "original",
-                "folder": "ut-docs/out"
-              },
-              "out": {
-                "deleted": "dc_deleted"
-              }
-            },
-            {
-              "id": "s174",
-              "action": "core/if",
-              "args": {
-                "condition": {
-                  "op": "eq",
-                  "left": "$dc_deleted$",
-                  "right": true
-                }
-              },
-              "children": [
-                {
-                  "id": "s175",
-                  "action": "core/comment",
-                  "args": {
-                    "text": "As expected"
-                  }
-                }
-              ],
-              "description": "Check dc_deleted",
-              "else": [
-                {
-                  "id": "s176",
-                  "action": "core/throw",
-                  "args": {
-                    "code": "UT.CHECK_FAILED",
-                    "message": "dc_deleted: expected eq true, got ${dc_deleted}"
-                  },
-                  "description": "Stop the case: the check failed"
-                }
-              ]
-            },
-            {
-              "id": "s177",
+              "id": "s244",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -1702,11 +2477,11 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s178",
+              "id": "s245",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
-                "value": "${ut_report}PASS  ooa.documents/download: tidy up: CSV results, then the documents are deleted\n"
+                "value": "${ut_report}PASS  ooa.documents/download: the original file as it was sent\n"
               },
               "description": "Add a PASS line to the report"
             }
@@ -1719,7 +2494,7 @@
               ],
               "children": [
                 {
-                  "id": "s179",
+                  "id": "s246",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1730,11 +2505,11 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s180",
+                  "id": "s247",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
-                    "value": "${ut_report}FAIL  ooa.documents/download: tidy up: CSV results, then the documents are deleted: ${ut_err}\n"
+                    "value": "${ut_report}FAIL  ooa.documents/download: the original file as it was sent: ${ut_err}\n"
                   },
                   "description": "Add a FAIL line with the reason"
                 }
@@ -1744,24 +2519,1820 @@
           ]
         }
       ],
-      "description": "9. ooa.documents/download - tidy up: CSV results, then the documents are deleted"
+      "description": "13. ooa.documents/download - the original file as it was sent"
     },
     {
-      "id": "s181",
+      "id": "s248",
       "action": "core/step",
       "args": {
-        "title": "10. Summary"
+        "title": "14. ooa.documents/download - CSV results, then Document Automation's copy is removed"
       },
       "children": [
         {
-          "id": "s182",
+          "id": "s249",
+          "action": "core/comment",
+          "args": {
+            "text": "Download as CSV with delete_after on: the results are saved and the service is asked to remove its copy (when the service keeps documents, the step warns and goes on)."
+          }
+        },
+        {
+          "id": "s250",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s251",
+              "action": "ooa.documents/download",
+              "args": {
+                "document_id": "$dc_bad$",
+                "kind": "csv",
+                "folder": "${ut_dir}/da-out/agent"
+              },
+              "out": {
+                "path": "dc_path",
+                "deleted": "dc_deleted"
+              }
+            },
+            {
+              "id": "s252",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "endsWith",
+                  "left": "$dc_path$",
+                  "right": ".csv"
+                }
+              },
+              "children": [
+                {
+                  "id": "s253",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the saved file",
+              "else": [
+                {
+                  "id": "s254",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the saved file: expected endsWith \".csv\", got ${dc_path}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s255",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s256",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/download: CSV results, then Document Automation's copy is removed\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s257",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s258",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/download: CSV results, then Document Automation's copy is removed: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "14. ooa.documents/download - CSV results, then Document Automation's copy is removed"
+    },
+    {
+      "id": "s259",
+      "action": "core/step",
+      "args": {
+        "title": "15. ooa.documents/send - a draft process does not take documents from agents"
+      },
+      "children": [
+        {
+          "id": "s260",
+          "action": "core/comment",
+          "args": {
+            "text": "Legal - Contracts is still a draft: Send document is refused with DOCS.REFUSED, so nothing is read with a setup that is not live."
+          }
+        },
+        {
+          "id": "s261",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s262",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_got_error",
+                "value": false
+              }
+            },
+            {
+              "id": "s263",
+              "action": "core/try",
+              "args": {},
+              "children": [
+                {
+                  "id": "s264",
+                  "action": "ooa.documents/send",
+                  "args": {
+                    "process": "Legal - Contracts",
+                    "path": "${ut_dir}/da-docs/09 Contract - Support services (3 pages).pdf"
+                  }
+                }
+              ],
+              "description": "These steps should fail with DOCS.REFUSED",
+              "catch": [
+                {
+                  "codes": [
+                    "DOCS.REFUSED"
+                  ],
+                  "children": [
+                    {
+                      "id": "s265",
+                      "action": "core/set",
+                      "args": {
+                        "variable": "ut_got_error",
+                        "value": true
+                      },
+                      "description": "The expected error came"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s266",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$ut_got_error$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s267",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check error DOCS.REFUSED",
+              "else": [
+                {
+                  "id": "s268",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "error DOCS.REFUSED: expected eq true, got ${ut_got_error}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s269",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s270",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: a draft process does not take documents from agents\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s271",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s272",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: a draft process does not take documents from agents: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "15. ooa.documents/send - a draft process does not take documents from agents"
+    },
+    {
+      "id": "s273",
+      "action": "core/step",
+      "args": {
+        "title": "16. ooa.documents/send - a process that does not exist"
+      },
+      "children": [
+        {
+          "id": "s274",
+          "action": "core/comment",
+          "args": {
+            "text": "A wrong process name stops the step with CR.NOT_FOUND before anything is sent."
+          }
+        },
+        {
+          "id": "s275",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s276",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_got_error",
+                "value": false
+              }
+            },
+            {
+              "id": "s277",
+              "action": "core/try",
+              "args": {},
+              "children": [
+                {
+                  "id": "s278",
+                  "action": "ooa.documents/send",
+                  "args": {
+                    "process": "AP - No such process",
+                    "path": "${ut_dir}/da-docs/01 Invoice - ACME Trading (clean).pdf"
+                  }
+                }
+              ],
+              "description": "These steps should fail with CR.NOT_FOUND",
+              "catch": [
+                {
+                  "codes": [
+                    "CR.NOT_FOUND"
+                  ],
+                  "children": [
+                    {
+                      "id": "s279",
+                      "action": "core/set",
+                      "args": {
+                        "variable": "ut_got_error",
+                        "value": true
+                      },
+                      "description": "The expected error came"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s280",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$ut_got_error$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s281",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check error CR.NOT_FOUND",
+              "else": [
+                {
+                  "id": "s282",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "error CR.NOT_FOUND: expected eq true, got ${ut_got_error}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s283",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s284",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: a process that does not exist\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s285",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s286",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: a process that does not exist: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "16. ooa.documents/send - a process that does not exist"
+    },
+    {
+      "id": "s287",
+      "action": "core/step",
+      "args": {
+        "title": "17. ooa.documents/send - the process was changed since the agent was built"
+      },
+      "children": [
+        {
+          "id": "s288",
+          "action": "core/comment",
+          "args": {
+            "text": "With process_version set, a process whose live version is different is refused with DOCS.VERSION_CHANGED, so a changed setup never reads the agent's documents unnoticed."
+          }
+        },
+        {
+          "id": "s289",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s290",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_got_error",
+                "value": false
+              }
+            },
+            {
+              "id": "s291",
+              "action": "core/try",
+              "args": {},
+              "children": [
+                {
+                  "id": "s292",
+                  "action": "ooa.documents/send",
+                  "args": {
+                    "process": "AP - Supplier invoices",
+                    "path": "${ut_dir}/da-docs/12 Invoice - ACME Trading (second clean invoice).pdf",
+                    "process_version": 999
+                  }
+                }
+              ],
+              "description": "These steps should fail with DOCS.VERSION_CHANGED",
+              "catch": [
+                {
+                  "codes": [
+                    "DOCS.VERSION_CHANGED"
+                  ],
+                  "children": [
+                    {
+                      "id": "s293",
+                      "action": "core/set",
+                      "args": {
+                        "variable": "ut_got_error",
+                        "value": true
+                      },
+                      "description": "The expected error came"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s294",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$ut_got_error$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s295",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check error DOCS.VERSION_CHANGED",
+              "else": [
+                {
+                  "id": "s296",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "error DOCS.VERSION_CHANGED: expected eq true, got ${ut_got_error}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s297",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s298",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: the process was changed since the agent was built\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s299",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s300",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: the process was changed since the agent was built: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "17. ooa.documents/send - the process was changed since the agent was built"
+    },
+    {
+      "id": "s301",
+      "action": "core/step",
+      "args": {
+        "title": "18. ooa.documents/send - the version the agent was built for is still live"
+      },
+      "children": [
+        {
+          "id": "s302",
+          "action": "core/comment",
+          "args": {
+            "text": "With process_version 4 (the live version) the document is sent and read as usual."
+          }
+        },
+        {
+          "id": "s303",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s304",
+              "action": "ooa.documents/send",
+              "args": {
+                "process": "AP - Supplier invoices",
+                "path": "${ut_dir}/da-docs/12 Invoice - ACME Trading (second clean invoice).pdf",
+                "wait": true,
+                "process_version": 4
+              },
+              "out": {
+                "status": "dc_status"
+              }
+            },
+            {
+              "id": "s305",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "in",
+                  "left": "$dc_status$",
+                  "right": [
+                    "success",
+                    "validation"
+                  ]
+                }
+              },
+              "children": [
+                {
+                  "id": "s306",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check status",
+              "else": [
+                {
+                  "id": "s307",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "status: expected in [\"success\", \"validation\"], got ${dc_status}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s308",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s309",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: the version the agent was built for is still live\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s310",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s311",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: the version the agent was built for is still live: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "18. ooa.documents/send - the version the agent was built for is still live"
+    },
+    {
+      "id": "s312",
+      "action": "core/step",
+      "args": {
+        "title": "19. ooa.documents/send - only PDF and pictures are sent"
+      },
+      "children": [
+        {
+          "id": "s313",
+          "action": "core/comment",
+          "args": {
+            "text": "Send document refuses other files before sending anything: a .txt fails with DOCS.FILE_TYPE."
+          }
+        },
+        {
+          "id": "s314",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s315",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_got_error",
+                "value": false
+              }
+            },
+            {
+              "id": "s316",
+              "action": "core/try",
+              "args": {},
+              "children": [
+                {
+                  "id": "s317",
+                  "action": "ooa.documents/send",
+                  "args": {
+                    "process": "AP - Supplier invoices",
+                    "path": "${ut_dir}/da-docs/R9 Notes (not a document).txt"
+                  }
+                }
+              ],
+              "description": "These steps should fail with DOCS.FILE_TYPE",
+              "catch": [
+                {
+                  "codes": [
+                    "DOCS.FILE_TYPE"
+                  ],
+                  "children": [
+                    {
+                      "id": "s318",
+                      "action": "core/set",
+                      "args": {
+                        "variable": "ut_got_error",
+                        "value": true
+                      },
+                      "description": "The expected error came"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s319",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$ut_got_error$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s320",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check error DOCS.FILE_TYPE",
+              "else": [
+                {
+                  "id": "s321",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "error DOCS.FILE_TYPE: expected eq true, got ${ut_got_error}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s322",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s323",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: only PDF and pictures are sent\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s324",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s325",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: only PDF and pictures are sent: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "19. ooa.documents/send - only PDF and pictures are sent"
+    },
+    {
+      "id": "s326",
+      "action": "core/step",
+      "args": {
+        "title": "20. ooa.documents/update_result - corrected values must be a Dictionary or JSON"
+      },
+      "children": [
+        {
+          "id": "s327",
+          "action": "core/comment",
+          "args": {
+            "text": "Text that is not JSON is refused with DOCS.BAD_FIELDS before anything is changed."
+          }
+        },
+        {
+          "id": "s328",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s329",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_got_error",
+                "value": false
+              }
+            },
+            {
+              "id": "s330",
+              "action": "core/try",
+              "args": {},
+              "children": [
+                {
+                  "id": "s331",
+                  "action": "ooa.documents/update_result",
+                  "args": {
+                    "document_id": "$dc_id$",
+                    "fields": "total = 12"
+                  }
+                }
+              ],
+              "description": "These steps should fail with DOCS.BAD_FIELDS",
+              "catch": [
+                {
+                  "codes": [
+                    "DOCS.BAD_FIELDS"
+                  ],
+                  "children": [
+                    {
+                      "id": "s332",
+                      "action": "core/set",
+                      "args": {
+                        "variable": "ut_got_error",
+                        "value": true
+                      },
+                      "description": "The expected error came"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s333",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$ut_got_error$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s334",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check error DOCS.BAD_FIELDS",
+              "else": [
+                {
+                  "id": "s335",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "error DOCS.BAD_FIELDS: expected eq true, got ${ut_got_error}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s336",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s337",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/update_result: corrected values must be a Dictionary or JSON\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s338",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s339",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/update_result: corrected values must be a Dictionary or JSON: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "20. ooa.documents/update_result - corrected values must be a Dictionary or JSON"
+    },
+    {
+      "id": "s340",
+      "action": "core/step",
+      "args": {
+        "title": "21. ooa.documents/download - an unknown kind of download"
+      },
+      "children": [
+        {
+          "id": "s341",
+          "action": "core/comment",
+          "args": {
+            "text": "Only csv, json and original can be downloaded: xml (given at run time, as Check now refuses it when typed in) fails with DOCS.BAD_KIND."
+          }
+        },
+        {
+          "id": "s342",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s343",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_text",
+                "value": "xml"
+              },
+              "description": "A kind the step does not know"
+            },
+            {
+              "id": "s344",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_got_error",
+                "value": false
+              }
+            },
+            {
+              "id": "s345",
+              "action": "core/try",
+              "args": {},
+              "children": [
+                {
+                  "id": "s346",
+                  "action": "ooa.documents/download",
+                  "args": {
+                    "document_id": "$dc_id$",
+                    "kind": "$dc_text$"
+                  }
+                }
+              ],
+              "description": "These steps should fail with DOCS.BAD_KIND",
+              "catch": [
+                {
+                  "codes": [
+                    "DOCS.BAD_KIND"
+                  ],
+                  "children": [
+                    {
+                      "id": "s347",
+                      "action": "core/set",
+                      "args": {
+                        "variable": "ut_got_error",
+                        "value": true
+                      },
+                      "description": "The expected error came"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s348",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$ut_got_error$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s349",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check error DOCS.BAD_KIND",
+              "else": [
+                {
+                  "id": "s350",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "error DOCS.BAD_KIND: expected eq true, got ${ut_got_error}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s351",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s352",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/download: an unknown kind of download\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s353",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s354",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/download: an unknown kind of download: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "21. ooa.documents/download - an unknown kind of download"
+    },
+    {
+      "id": "s355",
+      "action": "core/step",
+      "args": {
+        "title": "22. ooa.documents/get_result - no document id"
+      },
+      "children": [
+        {
+          "id": "s356",
+          "action": "core/comment",
+          "args": {
+            "text": "Get document result needs an id: an empty one fails with DOCS.NO_DOCUMENT."
+          }
+        },
+        {
+          "id": "s357",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s358",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_got_error",
+                "value": false
+              }
+            },
+            {
+              "id": "s359",
+              "action": "core/try",
+              "args": {},
+              "children": [
+                {
+                  "id": "s360",
+                  "action": "ooa.documents/get_result",
+                  "args": {
+                    "document_id": " "
+                  }
+                }
+              ],
+              "description": "These steps should fail with DOCS.NO_DOCUMENT",
+              "catch": [
+                {
+                  "codes": [
+                    "DOCS.NO_DOCUMENT"
+                  ],
+                  "children": [
+                    {
+                      "id": "s361",
+                      "action": "core/set",
+                      "args": {
+                        "variable": "ut_got_error",
+                        "value": true
+                      },
+                      "description": "The expected error came"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s362",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$ut_got_error$",
+                  "right": true
+                }
+              },
+              "children": [
+                {
+                  "id": "s363",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check error DOCS.NO_DOCUMENT",
+              "else": [
+                {
+                  "id": "s364",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "error DOCS.NO_DOCUMENT: expected eq true, got ${ut_got_error}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s365",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s366",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/get_result: no document id\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s367",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s368",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/get_result: no document id: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "22. ooa.documents/get_result - no document id"
+    },
+    {
+      "id": "s369",
+      "action": "core/step",
+      "args": {
+        "title": "23. ooa.documents/send - a small receipt is approved for payment by the agent"
+      },
+      "children": [
+        {
+          "id": "s370",
+          "action": "core/comment",
+          "args": {
+            "text": "Expenses - Receipts reviews nothing for confidence alone: a 69.00 receipt comes back success, and the agent decides from its total (500 or less: approved for payment)."
+          }
+        },
+        {
+          "id": "s371",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s372",
+              "action": "ooa.documents/send",
+              "args": {
+                "process": "Expenses - Receipts",
+                "path": "${ut_dir}/da-docs/03 Receipt - Corner Cafe.pdf",
+                "wait": true
+              },
+              "out": {
+                "status": "dc_status",
+                "fields": "dc_fields"
+              }
+            },
+            {
+              "id": "s373",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_status$",
+                  "right": "success"
+                }
+              },
+              "children": [
+                {
+                  "id": "s374",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_status",
+              "else": [
+                {
+                  "id": "s375",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_status: expected eq \"success\", got ${dc_status}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s376",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_total",
+                "value": {
+                  "expr": "$dc_fields.total"
+                }
+              }
+            },
+            {
+              "id": "s377",
+              "action": "core/set",
+              "args": {
+                "variable": "dc_decision",
+                "value": "send to a manager"
+              }
+            },
+            {
+              "id": "s378",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "le",
+                  "left": "$dc_total$",
+                  "right": 500
+                }
+              },
+              "children": [
+                {
+                  "id": "s379",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "dc_decision",
+                    "value": "approved for payment"
+                  },
+                  "description": "Within the limit"
+                }
+              ],
+              "description": "Is the receipt within the expense limit?"
+            },
+            {
+              "id": "s380",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_decision$",
+                  "right": "approved for payment"
+                }
+              },
+              "children": [
+                {
+                  "id": "s381",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_decision",
+              "else": [
+                {
+                  "id": "s382",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_decision: expected eq \"approved for payment\", got ${dc_decision}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s383",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s384",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: a small receipt is approved for payment by the agent\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s385",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s386",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: a small receipt is approved for payment by the agent: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "23. ooa.documents/send - a small receipt is approved for payment by the agent"
+    },
+    {
+      "id": "s387",
+      "action": "core/step",
+      "args": {
+        "title": "24. ooa.documents/send - an expired ID card is rejected by the process's check"
+      },
+      "children": [
+        {
+          "id": "s388",
+          "action": "core/comment",
+          "args": {
+            "text": "HR - Identity documents rejects expired cards: status invalid, and no person needs to look."
+          }
+        },
+        {
+          "id": "s389",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s390",
+              "action": "ooa.documents/send",
+              "args": {
+                "process": "HR - Identity documents",
+                "path": "${ut_dir}/da-docs/R11 ID card - expired.png",
+                "wait": true
+              },
+              "out": {
+                "status": "dc_status",
+                "needs_review": "dc_review"
+              }
+            },
+            {
+              "id": "s391",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_status$",
+                  "right": "invalid"
+                }
+              },
+              "children": [
+                {
+                  "id": "s392",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_status",
+              "else": [
+                {
+                  "id": "s393",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_status: expected eq \"invalid\", got ${dc_status}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s394",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$dc_review$",
+                  "right": false
+                }
+              },
+              "children": [
+                {
+                  "id": "s395",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check dc_review",
+              "else": [
+                {
+                  "id": "s396",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "dc_review: expected eq false, got ${dc_review}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s397",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s398",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: an expired ID card is rejected by the process's check\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s399",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s400",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: an expired ID card is rejected by the process's check: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "24. ooa.documents/send - an expired ID card is rejected by the process's check"
+    },
+    {
+      "id": "s401",
+      "action": "core/step",
+      "args": {
+        "title": "25. ooa.documents/send - One Inbox: the agent gets the values of the document it sent"
+      },
+      "children": [
+        {
+          "id": "s402",
+          "action": "core/comment",
+          "args": {
+            "text": "One Inbox recognises each document's type. An agent that sends an invoice there with wait on should get the invoice's status and fields, as with any other process."
+          }
+        },
+        {
+          "id": "s403",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s404",
+              "action": "ooa.documents/send",
+              "args": {
+                "process": "One Inbox",
+                "path": "${ut_dir}/da-docs/12 Invoice - ACME Trading (second clean invoice).pdf",
+                "wait": true
+              },
+              "out": {
+                "status": "dc_status",
+                "fields": "dc_fields",
+                "document_id": "dc_text"
+              }
+            },
+            {
+              "id": "s405",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "in",
+                  "left": "$dc_status$",
+                  "right": [
+                    "success",
+                    "validation"
+                  ]
+                }
+              },
+              "children": [
+                {
+                  "id": "s406",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check status",
+              "else": [
+                {
+                  "id": "s407",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "status: expected in [\"success\", \"validation\"], got ${dc_status}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s408",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "contains",
+                  "left": "$dc_fields$",
+                  "right": "invoice_number"
+                }
+              },
+              "children": [
+                {
+                  "id": "s409",
+                  "action": "core/comment",
+                  "args": {
+                    "text": "As expected"
+                  }
+                }
+              ],
+              "description": "Check the fields read",
+              "else": [
+                {
+                  "id": "s410",
+                  "action": "core/throw",
+                  "args": {
+                    "code": "UT.CHECK_FAILED",
+                    "message": "the fields read: expected contains \"invoice_number\", got ${dc_fields}"
+                  },
+                  "description": "Stop the case: the check failed"
+                }
+              ]
+            },
+            {
+              "id": "s411",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_pass",
+                "value": {
+                  "expr": "$ut_pass + 1"
+                }
+              },
+              "description": "Count the case as passed"
+            },
+            {
+              "id": "s412",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}PASS  ooa.documents/send: One Inbox: the agent gets the values of the document it sent\n"
+              },
+              "description": "Add a PASS line to the report"
+            }
+          ],
+          "description": "Run the command and check what it gave back",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s413",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_fail",
+                    "value": {
+                      "expr": "$ut_fail + 1"
+                    }
+                  },
+                  "description": "Count the case as failed"
+                },
+                {
+                  "id": "s414",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}FAIL  ooa.documents/send: One Inbox: the agent gets the values of the document it sent: ${ut_err}\n"
+                  },
+                  "description": "Add a FAIL line with the reason"
+                }
+              ],
+              "message_to": "ut_err"
+            }
+          ]
+        }
+      ],
+      "description": "25. ooa.documents/send - One Inbox: the agent gets the values of the document it sent"
+    },
+    {
+      "id": "s415",
+      "action": "core/step",
+      "args": {
+        "title": "26. Summary"
+      },
+      "children": [
+        {
+          "id": "s416",
           "action": "core/comment",
           "args": {
             "text": "How many cases passed; the run fails when any case failed."
           }
         },
         {
-          "id": "s183",
+          "id": "s417",
           "action": "core/log",
           "args": {
             "message": "Unit test results: ${ut_pass} passed, ${ut_fail} failed\n${ut_report}",
@@ -1770,7 +4341,7 @@
           "description": "Write to the run log"
         },
         {
-          "id": "s184",
+          "id": "s418",
           "action": "core/if",
           "args": {
             "condition": {
@@ -1781,7 +4352,7 @@
           },
           "children": [
             {
-              "id": "s185",
+              "id": "s419",
               "action": "core/throw",
               "args": {
                 "code": "UT.FAILED",
@@ -1793,7 +4364,7 @@
           "description": "Did any case fail?"
         }
       ],
-      "description": "10. Summary"
+      "description": "26. Summary"
     }
   ]
 }

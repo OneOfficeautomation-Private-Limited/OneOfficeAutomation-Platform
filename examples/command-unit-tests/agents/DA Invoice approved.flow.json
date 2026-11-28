@@ -1,0 +1,200 @@
+{
+  "$schema": "https://schemas.oneofficeautomation.com/flow/v1.json",
+  "kind": "TaskBot",
+  "id": "da_invoice_approved",
+  "name": "DA Invoice approved",
+  "description": "Started by the trigger 'On Document Automation: Review approved' for AP - Supplier invoices: reads the approved result, checks the invoice number and logs a line.",
+  "tags": [
+    "document-automation",
+    "unit-test"
+  ],
+  "variables": [
+    {
+      "name": "ut_dir",
+      "type": "String",
+      "direction": "input",
+      "default": "C:/Users/virup/OOA Unit tests",
+      "description": "Folder with the test data."
+    },
+    {
+      "name": "document_id",
+      "type": "String",
+      "direction": "input",
+      "default": "",
+      "description": "Given by Document Automation when it starts this agent."
+    },
+    {
+      "name": "process",
+      "type": "String",
+      "direction": "input",
+      "default": "",
+      "description": "Given by Document Automation when it starts this agent."
+    },
+    {
+      "name": "status",
+      "type": "String",
+      "direction": "input",
+      "default": "",
+      "description": "Given by Document Automation when it starts this agent."
+    },
+    {
+      "name": "file_name",
+      "type": "String",
+      "direction": "input",
+      "default": "",
+      "description": "Given by Document Automation when it starts this agent."
+    },
+    {
+      "name": "invoice_number",
+      "type": "String",
+      "direction": "input",
+      "default": "",
+      "description": "Given by Document Automation when it starts this agent."
+    },
+    {
+      "name": "total",
+      "type": "Any",
+      "direction": "input",
+      "default": "",
+      "description": "The invoice total, given by Document Automation."
+    },
+    {
+      "name": "r_status",
+      "type": "String",
+      "direction": "local",
+      "default": ""
+    },
+    {
+      "name": "r_fields",
+      "type": "Dictionary",
+      "direction": "local"
+    },
+    {
+      "name": "r_number",
+      "type": "String",
+      "direction": "local",
+      "default": ""
+    },
+    {
+      "name": "r_type",
+      "type": "String",
+      "direction": "local",
+      "default": ""
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "action": "core/step",
+      "args": {
+        "title": "1. Read the document"
+      },
+      "children": [
+        {
+          "id": "s2",
+          "action": "core/comment",
+          "args": {
+            "text": "Get document result by the id this agent was started with: its status, type and fields."
+          }
+        },
+        {
+          "id": "s3",
+          "action": "ooa.documents/get_result",
+          "args": {
+            "document_id": "$document_id$"
+          },
+          "out": {
+            "status": "r_status",
+            "fields": "r_fields",
+            "document_type": "r_type"
+          }
+        },
+        {
+          "id": "s4",
+          "action": "core/set",
+          "args": {
+            "variable": "r_number",
+            "value": {
+              "expr": "$r_fields.invoice_number"
+            }
+          }
+        }
+      ],
+      "description": "1. Read the document"
+    },
+    {
+      "id": "s5",
+      "action": "core/step",
+      "args": {
+        "title": "2. Check the values agree"
+      },
+      "children": [
+        {
+          "id": "s6",
+          "action": "core/comment",
+          "args": {
+            "text": "The invoice number given as an input and the one read now must be the same; otherwise the run fails."
+          }
+        },
+        {
+          "id": "s7",
+          "action": "core/if",
+          "args": {
+            "condition": {
+              "op": "ne",
+              "left": "$r_number$",
+              "right": "$invoice_number$"
+            }
+          },
+          "children": [
+            {
+              "id": "s8",
+              "action": "core/throw",
+              "args": {
+                "code": "DA.MISMATCH",
+                "message": "Input ${invoice_number} but read ${r_number}"
+              }
+            }
+          ],
+          "description": "Do the two numbers differ?"
+        }
+      ],
+      "description": "2. Check the values agree"
+    },
+    {
+      "id": "s9",
+      "action": "core/step",
+      "args": {
+        "title": "3. Log it"
+      },
+      "children": [
+        {
+          "id": "s10",
+          "action": "core/comment",
+          "args": {
+            "text": "One line per run in approved-trigger.csv, read by the Document Automation tests."
+          }
+        },
+        {
+          "id": "s11",
+          "action": "ooa.file/write_text",
+          "args": {
+            "path": "${ut_dir}/da-out/approved-trigger.csv",
+            "append": true,
+            "text": "trigger,${document_id},${process},${status},${file_name},${invoice_number},${total},${r_status},${r_type}\n"
+          }
+        },
+        {
+          "id": "s12",
+          "action": "core/log",
+          "args": {
+            "message": "DA Invoice approved: ${file_name} (${invoice_number}, ${total}) is ${r_status}",
+            "level": "info"
+          },
+          "description": "Write to the run log"
+        }
+      ],
+      "description": "3. Log it"
+    }
+  ]
+}
