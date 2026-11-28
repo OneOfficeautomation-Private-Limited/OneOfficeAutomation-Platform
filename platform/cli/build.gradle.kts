@@ -93,7 +93,7 @@ sourceSets.main { resources.srcDir(files(uiOut).builtBy(uiBuild)) }
 // Windows sign-in to SQL Server (integrated security, also for a gMSA service account) needs the driver's native
 // library next to the jars; the start scripts and services put lib\ on java.library.path.
 val nativeLibs by configurations.creating
-dependencies { nativeLibs("com.microsoft.sqlserver:mssql-jdbc_auth:12.8.1.x64@dll") }
+dependencies { nativeLibs("com.microsoft.sqlserver:mssql-jdbc_auth:13.6.2.x64@dll") }
 
 /** Adds lib\ to java.library.path in a generated ooa.bat (for the SQL Server driver's Windows sign-in library). */
 fun libraryPath(bat: File) = bat.writeText(bat.readText().replace(Regex("(?m)^set DEFAULT_JVM_OPTS=(.*?)\r?$")) {
