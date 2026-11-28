@@ -38,24 +38,24 @@ dependencies {
     implementation(project(":coe"))
     implementation(project(":agent"))
     // the command line: commands, options, help and shell completion
-    implementation("info.picocli:picocli:4.7.6")
+    implementation("info.picocli:picocli:4.7.7")
     optionalModules.forEach { runtimeOnly(project(":$it")) }
     runtimeOnly(project(":adapters-jackson"))
     // license issuing: in the vendor build (installDist, run, tests) only; the customer distribution leaves it out
     runtimeOnly(project(":vendor-tools"))
     // Windows services (ooa service install, service-run): talks to the Windows service manager
-    implementation("net.java.dev.jna:jna-platform:5.14.0")
-    runtimeOnly("ch.qos.logback:logback-classic:1.5.8")
+    implementation("net.java.dev.jna:jna-platform:5.19.1")
+    runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
     testRuntimeOnly(project(":adapters-jackson"))
     // in-memory SMTP/IMAP server for the email sample tasks (CommandSamplesTest)
-    testImplementation("com.icegreen:greenmail:2.1.2")
-    testImplementation("org.apache.sshd:sshd-core:2.14.0")   // in-process SSH host for the terminal command samples (T3)
-    testImplementation("org.apache.sshd:sshd-sftp:2.14.0")   // and SFTP on it, for the file transfer samples (S1)
-    testImplementation("org.apache.ftpserver:ftpserver-core:1.2.0")   // in-process FTP server for the file transfer samples (S1)
+    testImplementation("com.icegreen:greenmail:2.1.15")
+    testImplementation("org.apache.sshd:sshd-core:2.20.1")   // in-process SSH host for the terminal command samples (T3)
+    testImplementation("org.apache.sshd:sshd-sftp:2.20.1")   // and SFTP on it, for the file transfer samples (S1)
+    testImplementation("org.apache.ftpserver:ftpserver-core:1.2.1")   // in-process FTP server for the file transfer samples (S1)
     // in-memory LDAP directory for the Active Directory sample tasks
-    testImplementation("com.unboundid:unboundid-ldapsdk:7.0.1")
+    testImplementation("com.unboundid:unboundid-ldapsdk:7.0.6")
     // in-memory database for the database sample tasks
-    testRuntimeOnly("com.h2database:h2:2.2.224")
+    testRuntimeOnly("com.h2database:h2:2.5.252")
 }
 
 application {

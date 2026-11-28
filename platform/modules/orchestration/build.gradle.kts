@@ -10,5 +10,5 @@ dependencies {
     implementation(project(":runner"))
     testImplementation(kernelTestKit)
     testImplementation(project(":packages"))
-    testRuntimeOnly("com.h2database:h2:2.2.224")
+    testRuntimeOnly("com.h2database:h2:2.5.252")
 }
