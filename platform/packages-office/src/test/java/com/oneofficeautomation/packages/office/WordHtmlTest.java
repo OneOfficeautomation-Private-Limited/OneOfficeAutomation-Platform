@@ -106,4 +106,12 @@ class WordHtmlTest {
         assertEquals("C00000", HtmlToDocx.colour("rgb(192, 0, 0)"));
         assertEquals(12.0, HtmlToDocx.points("16px"));
     }
+
+    /** Badly formed HTML (a tag with many attributes and no closing >) is read at once (code scanning, 28 Nov 2026). */
+    @Test void badlyFormedTagsAreReadAtOnce() {
+        String html = "<p" + " a=b".repeat(20_000) + " c=\"" + " ".repeat(20_000) + "<b>bold</b>";
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> HtmlToDocx.parse(html));
+        HtmlToDocx.Node ok = HtmlToDocx.parse("<a href='x' title=\"t\" data-x=1>link</a><br/>");
+        assertEquals("link", ok.kids.get(0).kids.get(0).text);
+    }
 }
