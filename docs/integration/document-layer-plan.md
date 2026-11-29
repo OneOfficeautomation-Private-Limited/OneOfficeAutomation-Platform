@@ -1,5 +1,10 @@
 # Document Automation: our own document layer (plan DA-1 to DA-7)
 
+> **Superseded for new work (29 Nov 2026).** Document Automation is being upgraded into Document and Data
+> Intelligence, with a new set of requirements and phases. Start from
+> [document-intelligence/README.md](document-intelligence/README.md). DA-1 and DA-2 items 1-2 below stay done; the
+> open items of DA-2 to DA-7 are carried into the new requirements (ARC-1 to ARC-10, RTE-1, PKG-2, GOV-2 and others).
+
 The user approved this plan on 15 Nov 2026 ("our own document layer with the phases given; even if a session ends,
 resume in the next session and continue developing"). It builds on the agreement with DocFlow in
 [document-automation-contract.md](document-automation-contract.md). Every session that works on it starts here:

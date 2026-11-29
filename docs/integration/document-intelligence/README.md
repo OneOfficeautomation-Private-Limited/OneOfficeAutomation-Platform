@@ -28,7 +28,7 @@ below) and when certification starts.
 | One AI gateway in the kernel | [adr-002-ai-gateway.md](adr-002-ai-gateway.md) | Proposed |
 | Document model v2, plug-in kinds, versioned steps | [adr-003-plugins-steps-model.md](adr-003-plugins-steps-model.md) | Proposed |
 | Public API v2 (draft) | [api-v2.yaml](api-v2.yaml) | Draft |
-| Accuracy and cost baseline | [benchmark.md](benchmark.md) | Synthetic baseline done; real invoices needed |
+| Accuracy and cost baseline | [benchmark.md](benchmark.md) | Synthetic baseline done (50 invoices, 3 engine combinations); real invoices needed |
 
 Rules for every item: additive only (API v1 keeps working), nothing merged or released without the product owner's
 OK, and every feature also works on premises and offline.
