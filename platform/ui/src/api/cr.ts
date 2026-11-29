@@ -147,7 +147,11 @@ export type SchedulePreview = { kind: string; time_zone: string; rule?: string; 
 /** 29 Nov 2026: runs of other schedules on the same runner or pool that this schedule's runs would overlap. */
 export type ScheduleConflicts = { minutes: number; conflicts: { schedule_id: string; schedule: string; at: string; theirs_at: string }[] };
 /** 29 Nov 2026: what a schedule did: the runs it started, and the times it did not start one. */
-export type ScheduleHistoryRow = { at: string; what: string; run_id?: string; status?: string; duration_ms?: number | null; error?: string | null; details?: string | null };
+/** One of a schedule's next runs as it will happen (29 Nov 2026): skipped, or moved here from its own time. */
+export type ScheduleUpcomingRun = { time: string; local: string; holiday: boolean; change?: "skipped" | "moved"; moved_from?: string; change_id?: string; reason?: string | null; by?: string };
+export type ScheduleUpcoming = { can_change: boolean; time_zone: string; runs: ScheduleUpcomingRun[] };
+export type ScheduleRunChange = { id?: string; next_run?: string | null; minutes?: number; conflicts: ScheduleConflicts["conflicts"] };
+export type ScheduleHistoryRow = { at: string; what: string; run_id?: string; status?: string; duration_ms?: number | null; error?: string | null; details?: string | null; by?: string };
 /** A trigger: an event that starts an agent, watched on a runner or checked by One CommandCenter (evaluated_on). */
 export type Trigger = { id: string; name: string; kind: string; bot_path: string; device_id?: string | null; run_as?: string | null; created_by?: string; enabled: boolean;
   status?: string | null; evaluated_on?: "runner" | "server" | null; windows_only?: boolean; fire_count?: number; last_fired?: string | null; last_error?: string | null;
@@ -450,6 +454,13 @@ export class CrApi {
   previewSchedule(b: Record<string, unknown>) { return this.call<SchedulePreview>("POST", "schedules/preview", b); }
   scheduleConflicts(b: Record<string, unknown>) { return this.call<ScheduleConflicts>("POST", "schedules/conflicts", b); }
   async scheduleHistory(id: string, limit = 30) { return (await this.call<{ history?: ScheduleHistoryRow[] }>("GET", "schedules/" + encodeURIComponent(id) + "/history?limit=" + limit)).history ?? []; }
+  /** A schedule's next runs as they will happen, with one-run changes (skipped, moved). */
+  scheduleUpcoming(id: string, count = 8) { return this.call<ScheduleUpcoming>("GET", "schedules/" + encodeURIComponent(id) + "/upcoming?count=" + count); }
+  /** Skips one run or moves it to another time (check: only the overlaps a move would make; nothing is saved). */
+  changeScheduleRun(id: string, b: { change: "skip" | "move"; at: string; to?: string; reason?: string; check?: boolean }) {
+    return this.call<ScheduleRunChange>("POST", "schedules/" + encodeURIComponent(id) + "/run-changes", b);
+  }
+  undoScheduleRunChange(id: string, change: string) { return this.call<{ next_run?: string | null }>("DELETE", "schedules/" + encodeURIComponent(id) + "/run-changes/" + encodeURIComponent(change)); }
   bulkSchedules(ids: string[], action: "enable" | "disable" | "owner", owner?: string) { return this.call<{ changed: number }>("POST", "schedules/bulk", { ids, action, ...(owner ? { owner } : {}) }); }
   async calendars() { return (await this.call<{ calendars?: HolidayCalendar[] }>("GET", "calendars")).calendars ?? []; }
   /** Saves a calendar's dates; its weekend too when given (days MON..SUN; an empty list means every day is a working day). */

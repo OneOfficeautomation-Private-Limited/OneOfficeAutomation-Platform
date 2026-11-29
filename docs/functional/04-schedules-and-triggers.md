@@ -108,6 +108,23 @@ Since 29 Nov 2026:
 - **History**: `GET /api/schedules/{id}/history?limit=` (1-200, default 50) lists the runs the schedule started
   (`source` `schedule:<id>`) and, from the audit trail, the times it skipped (holiday, missed time, run still going), a
   start that failed, and timing changes, newest first. **Open** shows it.
+- **One run skipped or moved** (step 4 of the pending list): the timing stays as it is; only that run changes.
+  - `GET /api/schedules/{id}/upcoming?count=` (1-30, default 10) lists the next runs as they will happen. Each has
+    `time`, `local` and `holiday`. A skipped run has `change: "skipped"`. A moved run is listed at its new time with
+    `change: "moved"` and `moved_from`. Both carry `change_id`, `reason` and `by`.
+  - `POST /api/schedules/{id}/run-changes` takes `change` (`skip` or `move`), `at` (one of the schedule's own next runs,
+    within 90 days), `to` for a move (a later time, within 90 days) and an optional `reason` (up to 500 characters).
+    With `check: true` nothing is stored; it returns only the other schedules a move would overlap on the same runner or
+    pool. The schedule's next run is worked out again. A run can have one change at a time.
+  - `DELETE /api/schedules/{id}/run-changes/{change}` undoes a change.
+  - A schedule that repeats every few minutes has no single runs to change (`can_change: false`); disable it instead.
+  - Changing the timing drops that schedule's run changes (they belonged to the old timing). Once both times of a change
+    have passed it is removed; the history keeps it from the audit trail (`schedule.run_skip`, `schedule.run_move`,
+    `schedule.run_undo`).
+  - A moved run follows the schedule's other rules at its new time: a holiday calendar date still skips it, and the
+    rules for missed times and overlapping runs apply.
+  - In the console, **Open** a schedule: **Upcoming runs** has **Skip**, **Move…** and **Undo** per run, a **Why** field,
+    and a warning when a move would overlap another schedule. The new time is entered in the viewer's own time.
 
 ### Monthly rules
 
@@ -297,7 +314,8 @@ recent activity.
 | Create, change, pause, resume, delete triggers | `triggers.manage` |
 
 Audited actions include `schedule.create`, `schedule.update`, `schedule.enable`, `schedule.disable`,
-`schedule.bulk_*`, `schedule.delete`, `schedule.fire`, `schedule.skip_holiday`, `calendar.save`, `calendar.delete`,
+`schedule.bulk_*`, `schedule.delete`, `schedule.fire`, `schedule.skip_holiday`, `schedule.timing`,
+`schedule.run_skip`, `schedule.run_move`, `schedule.run_undo`, `calendar.save`, `calendar.delete`,
 `trigger.create`, `trigger.update`, `trigger.enable`, `trigger.disable`, `trigger.delete`, `trigger.fire` (denied
 webhooks), and every credential read by a trigger. A runner used by a schedule or trigger cannot be removed, and an
 agent used by one cannot be deleted.
