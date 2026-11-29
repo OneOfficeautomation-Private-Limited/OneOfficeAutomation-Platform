@@ -37,8 +37,8 @@ updates:
       timezone: Asia/Kolkata
     open-pull-requests-limit: 5
     groups:
-      actions:
-        patterns: ["*"]
+      actions-minor-and-patch:
+        update-types: [minor, patch]
 
   - package-ecosystem: docker
     directory: /platform/docker
