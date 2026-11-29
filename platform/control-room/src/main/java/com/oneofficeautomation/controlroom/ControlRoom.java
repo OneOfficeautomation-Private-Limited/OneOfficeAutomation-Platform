@@ -1739,6 +1739,7 @@ public final class ControlRoom {
             }
             db.update("DELETE FROM license_assignments WHERE principal_type = 'device' AND principal = ?", deviceId);   // its seat is free again
             db.update("DELETE FROM runner_files WHERE device_id = ?", deviceId);
+            db.update("DELETE FROM runner_samples WHERE device_id = ?", deviceId);
             db.update("DELETE FROM devices WHERE id = ?", deviceId);
             return null;
         });

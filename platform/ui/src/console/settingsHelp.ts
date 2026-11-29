@@ -174,6 +174,7 @@ export const SETTING_HELP: Record<string, string> = {
   ai_log_content: "Off at first: AI governance keeps which model was asked, by which agent, the tokens and the time, and a hash of the prompt, never the text. On: the prompt and the answer are kept too (with personal data masked as the provider saw it), shown in the run's AI calls to people who may read the audit trail, and removed with the call records.",
   ai_call_retention_days: "Records of calls to AI models (for AI governance) are removed after this many days. 0 keeps them always.",
   work_item_retention_days: "Finished work-queue items are removed after this many days. Items still waiting or being worked on stay. 0 keeps them always.",
+  runner_usage_retention_days: "Each runner's CPU and memory, kept every 5 minutes for the Runners tab of Operations, are removed after this many days (default 90). 0 keeps them always.",
   backup_hours: "One CommandCenter backs up its data this often. 0 makes no automatic backups; Back up now below still works.",
   backup_keep_days: "Backups older than this are removed, so the backup folder does not fill up.",
   backup_folder: "Where backups are written. Use a folder on another disk or a network share, so a disk failure does not take the backups too. Empty uses the data folder's backups folder.",

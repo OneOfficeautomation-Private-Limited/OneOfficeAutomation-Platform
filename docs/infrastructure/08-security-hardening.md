@@ -203,6 +203,7 @@ Single sign-on users follow the identity provider's MFA policy; enforce it there
 | `audit_retention_days` | 0, or 90 to 36500 | 0 (keep all). Older records are moved to compressed files in `DATA\audit-archive` with an `audit.purged` record that keeps the chain verifiable. |
 | `run_retention_days`, `run_log_retention_days` | 0 to 36500 | 0 (keep) |
 | `ai_call_retention_days`, `work_item_retention_days` | 0 to 36500 | 0 (keep) |
+| `runner_usage_retention_days` | 0 to 36500 | 90 |
 | `backup_keep_days` | 1 to 3650 | 7 |
 
 Retention runs hourly on the leader. Queued and running runs are never removed.

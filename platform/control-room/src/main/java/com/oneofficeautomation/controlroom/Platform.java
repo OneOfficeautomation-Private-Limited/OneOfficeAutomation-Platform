@@ -104,6 +104,7 @@ public final class Platform {
         DEFAULTS.put("ai_enabled", 1);       // item 4n: AI on; an administrator can switch it off for every agent
         DEFAULTS.put("ai_log_content", 0);   // item 4n: only metadata is logged unless an administrator turns this on
         DEFAULTS.put("work_item_retention_days", 0);
+        DEFAULTS.put("runner_usage_retention_days", 90);   // runners' CPU and memory history (29 Nov 2026); 0 = always
         DEFAULTS.put("backup_keep_days", 7);
         DEFAULTS.put("backup_folder", "");
         DEFAULTS.put("template_catalog_url", "");
@@ -223,6 +224,7 @@ public final class Platform {
         Map.entry("ai_enabled", new long[] { 0, 1 }),
         Map.entry("ai_log_content", new long[] { 0, 1 }),
         Map.entry("work_item_retention_days", new long[] { 0, 36500 }),
+        Map.entry("runner_usage_retention_days", new long[] { 0, 36500 }),
         Map.entry("backup_keep_days", new long[] { 1, 3650 }),
         Map.entry("runner_secret_days", new long[] { 0, 365 }),
         Map.entry("mail_smtp_port", new long[] { 1, 65535 }),
@@ -1485,6 +1487,8 @@ public final class Platform {
         }
         if (aiDays > 0) { int n = db.update("DELETE FROM ai_calls WHERE ts < ?", now().minus(Duration.ofDays(aiDays))); if (n > 0) cr.audit.record("system", "ai.calls_purged", "ai", null, Map.of("removed", n, "days", aiDays), "ok", null); }
         if (itemDays > 0) { int n = db.update("DELETE FROM queue_items WHERE status IN ('success', 'failed') AND finished < ?", now().minus(Duration.ofDays(itemDays))); if (n > 0) cr.audit.record("system", "queue.items_purged", "queue", null, Map.of("removed", n, "days", itemDays), "ok", null); }
+        int usageDays = intSetting("runner_usage_retention_days");
+        if (usageDays > 0) db.update("DELETE FROM runner_samples WHERE ts < ?", now().minus(Duration.ofDays(usageDays)));
         int auditDays = intSetting("audit_retention_days");
         if (auditDays > 0) cr.audit.purgeOlderThan(auditDays);
     }

@@ -885,12 +885,15 @@ public final class Db implements AutoCloseable {
 
     /**
      * Version 53 (29 Nov 2026, schedules): one run of a schedule skipped or moved to another time, without changing its
-     * timing (original_at: the run as the timing has it; new_at: where a moved run goes), with who and why.
+     * timing (original_at: the run as the timing has it; new_at: where a moved run goes), with who and why; and each
+     * runner's CPU and memory over time (runner_samples), for the Runners tab of Operations.
      */
     private static final String[] SCHEMA_V53 = {
         "CREATE TABLE schedule_run_changes (id VARCHAR(40) PRIMARY KEY, schedule_id VARCHAR(40) NOT NULL, original_at TIMESTAMP NOT NULL, change_kind VARCHAR(10) NOT NULL, "
             + "new_at TIMESTAMP, reason VARCHAR(500), created_by VARCHAR(80) NOT NULL, created TIMESTAMP NOT NULL)",
         "CREATE INDEX schedule_run_changes_schedule ON schedule_run_changes (schedule_id)",
+        // runner usage (step 8): a runner's CPU and memory, at most every 5 minutes, kept runner_usage_retention_days
+        "CREATE TABLE runner_samples (device_id VARCHAR(40) NOT NULL, ts TIMESTAMP NOT NULL, cpu_pct INT, mem_pct INT, PRIMARY KEY (device_id, ts))",
     };
 
     /** The schema version this release needs. */

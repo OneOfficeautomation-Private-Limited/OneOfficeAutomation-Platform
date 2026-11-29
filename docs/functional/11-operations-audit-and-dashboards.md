@@ -137,15 +137,31 @@ the most common errors on runners.
 runners' time in use (at most 100% for a runner: only runs still going count up to now, and a run lost with its runner
 ends at the runner's last report); busy hours and what they equal in full-time people (40 hours a week); runs waiting for a runner
 now; how long runs waited to start (average and 95%); each runner with its state, pools, runs, busy time, share of the
-period, average wait and current CPU and memory; the share of runner time in use per weekday and hour (in the viewer's
+period, a trend of how busy it was across the period, average wait and its CPU and memory over the period; the share of runner time in use per weekday and hour (in the viewer's
 time zone); and busy hours per day. When runners are in use 80% of the time or more, or 95% of runs wait 10 minutes or
 more, it suggests adding a runner or moving schedules into quieter hours; when several runners are under 10% in use,
 that they have room. A run's running time inside the period counts (a run still going, up to now). These are runner
 figures: every run counts and no agent is named.
 
-`GET /api/analytics/capacity?days=&from=&to=&tz=` returns `runners` (`device_id`, `busy_ms`, `runs`, `use`,
-`avg_wait_ms`), `enabled_runners`, `busy_ms`, `use`, `full_time_people`, `avg_wait_ms`, `p95_wait_ms`, `waiting_now`,
+`GET /api/analytics/capacity?days=&from=&to=&tz=&pool=` returns `runners` (`device_id`, `busy_ms`, `runs`, `use`,
+`avg_wait_ms`, `cpu_avg`, `cpu_peak`, `mem_avg`, `mem_peak`, `trend`), `enabled_runners`, `busy_ms`, `use`, `full_time_people`, `avg_wait_ms`, `p95_wait_ms`, `waiting_now`,
 `heat` (`time_zone`, `use`: per weekday, Monday first, and hour; null for hours outside the period) and `by_day`.
+
+Since 29 Nov 2026 (step 8 of the pending list):
+
+- **CPU and memory over time**: each runner's heartbeat keeps its CPU and memory use at most once every 5 minutes
+  (table `runner_samples`). `cpu_avg`, `cpu_peak`, `mem_avg` and `mem_peak` are over the period, null before any were
+  kept. `runner_usage_retention_days` (Settings, default 90, 0 keeps them) removes older ones; removing a runner
+  removes its history. A tenant move takes them only with its run history.
+- **Trend**: `trend` is the runner's share of time in use in 20 equal parts of the period, oldest first.
+- **Pool**: `pool` (a runner pool's id) limits every figure, the heatmap and the table to that pool's runners; an unknown
+  pool is refused (`CR.NOT_FOUND`).
+- **Export**: `GET /api/analytics/export?report=runners` (same period and pool) gives the table as CSV: runner, state,
+  runs, busy time, share in use, average wait, CPU and memory average and peak, succeeded, failed, stopped and the most
+  common error.
+- In the console, **Operations > Runners** has a **Pool** filter, **Export CSV**, a small trend line in each runner's
+  **Time in use**, and **CPU** and **Memory** columns (average / peak). CPU and memory at this moment stay on Runner status and Runner
+  Machines.
 
 ### Work queue insights
 
@@ -390,6 +406,7 @@ All in Manage > Settings; 0 keeps everything. Applied at most once an hour by th
 | `run_retention_days` | Whole finished runs (with their logs) finished longer ago |
 | `ai_call_retention_days` | AI call records |
 | `work_item_retention_days` | Succeeded and failed work items |
+| `runner_usage_retention_days` | Runners' CPU and memory history (default 90 days) |
 | `audit_retention_days` | Audit records (at least 90 days when set); they are first moved to compressed files in `audit-archive`, and a record of the cut keeps the chain verifiable |
 
 Queued and running runs are never removed; work items keep their results. **Remove now** applies given run and log

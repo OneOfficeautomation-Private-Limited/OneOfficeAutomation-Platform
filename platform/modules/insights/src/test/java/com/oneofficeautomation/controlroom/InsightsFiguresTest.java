@@ -115,6 +115,43 @@ class InsightsFiguresTest {
         assertEquals(quiet.toEpochMilli() / 1000, Instant.parse(String.valueOf(run.get("finished"))).toEpochMilli() / 1000);
     }
 
+    /** Step 8 (29 Nov 2026): CPU and memory kept every 5 minutes, a busy trend per runner, a pool filter and the CSV export. */
+    @Test @SuppressWarnings("unchecked") void runnerUsageHistoryPoolAndExport() {
+        String a = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "PC-5", "pc-5", "Windows 11", "0.2.0", null).get("device_id");
+        String b = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "PC-6", "pc-6", "Windows 11", "0.2.0", null).get("device_id");
+        // a heartbeat keeps a sample; another within 5 minutes does not
+        Map<String, Object> d = db.one("SELECT * FROM devices WHERE id = ?", a);
+        cr.runnerCare.heartbeat(d, Map.of("cpu", 40, "mem", 50), new HashMap<>());
+        cr.runnerCare.heartbeat(d, Map.of("cpu", 90, "mem", 70), new HashMap<>());
+        assertEquals(1, ((Number) db.one("SELECT COUNT(*) AS n FROM runner_samples WHERE device_id = ?", a).get("n")).intValue());
+        db.update("INSERT INTO runner_samples (device_id, ts, cpu_pct, mem_pct) VALUES (?,?,?,?)", a, Instant.now().minus(Duration.ofMinutes(30)), 80, 60);
+        db.update("INSERT INTO device_pools (id, name, description, devices, created_by, created) VALUES (?,?,?,?,?,?)", "pool_u1", "Finance", null, a, "admin", Instant.now());
+        run(a, "success", null, Instant.now().minus(Duration.ofHours(3)));
+        run(b, "success", null, Instant.now().minus(Duration.ofHours(2)));
+        Analytics an = cr.modules.service(Analytics.class);
+        Map<String, Object> all = an.capacity(admin, Map.of("days", "1", "tz", "UTC"));
+        Map<String, Object> r = ((List<Map<String, Object>>) all.get("runners")).stream().filter(x -> x.get("device_id").equals(a)).findFirst().orElseThrow();
+        assertEquals(60L, ((Number) r.get("cpu_avg")).longValue(), "(40 + 80) / 2");
+        assertEquals(80L, ((Number) r.get("cpu_peak")).longValue());
+        assertEquals(60L, ((Number) r.get("mem_peak")).longValue());
+        List<Double> trend = (List<Double>) r.get("trend");
+        assertEquals(Analytics.TREND_POINTS, trend.size());
+        assertTrue(trend.stream().anyMatch(x -> x > 0), "its run shows in the trend: " + trend);
+        // the pool: only its runners
+        Map<String, Object> pool = an.capacity(admin, Map.of("days", "1", "tz", "UTC", "pool", "pool_u1"));
+        List<Map<String, Object>> inPool = (List<Map<String, Object>>) pool.get("runners");
+        assertEquals(List.of(a), inPool.stream().map(x -> x.get("device_id")).toList());
+        assertEquals(1, ((Number) pool.get("enabled_runners")).intValue());
+        assertEquals("CR.NOT_FOUND", assertThrows(OoaException.class, () -> an.capacity(admin, Map.of("days", "1", "pool", "pool_nope"))).code());
+        // the export
+        String csv = an.csv(admin, "runners", Map.of("days", "1", "tz", "UTC", "pool", "pool_u1"));
+        assertTrue(csv.startsWith("runner,status,runs,busy_ms,time_in_use_pct,avg_wait_ms,cpu_avg_pct,cpu_peak_pct,mem_avg_pct,mem_peak_pct"), csv);
+        assertTrue(csv.contains("PC-5,") && !csv.contains("PC-6,"), csv);
+        // removing a runner removes its history
+        cr.deleteDevice(admin, b, null);
+        assertEquals(0, ((Number) db.one("SELECT COUNT(*) AS n FROM runner_samples WHERE device_id = ?", b).get("n")).intValue());
+    }
+
     void run(String device, String status, String error, Instant created) {
         db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, started, finished, error, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 ControlRoom.id("run"), "Ops/Report.flow.json", 1, device, status, "admin", "manual", created, created.plusSeconds(1), created.plusSeconds(30), error, false, false);
