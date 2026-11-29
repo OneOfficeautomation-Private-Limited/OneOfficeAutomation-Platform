@@ -2,6 +2,7 @@
 .cc-card-foot { margin: 8px 0 0; font-size: 12.5px; }
 .cc-use { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .cc-use progress { width: 56px; height: 8px; accent-color: var(--ui-accent); }
+.cc-trend { display: block; flex: none; color: var(--ui-accent); }
 .cc-ops-charts { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(200px, 1fr) auto; gap: 10px; padding: 10px 20px 0; }
 .cc-ops-charts .cc-card-foot { margin: 4px 0 0; font-size: 12px; }
 @media (max-width: 1250px) {

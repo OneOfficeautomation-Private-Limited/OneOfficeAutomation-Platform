@@ -19,9 +19,11 @@ export type Operations = { totals: RunStats; duration_distribution: { bucket: st
 export type Capacity = { from: string; to: string; enabled_runners: number; busy_ms: number; use: number | null; full_time_people: number; avg_wait_ms: number | null;
   p95_wait_ms: number | null; waiting_now: number; runners: { device_id: string; busy_ms: number; runs: number; use: number; avg_wait_ms: number | null;
     /** AA's Devices dashboard: its name and state now, how its runs ended, its last run and most common error. */
-    name?: string | null; os?: string | null; status?: string; success?: number; failed?: number; stopped?: number; last_run?: string | null; top_error?: string | null }[];
+    name?: string | null; os?: string | null; status?: string; success?: number; failed?: number; stopped?: number; last_run?: string | null; top_error?: string | null;
+    /** Its CPU and memory over the period (kept every 5 minutes; null before any), and its share of time in use across the period (29 Nov 2026). */
+    cpu_avg?: number | null; cpu_peak?: number | null; mem_avg?: number | null; mem_peak?: number | null; trend?: number[] }[];
   heat: { time_zone: string; use: (number | null)[][] }; by_day: { day: string; busy_ms: number }[];
-  online?: number; offline?: number; schedules?: number; next_schedule?: string | null; top_errors?: { code: string; runs: number }[] };
+  online?: number; offline?: number; schedules?: number; next_schedule?: string | null; top_errors?: { code: string; runs: number }[]; pool?: string | null };
 /** Audit figures for a period (GET analytics/audit), as AA's Audit dashboard. */
 export type AuditFigures = { from: string; to: string; time_zone: string; entries: number; capped: boolean; people: number; sign_ins: number; failed_sign_ins: number;
   by_kind: { kind: string; entries: number }[]; by_actor: { actor: string; entries: number; is: "person" | "runner" | "system" }[];
@@ -133,7 +135,7 @@ declare module "../../api/cr" {
     auditFigures(params: Record<string, string>): Promise<AuditFigures>;
     agentStats(path: string, days: string): Promise<AgentStats>;
     agentVariables(path: string, days: string): Promise<VariableProfile>;
-    /** One Operations list as CSV: most_run, longest, most_failed, by_runner, by_day, by_source or run_history. */
+    /** One Operations list as CSV: most_run, longest, most_failed, by_runner, by_day, by_source, run_history or runners (the Runners tab's table). */
     operationsCsv(report: string, params: Record<string, string>): Promise<string>;
     /** Operations figures for a period (days, or from and to) and filters (bot, device, user, source): only agents the caller may see. */
     operations(params: Record<string, string>): Promise<Operations>;

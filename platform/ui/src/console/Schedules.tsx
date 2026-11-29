@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type CrApi, type CrUser, type FlowVariable, type HolidayCalendar, type Runner, type RunnerPool, type Schedule, type ScheduleConflicts, type ScheduleHistoryRow, type SchedulePreview } from "../api/cr";
+import { type CrApi, type CrUser, type FlowVariable, type HolidayCalendar, type Runner, type RunnerPool, type Schedule, type ScheduleConflicts, type ScheduleHistoryRow, type SchedulePreview, type ScheduleUpcoming, type ScheduleUpcomingRun } from "../api/cr";
 import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
@@ -411,7 +411,7 @@ export function EditSchedule({ api, s, manage, runsOn, onClose, onCopy, onSaved 
     api.updateSchedule(s.id, b).then(() => onSaved("Saved " + v.name.trim() + "."), (e) => setError(message(e)));
   };
   return (
-    <Dialog open title={"Schedule " + s.name} width={640} onClose={onClose} help={<HelpLinks k="dialog:schedule" label="Schedules" />} footer={manage ? <>
+    <Dialog open title={"Schedule " + s.name} width={760} onClose={onClose} help={<HelpLinks k="dialog:schedule" label="Schedules" />} footer={manage ? <>
       <Button kind="secondary" onClick={() => api.setScheduleEnabled(s.id, !s.enabled).then(() => onSaved((s.enabled ? "Disabled " : "Enabled ") + s.name + "."), (e) => setError(message(e)))}>{s.enabled ? "Disable" : "Enable"}</Button>
       <Button kind="secondary" onClick={onCopy}>Copy as a new schedule</Button>
       <span className="st-bar-fill" /><Button kind="primary" onClick={save}>Save changes</Button></> : null}>
@@ -448,6 +448,7 @@ export function EditSchedule({ api, s, manage, runsOn, onClose, onCopy, onSaved 
         <Field label="Run as (empty: the owner)">{(id) => <TextInput id={id} value={v.runAs} disabled={!manage} onChange={(e) => setV({ ...v, runAs: e.target.value })} />}</Field>
       </div>
       <RuleFields missed={v.missed} overlap={v.overlap} onMissed={(x) => setV({ ...v, missed: x })} onOverlap={(x) => setV({ ...v, overlap: x })} />
+      <UpcomingRuns api={api} s={s} manage={manage} />
       <History api={api} id={s.id} />
     </Dialog>
   );
@@ -475,6 +476,78 @@ function Overlaps({ api, timing, bot, device, pool, id }: { api: CrApi; timing: 
   </div>;
 }
 
+/** A time as a datetime-local field holds it, in the viewer's own time (to the minute). */
+const localInput = (iso: string) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+/**
+ * Upcoming runs (29 Nov 2026, step 4 of the pending list; design A on the canvas): the schedule's next runs as they will
+ * happen. One run can be skipped or moved to another time, with a reason kept in the history; the timing stays as it is.
+ * A move shows the other schedules it would overlap before it is saved. Undo puts the run back at its own time.
+ */
+function UpcomingRuns({ api, s, manage }: { api: CrApi; s: Schedule; manage: boolean }) {
+  const [u, setU] = useState<ScheduleUpcoming | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [form, setForm] = useState<{ run: ScheduleUpcomingRun; change: "skip" | "move"; to: string; reason: string } | null>(null);
+  const [overlap, setOverlap] = useState<ScheduleConflicts["conflicts"]>([]);
+  const load = useCallback(() => api.scheduleUpcoming(s.id).then((x) => { setU(x); setError(null); }, (e) => setError(message(e))), [api, s.id]);
+  useEffect(() => { load(); }, [load]);
+  const toIso = form && form.change === "move" && form.to && !isNaN(Date.parse(form.to)) ? new Date(form.to).toISOString() : null;
+  const at = form?.run.time;
+  useEffect(() => {   // a move's overlaps with other schedules, while the time is picked
+    let live = true;
+    setOverlap([]);
+    if (!at || !toIso) return;
+    const t = setTimeout(() => api.changeScheduleRun(s.id, { change: "move", at, to: toIso, check: true })
+      .then((r) => { if (live) setOverlap(r.conflicts); }, () => { if (live) setOverlap([]); }), 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [api, s.id, at, toIso]);
+  const save = () => {
+    if (!form) return;
+    const b = { change: form.change, at: form.run.time, reason: form.reason.trim() || undefined, ...(toIso ? { to: toIso } : {}) };
+    api.changeScheduleRun(s.id, b).then(() => { setDone(form.change === "skip" ? "Skipped the run of " + when(form.run.time) + "." : "Moved the run of " + when(form.run.time) + " to " + when(toIso!) + ".");
+      setForm(null); load(); }, (e) => setError(message(e)));
+  };
+  const undo = (r: ScheduleUpcomingRun) => api.undoScheduleRunChange(s.id, r.change_id!)
+    .then(() => { setDone("Undone: the run is back at its own time."); load(); }, (e) => setError(message(e)));
+  const original = (r: ScheduleUpcomingRun) => r.moved_from ?? r.time;
+  return <div aria-label="Upcoming runs">
+    <h3 className="cc-log-title">Upcoming runs</h3>
+    {error && <p className="st-alert" role="alert">{error}</p>}
+    {done && <p className="cc-none" role="status">{done}</p>}
+    {!u ? <p className="cc-none">Loading…</p> : !u.runs.length ? <p className="cc-none">This schedule does not run again.</p> : <>
+      <p className="st-muted">{u.can_change ? "A change applies to that one run only; the timing stays as it is." : "This schedule repeats every few minutes, so single runs cannot be skipped or moved; disable it for a while instead."}</p>
+      <table className="cc-table cc-no-filter" aria-label="Upcoming runs"><thead><tr><th>When</th><th>Change</th><th>Why</th>{manage && u.can_change && <th>Actions</th>}</tr></thead>
+        <tbody>{u.runs.map((r) => <tr key={r.time + (r.change_id ?? "")} className={form && original(form.run) === original(r) ? "is-selected" : ""}>
+          <td>{r.change === "skipped" ? <s>{when(r.time)}</s> : when(r.time)}</td>
+          <td>{r.change === "skipped" ? "Skipped" : r.change === "moved" ? "Moved from " + when(r.moved_from!) : r.holiday ? "Holiday, skipped" : ""}</td>
+          <td>{r.reason ?? ""}{r.by ? (r.reason ? " (" + r.by + ")" : r.by) : ""}</td>
+          {manage && u.can_change && <td>{r.change_id ? <Button onClick={() => undo(r)}>Undo</Button>
+            : <span className="cc-inline"><Button onClick={() => setForm({ run: r, change: "skip", to: "", reason: "" })}>Skip</Button>
+              <Button onClick={() => setForm({ run: r, change: "move", to: localInput(r.time), reason: "" })}>Move…</Button></span>}</td>}
+        </tr>)}</tbody></table></>}
+    {form && <div className="cc-nextruns" role="group" aria-label={form.change === "skip" ? "Skip this run" : "Move this run"}>
+      <b>{form.change === "skip" ? "Skip" : "Move"} the run of {when(form.run.time)}</b>
+      <div className="cc-grid2">
+        {form.change === "move" && <Field label="To (your time)">{(id) => <TextInput id={id} type="datetime-local" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />}</Field>}
+        <Field label="Why (kept in the history)">{(id) => <TextInput id={id} value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} />}</Field>
+      </div>
+      {overlap.length > 0 && <p className="st-alert" role="note">Would overlap {[...new Set(overlap.map((x) => x.schedule))].join(", ")} on the same {s.pool_id ? "pool" : "runner"} at {when(overlap[0].theirs_at)}.</p>}
+      <div className="cc-inline"><span className="st-bar-fill" /><Button onClick={() => setForm(null)}>Cancel</Button>
+        <Button kind="primary" disabled={form.change === "move" && !form.to} onClick={save}>{form.change === "skip" ? "Skip this run" : "Move this run"}</Button></div>
+    </div>}
+  </div>;
+}
+
+/** What a history row adds: a skipped or moved run as its times and reason, with who did it; other details as they are. */
+function historyDetails(r: ScheduleHistoryRow): string {
+  let d: { at?: string; to?: string; reason?: string } | null = null;
+  if (r.details && r.what.includes("one run")) try { d = JSON.parse(String(r.details)); } catch { d = null; }
+  const who = r.by ? " · " + r.by : "";
+  if (d && d.at) return when(d.at) + (d.to ? " → " + when(d.to) : "") + (d.reason ? " · " + d.reason : "") + who;
+  return (r.details ? String(r.details).slice(0, 120) : "") + who;
+}
+
 /** A schedule's history (29 Nov 2026): the runs it started and the times it did not start one, newest first. */
 function History({ api, id }: { api: CrApi; id: string }) {
   const [rows, setRows] = useState<ScheduleHistoryRow[] | null>(null);
@@ -485,7 +558,7 @@ function History({ api, id }: { api: CrApi; id: string }) {
       : <table className="cc-table cc-no-filter" aria-label="Schedule history"><thead><tr><th>When</th><th>What</th><th>Result</th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}><td>{when(r.at)}</td>
           <td>{r.run_id ? <a href={"#/activity?run=" + encodeURIComponent(r.run_id)}>Run</a> : r.what}</td>
-          <td>{r.status ?? (r.details ? String(r.details).slice(0, 120) : "")}</td></tr>)}</tbody></table>}
+          <td>{r.status ?? historyDetails(r)}</td></tr>)}</tbody></table>}
   </div>;
 }
 

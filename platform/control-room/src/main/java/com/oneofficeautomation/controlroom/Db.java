@@ -883,9 +883,22 @@ public final class Db implements AutoCloseable {
         "ALTER TABLE queue_items ADD COLUMN moved_from VARCHAR(40)",
     };
 
+    /**
+     * Version 53 (29 Nov 2026, schedules): one run of a schedule skipped or moved to another time, without changing its
+     * timing (original_at: the run as the timing has it; new_at: where a moved run goes), with who and why; and each
+     * runner's CPU and memory over time (runner_samples), for the Runners tab of Operations.
+     */
+    private static final String[] SCHEMA_V53 = {
+        "CREATE TABLE schedule_run_changes (id VARCHAR(40) PRIMARY KEY, schedule_id VARCHAR(40) NOT NULL, original_at TIMESTAMP NOT NULL, change_kind VARCHAR(10) NOT NULL, "
+            + "new_at TIMESTAMP, reason VARCHAR(500), created_by VARCHAR(80) NOT NULL, created TIMESTAMP NOT NULL)",
+        "CREATE INDEX schedule_run_changes_schedule ON schedule_run_changes (schedule_id)",
+        // runner usage (step 8): a runner's CPU and memory, at most every 5 minutes, kept runner_usage_retention_days
+        "CREATE TABLE runner_samples (device_id VARCHAR(40) NOT NULL, ts TIMESTAMP NOT NULL, cpu_pct INT, mem_pct INT, PRIMARY KEY (device_id, ts))",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 52;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52 };
+    public static final int LATEST = 53;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {

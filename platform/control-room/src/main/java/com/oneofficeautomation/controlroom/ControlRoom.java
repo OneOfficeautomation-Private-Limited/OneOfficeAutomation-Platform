@@ -1739,6 +1739,7 @@ public final class ControlRoom {
             }
             db.update("DELETE FROM license_assignments WHERE principal_type = 'device' AND principal = ?", deviceId);   // its seat is free again
             db.update("DELETE FROM runner_files WHERE device_id = ?", deviceId);
+            db.update("DELETE FROM runner_samples WHERE device_id = ?", deviceId);
             db.update("DELETE FROM devices WHERE id = ?", deviceId);
             return null;
         });
@@ -2593,12 +2594,17 @@ public final class ControlRoom {
             Map<String, Object> before = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", sid));
             Map<String, Object> t = scheduleTiming(changes);
             Instant next = nextRun(t, now());
+            // skipped or moved runs belong to the old timing: they go with it
+            int dropped = db.update("DELETE FROM schedule_run_changes WHERE schedule_id = ?", sid);
             db.update("UPDATE schedules SET kind = ?, every_minutes = ?, at_time = ?, days = ?, time_zone = ?, timing_rule = ?, next_run = ? WHERE id = ?",
                     t.get("kind"), t.get("every_minutes"), t.get("at_time"), t.get("days"), t.get("time_zone"), t.get("rule"),
                     Boolean.TRUE.equals(before.get("enabled")) ? next : before.get("next_run"), sid);
             Map<String, Object> was = new LinkedHashMap<>();
             for (String k : List.of("kind", "every_minutes", "at_time", "days", "time_zone", "rule")) if (before.get(k) != null) was.put(k, before.get(k));
-            audit.record(by.username(), "schedule.timing", "schedule", sid, Map.of("was", was, "now", t), "ok", ip);
+            Map<String, Object> timingWhat = new LinkedHashMap<>();
+            timingWhat.put("was", was); timingWhat.put("now", t);
+            if (dropped > 0) timingWhat.put("run_changes_dropped", dropped);
+            audit.record(by.username(), "schedule.timing", "schedule", sid, timingWhat, "ok", ip);
         }
         if (changes.containsKey("missed_runs")) db.update("UPDATE schedules SET missed_runs = ? WHERE id = ?", scheduleOption(changes.get("missed_runs"), MISSED_RUNS), sid);
         if (changes.containsKey("overlap")) db.update("UPDATE schedules SET overlap = ? WHERE id = ?", scheduleOption(changes.get("overlap"), OVERLAP), sid);
@@ -2636,8 +2642,9 @@ public final class ControlRoom {
             m.put("duration_ms", r.get("duration_ms")); m.put("error", r.get("error"));
             rows.add(m);
         }
-        for (Map<String, Object> a : db.query("SELECT ts, action, details, result FROM audit WHERE object_type = 'schedule' AND object_id = ? AND action IN "
-                + "('schedule.skip_holiday', 'schedule.skip_missed', 'schedule.skip_overlap', 'schedule.fire', 'schedule.timing') ORDER BY seq DESC LIMIT 400", sid)) {
+        for (Map<String, Object> a : db.query("SELECT ts, actor, action, details, result FROM audit WHERE object_type = 'schedule' AND object_id = ? AND action IN "
+                + "('schedule.skip_holiday', 'schedule.skip_missed', 'schedule.skip_overlap', 'schedule.fire', 'schedule.timing', 'schedule.run_skip', 'schedule.run_move', 'schedule.run_undo') "
+                + "ORDER BY seq DESC LIMIT 400", sid)) {
             String action = (String) a.get("action");
             if (action.equals("schedule.fire") && !"failed".equals(a.get("result"))) continue;
             Map<String, Object> m = new LinkedHashMap<>();
@@ -2647,9 +2654,13 @@ public final class ControlRoom {
                 case "schedule.skip_missed" -> "skipped: time missed";
                 case "schedule.skip_overlap" -> "skipped: previous run still going";
                 case "schedule.timing" -> "timing changed";
+                case "schedule.run_skip" -> "one run skipped";
+                case "schedule.run_move" -> "one run moved";
+                case "schedule.run_undo" -> "change to one run undone";
                 default -> "not started";
             });
             m.put("details", a.get("details"));
+            if (!"scheduler".equals(a.get("actor"))) m.put("by", a.get("actor"));
             rows.add(m);
         }
         rows.sort((x, y) -> String.valueOf(y.get("at")).compareTo(String.valueOf(x.get("at"))));
@@ -2677,9 +2688,16 @@ public final class ControlRoom {
         int days = s.get("days_ahead") instanceof Number n ? Math.max(1, Math.min(14, n.intValue())) : 7;
         Instant until = now().plus(Duration.ofDays(days));
         long mine = s.get("bot_path") instanceof String b ? typicalRunMinutes(b) : 10;
-        List<Instant> runs = upcoming(t, until);
+        return Map.of("conflicts", overlaps(device, pool, self, upcoming(t, until), mine, until), "minutes", mine);
+    }
+
+    /**
+     * Where runs at these times (each lasting {@code mine} minutes) overlap the runs of other enabled schedules on the
+     * same runner or pool before {@code until}: at most 20, each with the other schedule and both times.
+     */
+    private List<Map<String, Object>> overlaps(String device, String pool, String self, List<Instant> runs, long mine, Instant until) {
         List<Map<String, Object>> found = new ArrayList<>();
-        if (device == null && pool == null) return Map.of("conflicts", found, "minutes", mine);
+        if (device == null && pool == null) return found;
         for (Map<String, Object> o : scheduleRows(db.query(device != null ? "SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND device_id = ?"
                 : "SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND pool_id = ?", self,
                 device != null ? device : pool))) {
@@ -2692,10 +2710,190 @@ public final class ControlRoom {
                         Map<String, Object> c = new LinkedHashMap<>();
                         c.put("schedule_id", o.get("id")); c.put("schedule", o.get("name")); c.put("at", a.toString()); c.put("theirs_at", b.toString());
                         found.add(c);
-                        if (found.size() >= 20) return Map.of("conflicts", found, "minutes", mine);
+                        if (found.size() >= 20) return found;
                     }
         }
-        return Map.of("conflicts", found, "minutes", mine);
+        return found;
+    }
+
+    // ----- one run skipped or moved (29 Nov 2026, step 4 of the pending list) -----
+
+    /** How far ahead one run may be skipped or moved, and how many upcoming runs the schedule's page lists at most. */
+    static final Duration RUN_CHANGE_AHEAD = Duration.ofDays(90);
+    static final int UPCOMING_MAX = 30;
+
+    private static Instant instant(Object v) { return v == null ? null : Instant.parse(String.valueOf(v)); }
+
+    /**
+     * The schedule's next run after {@code after}, taking its one-run changes into account: a run that was skipped or
+     * moved is passed over, and a moved run comes at its new time.
+     */
+    Instant nextWithChanges(Map<String, Object> s, Instant after) {
+        Instant regular = nextRun(s, after);
+        List<Map<String, Object>> changes = db.query("SELECT original_at, change_kind, new_at FROM schedule_run_changes WHERE schedule_id = ?", s.get("id"));
+        if (changes.isEmpty()) return regular;
+        Set<Instant> changed = new HashSet<>();
+        Instant moved = null;
+        for (Map<String, Object> c : changes) {
+            changed.add(instant(c.get("original_at")));
+            Instant to = instant(c.get("new_at"));
+            if ("move".equals(c.get("change_kind")) && to != null && to.isAfter(after) && (moved == null || to.isBefore(moved))) moved = to;
+        }
+        for (int i = 0; regular != null && changed.contains(regular) && i < 1000; i++) regular = nextRun(s, regular);
+        if (moved == null) return regular;
+        return regular == null || moved.isBefore(regular) ? moved : regular;
+    }
+
+    /** The schedule's own run times (its timing only) from now, at most {@code count} and none beyond {@code until}. */
+    private static List<Instant> regularRuns(Map<String, Object> s, int count, Instant until) {
+        List<Instant> out = new ArrayList<>();
+        Instant at = now();
+        while (out.size() < count && (at = nextRun(s, at)) != null && !at.isAfter(until)) out.add(at);
+        return out;
+    }
+
+    private Map<String, Object> scheduleOrThrow(String sid) {
+        Map<String, Object> s = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", sid));
+        if (s == null) throw notFound("Schedule");
+        return s;
+    }
+
+    /**
+     * A schedule's next runs as they will happen (default 10, at most 30): skipped runs marked, moved runs at their new
+     * time with where they came from, each with whether its holiday calendar skips it. Schedules that repeat every few
+     * minutes have no single runs to change (can_change false).
+     */
+    public Map<String, Object> scheduleUpcoming(User by, String sid, int count) {
+        require(by, "schedules.view", "view schedules");
+        Map<String, Object> s = scheduleOrThrow(sid);
+        int n = Math.max(1, Math.min(UPCOMING_MAX, count <= 0 ? 10 : count));
+        ZoneId zone = ZoneId.of(String.valueOf(s.getOrDefault("time_zone", "UTC")));
+        Map<Instant, Map<String, Object>> byOriginal = new HashMap<>();
+        List<Map<String, Object>> moves = new ArrayList<>();
+        for (Map<String, Object> c : db.query("SELECT * FROM schedule_run_changes WHERE schedule_id = ? ORDER BY original_at", sid)) {
+            byOriginal.put(instant(c.get("original_at")), c);
+            if ("move".equals(c.get("change_kind"))) moves.add(c);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        List<Instant> regular = new ArrayList<>();
+        try { regular = regularRuns(s, n, now().plus(RUN_CHANGE_AHEAD)); } catch (RuntimeException ignored) { /* a timing that cannot be read lists nothing */ }
+        for (Instant at : regular) {
+            Map<String, Object> c = byOriginal.get(at);
+            if (c != null && "move".equals(c.get("change_kind"))) continue;   // listed at its new time below
+            Map<String, Object> r = upcomingRow(s, at, zone);
+            if (c != null) { r.put("change", "skipped"); changeDetails(r, c); }
+            out.add(r);
+        }
+        Instant last = regular.isEmpty() ? now().plus(RUN_CHANGE_AHEAD) : regular.get(regular.size() - 1);
+        for (Map<String, Object> c : moves) {
+            Instant to = instant(c.get("new_at"));
+            if (to == null || !to.isAfter(now()) || to.isAfter(last)) continue;
+            Map<String, Object> r = upcomingRow(s, to, zone);
+            r.put("change", "moved");
+            r.put("moved_from", instant(c.get("original_at")).toString());
+            changeDetails(r, c);
+            out.add(r);
+        }
+        out.sort(Comparator.comparing(r -> String.valueOf(r.get("time"))));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("can_change", !"every".equals(s.get("kind")));
+        m.put("time_zone", zone.getId());
+        m.put("runs", out);
+        return m;
+    }
+
+    private Map<String, Object> upcomingRow(Map<String, Object> s, Instant at, ZoneId zone) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("time", at.toString());
+        r.put("local", at.atZone(zone).toOffsetDateTime().toString());
+        r.put("holiday", platform.isHoliday(s, at));
+        return r;
+    }
+
+    private static void changeDetails(Map<String, Object> r, Map<String, Object> c) {
+        r.put("change_id", c.get("id"));
+        r.put("reason", c.get("reason"));
+        r.put("by", c.get("created_by"));
+    }
+
+    /**
+     * Skips one run of a schedule, or moves it to another time, leaving the timing as it is. {@code at} is the run as the
+     * timing has it (one of its next runs, within 90 days); {@code to} is where a moved run goes (in the future, within 90
+     * days). With {@code check}, nothing is stored: only the overlaps a move would make with other schedules on the same
+     * runner or pool are returned. The run's next time is worked out again.
+     */
+    public Map<String, Object> changeScheduleRun(User by, String sid, Map<String, Object> b, String ip) {
+        require(by, "schedules.manage", "manage schedules");
+        Map<String, Object> s = scheduleOrThrow(sid);
+        if ("every".equals(s.get("kind")))
+            throw new OoaException("CR.BAD_SCHEDULE", "A schedule that repeats every few minutes has no single runs to skip or move", "Switch the schedule off for a while instead.");
+        String kind = String.valueOf(b.get("change"));
+        if (!kind.equals("skip") && !kind.equals("move")) throw new OoaException("CR.BAD_INPUT", "change is skip or move", "Send change: skip or change: move.");
+        Instant at = timeIn(b.get("at"), "at");
+        Instant limit = now().plus(RUN_CHANGE_AHEAD);
+        boolean known = false;
+        for (Instant r : regularRuns(s, 1000, limit)) if (r.equals(at)) { known = true; break; }
+        if (!known) throw new OoaException("CR.BAD_SCHEDULE", "The schedule has no run at " + at + " in the next 90 days", "Pick one of the runs the schedule lists as upcoming.");
+        if (db.one("SELECT id FROM schedule_run_changes WHERE schedule_id = ? AND original_at = ?", sid, at) != null)
+            throw new OoaException("CR.BAD_SCHEDULE", "That run is already skipped or moved", "Undo the change first, then change it again.");
+        Instant to = null;
+        if (kind.equals("move")) {
+            to = timeIn(b.get("to"), "to");
+            if (!to.isAfter(now())) throw new OoaException("CR.BAD_SCHEDULE", "A run can only be moved to a time still to come", "Pick a later time.");
+            if (to.isAfter(limit)) throw new OoaException("CR.BAD_SCHEDULE", "A run can be moved at most 90 days ahead", "Pick an earlier time.");
+            if (to.equals(at)) throw new OoaException("CR.BAD_SCHEDULE", "The new time is the run's own time", "Pick another time.");
+        }
+        String reason = b.get("reason") instanceof String r && !r.isBlank() ? r.trim() : null;
+        if (reason != null && reason.length() > 500) throw new OoaException("CR.BAD_INPUT", "The reason has at most 500 characters", "Shorten the reason.");
+        long mine = typicalRunMinutes((String) s.get("bot_path"));
+        List<Map<String, Object>> conflicts = to == null ? List.of()
+                : overlaps((String) s.get("device_id"), (String) s.get("pool_id"), sid, List.of(to), mine, to.plus(Duration.ofDays(1)));
+        if (Boolean.TRUE.equals(b.get("check"))) return Map.of("conflicts", conflicts, "minutes", mine);
+        String cid = id("src");
+        db.update("INSERT INTO schedule_run_changes (id, schedule_id, original_at, change_kind, new_at, reason, created_by, created) VALUES (?,?,?,?,?,?,?,?)",
+                cid, sid, at, kind, to, reason, by.username(), now());
+        Instant next = refreshNextRun(s);
+        Map<String, Object> what = new LinkedHashMap<>();
+        what.put("at", at.toString());
+        if (to != null) what.put("to", to.toString());
+        if (reason != null) what.put("reason", reason);
+        audit.record(by.username(), kind.equals("skip") ? "schedule.run_skip" : "schedule.run_move", "schedule", sid, what, "ok", ip);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", cid);
+        out.put("next_run", next == null ? null : next.toString());
+        out.put("conflicts", conflicts);
+        return out;
+    }
+
+    /** Undoes one skipped or moved run: the run happens at its own time again. */
+    public Map<String, Object> undoScheduleRunChange(User by, String sid, String cid, String ip) {
+        require(by, "schedules.manage", "manage schedules");
+        Map<String, Object> s = scheduleOrThrow(sid);
+        Map<String, Object> c = db.one("SELECT * FROM schedule_run_changes WHERE id = ? AND schedule_id = ?", cid, sid);
+        if (c == null) throw notFound("Change of a run");
+        db.update("DELETE FROM schedule_run_changes WHERE id = ?", cid);
+        Instant next = refreshNextRun(s);
+        Map<String, Object> what = new LinkedHashMap<>();
+        what.put("change", c.get("change_kind"));
+        what.put("at", instant(c.get("original_at")).toString());
+        if (c.get("new_at") != null) what.put("to", instant(c.get("new_at")).toString());
+        audit.record(by.username(), "schedule.run_undo", "schedule", sid, what, "ok", ip);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("next_run", next == null ? null : next.toString());
+        return out;
+    }
+
+    /** Works out an enabled schedule's next run again after its run changes changed; a paused schedule keeps none. */
+    private Instant refreshNextRun(Map<String, Object> s) {
+        if (!Boolean.TRUE.equals(s.get("enabled"))) return null;
+        Instant next = nextWithChanges(s, now());
+        db.update("UPDATE schedules SET next_run = ? WHERE id = ? AND enabled = TRUE", next, s.get("id"));
+        return next;
+    }
+
+    private static Instant timeIn(Object v, String name) {
+        try { return Instant.parse(String.valueOf(v)); }
+        catch (DateTimeException e) { throw new OoaException("CR.BAD_INPUT", name + " must be a time like 2026-12-03T09:00:00Z", "Send the time in ISO 8601, in UTC."); }
     }
 
     /** A schedule's run times from now until a time (at most 500). */
@@ -2735,7 +2933,7 @@ public final class ControlRoom {
             Map<String, Object> s = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", id));
             if (s == null) continue;
             switch (action) {
-                case "enable" -> n += db.update("UPDATE schedules SET enabled = TRUE, next_run = ? WHERE id = ?", nextRun(s, now()), id);
+                case "enable" -> n += db.update("UPDATE schedules SET enabled = TRUE, next_run = ? WHERE id = ?", nextWithChanges(s, now()), id);
                 case "disable" -> n += db.update("UPDATE schedules SET enabled = FALSE, next_run = NULL WHERE id = ?", id);
                 case "owner" -> n += db.update("UPDATE schedules SET created_by = ? WHERE id = ?", owner, id);
                 default -> throw new OoaException("CR.BAD_INPUT", "The action is enable, disable or owner");
@@ -2758,13 +2956,14 @@ public final class ControlRoom {
         require(by, "schedules.manage", "manage schedules");
         Map<String, Object> s = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", sid));
         if (s == null) throw notFound("Schedule");
-        db.update("UPDATE schedules SET enabled = ?, next_run = ? WHERE id = ?", en, en ? nextRun(s, now()) : null, sid);
+        db.update("UPDATE schedules SET enabled = ?, next_run = ? WHERE id = ?", en, en ? nextWithChanges(s, now()) : null, sid);
         audit.record(by.username(), en ? "schedule.enable" : "schedule.disable", "schedule", sid, null, "ok", ip);
     }
 
     public void deleteSchedule(User by, String sid, String ip) {
         require(by, "schedules.manage", "manage schedules");
         if (db.update("DELETE FROM schedules WHERE id = ?", sid) == 0) throw notFound("Schedule");
+        db.update("DELETE FROM schedule_run_changes WHERE schedule_id = ?", sid);
         audit.record(by.username(), "schedule.delete", "schedule", sid, null, "ok", ip);
     }
 
@@ -2789,7 +2988,7 @@ public final class ControlRoom {
         for (Map<String, Object> s : scheduleRows(db.query("SELECT * FROM schedules WHERE enabled = TRUE AND next_run <= ?", now()))) {
             Instant due = Instant.parse(s.get("next_run").toString());
             Instant next;
-            try { next = nextRun(s, now()); }
+            try { next = nextWithChanges(s, now()); }
             catch (RuntimeException e) {   // a rule that cannot be read stops this schedule only, not the others
                 if (db.update("UPDATE schedules SET next_run = NULL WHERE id = ? AND next_run = ?", s.get("id"), due) == 1)
                     audit.record("scheduler", "schedule.fire", "schedule", (String) s.get("id"), "its timing cannot be read: " + e.getMessage(), "failed", null);
@@ -2813,6 +3012,9 @@ public final class ControlRoom {
                 started++;
             } catch (OoaException e) { audit.record("scheduler", "schedule.fire", "schedule", (String) s.get("id"), e.getMessage(), "failed", null); }
         }
+        // one-run changes whose times have both passed are done with (the audit trail keeps them)
+        Instant done = now().minus(Duration.ofHours(1));
+        db.update("DELETE FROM schedule_run_changes WHERE original_at < ? AND (new_at IS NULL OR new_at < ?)", done, done);
         return started;
     }
 

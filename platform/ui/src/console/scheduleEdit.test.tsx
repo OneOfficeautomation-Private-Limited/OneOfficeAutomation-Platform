@@ -17,6 +17,7 @@ describe("changing a schedule", () => {
       scheduleConflicts: vi.fn(async () => ({ minutes: 10, conflicts: [{ schedule_id: "s2", schedule: "Backup at three", at: "2026-11-30T15:00:00Z", theirs_at: "2026-11-30T15:05:00Z" }] })),
       scheduleHistory: async () => [{ at: "2026-11-29T09:00:00Z", what: "run", run_id: "r1", status: "success" }, { at: "2026-11-28T09:00:00Z", what: "skipped: holiday" }],
       updateSchedule,
+      scheduleUpcoming: async () => ({ can_change: true, time_zone: "UTC", runs: [] }),
     } as unknown as CrApi;
     render(<EditSchedule api={api} s={s} manage runsOn="PC-1" onClose={() => {}} onCopy={() => {}} onSaved={() => {}} />);
     const history = await screen.findByRole("table", { name: "Schedule history" });

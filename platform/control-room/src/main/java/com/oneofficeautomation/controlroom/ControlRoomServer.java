@@ -1041,6 +1041,15 @@ public final class ControlRoomServer {
                     try { if (lim != null) n = Integer.parseInt(lim.trim()); } catch (NumberFormatException ignored) { /* the default */ }
                     sendJson(ex, 200, cr.scheduleHistory(u, seg[1], n));
                 }
+                // one run skipped or moved (29 Nov 2026): the next runs as they will happen, a change, and undoing it
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("upcoming")) {
+                    String c = query(ex).get("count");
+                    int n = 10;
+                    try { if (c != null) n = Integer.parseInt(c.trim()); } catch (NumberFormatException ignored) { /* the default */ }
+                    sendJson(ex, 200, cr.scheduleUpcoming(u, seg[1], n));
+                }
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("run-changes")) sendJson(ex, 200, cr.changeScheduleRun(u, seg[1], map(body(ex)), ip));
+                else if (m.equals("DELETE") && seg.length == 4 && seg[2].equals("run-changes")) sendJson(ex, 200, cr.undoScheduleRunChange(u, seg[1], seg[3], ip));
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.schedule(u, seg[1]));
                 else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.createSchedule(u, map(body(ex)), ip));
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("run")) sendJson(ex, 200, cr.runScheduleNow(u, seg[1], ip));
