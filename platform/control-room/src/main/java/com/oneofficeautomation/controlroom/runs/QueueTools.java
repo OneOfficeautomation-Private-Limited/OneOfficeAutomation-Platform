@@ -452,11 +452,11 @@ public final class QueueTools {
             Instant t = now();
             List<Object> params = new ArrayList<>(List.of(qid, t));
             String where = tagFilter("tags", tags, params);
-            Map<String, Object> i = db.one("SELECT id FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status IN ('retry', 'deferred') AND (defer_until IS NULL OR defer_until <= ?)))" + where
+            Map<String, Object> i = db.one("SELECT id FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))" + where
                     + " ORDER BY priority DESC, created LIMIT 1", params.toArray());
             if (i == null) return Map.of("found", false);
             if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, run_id = ?, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
-                    + "AND (status = 'new' OR (status IN ('retry', 'deferred') AND (defer_until IS NULL OR defer_until <= ?)))", runId, deviceId, now(), i.get("id"), t) != 1) continue;
+                    + "AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))", runId, deviceId, now(), i.get("id"), t) != 1) continue;
             Map<String, Object> row = db.one("SELECT * FROM queue_items WHERE id = ?", i.get("id"));
             Map<String, Object> ev = item((String) row.get("id"), qid, (String) row.get("reference"), "in_progress");
             if (runId != null) ev.put("run_id", runId);

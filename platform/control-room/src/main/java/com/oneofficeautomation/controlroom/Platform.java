@@ -1583,13 +1583,13 @@ public final class Platform {
             for (int guard = 0; guard < 50; guard++) {
                 // new and retry items, and deferred items whose time has come
                 Instant t = now();
-                Map<String, Object> next = db.one("SELECT id, data FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status IN ('retry', 'deferred') AND (defer_until IS NULL OR defer_until <= ?))) "
+                Map<String, Object> next = db.one("SELECT id, data FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?)) "
                         + "ORDER BY priority DESC, created LIMIT 1", q.get("id"), t);
                 if (next == null) break;
                 String device = pickIdle((String) q.get("pool_id"));
                 if (device == null) break;
                 if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
-                        + "AND (status = 'new' OR (status IN ('retry', 'deferred') AND (defer_until IS NULL OR defer_until <= ?)))", device, now(), next.get("id"), t) != 1) continue;
+                        + "AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))", device, now(), next.get("id"), t) != 1) continue;
                 try {
                     Map<String, Object> inputs = new LinkedHashMap<>();
                     Map<String, Object> declared = declaredInputs((String) q.get("bot_path"));

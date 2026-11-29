@@ -2629,14 +2629,15 @@ public final class ControlRoom {
         if (db.one("SELECT id FROM schedules WHERE id = ?", sid) == null) throw notFound("Schedule");
         int n = Math.max(1, Math.min(200, limit <= 0 ? 50 : limit));
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT " + n, "schedule:" + sid)) {
+        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT 200", "schedule:" + sid)) {
+            if (rows.size() >= n) break;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("at", r.get("created")); m.put("what", "run"); m.put("run_id", r.get("id")); m.put("status", r.get("status"));
             m.put("duration_ms", r.get("duration_ms")); m.put("error", r.get("error"));
             rows.add(m);
         }
         for (Map<String, Object> a : db.query("SELECT ts, action, details, result FROM audit WHERE object_type = 'schedule' AND object_id = ? AND action IN "
-                + "('schedule.skip_holiday', 'schedule.skip_missed', 'schedule.skip_overlap', 'schedule.fire', 'schedule.timing') ORDER BY seq DESC LIMIT " + n, sid)) {
+                + "('schedule.skip_holiday', 'schedule.skip_missed', 'schedule.skip_overlap', 'schedule.fire', 'schedule.timing') ORDER BY seq DESC LIMIT 400", sid)) {
             String action = (String) a.get("action");
             if (action.equals("schedule.fire") && !"failed".equals(a.get("result"))) continue;
             Map<String, Object> m = new LinkedHashMap<>();
@@ -2679,7 +2680,8 @@ public final class ControlRoom {
         List<Instant> runs = upcoming(t, until);
         List<Map<String, Object>> found = new ArrayList<>();
         if (device == null && pool == null) return Map.of("conflicts", found, "minutes", mine);
-        for (Map<String, Object> o : scheduleRows(db.query("SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND (" + (device != null ? "device_id = ?" : "pool_id = ?") + ")", self,
+        for (Map<String, Object> o : scheduleRows(db.query(device != null ? "SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND device_id = ?"
+                : "SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND pool_id = ?", self,
                 device != null ? device : pool))) {
             long theirs = typicalRunMinutes((String) o.get("bot_path"));
             Map<String, Object> ot = new HashMap<>(o);
