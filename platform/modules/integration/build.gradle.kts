@@ -14,5 +14,5 @@ dependencies {
     testImplementation("org.eclipse.jgit:org.eclipse.jgit:6.10.0.202406032230-r")
     testImplementation(project(":packages"))
     testImplementation(project(":runner"))
-    testRuntimeOnly("com.h2database:h2:2.2.224")
+    testRuntimeOnly("com.h2database:h2:2.5.252")
 }
