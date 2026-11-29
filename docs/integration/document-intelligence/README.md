@@ -1,0 +1,34 @@
+# Document and Data Intelligence: phase 0
+
+Document Automation becomes **Document and Data Intelligence** (working name): one product that runs as a module
+inside One CommandCenter, as a Documents edition on its own, and as a headless API and MCP service. The product owner
+approved the requirements on 29 Nov 2026 (59 product requirements and 10 architecture requirements, ARC-1 to ARC-10,
+in six phases). This folder holds the phase 0 work: the decisions and contracts that phase 1 builds on.
+
+It replaces phases DA-3 to DA-7 of [document-layer-plan.md](../document-layer-plan.md); DA-1 and DA-2 items 1-2 stay
+done.
+
+## Decisions taken (29 Nov 2026)
+
+| Decision | Answer |
+| --- | --- |
+| Packaging | One product in editions (inside OOA, Documents edition) plus a headless API and MCP service |
+| Lead use case for the MVP | Supplier invoices with purchase-order and delivery-note matching |
+| Web extraction | Phase 4; only sites the customer may use; no CAPTCHA solving or block-evasion proxies |
+| Embedded open source | Docling (MIT) as the Office and HTML parser; models whose licence forbids commercial use stay out |
+
+Proposed and waiting for the product owner: pricing unit, the default offline AI model (chosen by the benchmark
+below) and when certification starts.
+
+## Phase 0 work
+
+| Item | File | Status |
+| --- | --- | --- |
+| Editions and licence switches | [adr-001-editions.md](adr-001-editions.md) | Proposed |
+| One AI gateway in the kernel | [adr-002-ai-gateway.md](adr-002-ai-gateway.md) | Proposed |
+| Document model v2, plug-in kinds, versioned steps | [adr-003-plugins-steps-model.md](adr-003-plugins-steps-model.md) | Proposed |
+| Public API v2 (draft) | [api-v2.yaml](api-v2.yaml) | Draft |
+| Accuracy and cost baseline | [benchmark.md](benchmark.md) | Synthetic baseline done; real invoices needed |
+
+Rules for every item: additive only (API v1 keeps working), nothing merged or released without the product owner's
+OK, and every feature also works on premises and offline.
