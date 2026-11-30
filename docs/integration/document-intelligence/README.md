@@ -35,8 +35,10 @@ below) and when certification starts.
 | Item | Requirement | Status |
 | --- | --- | --- |
 | Process layer split into one module per area, with import rules | ARC-7 | Built, CI green (DocFlow `05bc700`) |
-| AI-answer parser that tolerates odd model output (one field empty and reviewed instead of a failed document) | benchmark finding 7 | Built |
-| Document model v2 computed on read, JSON Schemas, read-only API v2 routes (`/documents/{id}`, `/schemas/document`, `/types/{id}/schema`) | ARC-1, TRU-1, PAR-1 | Built |
+| AI-answer parser that tolerates odd model output (one field empty and reviewed instead of a failed document) | benchmark finding 7 | Built, CI green (`5a030e7`) |
+| Document model v2 computed on read, JSON Schemas, read-only API v2 routes (`/documents/{id}`, `/schemas/document`, `/types/{id}/schema`) | ARC-1, TRU-1, PAR-1 | Built, CI green (`29e52b2`) |
+| Local AI: page images, time limit, reasoning effort, context size, one call at a time; stopping a test run | benchmark findings 7, 8 | Built, CI green (`837de0c`) |
+| Re-run of local models with these settings | GOV-1 | Done: qwen3:8b with reasoning off read every field in about 4 minutes per invoice ([benchmark.md](benchmark.md), findings 10-14) |
 
 Rules for every item: additive only (API v1 keeps working), nothing merged or released without the product owner's
 OK, and every feature also works on premises and offline.

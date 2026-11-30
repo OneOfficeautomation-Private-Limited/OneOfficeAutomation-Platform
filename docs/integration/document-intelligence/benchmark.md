@@ -1,7 +1,7 @@
 # Phase 0 baseline: supplier invoices
 
-Status: synthetic baseline and offline model screening done (29-30 Nov 2026); the real-invoice baseline waits for 30 to 50 real supplier invoices
-with their correct values. Requirements served: TRU-5 (evaluation gate), TRU-3 (honest confidence), ARC-6 (routing
+Status: synthetic baseline, offline model screening and a re-run with DocFlow 4.0's local AI settings done (29-30 Nov
+2026); the real-invoice baseline waits for 30 to 50 real supplier invoices with their correct values. Requirements served: TRU-5 (evaluation gate), TRU-3 (honest confidence), ARC-6 (routing
 per page), GOV-1 (offline).
 
 ## What was run
@@ -81,6 +81,32 @@ ran on the CPU. The engine's time limit was raised to 15 minutes for this run an
 9. **Hardware for customers:** an on-premises installation that wants local AI at invoice speed needs a server GPU;
    on a laptop or a CPU-only server, local AI should be a fallback for the documents the rules cannot read.
 
+## Re-run with DocFlow 4.0's local AI settings (30 Nov 2026)
+
+DocFlow branch `da-v2-split-core` (commit `837de0c`, not released) ran separately on the same laptop, with its own
+database, on 10 synthetic invoices: 2 of each kind, a new seed with the same mix as the screening set. OCR was the
+automatic choice; each model ran through `llm-local` with a 16,384-token context (sent through Ollama's own API), a
+15-minute limit per call and one call at a time.
+
+| Engines | Fields right | Straight through | Wrongly auto-approved | Time per invoice | Run |
+| --- | --- | --- | --- | --- | --- |
+| Rules only (reference) | 98.3% | 0% | 0 | 6 s | Completed in 1 minute |
+| qwen3:8b, reasoning off | 100% | 100% | 0 | 3.5 to 4.8 minutes | Completed, 10 of 10, in 43 minutes |
+| qwen3-vl:8b, reasoning off, page images | none read | | | over 15 minutes | Stopped after 31 minutes: every call hit the 15-minute limit |
+
+10. **Reasoning off makes a local model usable on a CPU.** qwen3:8b went from 10 to 27 minutes per invoice with
+    thinking on (screening above) to about 4 minutes, and read every field right on all 10. It is the first local
+    model practical on this laptop, as the fallback for documents the rules cannot read.
+11. **qwen3:8b sent every invoice straight through; the rules sent none.** No invoice was wrongly approved. On
+    synthetic invoices this is promising, not proof: the model's own confidence decides it, so real invoices and a
+    calibration report (TRU-3) must show that confidence is earned before any process relies on it.
+12. **The context setting works.** Each prompt was about 2,000 tokens and Ollama's log shows none was cut; Ollama's
+    own default on this laptop is 4,096 tokens, which longer invoices would exceed.
+13. **Vision models need a GPU.** qwen3-vl:8b reading page images gave no answer within 15 minutes on this CPU.
+14. **Two DocFlow changes proposed from this run:** a time-out from a local model should not be retried (DocFlow
+    retries it twice, so a slow model waits three times the limit per invoice); and a test run should save its
+    progress after each document, not only when a whole engine combination ends.
+
 ## Limits
 
 - Synthetic invoices from one generator and one family of layouts; real supplier invoices will score lower and vary
@@ -93,7 +119,8 @@ ran on the CPU. The engine's time limit was raised to 15 minutes for this run an
 1. **Real invoices:** 30 to 50 supplier invoices the company may use, with their purchase orders and delivery notes
    where they exist, and the correct values in [answer-key-template.csv](answer-key-template.csv). They are loaded
    into a separate test set and run the same way.
-2. **Offline AI on a GPU:** run the shortlist (gpt-oss:20b, qwen3:8b) on a machine with a server GPU, with reasoning
-   effort low, on the real-invoice set, to confirm the default offline model.
+2. **Offline AI on a GPU:** run the shortlist (gpt-oss:20b, qwen3:8b) and the vision model qwen3-vl:8b on a machine
+   with a server GPU, with reasoning off or low, on the real-invoice set, to confirm the default offline model; and
+   qwen3:8b with reasoning off on a CPU-only server, as the fallback after the rules.
 3. **Cloud engines:** the same set through Azure, Google and AWS readers, only with the product owner's OK to send
    these documents to a cloud service.
