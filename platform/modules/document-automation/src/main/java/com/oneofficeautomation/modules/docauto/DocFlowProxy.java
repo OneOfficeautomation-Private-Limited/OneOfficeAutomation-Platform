@@ -1343,6 +1343,22 @@ public final class DocFlowProxy {
         return (blank(u) ? DEFAULT_URL : u.trim()).replaceAll("/+$", "");
     }
 
+    private volatile String gatewayToken;
+    private volatile long gatewayTokenAt;
+
+    /**
+     * DocFlow's token for the AI gateway (4.0): the service token, read again at most once a minute (each AI call asks
+     * for it, and a vault read is audited); blank when DocFlow is not set up, so it cannot call.
+     */
+    String gatewayToken() {
+        long now = System.currentTimeMillis();
+        if (gatewayToken == null || now - gatewayTokenAt > 60_000) {
+            try { gatewayToken = token(); } catch (RuntimeException e) { gatewayToken = ""; }
+            gatewayTokenAt = now;
+        }
+        return gatewayToken;
+    }
+
     /**
      * The service token: on premises the vault credential Settings names, else OOA_DOCFLOW_TOKEN (as in SaaS), else the
      * token the Windows installer stored (encrypted) in config/ooa-docflow.properties.

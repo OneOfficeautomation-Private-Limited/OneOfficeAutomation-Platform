@@ -100,6 +100,8 @@ public final class ControlRoom {
     final MyAccount myAccount;
     /** Environment locks (gap G33): named locks one run holds at a time. */
     public final EnvironmentLocks locks;
+    /** The AI gateway (/api/ai/v1, ADR-002, 4.0): model calls from other services, through Model connections and aliases. */
+    public final AiGateway aiGateway;
     /** Long-running agents (G36): suspended runs, what they wait for, callback URLs. */
     public final RunWaits runWaits;
     /** Auto-scaling runner pools (G52). */
@@ -179,6 +181,7 @@ public final class ControlRoom {
         this.runnerCare = new RunnerCare(this);
         this.myAccount = new MyAccount(this);
         this.locks = new EnvironmentLocks(this);
+        this.aiGateway = new AiGateway(this);
         this.runWaits = new RunWaits(this);
         this.events = new EventSubscriptions(this);
         this.metrics = new Metrics(this);

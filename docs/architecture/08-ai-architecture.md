@@ -23,7 +23,8 @@ risk and compliance reviewers, and developers adding providers or AI features.
 11. [MCP server](#11-mcp-server)
 12. [Human review of AI output](#12-human-review-of-ai-output)
 13. [Adding a provider](#13-adding-a-provider)
-14. [Related documents](#related-documents)
+14. [The AI gateway for other services](#14-the-ai-gateway-for-other-services)
+15. [Related documents](#related-documents)
 
 ---
 
@@ -212,6 +213,40 @@ manifests, new toolkits are known to the assistant without code changes.
    to `Platform.PROVIDERS`, to Studio's provider list (`StudioServer` and `AI_PROVIDERS` in `studio.js`).
 3. Make sure masking, content checks and governance records work through the shared path.
 4. Test against a local fake server.
+
+## 14. The AI gateway for other services
+
+Since 4.0 (1 Dec 2026, ADR-002 in `docs/integration/document-intelligence/`), other services call language models
+through One CommandCenter instead of keeping their own keys and vendor code. The first caller is DocFlow's AI engine
+"AI through One CommandCenter" (`ooa-ai`); One Chat, Studio and runners can move to it later.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/ai/v1/chat` | a registered service, with its token (`Authorization: Bearer`) and tenant (`X-OOA-Tenant`) | `{alias or connection, purpose, messages (text and base64 image parts), json, temperature, maxTokens, timeoutSeconds, providerOptions, documentId, processId, pages}` → `{text, alias, connection, provider, model, input_tokens, output_tokens, masked, latency_ms, fallbackFrom}` |
+| `GET /api/ai/v1/health` | the same | whether AI is on, every alias with its connection, model, whether it is local and whether its model retires soon, and the default connection |
+| `GET /api/ai/v1/aliases`, `PUT` and `DELETE /api/ai/v1/aliases/{alias}` | signed-in people (`connections.manage` to change) | aliases: `{connection, fallbacks (up to 5), description}` |
+
+- **Callers.** A feature module registers its service with `ModuleContext.aiCaller(name, purpose, recordedAs,
+  token)`; the kernel (`AiGateway`) never names the module. Document Automation registers DocFlow (purpose
+  `document`, recorded as "Document Automation", DocFlow's service token, read at most once a minute). Refusals
+  (no or unknown token, another tenant) are audited as `ai.gateway.refused`.
+- **Aliases.** Callers ask for a name (`document-extract`, `document-classify`, `vision-read`...); table
+  `ai_model_aliases` maps it to a connection and fallbacks. An alias not set uses the default connection (the first
+  by name). Changing a process's model is then a setting, not a code change.
+- **On every call** (`AiGateway.chat`, on `AiBridge.chat`, so `LlmClient` does the provider work): AI switched off is
+  refused (`AI.DISABLED`); a request over `ai_gateway_max_mb` is refused (`AI.TOO_LARGE`); the organisation's
+  guardrail prompt (`ai_guardrail_prompt`) is added as the first system message (AGT-5); personal data is masked
+  (`ai_gateway_mask_pii`) and the answer unmasked; a connection's calls a run become calls a document; a connection
+  over its monthly budget, or failing (time-out, unreachable, refused key, busy, server error), gives way to the next
+  in the alias; the call is recorded in `ai_calls` with `caller`, `document_id`, `process_id`, `pages` and `cost`.
+- **Model catalogue (RTE-3).** A model connection also holds its `region`, `price_in_per_1k`, `price_out_per_1k`,
+  `currency` and the provider's `retires_on` date; costs come from the prices, and a model retiring within
+  `ai_model_retire_warn_days` (60) is flagged in the connection and alias lists. A connection is "local" when it is
+  OpenAI-compatible at an address on this server or a private network.
+- **Errors** map to HTTP: 401 and 403 (caller refused, AI off), 413 (too large), 429 (budget, call limit, provider
+  busy), 502 (the provider failing).
+- Not yet: streaming, pass-through requests for provider-only features (PDF reading with citations, batch prices,
+  prompt caching), the console page for aliases and the catalogue fields, and moving One Chat, Studio and runners.
 
 ## Related documents
 

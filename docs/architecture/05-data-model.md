@@ -113,6 +113,7 @@ and a **runtime** account with data read/write rights only.
 | 43 | apps, app_runs (low-code apps, gap G67) |
 | 44 | app_embeds (apps shown inside other sites, gap G68) |
 | 45 | chat_sessions, chat_runs (One Chat's conversations and the runs they started; numbered 25 on the One Chat branch) |
+| 54 | ai_model_aliases; region, prices, currency and retirement date on model_connections; caller, document_id, process_id, pages and cost on ai_calls (the AI gateway, 1 Dec 2026) |
 
 ## 4. Tables by area
 
@@ -192,8 +193,9 @@ and a **runtime** account with data read/write rights only.
 
 | Table | Purpose | Key columns |
 | --- | --- | --- |
-| `model_connections` | Central model connections | `name`, `provider`, `model`, `base_url`, `key_ref` (vault reference), `allowed_roles`, `model_type`, `monthly_tokens`, `calls_per_minute`, `calls_per_run`, `pii_analyzer_url`, `content_check` |
-| `ai_calls` | Governance record per model call | `run_id`, `bot_path`, `requested_by`, `ts`, `purpose`, `provider`, `model`, `connection`, `input_tokens`, `output_tokens`, `latency_ms`, `masked`, `tool_calls`, `prompt_sha256` (never the prompt) |
+| `model_connections` | Central model connections | `name`, `provider`, `model`, `base_url`, `key_ref` (vault reference), `allowed_roles`, `model_type`, `monthly_tokens`, `calls_per_minute`, `calls_per_run`, `pii_analyzer_url`, `content_check`, `region`, `price_in_per_1k`, `price_out_per_1k`, `currency`, `retires_on` |
+| `ai_model_aliases` | Names services ask the AI gateway for | `alias`, `connection`, `fallbacks` (JSON list), `description`, `updated`, `updated_by` |
+| `ai_calls` | Governance record per model call | `run_id`, `bot_path`, `requested_by`, `ts`, `purpose`, `provider`, `model`, `connection`, `input_tokens`, `output_tokens`, `latency_ms`, `masked`, `tool_calls`, `prompt_sha256` (never the prompt); through the AI gateway also `caller`, `document_id`, `process_id`, `pages`, `cost` |
 | `prompt_skills`, `prompt_skill_versions` | Prompt Skills with history | `name`, `definition`, `version`, `shared`, `template`, `owner` |
 
 ### 4.7 Oversight, licensing and operations

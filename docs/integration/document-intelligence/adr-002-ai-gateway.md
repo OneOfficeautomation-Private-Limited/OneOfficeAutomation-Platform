@@ -41,6 +41,14 @@ Understanding; LiteLLM as an open-source example).
 7. **Offline.** A local model (Ollama, vLLM or any OpenAI-compatible server) is just another connection, so the
    gateway works with no internet access.
 
+Built (1 Dec 2026, platform branch `docauto/ai-gateway`, DocFlow branch `da-v2-split-core`): points 1 to 4, 6 and 7
+for callers that a feature module registers (`ModuleContext.aiCaller`), with DocFlow as the first through its new
+engine "AI through One CommandCenter" (`ooa-ai`); schema version 54 (aliases, the catalogue fields, and caller,
+document, process, pages and cost on `ai_calls`). The engine counts as local when every alias it uses points at a
+local model. Not built yet: streaming and the pass-through request of point 5, the console page for aliases and the
+catalogue fields (canvas first), retest-before-switch for retiring models, and moving One Chat, Studio and runners.
+See [08-ai-architecture.md](../../architecture/08-ai-architecture.md#14-the-ai-gateway-for-other-services).
+
 ## Consequences
 
 - DocFlow's AI engines keep their prompts, schemas and grounding but stop calling vendors directly: their transport

@@ -896,9 +896,29 @@ public final class Db implements AutoCloseable {
         "CREATE TABLE runner_samples (device_id VARCHAR(40) NOT NULL, ts TIMESTAMP NOT NULL, cpu_pct INT, mem_pct INT, PRIMARY KEY (device_id, ts))",
     };
 
+    /**
+     * Version 54 (1 Dec 2026, the AI gateway, ADR-002): model aliases (a name callers ask for, mapped to a model
+     * connection and its fallbacks); each connection's region, prices per 1,000 tokens and the provider's retirement
+     * date (the model catalogue); and on each AI call the calling service, the document and process, pages and cost.
+     */
+    private static final String[] SCHEMA_V54 = {
+        "CREATE TABLE ai_model_aliases (alias VARCHAR(60) PRIMARY KEY, connection VARCHAR(60) NOT NULL, fallbacks VARCHAR(1000), description VARCHAR(500), "
+            + "updated TIMESTAMP NOT NULL, updated_by VARCHAR(80))",
+        "ALTER TABLE model_connections ADD COLUMN region VARCHAR(60)",
+        "ALTER TABLE model_connections ADD COLUMN price_in_per_1k DECIMAL(24,6)",
+        "ALTER TABLE model_connections ADD COLUMN price_out_per_1k DECIMAL(24,6)",
+        "ALTER TABLE model_connections ADD COLUMN currency VARCHAR(3)",
+        "ALTER TABLE model_connections ADD COLUMN retires_on VARCHAR(10)",
+        "ALTER TABLE ai_calls ADD COLUMN caller VARCHAR(60)",
+        "ALTER TABLE ai_calls ADD COLUMN document_id VARCHAR(80)",
+        "ALTER TABLE ai_calls ADD COLUMN process_id VARCHAR(80)",
+        "ALTER TABLE ai_calls ADD COLUMN pages INT",
+        "ALTER TABLE ai_calls ADD COLUMN cost DECIMAL(24,6)",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 53;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53 };
+    public static final int LATEST = 54;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {

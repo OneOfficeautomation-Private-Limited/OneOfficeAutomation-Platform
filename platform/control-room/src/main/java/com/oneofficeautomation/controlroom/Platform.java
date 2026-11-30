@@ -103,6 +103,12 @@ public final class Platform {
         DEFAULTS.put("ai_call_retention_days", 0);
         DEFAULTS.put("ai_enabled", 1);       // item 4n: AI on; an administrator can switch it off for every agent
         DEFAULTS.put("ai_log_content", 0);   // item 4n: only metadata is logged unless an administrator turns this on
+        // the AI gateway (/api/ai/v1, 4.0): the organisation's instructions added to every call through it (AGT-5),
+        // personal data masked, the largest request (MB, page images included), and how early a retiring model is flagged
+        DEFAULTS.put("ai_guardrail_prompt", "");
+        DEFAULTS.put("ai_gateway_mask_pii", 1);
+        DEFAULTS.put("ai_gateway_max_mb", 20);
+        DEFAULTS.put("ai_model_retire_warn_days", 60);
         DEFAULTS.put("work_item_retention_days", 0);
         DEFAULTS.put("runner_usage_retention_days", 90);   // runners' CPU and memory history (29 Nov 2026); 0 = always
         DEFAULTS.put("backup_keep_days", 7);
@@ -223,6 +229,9 @@ public final class Platform {
         Map.entry("ai_call_retention_days", new long[] { 0, 36500 }),
         Map.entry("ai_enabled", new long[] { 0, 1 }),
         Map.entry("ai_log_content", new long[] { 0, 1 }),
+        Map.entry("ai_gateway_mask_pii", new long[] { 0, 1 }),
+        Map.entry("ai_gateway_max_mb", new long[] { 1, 200 }),
+        Map.entry("ai_model_retire_warn_days", new long[] { 0, 365 }),
         Map.entry("work_item_retention_days", new long[] { 0, 36500 }),
         Map.entry("runner_usage_retention_days", new long[] { 0, 36500 }),
         Map.entry("backup_keep_days", new long[] { 1, 3650 }),
@@ -737,12 +746,14 @@ public final class Platform {
                     java.nio.file.Files.writeString(dir.resolve(callId + ".json"), JsonLite.write(content), java.nio.charset.StandardCharsets.UTF_8);
                 } catch (java.io.IOException ignored) { /* the record itself is still kept */ }
             }
-            db.update("INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, connection) " +
-                            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
+            // the AI gateway (4.0) adds the calling service, the document and process, pages and cost
+            db.update("INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, connection, " +
+                            "caller, document_id, process_id, pages, cost) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
                     cut(c.get("purpose"), 80), cut(c.get("provider"), 40), cut(c.get("model"), 200), num(c.get("input_tokens")), num(c.get("output_tokens")),
                     c.get("latency_ms") instanceof Number n ? n.longValue() : null,
                     masked == null ? null : cut(masked instanceof String ms ? ms : JsonLite.write(masked), 1000), tools == null ? null : cut(JsonLite.write(tools), 2000), cut(c.get("prompt_sha256"), 64),
-                    cut(c.get("connection"), 60));
+                    cut(c.get("connection"), 60), cut(c.get("caller"), 60), cut(c.get("document_id"), 80), cut(c.get("process_id"), 80), num(c.get("pages")),
+                    c.get("cost") instanceof Number cost ? java.math.BigDecimal.valueOf(cost.doubleValue()) : null);
         }
     }
 
@@ -1751,8 +1762,12 @@ public final class Platform {
 
     public List<Map<String, Object>> modelConnections(User by) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> c : db.query("SELECT name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, updated, updated_by FROM model_connections ORDER BY name")) {
+        for (Map<String, Object> c : db.query("SELECT name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
+                + "region, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by FROM model_connections ORDER BY name")) {
             Map<String, Object> m = new LinkedHashMap<>(c);
+            // the model catalogue (RTE-3, 4.0): a model the provider retires soon is flagged
+            m.put("retiring", cr.aiGateway.retiring((String) c.get("retires_on")));
+            m.put("local", AiGateway.local((String) c.get("provider"), (String) c.get("base_url")));
             m.put("allowed_roles", csv(c.get("allowed_roles")));
             if (m.get("model_type") == null) m.put("model_type", "standard");
             for (String k : List.of("monthly_tokens", "calls_per_minute", "calls_per_run")) if (m.get(k) == null) m.put(k, 0);
@@ -1790,10 +1805,22 @@ public final class Platform {
         if (!check.equals("none") && !check.equals("moderation")) throw new OoaException("CR.BAD_INPUT", "The content check is none or moderation");
         if (check.equals("moderation") && !List.of("openai", "azure_openai", "openai_compatible").contains(provider))
             throw new OoaException("CR.BAD_INPUT", "The content check uses an OpenAI-style moderation endpoint, which " + provider + " does not have");
-        if (db.update("UPDATE model_connections SET provider = ?, model = ?, base_url = ?, key_ref = ?, description = ?, allowed_roles = ?, model_type = ?, monthly_tokens = ?, calls_per_minute = ?, calls_per_run = ?, pii_analyzer_url = ?, content_check = ?, updated = ?, updated_by = ? WHERE name = ?",
-                provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check, now(), by.username(), name) == 0)
-            db.update("INSERT INTO model_connections (name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    name, provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check, now(), by.username());
+        // the model catalogue (RTE-3, 4.0): where it runs, its price per 1,000 tokens, and when the provider retires the model
+        String region = c.get("region") == null ? null : blankToNull(String.valueOf(c.get("region")).trim());
+        if (region != null && !region.matches("^[A-Za-z0-9 ._-]{1,60}$")) throw new OoaException("CR.BAD_INPUT", "The region uses letters, digits, spaces and . _ - (up to 60)");
+        java.math.BigDecimal priceIn = price(c.get("price_in_per_1k"), "Price per 1,000 input tokens"), priceOut = price(c.get("price_out_per_1k"), "Price per 1,000 output tokens");
+        String currency = c.get("currency") == null ? null : blankToNull(String.valueOf(c.get("currency")).trim().toUpperCase(Locale.ROOT));
+        if (currency != null && !currency.matches("^[A-Z]{3}$")) throw new OoaException("CR.BAD_INPUT", "The currency is a three-letter code, such as USD or INR");
+        String retires = c.get("retires_on") == null ? null : blankToNull(String.valueOf(c.get("retires_on")).trim());
+        if (retires != null) try { java.time.LocalDate.parse(retires); } catch (RuntimeException x) { throw new OoaException("CR.BAD_INPUT", "The retirement date is a date such as 2027-06-30"); }
+        if (db.update("UPDATE model_connections SET provider = ?, model = ?, base_url = ?, key_ref = ?, description = ?, allowed_roles = ?, model_type = ?, monthly_tokens = ?, calls_per_minute = ?, calls_per_run = ?, pii_analyzer_url = ?, content_check = ?, "
+                        + "region = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
+                provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
+                region, priceIn, priceOut, currency, retires, now(), by.username(), name) == 0)
+            db.update("INSERT INTO model_connections (name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
+                            + "region, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    name, provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
+                    region, priceIn, priceOut, currency, retires, now(), by.username());
         cr.audit.record(by.username(), "connection.save", "connection", name, Map.of("provider", provider, "allowed_roles", roles), "ok", ip);
     }
 
@@ -1816,6 +1843,15 @@ public final class Platform {
         cr.require(by, "connections.manage", "manage model connections");
         if (db.update("DELETE FROM model_connections WHERE name = ?", name) == 0) throw notFound("Model connection");
         cr.audit.record(by.username(), "connection.delete", "connection", name, null, "ok", ip);
+    }
+
+    /** A price from the dialog: empty (none), or a number from 0 to 1,000,000. */
+    private static java.math.BigDecimal price(Object v, String what) {
+        if (v == null || String.valueOf(v).isBlank()) return null;
+        java.math.BigDecimal p;
+        try { p = new java.math.BigDecimal(String.valueOf(v).trim()); } catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", what + " needs a number"); }
+        if (p.signum() < 0 || p.compareTo(java.math.BigDecimal.valueOf(1_000_000)) > 0) throw new OoaException("CR.BAD_INPUT", what + " must be from 0 to 1,000,000");
+        return p;
     }
 
     /** A budget or limit from the dialog: a whole number from 0 (none) to max. */

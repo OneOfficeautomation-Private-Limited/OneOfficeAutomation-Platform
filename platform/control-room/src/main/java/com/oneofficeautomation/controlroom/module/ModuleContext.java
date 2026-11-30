@@ -512,6 +512,13 @@ public interface ModuleContext {
     void publicRoute(String prefix, PublicRoute handler);
 
     /**
+     * A service of this module that may call the AI gateway (POST /api/ai/v1/chat, ADR-002, 4.0) with its token: name
+     * (a-z, 0-9, -), purpose (recorded with each call: document, chat...), the name its calls are recorded under in AI
+     * governance, and its current token (read on each call; blank: the service may not call).
+     */
+    void aiCaller(String name, String purpose, String recordedAs, java.util.function.Supplier<String> token);
+
+    /**
      * The console page at /{path}/{id} (apps embedded in other sites: /embed/{link}), which the sites the module names
      * may frame; an unknown id gets 404.
      */

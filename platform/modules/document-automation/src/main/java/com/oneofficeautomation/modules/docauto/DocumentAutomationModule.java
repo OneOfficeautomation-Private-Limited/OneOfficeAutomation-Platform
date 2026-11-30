@@ -107,6 +107,9 @@ public final class DocumentAutomationModule implements CommandCenterModule {
         });
         ctx.agentRoute("docflow/documents", docflow::fromBot);
         ctx.agentRoute("docflow/results", docflow::resultsForBot);
+        // the AI gateway (ADR-002, 4.0): DocFlow's AI engine "AI through One CommandCenter" calls models through it with
+        // its service token; the calls are recorded as Document Automation, purpose document
+        ctx.aiCaller("docflow", "document", "Document Automation", docflow::gatewayToken);
         ctx.callbackRoute("docflow-callback/start-bot", docflow::startBot);
         ctx.callbackRoute("docflow-callback/events", docflow::event);
         ctx.callbackRoute("docflow-callback/send-mail", docflow::sendMail);

@@ -276,6 +276,9 @@ public final class Modules {
         public void agentRoute(String route, AgentRoute handler) { claim(agentRoutes, route, handler, "the runner route /api/agent/" + route); }
         public void callbackRoute(String route, CallbackRoute handler) { claim(callbacks, route, handler, "the callback /api/" + route); }
         public void publicRoute(String prefix, PublicRoute handler) { claim(publicRoutes, prefix, handler, "the public route /api/" + prefix); }
+        public void aiCaller(String name, String purpose, String recordedAs, java.util.function.Supplier<String> token) {
+            cr.aiGateway.register(new AiGateway.Caller(name, purpose, recordedAs, token));
+        }
         public void embeddablePage(String path, FrameOrigins origins) { claim(embeddablePages, path, origins, "the page /" + path + "/"); }
         public void onRunEnded(RunEnded listener) { runEnded.add(listener); }
         public void taskStage(String stage, TaskStage rules) { claim(taskStages, stage, rules, "the task stage " + stage); }

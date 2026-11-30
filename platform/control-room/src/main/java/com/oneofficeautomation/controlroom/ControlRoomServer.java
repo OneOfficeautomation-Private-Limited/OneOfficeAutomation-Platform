@@ -207,8 +207,12 @@ public final class ControlRoomServer {
                 case "CR.NOT_FOUND", "VAULT.NOT_FOUND" -> 404;
                 case "CR.LOCKED", "CR.CONFLICT", "CR.NOT_CHECKED_OUT", "CR.DUPLICATE_ID", "CR.IN_USE", "CR.DELETED", "CR.LICENSE_LIMIT", "LICENSE.TOO_FEW_SEATS" -> 409;
                 case "CR.POLICY_VIOLATION" -> 422;
-                case "CR.LOCKED_OUT", "CR.RATE_LIMITED", "AI.PERSON_LIMIT" -> 429;
+                case "CR.LOCKED_OUT", "CR.RATE_LIMITED", "AI.PERSON_LIMIT", "AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.RATE_LIMITED" -> 429;
                 case "DOCS.UNAVAILABLE", "DOCS.TOKEN", "ONECHAT.UNREACHABLE", "ONECHAT.NOT_AVAILABLE", "ONECHAT.ERROR" -> 502;
+                // the AI gateway (4.0): AI switched off, a request too large, and the model provider failing
+                case "AI.DISABLED", "AI.MODEL_NOT_ALLOWED" -> 403;
+                case "AI.TOO_LARGE", "CR.TOO_LARGE" -> 413;
+                case "AI.TIMEOUT", "AI.UNREACHABLE", "AI.SERVER_ERROR", "AI.AUTH_FAILED", "AI.FORBIDDEN", "AI.NOT_FOUND", "AI.NO_KEY" -> 502;
                 default -> 400;
             };
             if (status == 401 && ex.getRequestURI().getPath().equals("/api/mcp")) {
@@ -461,6 +465,18 @@ public final class ControlRoomServer {
         if (m.equals("GET") && route.equals("auth/token")) { sendJson(ex, 200, cr.verifyToken(token(ex))); return; }
         // calls from other services that feature modules handle (Document Automation's DocFlow), authenticated by the module
         if (m.equals("POST") && cr.modules.callbacks.get(route) instanceof ModuleContext.CallbackRoute cb) { sendJson(ex, 200, cb.handle(ex, ip)); return; }
+        // the AI gateway (ADR-002, 4.0): services a feature module registered (ModuleContext.aiCaller) call language models
+        // with their own token, through Model connections and aliases
+        if (m.equals("POST") && route.equals("ai/v1/chat")) {
+            AiGateway.Caller caller = cr.aiGateway.authenticate(ex, ip);
+            byte[] raw = rawBody(ex);
+            Object parsed;
+            try { parsed = JsonLite.parse(new String(raw, StandardCharsets.UTF_8)); }
+            catch (IllegalArgumentException e) { throw new OoaException("CR.BAD_JSON", "Request body is not valid JSON", "Send the request body as JSON (Content-Type: application/json)."); }
+            sendJson(ex, 200, cr.aiGateway.chat(caller, map(parsed), raw.length));
+            return;
+        }
+        if (m.equals("GET") && route.equals("ai/v1/health")) { sendJson(ex, 200, cr.aiGateway.health(cr.aiGateway.authenticate(ex, ip))); return; }
         if (m.equals("GET") && route.equals("auth/sso")) {
             Map<String, Object> info = new LinkedHashMap<>(sso.info());
             info.put("saml", cr.saml.info());
@@ -692,6 +708,13 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "governance" -> sendJson(ex, 200, cr.platform.aiGovernance(u, q));
+            // model aliases of the AI gateway (4.0): the names services ask for, mapped to Model connections and fallbacks
+            case "ai" -> {
+                if (m.equals("GET") && route.equals("ai/v1/aliases")) sendJson(ex, 200, Map.of("aliases", cr.aiGateway.aliases()));
+                else if (m.equals("PUT") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) sendJson(ex, 200, cr.aiGateway.saveAlias(u, seg[3], map(body(ex)), ip));
+                else if (m.equals("DELETE") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) { cr.aiGateway.deleteAlias(u, seg[3], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else notFound(ex);
+            }
             // help links (13 Nov 2026 round 3, item 6): where the Docs and Video links point, and links changed after
             // a release without rebuilding, from <data>/config/help-links.json ({"links": {"page:activity": {"doc": ".."}}})
             case "help-links" -> {

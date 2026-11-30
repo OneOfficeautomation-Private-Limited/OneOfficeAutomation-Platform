@@ -41,7 +41,8 @@ below) and when certification starts.
 | Re-run of local models with these settings | GOV-1 | Done: qwen3:8b with reasoning off read every field in about 4 minutes per invoice ([benchmark.md](benchmark.md), findings 10-14) |
 | No retry of a local engine's time-out; test runs saved after each document | benchmark finding 14 | Built, CI green (`74381ac`) |
 | Plug-in contract 2.0: six kinds, 15 manifests moved, readers as a service over HTTP, `/api/docs/v2/plugins`, a contract test per kind | ARC-2, ARC-10 (part of ARC-5) | Built, CI green (`8bb7548`) |
-| Files read as files: text, CSV, JSON, Markdown, e-mail (built in); Word, Excel, PowerPoint, HTML, Outlook (the Docling reader, a separate service with Docling's slim install, MIT, no AI models); text-only pages | ING-1 | Built; checked with the real Docling reader on Word, Excel and HTML invoices |
+| Files read as files: text, CSV, JSON, Markdown, e-mail (built in); Word, Excel, PowerPoint, HTML, Outlook (the Docling reader, a separate service with Docling's slim install, MIT, no AI models); text-only pages | ING-1 | Built, CI green (`f4bbe59`); checked with the real Docling reader on Word, Excel and HTML invoices |
+| One AI gateway in the platform (`/api/ai/v1`): service callers, model aliases with fallbacks, guardrail prompt, masking, budgets, model catalogue, calls recorded with document and cost; DocFlow's engine "AI through One CommandCenter" | ARC-4, AGT-5, RTE-3 (part) | Built on platform branch `docauto/ai-gateway` (schema 54) and the DocFlow branch |
 
 Rules for every item: additive only (API v1 keeps working), nothing merged or released without the product owner's
 OK, and every feature also works on premises and offline.
