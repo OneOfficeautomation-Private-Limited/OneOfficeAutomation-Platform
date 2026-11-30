@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Document and Data Intelligence API
-  version: 2.0.0-draft.1
+  version: 2.0.0-draft.2
   summary: Headless API of the document engine (draft for phase 0 review).
   description: |
     Draft of API v2 (requirement PKG-2). API v1 (/api/docs/v1) stays as it is; v2 is added beside it.
@@ -140,6 +140,40 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Job'}
         default: {$ref: '#/components/responses/Error'}
+  /documents/{documentId}:
+    get:
+      tags: [Jobs]
+      summary: A stored document in model v2 (built in DocFlow 4.0)
+      operationId: getDocument
+      parameters:
+        - {name: documentId, in: path, required: true, schema: {type: string}}
+        - name: include
+          in: query
+          description: Large parts, left out by default (repeat the parameter or separate with commas)
+          schema: {type: array, items: {type: string, enum: [elements, markdown]}}
+        - name: kinds
+          in: query
+          description: Only these element kinds
+          schema: {type: array, items: {type: string}}
+      responses:
+        '200':
+          description: The document
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        default: {$ref: '#/components/responses/Error'}
+  /schemas/document:
+    get:
+      tags: [Types]
+      summary: JSON Schema of document model v2 (built in DocFlow 4.0)
+      operationId: getDocumentSchema
+      responses:
+        '200':
+          description: JSON Schema (draft 2020-12), generated from the model
+          content:
+            application/schema+json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Error'}
   /types:
     get:
       tags: [Types]
@@ -153,6 +187,20 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/TypeSummary'}
+        default: {$ref: '#/components/responses/Error'}
+  /types/{typeId}/schema:
+    get:
+      tags: [Types]
+      summary: JSON Schema of a type's values as it is now (built in DocFlow 4.0; versions follow)
+      operationId: getCurrentTypeSchema
+      parameters:
+        - {name: typeId, in: path, required: true, description: 'A DocFlow document type id, or a v1 schema id', schema: {type: string}}
+      responses:
+        '200':
+          description: JSON Schema (draft 2020-12) of {field name, value}
+          content:
+            application/schema+json:
+              schema: {type: object}
         default: {$ref: '#/components/responses/Error'}
   /types/{typeId}/versions/{version}/schema:
     get:
@@ -403,32 +451,61 @@ components:
         metadata: {type: object, additionalProperties: {type: string}}
     Document:
       type: object
-      description: Document model v2 (ADR-003); its full JSON Schema is published separately
+      description: Document model v2 (ADR-003). Built in DocFlow 4.0; the full JSON Schema is served at /schemas/document
       properties:
         schemaVersion: {type: string, const: '2.0'}
         documentId: {type: string}
-        type: {type: [string, 'null']}
+        source:
+          type: object
+          properties:
+            fileName: {type: [string, 'null']}
+            mimeType: {type: [string, 'null']}
+            sha256: {type: [string, 'null']}
+            pageCount: {type: [integer, 'null']}
+        type: {type: [string, 'null'], description: Document type id, when known}
+        typeName: {type: [string, 'null']}
         typeVersion: {type: [string, 'null']}
+        classification:
+          type: [object, 'null']
+          properties:
+            label: {type: string}
+            confidence: {type: [number, 'null']}
+        languages: {type: array, items: {type: string}}
         pages:
           type: array
           items:
             type: object
             properties:
-              index: {type: integer}
+              number: {type: integer, description: From 1}
               width: {type: number}
               height: {type: number}
+              unit: {type: string}
+              rotation: {type: number}
+              offsets: {type: [array, 'null'], items: {type: integer}, description: Start and end in markdown}
+              engine: {type: [string, 'null']}
         fields: {type: array, items: {$ref: '#/components/schemas/Field'}}
-        elements: {type: array, items: {$ref: '#/components/schemas/Element'}}
-        markdown: {type: string}
+        elements: {type: array, items: {$ref: '#/components/schemas/Element'}, description: 'Only with include=elements'}
+        markdown: {type: string, description: 'Only with include=markdown'}
+        confidence: {type: [number, 'null']}
         review:
           type: object
           properties:
             required: {type: boolean}
             status: {type: string}
-            reasons: {type: array, items: {type: string}}
+            reviewer: {type: [string, 'null']}
+            reasons:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: {type: [string, 'null']}
+                  reason: {type: string}
+                  message: {type: string}
         provenance: {type: array, items: {$ref: '#/components/schemas/Provenance'}}
+        warnings: {type: array, items: {type: string}}
     Element:
       type: object
+      description: 'Ids: p1.l3 line, p1.w12 word, p1.b0 block, p1.t0 table, p1.t0.r2c1 cell, p1.kv0 key-value pair, p1.code0 barcode'
       properties:
         id: {type: string}
         kind: {type: string, enum: [word, line, block, table, cell, key_value, checkbox, signature, barcode, figure, web_element]}
@@ -438,11 +515,15 @@ components:
         offsets: {type: array, items: {type: integer}, minItems: 2, maxItems: 2, description: Start and end in markdown}
         parent: {type: [string, 'null']}
         confidence: {type: [number, 'null']}
+        engine: {type: [string, 'null']}
         locator: {type: [string, 'null'], description: 'Web elements: page address and element path'}
+      additionalProperties: true
     Field:
       type: object
       properties:
-        path: {type: string, examples: [total, 'lines[2].amount']}
+        path: {type: string, examples: [total, 'line_items[2].amount']}
+        name: {type: string}
+        label: {type: [string, 'null']}
         type: {type: string}
         value: {}
         raw: {type: [string, 'null']}
@@ -450,10 +531,15 @@ components:
         confidence:
           type: object
           properties:
-            raw: {type: [number, 'null']}
-            calibrated: {type: [number, 'null']}
+            value: {type: [number, 'null'], description: The confidence decisions use (1 once a person confirmed it)}
+            read: {type: [number, 'null'], description: How sure the reading was before any person confirmed it}
+            calibrated: {type: [number, 'null'], description: 'Measured against reviewed documents (TRU-3), not yet'}
+        page: {type: [integer, 'null']}
+        box: {type: [array, 'null'], items: {type: number}}
         evidence: {type: array, items: {type: string}, description: Element ids the value was read from}
         inferred: {type: boolean, description: True when the value is not printed on the page}
+        grounded: {type: [boolean, 'null']}
+        groundedBy: {type: [string, 'null']}
         checks:
           type: array
           items:
@@ -462,6 +548,9 @@ components:
               check: {type: string}
               passed: {type: boolean}
               message: {type: string}
+        notes: {type: array, items: {type: string}}
+        corrected: {type: boolean}
+        originalValue: {}
         provenance: {$ref: '#/components/schemas/Provenance'}
     Provenance:
       type: object
@@ -472,6 +561,11 @@ components:
         modelConnection: {type: [string, 'null']}
         model: {type: [string, 'null']}
         promptFingerprint: {type: [string, 'null']}
+        durationMs: {type: [integer, 'null']}
+        pages: {type: [integer, 'null']}
+        credits: {type: [number, 'null']}
+        fallbackFrom: {type: [string, 'null']}
+        selected: {type: [boolean, 'null']}
         cost: {$ref: '#/components/schemas/Usage'}
     Usage:
       type: object

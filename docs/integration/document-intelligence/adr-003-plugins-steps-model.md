@@ -41,6 +41,11 @@ behind small registered contracts, and versioned definitions that pin what they 
 - Web elements carry the page address and the element path, so web robots use the same evidence model (ARC-9).
 - The model is published as JSON Schema (`schemaVersion: "2.0"`). The v1 shape is produced from v2, so API v1 and
   today's screens keep working.
+- Built in DocFlow 4.0 (30 Nov 2026), first step: v2 is computed from the stored v1 result when a document is read,
+  so nothing is migrated; storing v2 and producing v1 from it comes with the plug-in kinds. Field confidence is
+  `value` (what decisions use), `read` (before a person confirmed it) and `calibrated` (reserved for TRU-3): the
+  engine's own figure before DocFlow adjusts it is not stored today. Element ids are `p1.l3` (line, the ids AI engines
+  already cite), `p1.w12`, `p1.b0`, `p1.t0`, `p1.t0.r2c1`, `p1.kv0` and `p1.code0`.
 
 ### 2. Six plug-in kinds, one manifest contract (ARC-2)
 

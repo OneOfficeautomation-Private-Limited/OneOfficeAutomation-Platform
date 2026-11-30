@@ -30,5 +30,13 @@ below) and when certification starts.
 | Public API v2 (draft) | [api-v2.yaml](api-v2.yaml) | Draft |
 | Accuracy and cost baseline | [benchmark.md](benchmark.md) | Synthetic baseline done (50 invoices, 3 engine combinations); real invoices needed |
 
+## Phase 1 work (DocFlow 4.0, on DocFlow branch `da-v2-split-core`, not merged or released)
+
+| Item | Requirement | Status |
+| --- | --- | --- |
+| Process layer split into one module per area, with import rules | ARC-7 | Built, CI green (DocFlow `05bc700`) |
+| AI-answer parser that tolerates odd model output (one field empty and reviewed instead of a failed document) | benchmark finding 7 | Built |
+| Document model v2 computed on read, JSON Schemas, read-only API v2 routes (`/documents/{id}`, `/schemas/document`, `/types/{id}/schema`) | ARC-1, TRU-1, PAR-1 | Built |
+
 Rules for every item: additive only (API v1 keeps working), nothing merged or released without the product owner's
 OK, and every feature also works on premises and offline.

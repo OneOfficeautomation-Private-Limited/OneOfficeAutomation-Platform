@@ -73,7 +73,8 @@ ran on the CPU. The engine's time limit was raised to 15 minutes for this run an
    invoices.
 7. **DocFlow needs these changes before a local model can be the default** (phase 1, ADR-002 and ADR-003):
    reasoning control per connection (thinking off or effort low); a context size setting (Ollama used 4,096 tokens);
-   an answer parser that tolerates odd model output (a nested list in the answer failed a whole document); a way to
+   an answer parser that tolerates odd model output (a nested list in the answer failed a whole document; built in
+   DocFlow 4.0, not yet released); a way to
    cancel a test run; and sending one invoice at a time to a local model (parallel requests queued behind each other
    and hit the time limit).
 8. **Local vision models** need a "send page images" switch for `llm-local` (it exists for Azure OpenAI only).
