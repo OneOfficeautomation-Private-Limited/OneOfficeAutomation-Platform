@@ -109,6 +109,7 @@ public final class Platform {
         DEFAULTS.put("ai_gateway_mask_pii", 1);
         DEFAULTS.put("ai_gateway_max_mb", 20);
         DEFAULTS.put("ai_model_retire_warn_days", 60);
+        DEFAULTS.put("ai_default_connection", "");   // the gateway's default connection (Model names); empty: the first by name
         DEFAULTS.put("work_item_retention_days", 0);
         DEFAULTS.put("runner_usage_retention_days", 90);   // runners' CPU and memory history (29 Nov 2026); 0 = always
         DEFAULTS.put("backup_keep_days", 7);
@@ -675,6 +676,15 @@ public final class Platform {
         cached = null;
     }
 
+    /** The AI gateway's default connection (Model names, connections.manage): a connection's name, or empty for the first by name. */
+    void saveAiDefaultConnection(User by, String name, String ip) {
+        cr.require(by, "connections.manage", "choose the default model connection");
+        String n = name == null ? "" : name.trim();
+        if (!n.isEmpty() && db.one("SELECT name FROM model_connections WHERE name = ?", n) == null)
+            throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + n + "'", "Choose one from the list, or create it under Model Connections first.");
+        write(by, Map.of("ai_default_connection", n), ip);
+    }
+
     /** A whole number from 0 to max, or null (use the default) when empty. */
     private static Integer savingsNumber(Object v, String what, int max) {
         if (v == null || "".equals(v)) return null;
@@ -748,12 +758,12 @@ public final class Platform {
             }
             // the AI gateway (4.0) adds the calling service, the document and process, pages and cost
             db.update("INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, connection, " +
-                            "caller, document_id, process_id, pages, cost) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
+                            "caller, document_id, process_id, pages, cost, alias) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
                     cut(c.get("purpose"), 80), cut(c.get("provider"), 40), cut(c.get("model"), 200), num(c.get("input_tokens")), num(c.get("output_tokens")),
                     c.get("latency_ms") instanceof Number n ? n.longValue() : null,
                     masked == null ? null : cut(masked instanceof String ms ? ms : JsonLite.write(masked), 1000), tools == null ? null : cut(JsonLite.write(tools), 2000), cut(c.get("prompt_sha256"), 64),
                     cut(c.get("connection"), 60), cut(c.get("caller"), 60), cut(c.get("document_id"), 80), cut(c.get("process_id"), 80), num(c.get("pages")),
-                    c.get("cost") instanceof Number cost ? java.math.BigDecimal.valueOf(cost.doubleValue()) : null);
+                    c.get("cost") instanceof Number cost ? java.math.BigDecimal.valueOf(cost.doubleValue()) : null, cut(c.get("alias"), 60));
         }
     }
 

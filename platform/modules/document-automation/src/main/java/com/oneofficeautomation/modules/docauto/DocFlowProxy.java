@@ -52,13 +52,17 @@ public final class DocFlowProxy {
     public static final String DEFAULT_URL = "http://127.0.0.1:8085";
     public static final String TASK_KIND = "document_review";
 
-    /** The DocFlow routes the screens use (relative to /api/docs/v1/); anything else is not forwarded. */
+    /**
+     * The DocFlow routes the screens use (relative to /api/docs/v1/); anything else is not forwarded. Two of API v2's
+     * reads (1 Dec 2026, console screens) start with v2/: a document in model v2 (evidence, text-only pages) and the
+     * plug-in list; they are only read (GET).
+     */
     private static final Pattern ROUTES = Pattern.compile("^(df/[A-Za-z0-9._~/-]+|providers|costs|usage|admin/settings|admin/providers/[a-z0-9-]+/test"
-            + "|documents/[A-Za-z0-9_-]+/(result|page/\\d{1,4}\\.png|file))$");
+            + "|documents/[A-Za-z0-9_-]+/(result|page/\\d{1,4}\\.png|file)|v2/documents/[A-Za-z0-9_-]+|v2/plugins)$");
     private static final Pattern REVIEW = Pattern.compile("^df/documents/([A-Za-z0-9_-]+)/(review|reclassify)$");
     private static final Pattern FLOW_WRITE = Pattern.compile("^df/flows(/[A-Za-z0-9._-]+)?$");
     private static final Pattern FLOW_ROUTE = Pattern.compile("^df/flows/([A-Za-z0-9._-]+)(/.*)?$");
-    private static final Pattern DOC_ROUTE = Pattern.compile("^(?:df/)?documents/([A-Za-z0-9_-]+)(/.*)?$");
+    private static final Pattern DOC_ROUTE = Pattern.compile("^(?:df/|v2/)?documents/([A-Za-z0-9_-]+)(/.*)?$");
     /** Adding a reviewed document to a test set copies its file and values: the document is named in the body. */
     private static final Pattern TESTSET_DOC = Pattern.compile("^df/testsets/[A-Za-z0-9._-]+/documents$");
     private static final Set<String> REQUEST_HEADERS = Set.of("Content-Type", "Accept");
@@ -137,7 +141,8 @@ public final class DocFlowProxy {
             else throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
             return;
         }
-        if (!ROUTES.matcher(route).matches() || route.contains("..")) throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
+        if (!ROUTES.matcher(route).matches() || route.contains("..") || (route.startsWith("v2/") && !method.equals("GET")))
+            throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
         requirePermission(u, method, route);   // before the upload is read
         byte[] in = method.equals("GET") || method.equals("DELETE") ? null : body(ex);
         Map<String, String> headers = new HashMap<>();
@@ -298,7 +303,8 @@ public final class DocFlowProxy {
 
     /** One request to DocFlow with the token, tenant and person. */
     private HttpResponse<byte[]> send(String method, String route, String rawQuery, byte[] body, Map<String, String> headers, String person) {
-        HttpRequest.Builder rq = HttpRequest.newBuilder(URI.create(baseUrl() + "/api/docs/v1/" + route + (rawQuery == null ? "" : "?" + rawQuery)))
+        String path = route.startsWith("v2/") ? "/api/docs/v2/" + route.substring(3) : "/api/docs/v1/" + route;
+        HttpRequest.Builder rq = HttpRequest.newBuilder(URI.create(baseUrl() + path + (rawQuery == null ? "" : "?" + rawQuery)))
                 .timeout(Duration.ofMinutes(5)).header("X-OOA-Tenant", tenant())
                 // URL-encoded (UTF-8): display names may be Arabic, and header values must stay plain text
                 .header("X-OOA-User", java.net.URLEncoder.encode(person, StandardCharsets.UTF_8).replace("+", "%20"));

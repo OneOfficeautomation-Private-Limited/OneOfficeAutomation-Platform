@@ -7,6 +7,7 @@ import {
   type ReviewFlag, type ReviewTable, type ReviewTask, type ReviewValues, type Routing, type RefRow, type RuleType, type Source, type TestRun, modelName,
   type Combo, type SetRun, type TestSet, type TestSetItem,
 } from "./api";
+import { evidenceOf, textViewOf, type V2Document } from "./review/evidence";
 
 /**
  * The real DocFlow client: the Command Center forwards /api/docflow/… to the DocFlow service (/api/docs/v1/…) with the
@@ -471,11 +472,16 @@ export class HttpDocFlowApi implements DocFlowApi {
 
   async reviewTask(documentId: string): Promise<ReviewTask> {
     const id = encodeURIComponent(documentId);
-    const [d, flows, types, queue, result] = await Promise.all([
+    const [d, flows, types, queue, result, v2] = await Promise.all([
       this.call<DfDocument>("GET", `/df/documents/${id}`), this.flows(), this.call<DfDocType[]>("GET", "/df/doctypes"),
       this.call<(DfDocRow & { ageHours: number; slaHours: number })[]>("GET", "/df/review"),
       this.call<DfResult>("GET", `/documents/${id}/result`).catch(() => null),
+      // DocFlow 4.0's model v2 (evidence; files without page images): older DocFlow has none, and the screen looks as before
+      this.call<V2Document>("GET", `/v2/documents/${id}?include=elements`).catch(() => null),
     ]);
+    const evidence = evidenceOf(v2, (p) => ENGINE_NAMES[p] ?? p);
+    const inferred = new Set((v2?.fields ?? []).filter((f) => f.inferred && f.path === f.name).map((f) => f.name));
+    const textView = textViewOf(v2, d.file_name);
     const flow = flows.find((f) => f.id === d.flowId);
     const type = types.find((t) => t.id === d.doctype_id);
     const at = queue.findIndex((q) => q.id === documentId);
@@ -504,11 +510,13 @@ export class HttpDocFlowApi implements DocFlowApi {
       position: at >= 0 ? at + 1 : 1, of: Math.max(queue.length, 1),
       ...(at > 0 ? { previousId: queue[at - 1].id } : {}), ...(at >= 0 && at < queue.length - 1 ? { nextId: queue[at + 1].id } : {}),
       engineTrail: engines.length ? "read by " + engines.join(", re-read by ") + (result?.confidence ? ` (${pct(result.confidence)}%)` : "") : "—",
-      pages: (result?.pages ?? []).map((p, i) => {
+      // a file without page images (Word, Excel, HTML, e-mail, text) is shown as a document, not as pages
+      pages: textView ? [] : (result?.pages ?? []).map((p, i) => {
         const n = p.pageNumber ?? i + 1;
         return { number: n, image: this.pageUrl(documentId, n), width: p.width, height: p.height };
       }),
       pageLines: (result?.pages ?? []).flatMap((p) => p.lines.map((l) => ({ text: l.text }))).slice(0, 200),
+      ...(textView ? { textView } : {}),
       fields: defs.map((f) => {
         const flag = flagOf(f.name);
         const conf = d.confidence[f.name];
@@ -516,6 +524,7 @@ export class HttpDocFlowApi implements DocFlowApi {
         return {
           id: f.name, label: label(f), value: d.fields[f.name] === null || d.fields[f.name] === undefined ? "" : String(d.fields[f.name]),
           confidence: pct(conf) ?? 0, ...(flag ? { flagged: flag } : {}), ...(place ? { place } : {}),
+          ...(f.name in evidence ? { evidence: evidence[f.name] } : {}), ...(inferred.has(f.name) ? { inferred: true } : {}),
         };
       }),
       tables: tableDefs.map((f): ReviewTable => {
@@ -538,6 +547,11 @@ export class HttpDocFlowApi implements DocFlowApi {
         : [{ text: "Every check", passed: true, detail: "nothing to fix" }],
       documentReasons: reasons.filter((r) => !r.field || !known.has(r.field)).map((r) => (r.field ? `${r.field}: ${r.message}` : r.message)),
     };
+  }
+
+  /** The document's original file, as it came in (Open the original, for a file shown as text). */
+  documentFileUrl(documentId: string): string {
+    return `${this.base}/documents/${encodeURIComponent(documentId)}/file`;
   }
 
   /** A page of the document as an image (DocFlow renders it with the same geometry as OCR, so boxes fit). */

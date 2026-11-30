@@ -237,6 +237,34 @@ class AiGatewayTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void theDefaultConnectionAndEachModelNamesUseThisMonth() throws Exception {
+        // the default: the first by name until one is chosen; an unknown one is refused; empty goes back to the first
+        assertEquals("down", cr.aiGateway.defaults().get("defaultConnection"));
+        assertEquals("ok", cr.aiGateway.saveDefault(admin, Map.of("connection", "ok"), null).get("defaultConnection"));
+        assertEquals(List.of("ok"), cr.aiGateway.route(null, null), "a call naming nothing uses the chosen default");
+        assertThrows(OoaException.class, () -> cr.aiGateway.saveDefault(admin, Map.of("connection", "nope"), null));
+        assertEquals("down", cr.aiGateway.saveDefault(admin, Map.of("connection", ""), null).get("defaultConnection"));
+        assertTrue(((Number) db.one("SELECT COUNT(*) AS n FROM audit WHERE action = 'settings.update'").get("n")).intValue() >= 2, "each choice is audited");
+
+        // calls through an alias are recorded with it, and counted per alias, connection and service
+        cr.aiGateway.saveAlias(admin, "document-extract", Map.of("connection", "down", "fallbacks", List.of("ok")), null);
+        for (int i = 0; i < 2; i++) assertEquals(200, call("ai/v1/chat", "POST", ask("document-extract", "INV-" + i), "svc-token-1", null).statusCode());
+        assertEquals("document-extract", db.one("SELECT alias FROM ai_calls WHERE connection = 'ok' ORDER BY ts DESC LIMIT 1").get("alias"));
+        Map<String, Object> a = cr.aiGateway.aliasesWithUsage().get(0);
+        Map<String, Object> month = (Map<String, Object>) a.get("thisMonth");
+        assertTrue(((Number) month.get("calls")).longValue() >= 2, month.toString());
+        assertEquals(2L, ((Number) ((Map<String, Object>) month.get("byConnection")).get("ok")).longValue(), month.toString());
+        assertEquals(List.of("Document Automation"), month.get("askedBy"));
+        assertTrue(((Number) ((Map<String, Object>) month.get("cost")).get("USD")).doubleValue() > 0, month.toString());
+        // the route Model names reads: aliases with use, and the default
+        HttpResponse<String> listed = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + "/api/ai/v1/aliases"))
+                .header("Authorization", "Bearer " + cr.login("admin", "Admin-Passw0rd-2026", null).get("token")).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, listed.statusCode(), listed.body());
+        assertTrue(listed.body().contains("\"thisMonth\"") && listed.body().contains("\"defaultConnection\":\"down\""), listed.body());
+    }
+
+    @Test
     void requestsAreChecked() throws Exception {
         assertEquals(400, call("ai/v1/chat", "POST", Map.of("connection", "ok", "messages", List.of()), "svc-token-1", null).statusCode());
         assertEquals(400, call("ai/v1/chat", "POST", Map.of("connection", "ok", "messages", List.of(Map.of("role", "tool", "content", "x"))), "svc-token-1", null).statusCode());

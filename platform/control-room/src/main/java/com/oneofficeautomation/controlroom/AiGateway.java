@@ -162,10 +162,73 @@ public final class AiGateway {
         return List.of(d);
     }
 
-    /** The first connection by name (as for agents that name none), or null. */
+    /**
+     * The connection an alias not set uses: the one chosen on Model names (ai_default_connection) while it exists, else
+     * the first by name (as for agents that name none), or null when there is none.
+     */
     String defaultConnection() {
+        String chosen = String.valueOf(cr.platform.setting("ai_default_connection")).trim();
+        if (!chosen.isEmpty() && !"null".equals(chosen) && cr.db.one("SELECT name FROM model_connections WHERE name = ?", chosen) != null) return chosen;
         Map<String, Object> r = cr.db.one("SELECT name FROM model_connections ORDER BY name LIMIT 1");
         return r == null ? null : (String) r.get("name");
+    }
+
+    /** The default connection for Model names: {chosen (the setting, may be empty), defaultConnection (the one used now)}. */
+    public Map<String, Object> defaults() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Object chosen = cr.platform.setting("ai_default_connection");
+        out.put("chosen", chosen == null ? "" : String.valueOf(chosen));
+        out.put("defaultConnection", defaultConnection());
+        return out;
+    }
+
+    /** Chooses the default connection ({connection: name, or "" for the first by name}); connections.manage. */
+    public Map<String, Object> saveDefault(User by, Map<String, Object> body, String ip) {
+        Object c = body.get("connection");
+        cr.platform.saveAiDefaultConnection(by, c == null ? "" : String.valueOf(c), ip);
+        return defaults();
+    }
+
+    /**
+     * Every alias with this month's use, for Model names: calls, tokens and cost (per currency) through the alias, how
+     * many calls went to each connection (fallbacks and failed attempts included), and the services that asked for it.
+     */
+    public List<Map<String, Object>> aliasesWithUsage() {
+        java.time.Instant month = java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        Map<String, Map<String, Object>> use = new LinkedHashMap<>();
+        Map<String, String> currency = new HashMap<>();
+        for (Map<String, Object> r : cr.db.query("SELECT name, currency FROM model_connections"))
+            currency.put((String) r.get("name"), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
+        for (Map<String, Object> r : cr.db.query("SELECT alias, connection, caller, COUNT(*) AS n, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS t, SUM(cost) AS c "
+                + "FROM ai_calls WHERE alias IS NOT NULL AND ts >= ? GROUP BY alias, connection, caller", month)) {
+            Map<String, Object> u = use.computeIfAbsent((String) r.get("alias"), k -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("calls", 0L); m.put("tokens", 0L); m.put("cost", new LinkedHashMap<String, Double>()); m.put("byConnection", new LinkedHashMap<String, Long>()); m.put("askedBy", new ArrayList<String>());
+                return m;
+            });
+            long n = ((Number) r.get("n")).longValue(), t = r.get("t") == null ? 0 : ((Number) r.get("t")).longValue();
+            u.put("calls", (Long) u.get("calls") + n);
+            u.put("tokens", (Long) u.get("tokens") + t);
+            String conn = r.get("connection") == null ? "" : (String) r.get("connection");
+            @SuppressWarnings("unchecked") Map<String, Long> by = (Map<String, Long>) u.get("byConnection");
+            if (!conn.isEmpty()) by.merge(conn, n, Long::sum);
+            if (r.get("c") instanceof Number cost) {
+                @SuppressWarnings("unchecked") Map<String, Double> costs = (Map<String, Double>) u.get("cost");
+                costs.merge(currency.getOrDefault(conn, ""), Math.round(cost.doubleValue() * 1_000_000) / 1_000_000.0, Double::sum);
+            }
+            String caller = (String) r.get("caller");
+            Caller known = caller == null ? null : callers.get(caller);
+            String asked = known != null ? known.recordedAs() : caller;
+            @SuppressWarnings("unchecked") List<String> askedBy = (List<String>) u.get("askedBy");
+            if (asked != null && !askedBy.contains(asked)) askedBy.add(asked);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> a : aliases()) {
+            Map<String, Object> m = new LinkedHashMap<>(a);
+            m.put("thisMonth", use.getOrDefault((String) a.get("alias"), Map.of("calls", 0L, "tokens", 0L, "cost", Map.of(), "byConnection", Map.of(), "askedBy", List.of())));
+            out.add(m);
+        }
+        return out;
     }
 
     // ===================== a call =====================
@@ -213,7 +276,7 @@ public final class AiGateway {
                 ActionContext ctx = context(conn, runId, work);
                 Map<String, Object> r = AiBridge.chat(ctx, new AiBridge.Settings(name, null, null, null, null, temperature, maxTokens, mask, null, null, timeout),
                         messages, json, options, purpose);
-                record(c, work, conn, documentId, processId, pages);
+                record(c, work, conn, alias, documentId, processId, pages);
                 recorded = true;
                 Map<String, Object> out = new LinkedHashMap<>(r);
                 out.put("alias", alias);
@@ -229,7 +292,7 @@ public final class AiGateway {
                 throw new OoaException("AI.WORKDIR", "Cannot prepare the AI call: " + e.getMessage(), "Check that the server's data folder has space and that the service account may write there.");
             } finally {
                 if (work != null) {
-                    if (!recorded) record(c, work, conn, documentId, processId, pages);   // a failed attempt that reached the model is kept too
+                    if (!recorded) record(c, work, conn, alias, documentId, processId, pages);   // a failed attempt that reached the model is kept too
                     try (var files = Files.walk(work)) { files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); } catch (IOException ignored) { }
                 }
             }
@@ -277,8 +340,8 @@ public final class AiGateway {
         return new ActionContext(runId, "ai-gateway", null, work, new HashMap<>(), services, new AtomicBoolean(), List::of, null);
     }
 
-    /** The attempt's governance record as ai_calls rows, with the caller, document, process, pages and cost. */
-    private void record(Caller c, Path work, Map<String, Object> conn, String documentId, String processId, Integer pages) {
+    /** The attempt's governance record as ai_calls rows, with the caller, the alias asked for, document, process, pages and cost. */
+    private void record(Caller c, Path work, Map<String, Object> conn, String alias, String documentId, String processId, Integer pages) {
         Path log = work.resolve("ai-governance.jsonl");
         if (!Files.exists(log)) return;
         try {
@@ -287,6 +350,7 @@ public final class AiGateway {
                 if (line.isBlank()) continue;
                 Map<String, Object> call = new LinkedHashMap<>((Map<String, Object>) JsonLite.parse(line));
                 call.put("caller", c.name());
+                call.put("alias", alias);
                 call.put("document_id", documentId);
                 call.put("process_id", processId);
                 call.put("pages", pages);

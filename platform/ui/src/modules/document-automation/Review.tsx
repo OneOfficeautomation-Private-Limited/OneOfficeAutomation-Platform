@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Field, Icon, IconButton, Select, TextInput } from "../../components";
-import type { DocFlowApi, DocType, Place, ReviewTask, ReviewValues, TableRow } from "./api";
+import type { DocFlowApi, DocType, Evidence, Place, ReviewField, ReviewTask, ReviewValues, TableRow } from "./api";
 import { HINTS } from "./help";
 import { AddToTestSet } from "./review/AddToTestSet";
 import { EInvoicePanel } from "./review/EInvoicePanel";
 import { PageView, type PageBox } from "./review/PageView";
 import { TableField } from "./review/TableField";
+import { TextDoc, marked } from "./review/TextDoc";
+import { whereText } from "./review/evidence";
 
 /** Common reasons to reject a document; any other is typed. */
 const REJECT_REASONS = ["Not a document we process", "Duplicate of one already received", "Unreadable or incomplete", "Wrong supplier or customer", "Sent to us by mistake"];
@@ -107,8 +109,10 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
   const select = (field: string, row: number | null = null) => {
     setSel({ field, row });
     const t = task.tables.find((x) => x.id === field);
-    const place: Place | undefined = t ? (row !== null ? t.rowPlaces?.[row] : t.place) : task.fields.find((f) => f.id === field)?.place;
-    const at = place?.page != null ? task.pages.findIndex((p) => p.number === place.page) : -1;
+    const fld = t ? undefined : task.fields.find((f) => f.id === field);
+    const place: Place | undefined = t ? (row !== null ? t.rowPlaces?.[row] : t.place) : fld?.place;
+    const pageAt = place?.page ?? fld?.evidence?.page ?? null;   // DocFlow's evidence names the page when grounding did not
+    const at = pageAt != null ? task.pages.findIndex((p) => p.number === pageAt) : -1;
     if (at >= 0) setPageIndex(at);
   };
   /** A box on the page was clicked: choose its field and put the cursor in it. */
@@ -128,6 +132,9 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
       : t.place?.bbox && t.place.page === pageNo ? [{ key: t.id, label: t.label, bbox: t.place.bbox }] : []),
   ];
   const selectedKey = sel ? (sel.row !== null ? `${sel.field}#${sel.row}` : sel.field) : null;
+  // the chosen value's evidence (DocFlow 4.0): its words marked on the page, or its line in a file shown as text
+  const chosen: Evidence | null = sel && sel.row === null ? task.fields.find((f) => f.id === sel.field)?.evidence ?? null : null;
+  const asText = !!task.textView;
   const isSel = (id: string) => sel?.field === id;
 
   return (
@@ -155,9 +162,11 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
 
       <div className="df-review">
         <section className="df-review-page" aria-label="Document page">
-          {task.pages.length ? (
+          {task.textView ? (
+            <TextDoc view={task.textView} name={task.name} chosen={chosen} fileUrl={api.documentFileUrl?.(task.documentId)} trail={task.engineTrail} />
+          ) : task.pages.length ? (
             <PageView name={task.name} pages={task.pages} index={Math.min(pageIndex, task.pages.length - 1)} onIndex={setPageIndex}
-              boxes={boxes} selected={selectedKey} onSelect={onBox} trail={task.engineTrail} />
+              boxes={boxes} selected={selectedKey} onSelect={onBox} trail={task.engineTrail} marks={chosen && chosen.page === pageNo ? chosen.boxes : []} />
           ) : (<>
             <div className="df-review-tools"><span className="df-muted">No page image: the text read is shown · {task.engineTrail}</span></div>
             <div className="df-page-view">
@@ -173,7 +182,8 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
           <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--ui-divider)" }}>
             <b style={{ fontSize: 14 }}>{flagged.filter((f) => !fixed(f.id)).length + unplaced.length > 0 ? `${toCheck} field${toCheck > 1 ? "s" : ""} need${toCheck > 1 ? "" : "s"} you`
               : !toCheck && task.documentReasons.length ? "The document needs your check" : "All flagged fields checked"}</b>
-            <div className="df-muted">Click a field to see it on the page. Check the highlighted value, then approve.</div>
+            <div className="df-muted">{asText ? "Click a field to see its words in the file. Check the marked words, then approve."
+              : "Click a field to see it on the page. Check the highlighted value, then approve."}</div>
           </div>
           <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, overflow: "auto", flex: 1 }}>
             {notThisType && task.status === "review" && (
@@ -196,7 +206,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                   {f.label}<span className="df-grow" />{fixed(f.id) ? <Chip tone="ok">Corrected</Chip> : f.value === "" ? <Chip tone="warn">Not read</Chip> : <Chip tone="warn">Read at {f.confidence}%</Chip>}</label>
                 <input id={"df-f-" + f.id} className="ui-input df-num" dir="auto" style={{ marginTop: 6 }} value={values[f.id] ?? ""}
                   onFocus={() => select(f.id)} onChange={(e) => setValue(f.id, e.target.value)} />
-                <Where place={f.place} />
+                {f.evidence !== undefined || f.inferred ? <EvidenceQuote f={f} asText={asText} onShow={() => select(f.id)} /> : <Where place={f.place} />}
                 {!fixed(f.id) && <div className="df-text-warn" style={{ marginTop: 6 }}>{f.flagged!.reason}</div>}
                 {f.flagged!.suggestion && !fixed(f.id) && (
                   <div className="df-card df-head-row" style={{ marginTop: 10, padding: "8px 10px" }}>
@@ -213,6 +223,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                   {f.label}<span className="df-grow" /><Chip tone="warn">Read at {f.confidence}%</Chip></label>
                 <input id={"df-f-" + f.id} className="ui-input df-num" dir="auto" style={{ marginTop: 6 }} value={values[f.id] ?? ""}
                   onFocus={() => select(f.id)} onChange={(e) => setValue(f.id, e.target.value)} />
+                {(f.evidence || f.inferred) && <EvidenceQuote f={f} asText={asText} onShow={() => select(f.id)} />}
                 <div className="df-text-warn" style={{ marginTop: 6 }}>Not found on the page: check it against the document</div>
               </div>
             ))}
@@ -224,6 +235,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                 <input id={"df-f-" + f.id} className="ui-input df-num" dir="auto" value={values[f.id] ?? ""}
                   onFocus={() => select(f.id)} onChange={(e) => setValue(f.id, e.target.value)} />
                 <Chip tone="ok" dot={false}>{f.confidence}%</Chip>
+                {f.evidence ? <LineLink e={f.evidence} label={f.label} onShow={() => select(f.id)} /> : <span />}
                 <Where place={f.place} grid />
               </div>
             ))}
@@ -294,6 +306,29 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
       </Dialog>
     </div>
   );
+}
+
+/** The quote under a field (board "DDI · Evidence A"): where it was read, the line with the value's words marked, and by what. */
+function EvidenceQuote({ f, asText, onShow }: { f: ReviewField; asText: boolean; onShow: () => void }) {
+  if (f.inferred) return <div className="df-ev"><div className="df-ev-from">Worked out, not printed on the document</div></div>;
+  const e = f.evidence;
+  if (e === undefined) return null;
+  if (e === null) return <div className="df-ev"><div className="df-ev-from">No line of the document was cited for it</div></div>;
+  const on = f.place?.grounded === true ? (asText ? "the words are in the file" : "the words are on the page")
+    : f.place?.grounded === false ? (asText ? "not found in the file" : "not found on the page") : "";
+  return (
+    <div className="df-ev" aria-label={"Where " + f.label + " was read"}>
+      <div className="df-ev-from"><span>From {whereText(e)}</span><span className="df-grow" />
+        <button type="button" className="df-linklike" onClick={onShow}>{asText ? "Show in the file" : "Show on page"}</button></div>
+      <div className="df-ev-quote" dir="auto">{marked(e.text, e.mark, true)}</div>
+      {(e.engine || on) && <div className="df-ev-from">{[e.engine ? "Read by " + e.engine : "", on].filter(Boolean).join(" · ")}</div>}
+    </div>
+  );
+}
+
+/** A checked field's line, as a link that shows it (the quote on hover). */
+function LineLink({ e, label, onShow }: { e: Evidence; label: string; onShow: () => void }) {
+  return <button type="button" className="df-linklike" title={e.text} aria-label={`Show ${label}, ${whereText(e)}`} onClick={onShow}>line {e.line}</button>;
 }
 
 /** Where a value came from, when that matters to the reviewer: not found on the page, or confirmed by e-invoice data. */

@@ -131,6 +131,28 @@ pre.cc-log { white-space: pre-wrap; word-break: break-word; }
 .cc-meter > span { display: block; height: 100%; background: var(--ui-success); }
 .cc-meter > span.is-high { background: var(--ui-warning-text); }
 .cc-meter > span.is-full { background: var(--ui-error-text); }
+/* Model Connections and Model names (1 Dec 2026, boards "DDI · Model Connections A" and "Model names A"): the retiring strip
+   (text 14:1 on its fill), secondary text, the Runs line in the form, and the model name's side panel */
+.cc-mc-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e3c48a; border-radius: var(--ui-radius);
+  background: var(--ui-running-bg); color: var(--ui-text); font-size: 13.5px; }
+.cc-mc-dim { color: var(--ui-text-2); }
+.cc-mc-runs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.cc-mc-runs > span:first-child { font-weight: 600; }
+.cc-mn-split { display: flex; gap: 12px; align-items: flex-start; min-height: 0; }
+.cc-mn-split > .cc-list-panel { flex: 1; min-width: 0; }
+.cc-mn-side { width: 400px; flex: none; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-bg); display: flex; flex-direction: column; }
+.cc-mn-side-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-mn-side-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.cc-mn-side-foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-mn-chain { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cc-mn-then { color: var(--ui-text-2); font-weight: 700; }
+.cc-mn-fallback { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; border: 1px solid var(--ui-field); border-radius: var(--ui-radius); }
+.cc-mn-fallback > .cc-mn-n { width: 20px; height: 20px; border-radius: 50%; background: var(--ui-accent); color: #ffffff; font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cc-mn-fallback > select { flex: 1; min-width: 0; }
+.cc-mn-facts { padding: 10px 12px; border-radius: var(--ui-radius); background: var(--ui-soft); display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.cc-mn-default { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
+@media (max-width: 900px) { .cc-mn-split { flex-direction: column; } .cc-mn-side { width: 100%; } }
 .cc-install { display: grid; gap: 6px; max-width: 640px; margin-top: 12px; }
 .cc-settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
 .cc-settings-nav { display: grid; gap: 2px; position: sticky; top: 0; }

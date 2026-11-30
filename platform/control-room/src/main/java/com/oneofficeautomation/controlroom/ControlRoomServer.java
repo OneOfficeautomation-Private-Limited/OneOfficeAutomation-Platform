@@ -710,7 +710,10 @@ public final class ControlRoomServer {
             case "governance" -> sendJson(ex, 200, cr.platform.aiGovernance(u, q));
             // model aliases of the AI gateway (4.0): the names services ask for, mapped to Model connections and fallbacks
             case "ai" -> {
-                if (m.equals("GET") && route.equals("ai/v1/aliases")) sendJson(ex, 200, Map.of("aliases", cr.aiGateway.aliases()));
+                // with this month's use per alias and the default connection (Model names, 1 Dec 2026)
+                if (m.equals("GET") && route.equals("ai/v1/aliases")) sendJson(ex, 200, Map.of("aliases", cr.aiGateway.aliasesWithUsage(), "default", cr.aiGateway.defaults()));
+                else if (m.equals("GET") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.defaults());
+                else if (m.equals("PUT") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.saveDefault(u, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) sendJson(ex, 200, cr.aiGateway.saveAlias(u, seg[3], map(body(ex)), ip));
                 else if (m.equals("DELETE") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) { cr.aiGateway.deleteAlias(u, seg[3], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);

@@ -20,6 +20,7 @@ import { Setup } from "./Setup";
 import { Inbox } from "./Inbox";
 import { Licenses } from "./Licenses";
 import { ModelConnections } from "./ModelConnections";
+import { ModelNames } from "./ModelNames";
 import { Queues } from "./Queues";
 import { Roles } from "./Roles";
 import { Schedules } from "./Schedules";
@@ -38,7 +39,7 @@ import { HelpLinks } from "../shell/HelpLinks";
 
 /** The pages this console shows itself so far; every other page opens in today's console. */
 /** The kernel's pages this console shows itself, and every module page (modules/<id>/pages.tsx); other pages open in today's console. */
-const LOCAL = new Set<string>(["setup", "status", "activity", "audit", "automation", "connections", "credentials", "devices", "events", "globals", "inbox", "licenses", "locks", "queues", "roles", "savedconn", "schedules", "settings", "teams", "templates", "toolkits", "triggers", "users"].concat(Object.keys(MODULE_PAGES)));
+const LOCAL = new Set<string>(["setup", "status", "activity", "audit", "aliases", "automation", "connections", "credentials", "devices", "events", "globals", "inbox", "licenses", "locks", "queues", "roles", "savedconn", "schedules", "settings", "teams", "templates", "toolkits", "triggers", "users"].concat(Object.keys(MODULE_PAGES)));
 /** Pages that became tabs of another page (insights: item 7, 1 Nov 2026): their old addresses open the tab, so links keep working. */
 const MOVED = MOVED_PAGES;
 /** The page in the address (#/activity, or #/activity?run=<id> for one run), so a page can be linked to and the browser's Back works. */
@@ -188,6 +189,7 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
           {page === "savedconn" && <Connections api={api} user={user} onNotice={setNotice} />}
           {page === "toolkits" && <Toolkits api={api} user={user} onNotice={setNotice} />}
           {page === "connections" && <ModelConnections api={api} user={user} onNotice={setNotice} />}
+          {page === "aliases" && <ModelNames api={api} user={user} onNotice={setNotice} />}
           {page === "automation" && (agentsTab !== "public" && studio && user.permissions.includes("repo.checkin")
             ? <Suspense fallback={<p className="st-pad">Loading your workspace…</p>}>
                 <StudioApp api={studioApi} embedded={{ onPublic: openPublic, onEditing: setEditing, startNew: agentsTab === "new", request: repoRequest ?? undefined }} /></Suspense>

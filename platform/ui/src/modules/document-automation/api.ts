@@ -62,7 +62,24 @@ export interface RowPlace extends Place { cells: Record<string, Place> }
  * reason (low_confidence, required_missing, validation, not_grounded, rule...); suggestion: a value that makes the checks pass.
  */
 export interface ReviewFlag { reason: string; kind?: string; suggestion?: string }
-export interface ReviewField { id: string; label: string; value: string; confidence: number; flagged?: ReviewFlag; place?: Place }
+/**
+ * Where a value was read (DocFlow's evidence, document model v2, 1 Dec 2026): the line it came from, quoted, with the
+ * value's words marked; their boxes on the page (page images only); in a table, the table, row and cell.
+ */
+export interface Evidence {
+  lineId: string; line: number; page: number | null; text: string; mark: [number, number] | null; boxes: Box[];
+  table?: number; row?: number; cellId?: string; cellMark?: [number, number] | null;
+  /** The engine or model that read it. */
+  engine?: string;
+}
+export interface ReviewField { id: string; label: string; value: string; confidence: number; flagged?: ReviewFlag; place?: Place;
+  /** Where it was read; null when no line was cited. inferred: worked out, not printed on the document. */
+  evidence?: Evidence | null; inferred?: boolean }
+/** A file read as a file (Office, HTML, e-mail, text): its text as numbered lines, headings and tables, for the review screen. */
+export type TextBlock =
+  | { kind: "line"; id: string; no: number; text: string; heading?: boolean }
+  | { kind: "table"; id: string; from: number; to: number; rows: { id: string; cells: { id: string; text: string; header?: boolean }[] }[] };
+export interface TextView { fileKind: string; blocks: TextBlock[] }
 export type TableRow = Record<string, string>;
 /** A table field (line items): its columns, the rows read, and where the table and each row are on the pages. */
 export interface ReviewTable {
@@ -88,6 +105,8 @@ export interface ReviewTask {
   engineTrail: string; pages: ReviewPage[];
   /** The page's text, shown only when there is no page image (an e-invoice XML on its own). */
   pageLines: { text: string; mark?: "flag" | "ok"; bold?: boolean }[];
+  /** A file without page images (Word, Excel, HTML, e-mail, text): shown as a document instead of pages (DocFlow 4.0). */
+  textView?: TextView;
   fields: ReviewField[]; tables: ReviewTable[]; checks: ReviewCheck[]; einvoice: EInvoice | null;
   /** Why the whole document needs review, not one field (document confidence, a failed check, type not recognised). */
   documentReasons: string[];
@@ -467,6 +486,8 @@ export interface DocFlowApi {
   deleteMailRule(id: string): Promise<void>;
   tryMailRule(account: string, conditions: MailConditions, rule?: string): Promise<MailTry>;
   reviewTask(documentId: string): Promise<ReviewTask>;
+  /** The document's original file (Open the original, for files shown as text); absent where there is no file. */
+  documentFileUrl?(documentId: string): string;
   /** Saves the review; `next` is the next document waiting in the same process, if any. */
   /** note: the reviewer's reason (why it was rejected), kept with the document. */
   completeReview(documentId: string, fields: ReviewValues, decision: "approve" | "reject", note?: string): Promise<{ next?: string }>;

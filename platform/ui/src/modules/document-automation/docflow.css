@@ -146,7 +146,7 @@
 .df-flag { border: 2px solid #b86e00; border-radius: 8px; padding: 12px; background: #fffaf1; }
 .df-review-why { padding: 10px 12px; border-radius: 8px; background: var(--ui-running-bg); color: var(--ui-warning-text); }
 .df-review-why ul { margin: 4px 0 0; padding-inline-start: 18px; }
-.df-field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: center; }
+.df-field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto; gap: 10px; align-items: center; }
 .df-mark { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #ffffff; flex: none; }
 .df-bars { display: flex; align-items: flex-end; gap: 10px; height: 200px; margin-top: 16px; border-bottom: 1px solid var(--ui-border); padding: 0 4px; }
 .df-bar { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
@@ -180,6 +180,25 @@
 .df-box:hover { background: rgba(47, 111, 222, .16); }
 .df-box:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .df-box.is-flag { border-color: #b86e00; background: rgba(245, 179, 61, .2); }
+/* Evidence (1 Dec 2026, board "DDI · Evidence A"): the chosen value's words marked on the page and in the quote under the
+   field (text 14.6:1 on the fill, the outline 4.6:1 on it and 5.2:1 on white) */
+.df-evmark { position: absolute; pointer-events: none; background: rgba(255, 243, 176, .55); outline: 2px solid #a15c00; outline-offset: 1px; border-radius: 2px; }
+.df-ev { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.df-ev-from { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ui-text-2); }
+.df-ev-quote { padding: 6px 8px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-soft); font-size: 13px; overflow-wrap: anywhere; }
+.df-ev-quote mark, .df-text mark { background: #fff3b0; color: var(--ui-text); outline: 2px solid #a15c00; border-radius: 2px; padding: 0 2px; font-weight: 700; }
+.df-linklike { border: 0; background: none; padding: 0; color: var(--ui-accent-text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: underline; white-space: nowrap; }
+/* Files without pages (board "Files without pages A"): numbered lines, headings and tables, as in the file */
+.df-text { margin: 0 auto; max-width: 900px; background: #ffffff; border: 1px solid var(--ui-border); font-size: 13px; line-height: 1.5; color: var(--ui-text); }
+.df-text-line { display: grid; grid-template-columns: 56px minmax(0, 1fr); min-height: 24px; }
+.df-text-no { background: var(--ui-soft); color: var(--ui-text-3); font-size: 11.5px; text-align: right; padding: 3px 8px 0 0; border-right: 1px solid var(--ui-border); font-variant-numeric: tabular-nums; }
+.df-text-line.is-chosen .df-text-no { color: var(--ui-text); font-weight: 700; }
+.df-text-x { padding: 2px 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.df-text-x.is-heading { font-weight: 700; font-size: 15px; }
+.df-text-table { border-collapse: collapse; margin: 4px 0; font-size: 13px; }
+.df-text-table td, .df-text-table th { border: 1px solid var(--ui-border); padding: 2px 8px; text-align: left; vertical-align: top; }
+.df-text-table th { background: var(--ui-soft); font-weight: 700; }
+.df-kind { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .df-box.is-row { border-style: dashed; }
 .df-box.is-selected { z-index: 2; border: 3px solid var(--ui-accent); border-style: solid; background: rgba(47, 111, 222, .18); box-shadow: 0 0 0 4px rgba(47, 111, 222, .25); }
 .df-tool-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--ui-divider); }

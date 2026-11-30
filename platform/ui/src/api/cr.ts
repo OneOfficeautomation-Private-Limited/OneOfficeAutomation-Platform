@@ -203,7 +203,17 @@ export type Toolkit = { id: string; name: string; version?: string; versions?: s
   enabled: boolean; used_by: number; custom?: boolean };
 export type ModelConnection = { name: string; provider: string; model?: string | null; model_type?: string | null; base_url?: string | null; key_ref?: string | null;
   description?: string | null; allowed_roles?: string[]; monthly_tokens?: number | null; tokens_this_month?: number; calls_per_minute?: number | null; calls_per_run?: number | null;
-  pii_analyzer_url?: string | null; content_check?: string | null; updated?: string; updated_by?: string };
+  pii_analyzer_url?: string | null; content_check?: string | null; updated?: string; updated_by?: string;
+  /** The model catalogue (1 Dec 2026): where the provider keeps the data, prices per 1,000 tokens, the provider's retirement date (YYYY-MM-DD). */
+  region?: string | null; price_in_per_1k?: number | null; price_out_per_1k?: number | null; currency?: string | null; retires_on?: string | null;
+  /** Worked out by the server: retiring within the warning time; a model on this computer or network. */
+  retiring?: boolean; local?: boolean };
+/** A model name (alias) of the AI gateway: the name services ask for, its connection and fallbacks, and this month's use. */
+export type ModelAlias = { alias: string; connection: string; fallbacks: string[]; description?: string | null; provider?: string; model?: string; local?: boolean; retiring?: boolean;
+  missing?: boolean; updated?: string; updated_by?: string | null;
+  thisMonth?: { calls: number; tokens: number; cost: Record<string, number>; byConnection: Record<string, number>; askedBy: string[] } };
+/** The gateway's default connection: the one chosen (may be empty: the first by name) and the one used now. */
+export type ModelDefault = { chosen: string; defaultConnection: string | null };
 export type AgentApi = { id: string; name: string; bot_path: string; device_id?: string | null; pool_id?: string | null; serverless?: boolean; timeout_seconds: number; enabled: boolean;
   created_by?: string; created?: string; last_used?: string | null; calls: number; url: string };
 export type RepoAgent = { path: string; bot_id?: string; name?: string; description?: string | null; latest_version: number; production_version?: number | null; locked_by?: string | null;
@@ -597,6 +607,11 @@ export class CrApi {
   async saveModelConnection(name: string, b: Record<string, unknown>) { await this.call("PUT", "connections/" + encodeURIComponent(name), b); }
   async deleteModelConnection(name: string) { await this.call("DELETE", "connections/" + encodeURIComponent(name)); }
   testModelConnection(b: Record<string, unknown>) { return this.call<{ ok: boolean; ms?: number; answer?: string; message?: string }>("POST", "connections/test", b); }
+  /** Model names (the AI gateway's aliases), with this month's use and the default connection. */
+  modelAliases() { return this.call<{ aliases: ModelAlias[]; default: ModelDefault }>("GET", "ai/v1/aliases"); }
+  saveModelAlias(alias: string, b: { connection: string; fallbacks: string[]; description?: string }) { return this.call<ModelAlias>("PUT", "ai/v1/aliases/" + encodeURIComponent(alias), b); }
+  async deleteModelAlias(alias: string) { await this.call("DELETE", "ai/v1/aliases/" + encodeURIComponent(alias)); }
+  saveModelDefault(connection: string) { return this.call<ModelDefault>("PUT", "ai/v1/default", { connection }); }
   // ---- Agent APIs: an agent behind its own address and token ----
   async agentApis() { return (await this.call<{ tasks?: AgentApi[] }>("GET", "apitasks")).tasks ?? []; }
   // ---- Agent Repository: folders and their permissions, agents with versions, labels, live production and approvals ----

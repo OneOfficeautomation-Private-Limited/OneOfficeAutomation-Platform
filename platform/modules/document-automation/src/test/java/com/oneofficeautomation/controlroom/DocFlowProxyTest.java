@@ -93,6 +93,19 @@ class DocFlowProxyTest {
             ex.getResponseBody().write(b);
             ex.close();
         });
+        // API v2's two reads (console screens): recorded like v1, answered with a small document
+        docflow.createContext("/api/docs/v2/", ex -> {
+            Map<String, String> m = new HashMap<>();
+            m.put("method", ex.getRequestMethod());
+            m.put("uri", ex.getRequestURI().toString());
+            m.put("auth", String.valueOf(ex.getRequestHeaders().getFirst("Authorization")));
+            seen.add(m);
+            byte[] b = "{\"schemaVersion\":\"2.0\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
         docflow.start();
         cr.platform.updateSettings(admin, Map.of("docflow_url", "http://127.0.0.1:" + docflow.getAddress().getPort(), "docflow_token_ref", "docflow/service/token"), null);
         @SuppressWarnings("unchecked") Map<String, Object> agent = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"post_invoice\",\"name\":\"Post invoice\",\"description\":\"Posts to the ERP\","
@@ -139,6 +152,23 @@ class DocFlowProxyTest {
         assertEquals(404, call("GET", "/api/docflow/admin/installer.bat", null).statusCode());
         assertEquals(404, call("GET", "/api/docflow/df/../admin/update", null).statusCode());
         assertTrue(seen.isEmpty());
+    }
+
+    @Test void apiV2sTwoReadsAreForwardedAndNothingElseOfIt() throws Exception {
+        seen.clear();
+        HttpResponse<String> doc = call("GET", "/api/docflow/v2/documents/d7?include=elements&include=markdown", null);
+        assertEquals(200, doc.statusCode(), doc.body());
+        assertEquals("{\"schemaVersion\":\"2.0\"}", doc.body());
+        Map<String, String> m = got("GET", "/api/docs/v2/documents/d7?include=elements&include=markdown");
+        assertEquals("Bearer svc-123", m.get("auth"));
+        assertTrue(seen.stream().anyMatch(x -> x.get("uri").equals("/api/docs/v1/df/documents/d7")), "the document's process folder is checked first");
+        assertEquals(200, call("GET", "/api/docflow/v2/plugins", null).statusCode());
+        got("GET", "/api/docs/v2/plugins");
+        seen.clear();
+        assertEquals(404, call("POST", "/api/docflow/v2/plugins", "{}").statusCode(), "v2 is only read");
+        assertEquals(404, call("GET", "/api/docflow/v2/schemas/document", null).statusCode(), "only the two reads the screens use");
+        assertEquals(404, call("GET", "/api/docflow/v2/documents/../plugins", null).statusCode());
+        assertTrue(seen.isEmpty(), seen.toString());
     }
 
     @Test void docFlowVersionsAreComparedWithTheTestedOne() {
