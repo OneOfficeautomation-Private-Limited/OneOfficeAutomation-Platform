@@ -63,6 +63,13 @@ Manifest v2 adds to today's fields: `contractVersion`, `kind`, `runtime` (`inpro
 `costUnit` with `costPerUnit`. Today's manifests stay valid: a missing `kind` is read from `kind: ocr|extraction`.
 Plug-ins from outside our repository stay off until an administrator allows them.
 
+Built in DocFlow 4.0 (30 Nov 2026), first step: the 15 engine manifests are in contract 2.0 (`contractVersion` "2.0"
+marks it, so `kind` holds the plug-in kind and the pipeline's engine kind follows from it); contract 1.0 manifests
+still load; readers can run as a service (`runtime: http`, `GET /health` and `POST /read`, answering model v2 or
+1.0); `GET /api/docs/v2/plugins` lists them; and a contract test runs every reader, classifier and extractor on a
+sample. Not built yet: source, check and destination plug-ins (with the versioned steps), http for kinds other than
+readers, and the administrator's allow-list for plug-ins from outside our repository.
+
 ### 3. Engine hosts (ARC-5)
 
 A plug-in with `runtime: http` runs in its own container and is called over HTTP with the same contract
