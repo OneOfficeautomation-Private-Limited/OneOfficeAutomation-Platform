@@ -541,6 +541,10 @@ export class HttpDocFlowApi implements DocFlowApi {
     ]);
     const evidence = evidenceOf(v2, (p) => ENGINE_NAMES[p] ?? p);
     const inferred = new Set((v2?.fields ?? []).filter((f) => f.inferred && f.path === f.name).map((f) => f.name));
+    // who read each value (the model, else the engine), for a value read from the page image (DocFlow 4.2)
+    const readBy = Object.fromEntries((v2?.fields ?? []).filter((f) => f.path === f.name && f.provenance)
+      .map((f) => [f.name, f.provenance!.model || (f.provenance!.plugin ? ENGINE_NAMES[f.provenance!.plugin] ?? f.provenance!.plugin : "")])
+      .filter(([, who]) => who));
     const textView = textViewOf(v2, d.file_name);
     const flow = flows.find((f) => f.id === d.flowId);
     const type = types.find((t) => t.id === d.doctype_id);
@@ -585,6 +589,7 @@ export class HttpDocFlowApi implements DocFlowApi {
           id: f.name, label: label(f), value: d.fields[f.name] === null || d.fields[f.name] === undefined ? "" : String(d.fields[f.name]),
           confidence: pct(conf) ?? 0, ...(flag ? { flagged: flag } : {}), ...(place ? { place } : {}),
           ...(f.name in evidence ? { evidence: evidence[f.name] } : {}), ...(inferred.has(f.name) ? { inferred: true } : {}),
+          ...(readBy[f.name] ? { readBy: readBy[f.name] } : {}),
         };
       }),
       tables: tableDefs.map((f): ReviewTable => {

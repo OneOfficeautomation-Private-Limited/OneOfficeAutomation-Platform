@@ -357,6 +357,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
 /** The quote under a field (board "DDI · Evidence A"): where it was read, the line with the value's words marked, and by what. */
 function EvidenceQuote({ f, asText, onShow }: { f: ReviewField; asText: boolean; onShow: () => void }) {
   if (f.inferred) return <div className="df-ev"><div className="df-ev-from">Worked out, not printed on the document</div></div>;
+  if (f.place?.groundedBy === "image") return <ImageRead f={f} onShow={onShow} />;
   const e = f.evidence;
   if (e === undefined || (e === null && !f.value)) return null;   // nothing read: nothing to cite
   if (e === null) return <div className="df-ev"><div className="df-ev-from">No line of the document was cited for it</div></div>;
@@ -378,8 +379,20 @@ function LineLink({ e, label, onShow }: { e: Evidence; label: string; onShow: ()
 }
 
 /** Where a value came from, when that matters to the reviewer: not found on the page, or confirmed by e-invoice data. */
+/** DocFlow 4.2: a value an AI engine read from the page image, in no line of the text; a person checks it on the page. */
+function ImageRead({ f, onShow }: { f: ReviewField; onShow: () => void }) {
+  return (
+    <div className="df-ev" aria-label={"Where " + f.label + " was read"}>
+      <div className="df-ev-from"><span>Read from the page image{f.readBy ? " by " + f.readBy : ""}{f.place?.page ? ", page " + f.place.page : ""}:
+        it is not in the text read from the page</span><span className="df-grow" />
+        <button type="button" className="df-linklike" onClick={onShow}>Show the page</button></div>
+    </div>
+  );
+}
+
 function Where({ place, grid }: { place?: Place; grid?: boolean }) {
-  const text = place?.grounded === false ? "Not found on the page" : place?.groundedBy === "qr" ? "Confirmed by the QR code"
+  const text = place?.groundedBy === "image" ? `Read from the page image${place.page ? ", page " + place.page : ""}`
+    : place?.grounded === false ? "Not found on the page" : place?.groundedBy === "qr" ? "Confirmed by the QR code"
     : place?.groundedBy === "einvoice-xml" ? "From the e-invoice XML" : "";
   if (!text) return null;
   return <span className={`df-small${place?.grounded === false ? " df-text-warn" : ""}`} style={grid ? { gridColumn: "2 / -1" } : { display: "block", marginTop: 4 }}>{text}</span>;

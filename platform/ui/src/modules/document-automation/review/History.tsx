@@ -42,7 +42,7 @@ export function details(e: ValueEvent, asText = false): string {
     if (e.confidence !== null && e.confidence !== undefined) parts.push(pctOf(e.confidence));
     if (e.page) parts.push(`page ${e.page}`);
     if (e.grounded === true) parts.push(asText ? "the words are in the file" : "the words are on the page");
-    if (e.grounded === false && !(e.note ?? "").includes("not found")) parts.push(asText ? "not found in the file" : "not found on the page");
+    if (e.grounded === false && !/not found|page image/.test(e.note ?? "")) parts.push(asText ? "not found in the file" : "not found on the page");
   }
   if (e.event === "approved" && e.value) parts.push(e.value);
   if (e.note && e.event !== "note") parts.push(e.note);

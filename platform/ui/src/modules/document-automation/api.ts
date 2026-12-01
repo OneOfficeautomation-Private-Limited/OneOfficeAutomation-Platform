@@ -53,9 +53,10 @@ export interface DocumentRow {
 export interface Box { x: number; y: number; w: number; h: number }
 /**
  * Where a value is printed (DocFlow's grounding). grounded: false = the value was not found on the page; null = not
- * checked (empty). groundedBy: "ocr" (the page's words), "qr" (the e-invoice QR code), "einvoice-xml" (no place on a page).
+ * checked (empty). groundedBy: "ocr" (the page's words), "qr" (the e-invoice QR code), "einvoice-xml" (no place on a page),
+ * "image" (DocFlow 4.2: an AI engine read it from the page image, page known, in no line of the text; a person checks it).
  */
-export interface Place { page: number | null; bbox: Box | null; grounded: boolean | null; groundedBy?: "ocr" | "qr" | "einvoice-xml" | null }
+export interface Place { page: number | null; bbox: Box | null; grounded: boolean | null; groundedBy?: "ocr" | "qr" | "einvoice-xml" | "image" | null }
 export interface RowPlace extends Place { cells: Record<string, Place> }
 /**
  * Why a field needs the reviewer (DocFlow's review reasons and the process's rules): reason in plain words; kind: DocFlow's
@@ -74,7 +75,9 @@ export interface Evidence {
 }
 export interface ReviewField { id: string; label: string; value: string; confidence: number; flagged?: ReviewFlag; place?: Place;
   /** Where it was read; null when no line was cited. inferred: worked out, not printed on the document. */
-  evidence?: Evidence | null; inferred?: boolean }
+  evidence?: Evidence | null; inferred?: boolean;
+  /** The model or engine that read it, when DocFlow says (4.0+). */
+  readBy?: string }
 /** A file read as a file (Office, HTML, e-mail, text): its text as numbered lines, headings and tables, for the review screen. */
 export type TextBlock =
   | { kind: "line"; id: string; no: number; text: string; heading?: boolean }

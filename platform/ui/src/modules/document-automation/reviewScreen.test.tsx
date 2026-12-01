@@ -137,3 +137,28 @@ describe("a finished document", () => {
     expect(within(fields).queryByText(/check it against the document/)).toBeNull();
   });
 });
+
+/** DocFlow 4.2: Claude read the VAT amount from the page image; it is in no line of the text. */
+class ImageReadApi extends SampleApi {
+  async reviewTask(documentId: string): Promise<ReviewTask> {
+    const t = await super.reviewTask(documentId);
+    return { ...t, fields: t.fields.map((f) => f.id === "vat_amount"
+      ? { ...f, evidence: null, readBy: "claude-haiku-5-5", place: { page: 2, bbox: null, grounded: false, groundedBy: "image" as const },
+          flagged: { reason: "Read from the page image: not in the text read from the page", kind: "validation" } }
+      : f) } as ReviewTask;
+  }
+}
+
+describe("a value read from the page image", () => {
+  afterEach(() => { cleanup(); });
+  it("says who read it from the page image and on which page, and shows that page", async () => {
+    render(<App api={new ImageReadApi()} />);
+    window.location.hash = "#/review/scan_0457";
+    const fields = await screen.findByRole("region", { name: "Fields" });
+    const where = await within(fields).findByLabelText("Where VAT amount was read");
+    expect(where.textContent).toContain("Read from the page image by claude-haiku-5-5, page 2");
+    expect(where.textContent).not.toContain("No line of the document was cited");
+    fireEvent.click(within(where).getByRole("button", { name: "Show the page" }));
+    expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+  });
+});
