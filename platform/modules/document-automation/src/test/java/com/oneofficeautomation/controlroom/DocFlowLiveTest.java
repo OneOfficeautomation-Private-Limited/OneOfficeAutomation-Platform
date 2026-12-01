@@ -236,7 +236,8 @@ class DocFlowLiveTest {
 
     @Test @Order(10) void utOnlyReadableFilesAndKnownProcesses() throws Exception {
         assertEquals(404, sendDocument("No such process", "a.pdf", invoicePdf("X", "1.00"), false).statusCode());
-        HttpResponse<String> notes = sendDocument("ut_invoices", "notes.docx", "not a document".getBytes(StandardCharsets.UTF_8), false);
+        // a file DocFlow cannot read (a Word file is read since DocFlow 4.0.0, through the Docling reader; an archive is not)
+        HttpResponse<String> notes = sendDocument("ut_invoices", "notes.zip", "not a document".getBytes(StandardCharsets.UTF_8), false);
         assertTrue(notes.statusCode() >= 400 && notes.body().contains("DOCS."), notes.statusCode() + " " + notes.body());
         int unknown = results("{\"run_id\":\"RUN\",\"op\":\"get\",\"document_id\":\"nosuchdocument\"}").statusCode();
         assertTrue(unknown == 404 || unknown == 400, "an unknown document id is refused: " + unknown);
