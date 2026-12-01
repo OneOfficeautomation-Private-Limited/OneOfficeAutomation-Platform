@@ -111,7 +111,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
     && (!q.trim() || (c.name + " " + (c.model ?? "") + " " + (c.description ?? "") + " " + (c.region ?? "")).toLowerCase().includes(q.trim().toLowerCase()))), [list, q, provider, runs, retiringOnly]);
   const retiring = (list ?? []).filter((c) => c.retiring);
   const usedBy = (name: string) => aliases.filter((a) => a.connection === name || a.fallbacks.includes(name))
-    .map((a) => (a.connection === name ? "" : "a fallback of ") + a.alias);
+    .map((a) => (a.connection === name ? "the first choice of " : "a fallback of ") + a.alias);
   const show = (k: string) => !hidden.includes(k);
   const cols = 1 + COLUMNS.filter((c) => show(c.key)).length + 1;
   /** Test a saved connection as it is, from its row. */
@@ -142,7 +142,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
           <span className="cc-pill is-pending">{retiring.length} retiring</span>
           <span>{retiring.map((c, i) => {
             const uses = usedBy(c.name);
-            return <span key={c.name}>{i > 0 ? "; " : ""}<b>{c.name}</b> retires on {day(c.retires_on!)}{uses.length ? " (used by the model name" + (uses.length > 1 ? "s " : " ") + uses.join(", ") + ")" : ""}</span>;
+            return <span key={c.name}>{i > 0 ? "; " : ""}<b>{c.name}</b> retires on {day(c.retires_on!)}{uses.length ? " (" + uses.join(", ") + ")" : ""}</span>;
           })}.</span>
           <span className="ov-fill" />
           {aliases.length > 0 && <a href="#/aliases">Open Model names</a>}

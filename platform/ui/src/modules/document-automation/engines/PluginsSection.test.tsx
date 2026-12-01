@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it } from "vitest";
 import { SampleApi } from "../api";
 import { ENGINE_SECTIONS, Engines } from "../Engines";
-import { does, runs } from "./PluginsSection";
+import { does, runs, status } from "./PluginsSection";
 
 afterEach(cleanup);
 
@@ -18,6 +18,10 @@ describe("Engines > Plug-ins (1 Dec 2026)", () => {
     expect(runs({ id: "d", name: "D", kind: "reader", runtime: "http", offline: true, available: true, endpoint: "http://127.0.0.1:8087" })).toBe("Service, this server");
     expect(runs({ id: "c", name: "C", kind: "extractor", runtime: "inprocess", offline: false, available: true, runsLocally: false })).toBe("Cloud");
     expect(runs({ id: "o", name: "O", kind: "extractor", runtime: "inprocess", offline: false, available: true, masksPersonalData: true })).toBe("Through One CommandCenter");
+    const off = (reason: string) => status({ id: "x", name: "X", kind: "reader", runtime: "http", offline: true, available: false, reason }).label;
+    expect(off("option pack 'tier3_ai' not enabled")).toBe("Not switched on");
+    expect(off("the service at http://127.0.0.1:8087 does not answer (ConnectError)")).toBe("Not running");
+    expect(off("no API key")).toBe("Needs a key");
   });
 
   it("lists every plug-in with its facts, filters them, and opens one's details beside the list", async () => {

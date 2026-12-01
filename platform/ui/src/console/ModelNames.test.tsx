@@ -61,7 +61,7 @@ describe("Model Connections: the model catalogue (1 Dec 2026)", () => {
     expect(within(table).queryByRole("columnheader", { name: "Key" })).toBeNull();
     const strip = await screen.findByRole("status", { name: "Models retiring soon" });
     expect(strip.textContent).toContain("gemini-flash retires on");
-    expect(strip.textContent).toContain("used by the model name a fallback of document-extract");
+    expect(strip.textContent).toContain("(a fallback of document-extract)");
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
     fireEvent.click(screen.getByLabelText("Key"));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));

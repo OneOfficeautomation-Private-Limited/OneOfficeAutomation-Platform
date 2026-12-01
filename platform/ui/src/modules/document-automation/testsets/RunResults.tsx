@@ -11,8 +11,13 @@ const comboName = (c: { ocr: string; extraction: string }, name: Name) => `${nam
 /** How far a run is (1 Dec 2026, board "DDI · Test lab A"): readings done of all, the document and combination under way, time left. */
 export function progressOf(run: SetRun, items: number) {
   const per = items || Math.max(0, ...run.results.map((r) => r.documentsPlanned ?? r.documents ?? 0));
-  const total = per * run.combos.length;
-  const done = run.results.reduce((n, r) => n + (r.inProgress || r.stopped ? r.documents ?? 0 : r.skipped ? per : r.documents ?? per), 0);
+  // a combination skipped because its engine is not ready reads nothing and is left out of the total; after a Stop the
+  // total stays what was planned, and the combinations not started (also "skipped") read nothing
+  const stopped = run.status === "stopped" || run.status === "stopping";
+  const unready = stopped ? 0 : run.results.filter((r) => r.skipped && !r.stopped).length;
+  const total = per * (run.combos.length - unready);
+  const counted = run.results.reduce((n, r) => n + (r.inProgress || r.stopped ? r.documents ?? 0 : r.skipped ? 0 : r.documents ?? per), 0);
+  const done = run.rows?.length ? run.rows.length : counted;   // each document read, by every combination
   const at = run.results.findIndex((r) => r.inProgress);
   const combo = at >= 0 ? at + 1 : Math.min(run.results.length + 1, run.combos.length);
   const current = at >= 0 ? (run.results[at].documents ?? 0) + 1 : 1;
@@ -62,7 +67,7 @@ export function RunResults({ run, name, fieldLabel, items = 0, onStop, stopping 
         <div className="df-card df-pad" role="status"><Chip tone="mute">Stopped</Chip> Stopped at {p.done} of {p.total} readings{run.finishedAt ? " · " + day(run.finishedAt) : ""}; the results so far are kept.</div>
       )}
       {run.status === "failed" && <div className="df-alert" role="alert"><b>The run stopped.</b> {run.error}</div>}
-      {(results.length > 0 || live(run)) && <Summary results={results} waiting={live(run) ? run.combos.slice(results.length) : []} final={run.status === "completed"} name={name} started={run.createdAt} />}
+      {(results.length > 0 || live(run)) && <Summary results={results} waiting={live(run) ? run.combos.slice(results.length) : []} final={run.status === "completed"} running={live(run)} name={name} started={run.createdAt} />}
       {results.some((r) => r.byField && Object.keys(r.byField).length) && <ByField results={results} name={name} fieldLabel={fieldLabel} />}
       {(run.rows?.length ?? 0) > 0 && <Rows rows={run.rows!} name={name} fieldLabel={fieldLabel} />}
     </div>
@@ -71,7 +76,7 @@ export function RunResults({ run, name, fieldLabel, items = 0, onStop, stopping 
 
 const Best = () => <span className="df-best"><Chip tone="ok" dot={false}>Best</Chip></span>;
 
-function Summary({ results, waiting, final, name, started }: { results: ComboResult[]; waiting: Combo[]; final: boolean; name: Name; started: string }) {
+function Summary({ results, waiting, final, running, name, started }: { results: ComboResult[]; waiting: Combo[]; final: boolean; running: boolean; name: Name; started: string }) {
   // Best only once every combination is done: figures part-way through would mislead
   const none = () => new Set<ComboResult>();
   const best = final ? {
@@ -87,7 +92,7 @@ function Summary({ results, waiting, final, name, started }: { results: ComboRes
     <td className={`df-right df-num${tone ? " " + tone : ""}`}>{text}{isBest && <Best />}</td>;
   return (
     <section className="df-card" aria-label="Results by combination" style={{ overflow: "hidden" }}>
-      <FilterBar><b>Results by combination</b><span className="df-muted">run {day(started)}{final ? "" : " · so far; Best is marked when every combination is done"}</span></FilterBar>
+      <FilterBar><b>Results by combination</b><span className="df-muted">run {day(started)}{running ? " · so far; Best is marked when every combination is done" : ""}</span></FilterBar>
       <div className="df-table-wrap">
         <table className="df-table" style={{ minWidth: 820 }}>
           <thead><tr><th>Engines (OCR + fields)</th><th className="df-right">Field accuracy</th><th className="df-right">Straight through</th>

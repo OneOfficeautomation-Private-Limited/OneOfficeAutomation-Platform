@@ -21,6 +21,12 @@ describe("Test lab: a run's progress and Stop (1 Dec 2026)", () => {
     expect(p).toMatchObject({ per: 40, total: 120, done: 54, combo: 2, current: 15 });
     expect(p.left).toBe(66 * 60);                                     // 66 readings at the combination's minute each
     expect(progressOf({ ...RUN, results: [], rows: [] }, 40)).toMatchObject({ done: 0, combo: 1, current: 1, left: null });
+    // stopped at the 15th document: the combination not started is skipped and reads nothing
+    const notStarted: ComboResult = { ocr: "tesseract", extraction: "ooa-ai", label: "c", skipped: "the run was stopped before this combination" };
+    expect(progressOf({ ...RUN, status: "stopped", results: [done, { ...reading, inProgress: false, stopped: true }, notStarted] }, 40)).toMatchObject({ done: 54, total: 120 });
+    // an engine that is not ready is skipped and left out of the total
+    expect(progressOf({ ...RUN, rows: undefined, results: [{ ...done }, { ...reading, inProgress: false, skipped: "engine not ready", documents: 0 }] }, 40))
+      .toMatchObject({ done: 40, total: 80 });
   });
 
   it("shows the strip with Stop while it runs, figures so far, and the combinations still waiting", () => {

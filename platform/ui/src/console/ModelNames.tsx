@@ -172,7 +172,7 @@ function NamePanel({ api, alias, conns, manage, onClose, onSaved }: { api: CrApi
         </div>
         {alias && <div className="cc-mn-facts">
           <b>This month</b>
-          <span>{(month?.calls ?? 0).toLocaleString()} calls · {(month?.tokens ?? 0).toLocaleString()} tokens · {costText(month?.cost)}</span>
+          <span>{(month?.calls ?? 0).toLocaleString()} call{month?.calls === 1 ? "" : "s"} · {(month?.tokens ?? 0).toLocaleString()} tokens · {costText(month?.cost)}</span>
           {month && Object.keys(month.byConnection).length > 0 && <span>Calls per connection: {Object.entries(month.byConnection).map(([c, n]) => c + " " + n.toLocaleString()).join(" · ")}</span>}
           {alias.updated && <span className="cc-mc-dim">Changed {when(alias.updated)}{alias.updated_by ? " by " + alias.updated_by : ""}</span>}
         </div>}

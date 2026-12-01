@@ -323,7 +323,8 @@ describe("HttpDocFlowApi", () => {
     const { api } = fake({ "/df/overview": { totals: stats, review: 2, overdue: 0, deliveryFailures: 0 }, "/costs": { prices: {}, claudeModel: "", cloudOptIn: false }, "/usage": [] });
     const days = (await api.overview()).days;
     expect(days).toHaveLength(14);
-    expect(days[13]).toEqual({ label: today.slice(8), straight: 3, reviewed: 1 });
+    // the day as the screen writes it ("1" on the 1st, not "01"; the test failed on days 1-9 of every month before)
+    expect(days[13]).toEqual({ label: new Date(today + "T00:00:00").toLocaleDateString(undefined, { day: "numeric" }), straight: 3, reviewed: 1 });
     expect(days.slice(0, 13).every((d) => d.straight === 0 && d.reviewed === 0)).toBe(true);
     const d = lastDays([{ day: "2026-03-01", total: 2, stp: 1, human: 1, failed: 0 }], "2026-03-02", 3);
     expect(d.map((x) => x.day)).toEqual(["2026-02-28", "2026-03-01", "2026-03-02"]);   // across a month end

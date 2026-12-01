@@ -34,14 +34,22 @@ export function runs(p: Plugin): string {
   if (p.masksPersonalData) return "Through One CommandCenter";
   return p.runsLocally === false ? "Cloud" : "Inside DocFlow";
 }
-const cost = (p: Plugin, engine?: Engine) => engine?.price && engine.price !== "—" ? (engine.free ? "Free" : engine.price + " / 1,000 pages")
-  : p.masksPersonalData ? "Per model connection"
+const cost = (p: Plugin, engine?: Engine) => p.masksPersonalData ? "Per model connection"
+  : engine?.price && engine.price !== "—" ? (engine.free ? "Free" : engine.price + " / 1,000 pages")
   : Object.values(p.costPerUnit ?? {}).some((n) => n > 0) ? `${Math.max(...Object.values(p.costPerUnit!))} credits a ${p.costUnit ?? "page"}` : "Free";
+/** The licence's name without the manifest's notes in brackets ("MIT", "Commercial"); the whole text on hover and in the panel. */
+const licenceName = (l?: string | null) => (l ?? "").split(" (")[0].split(" - ")[0].split("; ")[0] || "—";
 const checked = (iso?: string | null) => { const d = new Date(iso ?? ""); return isNaN(d.getTime()) ? "not yet" : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 
-function status(p: Plugin, engine?: Engine): { tone: "ok" | "mute" | "warn"; label: string } {
-  if (engine) return engineStatus(engine);
-  return p.available ? { tone: "ok", label: "Ready" } : { tone: "warn", label: "Not ready" };
+/** The state in words, from DocFlow's own reason (the reason itself shows on hover and in the panel). */
+export function status(p: Plugin, engine?: Engine): { tone: "ok" | "mute" | "warn"; label: string } {
+  if (p.available) return { tone: "ok", label: "Ready" };
+  if (engine?.status === "optin") return engineStatus(engine);
+  const why = p.reason ?? "";
+  if (/option pack .* not enabled/i.test(why)) return { tone: "mute", label: "Not switched on" };
+  if (/does not answer|unreachable|connect/i.test(why)) return { tone: "warn", label: "Not running" };
+  if (/key|credential|token/i.test(why)) return { tone: "warn", label: "Needs a key" };
+  return { tone: "warn", label: "Not ready" };
 }
 
 export function PluginsSection({ api, options, onChanged }: { api: DocFlowApi; options: EngineOption[]; onChanged?: () => void }) {
@@ -85,8 +93,8 @@ export function PluginsSection({ api, options, onChanged }: { api: DocFlowApi; o
                   return (
                     <tr key={p.id} className={open === p.id ? "is-selected" : undefined}>
                       <td><button type="button" className="df-linklike" style={{ fontSize: 13.5 }} aria-pressed={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{p.name}</button></td>
-                      <td>{does(p)}</td><td>{runs(p)}</td><td>{p.offline ? "Yes" : "No"}</td><td>{p.license || "—"}</td><td>{cost(p, engines.get(p.id))}</td>
-                      <td><Chip tone={st.tone}>{st.label}</Chip></td>
+                      <td>{does(p)}</td><td>{runs(p)}</td><td>{p.offline ? "Yes" : "No"}</td><td title={p.license ?? undefined}>{licenceName(p.license)}</td><td>{cost(p, engines.get(p.id))}</td>
+                      <td title={p.available ? undefined : p.reason}><Chip tone={st.tone}>{st.label}</Chip></td>
                     </tr>
                   );
                 })}

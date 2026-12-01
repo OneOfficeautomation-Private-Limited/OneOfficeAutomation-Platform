@@ -312,7 +312,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
 function EvidenceQuote({ f, asText, onShow }: { f: ReviewField; asText: boolean; onShow: () => void }) {
   if (f.inferred) return <div className="df-ev"><div className="df-ev-from">Worked out, not printed on the document</div></div>;
   const e = f.evidence;
-  if (e === undefined) return null;
+  if (e === undefined || (e === null && !f.value)) return null;   // nothing read: nothing to cite
   if (e === null) return <div className="df-ev"><div className="df-ev-from">No line of the document was cited for it</div></div>;
   const on = f.place?.grounded === true ? (asText ? "the words are in the file" : "the words are on the page")
     : f.place?.grounded === false ? (asText ? "not found in the file" : "not found on the page") : "";
