@@ -67,7 +67,10 @@ public final class DocFlowProxy {
     private static final Pattern TESTSET_DOC = Pattern.compile("^df/testsets/[A-Za-z0-9._-]+/documents$");
     private static final Set<String> REQUEST_HEADERS = Set.of("Content-Type", "Accept");
     /** Lists answered without what the person may not see (processes in folders they may not see). */
-    private static final List<String> LISTS = List.of("df/flows", "df/flows/all/documents", "df/review", "df/overview", "df/folders");
+    private static final List<String> LISTS = List.of("df/flows", "df/flows/all/documents", "df/review", "df/overview", "df/folders",
+            "df/quarantine");
+    /** DocFlow 4.1: a file held at intake (safe intake), read, released or deleted; its process folder is checked. */
+    private static final Pattern QUARANTINE_ITEM = Pattern.compile("^df/quarantine/([A-Za-z0-9_-]+)(/release)?$");
     private static final Set<String> USES = Set.of("watchedBy", "usedBy", "outside");
     private static final List<String> RESPONSE_HEADERS = List.of("Content-Type", "Content-Disposition");
 
@@ -250,8 +253,18 @@ public final class DocFlowProxy {
             catch (IllegalArgumentException ignored) { }
             if (docId != null && !docId.matches("[A-Za-z0-9_-]+")) throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
         }
-        if (!listing && !flow && docId == null && newFolder == null) return null;
+        Matcher q = QUARANTINE_ITEM.matcher(route);
+        if (!listing && !flow && docId == null && newFolder == null && !q.matches()) return null;
         Map<String, String> folders = processFolders();
+        if (q.matches()) {
+            // a held file: the level its process folder needs (see, add documents to release it, change to delete it);
+            // one that came in without a process (the API) is for people who may change Document Automation
+            HttpResponse<byte[]> r = send("GET", "df/quarantine/" + q.group(1), null, null, null, "Command Center");
+            Object flowId = r.statusCode() == 200 && JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8)) instanceof Map<?, ?> m ? m.get("flowId") : null;
+            String level = method.equals("GET") ? "view" : q.group(2) != null ? "run" : "edit";
+            if (flowId == null) ctx.require(u, "docs.manage", "see files held without a process");
+            else need(u, folders.getOrDefault(String.valueOf(flowId), ""), level, all, level.equals("view") ? "see this file" : level.equals("run") ? "release this file" : "delete this file");
+        }
         if (newFolder != null) need(u, newFolder, "edit", all, "put a process");
         if (flow) {
             String rest = f.group(2) == null ? "" : f.group(2);
@@ -277,6 +290,12 @@ public final class DocFlowProxy {
             case "df/flows/all/documents" -> ((List<Object>) parsed).stream().filter(o -> visible.test(((Map<String, Object>) o).get("instance_id"))).toList();
             case "df/review" -> ((List<Object>) parsed).stream().filter(o -> visible.test(((Map<String, Object>) o).get("flowId"))).toList();
             case "df/folders" -> onlyVisibleUses(parsed, visible);
+            // DocFlow 4.1: held files of processes the person may see; those that came in without a process only for
+            // people who may change Document Automation
+            case "df/quarantine" -> ((List<Object>) parsed).stream().filter(o -> {
+                Object fid = ((Map<String, Object>) o).get("flowId");
+                return fid == null ? ctx.can(u, "docs.manage") : visible.test(fid);
+            }).toList();
             default -> {
                 Map<String, Object> o = new LinkedHashMap<>((Map<String, Object>) parsed);
                 if (o.get("flows") instanceof List<?> l) o.put("flows", l.stream().filter(x -> visible.test(((Map<String, Object>) x).get("id"))).toList());

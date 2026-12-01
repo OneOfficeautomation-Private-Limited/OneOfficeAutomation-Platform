@@ -175,7 +175,8 @@ class DocFlowProxyTest {
         assertEquals(404, call("POST", "/api/docflow/v2/plugins", "{}").statusCode(), "v2 is only read");
         assertEquals(404, call("GET", "/api/docflow/v2/schemas/document", null).statusCode(), "only the two reads the screens use");
         assertEquals(404, call("GET", "/api/docflow/v2/documents/../plugins", null).statusCode());
-        assertTrue(seen.isEmpty(), seen.toString());
+        // nothing forwarded (the Command Center's mail poll may list the processes meanwhile, every 60 seconds)
+        assertTrue(seen.stream().allMatch(x -> x.get("uri").equals("/api/docs/v1/df/flows") && x.get("method").equals("GET")), seen.toString());
     }
 
     @Test void docFlowVersionsAreComparedWithTheTestedOne() {
@@ -692,6 +693,35 @@ class DocFlowProxyTest {
         } finally {
             reviewQueue = "[]";
             proxy(cr).syncReviews();
+            flowsJson = "[]";
+            cr.folders.setPermissions(admin, "Finance/Accounts payable", List.of(), null);
+        }
+    }
+
+    @Test void heldFilesFollowTheirProcessFolders() throws Exception {
+        // DocFlow 4.1 (safe intake): files held at intake are listed, released and deleted with their process folder's checks
+        assertEquals("docs.view", DocFlowProxy.permission("GET", "df/quarantine"));
+        assertEquals("docs.manage", DocFlowProxy.permission("POST", "df/quarantine/q1/release"));
+        assertEquals("docs.manage", DocFlowProxy.permission("DELETE", "df/quarantine/q1"));
+        ControlRoom.User admin = cr.session(token);
+        String fiona = sessionFor("quinn", "bot_creator"), rob = sessionFor("ravi", "bot_runner");
+        cr.folders.setPermissions(admin, "Finance/Accounts payable", List.of(Map.of("principal", "user:quinn", "access", "run")), null);
+        flowsJson = "[{\"id\":\"ap\",\"name\":\"AP\",\"folder\":\"Finance / Accounts payable\",\"status\":\"live\"},{\"id\":\"open\",\"name\":\"Open\",\"folder\":\"\",\"status\":\"live\"}]";
+        canned.put("GET df/quarantine", new Object[]{200, "[{\"id\":\"q1\",\"flowId\":\"ap\",\"fileName\":\"a.pdf\"},{\"id\":\"q2\",\"flowId\":\"open\",\"fileName\":\"b.pdf\"},"
+                + "{\"id\":\"q3\",\"flowId\":null,\"fileName\":\"c.pdf\"}]"});
+        canned.put("GET df/quarantine/q1", new Object[]{200, "{\"id\":\"q1\",\"flowId\":\"ap\"}"});
+        canned.put("GET df/quarantine/q3", new Object[]{200, "{\"id\":\"q3\",\"flowId\":null}"});
+        canned.put("POST df/quarantine/q1/release", new Object[]{200, "{\"documentId\":\"d9\"}"});
+        try {
+            assertEquals("[\"q1\", \"q2\", \"q3\"]", ids(as(fiona, "GET", "/api/docflow/df/quarantine", null, "application/json").body()));
+            assertEquals("[\"q2\"]", ids(as(rob, "GET", "/api/docflow/df/quarantine", null, "application/json").body()), "not AP's, not one without a process");
+            assertEquals(200, as(fiona, "POST", "/api/docflow/df/quarantine/q1/release", "{}", "application/json").statusCode());   // run: may add it
+            assertEquals(403, as(fiona, "DELETE", "/api/docflow/df/quarantine/q1", null, "application/json").statusCode());         // edit: may not delete
+            assertEquals(403, as(rob, "GET", "/api/docflow/df/quarantine/q1", null, "application/json").statusCode());
+            assertEquals(403, as(rob, "GET", "/api/docflow/df/quarantine/q3", null, "application/json").statusCode());
+            assertEquals(403, as(rob, "POST", "/api/docflow/df/quarantine/q2/release", "{}", "application/json").statusCode());    // docs.manage
+        } finally {
+            for (String k : List.of("GET df/quarantine", "GET df/quarantine/q1", "GET df/quarantine/q3", "POST df/quarantine/q1/release")) canned.remove(k);
             flowsJson = "[]";
             cr.folders.setPermissions(admin, "Finance/Accounts payable", List.of(), null);
         }

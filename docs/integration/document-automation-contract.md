@@ -70,6 +70,11 @@ All are under DocFlow's `/api/docs/v1/`.
   get document text marked as data; `GET /api/docs/v2/documents/{id}/history`, every value as read, filled, corrected
   and approved, with the document's engine calls, forwarded by the Command Center as a read with the document's
   process folder checked. The rules extractor reads values next to other labels and right-aligned amounts better.
+  Safe intake: programs, files that are not what their name says, Office macros, archive bombs, PDFs with a password
+  or JavaScript and antivirus hits are held in quarantine (`df/quarantine`: list, release, delete); the Command Center
+  lists held files of processes the person may see (those without a process only with `docs.manage`), and checks the
+  item's process folder (view to see, run to release, edit to delete; `docs.manage` for both). The same file twice in
+  a process goes to review (flag `duplicate_file`). The quarantine screen is still to be designed.
 - **DocFlow 4.0.0** (1 Dec 2026, Document and Data Intelligence phase 1): read-only API v2 beside v1
   (`/api/docs/v2/documents/{id}` in document model v2 with evidence, the JSON Schemas, `/api/docs/v2/plugins`); the
   Command Center forwards `v2/documents/{id}` (review evidence, files without pages) and `v2/plugins` (Engines >
