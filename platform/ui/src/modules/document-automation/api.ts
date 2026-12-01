@@ -115,6 +115,39 @@ export interface ReviewTask {
 export type ReviewValues = Record<string, string | TableRow[]>;
 
 /**
+ * One step in a value's history (DocFlow 4.1): read by an engine, read again, filled by a lookup, corrected or approved
+ * by a person; field null: the whole document (rejected, a reviewer's note). by: the engine (and model) or the person,
+ * in words; at: when (ISO), null when not known (a history worked out for a document read before 4.1).
+ */
+export interface ValueEvent {
+  field: string | null; event: "read" | "re-read" | "filled" | "corrected" | "approved" | "rejected" | "note";
+  value: string; previous?: string; confidence?: number | null; by: string; page?: number | null; grounded?: boolean | null;
+  note?: string; at: string | null; derived?: boolean;
+}
+/** One engine call made for a document: the step in words, the engine, its model, pages, where it ran, its cost in credits. */
+export interface EngineCall { step: string; engine: string; model?: string; pages: number | null; credits: number | null; local: boolean; ai: boolean; at: string }
+/** A document's history: every value, oldest first, and the engines that read it. derived: worked out (read before 4.1). */
+export interface ValueHistory { values: ValueEvent[]; calls: EngineCall[]; derived: boolean }
+
+/** Why DocFlow held a file at intake (safe intake, DocFlow 4.1); DocFlow's own words are in HeldFile.message. */
+export type HeldReason = "executable" | "type_mismatch" | "macros" | "archive_bomb" | "nested_archive" | "password" | "active_content"
+  | "malware" | "scan_failed" | (string & {});
+/**
+ * A file DocFlow held at intake before reading it (DocFlow 4.1): held now, or released or deleted by a person
+ * (decidedBy, decidedAt; documentId: what a released file became). canRelease: false for a program or a PDF that needs
+ * a password, which cannot be read anyway.
+ */
+export interface HeldFile {
+  id: string; fileName: string; processId: string | null; processName: string | null; cameIn: string; at: string;
+  reason: HeldReason; reasonText: string; message: string; size: number; status: "held" | "released" | "deleted";
+  decidedBy?: string; decidedAt?: string; documentId?: string; canRelease: boolean;
+}
+/** A file of an upload that DocFlow held at intake, and why. */
+export interface HeldUpload { fileName: string; message: string }
+/** Reasons whose files cannot be read even when released. */
+export const NOT_RELEASABLE: readonly string[] = ["executable", "password"];
+
+/**
  * A DocFlow plug-in (plug-in contract 2.0, GET /api/docs/v2/plugins, DocFlow 4.0): what it does (kind), how it runs
  * (inside DocFlow or as its own service), whether it works offline, its licence and cost, whether it masks personal
  * data itself, a service's address and when it was last checked, and the manifest's notes.
@@ -460,7 +493,14 @@ export interface DocFlowApi {
   accuracy(processId: string): Promise<Accuracy>;
   /** The newest documents of a process, at most limit (200 by default). */
   documents(processId: string, limit?: number): Promise<DocumentRow[]>;
-  addDocuments(files: File[], processId: string | "auto", folder: string): Promise<{ processId: string }>;
+  /** held: files DocFlow 4.1 held at intake (only when several were sent; one file alone is refused with the reason). */
+  addDocuments(files: File[], processId: string | "auto", folder: string): Promise<{ processId: string; held?: HeldUpload[] }>;
+  /** DocFlow 4.1: files held at intake, held now and released or deleted, newest first; [] with an older DocFlow. */
+  heldFiles?(): Promise<HeldFile[]>;
+  /** Reads a held file as it came in, into its process; the document it became. */
+  releaseHeld?(id: string): Promise<{ documentId?: string }>;
+  /** Deletes a held file; the record of who deleted it stays. */
+  deleteHeld?(id: string): Promise<void>;
   createProcess(p: NewProcess): Promise<{ id: string }>;
   /** The platform folders a new process can go in (where the person may edit). */
   folders(): Promise<string[]>;
@@ -504,6 +544,8 @@ export interface DocFlowApi {
   reviewTask(documentId: string): Promise<ReviewTask>;
   /** The document's original file (Open the original, for files shown as text); absent where there is no file. */
   documentFileUrl?(documentId: string): string;
+  /** DocFlow 4.1: the document's history (every value, the engines that read it); null with an older DocFlow. */
+  valueHistory?(documentId: string): Promise<ValueHistory | null>;
   /** Saves the review; `next` is the next document waiting in the same process, if any. */
   /** note: the reviewer's reason (why it was rejected), kept with the document. */
   completeReview(documentId: string, fields: ReviewValues, decision: "approve" | "reject", note?: string): Promise<{ next?: string }>;
@@ -971,6 +1013,16 @@ export class SampleApi implements DocFlowApi {
     return { ...copy(REVIEW), documentId, name: d?.name ?? REVIEW.name, docTypeId: "supplier-invoice", ...place,
       ...(approved ? { status: "done" as const, reviewedBy: "you", documentReasons: [] } : {}) };
   }
+  async valueHistory(_documentId: string): Promise<ValueHistory | null> { return copy(SAMPLE_HISTORY); }
+  private held = copy(SAMPLE_HELD);
+  async heldFiles(): Promise<HeldFile[]> { return copy(this.held); }
+  async releaseHeld(id: string) {
+    this.held = this.held.map((h) => h.id === id ? { ...h, status: "released" as const, decidedBy: "you", decidedAt: new Date().toISOString(), documentId: "scan_0457" } : h);
+    return { documentId: "scan_0457" };
+  }
+  async deleteHeld(id: string) {
+    this.held = this.held.map((h) => h.id === id ? { ...h, status: "deleted" as const, decidedBy: "you", decidedAt: new Date().toISOString() } : h);
+  }
   async completeReview(documentId: string, fields: ReviewValues, decision: "approve" | "reject", _note?: string) {
     this.reviews.push({ documentId, fields, decision });
     const d = this.documentsData.find((x) => x.id === documentId);
@@ -1217,6 +1269,34 @@ const OFFICE = ["application/vnd.openxmlformats-officedocument.wordprocessingml.
   "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/html", "application/vnd.ms-outlook"];
 const DOC = "application/vnd.oneoffice.document+json", FIELDS = "application/vnd.oneoffice.fields+json";
 /** The plug-ins of the sample data, as DocFlow 4.0 lists them. */
+/** The sample document's history: what the engines read, a lookup, and nothing decided yet (it waits for review). */
+const SAMPLE_HISTORY: ValueHistory = {
+  derived: false,
+  values: [
+    { field: "supplier", event: "read", value: "Red Sea Print House", confidence: 0.96, by: "Rules extractor", page: 1, grounded: true, at: "2026-12-01T10:40:12Z" },
+    { field: "invoice_number", event: "read", value: "INV-2026-3944", confidence: 0.92, by: "Rules extractor", page: 1, grounded: true, at: "2026-12-01T10:40:12Z" },
+    { field: "vat_amount", event: "read", value: "6,287.13", confidence: 0.61, by: "Rules extractor", page: null, grounded: false, note: "not found on the page", at: "2026-12-01T10:40:12Z" },
+    { field: "total", event: "read", value: "47,971.34", confidence: 0.97, by: "Rules extractor", page: 2, grounded: true, at: "2026-12-01T10:40:12Z" },
+    { field: "supplier_vat", event: "filled", value: "318609139099603", previous: "318609139099608", confidence: 1, by: "Supplier list (process check)", note: "from a lookup table", at: "2026-12-01T10:40:13Z" },
+  ],
+  calls: [
+    { step: "Read the page", engine: "Tesseract", pages: 2, credits: 0, local: true, ai: false, at: "2026-12-01T10:40:05Z" },
+    { step: "Read the page again", engine: "PaddleOCR", pages: 1, credits: 0, local: true, ai: false, at: "2026-12-01T10:40:09Z" },
+    { step: "Read the fields", engine: "Rules extractor", pages: 2, credits: 0, local: true, ai: false, at: "2026-12-01T10:40:12Z" },
+  ],
+};
+
+/** Files the sample DocFlow held at intake. */
+const SAMPLE_HELD: HeldFile[] = [
+  { id: "q1", fileName: "INV-88412.pdf", processId: "ap-invoices", processName: "AP invoices", cameIn: "by e-mail", at: "2026-12-01T08:15:00Z", reason: "executable",
+    reasonText: "It is a program, not a document", message: "It is a program, not a document: a Windows program", size: 421_888, status: "held", canRelease: false },
+  { id: "q2", fileName: "Order form 2026.docx", processId: "ap-invoices", processName: "AP invoices", cameIn: "from a folder", at: "2026-12-01T07:52:00Z", reason: "macros",
+    reasonText: "An Office file with macros", message: "An Office file with macros", size: 90_112, status: "held", canRelease: true },
+  { id: "q3", fileName: "invoice-scan-17.pdf", processId: "ap-invoices", processName: "AP invoices", cameIn: "by upload", at: "2026-11-28T09:30:00Z", reason: "active_content",
+    reasonText: "The PDF has JavaScript or starts a program", message: "The PDF has JavaScript or starts a program", size: 204_800, status: "released",
+    decidedBy: "Omar Ali", decidedAt: "2026-11-28T10:02:00Z", documentId: "scan_0457", canRelease: true },
+];
+
 const SAMPLE_PLUGINS: Plugin[] = [
   { id: "text-files", name: "Text files", kind: "reader", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", inputs: ["text/plain", "text/csv", "application/json", "text/markdown", "message/rfc822"],
     outputs: [DOC], costPerUnit: {}, masksPersonalData: false, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },

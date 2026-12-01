@@ -188,6 +188,16 @@
 .df-ev-quote { padding: 6px 8px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-soft); font-size: 13px; overflow-wrap: anywhere; }
 .df-ev-quote mark, .df-text mark { background: #fff3b0; color: var(--ui-text); outline: 2px solid #a15c00; border-radius: 2px; padding: 0 2px; font-weight: 700; }
 .df-linklike { border: 0; background: none; padding: 0; color: var(--ui-accent-text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: underline; white-space: nowrap; }
+/* a value's history under its field (DocFlow 4.1, board "DDI · Value history A") */
+.df-hist { list-style: none; margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid var(--ui-border); display: flex; flex-direction: column; }
+.df-hist-ev { display: grid; grid-template-columns: 104px 12px minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; font-size: 13px; }
+.df-hist-at { color: var(--ui-text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.df-hist-dot { width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; border: 2px solid #08507c; background: #ffffff; }
+.df-hist-dot.is-fix { background: #a15c00; border-color: #a15c00; }
+.df-hist-dot.is-ok { background: #14532d; border-color: #14532d; }
+.df-hist-dot.is-bad { background: #9f1239; border-color: #9f1239; }
+.df-hist-dot.is-fill { background: #5c6575; border-color: #5c6575; }
+.df-hist-what { font-weight: 700; overflow-wrap: anywhere; }
 /* Files without pages (board "Files without pages A"): numbered lines, headings and tables, as in the file */
 .df-text { margin: 0 auto; max-width: 900px; background: #ffffff; border: 1px solid var(--ui-border); font-size: 13px; line-height: 1.5; color: var(--ui-text); }
 .df-text-line { display: grid; grid-template-columns: 56px minmax(0, 1fr); min-height: 24px; }

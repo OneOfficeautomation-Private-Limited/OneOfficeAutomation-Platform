@@ -11,6 +11,8 @@ import { NeedsYou, type NeedFilter } from "./needsYou";
  */
 export function Inbox({ api }: { api: DocFlowApi }) {
   const [processes, reload] = useLoad(() => api.processes(), [api]);
+  // files DocFlow 4.1 held at intake (an older DocFlow has none)
+  const [held, reloadHeld] = useLoad(() => (api.heldFiles ? api.heldFiles() : Promise.resolve([])), [api]);
   const [creating, setCreating] = useState(false);
   const [need, setNeed] = useState<NeedFilter>("all");
   const [oldest, setOldest] = useState<string | null>(null);   // the oldest document waiting for review
@@ -40,7 +42,8 @@ export function Inbox({ api }: { api: DocFlowApi }) {
           sub={total("failed") ? <button type="button" className="df-link" onClick={() => setNeed("failed")}>Show them, and why</button> : undefined} />
       </div>
 
-      <NeedsYou api={api} processes={processes} filter={need} onFilter={setNeed} onChanged={reload} onOldest={setOldest} />
+      <NeedsYou api={api} processes={processes} filter={need} onFilter={setNeed} onChanged={reload} onOldest={setOldest}
+        held={held ?? []} onHeldChanged={reloadHeld} />
 
       <p className="df-small" style={{ margin: 0 }}>Every process, with its numbers and how it is set up: <a href={dfHash() + "overview/table"}>Overview, Table</a>.</p>
       {processes.some((p) => p.id === INBOX_ID) && <p className="df-small" style={{ margin: 0 }}>Documents of different kinds?{" "}

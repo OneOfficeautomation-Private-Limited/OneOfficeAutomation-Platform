@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Field, Icon, IconButton, Select, TextInput } from "../../components";
-import type { DocFlowApi, DocType, Evidence, Place, ReviewField, ReviewTask, ReviewValues, TableRow } from "./api";
+import type { DocFlowApi, DocType, Evidence, Place, ReviewField, ReviewTask, ReviewValues, TableRow, ValueHistory } from "./api";
+import { DocumentHistory, FieldHistory, HistoryLink, enginesLine } from "./review/History";
 import { HINTS } from "./help";
 import { AddToTestSet } from "./review/AddToTestSet";
 import { EInvoicePanel } from "./review/EInvoicePanel";
@@ -55,6 +56,18 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
     });
     return () => { live = false; };
   }, [api, documentId]);
+  // DocFlow 4.1's value history: null with an older DocFlow (no links, no tab); undefined while it loads
+  const [history, setHistory] = useState<ValueHistory | null | undefined>(undefined);
+  const [pane, setPane] = useState<"fields" | "history">("fields");
+  const [opened, setOpened] = useState<string[]>([]);   // fields whose history is open under them
+  useEffect(() => {
+    let live = true;
+    setHistory(undefined); setPane("fields"); setOpened([]);
+    if (!api.valueHistory) { setHistory(null); return; }
+    api.valueHistory(documentId).then((h) => { if (live) setHistory(h); }, () => { if (live) setHistory(null); });
+    return () => { live = false; };
+  }, [api, documentId]);
+  const toggle = (id: string) => setOpened(opened.includes(id) ? opened.filter((x) => x !== id) : [...opened, id]);
 
   const [types, setTypes] = useState<DocType[] | null>(null);
   const [newType, setNewType] = useState("");
@@ -180,11 +193,24 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
 
         <section className="df-review-fields" aria-label="Fields">
           <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--ui-divider)" }}>
+            {history && (
+              <nav className="df-seg" aria-label="Fields or history" style={{ marginBottom: 10 }}>
+                <button type="button" aria-pressed={pane === "fields"} onClick={() => setPane("fields")}>Fields</button>
+                <button type="button" aria-pressed={pane === "history"} onClick={() => setPane("history")}>History of every value</button>
+              </nav>
+            )}
+            {history && task.status !== "review" && task.status !== "processing" && enginesLine(history.calls) &&
+              <div className="df-small" style={{ marginBottom: 6 }}>{enginesLine(history.calls)}</div>}
             <b style={{ fontSize: 14 }}>{flagged.filter((f) => !fixed(f.id)).length + unplaced.length > 0 ? `${toCheck} field${toCheck > 1 ? "s" : ""} need${toCheck > 1 ? "" : "s"} you`
               : !toCheck && task.documentReasons.length ? "The document needs your check" : "All flagged fields checked"}</b>
             <div className="df-muted">{asText ? "Click a field to see its words in the file. Check the marked words, then approve."
               : "Click a field to see it on the page. Check the highlighted value, then approve."}</div>
           </div>
+          {pane === "history" && history ? (
+            <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, overflow: "auto", flex: 1 }}>
+              <DocumentHistory history={history} labels={Object.fromEntries([...task.fields, ...task.tables].map((f) => [f.id, f.label]))} />
+            </div>
+          ) : (
           <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, overflow: "auto", flex: 1 }}>
             {notThisType && task.status === "review" && (
               <div className="df-panel-note" role="note" aria-label="It may be another kind of document">
@@ -214,6 +240,9 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                     <Button onClick={() => setValue(f.id, f.flagged!.suggestion!)}>Use {f.flagged!.suggestion}</Button>
                   </div>
                 )}
+                {history && <div className="df-ev-from" style={{ marginTop: 6 }}><span className="df-grow" />
+                  <HistoryLink label={f.label} open={opened.includes(f.id)} onToggle={() => toggle(f.id)} /></div>}
+                {history && opened.includes(f.id) && <FieldHistory label={f.label} events={history.values.filter((e) => e.field === f.id)} asText={asText} />}
               </div>
             ))}
 
@@ -225,6 +254,9 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                   onFocus={() => select(f.id)} onChange={(e) => setValue(f.id, e.target.value)} />
                 {(f.evidence || f.inferred) && <EvidenceQuote f={f} asText={asText} onShow={() => select(f.id)} />}
                 <div className="df-text-warn" style={{ marginTop: 6 }}>Not found on the page: check it against the document</div>
+                {history && <div className="df-ev-from" style={{ marginTop: 6 }}><span className="df-grow" />
+                  <HistoryLink label={f.label} open={opened.includes(f.id)} onToggle={() => toggle(f.id)} /></div>}
+                {history && opened.includes(f.id) && <FieldHistory label={f.label} events={history.values.filter((e) => e.field === f.id)} asText={asText} />}
               </div>
             ))}
 
@@ -235,8 +267,12 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                 <input id={"df-f-" + f.id} className="ui-input df-num" dir="auto" value={values[f.id] ?? ""}
                   onFocus={() => select(f.id)} onChange={(e) => setValue(f.id, e.target.value)} />
                 <Chip tone="ok" dot={false}>{f.confidence}%</Chip>
-                {f.evidence ? <LineLink e={f.evidence} label={f.label} onShow={() => select(f.id)} /> : <span />}
+                <span style={{ display: "inline-flex", gap: 10 }}>
+                  {f.evidence && <LineLink e={f.evidence} label={f.label} onShow={() => select(f.id)} />}
+                  {history && <HistoryLink label={f.label} open={opened.includes(f.id)} onToggle={() => toggle(f.id)} short />}</span>
                 <Where place={f.place} grid />
+                {history && opened.includes(f.id) && <div style={{ gridColumn: "1 / -1" }}>
+                  <FieldHistory label={f.label} events={history.values.filter((e) => e.field === f.id)} asText={asText} /></div>}
               </div>
             ))}
 
@@ -279,6 +315,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
               );
             })}
           </div>
+          )}
           <div className="df-head-row" style={{ padding: "12px 20px", borderTop: "1px solid var(--ui-border)", background: "var(--ui-soft)" }}>
             <Button kind="danger" disabled={saving} onClick={() => setRejecting(true)}>Reject</Button><Hint about="Reject" text={HINTS.reviewReject} />
             <Button kind="plain" disabled={saving} onClick={openTypes}>Change document type</Button><Hint about="Change document type" text={HINTS.changeType} />

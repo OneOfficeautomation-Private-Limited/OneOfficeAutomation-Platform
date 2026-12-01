@@ -6,6 +6,7 @@ import {
   type ProcessRow, type ProcessSummary, type RefTable, type CheckStrictness, type PriceList, type EInvoiceStandard, type Accuracy, type Improvement,
   type ReviewFlag, type ReviewTable, type ReviewTask, type ReviewValues, type Routing, type RefRow, type RuleType, type Source, type TestRun, modelName,
   type Combo, type SetRun, type TestSet, type TestSetItem, type Plugin,
+  NOT_RELEASABLE, type EngineCall, type HeldFile, type HeldUpload, type ValueEvent, type ValueHistory,
 } from "./api";
 import { evidenceOf, textViewOf, type V2Document } from "./review/evidence";
 
@@ -139,6 +140,61 @@ function clock(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
   return sameDay(d, new Date()) ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+/* ------------------------------------------------------------------ value history and held files (DocFlow 4.1) */
+
+/** GET /api/docs/v2/documents/{id}/history (DocFlow 4.1). */
+export interface DfHistory {
+  documentId: string; derived?: boolean;
+  values: { field: string | null; event: string; value?: unknown; previous?: unknown; confidence?: number | null; by?: string | null; engine?: string | null;
+    model?: string | null; page?: number | null; grounded?: boolean | null; note?: string | null; at?: string | null; derived?: boolean }[];
+  calls: { step: string; engine: string; model?: string | null; pages?: number | null; credits?: number | null; runsLocally?: boolean; ai?: boolean; at: string }[];
+}
+/** DocFlow's usage steps, in words. */
+const STEPS: Record<string, string> = {
+  ocr_printed: "Read the page", ocr_handwriting: "Read handwriting", tables: "Read the tables", layout: "Read the layout",
+  key_value: "Read labels and values", extract_schema: "Read the fields", classify: "Recognise the document", file_text: "Read the file",
+  split: "Recognise and split the file",
+};
+/** A value as the history shows it: a table as its number of rows. */
+const shown = (v: unknown): string =>
+  v === null || v === undefined ? "" : Array.isArray(v) ? `${v.length} row${v.length === 1 ? "" : "s"}` : typeof v === "object" ? JSON.stringify(v) : String(v);
+
+/** DocFlow's history in the screen's words: who read each value (the model, "on this server" when local), steps named. */
+export function historyOf(h: DfHistory): ValueHistory {
+  const local = new Map(h.calls.map((c) => [c.engine, !!c.runsLocally]));
+  const engine = (id: string, model?: string | null) => (model ? model + (local.get(id) ? " on this server" : "") : ENGINE_NAMES[id] ?? id);
+  const values: ValueEvent[] = h.values.map((v) => ({
+    field: v.field ?? null, event: v.event as ValueEvent["event"], value: shown(v.value),
+    ...(v.previous !== undefined && v.previous !== null ? { previous: shown(v.previous) } : {}),
+    confidence: v.confidence ?? null,
+    by: v.by ? (v.by === "process checks" ? "Process check" : v.by) : v.engine ? engine(v.engine, v.model) : "",
+    page: v.page ?? null, grounded: v.grounded ?? null, ...(v.note ? { note: v.note } : {}), at: v.at ?? null,
+    ...(v.derived ? { derived: true } : {}),
+  }));
+  const calls: EngineCall[] = h.calls.map((c) => ({
+    step: STEPS[c.step] ?? c.step, engine: ENGINE_NAMES[c.engine] ?? c.engine, ...(c.model ? { model: c.model } : {}),
+    pages: c.pages ?? null, credits: c.credits ?? null, local: !!c.runsLocally, ai: !!c.ai, at: c.at,
+  }));
+  return { values, calls, derived: !!h.derived };
+}
+
+/** One row of GET df/quarantine (DocFlow 4.1). */
+export interface DfHeld {
+  id: string; flowId: string | null; flowName: string | null; fileName: string; mimeType?: string | null; size: number; sha256?: string;
+  reason: string; reasonText: string; message: string; source: string | null; status: "held" | "released" | "deleted";
+  createdAt: string; decidedBy?: string | null; decidedAt?: string | null; documentId?: string | null;
+}
+const CAME_IN: Record<string, string> = { upload: "by upload", folder: "from a folder", email: "by e-mail", bot: "from an agent", api: "through the API" };
+
+export function heldOf(r: DfHeld): HeldFile {
+  return {
+    id: r.id, fileName: r.fileName, processId: r.flowId, processName: r.flowName ?? (r.flowId ? r.flowId : null),
+    cameIn: CAME_IN[r.source ?? ""] ?? "through the API", at: r.createdAt, reason: r.reason, reasonText: r.reasonText, message: r.message,
+    size: r.size, status: r.status, ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}), ...(r.decidedAt ? { decidedAt: r.decidedAt } : {}),
+    ...(r.documentId ? { documentId: r.documentId } : {}), canRelease: !NOT_RELEASABLE.includes(r.reason),
+  };
 }
 
 function sourceOf(r: DfDocRow): { source: Source; label: string } {
@@ -357,12 +413,15 @@ export class HttpDocFlowApi implements DocFlowApi {
     });
   }
 
-  async addDocuments(files: File[], processId: string | "auto"): Promise<{ processId: string }> {
+  async addDocuments(files: File[], processId: string | "auto"): Promise<{ processId: string; held?: HeldUpload[] }> {
     const target = processId === "auto" ? INBOX_ID : processId;
     const form = new FormData();
     files.forEach((f) => form.append("files", f, f.name));
-    await this.call("POST", `/df/flows/${encodeURIComponent(target)}/documents`, form);
-    return { processId: target };
+    const r = await this.call<{ documents?: { fileName?: string; quarantined?: { message?: string } }[] } | null>(
+      "POST", `/df/flows/${encodeURIComponent(target)}/documents`, form);
+    // DocFlow 4.1: a file held at intake is named in the answer and the others go on
+    const held = (r?.documents ?? []).filter((d) => d.quarantined).map((d) => ({ fileName: d.fileName ?? "", message: d.quarantined?.message ?? "" }));
+    return held.length ? { processId: target, held } : { processId: target };
   }
 
   async testDelivery(processId: string, deliveryId: string): Promise<DeliveryResult[]> {
@@ -553,6 +612,36 @@ export class HttpDocFlowApi implements DocFlowApi {
   /** The document's original file, as it came in (Open the original, for a file shown as text). */
   documentFileUrl(documentId: string): string {
     return `${this.base}/documents/${encodeURIComponent(documentId)}/file`;
+  }
+
+  /** DocFlow 4.1's value history (API v2): every value and the engines that read it; an older DocFlow answers 404. */
+  async valueHistory(documentId: string): Promise<ValueHistory | null> {
+    try {
+      return historyOf(await this.call<DfHistory>("GET", `/v2/documents/${encodeURIComponent(documentId)}/history`));
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  /** DocFlow 4.1's files held at intake, held now and decided; an older DocFlow has none (404). */
+  async heldFiles(): Promise<HeldFile[]> {
+    try {
+      return (await this.call<DfHeld[]>("GET", "/df/quarantine?status=all")).map(heldOf);
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) return [];
+      throw e;
+    }
+  }
+
+  async releaseHeld(id: string): Promise<{ documentId?: string }> {
+    const r = await this.call<{ documentId?: string }>("POST", `/df/quarantine/${encodeURIComponent(id)}/release`, {});
+    this.flowsCache = null;
+    return r.documentId ? { documentId: r.documentId } : {};
+  }
+
+  async deleteHeld(id: string): Promise<void> {
+    await this.call("DELETE", `/df/quarantine/${encodeURIComponent(id)}`);
   }
 
   /** A page of the document as an image (DocFlow renders it with the same geometry as OCR, so boxes fit). */

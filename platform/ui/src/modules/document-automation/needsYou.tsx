@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../components";
-import type { DocFlowApi, DocumentRow, ProcessSummary } from "./api";
+import type { DocFlowApi, DocumentRow, HeldFile, ProcessSummary } from "./api";
+import { HeldFiles } from "./heldFiles";
 import { Chip, dfHash, reportError } from "./ui";
 
 /** Reads a failed document once more as its type (the process's first type when it had none). */
@@ -10,8 +11,8 @@ export async function retryDocument(api: DocFlowApi, processId: string, d: { id:
   await api.changeDocType(d.id, type);
 }
 
-/** What the Needs you list shows. */
-export type NeedFilter = "all" | "review" | "failed";
+/** What the Needs you list shows; held: files DocFlow 4.1 held at intake. */
+export type NeedFilter = "all" | "review" | "failed" | "held";
 /** How many documents the list shows at once ("Show all" shows the rest). */
 const SHOWN = 20;
 /** At most this many documents are read again at once by "Try again (n)". */
@@ -22,10 +23,12 @@ const RETRY_AT_ONCE = 50;
  * waiting for review (Review) and failed (Try again), with why. Failed documents are grouped by their reason, so all
  * of one reason can be read again once it is fixed.
  */
-export function NeedsYou({ api, processes, filter, onFilter, onChanged, onOldest }: {
+export function NeedsYou({ api, processes, filter, onFilter, onChanged, onOldest, held = [], onHeldChanged }: {
   api: DocFlowApi; processes: ProcessSummary[]; filter: NeedFilter; onFilter: (f: NeedFilter) => void; onChanged: () => void;
   /** The oldest document waiting for review, once known (the Waiting for review figure opens it). */
   onOldest: (id: string | null) => void;
+  /** Files held at intake (DocFlow 4.1): held now and released or deleted; the Held at intake view shows when there are any. */
+  held?: HeldFile[]; onHeldChanged?: () => void;
 }) {
   const [docs, setDocs] = useState<(DocumentRow & { processName: string })[] | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -54,7 +57,9 @@ export function NeedsYou({ api, processes, filter, onFilter, onChanged, onOldest
     setN((x) => x + 1);
     onChanged();
   };
-  if (!wanted.length) return null;
+  if (!wanted.length && !held.length) return null;
+  const heldNow = held.filter((h) => h.status === "held").length;
+  const filters: NeedFilter[] = held.length ? ["all", "review", "failed", "held"] : ["all", "review", "failed"];
   const rows = (docs ?? []).filter((d) => filter === "all" || d.status === filter);
   const failed = (docs ?? []).filter((d) => d.status === "failed");
   const reasons = [...failed.reduce((m, d) => m.set(d.note || "Could not be read", [...(m.get(d.note || "Could not be read") ?? []), d]), new Map<string, typeof failed>())]
@@ -64,11 +69,12 @@ export function NeedsYou({ api, processes, filter, onFilter, onChanged, onOldest
       <div className="df-sec-head"><b>Needs you</b><span className="df-small">documents waiting for review or that failed, across every process</span>
         <span className="df-grow" />
         <span className="df-seg" role="group" aria-label="Show">
-          {(["all", "review", "failed"] as NeedFilter[]).map((f) => <button key={f} type="button" aria-pressed={filter === f} onClick={() => onFilter(f)}>
-            {f === "all" ? "All" : f === "review" ? "Waiting for review" : "Failed"}</button>)}
+          {filters.map((f) => <button key={f} type="button" aria-pressed={filter === f} onClick={() => onFilter(f)}>
+            {f === "all" ? "All" : f === "review" ? "Waiting for review" : f === "failed" ? "Failed" : `Held at intake (${heldNow})`}</button>)}
         </span></div>
       <div className="df-sec-body" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {docs === null ? <span className="df-small">Looking…</span> : <>
+        {filter === "held" ? <HeldFiles api={api} files={held} onChanged={() => { onHeldChanged?.(); onChanged(); }} />
+          : docs === null ? <span className="df-small">Looking…</span> : <>
           {filter !== "review" && reasons.length > 0 && <div aria-label="Why documents failed" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {reasons.slice(0, 5).map(([why, list]) => (
               <div key={why} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>

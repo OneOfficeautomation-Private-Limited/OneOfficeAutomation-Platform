@@ -359,7 +359,7 @@ describe("Document Automation", () => {
     expect(within(fields).getByText("1 field needs you")).toBeTruthy();
     expect(within(fields).getAllByText("failed")).toHaveLength(2);
     fireEvent.click(within(fields).getByRole("button", { name: "Use 6,257.13" }));
-    expect((within(fields).getByLabelText(/VAT amount/) as HTMLInputElement).value).toBe("6,257.13");
+    expect((within(fields).getByLabelText(/VAT amount/, { selector: "input" }) as HTMLInputElement).value).toBe("6,257.13");
     expect(within(fields).queryByText("failed")).toBeNull();
     expect(within(fields).getByText("All flagged fields checked")).toBeTruthy();
     fireEvent.click(within(fields).getByRole("button", { name: /Approve and next/ }));

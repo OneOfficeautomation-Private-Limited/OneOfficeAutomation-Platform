@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Icon } from "../../components";
-import type { DocFlowApi, DocumentRow } from "./api";
+import type { DocFlowApi, DocumentRow, HeldUpload } from "./api";
 import { folderLabel } from "./dialogs";
 import { Loading, StatusChip, reportError, useLoad, dfHash } from "./ui";
 import { READABLE_FILES as ACCEPT } from "./formats";
@@ -15,10 +15,16 @@ export function UploadFiles({ api, process, inbox = false, inputId, onAdded }:
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const add = (more: File[]) => setFiles([...files, ...more.filter((f) => !files.some((x) => x.name === f.name))]);
+  // DocFlow 4.1: files of the last upload held at intake (the others went on), and how many were sent
+  const [held, setHeld] = useState<{ sent: number; files: HeldUpload[] } | null>(null);
+  const add = (more: File[]) => { setHeld(null); setFiles([...files, ...more.filter((f) => !files.some((x) => x.name === f.name))]); };
   const start = async () => {
     setBusy(true);
-    try { await api.addDocuments(files, process.id, process.folder); setFiles([]); onAdded(); } catch (e) { reportError(e); } finally { setBusy(false); }
+    try {
+      const r = await api.addDocuments(files, process.id, process.folder);
+      setHeld(r.held?.length ? { sent: files.length, files: r.held } : null);
+      setFiles([]); onAdded();
+    } catch (e) { reportError(e); } finally { setBusy(false); }
   };
 
   return (
@@ -41,6 +47,13 @@ export function UploadFiles({ api, process, inbox = false, inputId, onAdded }:
             <Button onClick={() => setFiles([])}>Cancel</Button>
             <Button kind="primary" disabled={busy} onClick={start}>Start processing</Button>
           </div>
+        </div>
+      )}
+      {held && (
+        <div className="df-panel-note" role="status" aria-label="Files held at intake">
+          <span><b>{held.sent - held.files.length} of {held.sent} added.</b> Held at intake before reading:{" "}
+            {held.files.map((h, i) => <span key={h.fileName + i}>{i ? "; " : ""}<b>{h.fileName}</b> ({h.message})</span>)}.{" "}
+            <a href={dfHash() + "inbox"}>See them in the Inbox</a></span>
         </div>
       )}
       <span className="df-small">PDF, pictures (PNG, JPG, TIFF, BMP, WEBP) or XML e-invoices.</span>

@@ -74,7 +74,11 @@ All are under DocFlow's `/api/docs/v1/`.
   or JavaScript and antivirus hits are held in quarantine (`df/quarantine`: list, release, delete); the Command Center
   lists held files of processes the person may see (those without a process only with `docs.manage`), and checks the
   item's process folder (view to see, run to release, edit to delete; `docs.manage` for both). The same file twice in
-  a process goes to review (flag `duplicate_file`). The quarantine screen is still to be designed.
+  a process goes to review (flag `duplicate_file`). The screens (boards "DDI · Value history A" and "DDI · Held files
+  A"): on the review screen each field has a History link (its steps under it) and the fields pane a "History of every
+  value" view with the engines that read the document; the Inbox's Needs you list has "Held at intake (n)" with
+  Release (after "I know who sent this file") and Delete, and the files released or deleted with who did it; an upload
+  of several files names the ones held. With a DocFlow before 4.1 none of this shows.
 - **DocFlow 4.0.0** (1 Dec 2026, Document and Data Intelligence phase 1): read-only API v2 beside v1
   (`/api/docs/v2/documents/{id}` in document model v2 with evidence, the JSON Schemas, `/api/docs/v2/plugins`); the
   Command Center forwards `v2/documents/{id}` (review evidence, files without pages) and `v2/plugins` (Engines >
