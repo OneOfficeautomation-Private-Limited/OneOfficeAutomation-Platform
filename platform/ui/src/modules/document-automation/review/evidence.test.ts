@@ -32,7 +32,7 @@ const WORD: V2Document = {
     { id: "p1.l3", kind: "line", page: 1, text: "Monitor arms 570.00", parent: "p1.t0" },
     { id: "p1.l4", kind: "line", page: 1, text: "Total due (GBP) 1,476.00", parent: "p1.t0" },
     { id: "p1.l5", kind: "line", page: 1, text: "Thank you for your business." },
-    { id: "p1.t0", kind: "table", page: 1, rows: 3, cols: 2 },
+    { id: "p1.t0", kind: "table", page: 1 },
     { id: "p1.t0.r0c0", kind: "cell", parent: "p1.t0", row: 0, col: 0, text: "Description", header: true },
     { id: "p1.t0.r0c1", kind: "cell", parent: "p1.t0", row: 0, col: 1, text: "Amount", header: true },
     { id: "p1.t0.r1c0", kind: "cell", parent: "p1.t0", row: 1, col: 0, text: "Monitor arms" },

@@ -224,15 +224,18 @@ through One CommandCenter instead of keeping their own keys and vendor code. The
 | --- | --- | --- |
 | `POST /api/ai/v1/chat` | a registered service, with its token (`Authorization: Bearer`) and tenant (`X-OOA-Tenant`) | `{alias or connection, purpose, messages (text and base64 image parts), json, temperature, maxTokens, timeoutSeconds, providerOptions, documentId, processId, pages}` → `{text, alias, connection, provider, model, input_tokens, output_tokens, masked, latency_ms, fallbackFrom}` |
 | `GET /api/ai/v1/health` | the same | whether AI is on, every alias with its connection, model, whether it is local and whether its model retires soon, and the default connection |
-| `GET /api/ai/v1/aliases`, `PUT` and `DELETE /api/ai/v1/aliases/{alias}` | signed-in people (`connections.manage` to change) | aliases: `{connection, fallbacks (up to 5), description}` |
+| `GET /api/ai/v1/aliases`, `PUT` and `DELETE /api/ai/v1/aliases/{alias}` | signed-in people (`connections.manage` to change) | aliases: `{connection, fallbacks (up to 5), description}`; the list adds each alias's use this month (`thisMonth`: calls, tokens, cost per currency, calls per connection, the services that asked) and the default connection |
+| `GET` and `PUT /api/ai/v1/default` | signed-in people (`connections.manage` to change) | the default connection: `{chosen, defaultConnection}`; `{connection: ""}` goes back to the first by name |
 
 - **Callers.** A feature module registers its service with `ModuleContext.aiCaller(name, purpose, recordedAs,
   token)`; the kernel (`AiGateway`) never names the module. Document Automation registers DocFlow (purpose
   `document`, recorded as "Document Automation", DocFlow's service token, read at most once a minute). Refusals
   (no or unknown token, another tenant) are audited as `ai.gateway.refused`.
 - **Aliases.** Callers ask for a name (`document-extract`, `document-classify`, `vision-read`...); table
-  `ai_model_aliases` maps it to a connection and fallbacks. An alias not set uses the default connection (the first
-  by name). Changing a process's model is then a setting, not a code change.
+  `ai_model_aliases` maps it to a connection and fallbacks. An alias not set uses the default connection: the one
+  chosen on Model names (setting `ai_default_connection`) while it exists, else the first by name. Changing a
+  process's model is then a setting, not a code change. Each call records the alias asked for (`ai_calls.alias`,
+  schema 55).
 - **On every call** (`AiGateway.chat`, on `AiBridge.chat`, so `LlmClient` does the provider work): AI switched off is
   refused (`AI.DISABLED`); a request over `ai_gateway_max_mb` is refused (`AI.TOO_LARGE`); the organisation's
   guardrail prompt (`ai_guardrail_prompt`) is added as the first system message (AGT-5); personal data is masked
@@ -245,8 +248,15 @@ through One CommandCenter instead of keeping their own keys and vendor code. The
   OpenAI-compatible at an address on this server or a private network.
 - **Errors** map to HTTP: 401 and 403 (caller refused, AI off), 413 (too large), 429 (budget, call limit, provider
   busy), 502 (the provider failing).
+- **Console** (1 Dec 2026, boards "DDI · Model Connections A" and "Model names A"): Manage > Connections >
+  Model Connections shows Runs (Local or Cloud, with the region), prices per million tokens (stored per 1,000), the
+  retirement date and a strip naming the models retiring soon and the model names that use them; Roles, Key and Last
+  modified are under Columns; the form has a section "Where it runs and what it costs". Manage > Connections >
+  Model names (`#/aliases`, `connections.manage`) lists each name with its first choice and fallbacks, where they
+  run, the services that asked and this month's calls; a name opens beside the list to change its chain (up to 5
+  fallbacks, in order) and see its use; the default connection is chosen there.
 - Not yet: streaming, pass-through requests for provider-only features (PDF reading with citations, batch prices,
-  prompt caching), the console page for aliases and the catalogue fields, and moving One Chat, Studio and runners.
+  prompt caching), and moving One Chat, Studio and runners.
 
 ## Related documents
 

@@ -114,6 +114,18 @@ export interface ReviewTask {
 /** What a reviewer sends back: text fields as typed, and table fields (only those changed) as rows. */
 export type ReviewValues = Record<string, string | TableRow[]>;
 
+/**
+ * A DocFlow plug-in (plug-in contract 2.0, GET /api/docs/v2/plugins, DocFlow 4.0): what it does (kind), how it runs
+ * (inside DocFlow or as its own service), whether it works offline, its licence and cost, whether it masks personal
+ * data itself, a service's address and when it was last checked, and the manifest's notes.
+ */
+export interface Plugin {
+  id: string; name: string; kind: string; engineKind?: string; version?: string; vendor?: string; contractVersion?: string;
+  runtime: string; offline: boolean; runsLocally?: boolean; license?: string | null; optionPack?: string; capabilities?: string[];
+  inputs?: string[]; outputs?: string[]; costUnit?: string; costPerUnit?: Record<string, number>; masksPersonalData?: boolean;
+  endpoint?: string | null; checkedAt?: string | null; notes?: string; available: boolean; reason?: string;
+}
+
 export type EngineStatus = "ready" | "optin" | "setup";
 export interface Engine { id: string; name: string; does: string; status: EngineStatus; runs: "server" | "cloud"; price: string; free: boolean; key: string;
   /** What it can do, as DocFlow says (classify, extract_schema, ocr_printed...); unknown for older DocFlow. */
@@ -361,6 +373,8 @@ export interface ComboResult extends Combo {
   fieldAccuracy?: number | null; byField?: Record<string, number>; straightThrough?: number | null; reviewRate?: number | null;
   wronglyAutoApproved?: number; wronglyAutoApprovedRate?: number | null; charAccuracy?: number | null; credits?: number;
   costUsd?: number; costPer1000PagesUsd?: number | null; costKnown?: boolean; secondsPerPage?: number | null; p95Seconds?: number | null;
+  /** DocFlow 4.0: the combination under way (documents: read so far, of documentsPlanned), or one a Stop cut short. */
+  inProgress?: boolean; documentsPlanned?: number; stopped?: boolean;
 }
 /** One document read by one combination: each field's right value (want), what was read (got) and whether it matches. */
 export interface SetRunRow extends Combo {
@@ -370,8 +384,10 @@ export interface SetRunRow extends Combo {
 }
 /** A run of a test set: running until every combination is done (rows only on a single run). */
 export interface SetRun {
-  id: string; setId: string; status: "running" | "completed" | "failed" | string; combos: Combo[]; results: ComboResult[];
+  id: string; setId: string; status: "running" | "stopping" | "stopped" | "completed" | "failed" | string; combos: Combo[]; results: ComboResult[];
   error: string | null; createdAt: string; finishedAt: string | null; rows?: SetRunRow[];
+  /** Who started it (DocFlow 4.0, the person the Command Center named). */
+  startedBy?: string | null;
 }
 /** docType: the document type's id. items only on a single set. */
 export interface TestSet {
@@ -500,6 +516,8 @@ export interface DocFlowApi {
   saveRouting(r: Routing): Promise<void>;
   /** Runs a tiny real request through one engine. */
   testEngine(id: string): Promise<{ ok: boolean; message: string }>;
+  /** Every plug-in DocFlow knows (Engines > Plug-ins); a service plug-in is checked again when this is asked. */
+  plugins(): Promise<Plugin[]>;
   engineSettings(id: string): Promise<EngineField[]>;
   /** Server-wide engine settings (keys, addresses); only for the server's administrators. */
   saveEngineSettings(values: Record<string, string>): Promise<void>;
@@ -565,6 +583,8 @@ export interface DocFlowApi {
   setRuns(setId: string, limit?: number): Promise<SetRun[]>;
   /** A run with its rows; poll it while it is running. */
   setRun(setId: string, runId: string): Promise<SetRun>;
+  /** Stop a running run after the document being read; what is done is kept and the run ends Stopped (DocFlow 4.0). */
+  stopSetRun(setId: string, runId: string): Promise<SetRun>;
 }
 
 /* ------------------------------------------------------------------ sample data (from the approved designs) */
@@ -966,6 +986,7 @@ export class SampleApi implements DocFlowApi {
     return "data:text/csv;charset=utf-8," + encodeURIComponent(["Document,Supplier,Invoice,Total", ...rows.map((d) => [d.name, d.supplier, d.invoice, d.total].join(","))].join("\r\n"));
   }
   async testEngine(id: string) { return { ok: true, message: `${id}: the engine read the test page` }; }
+  async plugins(): Promise<Plugin[]> { return copy(SAMPLE_PLUGINS); }
   async engineSettings(id: string): Promise<EngineField[]> {
     if (id === "claude") return [{ key: "CLAUDE_API_KEY", label: "Anthropic API key", type: "secret", value: "" },
       { key: "CLAUDE_MODEL", label: "Model", type: "select", value: this.claude.model, options: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
@@ -1182,7 +1203,41 @@ export class SampleApi implements DocFlowApi {
     if (r.pending) this.runsData[at] = sampleRun(r.id, setId, this.items.filter((i) => i.setId === setId), r.combos, await this.readyEngine(), r.createdAt);
     return copy(this.runsData[at]);
   }
+  async stopSetRun(setId: string, runId: string) {
+    const at = this.runsData.findIndex((r) => r.setId === setId && r.id === runId);
+    if (at < 0) throw new Error(`unknown run '${runId}'`);
+    const r = this.runsData[at];
+    // the sample reads at once: a run not looked at yet stops before its first document
+    if (r.pending) this.runsData[at] = { ...r, status: "stopped", pending: false, finishedAt: new Date().toISOString() };
+    return copy({ ...this.runsData[at], pending: undefined });
+  }
 }
+
+const OFFICE = ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/html", "application/vnd.ms-outlook"];
+const DOC = "application/vnd.oneoffice.document+json", FIELDS = "application/vnd.oneoffice.fields+json";
+/** The plug-ins of the sample data, as DocFlow 4.0 lists them. */
+const SAMPLE_PLUGINS: Plugin[] = [
+  { id: "text-files", name: "Text files", kind: "reader", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", inputs: ["text/plain", "text/csv", "application/json", "text/markdown", "message/rfc822"],
+    outputs: [DOC], costPerUnit: {}, masksPersonalData: false, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "docling", name: "Docling reader", kind: "reader", runtime: "http", offline: true, runsLocally: true, license: "MIT", inputs: OFFICE, outputs: [DOC], costPerUnit: {},
+    masksPersonalData: false, endpoint: "http://127.0.0.1:8087", available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0",
+    notes: "Runs as its own service: hosts/docling in the DocFlow folder (windows/docling-host.bat, or the docling-host service in docker-compose.yml). PDFs and images stay with the other readers." },
+  { id: "pdf-text", name: "PDF text layer", kind: "reader", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", inputs: ["application/pdf"], outputs: [DOC],
+    costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "tesseract", name: "Tesseract OCR", kind: "reader", runtime: "inprocess", offline: true, runsLocally: true, license: "Apache-2.0", inputs: ["application/pdf", "image/*"],
+    outputs: [DOC], costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "builtin-rules", name: "Rules", kind: "extractor", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", inputs: [DOC], outputs: [FIELDS],
+    costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "llm-local", name: "Local AI model", kind: "extractor", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", capabilities: ["extract_schema", "classify"],
+    inputs: [DOC], outputs: [FIELDS], costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "ooa-ai", name: "AI through One CommandCenter", kind: "extractor", runtime: "inprocess", offline: false, runsLocally: true, license: "Built in", capabilities: ["extract_schema", "classify"],
+    inputs: [DOC], outputs: [FIELDS], costUnit: "token", costPerUnit: {}, masksPersonalData: true, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "azure-di", name: "Azure Document Intelligence", kind: "reader", runtime: "inprocess", offline: false, runsLocally: false, license: "Commercial", inputs: ["application/pdf", "image/*"],
+    outputs: [DOC], costPerUnit: { layout: 5 }, available: false, reason: "cloud opt-in is off", contractVersion: "2.0" },
+  { id: "claude", name: "Claude", kind: "extractor", runtime: "inprocess", offline: false, runsLocally: false, license: "Commercial", inputs: [DOC], outputs: [FIELDS],
+    costUnit: "token", costPerUnit: { extract_schema: 1 }, available: false, reason: "no API key", contractVersion: "2.0" },
+];
 
 /** A test set as SampleApi keeps it (counts and the last run are worked out). */
 type SetHead = Omit<TestSet, "itemCount" | "lastRun" | "items">;

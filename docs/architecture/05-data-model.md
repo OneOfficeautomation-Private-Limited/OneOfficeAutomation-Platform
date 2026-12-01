@@ -114,6 +114,7 @@ and a **runtime** account with data read/write rights only.
 | 44 | app_embeds (apps shown inside other sites, gap G68) |
 | 45 | chat_sessions, chat_runs (One Chat's conversations and the runs they started; numbered 25 on the One Chat branch) |
 | 54 | ai_model_aliases; region, prices, currency and retirement date on model_connections; caller, document_id, process_id, pages and cost on ai_calls (the AI gateway, 1 Dec 2026) |
+| 55 | alias on ai_calls: the model name a service asked the AI gateway for, so Model names shows calls, tokens and cost per name (console screens, 1 Dec 2026) |
 
 ## 4. Tables by area
 

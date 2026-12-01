@@ -5,7 +5,7 @@ import {
   type EInvoice, type EmailInbox, type EngineConnections, type FieldKind, type ReviewMode, type DeliveryResult, type DeliveryLogRow, type ProcessTryResult, type RefPreview, type EngineField, type EngineOption, type InboxStatus, type Language, type NewProcess, type Overview, type Place, type ProcessDesign,
   type ProcessRow, type ProcessSummary, type RefTable, type CheckStrictness, type PriceList, type EInvoiceStandard, type Accuracy, type Improvement,
   type ReviewFlag, type ReviewTable, type ReviewTask, type ReviewValues, type Routing, type RefRow, type RuleType, type Source, type TestRun, modelName,
-  type Combo, type SetRun, type TestSet, type TestSetItem,
+  type Combo, type SetRun, type TestSet, type TestSetItem, type Plugin,
 } from "./api";
 import { evidenceOf, textViewOf, type V2Document } from "./review/evidence";
 
@@ -582,6 +582,11 @@ export class HttpDocFlowApi implements DocFlowApi {
     return `${this.base}/df/flows/${encodeURIComponent(processId)}/export?format=${format}`;
   }
 
+  /** Every plug-in DocFlow knows (API v2, DocFlow 4.0): an older DocFlow without it answers 404. */
+  async plugins(): Promise<Plugin[]> {
+    return (await this.call<{ plugins: Plugin[] }>("GET", "/v2/plugins")).plugins;
+  }
+
   async testEngine(id: string): Promise<{ ok: boolean; message: string }> {
     const r = await this.call<{ ok: boolean; message: string; output?: string }>("POST", `/admin/providers/${encodeURIComponent(id)}/test`);
     return { ok: r.ok, message: r.message + (r.output ? `: "${r.output}"` : "") };
@@ -900,5 +905,9 @@ export class HttpDocFlowApi implements DocFlowApi {
 
   async setRun(setId: string, runId: string): Promise<SetRun> {
     return this.call<SetRun>("GET", `${this.set(setId)}/runs/${encodeURIComponent(runId)}`);
+  }
+
+  async stopSetRun(setId: string, runId: string): Promise<SetRun> {
+    return this.call<SetRun>("POST", `${this.set(setId)}/runs/${encodeURIComponent(runId)}/stop`);
   }
 }

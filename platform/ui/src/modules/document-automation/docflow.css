@@ -198,6 +198,20 @@
 .df-text-table { border-collapse: collapse; margin: 4px 0; font-size: 13px; }
 .df-text-table td, .df-text-table th { border: 1px solid var(--ui-border); padding: 2px 8px; text-align: left; vertical-align: top; }
 .df-text-table th { background: var(--ui-soft); font-weight: 700; }
+/* Test lab (1 Dec 2026, board "DDI · Test lab A"): the strip of a run under way, with its bar (fill 8.6:1 on white, outline 5.9:1) */
+.df-run-strip { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 2px solid var(--ui-accent); border-radius: 8px; background: var(--ui-bg); }
+.df-bar { flex: 1; min-width: 120px; height: 10px; border-radius: 5px; border: 1px solid var(--ui-field); background: var(--ui-bg); overflow: hidden; }
+.df-bar > span { display: block; height: 100%; background: var(--ui-accent); }
+/* Engines > Plug-ins (1 Dec 2026, board "DDI · Plug-ins A"): the list, and a plug-in's facts beside it */
+.df-plugins { display: flex; align-items: flex-start; gap: 12px; padding: 0 12px 12px; }
+.df-plugins > .df-table-wrap { flex: 1; min-width: 0; }
+.df-plugin-side { width: 360px; flex: none; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-bg); display: flex; flex-direction: column; }
+.df-plugin-facts { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 7px 10px; margin: 0; padding: 12px 14px; font-size: 13px; }
+.df-plugin-facts dt { color: var(--ui-text-2); }
+.df-plugin-facts dd { margin: 0; overflow-wrap: anywhere; }
+.df-code { font-family: var(--ui-mono); font-size: 12px; background: var(--ui-soft); border: 1px solid var(--ui-border); border-radius: 4px; padding: 1px 4px; }
+.df-table tr.is-selected > td { background: var(--ui-selected); }
+@media (max-width: 900px) { .df-plugins { flex-direction: column; } .df-plugin-side { width: 100%; } }
 .df-kind { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .df-box.is-row { border-style: dashed; }
 .df-box.is-selected { z-index: 2; border: 3px solid var(--ui-accent); border-style: solid; background: rgba(47, 111, 222, .18); box-shadow: 0 0 0 4px rgba(47, 111, 222, .25); }

@@ -4,12 +4,14 @@ import { CostSection } from "./engines/CostSection";
 import { EngineCatalog } from "./engines/EngineCatalog";
 import { EnginesOverview } from "./engines/EnginesOverview";
 import { OptInSwitch } from "./engines/OptInSwitch";
+import { PluginsSection } from "./engines/PluginsSection";
 import { RoutingSection } from "./engines/RoutingSection";
 import { LanguagesPanel } from "./languages";
 import { Loading, reportError, useLoad, dfHash } from "./ui";
 
 export const ENGINE_SECTIONS = [
-  { id: "overview", label: "Overview" }, { id: "routing", label: "How pages are routed" }, { id: "catalog", label: "Engines" }, { id: "languages", label: "Languages" }, { id: "cost", label: "Monthly cost" },
+  { id: "overview", label: "Overview" }, { id: "routing", label: "How pages are routed" }, { id: "catalog", label: "Engines" }, { id: "plugins", label: "Plug-ins" },
+  { id: "languages", label: "Languages" }, { id: "cost", label: "Monthly cost" },
 ] as const;
 type SectionId = typeof ENGINE_SECTIONS[number]["id"];
 const OPTION_IDS: EngineOption["id"][] = ["onecore", "oneconnect", "onemind"];
@@ -52,6 +54,7 @@ export function Engines({ api, onOptIn, section, option }: { api: DocFlowApi; on
         onChange={(r) => { setSaved(false); setRouting(r); }} onSave={() => save(routing)} />}
       {current === "catalog" && <EngineCatalog api={api} options={data.options} optionId={optionId} optIn={routing.cloudOptIn}
         onOption={(id) => { location.hash = dfHash() + "engines/catalog/" + id; }} onChanged={reload} />}
+      {current === "plugins" && <PluginsSection api={api} options={data.options} onChanged={reload} />}
       {current === "languages" && <LanguagesPanel api={api} />}
       {current === "cost" && <CostSection optIn={routing.cloudOptIn} claude={data.claude} prices={data.prices} />}
     </div>

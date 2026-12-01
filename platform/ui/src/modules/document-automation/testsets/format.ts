@@ -31,7 +31,11 @@ export function topResult(run: SetRun | null | undefined): ComboResult | null {
 }
 
 export const lastRunText = (s: TestSet) =>
-  !s.lastRun ? "Never run" : s.lastRun.status === "running" ? "Running…" : s.lastRun.status === "failed" ? "Failed " + day(s.lastRun.createdAt) : day(s.lastRun.createdAt);
+  !s.lastRun ? "Never run" : s.lastRun.status === "running" || s.lastRun.status === "stopping" ? "Running…" : s.lastRun.status === "failed" ? "Failed " + day(s.lastRun.createdAt)
+    : s.lastRun.status === "stopped" ? "Stopped " + day(s.lastRun.createdAt) : day(s.lastRun.createdAt);
+
+/** A run still reading documents (a Stop asked for finishes the document being read first). */
+export const live = (r: SetRun | null | undefined) => r?.status === "running" || r?.status === "stopping";
 
 /**
  * Which results are best in a column: the highest (or lowest) value among the combinations that ran. Only when two or
