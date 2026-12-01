@@ -139,6 +139,18 @@ product owner's request; every row below is those same 39 invoices.
 18. **qwen3:8b sent 72% straight through at about 5 minutes an invoice** on this laptop's CPU, with no wrong value
     approved. One invoice took 7.5 hours while the laptop slept: long runs need a machine that stays awake.
 
+After the two fixes proposed in findings 16 and 17 (DocFlow branch `ddi-batch1`, commit `b852e21`, not released):
+
+| Engines | Invoices | Values right | Straight through | Wrongly auto-approved |
+| --- | --- | --- | --- | --- |
+| Rules, supplier heading confirmed on the page | all 50 | 100% | 50 of 50 | 0 |
+| qwen3:8b, reasoning off, text in reading order | its 5 misses and 2 it read right | 100% (91 of 91) | 6 of 7 | 0 |
+
+19. **Both fixes work on this set.** The rules take the supplier from the heading as read when the page confirms it
+    (here every invoice's e-mail domain is made of the company's name), so nothing waits for a person. qwen3:8b,
+    given the text with each row's pieces side by side, read every amount of the 5 invoices it had missed; one
+    invoice still went to review, for its line items only. About 5 minutes an invoice, as before.
+
 ## Limits
 
 - Synthetic invoices from one generator and one family of layouts; real supplier invoices will score lower and vary
