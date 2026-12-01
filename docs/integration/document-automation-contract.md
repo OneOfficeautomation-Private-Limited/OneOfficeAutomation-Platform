@@ -65,6 +65,11 @@ All are under DocFlow's `/api/docs/v1/`.
   document (`batchId`, `onlyPart`); a type change gives the old copy the status `replaced`; a refused delivery's log
   keeps the receiver's reason; lookups may require a column value (`whereColumn`, `whereValue`); `admin/version` says
   `platformCallback`; a deleted process's documents leave the Overview.
+- **DocFlow 4.1** (in work on branch `ddi-batch1`, not released): a document with text addressed to an AI goes to
+  review with the reason `prompt_injection` (shown with the document's reasons on the review screen), and AI engines
+  get document text marked as data; `GET /api/docs/v2/documents/{id}/history`, every value as read, filled, corrected
+  and approved, with the document's engine calls, forwarded by the Command Center as a read with the document's
+  process folder checked. The rules extractor reads values next to other labels and right-aligned amounts better.
 - **DocFlow 4.0.0** (1 Dec 2026, Document and Data Intelligence phase 1): read-only API v2 beside v1
   (`/api/docs/v2/documents/{id}` in document model v2 with evidence, the JSON Schemas, `/api/docs/v2/plugins`); the
   Command Center forwards `v2/documents/{id}` (review evidence, files without pages) and `v2/plugins` (Engines >

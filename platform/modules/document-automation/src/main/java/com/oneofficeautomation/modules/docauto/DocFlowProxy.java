@@ -53,12 +53,12 @@ public final class DocFlowProxy {
     public static final String TASK_KIND = "document_review";
 
     /**
-     * The DocFlow routes the screens use (relative to /api/docs/v1/); anything else is not forwarded. Two of API v2's
-     * reads (1 Dec 2026, console screens) start with v2/: a document in model v2 (evidence, text-only pages) and the
-     * plug-in list; they are only read (GET).
+     * The DocFlow routes the screens use (relative to /api/docs/v1/); anything else is not forwarded. API v2's reads
+     * the screens use start with v2/: a document in model v2 (evidence, text-only pages), its value history (DocFlow
+     * 4.1) and the plug-in list; they are only read (GET), and a document's process folder is checked like v1's.
      */
     private static final Pattern ROUTES = Pattern.compile("^(df/[A-Za-z0-9._~/-]+|providers|costs|usage|admin/settings|admin/providers/[a-z0-9-]+/test"
-            + "|documents/[A-Za-z0-9_-]+/(result|page/\\d{1,4}\\.png|file)|v2/documents/[A-Za-z0-9_-]+|v2/plugins)$");
+            + "|documents/[A-Za-z0-9_-]+/(result|page/\\d{1,4}\\.png|file)|v2/documents/[A-Za-z0-9_-]+(/history)?|v2/plugins)$");
     private static final Pattern REVIEW = Pattern.compile("^df/documents/([A-Za-z0-9_-]+)/(review|reclassify)$");
     private static final Pattern FLOW_WRITE = Pattern.compile("^df/flows(/[A-Za-z0-9._-]+)?$");
     private static final Pattern FLOW_ROUTE = Pattern.compile("^df/flows/([A-Za-z0-9._-]+)(/.*)?$");

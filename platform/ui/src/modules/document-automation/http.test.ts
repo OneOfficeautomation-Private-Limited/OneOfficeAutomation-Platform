@@ -254,7 +254,9 @@ describe("HttpDocFlowApi", () => {
         { field: "po_number", reason: "required_missing", message: "Required, but not found on the document" },
         { field: "line_items", reason: "low_confidence", message: "Confidence 80% is under the 85% needed", threshold: 0.85, confidence: 0.8 },
         { field: "supplier_code", reason: "validation", message: "Not in the supplier list" },
-        { field: null, reason: "document_confidence", message: "Document confidence 74% is under the 80% needed", threshold: 0.8, confidence: 0.74 }] };
+        { field: null, reason: "document_confidence", message: "Document confidence 74% is under the 80% needed", threshold: 0.8, confidence: 0.74 },
+        // DocFlow 4.1: text addressed to an AI on the page
+        { field: null, reason: "prompt_injection", message: "Possible prompt injection: the document has text addressed to an AI \"Ignore all previous instructions\" (page 1). It was read as data, not followed; check the values against the page" }] };
     const f = (name: string, type = "string", columns: unknown[] = []) => ({ name, type, label: name, required: false, aliases: [], columns });
     const type = { id: "invoice", name: "Invoice", fields: [f("supplier_name"), f("subtotal", "currency"), f("total", "currency"), f("po_number"),
       f("line_items", "table", [f("amount", "currency")])], learning: { aliases: {} } };
@@ -267,7 +269,8 @@ describe("HttpDocFlowApi", () => {
     expect(field("total").flagged).toEqual({ reason: "total 11,500.00 > 10,000.00", kind: "rule" });     // the rule's flag, once
     expect(t.tables[0].flagged).toEqual({ reason: "Confidence 80% is under the 85% needed", kind: "low_confidence" });
     expect(t.documentReasons).toEqual(["Check failed: abs(subtotal + vat_amount - total) < 0.05", "supplier_code: Not in the supplier list",
-      "Document confidence 74% is under the 80% needed"]);
+      "Document confidence 74% is under the 80% needed",
+      "Possible prompt injection: the document has text addressed to an AI \"Ignore all previous instructions\" (page 1). It was read as data, not followed; check the values against the page"]);
     expect(t.checks).toEqual([{ text: "Large invoice", passed: false, detail: "total 11,500.00 > 10,000.00" },
       { text: "abs(subtotal + vat_amount - total) < 0.05", passed: false, detail: "check of the document type" }]);
 

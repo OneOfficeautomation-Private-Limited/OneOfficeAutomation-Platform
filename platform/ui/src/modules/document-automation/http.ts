@@ -60,7 +60,8 @@ interface DfLocation extends DfPlace { rows?: (DfPlace & { row: number; cells: R
 interface DfEInvoice { source: string; standard?: string; values: Record<string, unknown>; checks?: { field: string; qr: unknown; read: unknown; result: "match" | "mismatch" | "differs" | "filled" }[] }
 /**
  * Why a document went to review (docauto/scoring.py review_reasons, plus DocFlow's rules): field null = the whole document.
- * reason: low_confidence | required_missing | validation | not_grounded | check_failed | document_confidence | rule | unclassified.
+ * reason: low_confidence | required_missing | validation | not_grounded | check_failed | document_confidence | rule | unclassified
+ * | prompt_injection (DocFlow 4.1: text addressed to an AI on the page; whole document, shown with the document's reasons).
  */
 interface DfReason { field: string | null; reason: string; message: string; threshold?: number | null; confidence?: number | null; fields?: string[]; rule?: string | null }
 interface DfDocument extends Omit<DfDocRow, "instance_id" | "flags" | "confidence"> {

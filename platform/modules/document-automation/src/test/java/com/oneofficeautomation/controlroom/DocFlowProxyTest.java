@@ -164,7 +164,14 @@ class DocFlowProxyTest {
         assertTrue(seen.stream().anyMatch(x -> x.get("uri").equals("/api/docs/v1/df/documents/d7")), "the document's process folder is checked first");
         assertEquals(200, call("GET", "/api/docflow/v2/plugins", null).statusCode());
         got("GET", "/api/docs/v2/plugins");
+        // DocFlow 4.1: a document's value history, with its process folder checked like the document's
         seen.clear();
+        assertEquals(200, call("GET", "/api/docflow/v2/documents/d7/history?field=total", null).statusCode());
+        got("GET", "/api/docs/v2/documents/d7/history?field=total");
+        assertTrue(seen.stream().anyMatch(x -> x.get("uri").equals("/api/docs/v1/df/documents/d7")), "the history's process folder is checked first");
+        seen.clear();
+        assertEquals(404, call("GET", "/api/docflow/v2/documents/d7/history/all", null).statusCode());
+        assertEquals(404, call("DELETE", "/api/docflow/v2/documents/d7/history", null).statusCode(), "the history is only read");
         assertEquals(404, call("POST", "/api/docflow/v2/plugins", "{}").statusCode(), "v2 is only read");
         assertEquals(404, call("GET", "/api/docflow/v2/schemas/document", null).statusCode(), "only the two reads the screens use");
         assertEquals(404, call("GET", "/api/docflow/v2/documents/../plugins", null).statusCode());

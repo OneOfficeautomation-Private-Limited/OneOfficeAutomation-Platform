@@ -162,6 +162,61 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Document'}
         default: {$ref: '#/components/responses/Error'}
+  /documents/{documentId}/history:
+    get:
+      tags: [Jobs]
+      summary: Every value of a document as read, filled, corrected and approved, and its engine calls (DocFlow 4.1, TRU-6)
+      operationId: getDocumentHistory
+      parameters:
+        - {name: documentId, in: path, required: true, schema: {type: string}}
+        - {name: field, in: query, description: One field only, schema: {type: string}}
+      responses:
+        '200':
+          description: The history, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, values, calls]
+                properties:
+                  documentId: {type: string}
+                  fileName: {type: [string, 'null']}
+                  status: {type: [string, 'null']}
+                  derived: {type: boolean, description: worked out from the stored result (a document read before 4.1)}
+                  values:
+                    type: array
+                    items:
+                      type: object
+                      required: [event]
+                      properties:
+                        field: {type: [string, 'null'], description: null for the whole document}
+                        event: {type: string, enum: [read, re-read, filled, corrected, approved, rejected, note]}
+                        value: {}
+                        previous: {}
+                        confidence: {type: [number, 'null']}
+                        by: {type: [string, 'null']}
+                        engine: {type: [string, 'null']}
+                        model: {type: [string, 'null']}
+                        page: {type: [integer, 'null']}
+                        grounded: {type: [boolean, 'null']}
+                        note: {type: [string, 'null']}
+                        at: {type: [string, 'null'], format: date-time}
+                        derived: {type: boolean}
+                  calls:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        step: {type: string}
+                        engine: {type: string}
+                        model: {type: [string, 'null']}
+                        pages: {type: [integer, 'null']}
+                        credits: {type: [number, 'null']}
+                        runsLocally: {type: boolean}
+                        ai: {type: boolean}
+                        at: {type: string, format: date-time}
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
   /schemas/document:
     get:
       tags: [Types]
