@@ -1,6 +1,6 @@
 # ADR-003 Document model v2, plug-in kinds and versioned steps
 
-Status: proposed (phase 0, 29 Nov 2026). Requirements: ARC-1, ARC-2, ARC-3, ARC-5, ARC-7, ARC-10.
+Status: accepted on 1 Dec 2026 when phase 1 was merged (built in phase 1 except versioned steps (ARC-3)); proposed in phase 0, 29 Nov 2026. Requirements: ARC-1, ARC-2, ARC-3, ARC-5, ARC-7, ARC-10.
 
 ## Context
 

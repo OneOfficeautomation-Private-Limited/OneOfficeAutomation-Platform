@@ -178,6 +178,11 @@ class DocFlowProxyTest {
         assertEquals("too_old", DocFlowProxy.compare("3.0.9", "3.1.0", "3.1.0"));
         assertEquals("too_old", DocFlowProxy.compare("2.5.0", "3.1.0", "3.1.0"));
         assertEquals("other_contract", DocFlowProxy.compare("4.0.0", "3.1.0", "3.1.0"));
+        // 1 Dec 2026: DocFlow 4.0.0 pinned: a 3.x at or above the minimum still fits (API v1 only grows); a 5.x does not
+        assertEquals("compatible", DocFlowProxy.compare("3.4.3", "3.1.0", "4.0.0"));
+        assertEquals("too_old", DocFlowProxy.compare("3.0.9", "3.1.0", "4.0.0"));
+        assertEquals("newer", DocFlowProxy.compare("4.1.0", "3.1.0", "4.0.0"));
+        assertEquals("other_contract", DocFlowProxy.compare("5.0.0", "3.1.0", "4.0.0"));
         assertEquals("compatible", DocFlowProxy.compare("v3.1", "3.1.0", "3.1.0"));
         assertEquals("unknown", DocFlowProxy.compare("dev", "3.1.0", "3.1.0"));
     }
@@ -188,7 +193,7 @@ class DocFlowProxyTest {
             assertEquals(200, r.statusCode(), r.body());
             Map<?, ?> v = (Map<?, ?>) JsonLite.parse(r.body());
             assertEquals(List.of("compatible", true, PINNED, PINNED), List.of(v.get("status"), v.get("compatible"), v.get("version"), v.get("tested")));
-            versionJson = "{\"version\":\"4.0.0\"}";
+            versionJson = "{\"version\":\"9.0.0\"}";   // a newer major version than the one pinned
             Map<String, Object> other = proxy(cr).version();
             assertEquals(List.of("other_contract", false), List.of(other.get("status"), other.get("compatible")));
             assertTrue(String.valueOf(other.get("message")).contains("Install DocFlow " + PINNED));

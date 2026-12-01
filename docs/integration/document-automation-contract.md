@@ -65,6 +65,13 @@ All are under DocFlow's `/api/docs/v1/`.
   document (`batchId`, `onlyPart`); a type change gives the old copy the status `replaced`; a refused delivery's log
   keeps the receiver's reason; lookups may require a column value (`whereColumn`, `whereValue`); `admin/version` says
   `platformCallback`; a deleted process's documents leave the Overview.
+- **DocFlow 4.0.0** (1 Dec 2026, Document and Data Intelligence phase 1): read-only API v2 beside v1
+  (`/api/docs/v2/documents/{id}` in document model v2 with evidence, the JSON Schemas, `/api/docs/v2/plugins`); the
+  Command Center forwards `v2/documents/{id}` (review evidence, files without pages) and `v2/plugins` (Engines >
+  Plug-ins) as reads, and the screens look as before on an older DocFlow. Files read as files (text built in, Office
+  through the Docling reader service); test runs saved after each document, with Stop and `startedBy`; local AI
+  settings; the engine `ooa-ai` calls the Command Center's AI gateway (`/api/ai/v1`). API v1 is unchanged; the minimum
+  stays 3.1.0.
 - **DocFlow 3.4.2** (28 Nov 2026): failed documents carry their `error` in the documents list (`fields=true`), `POST
   df/reftables/preview` shows what a table upload gives without saving, and `POST df/test` takes `compare=fields` to
   compare field-reading engines. The screens use each only when the DocFlow in use has it.
@@ -90,7 +97,7 @@ DocFlow's `PLATFORM-CONTRACT.md` lists the methods, inputs and response fields f
 
 ## How versions work
 
-1. **Each side has its own version number.** DocFlow's is in its `VERSION` file (3.4.3 now). It reports it at
+1. **Each side has its own version number.** DocFlow's is in its `VERSION` file (4.0.0 now). It reports it at
    `GET /api/docs/v1/admin/version`, which needs no token.
 2. **`/api/docs/v1` only grows.** DocFlow may add routes, inputs and fields. Removing or changing something the
    platform uses means a new `/api/docs/v2`, and v1 stays for at least one platform release.
@@ -110,19 +117,19 @@ this release. The card is a warning only and never blocks anything. The Command 
 
 | Status | Means |
 |---|---|
-| Compatible | Between `minimum` and `pinned` |
+| Compatible | Between `minimum` and `pinned`, an older major version included (API v1 only grows; since 1 Dec 2026, when 4.0.0 was pinned) |
 | Newer than tested | Same major version, newer than `pinned`. It should work |
 | Needs an update | Older than `minimum` |
-| Not compatible | Another major version, which is another contract |
+| Not compatible | A newer major version than `pinned`, which may be another contract |
 | Not reachable, Not set up, Version unknown | DocFlow does not answer, is not configured, or does not say its version |
 
 ### Where the pin lives
 
 `platform/modules/document-automation/src/main/resources/docflow-compat.properties` holds the pin:
 - `contract`: the API version the Command Center calls (`v1`);
-- `pinned`: the DocFlow version this release is tested with (3.4.3);
+- `pinned`: the DocFlow version this release is tested with (4.0.0);
 - `minimum`: the oldest DocFlow version that works (3.1.0);
-- `ref`: the oneoffice-docauto release tag that CI checks out (`v3.4.3`; v3.1.0 was the first release, 7 Nov 2026).
+- `ref`: the oneoffice-docauto release tag that CI checks out (`v4.0.0`; v3.1.0 was the first release, 7 Nov 2026).
 
 CI's job **"Document Automation with the real DocFlow (Linux)"** checks out DocFlow at `ref`, starts it with
 PostgreSQL and Tesseract, and runs `DocFlowLiveTest` against it. The test covers:

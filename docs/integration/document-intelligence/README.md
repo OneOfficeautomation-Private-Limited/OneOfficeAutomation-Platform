@@ -8,7 +8,7 @@ in six phases). This folder holds the phase 0 work: the decisions and contracts 
 It replaces phases DA-3 to DA-7 of [document-layer-plan.md](../document-layer-plan.md); DA-1 and DA-2 items 1-2 stay
 done.
 
-## Decisions taken (29 Nov 2026)
+## Decisions taken (29 Nov and 1 Dec 2026)
 
 | Decision | Answer |
 | --- | --- |
@@ -16,17 +16,17 @@ done.
 | Lead use case for the MVP | Supplier invoices with purchase-order and delivery-note matching |
 | Web extraction | Phase 4; only sites the customer may use; no CAPTCHA solving or block-evasion proxies |
 | Embedded open source | Docling (MIT) as the Office and HTML parser; models whose licence forbids commercial use stay out |
-
-Proposed and waiting for the product owner: pricing unit, the default offline AI model (chosen by the benchmark
-below) and when certification starts.
+| Pricing unit (1 Dec) | Credits per page; skipped pages and failed runs are free; a free tier for the Documents edition. A page read by local engines costs a flat credit; cloud engines and AI models cost what the call cost (the AI gateway records it). The price of a credit and the free tier's size are set when the usage ledger (RTE-1) is built; offline installs count credits in the signed licence file |
+| Default offline AI model (1 Dec) | The rules first, then qwen3:8b with reasoning off (5.2 GB, Apache-2.0) for what the rules miss, on every server; gpt-oss:20b (13 GB, Apache-2.0) as the larger option on servers with a GPU. Both are checked again on the real invoices ([benchmark.md](benchmark.md)) |
+| Certification (1 Dec) | SOC 2 readiness (policies, evidence, a compliance tool) starts at the MVP gate; a Type 1 report when the hosted service takes its first paying customer, Type 2 after a 3 to 6 month observation window; on-premises customers get a security pack (architecture, penetration test) |
 
 ## Phase 0 work
 
 | Item | File | Status |
 | --- | --- | --- |
-| Editions and licence switches | [adr-001-editions.md](adr-001-editions.md) | Proposed |
-| One AI gateway in the kernel | [adr-002-ai-gateway.md](adr-002-ai-gateway.md) | Proposed |
-| Document model v2, plug-in kinds, versioned steps | [adr-003-plugins-steps-model.md](adr-003-plugins-steps-model.md) | Proposed |
+| Editions and licence switches | [adr-001-editions.md](adr-001-editions.md) | Accepted (1 Dec 2026); not built yet |
+| One AI gateway in the kernel | [adr-002-ai-gateway.md](adr-002-ai-gateway.md) | Accepted and built (1 Dec 2026) |
+| Document model v2, plug-in kinds, versioned steps | [adr-003-plugins-steps-model.md](adr-003-plugins-steps-model.md) | Accepted (1 Dec 2026); built except versioned steps |
 | Public API v2 (draft) | [api-v2.yaml](api-v2.yaml) | Draft |
 | Accuracy and cost baseline | [benchmark.md](benchmark.md) | Synthetic baseline done (50 invoices, 3 engine combinations); real invoices needed |
 

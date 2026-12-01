@@ -69,8 +69,8 @@ ran on the CPU. The engine's time limit was raised to 15 minutes for this run an
    in seconds, while the accurate models take minutes. Local models earn their place on layouts the rules cannot read,
    which synthetic invoices do not test.
 6. **gpt-oss:20b and qwen3:8b read every field right** on the invoices they finished. They are the shortlist for a
-   server with a GPU. Proposed default offline model: **gpt-oss:20b**, to be confirmed on a GPU machine and on real
-   invoices.
+   server with a GPU. (Decided on 1 Dec 2026, after the re-run below: the rules first, then **qwen3:8b with reasoning
+   off** on every server; gpt-oss:20b as the larger option on servers with a GPU; both checked again on real invoices.)
 7. **DocFlow needs these changes before a local model can be the default** (phase 1, ADR-002 and ADR-003):
    reasoning control per connection (thinking off or effort low); a context size setting (Ollama used 4,096 tokens);
    an answer parser that tolerates odd model output (a nested list in the answer failed a whole document; built in
@@ -120,7 +120,7 @@ automatic choice; each model ran through `llm-local` with a 16,384-token context
    where they exist, and the correct values in [answer-key-template.csv](answer-key-template.csv). They are loaded
    into a separate test set and run the same way.
 2. **Offline AI on a GPU:** run the shortlist (gpt-oss:20b, qwen3:8b) and the vision model qwen3-vl:8b on a machine
-   with a server GPU, with reasoning off or low, on the real-invoice set, to confirm the default offline model; and
-   qwen3:8b with reasoning off on a CPU-only server, as the fallback after the rules.
+   with a server GPU, with reasoning off or low, on the real-invoice set, to check the decided default (qwen3:8b with
+   reasoning off after the rules; gpt-oss:20b on GPU servers).
 3. **Cloud engines:** the same set through Azure, Google and AWS readers, only with the product owner's OK to send
    these documents to a cloud service.

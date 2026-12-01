@@ -1,6 +1,6 @@
 # ADR-002 One AI gateway in the kernel
 
-Status: proposed (phase 0, 29 Nov 2026). Requirements: ARC-4, TRU-6, RTE-1, RTE-3, AGT-5, GOV-3.
+Status: accepted on 1 Dec 2026 when phase 1 was merged (built in phase 1); proposed in phase 0, 29 Nov 2026. Requirements: ARC-4, TRU-6, RTE-1, RTE-3, AGT-5, GOV-3.
 
 ## Context
 

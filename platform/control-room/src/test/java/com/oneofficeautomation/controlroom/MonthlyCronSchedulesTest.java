@@ -83,7 +83,10 @@ class MonthlyCronSchedulesTest {
     }
 
     @Test void thePreviewListsTheNextTimesAndMarksHolidays() {
-        LocalDate first = YearMonth.now(ZoneOffset.UTC).plusMonths(1).atDay(1);
+        // the next 1st at 07:00 UTC: today on the 1st before 07:00 (this failed on 1 Dec 2026 at 04:00 UTC), else next month
+        ZonedDateTime nowUtc = ZonedDateTime.now(ZoneOffset.UTC);
+        LocalDate first = nowUtc.getDayOfMonth() == 1 && nowUtc.toLocalTime().isBefore(LocalTime.of(7, 0))
+                ? nowUtc.toLocalDate() : YearMonth.from(nowUtc).plusMonths(1).atDay(1);
         cr.platform.saveCalendar(admin, "G35 days", List.of(first.toString()), null);
         Map<String, Object> p = cr.previewSchedule(admin, draft("kind", "monthly", "rule", "days=1", "at_time", "07:00", "time_zone", "UTC", "holiday_calendar", "G35 days"));
         @SuppressWarnings("unchecked") List<Map<String, Object>> runs = (List<Map<String, Object>>) p.get("next_runs");

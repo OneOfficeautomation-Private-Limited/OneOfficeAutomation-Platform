@@ -1173,14 +1173,16 @@ public final class DocFlowProxy {
     }
 
     /**
-     * How a DocFlow version compares with this release: compatible (from the minimum up to the tested version), newer
-     * (same major version, newer than tested), too_old, other_contract (another major version), or unknown.
+     * How a DocFlow version compares with this release: compatible (from the minimum up to the tested version, an
+     * older major version included: API v1 only grows), newer (same major version, newer than tested), too_old,
+     * other_contract (a newer major version than tested), or unknown. 1 Dec 2026: with DocFlow 4.0.0 pinned, a 3.x
+     * at or above the minimum is compatible (it lacks only the 4.0 screens, which fall back), not another contract.
      */
     public static String compare(String version, String minimum, String pinned) {
         int[] v = parse(version), min = parse(minimum), tested = parse(pinned);
         if (v == null || min == null || tested == null) return "unknown";
-        if (v[0] != tested[0]) return v[0] < tested[0] && order(v, min) < 0 ? "too_old" : "other_contract";
         if (order(v, min) < 0) return "too_old";
+        if (v[0] > tested[0]) return "other_contract";
         return order(v, tested) > 0 ? "newer" : "compatible";
     }
 

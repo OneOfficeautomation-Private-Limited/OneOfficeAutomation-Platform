@@ -1,6 +1,6 @@
 # ADR-001 Editions: one product, switched by licence
 
-Status: proposed (phase 0, 29 Nov 2026). Requirements: PKG-1, PKG-3, PKG-4.
+Status: accepted on 1 Dec 2026 when phase 1 was merged (not built yet); proposed in phase 0, 29 Nov 2026. Requirements: PKG-1, PKG-3, PKG-4.
 
 ## Context
 
