@@ -707,6 +707,7 @@ export class HttpDocFlowApi implements DocFlowApi {
 
   /** Whether this DocFlow has the recognise engine setting (3.4.0); read with the engines. */
   private knowsClassify = false;
+  private knowsSecondRead = false;   // DocFlow 4.2: DOCAUTO_SECOND_READ
 
   async engines(): Promise<{ routing: Routing; options: EngineOption[]; claude?: { model: string; escalationModel: string | null }; prices?: PriceList }> {
     const [prov, costs, settings, conns] = await Promise.all([
@@ -717,11 +718,14 @@ export class HttpDocFlowApi implements DocFlowApi {
     ]);
     const v = (k: string, d: string) => settings?.defaults.find((s) => s.key === k)?.value ?? d;
     this.knowsClassify = !!settings?.defaults.some((s) => s.key === "DOCAUTO_DEFAULT_CLASSIFY");
+    this.knowsSecondRead = !!settings?.defaults.some((s) => s.key === "DOCAUTO_SECOND_READ");
     const routing: Routing = {
       cloudOptIn: costs.cloudOptIn, retryBelow: Number(v("DOCAUTO_ESCALATE_THRESHOLD", "0.85")),
       localRetry: v("DOCAUTO_RETRY_LOCAL", "paddleocr"), cloudEngine: v("DOCAUTO_ESCALATE_TO", ""),
       ocr: v("DOCAUTO_DEFAULT_OCR", "tesseract"), extraction: v("DOCAUTO_DEFAULT_EXTRACTION", "builtin-rules"),
       classify: v("DOCAUTO_DEFAULT_CLASSIFY", ""),
+      // DocFlow 4.2: when the rules leave fields to a person, the engine that reads again ("" = off); absent before
+      ...(this.knowsSecondRead ? { secondRead: v("DOCAUTO_SECOND_READ", "") } : {}),
     };
     const price = (id: string, local: boolean) => {
       const p = costs.prices[id];
@@ -753,6 +757,7 @@ export class HttpDocFlowApi implements DocFlowApi {
       ...(r.ocr ? { DOCAUTO_DEFAULT_OCR: r.ocr } : {}), ...(r.extraction ? { DOCAUTO_DEFAULT_EXTRACTION: r.extraction } : {}),
       // DocFlow 3.4.0 knows this setting; an older DocFlow refuses unknown settings, so it is only sent when it was read
       ...(r.classify !== undefined && this.knowsClassify ? { DOCAUTO_DEFAULT_CLASSIFY: r.classify } : {}),
+      ...(r.secondRead !== undefined && this.knowsSecondRead ? { DOCAUTO_SECOND_READ: r.secondRead } : {}),
     } });
   }
 

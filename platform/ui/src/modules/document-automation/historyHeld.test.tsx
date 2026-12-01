@@ -196,3 +196,36 @@ describe("files held at intake in the Inbox", () => {
     expect(note.textContent).toContain("setup.pdf (It is a program, not a document)");
   });
 });
+
+describe("reading again what the rules left (DocFlow 4.2, board DDI · Read again A)", () => {
+  it("is a step of the route and a choice beside the other routing choices", async () => {
+    const api = new SampleApi();
+    render(<App api={api} />);
+    await go("#/engines/routing");
+    const route = await screen.findByRole("region", { name: "How a page is routed" });
+    expect(within(route).getByText("Read again what is left")).toBeTruthy();
+    expect(within(route).getByText("6 · SKIPPED")).toBeTruthy();
+    expect(within(route).getByText("7 · ALWAYS")).toBeTruthy();
+    expect(within(route).getByText(/when pages and fields are read again/)).toBeTruthy();
+    fireEvent.click(within(route).getByRole("button", { name: "Show advanced settings" }));
+    const choice = within(route).getByLabelText("When the rules leave fields to a person, read again with") as HTMLSelectElement;
+    expect([...choice.options].map((o) => o.value)).toContain("llm-local");
+    expect([...choice.options].map((o) => o.value)).not.toContain("builtin-rules");
+    fireEvent.change(choice, { target: { value: "llm-local" } });
+    expect(within(route).getByText("6 · LOCAL AI")).toBeTruthy();
+    fireEvent.click(within(route).getByRole("button", { name: "Save routing" }));
+    await act(async () => {});
+    expect((await api.engines()).routing.secondRead).toBe("llm-local");
+  });
+
+  it("is not there with a DocFlow older than 4.2", async () => {
+    class OldRouting extends SampleApi {
+      async engines() { const e = await super.engines(); const { secondRead: _, ...routing } = e.routing; return { ...e, routing }; }
+    }
+    render(<App api={new OldRouting()} />);
+    await go("#/engines/routing");
+    const route = await screen.findByRole("region", { name: "How a page is routed" });
+    expect(within(route).queryByText("Read again what is left")).toBeNull();
+    expect(within(route).getByText("6 · ALWAYS")).toBeTruthy();
+  });
+});

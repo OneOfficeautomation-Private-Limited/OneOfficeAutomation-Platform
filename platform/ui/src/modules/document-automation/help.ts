@@ -125,6 +125,7 @@ export const HINTS = {
   retryBelow: "Pages read with less confidence than this are read again.",
   localRetry: "A second free engine on this server. The better reading wins.",
   cloudEngine: "Reads pages that are still weak. Only with cloud opt-in on. Costs per page.",
+  secondRead: "When the rules leave fields to a person, this engine reads the document again. Its value is taken only for those fields, and only when it is found on the page; a value read with confidence never changes.",
   processName: "A name people recognise, for example Supplier invoices.",
   watchedFolder: "DocFlow checks this folder and reads every new file.",
   ifFails: "Review: a person checks it. Reject: the document is refused. Warn: noted, nothing stops.",

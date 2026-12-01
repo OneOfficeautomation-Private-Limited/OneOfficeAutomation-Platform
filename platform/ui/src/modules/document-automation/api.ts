@@ -174,7 +174,10 @@ export interface EngineField { key: string; label: string; type: string; value: 
 /** ocr / extraction: the engines that read every page and the fields by default (DocFlow's defaults; a process may choose its own). */
 export interface Routing { cloudOptIn: boolean; retryBelow: number; localRetry: string; cloudEngine: string; ocr?: string; extraction?: string;
   /** The engine that recognises document types and splits batches (DocFlow 3.4.0); "" = the words on the page. */
-  classify?: string }
+  classify?: string;
+  /** DocFlow 4.2: when the rules leave fields to a person, the engine that reads the document again ("" = off); absent
+   * with an older DocFlow. */
+  secondRead?: string }
 /** Claude's models: the one that reads the fields, and the one that re-reads a document that would go to review (null: off). */
 export interface ClaudeModels { model: string; escalationModel: string | null }
 /** "claude-haiku-5-5" → "Claude Haiku 5.5". */
@@ -867,7 +870,7 @@ function sampleRun(id: string, setId: string, items: TestSetItem[], combos: Comb
 export class SampleApi implements DocFlowApi {
   private processesData = copy(PROCESSES);
   private documentsData = copy(DOCUMENTS);
-  private routing: Routing = { cloudOptIn: false, retryBelow: 0.85, localRetry: "paddleocr", cloudEngine: "", classify: "" };
+  private routing: Routing = { cloudOptIn: false, retryBelow: 0.85, localRetry: "paddleocr", cloudEngine: "", classify: "", secondRead: "" };
   readonly reviews: { documentId: string; fields: ReviewValues; decision: string }[] = [];
   /** The tenant chosen at the top; the sample data is the same for every tenant. */
   tenant = "";

@@ -86,6 +86,18 @@ describe("HttpDocFlowApi", () => {
     const e = await api.engines();
     await api.saveRouting(e.routing);
     expect(JSON.parse(String(calls.at(-1)!.body)).values.DOCAUTO_DEFAULT_CLASSIFY).toBeUndefined();
+    // DocFlow 4.2's "read again" setting: absent before, so neither read nor sent
+    expect(e.routing.secondRead).toBeUndefined();
+    expect(JSON.parse(String(calls.at(-1)!.body)).values.DOCAUTO_SECOND_READ).toBeUndefined();
+  });
+
+  it("reads and saves which engine reads again what the rules left (DocFlow 4.2)", async () => {
+    const { api, calls } = fake({ "/providers": { providers: [] }, "/costs": { prices: {}, cloudOptIn: false },
+      "/admin/settings": { defaults: [{ key: "DOCAUTO_SECOND_READ", value: "" }] }, "PUT /admin/settings": {} });
+    const e = await api.engines();
+    expect(e.routing.secondRead).toBe("");
+    await api.saveRouting({ ...e.routing, secondRead: "llm-local" });
+    expect(JSON.parse(String(calls.at(-1)!.body)).values.DOCAUTO_SECOND_READ).toBe("llm-local");
   });
 
   it("shows engines to people who may not change them, from the opt-in alone", async () => {

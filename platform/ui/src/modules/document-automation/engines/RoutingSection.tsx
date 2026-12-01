@@ -29,6 +29,11 @@ export function RoutingSection({ routing, cloudEngines, engines = [], saved, onC
   const ocr = routing.ocr || "tesseract", fields = routing.extraction || "builtin-rules";
   // engines that read pages on this server: any of them may re-read weak pages
   const localReaders = engines.filter((e) => e.runs === "server" && e.does === "Reads pages" && e.id !== "pdf-text");
+  // DocFlow 4.2: read again what the rules left (absent with an older DocFlow); any engine that reads fields but the rules
+  const again = routing.secondRead !== undefined;
+  const secondRead = routing.secondRead ?? "";
+  const againEngine = engines.find((e) => e.id === secondRead);
+  const fieldReaders = engines.filter((e) => e.id !== "builtin-rules" && (e.can ? e.can.includes("extract_schema") : e.does === "Reads fields"));
   const steps = [
     { n: "1 · ALWAYS", title: "Text layer", text: "Digital PDFs: read directly, no OCR", chip: chip("pdf-text", "PDF text"), color: "#4b5565" },
     { n: "2 · LOCAL", title: "Read every page", text: "On this server, free", chip: chip(ocr, nameOf(ocr)), color: "#2f6fde" },
@@ -40,13 +45,17 @@ export function RoutingSection({ routing, cloudEngines, engines = [], saved, onC
       color: "#8b6ae8", off: !routing.cloudOptIn || !routing.cloudEngine },
     { n: fields === "builtin-rules" || fields === "llm-local" ? "5 · LOCAL" : "5 · FIELDS", title: "Read the fields",
       text: fields === "builtin-rules" ? "Rules from the document type" : "Unless a process chooses another engine", chip: chip(fields, nameOf(fields)), color: "#2f6fde" },
-    { n: "6 · ALWAYS", title: "Checks and review", text: "A field under its process's review level, or a failed check", chip: <a className="df-chip df-info" href="#/inbox">Inbox</a>, color: "#4b5565" },
+    // DocFlow 4.2 (board "DDI · Read again A"): the fields the rules left to a person, read again by an AI engine
+    ...(again ? [{ n: secondRead ? `6 · ${againEngine?.runs === "cloud" ? "CLOUD AI" : "LOCAL AI"}` : "6 · SKIPPED", title: "Read again what is left",
+      text: "Fields the rules left to a person, read again; taken only when found on the page",
+      chip: secondRead ? chip(secondRead, nameOf(secondRead)) : <Chip tone="mute">Off</Chip>, color: "#08507c", off: !secondRead }] : []),
+    { n: again ? "7 · ALWAYS" : "6 · ALWAYS", title: "Checks and review", text: "A field under its process's review level, or a failed check", chip: <a className="df-chip df-info" href="#/inbox">Inbox</a>, color: "#4b5565" },
   ];
   return (
     <section className="df-card df-pad" aria-label="How a page is routed" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div><h3 className="df-section-title">How a page is routed</h3>
         <p className="df-muted" style={{ margin: "2px 0 0" }}>Free local engines first. Paid cloud engines only for weak pages, and only when the client has opted in.</p></div>
-      <ol className="df-grid df-g6" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+      <ol className={`df-grid ${steps.length > 6 ? "df-g7" : "df-g6"}`} style={{ listStyle: "none", padding: 0, margin: 0 }}>
         {steps.map((s) => (
           <li key={s.n} className={`df-step${s.off ? " is-off" : ""}`} style={{ borderTopColor: s.color }}>
             <div className="df-step-n">{s.n}</div><b style={{ display: "block", margin: "2px 0" }}>{s.title}</b>
@@ -58,8 +67,8 @@ export function RoutingSection({ routing, cloudEngines, engines = [], saved, onC
         Processes that read fields with Claude: <b>{modelName(claude.model)}</b> reads them{claude.escalationModel
           ? <>; <b>{modelName(claude.escalationModel)}</b> re-reads a document that would otherwise go to review</> : "; no second model"}.
         {" "}Change the models in <a href="#/engines/catalog/onemind">Engines, AI reading</a>, Claude, Configure.</p>}
-      <AdvancedToggle open={advanced} onToggle={() => setAdvanced(!advanced)} what="when weak pages are read again, and by which engines" />
-      {advanced && <div className="df-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr)) auto", alignItems: "end", paddingTop: 14, borderTop: "1px solid var(--ui-divider)" }}>
+      <AdvancedToggle open={advanced} onToggle={() => setAdvanced(!advanced)} what={again ? "when pages and fields are read again, and by which engines" : "when weak pages are read again, and by which engines"} />
+      {advanced && <div className="df-grid" style={{ gridTemplateColumns: `repeat(${again ? 4 : 3}, minmax(0, 1fr)) auto`, alignItems: "end", paddingTop: 14, borderTop: "1px solid var(--ui-divider)" }}>
         <Field label="Retry pages below" info={HINTS.retryBelow}>{(id) => <Select id={id} value={String(routing.retryBelow)} onChange={(e) => onChange({ ...routing, retryBelow: Number(e.target.value) })}
           options={retryOptions(routing.retryBelow)} />}</Field>
         <Field label="Local retry engine" info={HINTS.localRetry}>{(id) => <Select id={id} value={routing.localRetry} onChange={(e) => onChange({ ...routing, localRetry: e.target.value })}
@@ -67,6 +76,10 @@ export function RoutingSection({ routing, cloudEngines, engines = [], saved, onC
             .map((v) => ({ value: v, label: v.split(",").map((x) => nameOf(x.trim())).join(", ") + (ready(v.split(",")[0].trim()) ? "" : " (not installed)") })), { value: "", label: "None" }]} />}</Field>
         <Field label="Cloud engine for pages still weak" info={HINTS.cloudEngine}>{(id) => <Select id={id} value={routing.cloudEngine} onChange={(e) => onChange({ ...routing, cloudEngine: e.target.value })}
           options={[{ value: "", label: "None" }, ...cloudEngines.map((e) => ({ value: e.id, label: e.name }))]} />}</Field>
+        {again && <Field label="When the rules leave fields to a person, read again with" info={HINTS.secondRead}>{(id) => <Select id={id} value={secondRead}
+          onChange={(e) => onChange({ ...routing, secondRead: e.target.value })}
+          options={[{ value: "", label: "Off: send them to a person" }, ...[...new Set([...fieldReaders.map((e) => e.id), ...(secondRead ? [secondRead] : [])])]
+            .map((v) => ({ value: v, label: nameOf(v) + (ready(v) ? "" : " (not set up)") }))]} />}</Field>}
         <Button kind="primary" onClick={onSave}>{saved ? "Saved" : "Save routing"}</Button>
       </div>}
     </section>
