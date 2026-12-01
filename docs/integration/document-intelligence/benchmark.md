@@ -107,6 +107,38 @@ automatic choice; each model ran through `llm-local` with a 16,384-token context
     retries it twice, so a slow model waits three times the limit per invoice); and a test run should save its
     progress after each document, not only when a whole engine combination ends.
 
+## External synthetic invoices (1 Dec 2026)
+
+A set of 50 synthetic invoices from another generator, given by the product owner with its own answer key (kept
+locally, not in this repository): five layouts (compact, letterhead, classic, dense table, minimal), digital and
+scan-like, 13 fields scored per invoice (number, dates, supplier, supplier tax id, customer, PO number, currency and
+five amounts). DocFlow ran in-process on the laptop with its PDF text layer; qwen3:8b through `llm-local` with
+reasoning off, an 8,192-token context and one call at a time. The qwen3:8b run was stopped after 39 invoices at the
+product owner's request; every row below is those same 39 invoices.
+
+| Engines | Values right | Straight through | Wrongly auto-approved | Median time per invoice |
+| --- | --- | --- | --- | --- |
+| Rules, DocFlow 4.0.0 | 85.4% | 0 of 39 | 0 | 1.5 s |
+| Rules, with the batch 1 fix (DocFlow 4.1, not released) | 100% | 0 of 39 | 0 | 2.5 s |
+| qwen3:8b, reasoning off | 96.1% | 28 of 39 | 0 | 5.4 minutes |
+
+15. **The rules reader now reads every value of this set** (all 650 on the 50 invoices; 85.5% before). The fixes: a
+    value stops where another field's label begins ("IN-2026-0031 Invoice Date ..."), a "." ends a label, an amount
+    the PDF gives as a line of its own before its label is read from the label's row, and an amount label inside an
+    item description ("Shipping Carton 60L") is not the amount.
+16. **The rules still send every invoice to review, for one reason: the supplier name.** These invoices print it
+    with no label, so the rules take the company name at the top of the page and, as a guess from the layout, give
+    it at most 75% confidence (under the 85% review level). All 50 were right. A supplier list lookup in the
+    process confirms it; a change that raises the guess when the same name is confirmed elsewhere on the page is
+    proposed.
+17. **qwen3:8b missed 20 values, all on 5 invoices**, every eighth one (7, 15, 23, 31, 39), where the PDF text gives
+    each right-aligned amount on its own line before its label: it took the next amount for each label (on one, no
+    amount at all). The amounts check and the line items sent all 5 to review, so none was wrongly approved. It is
+    the same trap the rules fell into before their fix; for AI engines the proposed fix is to give the text in
+    reading order (pieces on the same row joined, left to right) instead of the PDF's order.
+18. **qwen3:8b sent 72% straight through at about 5 minutes an invoice** on this laptop's CPU, with no wrong value
+    approved. One invoice took 7.5 hours while the laptop slept: long runs need a machine that stays awake.
+
 ## Limits
 
 - Synthetic invoices from one generator and one family of layouts; real supplier invoices will score lower and vary
