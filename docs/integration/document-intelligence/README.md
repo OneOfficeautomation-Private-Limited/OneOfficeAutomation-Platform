@@ -1,5 +1,7 @@
 # Document and Data Intelligence: phase 0
 
+**Latest state and next steps: [handover-2026-12-02.md](handover-2026-12-02.md)** (phase 1 and batch 1 released as DocFlow 4.1.0 and merged; batch 2 built on branches).
+
 Document Automation becomes **Document and Data Intelligence** (working name): one product that runs as a module
 inside One CommandCenter, as a Documents edition on its own, and as a headless API and MCP service. The product owner
 approved the requirements on 29 Nov 2026 (59 product requirements and 10 architecture requirements, ARC-1 to ARC-10,
