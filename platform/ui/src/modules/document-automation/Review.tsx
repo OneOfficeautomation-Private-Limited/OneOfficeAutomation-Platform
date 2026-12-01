@@ -112,6 +112,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
   const fine = task.fields.filter((f) => !f.flagged && f.value !== "" && f.place?.grounded !== false);
   const absent = task.fields.filter((f) => !f.flagged && f.value === "");   // optional and not on the document
   const toCheck = flagged.length + unplaced.length;
+  const reviewing = task.status === "review";   // a finished document is shown, not asked about
   // 5: most required fields not found on an unsure document: it may be another kind of document
   const requiredMissing = flagged.filter((f) => f.value === "" && /^Required/i.test(f.flagged!.reason));
   const notThisType = requiredMissing.length >= 3;
@@ -201,10 +202,17 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
             )}
             {history && task.status !== "review" && task.status !== "processing" && enginesLine(history.calls) &&
               <div className="df-small" style={{ marginBottom: 6 }}>{enginesLine(history.calls)}</div>}
-            <b style={{ fontSize: 14 }}>{flagged.filter((f) => !fixed(f.id)).length + unplaced.length > 0 ? `${toCheck} field${toCheck > 1 ? "s" : ""} need${toCheck > 1 ? "" : "s"} you`
-              : !toCheck && task.documentReasons.length ? "The document needs your check" : "All flagged fields checked"}</b>
-            <div className="df-muted">{asText ? "Click a field to see its words in the file. Check the marked words, then approve."
-              : "Click a field to see it on the page. Check the highlighted value, then approve."}</div>
+            {reviewing ? <>
+              <b style={{ fontSize: 14 }}>{flagged.filter((f) => !fixed(f.id)).length + unplaced.length > 0 ? `${toCheck} field${toCheck > 1 ? "s" : ""} need${toCheck > 1 ? "" : "s"} you`
+                : !toCheck && task.documentReasons.length ? "The document needs your check" : "All flagged fields checked"}</b>
+              <div className="df-muted">{asText ? "Click a field to see its words in the file. Check the marked words, then approve."
+                : "Click a field to see it on the page. Check the highlighted value, then approve."}</div>
+            </> : <>
+              {/* a finished document asks nothing of anyone (a value a reviewer typed may simply not be printed) */}
+              <b style={{ fontSize: 14 }}>{task.status === "done" ? (task.reviewedBy ? "The values as approved" : "The values as read: no one needed to check them")
+                : task.status === "failed" ? (task.reviewedBy ? "The values when it was rejected" : "The values read before it failed") : "The values read so far"}</b>
+              <div className="df-muted">{asText ? "Click a field to see its words in the file." : "Click a field to see it on the page."}</div>
+            </>}
           </div>
           {pane === "history" && history ? (
             <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, overflow: "auto", flex: 1 }}>
@@ -225,7 +233,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                 <ul>{task.documentReasons.map((r) => { const p = plainCheck(r, task.fields, values); return <li key={r}>{p.text}{p.formula && <span className="df-small" style={{ display: "block" }}>{p.formula}</span>}</li>; })}</ul>
               </div>
             )}
-            {toCheck > 0 && <div className="df-small" style={{ fontWeight: 700 }}>NEEDS YOUR CHECK</div>}
+            {toCheck > 0 && <div className="df-small" style={{ fontWeight: 700 }}>{reviewing ? "NEEDS YOUR CHECK" : "FLAGGED WHEN IT WAS READ"}</div>}
             {flagged.map((f) => (
               <div key={f.id} className={`df-flag${isSel(f.id) ? " is-selected" : ""}`}>
                 <label htmlFor={"df-f-" + f.id} style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
@@ -253,7 +261,8 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
                 <input id={"df-f-" + f.id} className="ui-input df-num" dir="auto" style={{ marginTop: 6 }} value={values[f.id] ?? ""}
                   onFocus={() => select(f.id)} onChange={(e) => setValue(f.id, e.target.value)} />
                 {(f.evidence || f.inferred) && <EvidenceQuote f={f} asText={asText} onShow={() => select(f.id)} />}
-                <div className="df-text-warn" style={{ marginTop: 6 }}>Not found on the page: check it against the document</div>
+                <div className={reviewing ? "df-text-warn" : "df-small"} style={{ marginTop: 6 }}>{reviewing
+                  ? "Not found on the page: check it against the document" : "Not printed on the page as it stands"}</div>
                 {history && <div className="df-ev-from" style={{ marginTop: 6 }}><span className="df-grow" />
                   <HistoryLink label={f.label} open={opened.includes(f.id)} onToggle={() => toggle(f.id)} /></div>}
                 {history && opened.includes(f.id) && <FieldHistory label={f.label} events={history.values.filter((e) => e.field === f.id)} asText={asText} />}

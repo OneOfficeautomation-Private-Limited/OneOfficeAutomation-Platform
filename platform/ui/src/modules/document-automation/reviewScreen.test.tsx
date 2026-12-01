@@ -114,3 +114,26 @@ describe("Review (walkthrough 28 Nov 2026)", () => {
     expect(within(fields).queryByText("No line items were read.")).toBeNull();
   });
 });
+
+/** An approved document whose total a reviewer corrected to a value that is not printed on the page. */
+class ApprovedFixApi extends SampleApi {
+  async reviewTask(documentId: string): Promise<ReviewTask> {
+    const t = await super.reviewTask(documentId);
+    return { ...t, status: "done", reviewedBy: "Omar Ali", documentReasons: [],
+      fields: t.fields.map((f) => ({ ...f, flagged: undefined, ...(f.id === "total" ? { value: "47,971.35", place: { page: 2, grounded: false } } : {}) })) } as ReviewTask;
+  }
+}
+
+describe("a finished document", () => {
+  afterEach(() => { cleanup(); });
+  it("shows the values as approved and asks nothing (a typed value may not be printed on the page)", async () => {
+    render(<App api={new ApprovedFixApi()} />);
+    window.location.hash = "#/review/scan_0457";
+    const fields = await screen.findByRole("region", { name: "Fields" });
+    await within(fields).findByText("The values as approved");
+    expect(within(fields).queryByText(/needs? you/)).toBeNull();
+    expect(within(fields).queryByText("NEEDS YOUR CHECK")).toBeNull();
+    expect(within(fields).getAllByText("Not printed on the page as it stands").length).toBeGreaterThan(0);
+    expect(within(fields).queryByText(/check it against the document/)).toBeNull();
+  });
+});
