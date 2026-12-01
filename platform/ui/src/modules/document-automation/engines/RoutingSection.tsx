@@ -33,7 +33,7 @@ export function RoutingSection({ routing, cloudEngines, engines = [], saved, onC
   const again = routing.secondRead !== undefined;
   const secondRead = routing.secondRead ?? "";
   const againEngine = engines.find((e) => e.id === secondRead);
-  const fieldReaders = engines.filter((e) => e.id !== "builtin-rules" && (e.can ? e.can.includes("extract_schema") : e.does === "Reads fields"));
+  const fieldReaders = engines.filter((e) => e.id !== "builtin-rules" && (e.can ? e.can.includes("extract_schema") : e.does === "Reads fields" || !!e.model));
   const steps = [
     { n: "1 · ALWAYS", title: "Text layer", text: "Digital PDFs: read directly, no OCR", chip: chip("pdf-text", "PDF text"), color: "#4b5565" },
     { n: "2 · LOCAL", title: "Read every page", text: "On this server, free", chip: chip(ocr, nameOf(ocr)), color: "#2f6fde" },

@@ -93,6 +93,8 @@ const priceList = (c: DfCosts): PriceList => {
 
 /** Engines that read fields, not pages: their usage counts the pages they were given, not pages they read. */
 const EXTRACTORS = new Set(["builtin-rules", "claude", "llm-cloud", "llm-local"]);
+/** The setting that names an engine's model in its own settings (DocFlow's engine fields). */
+const MODEL_SETTING: Record<string, string> = { "llm-local": "LOCAL_LLM_MODEL" };
 
 /** The usage rows of engines that read pages (OCR and the PDF text layer), by DocFlow's provider kinds when known. */
 export function pageReaders<U extends { k: string; pages: number | null }>(usage: U[], providers: { id: string; kind: string }[]): U[] {
@@ -713,7 +715,7 @@ export class HttpDocFlowApi implements DocFlowApi {
     const [prov, costs, settings, conns] = await Promise.all([
       this.call<{ providers: DfProvider[] }>("GET", "/providers"), this.call<DfCosts>("GET", "/costs"),
       // routing details are for people who may change engines; everyone else still sees the opt-in from /costs
-      this.call<{ defaults: DfSetting[] }>("GET", "/admin/settings").catch(() => null),
+      this.call<{ defaults: DfSetting[]; engines?: Record<string, { fields: { key: string; value?: unknown }[] }> }>("GET", "/admin/settings").catch(() => null),
       this.engineConnections().catch(() => null),
     ]);
     const v = (k: string, d: string) => settings?.defaults.find((s) => s.key === k)?.value ?? d;
@@ -734,12 +736,23 @@ export class HttpDocFlowApi implements DocFlowApi {
     };
     const escalation = costs.claudeEscalationModel ?? null;
     const claudeDoes = `${modelName(costs.claudeModel)} reads the fields` + (escalation ? `; ${modelName(escalation)} re-reads documents that would go to review` : "");
-    const engine = (p: DfProvider): Engine => ({
-      id: p.id, name: ENGINE_NAMES[p.id] ?? p.displayName, does: p.id === "claude" && costs.claudeModel ? claudeDoes : p.kind === "ocr" ? "Reads pages" : p.kind === "classify" ? SPLITS : "Reads fields",
-      status: !p.available ? "setup" : !p.allowedByPolicy ? "optin" : "ready",
-      runs: p.runsLocally ? "server" : "cloud", price: price(p.id, p.runsLocally), free: p.runsLocally,
-      key: conns?.choices[p.id] ? "Model connection: " + conns.choices[p.id] : p.runsLocally ? "—" : p.available ? "Set" : "Not set", ...(p.capabilities ? { can: p.capabilities } : {}),
-    });
+    // the model a self-hosted engine runs, from its own settings, so its card names it as Claude's does
+    const modelOf = (id: string) => {
+      const key = MODEL_SETTING[id];
+      const f = key ? settings?.engines?.[id]?.fields.find((x) => x.key === key) : undefined;
+      return f?.value ? String(f.value).trim() : "";
+    };
+    const engine = (p: DfProvider): Engine => {
+      const model = modelOf(p.id);
+      return {
+        id: p.id, name: ENGINE_NAMES[p.id] ?? p.displayName,
+        does: p.id === "claude" && costs.claudeModel ? claudeDoes : model ? `${model} reads the fields` : p.kind === "ocr" ? "Reads pages" : p.kind === "classify" ? SPLITS : "Reads fields",
+        status: !p.available ? "setup" : !p.allowedByPolicy ? "optin" : "ready",
+        runs: p.runsLocally ? "server" : "cloud", price: price(p.id, p.runsLocally), free: p.runsLocally,
+        key: conns?.choices[p.id] ? "Model connection: " + conns.choices[p.id] : p.runsLocally ? "—" : p.available ? "Set" : "Not set", ...(p.capabilities ? { can: p.capabilities } : {}),
+        ...(model ? { model } : {}),
+      };
+    };
     // engines from an option pack the screens do not name (a new or own pack) are listed as Other engines, not dropped
     const others = prov.providers.filter((p) => !PACK_OPTION[p.optionPack]).map(engine);
     return {

@@ -228,4 +228,32 @@ describe("reading again what the rules left (DocFlow 4.2, board DDI · Read agai
     expect(within(route).queryByText("Read again what is left")).toBeNull();
     expect(within(route).getByText("6 · ALWAYS")).toBeTruthy();
   });
+
+  it("shows on the Engines overview which engine reads again what the rules left, with its model", async () => {
+    class WithQwen extends SampleApi {
+      async engines() {
+        const e = await super.engines();
+        return { ...e, routing: { ...e.routing, secondRead: "llm-local" },
+          options: e.options.map((o) => ({ ...o, engines: o.engines.map((x) => x.id === "llm-local" ? { ...x, model: "qwen3:8b", does: "qwen3:8b reads the fields" } : x) })) };
+      }
+    }
+    render(<App api={new WithQwen()} />);
+    await go("#/engines/overview");
+    expect(await screen.findByText(/Fields the rules left: Self-hosted model \(qwen3:8b\)/)).toBeTruthy();
+    expect(screen.getAllByText("qwen3:8b reads the fields").length).toBeGreaterThan(0);
+  });
+
+  it("says on the Engines overview when nothing reads them again, and nothing with a DocFlow older than 4.2", async () => {
+    render(<App api={new SampleApi()} />);
+    await go("#/engines/overview");
+    expect(await screen.findByText(/Fields the rules left: off, sent to a person/)).toBeTruthy();
+    cleanup();
+    class OldRouting extends SampleApi {
+      async engines() { const e = await super.engines(); const { secondRead: _, ...routing } = e.routing; return { ...e, routing }; }
+    }
+    render(<App api={new OldRouting()} />);
+    await go("#/engines/overview");
+    expect(await screen.findByText(/Pages under 85%/)).toBeTruthy();
+    expect(screen.queryByText(/Fields the rules left/)).toBeNull();
+  });
 });

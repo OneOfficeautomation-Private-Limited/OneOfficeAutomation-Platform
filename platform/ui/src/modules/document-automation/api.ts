@@ -165,7 +165,9 @@ export interface Plugin {
 export type EngineStatus = "ready" | "optin" | "setup";
 export interface Engine { id: string; name: string; does: string; status: EngineStatus; runs: "server" | "cloud"; price: string; free: boolean; key: string;
   /** What it can do, as DocFlow says (classify, extract_schema, ocr_printed...); unknown for older DocFlow. */
-  can?: string[] }
+  can?: string[];
+  /** The model it runs, as set in its own settings (the self-hosted model's model id, such as qwen3:8b); absent when not set. */
+  model?: string }
 export interface EngineOption { id: "onecore" | "oneconnect" | "onemind" | "other"; name: string; description: string; color: string; engines: Engine[] }
 /** One setting of an engine (its address, key, model…), as DocFlow's settings describe it. Secrets come back masked. */
 /** I-4: the Model connection each AI engine takes its key from (choices), the connections that may be chosen, and the providers each engine takes. */

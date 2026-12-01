@@ -31,6 +31,7 @@ export function EnginesOverview({ routing, options, dirty, onChange, onSave }:
   const ocr = routing.ocr || "tesseract", fields = routing.extraction || "builtin-rules";
   const retry = routing.localRetry.split(",").map((x) => x.trim()).filter(Boolean)[0];
   const cloud = routing.cloudOptIn && routing.cloudEngine ? byId(routing.cloudEngine) : undefined;
+  const readAgain = routing.secondRead ? byId(routing.secondRead) : undefined;
   // engines that can recognise a document type (DocFlow says so; 3.4.0 uses the chosen one in processes)
   const recognisers = all.filter((e) => e.can?.includes("classify"));
   const connections = location.hash.startsWith("#/docautomation") ? "#/connections" : undefined;
@@ -59,7 +60,9 @@ export function EnginesOverview({ routing, options, dirty, onChange, onSave }:
           </div>
           <div className="df-job">
             <b>Read again when unsure</b><span className="df-small">A second look before a person reviews it.</span>
-            <span className="df-job-fixed">{routing.retryBelow > 0 ? `Pages under ${Math.round(routing.retryBelow * 100)}%: ${retry ? byId(retry)?.name ?? retry : "no retry"}${cloud ? `, then ${cloud.name}` : ""}` : "Never"}
+            <span className="df-job-fixed">{routing.retryBelow > 0 ? `Pages under ${Math.round(routing.retryBelow * 100)}%: ${retry ? byId(retry)?.name ?? retry : "no retry"}${cloud ? `, then ${cloud.name}` : ""}` : routing.secondRead !== undefined ? "Pages: never" : "Never"}
+              {/* DocFlow 4.2: the fields the rules left to a person, read again by an AI engine (absent with an older DocFlow) */}
+              {routing.secondRead !== undefined && <><br />Fields the rules left: {readAgain ? `${readAgain.name}${readAgain.model ? ` (${readAgain.model})` : ""}` : routing.secondRead || "off, sent to a person"}</>}
               {" · "}<a href={dfHash() + "engines/routing"}>Change</a></span>
           </div>
         </div>

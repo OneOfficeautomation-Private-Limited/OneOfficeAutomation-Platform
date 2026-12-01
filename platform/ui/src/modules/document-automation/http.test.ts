@@ -100,6 +100,23 @@ describe("HttpDocFlowApi", () => {
     expect(JSON.parse(String(calls.at(-1)!.body)).values.DOCAUTO_SECOND_READ).toBe("llm-local");
   });
 
+  it("names the self-hosted model's model on its card, from the engine's own settings", async () => {
+    const local = { id: "llm-local", displayName: "Local AI", kind: "extraction", optionPack: "tier3_ai", available: true, allowedByPolicy: true, runsLocally: true };
+    const { api } = fake({ "/providers": { providers: [local] }, "/costs": { prices: {}, cloudOptIn: false },
+      "/admin/settings": { defaults: [], engines: { "llm-local": { fields: [{ key: "LOCAL_LLM_URL", value: "http://localhost:11434/v1" }, { key: "LOCAL_LLM_MODEL", value: "qwen3:8b" }] } } } });
+    const e = (await api.engines()).options.flatMap((o) => o.engines).find((x) => x.id === "llm-local")!;
+    expect(e).toMatchObject({ model: "qwen3:8b", does: "qwen3:8b reads the fields" });
+  });
+
+  it("says only that it reads fields when no model is set", async () => {
+    const local = { id: "llm-local", displayName: "Local AI", kind: "extraction", optionPack: "tier3_ai", available: false, allowedByPolicy: true, runsLocally: true };
+    const { api } = fake({ "/providers": { providers: [local] }, "/costs": { prices: {}, cloudOptIn: false },
+      "/admin/settings": { defaults: [], engines: { "llm-local": { fields: [{ key: "LOCAL_LLM_MODEL", value: "" }] } } } });
+    const e = (await api.engines()).options.flatMap((o) => o.engines).find((x) => x.id === "llm-local")!;
+    expect(e.does).toBe("Reads fields");
+    expect(e.model).toBeUndefined();
+  });
+
   it("shows engines to people who may not change them, from the opt-in alone", async () => {
     const { api } = fake({
       "/providers": { providers: [{ id: "tesseract", displayName: "Tesseract", kind: "ocr", runsLocally: true, optionPack: "tier1_opensource", available: true, reason: null, allowedByPolicy: true, policyReason: null, languages: [] },
