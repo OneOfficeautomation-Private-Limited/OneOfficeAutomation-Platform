@@ -1,6 +1,6 @@
 # Document and Data Intelligence: phase 0
 
-**Latest state and next steps: [handover-2026-12-02.md](handover-2026-12-02.md)** (phase 1 and batch 1 released as DocFlow 4.1.0 and merged; batch 2 built on branches).
+**Latest state and next steps: [handover-2026-12-02.md](handover-2026-12-02.md)** (phase 1, batch 1 and batch 2 released as DocFlow 4.1.0 and 4.2.0 and merged).
 
 Document Automation becomes **Document and Data Intelligence** (working name): one product that runs as a module
 inside One CommandCenter, as a Documents edition on its own, and as a headless API and MCP service. The product owner

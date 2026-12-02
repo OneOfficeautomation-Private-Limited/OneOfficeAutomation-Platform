@@ -65,6 +65,15 @@ All are under DocFlow's `/api/docs/v1/`.
   document (`batchId`, `onlyPart`); a type change gives the old copy the status `replaced`; a refused delivery's log
   keeps the receiver's reason; lookups may require a column value (`whereColumn`, `whereValue`); `admin/version` says
   `platformCallback`; a deleted process's documents leave the Overview.
+- **DocFlow 4.2.0** (2 Dec 2026, Document and Data Intelligence batch 2): the admin setting `DOCAUTO_SECOND_READ`
+  names an AI engine that reads again the fields the rules left to a person; its value is taken only when it is found
+  on the page, and the value history shows the first read and the re-read (Engines > How pages are routed, step 6
+  "Read again what is left", board "DDI · Read again A"; the Overview's "Read again when unsure" names it). The
+  local AI engine runs qwen3 with reasoning off and gpt-oss and qwen3 with an 8192-token context unless set; its card
+  names its model. Tables go to AI engines as Markdown rows with row ids. Claude and Gemini may be sent the PDF
+  itself; a value read only from the page image has `groundedBy: "image"`, confidence at most 0.6, and the review
+  screen says "Read from the page image". A finished document shows its values as approved (or rejected) and asks
+  nothing. With a DocFlow before 4.2.0 none of this shows. API v1 is unchanged; the minimum stays 3.1.0.
 - **DocFlow 4.1.0** (2 Dec 2026, Document and Data Intelligence batch 1): a document with text addressed to an AI goes to
   review with the reason `prompt_injection` (shown with the document's reasons on the review screen), and AI engines
   get document text marked as data; `GET /api/docs/v2/documents/{id}/history`, every value as read, filled, corrected
@@ -111,7 +120,7 @@ DocFlow's `PLATFORM-CONTRACT.md` lists the methods, inputs and response fields f
 
 ## How versions work
 
-1. **Each side has its own version number.** DocFlow's is in its `VERSION` file (4.1.0 now). It reports it at
+1. **Each side has its own version number.** DocFlow's is in its `VERSION` file (4.2.0 now). It reports it at
    `GET /api/docs/v1/admin/version`, which needs no token.
 2. **`/api/docs/v1` only grows.** DocFlow may add routes, inputs and fields. Removing or changing something the
    platform uses means a new `/api/docs/v2`, and v1 stays for at least one platform release.
@@ -141,9 +150,9 @@ this release. The card is a warning only and never blocks anything. The Command 
 
 `platform/modules/document-automation/src/main/resources/docflow-compat.properties` holds the pin:
 - `contract`: the API version the Command Center calls (`v1`);
-- `pinned`: the DocFlow version this release is tested with (4.1.0);
+- `pinned`: the DocFlow version this release is tested with (4.2.0);
 - `minimum`: the oldest DocFlow version that works (3.1.0);
-- `ref`: the oneoffice-docauto release tag that CI checks out (`v4.1.0`; v3.1.0 was the first release, 7 Nov 2026).
+- `ref`: the oneoffice-docauto release tag that CI checks out (`v4.2.0`; v3.1.0 was the first release, 7 Nov 2026).
 
 CI's job **"Document Automation with the real DocFlow (Linux)"** checks out DocFlow at `ref`, starts it with
 PostgreSQL and Tesseract, and runs `DocFlowLiveTest` against it. The test covers:
