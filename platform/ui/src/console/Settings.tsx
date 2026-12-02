@@ -77,8 +77,9 @@ const SECTIONS: Section[] = [
       { key: "default_minutes_saved", label: "Minutes saved per successful run", hint: "For agents without their own value.", unit: "minutes", kind: "number", min: 0, max: 100000 },
       { key: "hourly_cost", label: "Cost of an hour of the manual work", hint: "For money saved in Value.", kind: "number", min: 0, max: 100000 },
       { key: "currency", label: "Currency", hint: "A three-letter code: INR, USD, EUR.", kind: "text", placeholder: "INR" }] },
-    { title: "Templates", settings: [
-      { key: "template_catalog_url", label: "Template catalogue", hint: "An https address of templates.json. Empty: none.", kind: "text" }] },
+    { title: "Store and templates", settings: [
+      { key: "store_url", label: "Store address", hint: "Toolkits from the store. Empty: the ONEOFFICEAUTOMATION store; off: none.", kind: "text", placeholder: "https://store.oneofficeautomation.com" },
+      { key: "template_catalog_url", label: "Template catalogue", hint: "An https address of templates.json. Empty: the store's; off: none.", kind: "text", placeholder: "https://store.oneofficeautomation.com/catalogue/templates.json" }] },
     // round 3, item 6: where every Docs and Video link points; a company's own copy for servers with no internet
     { title: "Help links", settings: [
       { key: "help_docs_base", label: "Documentation address", hint: "Where every Docs link points. Empty: the product's documentation.", kind: "text", placeholder: "https://docs.example.com/ooa/" },

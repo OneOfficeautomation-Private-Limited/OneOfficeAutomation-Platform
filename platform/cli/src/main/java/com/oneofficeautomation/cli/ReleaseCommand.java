@@ -42,7 +42,8 @@ final class ReleaseCommand {
     /**
      * ooa release templates --dir TEMPLATES --key private.key --out templates.json (vendor build): the signed template
      * catalogue (K7) from a folder with one folder per template: template.json ({name, description, category, version,
-     * agents: {path in the repository: agent file, relative to template.json}}). Published with the releases page.
+     * agents: {path in the repository: agent file, relative to template.json}}, and from the store also publisher, page and
+     * min_product). Published by the store (store.oneofficeautomation.com/catalogue/templates.json).
      */
     @SuppressWarnings("unchecked")
     static int templates(Map<String, String> o) throws Exception {
@@ -62,6 +63,8 @@ final class ReleaseCommand {
                 m.put("description", d.getOrDefault("description", ""));
                 m.put("category", d.getOrDefault("category", "Other"));
                 m.put("version", String.valueOf(d.getOrDefault("version", "1")));
+                // from the store's folder (Get from Store): who published it, its store page, the product version it needs
+                for (String k : List.of("publisher", "page", "min_product")) if (d.get(k) instanceof String v && !v.isBlank()) m.put(k, v.trim());
                 m.put("bundle", com.oneofficeautomation.controlroom.repository.Templates.bundleOf(agents, "ONEOFFICEAUTOMATION templates"));
                 list.add(m);
             }

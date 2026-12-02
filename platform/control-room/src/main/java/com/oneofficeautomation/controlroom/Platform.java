@@ -114,7 +114,8 @@ public final class Platform {
         DEFAULTS.put("runner_usage_retention_days", 90);   // runners' CPU and memory history (29 Nov 2026); 0 = always
         DEFAULTS.put("backup_keep_days", 7);
         DEFAULTS.put("backup_folder", "");
-        DEFAULTS.put("template_catalog_url", "");
+        DEFAULTS.put("template_catalog_url", "");   // empty: the store's signed catalogue (Templates.DEFAULT_URL); "off": none
+        DEFAULTS.put("store_url", "");   // empty: https://store.oneofficeautomation.com; "off": no store (Get from Store, 3 Dec 2026)
         DEFAULTS.put("runner_secret_days", 30);
         DEFAULTS.put("saml_idp_sso_url", "");
         DEFAULTS.put("saml_idp_entity_id", "");
@@ -362,6 +363,8 @@ public final class Platform {
                             Base64.getDecoder().decode(s.replaceAll("-----(BEGIN|END) CERTIFICATE-----", "").replaceAll("\\s", "")))); }
                     catch (Exception x) { throw new OoaException("CR.BAD_INPUT", "The identity provider certificate is not a PEM certificate", "Paste the signing certificate from the identity provider's SAML set-up or metadata."); }
                 }
+                if (k.equals("store_url") && !s.isEmpty() && !s.equalsIgnoreCase("off") && !s.matches("(?i)https://[^\\s/?#]+/?"))
+                    throw new OoaException("CR.BAD_INPUT", "The store address is https:// and a host name, such as https://store.oneofficeautomation.com (or off)");
                 if (k.equals("template_catalog_url") && !s.isEmpty() && !s.equalsIgnoreCase("off") && !s.matches("(?i)https://[^\\s/?#]+[^\\s]*"))
                     throw new OoaException("CR.BAD_INPUT", "The template catalogue address starts with https:// (or is off)");
                 if ((k.equals("public_url") || k.equals("sso_issuer")) && !s.isEmpty() && !s.matches("(?i)https?://[^\\s/?#]+[^\\s]*"))

@@ -57,6 +57,8 @@ public final class ControlRoom {
     /** Approving from e-mail, Teams and a phone (G43). */
     final ApprovalChannels taskChannels;
     public final CustomToolkits customToolkits;
+    /** Toolkits in the store (Get from Store). */
+    public final com.oneofficeautomation.controlroom.repository.StoreToolkits storeToolkits;
     public final ServerlessRuns serverless;
     /** Repository folders and folder permissions. */
     public final Folders folders;
@@ -203,6 +205,7 @@ public final class ControlRoom {
         this.vaultAdmin = new VaultAdmin(this);
         this.repoFiles = new RepoFiles(this, dataDir);
         this.customToolkits = new CustomToolkits(this, registry);
+        this.storeToolkits = new com.oneofficeautomation.controlroom.repository.StoreToolkits(this);
         customToolkits.loadAll();
         this.serverless = new ServerlessRuns(this, registry, dataDir);
         loadRoles();
@@ -1780,7 +1783,7 @@ public final class ControlRoom {
     public static final String VERSION = com.oneofficeautomation.sdk.BuildInfo.VERSION;
 
     /** Compares dotted versions numerically (0.10.0 is newer than 0.9.2); missing parts count as 0. */
-    static int compareVersions(String a, String b) {
+    public static int compareVersions(String a, String b) {
         String[] x = String.valueOf(a).split("[.-]"), y = String.valueOf(b).split("[.-]");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
             int p = i < x.length && x[i].matches("\\d+") ? Integer.parseInt(x[i]) : 0, q = i < y.length && y[i].matches("\\d+") ? Integer.parseInt(y[i]) : 0;

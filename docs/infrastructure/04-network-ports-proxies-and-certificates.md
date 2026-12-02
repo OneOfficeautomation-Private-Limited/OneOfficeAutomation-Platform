@@ -34,7 +34,8 @@ and firewall rules. For network, firewall, PKI and security teams.
 | One CommandCenter | Identity provider | HTTPS 443 | OpenID Connect discovery, tokens and keys; SAML metadata is served by One CommandCenter | `sso_issuer` |
 | One CommandCenter | External vaults, Git remote, AI model providers, IMAP, Microsoft Graph, ServiceNow, polled URLs, callback URLs, promotion targets | Their own ports, usually HTTPS 443 (IMAP 993) | Features configured by administrators | Each feature's settings; outgoing proxy |
 | One CommandCenter | Key store at start | HTTPS 443 and metadata endpoints | Vault key from Azure Key Vault (`login.microsoftonline.com`, `*.vault.azure.net`, `169.254.169.254`), AWS Secrets Manager (`secretsmanager.REGION.amazonaws.com`, `169.254.169.254`, `169.254.170.2`), Google (`metadata.google.internal`, `secretmanager.googleapis.com`) | `OOA_MASTER_KEY_SOURCE` |
-| One CommandCenter | Template catalogue | HTTPS 443 | None by default while no catalogue is published (the setting is empty, meaning off); set it to a catalogue address to use one | `template_catalog_url` (or `off`) |
+| One CommandCenter | Store: template catalogue | HTTPS 443 | `store.oneofficeautomation.com/catalogue/templates.json` (the setting empty); another address, or `off` | `template_catalog_url` |
+| One CommandCenter | Store: toolkit list | HTTPS 443 | `store.oneofficeautomation.com/catalogue/toolkits.json`, only while an administrator opens Agent ToolKits > From the store | `store_url` (or `off`) |
 | Runner (agents) | Applications they automate | Any | Whatever the agents do | Agent design |
 | Studio, local runner | One CommandCenter on the same computer | Loopback | See section 11 | - |
 

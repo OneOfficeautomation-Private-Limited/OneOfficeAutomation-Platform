@@ -204,7 +204,15 @@ Permissions `lifecycle.export` and `lifecycle.import` are administrator-only unl
 `Templates` lets people install ready-made agents into a folder of their repository:
 
 - **Vendor catalogue**: a feed `{format: ooa-templates-1, payload, signature}` signed with the vendor key and published
-  with each release (setting `template_catalog_url`, `off` for none). A feed file can be uploaded for One CommandCenter installations
+  by the store at `/catalogue/templates.json` (setting `template_catalog_url`, empty for the store's, `off` for none).
+  Each template may carry `publisher`, `page` (https only) and `min_product`; `ooa release templates` copies them from
+  the store's `template.json`. Installed versions are kept in `<data>/templates/installed.json`; `POST
+  /api/templates/update` installs a newer catalogue version as new, not live, agent versions.
+- **Store toolkits**: `GET /api/toolkits/store` (needs `toolkits.manage`) reads the store's unsigned
+  `/catalogue/toolkits.json` (`ooa-toolkits-1`; setting `store_url`) through NetGuard, at most 2 MB, cached 10
+  minutes, and adds whether each publisher's key is trusted here (`yes`, `no`, `other_key`), the key fingerprint and
+  the installed versions. Jars are not downloaded by the product: the store needs an account, so an administrator
+  downloads on the store page and uploads as before, where the jar's signature is checked. A feed file can be uploaded for One CommandCenter installations
   without internet access. A feed with a bad signature is refused as a whole.
 - **Region catalogue** (SaaS): templates shared by tenants and approved by the region's operators (see
   [09-multi-tenant-saas-and-regions.md](09-multi-tenant-saas-and-regions.md#10-shared-templates)).

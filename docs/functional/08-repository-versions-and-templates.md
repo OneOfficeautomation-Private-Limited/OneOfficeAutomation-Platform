@@ -200,12 +200,17 @@ developers start from one in **Create > Start from > Template**.
 
 | Source | Rules |
 | --- | --- |
-| ONEOFFICEAUTOMATION catalogue | Published with each release (`templates.json`) and signed by ONEOFFICEAUTOMATION; a changed catalogue is refused as a whole. Setting `template_catalog_url` names another `https://` address, or `off`. Without internet, **Upload a catalogue file** (needs `settings.manage`). |
+| The store's catalogue | Templates approved in the store (`store.oneofficeautomation.com/catalogue/templates.json`), signed by ONEOFFICEAUTOMATION; a changed catalogue is refused as a whole. Each template names its publisher, its store page, its version and the product version it needs (a template needing a newer one is listed but cannot be installed: `TEMPLATES.NEEDS_NEWER`). Setting `template_catalog_url` names another `https://` address (empty: the store's), or `off`. Without internet, **Upload a catalogue file** (needs `settings.manage`). |
 | The region's shared templates (SaaS only) | **Share as template…** (an agent's menu in Build > Agents) offers one agent's live version and the agents it calls to the other companies of the region. It appears once the service's operators approve it. Only agents are shared, never credentials, shared values or runs. Sharing needs `lifecycle.export`. |
 
 **Install** places the template's agents under a folder (default `Templates`) as an import does: every agent is
 checked first, nothing is installed unless all pass, and agents already there are kept. Installing needs
 `lifecycle.import`; seeing templates needs `repo.view`.
+
+One CommandCenter notes which version of each catalogue template it installed, and where. When the catalogue has a
+newer version the template shows **Update available**; **Update** installs it into the same folder as new versions of
+its agents and never changes the live version (`TEMPLATES.NOT_INSTALLED` for a template not installed from the
+catalogue). Installs and updates are recorded as `template.install` and `template.update` in the Audit Trail.
 
 ## 15. Minutes saved
 

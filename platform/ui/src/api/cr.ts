@@ -226,7 +226,14 @@ export type ProductionRequest = { id: string; path: string; version: number; req
 export type FlowVariable = { name: string; type?: string; direction?: string; required?: boolean; description?: string; default?: unknown; enum?: unknown[] };
 export type AgentTemplate = { id: string; source: string; name: string; description?: string; category: string; publisher: string; agents: string[]; folder?: string;
   /** Document Automation processes that install with it (as drafts). */
-  processes?: string[] };
+  processes?: string[];
+  /** From the store's catalogue (Get from Store): its version, its page in the store, the product version it needs. */
+  version?: string; page?: string; min_product?: string; compatible?: boolean;
+  /** Installed here: which version, into which folder, and whether the catalogue has a newer one. */
+  installed_version?: string; installed_folder?: string; update_available?: boolean };
+/** A toolkit in the store's list, with whether its publisher is trusted here and which versions are installed. */
+export type StoreToolkit = { id: string; name: string; summary?: string; publisher: string; version: string; publisher_key?: string; fingerprint?: string;
+  trusted: "yes" | "no" | "other_key"; reserved?: boolean; min_product?: string; compatible: boolean; sha256?: string; page?: string; installed: string[] };
 /** How installing one of a template's Document Automation processes went. */
 export type TemplateProcessResult = { name: string; folder?: string; status: "created" | "skipped" | "failed"; error?: string; note?: string };
 /** Runners that share work: a run sent to a pool goes to its least busy online runner. */
@@ -677,6 +684,13 @@ export class CrApi {
     return this.call<{ ok: boolean; folder: string; results: { path: string; status: string; error?: { message?: string } }[]; processes?: TemplateProcessResult[]; processes_ok?: boolean }>(
       "POST", "templates/install", { source, id, folder });
   }
+  /** Installs the catalogue's newer version as new versions of the agents in the same folder; live versions stay. */
+  updateTemplate(source: string, id: string) {
+    return this.call<{ ok: boolean; folder: string; version?: string; results: { path: string; status: string; error?: { message?: string } }[]; processes?: TemplateProcessResult[] }>(
+      "POST", "templates/update", { source, id });
+  }
+  /** The store's toolkits (empty when the store is off). */
+  storeToolkits() { return this.call<{ store: string | null; toolkits: StoreToolkit[] }>("GET", "toolkits/store"); }
   async shareTemplate(b: { path: string; name: string; description: string; category: string; processes?: string[] }) { await this.call("POST", "templates/share", b); }
   /** Document Automation's processes the person may see (none when it is not set up or not allowed). */
   async documentProcesses() {

@@ -283,6 +283,10 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       { id: "acme.sap", name: "Acme SAP", version: "0.3.0", actions: 5, enabled: false, used_by: 0, custom: true, publisher: "acme" }] });
     if (route === "toolkits/excel/versions") return ok({ installed: "2.1.0", agents: [{ path: "Finance/Invoice intake.flow.json", version: 3, required: "^1.0.0", satisfied: false }] });
     if (route === "toolkits/excel/update-agents") return ok({ results: [{ path: "Finance/Invoice intake.flow.json", status: "updated", version: 4 }] });
+    if (route === "toolkits/store") return ok({ store: "https://store.oneofficeautomation.com", toolkits: [
+      { id: "acme.excel", name: "Acme Excel", publisher: "acme", version: "1.2.0", publisher_key: "MCowBQYDK2VwAyEA", fingerprint: "ab12 cd34 ef56 7890", trusted: "yes", compatible: true, page: "https://store.oneofficeautomation.com/items/acme-excel", installed: ["1.0.0"] },
+      { id: "beta.pdf", name: "Beta PDF", publisher: "beta", version: "2.0.0", publisher_key: "MCowBQYDK2VwAyEB", fingerprint: "1111 2222 3333 4444", trusted: "no", min_product: "0.1.0", compatible: true, page: "https://store.oneofficeautomation.com/items/beta-pdf", installed: [] },
+      { id: "gamma.ocr", name: "Gamma OCR", publisher: "gamma", version: "3.0.0", publisher_key: "MCowBQYDK2VwAyEC", fingerprint: "9999 8888 7777 6666", trusted: "other_key", min_product: "99.0.0", compatible: false, installed: [] }] });
     if (route === "toolkits/publishers" && (init.method ?? "GET") === "GET") return ok({ publishers: [{ publisher: "acme", public_key: "MCowBQYDK2VwAyEA", added_by: "admin" }] });
     if (/^toolkits\/[\w.]+$/.test(route)) return ok({ ok: true });
     if (route === "mail-accounts/detect") return ok(String(url).includes("acme-trading") ? { domain: "acme-trading.com", provider: "gmail", how: "mx", mx: "aspmx.l.google.com" } : { domain: "x.example", provider: null, how: "none" });
@@ -436,6 +440,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "templates/folders") return ok({});
     if (route === "templates/install") return ok({ ok: true, folder: body.folder, results: [{ path: body.folder + "/Invoice intake.flow.json", status: "installed" }] });
     if (route === "templates/share") return ok({ ok: true });
+    if (route === "templates/update") return ok({ ok: true, folder: "Finance", version: "1.1.0", results: [{ path: "Finance/Invoice intake.flow.json", status: "updated" }] });
     if (route === "pools") return ok({ pools: [{ id: "p1", name: "Finance pool", description: "Month end", devices: ["d1"], created_by: "admin" }] });
     if (route === "runs") {
       const q = new URLSearchParams(url.split("?")[1]);
@@ -2486,6 +2491,66 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.method === "DELETE" && c.route === "toolkits/publishers/acme")).toBe(false);
     await act(async () => { fireEvent.click(within(within(pubs).getByRole("alert")).getByRole("button", { name: "Stop trusting" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "toolkits/publishers/acme" }));
+  });
+
+  it("gets toolkits from the store: trust state, fingerprint confirmed before trusting, works-with, links to the store page (Get from Store, 3 Dec 2026)", async () => {
+    const { api, calls } = fakeServer({ signedIn: admin });
+    render(<ConsoleApp api={api} />);
+    await go("Agent ToolKits");
+    fireEvent.click(await screen.findByRole("button", { name: "From the store" }));
+    const d = await screen.findByRole("dialog", { name: "Toolkits from the store" });
+    const t = await within(d).findByRole("table", { name: "Toolkits in the store" });
+    const excel = within(t).getByText("Acme Excel").closest("tr")!;
+    expect(within(excel).getByText("Trusted")).toBeTruthy();
+    expect(within(excel).getByText("1.0.0")).toBeTruthy();
+    expect(within(excel).getByRole("link", { name: "Open in store ↗" }).getAttribute("href")).toBe("https://store.oneofficeautomation.com/items/acme-excel");
+    expect(within(excel).getByRole("link", { name: "Open in store ↗" }).getAttribute("rel")).toContain("noopener");
+    expect(within(excel).queryByRole("button", { name: /Trust publisher/ })).toBeNull();
+    const ocr = within(t).getByText("Gamma OCR").closest("tr")!;
+    expect(within(ocr).getByText("Needs 99.0.0 or later")).toBeTruthy();
+    expect(within(ocr).getByText("Other key trusted")).toBeTruthy();
+    // trusting is confirmed with the fingerprint; nothing is sent before
+    fireEvent.click(within(within(t).getByText("Beta PDF").closest("tr")!).getByRole("button", { name: "Trust publisher…" }));
+    expect(within(d).getByRole("alert").textContent).toContain("1111 2222 3333 4444");
+    expect(calls.some((c) => c.method === "POST" && c.route === "toolkits/publishers")).toBe(false);
+    await act(async () => { fireEvent.click(within(within(d).getByRole("alert")).getByRole("button", { name: "Trust" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "toolkits/publishers", body: { publisher: "beta", public_key: "MCowBQYDK2VwAyEB" } }));
+    // another key already trusted under the name: said so, and the button says it replaces it
+    fireEvent.click(within(ocr).getByRole("button", { name: "Replace key…" }));
+    expect(within(d).getByRole("alert").textContent).toContain("trusted here with another key");
+    fireEvent.click(within(within(d).getByRole("alert")).getByRole("button", { name: "Cancel" }));
+    // download in the store, then upload as before
+    fireEvent.click(within(d).getByRole("button", { name: "Upload toolkit" }));
+    expect(await screen.findByRole("dialog", { name: "Upload toolkit" })).toBeTruthy();
+  });
+
+  it("shows a store template's publisher, store page, version and update; one needing a newer product cannot be installed (Get from Store, 3 Dec 2026)", async () => {
+    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "lifecycle.import"] } as typeof admin });
+    api.templates = async () => ({ can_share: false, can_arrange: false, categories: ["Finance"], problem: null, templates: [
+      { id: "inv", source: "vendor", name: "Invoice intake", category: "Finance", publisher: "Sample Partner Ltd", agents: ["Invoice intake.flow.json"], version: "1.1.0",
+        page: "https://store.oneofficeautomation.com/items/invoice-intake", compatible: true, installed_version: "1.0.0", installed_folder: "Finance", update_available: true },
+      { id: "fut", source: "vendor", name: "Future thing", category: "Finance", publisher: "ONEOFFICEAUTOMATION", agents: ["Future thing.flow.json"], version: "1.0.0", min_product: "99.0.0", compatible: false }] });
+    render(<ConsoleApp api={api} />);
+    await go("Templates");
+    const list = await screen.findByRole("table", { name: "Templates" });
+    const row = (await within(list).findByText("Invoice intake")).closest("tr")!;
+    expect(within(row).getByText("Sample Partner Ltd")).toBeTruthy();
+    expect(within(row).getByText("1.1.0")).toBeTruthy();
+    expect(within(row).getByText("Update available")).toBeTruthy();
+    expect(within(within(list).getByText("Future thing").closest("tr")!).getByText("Needs 99.0.0+")).toBeTruthy();
+    fireEvent.click(within(list).getByText("Future thing"));
+    const fut = await screen.findByRole("dialog", { name: "About Future thing" });
+    expect((within(fut).getByRole("button", { name: "Install" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(fut).getByText(/Needs ONEOFFICEAUTOMATION 99.0.0 or later/)).toBeTruthy();
+    fireEvent.click(within(fut).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(await screen.findByRole("table", { name: "Templates" })).getByText("Invoice intake"));
+    const about = await screen.findByRole("dialog", { name: "About Invoice intake" });
+    expect(within(about).getByRole("link", { name: "View in store ↗" }).getAttribute("href")).toBe("https://store.oneofficeautomation.com/items/invoice-intake");
+    fireEvent.click(within(about).getByRole("button", { name: "Update to 1.1.0…" }));
+    const up = await screen.findByRole("dialog", { name: "Update Invoice intake" });
+    expect(within(up).getByText(/The live versions do not change/)).toBeTruthy();
+    await act(async () => { fireEvent.click(within(up).getByRole("button", { name: "Update" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "templates/update", body: { source: "vendor", id: "inv" } }));
   });
 
   it("guides an install in four phases with live checks, runs the sample agent, and can leave the menu (Setup, 26 Nov 2026)", async () => {

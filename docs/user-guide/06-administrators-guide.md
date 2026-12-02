@@ -485,6 +485,25 @@ ooa toolkit inspect --jar billing.jar
    only one and agents use it. **Stop trusting…** in **Trusted publishers** removes a publisher once none of its
    versions are left.
 
+### Toolkits from the store
+
+**From the store** (next to **Trusted publishers**) lists the toolkits published in the store
+(store.oneofficeautomation.com, or the address in **Settings > General > Store address**; `off` switches it off) with
+their **Published by** (and the key's fingerprint), **Version**, **Works with** (the product version they need),
+whether the **Publisher here** is trusted, and the versions **Installed here**.
+
+1. **Open in store** opens the toolkit's page in the store. Sign in there and download the jar. Without internet
+   access on this server, do this on another computer.
+2. **Trust publisher…** (only for a publisher not trusted yet) shows the key's fingerprint: compare it with the one on
+   the publisher's page in the store, then press **Trust**. Nothing is trusted without this. When another key is
+   already trusted under the same name, the list says **Other key trusted** and the button is **Replace key…**: toolkits
+   signed with the old key can then no longer be uploaded.
+3. **Upload toolkit** installs the downloaded jar, with the same checks as above.
+
+A toolkit marked **Needs … or later** is made for a newer product version: upgrade first. The list itself is read
+over HTTPS through the outbound rules (allowed addresses and proxy); the jar's signature, not the list, is what is
+trusted. Every trust and upload is in the Audit Trail.
+
 Several versions stay installed side by side; agents get the newest version their range allows. Runners check each
 jar's checksum and signature before loading it (`RUN.TOOLKIT_LOAD` otherwise). A trusted publisher's code runs with
 the runner's rights: trust only code you would install yourself.
@@ -598,10 +617,20 @@ a policy's **⋯** menu asks first; its folders then follow the nearest policy a
 **Manage > Platform > Templates** is the template library (administrators). Developers start from a template in
 **Create > Start from > Template** and share a live agent with **Share as template…** on its menu in Build > Agents.
 **Install** (needs `lifecycle.import`) puts a template's agents into a
-folder (default `Templates`); every agent is checked first and nothing is installed unless all pass. The catalogue is
-signed by ONEOFFICEAUTOMATION; a changed one is refused. **Settings > General > Template catalogue** sets another https address,
-or `off`. Without internet access, download `templates.json` from the releases page and use **Upload a catalogue
-file**.
+folder (default `Templates`); every agent is checked first and nothing is installed unless all pass.
+
+The templates come from the store's catalogue (store.oneofficeautomation.com/catalogue/templates.json), signed by
+ONEOFFICEAUTOMATION after the store's reviewers approve each template; a changed one is refused. **Settings > General >
+Template catalogue** sets another https address, or `off`. Without internet access, download `templates.json` from
+that address on another computer and use **Manage > Upload a catalogue file**.
+
+- **Published by** names ONEOFFICEAUTOMATION or the store publisher; **View in store** (a template's page or its **⋯**
+  menu) opens its page in the store. **Version** is the catalogue's version.
+- A template made for a newer product version shows **Needs … or later**: it is listed but cannot be installed.
+- **Update available** means the catalogue has a newer version than the one installed here (the **Status** filter can
+  show only those). **Update to …** installs it into the folder the template went to, as new versions of its agents.
+  The live versions do not change: check the new versions in Build > Agents, then make them live. Each install and
+  update is in the Audit Trail.
 
 ## 12. Settings
 
@@ -622,7 +651,7 @@ test something (**Send a test e-mail** and the like) use the saved settings, so 
 | | This environment | **Environment name** (for example *Development*, *Test* or *Production*) and **Environment colour** (blue, green, amber, red or grey), shown in the top bar and on the sign-in page so nobody changes production by mistake; **Time zone for new schedules** (such as `Asia/Kolkata`; empty: each person's own; existing schedules keep theirs) |
 | | Limits | **Largest upload** (25 MB by default; limits files sent inside requests, such as Excel work items or licences); **Work queue check interval** |
 | | Value of automation | **Minutes saved per successful run** (for agents without their own), **Cost of an hour of the manual work** and **Currency**, used by **Monitor > Overview > Status** and **Business > Value** |
-| | Templates | **Template catalogue** (section 11) |
+| | Store and templates | **Store address** (empty: the ONEOFFICEAUTOMATION store; `off`: none; section 9) and **Template catalogue** (empty: the store's; `off`: none; section 11) |
 | | Help links | **Documentation address** and **Video address**: where every Docs and Video link in the product points (each page, dialog and command adds its own path; documentation links add the version too). Point them at the company's own copy when this server has no internet. Empty: the product's own sites. Links for single pages can also be changed without a restart in `<data>/config/help-links.json` (see `docs/architecture/help-links.md`) |
 | **Sign-in and security** | | Sessions, passwords, lockout, the sign-in page, API keys, two-step sign-in, network and built-in roles (sections 3, 5 and 6) |
 | **Single sign-on** | | OpenID Connect, SAML 2.0, Active Directory or LDAP, groups to roles and SCIM provisioning (section 5) |

@@ -865,6 +865,9 @@ public final class ControlRoomServer {
                 else if (m.equals("POST") && route.equals("templates/install")) {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.templates.install(u, (String) b.get("source"), (String) b.get("id"), (String) b.get("folder"), ip));
+                } else if (m.equals("POST") && route.equals("templates/update")) {
+                    Map<String, Object> b = map(body(ex));
+                    sendJson(ex, 200, cr.templates.update(u, (String) b.get("source"), (String) b.get("id"), ip));
                 } else if (m.equals("POST") && route.equals("templates/share")) {
                     Map<String, Object> b = map(body(ex));
                     List<String> processes = b.get("processes") instanceof List<?> pl ? pl.stream().map(String::valueOf).toList() : List.of();   // Document Automation processes
@@ -945,6 +948,7 @@ public final class ControlRoomServer {
                     sendJson(ex, 200, cr.customToolkits.upload(u, ex.getRequestBody().readNBytes(CustomToolkits.MAX_BYTES + 1), ip));
                 }
                 else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("custom")) { cr.customToolkits.delete(u, seg[2], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("GET") && route.equals("toolkits/store")) sendJson(ex, 200, cr.storeToolkits.list(u));
                 else if (m.equals("GET") && route.equals("toolkits/publishers")) sendJson(ex, 200, Map.of("publishers", cr.customToolkits.publishers(u)));
                 else if (m.equals("POST") && route.equals("toolkits/publishers")) { Map<String, Object> b = map(body(ex)); cr.customToolkits.addPublisher(u, (String) b.get("publisher"), (String) b.get("public_key"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("publishers")) { cr.customToolkits.removePublisher(u, URLDecoder.decode(seg[2], StandardCharsets.UTF_8), ip); sendJson(ex, 200, Map.of("ok", true)); }

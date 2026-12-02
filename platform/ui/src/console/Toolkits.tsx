@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, Toolkit } from "../api/cr";
+import type { CrApi, CrUser, StoreToolkit, Toolkit } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, type HelpTopic, PageError } from "../components";
 import { RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
@@ -13,6 +13,9 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * version"). Your own toolkits are signed jars from trusted publishers.
  * Review round 2 (31 Oct 2026): one line per toolkit (its id on hover), switching only from the menu, a toolkit opening as
  * its own page (as AA's package View: Agents that use it, Details), and Stop trusting and deleting a version asked first.
+ * Get from Store (3 Dec 2026): From the store lists the store's toolkits with whether their publisher is trusted here and
+ * which versions are installed; a toolkit is downloaded on its store page (an account there) and uploaded here as before,
+ * and a publisher is trusted from the list only after comparing the key's fingerprint with the store's.
  */
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.flow\.json$/, "");
 const folderOf = (p: string) => p.split("/").slice(0, -1).join("/");
@@ -32,6 +35,11 @@ const HELP: HelpTopic = { title: "Agent ToolKits",
       + "first when agents use it. The core toolkit is always on. Needs permission to manage toolkits." },
     { name: "Create toolkit", text: "Installs a toolkit jar built with the toolkit SDK and signed by a trusted publisher. Older versions stay installed for "
       + "agents that need them." },
+    { name: "From the store", text: "The toolkits in the store, with their publisher, version, the product version they need, whether the publisher is "
+      + "trusted here and the versions installed. Open in store downloads the jar (you sign in to the store); then Upload toolkit installs it here. "
+      + "Without internet access, download it on another computer. The store's address is in Settings (General)." },
+    { name: "Trust publisher…", text: "In From the store: trusts a publisher's key so its toolkits can be uploaded. Compare the fingerprint shown with the one "
+      + "on the publisher's page in the store before you confirm. Nothing is trusted without your confirmation." },
     { name: "Trusted publishers", text: "The publishers whose signatures are accepted on uploaded toolkits, with their public keys. Stop trusting one to "
       + "refuse its new uploads." },
     { name: "Your toolkit versions", text: "Every version of your own toolkits with its publisher, upload date and SHA-256. Delete a version only when no "
@@ -56,7 +64,7 @@ export function Toolkits({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const [error, setError] = useState<string | null>(null);
   const [f, setF] = useState<Record<string, string>>({});
   const [openId, setOpenId] = useState<string | null>(null);   // a toolkit's own page, in place of the list
-  const [dialog, setDialog] = useState<null | { kind: "off"; t: Toolkit } | { kind: "upload" | "publishers" | "versions" }>(null);
+  const [dialog, setDialog] = useState<null | { kind: "off"; t: Toolkit } | { kind: "upload" | "publishers" | "versions" | "store" }>(null);
   const manage = user.permissions.includes("toolkits.manage");
   const load = useCallback(async () => { try { setList(await api.toolkits()); setError(null); } catch (e) { setError(message(e)); } }, [api]);
   useEffect(() => { load(); }, [load]);
@@ -86,7 +94,8 @@ export function Toolkits({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         <HelpButton topic={HELP} /><PageIntro k="page:toolkits" />
         {list && <span className="cc-list-count">{list.length} toolkit{list.length === 1 ? "" : "s"} · {list.filter((t) => t.enabled).length} on · {list.filter((t) => t.custom).length} your own</span>}
         <span className="ov-fill" />
-        {manage && <>          <Button kind="secondary" onClick={() => setDialog({ kind: "publishers" })}>Trusted publishers</Button>
+        {manage && <>          <Button kind="secondary" onClick={() => setDialog({ kind: "store" })}>From the store</Button>
+          <Button kind="secondary" onClick={() => setDialog({ kind: "publishers" })}>Trusted publishers</Button>
           <Button kind="secondary" onClick={() => setDialog({ kind: "versions" })}>Your toolkit versions</Button>
           <Button kind="primary" onClick={() => setDialog({ kind: "upload" })}>Create toolkit</Button></>}
       </header><PageTabs />
@@ -126,6 +135,7 @@ export function Toolkits({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       {offDialog}
       {dialog?.kind === "upload" && <Upload api={api} onClose={() => setDialog(null)} onDone={(t) => { onNotice(t); setDialog(null); load(); }} />}
       {dialog?.kind === "publishers" && <Publishers api={api} onClose={() => setDialog(null)} onNotice={onNotice} />}
+      {dialog?.kind === "store" && <FromStore api={api} onClose={() => { setDialog(null); load(); }} onNotice={onNotice} onUpload={() => setDialog({ kind: "upload" })} />}
       {dialog?.kind === "versions" && <CustomVersions api={api} onClose={() => { setDialog(null); load(); }} onNotice={onNotice} />}
     </section>
   );
@@ -211,8 +221,60 @@ function Upload({ api, onClose, onDone }: { api: CrApi; onClose: () => void; onD
       <Button kind="plain" onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={!file} onClick={async () => { try { const r = await api.uploadToolkit(await file!.arrayBuffer()); onDone("Installed " + (r.name ?? r.toolkit_id ?? file!.name) + (r.version ? " " + r.version : "") + "."); } catch (e) { setError(message(e)); } }}>Upload</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      <p className="cc-list-hint">A toolkit jar built with the toolkit SDK and signed by a trusted publisher. Older versions stay installed for the agents that need them.</p>
+      <p className="cc-list-hint">A toolkit jar built with the toolkit SDK and signed by a trusted publisher, such as one downloaded from the store. Older versions stay installed for the agents that need them.</p>
       <input type="file" accept=".jar" aria-label="Toolkit jar" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+    </Dialog>
+  );
+}
+
+const TRUST: Record<StoreToolkit["trusted"], [string, string]> = { yes: ["Trusted", "success"], no: ["Not trusted", "stopped"], other_key: ["Other key trusted", "failed"] };
+
+/**
+ * The store's toolkits: download on the toolkit's store page, then Upload toolkit. Trusting a publisher from here shows the
+ * key's fingerprint to compare with the store's page; a different key already trusted under that name is never replaced
+ * without saying so.
+ */
+function FromStore({ api, onClose, onNotice, onUpload }: { api: CrApi; onClose: () => void; onNotice: (t: string) => void; onUpload: () => void }) {
+  const [data, setData] = useState<Awaited<ReturnType<CrApi["storeToolkits"]>> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ask, setAsk] = useState<StoreToolkit | null>(null);   // a publisher to trust, confirmed first
+  const read = useCallback(() => api.storeToolkits().then((d) => { setData(d); setError(null); }, (e) => setError(message(e))), [api]);
+  useEffect(() => { read(); }, [read]);
+  const trust = (t: StoreToolkit) => api.trustPublisher(t.publisher, t.publisher_key!).then(() => { onNotice("Trusted " + t.publisher + "."); setAsk(null); read(); }, (e) => setError(message(e)));
+  const list = data?.toolkits ?? [];
+  return (
+    <Dialog open title="Toolkits from the store" width={920} onClose={onClose} footer={<><Button kind="plain" onClick={onClose}>Close</Button><Button kind="primary" onClick={onUpload}>Upload toolkit</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <p className="cc-list-hint">Open a toolkit in the store to download it (you sign in there), then Upload toolkit. Only toolkits from publishers trusted here can be uploaded.
+        {data?.store ? <> Store: <span className="ui-mono">{data.store}</span>.</> : null}</p>
+      {data && !data.store && <p className="st-alert">The store is off in Settings (General).</p>}
+      {ask && <div className="st-alert cc-inline" role="alert"><span>
+        {ask.trusted === "other_key" ? <>{ask.publisher} is trusted here with another key. Trusting this one replaces it: toolkits signed with the old key can no longer be uploaded. </> : <>Trust {ask.publisher}? </>}
+        Compare the fingerprint <strong className="ui-mono">{ask.fingerprint}</strong> with the one on the publisher's page in the store first.</span>
+        <Button kind={ask.trusted === "other_key" ? "danger" : "primary"} onClick={() => trust(ask)}>{ask.trusted === "other_key" ? "Replace the key" : "Trust"}</Button>
+        <Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
+      <div className="cc-list-scroll">
+        <table className="cc-list-table" aria-label="Toolkits in the store">
+          <thead><tr><th scope="col">Toolkit</th><th scope="col">Published by</th><th scope="col">Version</th><th scope="col">Works with</th><th scope="col">Publisher here</th><th scope="col">Installed here</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
+          <tbody>
+            {list.map((t) => { const [label, pill] = TRUST[t.trusted]; return (
+              <tr key={t.id} className="is-static">
+                <td title={t.id + (t.summary ? " · " + t.summary : "")}><strong>{t.name}</strong><div className="cc-none ui-mono">{t.id}</div></td>
+                <td>{t.publisher}{t.fingerprint && <div className="cc-none ui-mono" title="Key fingerprint">{t.fingerprint}</div>}</td>
+                <td>{t.version}</td>
+                <td>{t.compatible ? (t.min_product ? t.min_product + " or later" : "Any version") : <span className="cc-risk" title="Upgrade ONEOFFICEAUTOMATION to install it">Needs {t.min_product} or later</span>}</td>
+                <td>{t.reserved ? <span className="cc-none" title="Comes with the product">Built in</span> : <span className={"cc-pill is-" + pill}><span className="cc-pill-dot" />{label}</span>}</td>
+                <td>{t.installed.length ? t.installed.join(", ") : <span className="cc-none">–</span>}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  {t.page && <a className="cc-link" href={t.page} target="_blank" rel="noopener noreferrer">Open in store ↗</a>}
+                  {!t.reserved && t.trusted !== "yes" && t.publisher_key && <> <Button kind="plain" onClick={() => setAsk(t)}>{t.trusted === "other_key" ? "Replace key…" : "Trust publisher…"}</Button></>}
+                </td>
+              </tr>); })}
+            {data && data.store && !list.length && <tr className="is-static"><td colSpan={7} className="cc-none">No toolkits in the store yet.</td></tr>}
+            {!data && !error && <tr className="is-static"><td colSpan={7} className="cc-none" role="status">Loading…</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </Dialog>
   );
 }

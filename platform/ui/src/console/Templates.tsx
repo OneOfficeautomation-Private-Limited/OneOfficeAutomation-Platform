@@ -22,6 +22,10 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const parentOf = (f: string) => f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "";
 const under = (f: string, p: string) => !p || f === p || f.startsWith(p + "/");
 const keyOf = (t: AgentTemplate) => t.source + ":" + t.id;
+/** Who published it: shared in the region, or the publisher the store's catalogue names. */
+const by = (t: AgentTemplate) => t.source === "region" ? "Shared by " + t.publisher : t.publisher;
+/** Why it cannot be installed here, or null: it needs a newer product version (Get from Store, 3 Dec 2026). */
+const blocked = (t: AgentTemplate) => t.compatible === false ? "Needs ONEOFFICEAUTOMATION " + t.min_product + " or later" : null;
 /** A folder path with the folders above it, top first: "A/B" gives A, A/B. */
 const withParents = (f: string) => f.split("/").map((_, i, a) => a.slice(0, i + 1).join("/"));
 
@@ -36,12 +40,19 @@ const HELP: HelpTopic = { title: "Templates",
     { name: "Install…", text: "Puts the template's agents into a folder of Agents as new agents you can change. Agents already there are kept as they "
       + "are. Needs permission to import." },
     { name: "Open in Agents", text: "For an installed template: shows its agents on the Agents page." },
+    { name: "Published by", text: "Who made the template: ONEOFFICEAUTOMATION or a publisher in the store. View in store opens its page in the store, with "
+      + "its description, versions and support." },
+    { name: "Version", text: "The template's version in the catalogue. Update available: a newer version than the one installed here." },
+    { name: "Update…", text: "Installs the newer version into the folder the template went to, as new versions of its agents. The live versions do not "
+      + "change: check the new versions, then make them live in Agents. Needs permission to import." },
+    { name: "Needs a newer version", text: "The template was made for a newer ONEOFFICEAUTOMATION version. It is listed, but it can be installed only "
+      + "after an upgrade." },
     { name: "Move to folder…", text: "Shows the template in another folder here. It does not change where its agents go when you install it. For "
       + "administrators." },
     { name: "Create", text: "New folder makes a folder here, inside the chosen one; the folder's ⋯ menu renames, moves or deletes it when it is empty. For "
       + "administrators." },
-    { name: "Upload a catalogue file", text: "In Manage: for a One CommandCenter without internet access, upload the signed templates.json from the "
-      + "releases page. Needs permission to change settings." },
+    { name: "Upload a catalogue file", text: "In Manage: for a One CommandCenter without internet access, download the signed templates.json from "
+      + "the store (store.oneofficeautomation.com/catalogue/templates.json) on another computer and upload it here. Needs permission to change settings." },
   ] };
 
 const HELP_TEMPLATE: HelpTopic = { title: "Agent template",
@@ -51,6 +62,9 @@ const HELP_TEMPLATE: HelpTopic = { title: "Agent template",
     { name: "Install", text: "Choose a folder; the agents go there as new agents you can change. Install again into… puts another copy in a different "
       + "folder." },
     { name: "Open in Agents", text: "Shows the installed agents on the Agents page." },
+    { name: "View in store", text: "Opens the template's page in the store, in a new tab." },
+    { name: "Update…", text: "When a newer version is in the catalogue: adds new versions of its agents in the folder it was installed in. The live "
+      + "versions stay until you make the new ones live." },
     { name: "Move to folder…", text: "Shows the template in another folder of Templates. For administrators." },
   ] };
 
@@ -59,7 +73,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
-  const [dialog, setDialog] = useState<null | { kind: "install" | "move"; t: AgentTemplate } | { kind: "catalogue" | "rename" } | { kind: "folder"; parent: string }>(null);
+  const [dialog, setDialog] = useState<null | { kind: "install" | "move" | "update"; t: AgentTemplate } | { kind: "catalogue" | "rename" } | { kind: "folder"; parent: string }>(null);
   const [opened, setOpened] = useState<string[]>([]);
   const [foldersHidden, setFoldersHidden] = usePersistent("panel.templates.folders.hidden", false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -76,7 +90,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const installedIn = useCallback((t: AgentTemplate) => [...new Set(repo.filter((p) => t.agents.some((a) => p === a || p.endsWith("/" + a.split("/").pop()))).map((p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "(top)"))], [repo]);
   const shown = useMemo(() => (data?.templates ?? []).filter((t) => under(t.folder ?? t.category, cat)
     && (!q.trim() || (t.name + " " + (t.description ?? "") + " " + t.publisher).toLowerCase().includes(q.trim().toLowerCase()))
-    && choiceHas(state, installedIn(t).length > 0 ? "installed" : "not")), [data, q, cat, state, installedIn]);
+    && (choiceHas(state, installedIn(t).length > 0 ? "installed" : "not") || (choicesOf(state).includes("update") && !!t.update_available))), [data, q, cat, state, installedIn]);
   const all = data?.templates ?? [];
   const folders = data?.categories ?? [];
   const folderOfT = (t: AgentTemplate) => t.folder ?? t.category;
@@ -123,7 +137,9 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const rowMenu = (t: AgentTemplate) => [
     { key: "open", label: "Open", onSelect: () => setOpen(t) },
     ...(arrangeable ? [{ key: "move", label: "Move to folder…", onSelect: () => setDialog({ kind: "move", t }) }] : []),
-    ...(can("lifecycle.import") ? [{ key: "install", label: installedIn(t).length ? "Install again into…" : "Install…", onSelect: () => setDialog({ kind: "install", t }) }] : []),
+    ...(can("lifecycle.import") && t.update_available ? [{ key: "update", label: "Update to " + t.version + "…", disabled: !!blocked(t), description: blocked(t) ?? undefined, onSelect: () => setDialog({ kind: "update", t }) }] : []),
+    ...(can("lifecycle.import") ? [{ key: "install", label: installedIn(t).length ? "Install again into…" : "Install…", disabled: !!blocked(t), description: blocked(t) ?? undefined, onSelect: () => setDialog({ kind: "install", t }) }] : []),
+    ...(t.page ? [{ key: "store", label: "View in store ↗", onSelect: () => { window.open(t.page, "_blank", "noopener,noreferrer"); } }] : []),
     ...(installedIn(t).length ? [{ key: "automation", label: "Open in Agents", onSelect: () => { location.hash = openIn(t).slice(1); } }] : []),
   ];
 
@@ -138,15 +154,20 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
             <h1>{open.name}</h1>
             <HelpButton topic={HELP_TEMPLATE} />
             {where.length ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Installed</span> : <span className="cc-pill is-stopped"><span className="cc-pill-dot" />Not installed</span>}
-            <span className="cc-none">{open.source === "region" ? "Shared by " + open.publisher : open.publisher}</span>
+            {open.update_available && <span className="cc-pill is-pending"><span className="cc-pill-dot" />Update available</span>}
+            <span className="cc-none">{by(open)}{open.version ? " · version " + open.version : ""}</span>
+            {open.page && <a className="cc-link" href={open.page} target="_blank" rel="noopener noreferrer">View in store ↗</a>}
             <span className="ov-fill" />
             {arrangeable && <Button kind="plain" onClick={() => setDialog({ kind: "move", t: open })}>Move to folder…</Button>}
             {where.length > 0 && <a className="ui-btn ui-btn-secondary cc-btn-link" href={openIn(open)}>Open in Agents</a>}
-            {can("lifecycle.import") && <Button kind="primary" onClick={() => setDialog({ kind: "install", t: open })}>{where.length ? "Install again into…" : "Install"}</Button>}
+            {can("lifecycle.import") && open.update_available && <Button kind="primary" disabled={!!blocked(open)} onClick={() => setDialog({ kind: "update", t: open })}>Update to {open.version}…</Button>}
+            {can("lifecycle.import") && <Button kind={open.update_available ? "secondary" : "primary"} disabled={!!blocked(open)} title={blocked(open) ?? undefined} onClick={() => setDialog({ kind: "install", t: open })}>{where.length ? "Install again into…" : "Install"}</Button>}
             <CloseView onClick={() => setOpen(null)} to="the templates" />
           </div>
           <div className="cc-agent-tab">
+            {blocked(open) && <p className="st-alert" role="status">{blocked(open)}. It can be installed after an upgrade.</p>}
             {open.description && <p>{open.description}</p>}
+            {open.installed_version && <p className="cc-none">Version {open.installed_version} installed in {open.installed_folder || "(top)"}{open.update_available ? "; version " + open.version + " is in the catalogue." : "."}</p>}
             <h3 className="cc-au-sec">What is inside</h3>
             <table className="cc-list-table" aria-label="Agents in this template">
               <thead><tr><th scope="col">Agent</th><th scope="col">In Agents</th></tr></thead>
@@ -159,6 +180,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
           </div>
         </div>
         {dialog?.kind === "install" && <Install api={api} t={dialog.t} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); setDialog(null); load(); }} />}
+        {dialog?.kind === "update" && <Update api={api} t={dialog.t} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); setDialog(null); setOpen(null); load(); }} />}
         {dialog?.kind === "move" && <MoveTemplate t={dialog.t} at={folderOfT(dialog.t)} folders={folders} onClose={() => setDialog(null)}
           onMove={(to) => arrange(folders, { [keyOf(dialog.t)]: to }, "Moved " + dialog.t.name + " to " + (to || "the top") + ".", () => { setDialog(null); setOpen({ ...dialog.t, folder: to }); })} />}
       </section>
@@ -185,7 +207,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
               <button type="button" className="cc-tree-name" aria-current={cat === "" ? "page" : undefined} onClick={() => setCat("")}><FolderIcon open />All templates<span className="cc-tree-n">{all.length}</span></button></div>
               <ul>{kids("").map((f) => node(f, 1))}</ul></li>
           </ul>
-          <p className="cc-pane-foot">From ONEOFFICEAUTOMATION's template catalogue{data?.can_share ? " and templates shared in your region" : ""}.{arrangeable ? " Arrange them in your own folders: Create > New folder, and a template's Move to folder." : ""}</p>
+          <p className="cc-pane-foot">From the store's template catalogue{data?.can_share ? " and templates shared in your region" : ""}.{arrangeable ? " Arrange them in your own folders: Create > New folder, and a template's Move to folder." : ""}</p>
         </SidePanel>
         <div className="cc-files-pane">
           <div className="cc-pane-head">
@@ -200,34 +222,36 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
           <div className="cc-list-tools cc-pane-tools">
             <div className="cc-list-filters" role="group" aria-label="Filters">
               <span className="cc-list-search"><TextInput type="search" aria-label="Search templates" placeholder={"Search in " + (cat ? cat.split("/").pop() : "Templates")} value={q} onChange={(e) => setQ(e.target.value)} /></span>
-              <ChoiceFilter label="Status" value={choicesOf(state)} onChange={(v) => setState(choiceText(v))} options={[{ value: "installed", label: "Installed" }, { value: "not", label: "Not installed yet" }]} />
+              <ChoiceFilter label="Status" value={choicesOf(state)} onChange={(v) => setState(choiceText(v))} options={[{ value: "installed", label: "Installed" }, { value: "not", label: "Not installed yet" }, { value: "update", label: "Update available" }]} />
               {(q.trim() || state) && <Button kind="plain" onClick={() => { setQ(""); setState(""); }}>Clear filters</Button>}
             </div>
             <div className="cc-list-right" role="toolbar" aria-label="Templates list tools"><RefreshButton onClick={load} /></div>
           </div>
           <div className="cc-list-scroll">
             <table className="cc-list-table" aria-label="Templates">
-              <thead><tr><th scope="col">Name</th><th scope="col">Folder</th><th scope="col">Category</th><th scope="col">Published by</th><th scope="col" className="cc-num">Agents</th><th scope="col">Status</th><th scope="col">Installed in</th>
+              <thead><tr><th scope="col">Name</th><th scope="col">Folder</th><th scope="col">Category</th><th scope="col">Published by</th><th scope="col">Version</th><th scope="col" className="cc-num">Agents</th><th scope="col">Status</th><th scope="col">Installed in</th>
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
               <tbody>
                 {subfolders.map((f) => (
                   <tr key={"f:" + f} className="cc-folder-row" onClick={rowClick(() => setCat(f))}>
                     <td><FolderIcon /><strong>{f.split("/").pop()}</strong></td><td>{parentOf(f) || <span className="cc-none">(top)</span>}</td><td colSpan={2}>Folder · {total(f)} template{total(f) === 1 ? "" : "s"}</td>
-                    <td colSpan={3}><span className="cc-none">–</span></td>
+                    <td colSpan={4}><span className="cc-none">–</span></td>
                     <td className="cc-list-menu">{arrangeable && <RowMenu label={"Actions for the folder " + f} items={[{ key: "open", label: "Open", onSelect: () => setCat(f) },
                       { key: "rename", label: "Rename or move folder", onSelect: () => { setCat(f); setDialog({ kind: "rename" }); } }]} />}</td>
                   </tr>))}
                 {shown.map((t) => { const where = installedIn(t); return (
                   <tr key={t.source + t.id} onClick={rowClick(() => setOpen(t))}>
                     <td title={t.description}><span className="cc-aico is-template" aria-hidden="true">T</span><strong>{t.name}</strong></td>
-                    <td>{folderOfT(t) || <span className="cc-none">(top)</span>}</td><td>{t.category}</td><td>{t.source === "region" ? "Shared by " + t.publisher : t.publisher}</td><td className="cc-num">{t.agents.length}</td>
-                    <td>{where.length ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Installed</span> : <span className="cc-none">Not installed</span>}</td>
+                    <td>{folderOfT(t) || <span className="cc-none">(top)</span>}</td><td>{t.category}</td><td>{by(t)}</td><td>{t.version ?? <span className="cc-none">–</span>}</td><td className="cc-num">{t.agents.length}</td>
+                    <td>{t.update_available ? <span className="cc-pill is-pending" title={"Installed: " + t.installed_version}><span className="cc-pill-dot" />Update available</span>
+                      : where.length ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Installed</span>
+                      : blocked(t) ? <span className="cc-none" title={blocked(t)!}>Needs {t.min_product}+</span> : <span className="cc-none">Not installed</span>}</td>
                     <td>{where.length ? where.join(", ") : <span className="cc-none">–</span>}</td>
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + t.name} items={rowMenu(t)} /></td>
                   </tr>); })}
-                {data && !shown.length && !subfolders.length && <tr className="is-static"><td colSpan={8} className="cc-none">{all.length ? (q.trim() || state ? "No template matches." : "No templates in this folder.") : "No templates to show." + (can("settings.manage")
-                  ? " Set the address of a template catalogue in Settings (General), or use Manage > Upload a catalogue file for One CommandCenter without internet access." : " An administrator sets up the template catalogue in Settings.")}</td></tr>}
-                {!data && !error && <tr className="is-static"><td colSpan={8} className="cc-none" role="status">Loading…</td></tr>}
+                {data && !shown.length && !subfolders.length && <tr className="is-static"><td colSpan={9} className="cc-none">{all.length ? (q.trim() || state ? "No template matches." : "No templates in this folder.") : "No templates to show." + (can("settings.manage")
+                  ? " Check the store address in Settings (General), or use Manage > Upload a catalogue file for One CommandCenter without internet access." : " An administrator sets up the template catalogue in Settings.")}</td></tr>}
+                {!data && !error && <tr className="is-static"><td colSpan={9} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>
           </div>
@@ -236,6 +260,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
         </div>
       </div>
       {dialog?.kind === "install" && <Install api={api} t={dialog.t} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); setDialog(null); load(); }} />}
+      {dialog?.kind === "update" && <Update api={api} t={dialog.t} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); setDialog(null); load(); }} />}
       {dialog?.kind === "move" && <MoveTemplate t={dialog.t} at={folderOfT(dialog.t)} folders={folders} onClose={() => setDialog(null)}
         onMove={(to) => arrange(folders, { [keyOf(dialog.t)]: to }, "Moved " + dialog.t.name + " to " + (to || "the top") + ".", () => setDialog(null))} />}
       {dialog?.kind === "folder" && <FolderName title="New folder" label="Folder (a folder inside another with /)" initial={dialog.parent ? dialog.parent + "/" : ""} taken={folders} action="Create folder"
@@ -268,6 +293,27 @@ function Install({ api, t, onClose, onDone }: { api: CrApi; t: AgentTemplate; on
         <table className="st-table" aria-label="Document processes"><tbody>{processes.map((x) => <tr key={x.name}><td>{x.name}</td><td>{x.status}</td><td>{x.error ?? x.note ?? ""}</td></tr>)}</tbody></table></>}
       {results && <><p className="st-alert">Nothing was installed: fix the problems listed.</p>
         <table className="st-table" aria-label="Install results"><tbody>{results.map((x) => <tr key={x.path}><td>{agentName(x.path)}</td><td>{x.status}</td><td>{x.error?.message ?? ""}</td></tr>)}</tbody></table></>}
+    </Dialog>
+  );
+}
+
+/** Update: the catalogue's newer version as new versions of the agents, in the folder it was installed in; live versions stay. */
+function Update({ api, t, onClose, onDone }: { api: CrApi; t: AgentTemplate; onClose: () => void; onDone: (m: string) => void }) {
+  const [results, setResults] = useState<Awaited<ReturnType<CrApi["updateTemplate"]>>["results"] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const update = () => { setBusy(true); api.updateTemplate(t.source, t.id).then((r) => {
+    if (r.ok) onDone("Updated " + t.name + " to " + (r.version ?? t.version) + " in " + r.folder + ". The live versions did not change: check the new versions in Agents, then make them live.");
+    else setResults(r.results);
+  }, (e) => setError(message(e))).finally(() => setBusy(false)); };
+  return (
+    <Dialog open title={"Update " + t.name} width={600} onClose={onClose} footer={<><Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy} onClick={update}>Update</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <p>From version {t.installed_version} to {t.version}, in the folder {t.installed_folder || "(top)"}.</p>
+      <p className="st-muted">Each of its agents gets a new version there. The live versions do not change: runs and schedules keep using them until you make the new versions live in Agents. Changes you made to these agents stay in their earlier versions.</p>
+      {t.page && <p><a className="cc-link" href={t.page} target="_blank" rel="noopener noreferrer">What is new: the template's page in the store ↗</a></p>}
+      {results && <><p className="st-alert">Nothing was updated: fix the problems listed.</p>
+        <table className="st-table" aria-label="Update results"><tbody>{results.map((x) => <tr key={x.path}><td>{agentName(x.path)}</td><td>{x.status}</td><td>{x.error?.message ?? ""}</td></tr>)}</tbody></table></>}
     </Dialog>
   );
 }
@@ -314,7 +360,7 @@ function Catalogue({ api, onClose, onDone }: { api: CrApi; onClose: () => void; 
       <Button kind="plain" onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={!text} onClick={() => api.uploadCatalogue(text!).then((r) => onDone(r.templates + " templates available."), (e) => setError(message(e)))}>Upload</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      <p className="st-muted">For One CommandCenter without internet access: download templates.json from the releases page and upload it here. It must carry ONEOFFICEAUTOMATION's signature.</p>
+      <p className="st-muted">For One CommandCenter without internet access: on a computer with internet access, download templates.json from the store (store.oneofficeautomation.com/catalogue/templates.json) and upload it here. It must carry ONEOFFICEAUTOMATION's signature.</p>
       <input type="file" accept=".json,application/json" aria-label="Catalogue file" onChange={async (e) => { const f = e.target.files?.[0]; setText(f ? await f.text() : null); }} />
     </Dialog>
   );
