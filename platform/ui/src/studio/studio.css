@@ -1287,3 +1287,18 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-fav.is-on { color: var(--ui-warning-text); }
 .st-fav.is-on svg { fill: currentColor; }
 .st-action-kit { color: var(--ui-text-2); }
+/* Phase 1.5: the status bar along the bottom of Studio on its own: white with a line above it (text --ui-text-2, problems
+   --ui-error-text, both checked at 4.5:1+ on --ui-bg and --ui-row-hover); the path is cut with "…" first */
+.st-status { flex: none; display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.st-status-item { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.st-status-path { flex: 0 1 auto; min-width: 0; }
+.st-status-text { overflow: hidden; text-overflow: ellipsis; }
+.st-status-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ui-text-3); flex: none; }
+.st-status-dot.is-on { border-color: var(--ui-ok-text); background: var(--ui-ok-text); }
+.st-status-item.is-unsaved { color: var(--ui-text); font-weight: 600; }
+.st-status-btn { flex: none; height: 20px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent;
+  color: inherit; font: inherit; cursor: pointer; }
+.st-status-btn:hover { background: var(--ui-row-hover); border-color: var(--ui-border); }
+.st-status-btn.is-bad { color: var(--ui-error-text); font-weight: 600; }
+.st-status-end { margin-left: auto; }

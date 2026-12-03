@@ -70,6 +70,8 @@ const STUDIO_TRIGGERS: [string, string][] = [["schedule", "On a schedule"], ["fi
 const ADD_STEP_EVENT = "ooa:add-step";
 export type AddStepPlace = { targetId: string | null; where: Place; label: string };
 const askToAdd = (at?: AddStepPlace) => window.dispatchEvent(new CustomEvent<AddStepPlace | undefined>(ADD_STEP_EVENT, { detail: at }));
+/** The status bar's problem count (Phase 1.5) opens the Problems tab of the open agent's Output panel. */
+export const SHOW_PROBLEMS_EVENT = "ooa:show-problems";
 
 /** A Catch's common choices: error kinds the runner knows (ErrorCodes.KINDS) and whole toolkits, in words (item 18). */
 const CATCH_CHOICES: [string, string][] = [
@@ -429,6 +431,11 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   const rightPanel = useRef<HTMLElement | null>(null);
   const [drop, setDrop] = useState<{ key: string | null; where: Place } | null>(null);
   const [bottomTab, setBottomTab] = useState("problems");
+  useEffect(() => {
+    const show = () => { setBottomTab("problems"); setOutMin(false); };
+    window.addEventListener(SHOW_PROBLEMS_EVENT, show);
+    return () => window.removeEventListener(SHOW_PROBLEMS_EVENT, show);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [tool, setTool] = useState<"connections" | "connectors" | "sap" | "mail" | null>(null);
   const [checking, setChecking] = useState(false);
   /** Checks the agent as it is in the editor, without saving it. */

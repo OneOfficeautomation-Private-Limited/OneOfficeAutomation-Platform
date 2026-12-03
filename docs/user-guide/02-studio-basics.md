@@ -105,7 +105,9 @@ these parts:
 │    │ (search, groups,   │  START ─ 1 step ─ 2 step … ─ END                         │ Properties · Variables · │
 │    │  Triggers)         │──────────────────────────────────────────────────────────│ Triggers · Dependencies  │
 │    │                    │  Problems · Run output · Debug values                    │                          │
-└────┴────────────────────┴──────────────────────────────────────────────────────────┴──────────────────────────┘
+├────┴────────────────────┴──────────────────────────────────────────────────────────┴──────────────────────────┤
+│ status bar: One CommandCenter · workspace folder · unsaved · problems · Runs on: this computer                │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 4.1 Top bar
@@ -201,6 +203,20 @@ At the bottom, the **Run dock** has three tabs:
 
 The **Dock** list moves the dock: **Bottom**, **Right**, **Floating** (drag it by its title bar) or **Mini bar**.
 **Minimise** turns it into the mini bar; **Expand** on the mini bar brings it back.
+
+### 4.6 The status bar
+
+A thin line along the bottom of OneAgentStudio shows, from left to right:
+
+| Item | Shows |
+| --- | --- |
+| **One CommandCenter** | **connected as** your user name, or **not connected**. The Public tab and **Check in** need it. |
+| Workspace folder | The folder on this computer that holds your agents. A long path is cut short; point at it to see all of it. |
+| **Unsaved** | How many open items have changes that are not saved (point at it for their names), or **All saved**. |
+| Problems | For the open agent: **Not checked**, **No problems**, or how many problems the last check found. Click it to open the **Problems** tab, even when the Run dock is minimised. |
+| **Runs on: this computer** | Runs you start in OneAgentStudio always run here, on your computer. |
+
+When OneAgentStudio is shown inside the console, there is no status bar: the console's own top bar takes its place.
 
 ## 5. Create agents, folders and other items
 

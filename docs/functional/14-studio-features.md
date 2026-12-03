@@ -43,11 +43,13 @@ check-out, check-in).
 | Centre | The Agents page, the agent editor (steps toolbar: undo, redo, step tools, More, List or Flow, Assistant, Record, Capture, full screen), or another item's editor |
 | Right | Details: Properties, Variables, Triggers and Dependencies of the open agent, with its own fold button |
 | Bottom | Output panel (the run dock): Problems (with a count), Run output and Debug values; placed at the bottom, on the right or floating, and minimised to a bar |
+| Status bar | A thin line along the bottom (since 3 Dec 2026): One CommandCenter connected or not, and the user; the workspace folder; how many open items are unsaved (their names on hover); the open agent's problems at the last check ("Not checked", "No problems" or a count; a click opens the Problems tab); and "Runs on: this computer" |
 
 There are no panel toggles in the top bar: each panel folds from its own button, and since 3 Dec 2026 by key from
 anywhere in the editor: **Ctrl+B** the Actions panel, **Ctrl+Alt+B** Details (Space too, in the steps) and **Ctrl+`**
 the Output panel. Studio remembers each panel's state in the browser (`panel.actions.hidden`, `panel.details.hidden`,
 `output.min`). Debug and Check in show only while an agent is open; Check the agent is in the steps toolbar's More menu.
+Studio inside the console has no status bar: the console's own top bar names the user and the page.
 
 ## 2. Automation home and the Create menu
 
@@ -58,7 +60,7 @@ New items go into the selected folder (or the folder of the selected file). Clos
 
 ## 3. Explorer and the workspace
 
-- The workspace is a folder on the designer's computer (shown at the bottom of the Explorer); it is private.
+- The workspace is a folder on the designer's computer (shown in the status bar at the bottom of Studio); it is private.
 - Selection: a click selects and opens; Ctrl+click adds or removes; Shift+click selects the visible range.
 - Item menu (right-click or ⋮), acting on the selection: Rename, Move to… (a folder dialog), Cut, Copy, Paste (copy, or
   move after Cut; an open agent follows a move), Copy path, Upload file(s)… (a taken name gets " (2)"), Download (files

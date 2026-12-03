@@ -15,7 +15,8 @@ const WorkflowEditorPart = modulePart<any>("workflow-editor");
 import { ObjectRepositoryEditor } from "./ObjectRepository";
 import { displayName } from "./itemTypes";
 import { CommandMenu, type StudioView } from "./CommandMenu";
-import { ActionsPanel, AgentView, type StepsClipboard } from "./Editor";
+import { ActionsPanel, AgentView, SHOW_PROBLEMS_EVENT, type StepsClipboard } from "./Editor";
+import { StatusBar } from "./StatusBar";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, swapSubflow, type Part, type Place } from "./flowEdit";
 import { isFinished, type LiveRun } from "./RunPanel";
 import { aiAgentTemplate, isAiAgent } from "./aiAgent";
@@ -752,6 +753,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         {copyingClone && <CopyToPrivate api={api} path={copyingClone} onClose={() => setCopyingClone(null)}
           onCopied={(local, note) => { setCopyingClone(null); openLocal(local, note).catch(fail); }} />}
       </div></Wrap>
+      {/* Phase 1.5: the status bar; inside the console its own top bar does this work */}
+      {!embedded && <StatusBar cr={cr} workspace={info?.workspace ?? null} unsaved={tabs.filter(isDirty).map((t) => t.name)}
+        agent={agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) ? { problems: agent.problems, checked: agent.checked } : null} onProblems={() => window.dispatchEvent(new Event(SHOW_PROBLEMS_EVENT))} />}
 
       {checkingIn && <CheckInDialog api={api} name={checkingIn.length === 1 ? displayName({ name: checkingIn[0].split("/").pop()!, path: checkingIn[0], type: "bot" }) : checkingIn.length + " items"}
         deps={checkInDeps}

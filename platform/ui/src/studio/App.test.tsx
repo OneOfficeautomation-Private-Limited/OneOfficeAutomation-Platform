@@ -2106,4 +2106,40 @@ describe("new Studio", () => {
     await act(async () => { fireEvent.click(within(where).getByRole("button", { name: /Google/ })); });
     expect(created).toContainEqual({ record: { endpoint: "http://127.0.0.1:9222", tab_title: "Google", tab_url: "https://www.google.com/", browser: "edge" } });
   });
+
+  it("has a status bar: One CommandCenter, the workspace, unsaved items, the agent's problems (to the Problems tab) and where runs go (Phase 1.5)", async () => {
+    const { api } = fakeServer();
+    render(<App api={api} />);
+    const bar = await screen.findByRole("contentinfo", { name: "Status bar" });
+    expect(bar.textContent).toContain("One CommandCenter: not connected");
+    await waitFor(() => expect(bar.textContent).toContain("C:/ws"));   // the workspace folder the server reports
+    expect(bar.textContent).toContain("All saved");
+    expect(bar.textContent).toContain("Runs on: this computer");
+    expect(within(bar).queryByRole("button")).toBeNull();   // no agent open: no problem count
+    const steps = await openIntake();
+    expect(within(bar).getByRole("button", { name: "Not checked. Open the Problems tab" })).toBeTruthy();
+    // an unsaved change counts, and names the item on hover
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    fireEvent.keyDown(stepButton(steps, "Open workbook"), { key: "Delete" });
+    expect(within(bar).getByText("1 unsaved").getAttribute("title")).toBe("Unsaved: Invoice intake");
+    // a check finds a problem; with the Output panel folded, the count opens it at the Problems tab
+    fireEvent.click(screen.getByRole("button", { name: "Check now" }));
+    const count = await within(bar).findByRole("button", { name: "1 problem. Open the Problems tab" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Run output" }));
+    fireEvent.click(screen.getByRole("button", { name: "Minimise" }));
+    expect(screen.queryByRole("tab", { name: /^Problems/ })).toBeNull();
+    fireEvent.click(count);
+    expect(screen.getByRole("tab", { name: /^Problems/ }).getAttribute("aria-selected")).toBe("true");
+    // signed in: the user is named
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    cleanup();
+    render(<App api={api} />);
+    await waitFor(() => expect(screen.getByRole("contentinfo", { name: "Status bar" }).textContent).toContain("One CommandCenter: connected as ravi"));
+  });
+
+  it("shows no status bar inside the console, which has its own top bar (Phase 1.5)", async () => {
+    render(<App api={fakeServer().api} embedded={{ onPublic: () => {}, onEditing: () => {} }} />);
+    await screen.findByRole("tree", { name: "Folders" });
+    expect(screen.queryByRole("contentinfo", { name: "Status bar" })).toBeNull();
+  });
 });
