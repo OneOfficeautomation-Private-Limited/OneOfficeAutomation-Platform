@@ -257,3 +257,10 @@ button.sd-open:focus-visible { outline: 2px solid var(--ui-focus); outline-offse
 .sd del { color: var(--ui-error-text); background: var(--ui-error-bg); text-decoration: line-through; padding: 0 2px; }
 .sd ins { color: var(--ui-ok-text); background: var(--ui-ok-bg); text-decoration: none; padding: 0 2px; }
 .sd-table td { vertical-align: top; }
+/* Code editor (Phase 2.10): CodeMirror in the theme's colours; a plain text box until it has loaded */
+.ui-code { display: flex; flex-direction: column; min-width: 0; }
+.ui-code-plain { width: 100%; font-family: var(--ui-mono); font-size: 12.5px; line-height: 1.5; resize: vertical; }
+.ui-code-host .cm-editor { min-height: calc(var(--code-lines, 8) * 18.75px + 8px); max-height: calc(var(--code-lines, 8) * 18.75px * 2); }
+.ui-code-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.ui-code-lang { color: var(--ui-text-2); }

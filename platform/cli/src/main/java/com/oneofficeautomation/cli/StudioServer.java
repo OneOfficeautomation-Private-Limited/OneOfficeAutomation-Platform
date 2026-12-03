@@ -151,7 +151,7 @@ public final class StudioServer {
                 case "CR.LOCKED", "CR.NOT_CHECKED_OUT", "CR.DUPLICATE_ID", "CR.CONFLICT" -> 409;
                 case "CR.FORBIDDEN", "TRIGGER.FORBIDDEN" -> 403;
                 case "CR.NOT_FOUND", "STUDIO.NOT_FOUND", "CONNECTOR.NOT_FOUND" -> 404;
-                case "CONNECTOR.EXISTS" -> 409;
+                case "CONNECTOR.EXISTS", "STUDIO.SNIPPET_EXISTS" -> 409;
                 default -> 400;
             };
             sendJson(ex, status, Map.of("error", e.toMap()));
@@ -323,6 +323,12 @@ public final class StudioServer {
             sendJson(ex, 200, assistantFeedback((Map<String, Object>) body(ex)));
         } else if (method.equals("GET") && route.equals("deps")) {
             sendJson(ex, 200, dependencies(query(ex).getOrDefault("path", "")));
+        } else if (route.equals("snippets")) {
+            // Phase 2.10: the workspace's snippets (.ooa/snippets) and Studio's own
+            if (method.equals("GET")) sendJson(ex, 200, Snippets.list(ws.root, json));
+            else if (method.equals("PUT")) sendJson(ex, 200, Snippets.save(ws.root, json, (Map<String, Object>) body(ex)));
+            else if (method.equals("DELETE")) sendJson(ex, 200, Snippets.delete(ws.root, query(ex).get("name")));
+            else send(ex, 405, "text/plain", "Method not allowed");
         } else if (method.equals("POST") && route.equals("refactor/rename-io")) {
             // Phase 2.11: an input or output renamed; the Run agent steps of its callers here are listed, then changed when ticked
             sendJson(ex, 200, RenameIo.run(ws, json, cr, (Map<String, Object>) body(ex)));

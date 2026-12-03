@@ -19,7 +19,8 @@ import { displayName } from "./itemTypes";
 import { CommandMenu, type StudioView } from "./CommandMenu";
 import { ActionsPanel, AgentView, SHOW_PROBLEMS_EVENT, type StepsClipboard } from "./Editor";
 import { StatusBar } from "./StatusBar";
-import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, swapSubflow, type Part, type Place } from "./flowEdit";
+import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
+import { SnippetsPanel } from "./Snippets";
 import { isFinished, type LiveRun } from "./RunPanel";
 import { aiAgentTemplate, isAiAgent } from "./aiAgent";
 import { AiAgentEditor } from "./AiAgentEditor";
@@ -256,6 +257,16 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (next !== view) edit(swapSubflow(next, list), [step.id]);
   };
   // an action picked after the "+" between two steps or Ctrl+Alt+A (Phase 1.3): at that place, else after the selection
+  /** Phase 2.10: a snippet goes in after the selected step as pasted steps (new ids; the variables it uses that are missing are added). */
+  const insertSnippet = (clip: Clip, name: string) => {
+    if (!agent) return;
+    const list = agent.list ?? null, view = swapSubflow(agent.flow, list);
+    const have = new Set((view.variables ?? []).map((v) => v.name));
+    const p = pasteSteps(view, clip, spotFor(view, agent.selected, false));
+    edit(swapSubflow(p.flow, list), p.ids);
+    const added = clip.variables.filter((v) => !have.has(v.name)).map((v) => "$" + v.name);
+    setNotice("Inserted the snippet " + name + (added.length ? "; added the variable" + (added.length === 1 ? " " : "s ") + added.join(", ") : "") + ".");
+  };
   const insertPicked = (action: string, targetId: string | null, where: Place) => {
     if (!agent) return;
     const list = agent.list ?? null, view = swapSubflow(agent.flow, list);
@@ -768,7 +779,8 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
 
       <Wrap><div className={embedded ? "st-body st-embedded-body" : "st-body"}>
         {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={info?.controlRoom ?? null} onView={(v) => { setView(v); setActive(null); }} />}
-        {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} onInsert={insertPicked} simple={simple} onSimple={setSimple} onTrigger={(kind, where) => {
+        {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} onInsert={insertPicked} simple={simple} onSimple={setSimple}
+            snippets={<SnippetsPanel api={api} onInsert={insertSnippet} canInsert={!locked} />} onTrigger={(kind, where) => {
           if (where === "studio") { setAskTrigger({ kind, n: Date.now() }); return; }
           // One CommandCenter's triggers start the agent checked in there: its Create trigger, for this agent
           const cr = info?.controlRoom;
@@ -1020,7 +1032,7 @@ function ItemView({ tab, tree, onChange, canUndo, canRedo, onUndo, onRedo, api, 
       </div>
       {tab.itemType === "script" || !data
         ? <>{!data && tab.itemType !== "script" && <p className="st-alert" role="alert">This file is not valid JSON, so it opens as text. Repair it and save.</p>}
-            <TextEditor text={tab.text} onChange={onChange} language={tab.itemType === "script" ? SCRIPT_LANGUAGE[ext] ?? "Script" : "Text"} />
+            <TextEditor text={tab.text} onChange={onChange} path={tab.path} language={tab.itemType === "script" ? SCRIPT_LANGUAGE[ext] ?? "Script" : "Text"} />
             {scriptRun && !scriptRun.busy && <section className="st-card st-script-out" aria-label="Script output">
               <h2>Output <span className={"st-run-state is-" + (scriptRun.status === "success" ? "success" : "failed")}>{scriptRun.status === "success" ? "Done" : scriptRun.status}</span>
                 {scriptRun.exit !== undefined && <span className="st-muted"> exit code {String(scriptRun.exit)}</span>}</h2>

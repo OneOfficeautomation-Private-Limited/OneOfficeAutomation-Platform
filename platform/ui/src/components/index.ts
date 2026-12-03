@@ -29,3 +29,4 @@ export { PickerDialog, PickerTree, TreeTools, allIds, filterTree, type PickerTre
 export { CommandPalette, fromMenu, fuzzyScore, offeredCommands, rankCommands, shortcutCommands, uniqueCommands, usePaletteCommands, type PaletteCommand } from "./CommandPalette";
 export { Markdown } from "./Markdown";
 export { StepDiff, diffFlows, changedOnly, stepChanges, valueText, type DiffFlow, type DiffRow, type FlowDiff } from "./StepDiff";
+export { CodeEditor, CodeField, languageOfFile, LANGUAGE_NAMES, type CodeLanguage } from "./CodeEditor";

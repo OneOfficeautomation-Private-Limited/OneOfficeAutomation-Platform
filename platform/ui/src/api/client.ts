@@ -129,6 +129,8 @@ export type FlowOnError = { as?: string; message_to?: string; line_to?: string; 
 /** An agent to start from (Create > Start from): its variables and steps are copied into the new agent. */
 /** One entry of Help > What's new (Phase 1.9): when, what, one line, and a docs page (a path under the docs address). */
 export type WhatsNewEntry = { date: string; title: string; text: string; doc?: string };
+/** Phase 2.10: a named group of steps to insert again, with the variables they use. */
+export type Snippet = { name: string; description?: string; steps: FlowStep[]; variables: FlowVariable[]; builtIn?: boolean };
 /** Phase 2.11: a Run agent step in a caller that maps a renamed input (inputs) or output (output_map); clash when the new name is already there. */
 export type RenameIoKey = { where: "inputs" | "output_map"; from: string; to: string; clash: boolean };
 export type RenameIoCaller = { path: string; name: string; steps: { step: string; line: number; keys: RenameIoKey[] }[]; readOnly?: string };
@@ -382,6 +384,11 @@ export class StudioApi {
   renameIo(body: { path: string; from: string; to: string; apply?: boolean; only?: string[] }) {
     return this.call<RenameIoResult>("POST", "refactor/rename-io", body);
   }
+  /** Phase 2.10: the snippets that ship with Studio (builtIn), then the workspace's own (.ooa/snippets). */
+  async snippets() { return (await this.call<{ snippets?: Snippet[] }>("GET", "snippets")).snippets ?? []; }
+  /** Saves a snippet in the workspace; one with the same name is replaced only with replace. */
+  saveSnippet(s: Snippet & { replace?: boolean }) { return this.call<{ saved: string }>("PUT", "snippets", s); }
+  deleteSnippet(name: string) { return this.call<{ deleted: string }>("DELETE", "snippets?name=" + encodeURIComponent(name)); }
   /** One version's file from the repository, read only (Phase 2.9: versions compared step by step). */
   crVersion(path: string, version: number | "latest" | "production") {
     return this.call<{ path: string; version: number; flow: Flow }>("GET", "cr/version?path=" + encodeURIComponent(path) + "&version=" + encodeURIComponent(String(version)));

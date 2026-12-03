@@ -1315,8 +1315,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-var-th { width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ui-text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .st-var-th:hover { background: var(--ui-row-hover); }
 .st-var-table tbody tr { cursor: pointer; }
-.st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-/* Phase 1.9: a folder's README.md above its list, folded from its header; the README switch in the list tools */
+.st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }/* Phase 1.9: a folder's README.md above its list, folded from its header; the README switch in the list tools */
 .st-readme { border-bottom: 1px solid var(--ui-border); background: var(--ui-bg); }
 .st-readme-head { display: flex; align-items: center; gap: 6px; min-height: var(--ui-bar-h, 30px); padding: 2px 8px; }
 .st-readme-fold { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; font: inherit; font-weight: 600;
@@ -1349,3 +1348,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-loading-line { position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--ui-accent); animation: st-loading 1.2s ease-in-out infinite; }
 @keyframes st-loading { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .st-skel-bar, .st-loading-line { animation: none; } .st-loading-line { left: 0; width: 100%; } }
+
+/* Phase 2.10: the Actions panel's Toolkits and Snippets tabs, compact */
+.st-actions-tabs { height: 30px; flex: none; }
+.st-snippets { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }

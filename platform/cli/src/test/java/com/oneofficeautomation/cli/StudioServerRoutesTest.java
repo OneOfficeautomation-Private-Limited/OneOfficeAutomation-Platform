@@ -176,6 +176,45 @@ class StudioServerRoutesTest {
         assertEquals("WORKSPACE.OUTSIDE", code(call(base, "POST", "/api/refactor/rename-io", Map.of("path", "../x.flow.json", "from", "a", "to", "b"))));
     }
 
+    /** Phase 2.10: snippets kept in the workspace's .ooa/snippets, never outside it or over another, and Studio's own valid. */
+    @SuppressWarnings("unchecked")
+    @Test void snippetsAreKeptInTheWorkspace() throws Exception {
+        Path root = Files.createTempDirectory("ooa-snippets");
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(root, port, Path.of("/nonexistent")).start();
+        String base = "http://127.0.0.1:" + port;
+        List<Map<String, Object>> builtIn = (List<Map<String, Object>>) call(base, "GET", "/api/snippets", null).get("snippets");
+        assertEquals(List.of("Try and log the error", "Loop over Excel rows", "Try again with a wait", "Send a mail on failure"), builtIn.stream().map(s -> s.get("name")).toList());
+        for (Map<String, Object> s : builtIn) {   // each ships as steps that pass the agent check
+            assertEquals(true, s.get("builtIn"));
+            Map<String, Object> flow = Map.of("kind", "TaskBot", "id", "t", "name", "T", "variables", s.get("variables"), "steps", s.get("steps"));
+            assertEquals(List.of(), call(base, "POST", "/api/validate", flow).get("problems"), String.valueOf(s.get("name")));
+        }
+
+        Map<String, Object> snip = Map.of("name", "Log in", "description", "Signs in", "steps", List.of(Map.of("id", "s1", "action", "core/log", "args", Map.of("message", "$who"))),
+                "variables", List.of(Map.of("name", "who", "type", "String")));
+        assertEquals("Log in", call(base, "PUT", "/api/snippets", snip).get("saved"));
+        assertTrue(Files.isRegularFile(root.resolve(".ooa/snippets/Log in.json")));
+        Map<String, Object> again = call(base, "PUT", "/api/snippets", snip);
+        assertEquals(409, again.get("_status"), "an existing snippet is not overwritten without asking");
+        assertEquals("STUDIO.SNIPPET_EXISTS", code(again));
+        Map<String, Object> replaced = new LinkedHashMap<>(snip);
+        replaced.put("description", "Signs in again");
+        replaced.put("replace", true);
+        assertEquals(200, call(base, "PUT", "/api/snippets", replaced).get("_status"));
+        Map<String, Object> mine = ((List<Map<String, Object>>) call(base, "GET", "/api/snippets", null).get("snippets")).get(4);
+        assertEquals("Log in", mine.get("name"));
+        assertEquals("Signs in again", mine.get("description"));
+        assertNull(mine.get("builtIn"));
+        for (String bad : List.of("../evil", "a/b", "..", "x.json", ""))
+            assertEquals("STUDIO.BAD_NAME", code(call(base, "PUT", "/api/snippets", Map.of("name", bad, "steps", snip.get("steps")))), bad);
+        assertEquals("STUDIO.BAD_REQUEST", code(call(base, "PUT", "/api/snippets", Map.of("name", "Empty", "steps", List.of()))));
+        assertFalse(String.valueOf(call(base, "GET", "/api/tree", null).get("tree")).contains("snippets"), "kept out of the workspace tree");
+        assertEquals("Log in", call(base, "DELETE", "/api/snippets?name=" + enc("Log in"), null).get("deleted"));
+        assertFalse(Files.exists(root.resolve(".ooa/snippets/Log in.json")));
+        assertEquals("STUDIO.NOT_FOUND", code(call(base, "DELETE", "/api/snippets?name=" + enc("Log in"), null)));
+    }
+
     @Test void classicStudioIsGone() throws Exception {
         int port = StudioControlRoomTest.freePort();
         new StudioServer(Files.createTempDirectory("ooa-routes-pages"), port, Path.of("/nonexistent")).start();
