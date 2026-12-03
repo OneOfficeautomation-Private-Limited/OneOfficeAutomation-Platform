@@ -368,8 +368,7 @@ final class ControlRoomLink {
         if (!Files.isRegularFile(p)) throw new OoaException("STUDIO.NOT_FOUND", "Agent not found: " + local, "Reload the workspace (F5); it may have been renamed, moved or deleted.");
         Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(p));
         Map<String, Object> m = mapping();
-        String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride
-                : m.containsKey(local) ? String.valueOf(m.get(local)) : local.startsWith(FOLDER + "/") ? local.substring(FOLDER.length() + 1) : local;
+        String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride : repoPathOf(local, m);
         // an agent with no live version yet gets its first one live, or nothing could run it
         if (!production && !hasLiveVersion(repoPath)) production = true;
         Map<String, Object> r = call("POST", "repo/checkin", Map.of("path", repoPath, "flow", flow, "comment", comment == null ? "" : comment, "production", production), true);
@@ -450,6 +449,22 @@ final class ControlRoomLink {
     }
 
     @SuppressWarnings("unchecked")
+    /** Where a local agent checks in: its mapping, else its workspace path without the repository folder. */
+    private static String repoPathOf(String local, Map<String, Object> m) {
+        return m.containsKey(local) ? String.valueOf(m.get(local)) : local.startsWith(FOLDER + "/") ? local.substring(FOLDER.length() + 1) : local;
+    }
+
+    /**
+     * Phase 2.8: code analysis of a flow in One CommandCenter, under the policy of the folder it checks in at, so the
+     * Problems tab shows what the check-in gate would. Without a local path, the default policy.
+     */
+    Map<String, Object> analyze(String local, Map<String, Object> flow) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("flow", flow);
+        if (local != null && !local.isBlank()) body.put("path", repoPathOf(local, mapping()));
+        return call("POST", "repo/analyze", body, true);
+    }
+
     private Map<String, Object> state(String name) {
         try { Path f = stateFile(name); if (Files.exists(f)) return new LinkedHashMap<>((Map<String, Object>) JsonLite.parse(Files.readString(f))); }
         catch (Exception ignored) { }

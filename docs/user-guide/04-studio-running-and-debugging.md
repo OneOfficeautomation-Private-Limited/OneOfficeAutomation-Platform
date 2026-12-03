@@ -37,6 +37,18 @@ suggestion. Problems that are not about one step show `[bot]` or a path.
 > **Tip:** An agent with problems can be saved, but it cannot be run. Run refuses it with "n problem(s): fix them before
 > running" and opens the Problems tab.
 
+**Code analysis**: **Check now** in the Problems tab also checks the agent against your company's code rules, for
+example "a Catch block that does nothing" or "the agent has no description".
+
+- Signed in to One CommandCenter, it uses the code analysis policy of the folder the agent is checked in to, so you see
+  now what check-in would report. The tab says "Rules:" and the policy's name.
+- Not signed in, it uses the built-in rules and says "Default rules: not signed in".
+
+Each problem is marked **ERROR**, **WARNING** or **NOTE**. Problems found by a rule show the rule's name (for example
+`empty_catch`); click it to read what the rule checks. Above the list are the counts per severity, a **severity** list,
+a **rule** list and a search box to narrow the list. The status bar counts errors and warnings apart, for example
+"1 error, 2 warnings".
+
 ## 2. Run an agent with inputs
 
 1. Open the agent.

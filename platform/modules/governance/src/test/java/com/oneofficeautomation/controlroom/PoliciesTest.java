@@ -80,6 +80,32 @@ class PoliciesTest {
         assertFalse(db.query("SELECT seq FROM audit WHERE action = 'policy.delete'").isEmpty(), "recorded in the Audit Trail");
     }
 
+    /** Phase 2.8: Studio's analysis of an unsaved flow uses the policy of the folder it checks in at, as the gate does. */
+    @Test @SuppressWarnings("unchecked")
+    void analysingAFlowUsesItsFolderPolicy() {
+        Map<String, Object> p = cr.modules.service(Policies.class).save(admin, null, Map.of("name", "Audit: no set", "kind", "code", "folders", List.of("Audit"),
+                "rules", Map.of("rules", Map.of("forbidden_actions", Map.of("enabled", true, "severity", "error", "params", Map.of("actions", List.of("core/set")))))), null);
+        try {
+            Map<String, Object> flow = RepositoryLifecycleTest.flow("audit");
+            CodeAnalysis ca = cr.modules.service(CodeAnalysis.class);
+            java.util.function.Function<Map<String, Object>, List<Object>> rules = r -> ((List<Map<String, Object>>) r.get("violations")).stream().map(v -> v.get("rule")).map(Object.class::cast).toList();
+            Map<String, Object> inFolder = ca.analyzeFlow(jane, flow, "Audit/Checks/Pay.flow.json");
+            assertEquals("Audit: no set", inFolder.get("policy"));
+            assertTrue(rules.apply(inFolder).contains("forbidden_actions"), inFolder.toString());
+            assertEquals("Audit/Checks/Pay.flow.json", inFolder.get("path"));
+            Map<String, Object> elsewhere = ca.analyzeFlow(jane, flow, "Sales/Pay.flow.json");
+            assertEquals("Default code analysis", elsewhere.get("policy"));
+            assertFalse(rules.apply(elsewhere).contains("forbidden_actions"));
+            assertFalse(rules.apply(ca.analyzeFlow(jane, flow)).contains("forbidden_actions"), "no path: the default policy");
+            // the built-in rules as they come (Studio, not signed in)
+            Map<String, Object> builtIn = CodeAnalysis.analyzeWithDefaults(flow);
+            assertEquals(Boolean.TRUE, builtIn.get("defaults"));
+            assertEquals(rules.apply(elsewhere), rules.apply(builtIn));
+        } finally {
+            cr.modules.service(Policies.class).delete(admin, (String) p.get("id"), null);
+        }
+    }
+
     /** Phase 0.1: policy changes keep what each field was and is now; a delete keeps what was deleted. */
     @Test @SuppressWarnings("unchecked")
     void auditKeepsOldAndNewValues() {

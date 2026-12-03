@@ -172,9 +172,20 @@ public final class CodeAnalysis {
     /** Checks a flow against the default policy. */
     public List<Map<String, Object>> check(Map<String, Object> flow) { return check(flow, policy()); }
 
+    /**
+     * Phase 2.8: a flow checked against the built-in rules as they come (no saved policy), as Studio does when it is
+     * not signed in to One CommandCenter.
+     */
+    public static Map<String, Object> analyzeWithDefaults(Map<String, Object> flow) {
+        Map<String, Object> rep = report(null, null, check(flow, effective(Map.of())));
+        rep.put("policy", Policies.DEFAULT_NAME);
+        rep.put("defaults", true);
+        return rep;
+    }
+
     /** Checks a flow against a policy (the agent's folder's, from policyFor). */
     @SuppressWarnings("unchecked")
-    public List<Map<String, Object>> check(Map<String, Object> flow, Map<String, Object> policy) {
+    public static List<Map<String, Object>> check(Map<String, Object> flow, Map<String, Object> policy) {
         Map<String, Object> rules = (Map<String, Object>) policy.get("rules");
         List<Violation> out = new ArrayList<>();
         List<Object> top = (List<Object>) flow.getOrDefault("steps", List.of());
@@ -350,11 +361,19 @@ public final class CodeAnalysis {
         return store(path, ((Number) c.get("version")).intValue(), check((Map<String, Object>) c.get("flow"), policyFor(path)), by.username());
     }
 
-    /** Analyses a flow that is not stored (for example from Studio before check-in). */
-    public Map<String, Object> analyzeFlow(User by, Map<String, Object> flow) {
+    /** Analyses a flow that is not stored (for example from Studio before check-in), against the default policy. */
+    public Map<String, Object> analyzeFlow(User by, Map<String, Object> flow) { return analyzeFlow(by, flow, null); }
+
+    /**
+     * As above; with the path the agent is (or will be) checked in at, against its folder's policy (policyFor), as the
+     * check-in gate does (Phase 2.8). The report names the policy used.
+     */
+    public Map<String, Object> analyzeFlow(User by, Map<String, Object> flow, String path) {
         ctx.require(by, "repo.view", "analyse agents");
-        List<Map<String, Object>> v = check(flow);
-        return report(null, null, v);
+        Map<String, Object> policy = path == null || path.isBlank() ? policy() : policyFor(path);
+        Map<String, Object> rep = report(path == null || path.isBlank() ? null : path, null, check(flow, policy));
+        rep.put("policy", policy.getOrDefault("name", Policies.DEFAULT_NAME));
+        return rep;
     }
 
     public Map<String, Object> store(String path, int version, List<Map<String, Object>> violations, String by) {

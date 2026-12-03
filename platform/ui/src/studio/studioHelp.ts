@@ -72,7 +72,7 @@ export const DETAILS_HELP: HelpTopic = {
 export const OUTPUT_HELP: HelpTopic = {
   title: "Output", about: "What checking and running the agent tell you.",
   items: [
-    { name: "Problems", text: "What stops the agent from running, such as a required field left empty. Check now looks again without saving; click a problem to go to its step." },
+    { name: "Problems", text: "What stops the agent from running, such as a required field left empty. Check now looks again without saving and also checks your company's code rules (your folder's policy when signed in, else the built-in rules); filter by severity, rule or text, and click a rule's name to read about it." },
     { name: "Run output", text: "What happens while the agent runs: each step, its time, and the result. While a debug run waits at a step, Continue (F5), Step over (F10), Step into (F11) and Step out (Shift+F11) show here." },
     { name: "Debug values", text: "The variables' values at the step where a debug run is waiting; Change sets a new one. Evaluate at the top works out an expression with these values, without changing anything." },
     { name: "Watch", text: "Expressions worked out again each time a debug run stops. Private values and secrets show as ****." },

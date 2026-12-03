@@ -22,6 +22,7 @@ import {
 import { RunOutput, runningStep, StepTimings, type LiveRun } from "./RunPanel";
 import { DebugValuesPanel, WatchPanel } from "./DebugTools";
 import { BreakpointDialog, BreakpointMark, BreakpointsTab } from "./BreakpointsTab";
+import { analysisProblems, describeCounts, ProblemsPanel, type AnalysisSource } from "./ProblemsPanel";
 import { CommitInput, StepForm } from "./StepForm";
 import { TriggersPanel } from "./TriggersPanel";
 import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
@@ -446,14 +447,18 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [tool, setTool] = useState<"connections" | "connectors" | "sap" | "mail" | null>(null);
   const [checking, setChecking] = useState(false);
-  /** Checks the agent as it is in the editor, without saving it. */
+  const [analysis, setAnalysis] = useState<AnalysisSource>(null);   // Phase 2.8: which rules the last Check now used
+  /** Checks the agent as it is in the editor, without saving it: its schema, then code analysis (Phase 2.8). */
   const checkNow = async () => {
     setChecking(true);
     try {
-      const found = await api.validate(whole);
+      const [schema, report] = await Promise.all([api.validate(whole),
+        api.analyze(whole, path).catch((e) => { reportMinor("code analysis", e); return null; })]);
+      const found = [...schema.map((p) => ({ ...p, severity: p.severity ?? "error" as const })), ...(report ? analysisProblems(report) : [])];
+      setAnalysis(report ? { policy: report.policy, signedIn: !!report.signed_in } : null);
       onChecked(found);
       setBottomTab("problems");
-      onNotice(found.length ? found.length + " problem" + (found.length > 1 ? "s" : "") + " to check." : "No problems found.");
+      onNotice(found.length ? describeCounts(found) + " to check." : "No problems found.");
     } catch (e) { onError(e); }
     finally { setChecking(false); }
   };
@@ -1045,25 +1050,15 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           tabs={[{ value: "problems", label: <>Problems{problems.length > 0 && <span className="st-check st-tab-count">{problems.length}</span>}</> },
             { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }, { value: "watch", label: "Watch" }, { value: "breakpoints", label: "Breakpoints" }, { value: "timing", label: "Timing" }]}>
           <TabPanel value="problems">
-            <div role="region" aria-label="Problems">
-              <div className="st-pad st-row-tight"><Button kind="secondary" onClick={checkNow} disabled={checking}>{checking ? "Checking…" : "Check now"}</Button>
-                <span className="st-muted">Finds problems without saving; Save checks too.</span></div>
-              {!checked ? <p className="st-muted st-pad">Not checked yet.</p>
-                : problems.length === 0 ? <p className="st-pad">No problems found at the last check.</p>
-                : <ul className="st-problem-list">{problems.map((p, i) => {
-                    const row = rows.find((r) => r.kind === "step" && r.step.id === p.stepId);
-                    // a step in a list not shown now (the main steps or another subflow): name the list and offer to show it
-                    const other = !row && p.stepId ? listOf(whole, p.stepId) : undefined;
-                    return (
-                      <li key={i}>
-                        <span className="st-check">CHECK</span>
-                        <span>{row?.kind === "step" ? `Line ${row.n}: ` : other !== undefined ? (other === null ? "Main steps: " : `Subflow ${other}: `) : ""}{p.message}{p.suggestedFix ? ` (${p.suggestedFix})` : ""}</span>
-                        {row?.kind === "step" && <Button kind="plain" onClick={() => { onSelect([p.stepId!]); setRightTab("properties"); }}>Go to line {row.n}</Button>}
-                        {other !== undefined && <Button kind="plain" onClick={() => { onSelect([p.stepId!]); setRightTab("properties"); }}>Show the step</Button>}
-                      </li>
-                    );
-                  })}</ul>}
-            </div>
+            <ProblemsPanel problems={problems} checked={checked} checking={checking} onCheck={checkNow} source={analysis}
+              locate={(p) => {
+                const row = rows.find((r) => r.kind === "step" && r.step.id === p.stepId);
+                if (row?.kind === "step") return { prefix: `Line ${row.n}: `, go: `Go to line ${row.n}` };
+                // a step in a list not shown now (the main steps or another subflow): name the list and offer to show it
+                const other = p.stepId ? listOf(whole, p.stepId) : undefined;
+                return other === undefined ? { prefix: "" } : { prefix: other === null ? "Main steps: " : `Subflow ${other}: `, go: "Show the step" };
+              }}
+              onGo={(id) => { onSelect([id]); setRightTab("properties"); }} />
           </TabPanel>
           <TabPanel value="run"><RunOutput run={run} stepName={lineOf} onStop={onStop} onDebug={onDebug} /></TabPanel>
           <TabPanel value="values"><DebugValuesPanel api={api} run={run} agent={path} flow={flow} /></TabPanel>

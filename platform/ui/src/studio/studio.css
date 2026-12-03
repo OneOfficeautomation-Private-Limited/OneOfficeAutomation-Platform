@@ -172,6 +172,20 @@ button.st-marker-row { cursor: pointer; }
 .st-problem-list li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--ui-divider); }
 .st-problem-list li .st-check { margin-left: 0; }
 .st-problem-list li span:nth-child(2) { flex: 1; }
+/* Phase 2.8: severity labels, rule chips (each a link to the rule's help), the filter row and the rules used */
+.st-sev { flex: none; padding: 1px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+.st-sev.is-error { background: var(--ui-error-bg); color: var(--ui-error-text); }
+.st-sev.is-warning { background: #fff6db; color: var(--ui-warning-text); }
+.st-sev.is-info { background: #e8f0fc; color: #1f56b8; }
+.st-rule-chip { flex: none; padding: 0 7px; border: 1px solid var(--ui-border); border-radius: 9px; font: 11px/18px var(--ui-mono, monospace);
+  color: var(--ui-accent-text); text-decoration: none; }
+.st-rule-chip:hover, .st-rule-chip:focus-visible { text-decoration: underline; outline: none; box-shadow: var(--ui-focus); }
+.st-problems-tools { flex-wrap: wrap; }
+.st-problems-source { margin-left: auto; font-size: 12px; color: var(--ui-text-2); }
+.st-problems-filter { flex-wrap: wrap; gap: 6px 8px; padding-top: 0; }
+.st-problems-filter .ui-input { width: auto; min-width: 130px; height: 26px; }
+.st-problems-counts { display: inline-flex; gap: 4px; }
+.st-status-btn.is-warn { color: var(--ui-warning-text); font-weight: 600; }
 .st-more { padding: 0 12px 8px; border-bottom: 1px solid var(--ui-divider); }
 .st-more summary { cursor: pointer; padding: 8px 0; font-weight: 600; color: var(--ui-accent-text); }
 .st-more .st-prop-fields { padding: 4px 0 0; border: 0; }

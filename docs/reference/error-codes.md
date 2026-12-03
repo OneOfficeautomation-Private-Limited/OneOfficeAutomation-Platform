@@ -2152,7 +2152,7 @@ Areas: [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [ALERT](#alert)
 |---|---|---|---|
 | `STUDIO.ALREADY_COPIED` | You already have a copy of … in your workspace | Open it from the Private tab; check it out to change it. | cli |
 | `STUDIO.BAD_CLIPBOARD` | Send {steps: [...]} | Copy steps from the editor and paste them again. | cli |
-| `STUDIO.BAD_INPUT` | Up to 50 expressions at a time<br>Give the captured object to keep in the repository<br>Connection names use letters, digits, spaces, _ . and - (up to 80) | Remove some from the Watch list.<br>Capture the object first, then keep it.<br>Example: ServiceNow production. | cli, vendor-tools |
+| `STUDIO.BAD_INPUT` | Send the agent to analyse as flow<br>Up to 50 expressions at a time<br>Give the captured object to keep in the repository | Send {flow, path}.<br>Remove some from the Watch list.<br>Capture the object first, then keep it. | cli, vendor-tools |
 | `STUDIO.BAD_NAME` | Give the copy a name<br>'…' cannot be used as a name<br>Application, screen and element names are 1 to 120 characters, without / | Give the copy a name.<br>Do not end a name with a dot or a space, or use a name Windows keeps for itself (CON, PRN, AUX, NUL, COM1, LPT1 ...).<br>Use 1 to 120 characters without / in the name. | cli |
 | `STUDIO.BAD_URL` | Enter One CommandCenter address, e.g. http://localhost:8720 | Enter One CommandCenter's address, for example http://localhost:8720 or https://ooa.example.com. | cli |
 | `STUDIO.CLONE_READ_ONLY` | … is a clone, which is read-only | Check it out on the Public tab to change it, or use Copy to Private for a copy of your own. | cli |

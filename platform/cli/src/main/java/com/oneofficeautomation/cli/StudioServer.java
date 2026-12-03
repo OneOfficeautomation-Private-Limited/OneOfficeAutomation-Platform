@@ -382,6 +382,16 @@ public final class StudioServer {
                 sendJson(ex, 200, st);
             }
             else if (method.equals("POST") && r.equals("disconnect")) { cr.disconnect(); sendJson(ex, 200, cr.status()); }
+            else if (method.equals("POST") && r.equals("analyze")) {
+                // Phase 2.8 code analysis for the Problems tab: signed in, the folder's policy in One CommandCenter;
+                // otherwise the built-in rules as they come, here, and the answer says so (signed_in false)
+                Map<String, Object> b = (Map<String, Object>) body(ex);
+                if (!(b.get("flow") instanceof Map<?, ?> f)) throw new OoaException("STUDIO.BAD_INPUT", "Send the agent to analyse as flow", "Send {flow, path}.");
+                Map<String, Object> out = new LinkedHashMap<>(cr.connected() ? cr.analyze(b.get("path") instanceof String p ? p : null, (Map<String, Object>) f)
+                        : com.oneofficeautomation.modules.governance.CodeAnalysis.analyzeWithDefaults((Map<String, Object>) f));
+                out.put("signed_in", cr.connected());
+                sendJson(ex, 200, out);
+            }
             else if (method.equals("GET") && r.equals("repo")) { Map<String, Object> out = new LinkedHashMap<>(cr.repo(q.get("q"))); out.put("mapping", cr.mapping()); sendJson(ex, 200, out); }
             else if (method.equals("GET") && r.equals("folders")) sendJson(ex, 200, cr.folders());
             else if (method.equals("GET") && r.equals("versions")) sendJson(ex, 200, cr.versions(q.get("path")));

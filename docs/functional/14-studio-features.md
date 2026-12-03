@@ -199,6 +199,14 @@ Text with a bare `$name` inside other text gets a note that it is sent literally
   reports the count.
 - **Problems** lists each problem with its step id (a link that selects the step) and the suggested fix. Save keeps an
   agent with problems and reports their count; check-in and runs refuse it.
+- **Code analysis in Problems** (Phase 2.8): **Check now** also runs code analysis (`POST cr/analyze` in Studio).
+  Signed in, Studio sends the flow and the path it checks in at to One CommandCenter (`POST /api/repo/analyze` with
+  `{flow, path}`), which uses that folder's code analysis policy (`CodeAnalysis.policyFor`), the same rules as the
+  check-in gate. Not signed in, Studio runs the built-in rules itself (`CodeAnalysis.analyzeWithDefaults`) and the tab
+  says "Default rules: not signed in". Each problem has a severity (schema problems are errors) and, for analysis
+  findings, a rule chip (`empty_catch`, …) linking to the rule's help (help key `rule:<id>`). The tab counts errors,
+  warnings and notes, and filters by severity, by rule and by text. The status bar counts errors and warnings apart.
+  Automatic checks and Save still run only the schema check.
 
 ## 10. Running an agent
 

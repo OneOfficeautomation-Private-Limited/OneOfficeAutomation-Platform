@@ -139,7 +139,17 @@ export type WhatsNewEntry = { date: string; title: string; text: string; doc?: s
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 
 /** Something the check on save found: the step, the field, what is wrong and how to fix it. */
-export type Problem = { stepId?: string; path?: string; message: string; suggestedFix?: string };
+export type Problem = { stepId?: string; path?: string; message: string; suggestedFix?: string;
+  /** Phase 2.8: the code analysis rule that found it (empty_catch, …); schema problems have none. */
+  rule?: string;
+  /** Phase 2.8: how serious; schema problems are errors. */
+  severity?: "error" | "warning" | "info" };
+/** Phase 2.8: code analysis of an agent for the Problems tab (POST cr/analyze). */
+export type CodeAnalysisReport = { violations: { rule: string; severity: string; step?: string | null; message: string }[];
+  /** The policy used: the folder's when signed in, else the default. */
+  policy?: string;
+  /** False: run here with the built-in rules, because Studio is not signed in to One CommandCenter. */
+  signed_in: boolean };
 
 /** One thing a run reported: a step started, finished or failed, a log line, a variable set, the run ended. */
 export type RunEvent = { seq: number; type: string; stepId?: string | null; ts?: string; data?: Record<string, unknown> };
@@ -295,6 +305,8 @@ export class StudioApi {
   }
   /** The problems the server finds in an agent, without saving it. */
   async validate(flow: Flow) { return (await this.call<{ problems?: Problem[] }>("POST", "validate", flow)).problems ?? []; }
+  /** Phase 2.8: code analysis of an agent, under its folder's policy when signed in (path: where it is in the workspace). */
+  analyze(flow: Flow, path?: string) { return this.call<CodeAnalysisReport>("POST", "cr/analyze", path ? { flow, path } : { flow }); }
   /** A formula's result with the given variable values (Calculate, Set Yes/No); variables it needs that have no value are listed instead. */
   formulaPreview(expr: string, variables: Record<string, unknown>) {
     return this.call<FormulaPreview>("POST", "formula/preview", { expr, variables });
