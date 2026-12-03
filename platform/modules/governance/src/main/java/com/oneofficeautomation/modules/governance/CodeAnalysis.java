@@ -120,10 +120,16 @@ public final class CodeAnalysis {
     public Map<String, Object> savePolicy(User by, Map<String, Object> p, String ip) {
         ctx.require(by, "settings.manage", "change the code analysis policy");
         Map<String, Object> clean = clean(p);
+        Map<String, Object> before = db.one("SELECT json_value FROM code_policy WHERE id = 1");
+        Map<String, Object> was = before == null ? Map.of() : (Map<String, Object>) JsonLite.parse((String) before.get("json_value"));
         String json = JsonLite.write(clean);
         if (db.update("UPDATE code_policy SET json_value = ?, updated = ?, updated_by = ? WHERE id = 1", json, now(), by.username()) == 0)
             db.update("INSERT INTO code_policy (id, json_value, updated, updated_by) VALUES (1,?,?,?)", json, now(), by.username());
-        ctx.audit(by.username(), "analysis.policy", "policy", null, clean, "ok", ip);
+        // the Audit Trail keeps the rules as they were and as they are now
+        Map<String, Object> changes = new LinkedHashMap<>();
+        Policies.wasNow(changes, "enforce_at_checkin", Boolean.TRUE.equals(was.get("enforce_at_checkin")), clean.get("enforce_at_checkin"));
+        Policies.wasNow(changes, "rules", was.get("rules") == null ? Map.of() : was.get("rules"), clean.get("rules"));
+        ctx.audit(by.username(), "analysis.policy", "policy", null, changes, "ok", ip);
         return policy();
     }
 

@@ -64,7 +64,33 @@ function parseDetails(d?: string | null): [string, string][] {
   if (!d) return [];
   try { return Object.entries(JSON.parse(d)).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]); } catch { return [["details", d]]; }
 }
-const detailsText = (d?: string | null) => parseDetails(d).map(([k, v]) => k + ": " + v).join("; ");
+/** One changed value: its name, what it was and what it is now. */
+export type Change = { key: string; was: unknown; now: unknown };
+/**
+ * The changes an entry records as {name: {was, now}} (settings, policies), only those whose value differs; null when
+ * the details are not in that form.
+ */
+export function changesOf(d?: string | null): Change[] | null {
+  if (!d) return null;
+  let o: unknown;
+  try { o = JSON.parse(d); } catch { return null; }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const entries = Object.entries(o as Record<string, unknown>);
+  if (!entries.length || !entries.every(([, v]) => !!v && typeof v === "object" && "was" in v && "now" in v)) return null;
+  return entries.map(([key, v]) => ({ key, was: (v as Change).was, now: (v as Change).now }))
+    .filter((c) => JSON.stringify(c.was) !== JSON.stringify(c.now));
+}
+/** A recorded value in words: empty, a word or number, or the JSON of a list or group. */
+export const valueText = (v: unknown) => v === null || v === undefined || v === "" ? "(empty)" : typeof v === "object" ? JSON.stringify(v) : String(v);
+/** The Details column: "3 settings changed" for a was/now entry, else each value by name. */
+export function detailsText(d?: string | null, action = "") {
+  const changes = changesOf(d);
+  if (changes) {
+    const what = action.startsWith("settings.") ? ["setting", "settings"] : ["value", "values"];
+    return changes.length === 0 ? "Saved with no changes" : changes.length + " " + what[changes.length === 1 ? 0 : 1] + " changed";
+  }
+  return parseDetails(d).map(([k, v]) => k + ": " + v).join("; ");
+}
 const runOf = (a: AuditRecord) => a.object_type === "run" ? a.object_id ?? null : parseDetails(a.details).find(([k]) => k === "run")?.[1] ?? null;
 /** The columns kept beside an open record. */
 /** Cells cut to one width, their full text on hover. */
@@ -80,7 +106,7 @@ const COLS: Col[] = [
   { key: "object", label: "Object", cell: (a) => [a.object_type, a.object_id].filter(Boolean).join(" ") },
   { key: "result", label: "Result", cell: (a) => resultOf(a.result)[1] },
   { key: "ip", label: "From address", cell: (a) => a.ip ?? "" },
-  { key: "details", label: "Details", cell: (a) => detailsText(a.details) },
+  { key: "details", label: "Details", cell: (a) => detailsText(a.details, a.action) },
 ];
 const SIZE = 100;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -106,7 +132,8 @@ const HELP_RECORD: HelpTopic = { title: "An audit record", about: "One record be
   + "its details and how it is sealed.",
   items: [
     { name: "‹ Newer, Older ›", text: "Open the record above or below this one in the list." },
-    { name: "Details", text: "The values recorded with it, by name. Agents and runs are links that open them." },
+    { name: "Details", text: "The values recorded with it, by name. Agents and runs are links that open them. "
+      + "For a change to settings or a policy, each changed value shows what it was and what it is now." },
     { name: "This run's records", text: "For a record about a run: every record of that run in order, with this one marked." },
     { name: "Every record about this", text: "Searches all time for records about the same object, such as the same agent or user." },
     { name: "Everything they did that day", text: "Searches the records of the same person or runner on that day." },
@@ -318,6 +345,7 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
   }, [onClose]);
   const details = useMemo(() => parseDetails(a.details), [a.details]);
+  const changes = useMemo(() => changesOf(a.details), [a.details]);
   const value = (k: string, v: string) => {
     if (k === "run") return <a href={"#/activity?run=" + encodeURIComponent(v)}>{v}</a>;
     if (k === "bot") return <a href={"#/automation?q=" + encodeURIComponent(v.replace(/\.flow\.json$/, "").split("/").pop() ?? v)}>{v.replace(/\.flow\.json$/, "")}</a>;
@@ -347,7 +375,10 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
         </dl>
         <section aria-label="Details">
           <h3 className="cc-au-sec">Details</h3>
-          {details.length ? <table className="cc-au-kv"><tbody>{details.map(([k, v]) => <tr key={k}><th scope="row">{DETAIL_NAMES[k] ?? k}</th><td className={k.endsWith("hash") ? "ui-mono" : undefined}>{value(k, v)}</td></tr>)}</tbody></table>
+          {changes ? (changes.length ? <table className="cc-au-kv cc-au-changes"><thead><tr><th scope="col">Name</th><th scope="col">Was</th><th scope="col">Now</th></tr></thead>
+            <tbody>{changes.map((c) => <tr key={c.key}><th scope="row">{DETAIL_NAMES[c.key] ?? c.key}</th><td>{valueText(c.was)}</td><td><span aria-hidden="true">→ </span>{valueText(c.now)}</td></tr>)}</tbody></table>
+            : <p className="cc-none">Saved with no changes.</p>)
+          : details.length ? <table className="cc-au-kv"><tbody>{details.map(([k, v]) => <tr key={k}><th scope="row">{DETAIL_NAMES[k] ?? k}</th><td className={k.endsWith("hash") ? "ui-mono" : undefined}>{value(k, v)}</td></tr>)}</tbody></table>
             : <p className="cc-none">No further details.</p>}
         </section>
         {run && <section aria-label="This run's records">

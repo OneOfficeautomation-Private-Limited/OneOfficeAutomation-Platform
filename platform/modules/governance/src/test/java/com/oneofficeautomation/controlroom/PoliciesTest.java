@@ -79,4 +79,44 @@ class PoliciesTest {
         assertEquals(2, cr.modules.service(Policies.class).list(admin).size());
         assertFalse(db.query("SELECT seq FROM audit WHERE action = 'policy.delete'").isEmpty(), "recorded in the Audit Trail");
     }
+
+    /** Phase 0.1: policy changes keep what each field was and is now; a delete keeps what was deleted. */
+    @Test @SuppressWarnings("unchecked")
+    void auditKeepsOldAndNewValues() {
+        Policies policies = cr.modules.service(Policies.class);
+        Map<String, Object> p = policies.save(admin, null, Map.of("name", "HR AI", "kind", "ai", "folders", List.of("HR"), "description", "First"), null);
+        String id = (String) p.get("id");
+        Map<String, Object> created = details("policy.create", id);
+        assertNull(((Map<String, Object>) created.get("name")).get("was"), "a new policy was nothing");
+        assertEquals("HR AI", ((Map<String, Object>) created.get("name")).get("now"));
+
+        policies.save(admin, id, Map.of("name", "HR guardrails", "folders", List.of("HR", "People"), "description", "Second", "rules", p.get("rules")), null);
+        Map<String, Object> updated = details("policy.update", id);
+        assertEquals(Map.of("was", "HR AI", "now", "HR guardrails"), updated.get("name"));
+        assertEquals(Map.of("was", List.of("HR"), "now", List.of("HR", "People")), updated.get("folders"));
+        assertEquals(Map.of("was", "First", "now", "Second"), updated.get("description"));
+        assertEquals(Map.of("was", "ai", "now", "ai"), updated.get("kind"));
+        assertTrue(updated.containsKey("rules"));
+
+        policies.delete(admin, id, null);
+        Map<String, Object> deleted = details("policy.delete", id);
+        assertEquals("HR guardrails", deleted.get("name"));
+        assertEquals(List.of("HR", "People"), deleted.get("folders"));
+        assertEquals("Second", deleted.get("description"));
+        assertNotNull(deleted.get("rules"));
+
+        // the default code analysis policy: its rules as they were and are now
+        cr.modules.service(CodeAnalysis.class).savePolicy(admin, Map.of("enforce_at_checkin", true, "rules", Map.of("forbidden_actions", Map.of("enabled", true))), null);
+        Map<String, Object> rules = details("analysis.policy", null);
+        assertEquals(Map.of("was", false, "now", true), rules.get("enforce_at_checkin"));
+        assertEquals(Map.of("forbidden_actions", Map.of("enabled", true)), ((Map<String, Object>) rules.get("rules")).get("now"));
+        cr.modules.service(CodeAnalysis.class).savePolicy(admin, Map.of(), null);   // back to the defaults for the other test
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> details(String action, String id) {
+        Map<String, Object> r = id == null ? db.one("SELECT details FROM audit WHERE action = ? ORDER BY seq DESC LIMIT 1", action)
+                : db.one("SELECT details FROM audit WHERE action = ? AND object_id = ? ORDER BY seq DESC LIMIT 1", action, id);
+        return (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse((String) r.get("details"));
+    }
 }

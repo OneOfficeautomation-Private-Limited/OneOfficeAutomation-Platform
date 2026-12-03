@@ -709,6 +709,9 @@ workflow event is recorded and hash-chained.
   `run.start`), **Object type**, **Result** (Succeeded, Failed, Refused, Not found), **From**, **To** and
   **Newest first**/**Oldest first**. Results come 100 per page with the total.
 - **Export CSV** downloads the search (up to 50,000 records); the export itself is recorded.
+- **What changed**: open a record of a settings or policy change to see each changed value, what it was → what it is
+  now. In the list, the **Details** column says how many settings changed. A deleted policy's record keeps the whole
+  policy. Very long details keep every name and shorten long values with "…".
 - **Verify integrity** re-checks the chain: "Chain intact: n records verified" or "TAMPERING DETECTED at record n". It
   also compares with `audit-checkpoints.log` in the data folder (written every hour; copy it to write-once storage),
   so deleting the newest records is found too.

@@ -661,16 +661,26 @@ public final class Platform {
 
     // ===================== work queues =====================
 
-    /** Saves checked settings in one transaction, with one Audit Trail entry. */
+    /**
+     * Saves checked settings in one transaction, with one Audit Trail entry that keeps each setting's old and new value:
+     * {setting: {was, now}} (a setting never saved before was its default).
+     */
     private void write(User by, Map<String, Object> clean, String ip) {
         db.tx(() -> {
+            Map<String, Object> changes = new LinkedHashMap<>();
             for (var e : clean.entrySet()) {
+                Map<String, Object> old = db.one("SELECT json_value FROM settings WHERE name = ?", e.getKey());
+                Object was = old == null ? DEFAULTS.get(e.getKey()) : JsonLite.parse((String) old.get("json_value"));
+                Map<String, Object> wasNow = new LinkedHashMap<>();
+                wasNow.put("was", was);
+                wasNow.put("now", e.getValue());
+                changes.put(e.getKey(), wasNow);
                 String json = JsonLite.write(e.getValue());
                 if (db.update("UPDATE settings SET json_value = ?, updated = ?, updated_by = ? WHERE name = ?", json, now(), by.username(), e.getKey()) == 0)
                     db.update("INSERT INTO settings (name, json_value, updated, updated_by) VALUES (?,?,?,?)", e.getKey(), json, now(), by.username());
             }
             cached = null;
-            cr.audit.record(by.username(), "settings.update", "settings", null, clean, "ok", ip);
+            cr.audit.record(by.username(), "settings.update", "settings", null, changes, "ok", ip);
             return null;
         });
         cached = null;
