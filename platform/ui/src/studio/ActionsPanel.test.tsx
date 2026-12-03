@@ -13,7 +13,52 @@ const PACKAGES: PackageManifest[] = [
 ];
 
 describe("the action library (usage review item 26)", () => {
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); localStorage.clear(); });
+
+  it("keeps starred actions in Favourites and the last 10 added in Recent, at the top above the toolkits (Phase 1.4)", () => {
+    const onAdd = vi.fn();
+    const { unmount } = render(<ActionsPanel packages={PACKAGES} onAdd={onAdd} onTrigger={() => {}} />);
+    const groupNames = () => screen.getAllByRole("button").filter((b) => b.classList.contains("st-group")).map((g) => g.dataset.name);
+    expect(groupNames()).toEqual(["Triggers", "Application", "Desktop"]);   // nothing starred or added yet: no empty groups
+    fireEvent.click(screen.getByRole("button", { name: "Expand all toolkits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Type text to favourites" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start program" }));
+    expect(onAdd).toHaveBeenCalledWith("ooa.application/start_program");
+    expect(groupNames()).toEqual(["Favourites", "Recent", "Triggers", "Application", "Desktop"]);
+    expect(screen.getAllByRole("button", { name: "Remove Type text from favourites" })[0].getAttribute("aria-pressed")).toBe("true");
+    unmount();
+    // kept in this browser
+    render(<ActionsPanel packages={PACKAGES} onAdd={onAdd} onTrigger={() => {}} />);
+    const fav = screen.getAllByRole("button").find((b) => b.dataset.name === "Favourites")!;
+    fireEvent.click(fav);
+    const favList = fav.parentElement!.querySelector("ul")!;
+    expect([...favList.querySelectorAll(".st-action")].map((b) => b.textContent)).toEqual(["Type text · Desktop"]);
+    expect(JSON.parse(localStorage.getItem("ooa.studio.actions.recent")!)).toEqual(["ooa.application/start_program"]);
+    // adding from Favourites counts as recent too, newest first
+    fireEvent.click([...favList.querySelectorAll<HTMLButtonElement>(".st-action")][0]);
+    expect(JSON.parse(localStorage.getItem("ooa.studio.actions.recent")!)).toEqual(["ooa.desktop/type_text", "ooa.application/start_program"]);
+    const rec = screen.getAllByRole("button").find((b) => b.dataset.name === "Recent")!;
+    fireEvent.click(rec);
+    expect([...rec.parentElement!.querySelectorAll(".st-action")].map((b) => b.textContent)).toEqual(["Type text · Desktop", "Start program · Application"]);
+    // a search hides them (it lists every match), and unstarring empties Favourites
+    fireEvent.change(screen.getByRole("textbox", { name: "Search actions" }), { target: { value: "type" } });
+    expect(groupNames()).not.toContain("Favourites");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search actions" }), { target: { value: "" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove Type text from favourites" })[0]);
+    expect(groupNames()).not.toContain("Favourites");
+  });
+
+  it("keeps the last 10 actions added, newest first, and leaves out actions no longer installed (Phase 1.4)", () => {
+    localStorage.setItem("ooa.studio.actions.recent", JSON.stringify(Array.from({ length: 10 }, (_, i) => "gone.kit/a" + i)));
+    render(<ActionsPanel packages={PACKAGES} onAdd={() => {}} />);
+    expect(screen.getAllByRole("button").some((b) => b.dataset.name === "Recent")).toBe(false);   // none of them is installed
+    fireEvent.click(screen.getByRole("button", { name: "Expand all toolkits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Type text" }));
+    const kept = JSON.parse(localStorage.getItem("ooa.studio.actions.recent")!);
+    expect(kept).toHaveLength(10);
+    expect(kept[0]).toBe("ooa.desktop/type_text");
+    expect(kept).not.toContain("gone.kit/a9");
+  });
 
   it("no longer offers Open file, which Open program/file replaces", () => {
     render(<ActionsPanel packages={PACKAGES} onAdd={() => {}} />);

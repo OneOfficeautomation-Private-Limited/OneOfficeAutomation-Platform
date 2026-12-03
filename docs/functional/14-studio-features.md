@@ -103,10 +103,13 @@ New items go into the selected folder (or the folder of the selected file). Clos
 
 ## 6. Actions panel and Quick add
 
-The Actions panel lists every action grouped by technology under sections (Flow and control, Data and variables, Data
-formats, Files and folders, Office documents, Web and desktop, Email and collaboration, APIs and databases, Business
-applications, System and security, Scripts, AI …), with a search and Collapse all. A toolkit without a listed group gets
-its own. **Search actions** at the top of the panel is the Quick add: type, Down and Up move through the results, and
+The Actions panel lists every action grouped by toolkit (one group per installed toolkit, by name, with its mark and
+count; big toolkits such as Microsoft 365 list their actions under small category headings), with a search, Expand all
+and Collapse all. Above the toolkits sit, in this order: **Favourites** (the actions a person starred with the star on
+an action's row), **Recent** (the last 10 actions added, by click, Enter or drag) and **Triggers**. Favourites and Recent
+show only when they hold something and while nothing is searched; each row names its toolkit. They are kept per person
+in the browser (`actions.favourites`, `actions.recent`), as the other Studio preferences; Studio has no server-side
+preferences. An action no longer installed is left out of both. **Search actions** at the top of the panel is the Quick add: type, Down and Up move through the results, and
 Enter adds the highlighted one (or the best match) after the selected step. It has no key of its own: Ctrl+K goes to the
 workspace search in the top bar, as in the console.
 

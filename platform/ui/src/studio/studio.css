@@ -1276,3 +1276,14 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
   background: var(--ui-selected); color: var(--ui-text); font-size: 12px; flex: none; }
 .st-add-place > span { flex: 1; min-width: 0; }
 .st-add-place .ui-icon-btn { width: 22px; height: 22px; }
+/* Phase 1.4: the star on an action (shown on hover or focus, always when on; --ui-text-2 4.5:1+ on every surface, on in
+   --ui-warning-text), and the toolkit after an action in Favourites and Recent */
+.st-action-row { display: flex; align-items: center; }
+.st-action-row > .st-action { flex: 1; min-width: 0; }
+.st-fav { flex: none; width: 22px; height: 22px; margin-right: 2px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent; color: var(--ui-text-2); cursor: pointer; opacity: 0; }
+.st-action-row:hover > .st-fav, .st-fav:focus-visible, .st-fav.is-on { opacity: 1; }
+.st-fav:hover, .st-fav:focus-visible { border-color: var(--ui-accent); background: var(--ui-bg); }
+.st-fav.is-on { color: var(--ui-warning-text); }
+.st-fav.is-on svg { fill: currentColor; }
+.st-action-kit { color: var(--ui-text-2); }

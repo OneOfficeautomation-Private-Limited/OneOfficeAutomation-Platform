@@ -122,7 +122,13 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
     window.addEventListener(ADD_STEP_EVENT, open);
     return () => window.removeEventListener(ADD_STEP_EVENT, open);
   }, [setHidden]);
+  // Phase 1.4: favourites (the star on an action) and the last 10 actions added, kept per person in this browser
+  const [favourites, setFavourites] = usePersistent<string[]>("actions.favourites", []);
+  const [recent, setRecent] = usePersistent<string[]>("actions.recent", []);
+  const added = (addr: string) => setRecent([addr, ...recent.filter((x) => x !== addr)].slice(0, 10));
+  const star = (addr: string) => setFavourites(favourites.includes(addr) ? favourites.filter((x) => x !== addr) : [...favourites, addr]);
   const onAdd = (action: string) => {
+    added(action);
     if (place && onInsert) { onInsert(action, place.targetId, place.where); setPlace(null); }
     else addAfterSelection(action);
   };
@@ -165,6 +171,28 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
     if (p.actions.length < 25 || cats.length < 2 || q) return [["", actions]];
     return cats.map((c) => [c, actions.filter((a) => (a.category || "") === c)]);
   };
+  /** One action of the list: its name (click to add, drag to place) and its star. */
+  const actionRow = (p: PackageManifest, a: PackageManifest["actions"][number], from: string) => {
+    const addr = p.id + "/" + a.id;
+    const idx = from === "kit" ? results.findIndex((r) => r.id === addr) : -1;
+    const own = a.name.toLowerCase().includes(q);
+    const alias = q && !own ? aaMatch(addr, q) ?? formerMatch(addr, q) : undefined;
+    const fav = favourites.includes(addr);
+    return <li key={from + ":" + a.id} className="st-action-row"><button type="button" id={idx >= 0 ? "st-result-" + idx : undefined}
+      className={"st-action" + (q && idx === hi ? " is-hi" : "")} title={(alias ? "Found by: " + alias + ". " : "") + (a.description ?? "")} draggable
+      onMouseEnter={() => setAbout(a.description ? { name: a.name, text: a.description } : null)} onFocus={() => setAbout(a.description ? { name: a.name, text: a.description } : null)}
+      onDragStart={(e) => { e.dataTransfer.setData(ACTION_DRAG, addr); e.dataTransfer.effectAllowed = "copy"; }}
+      onDragEnd={(e) => { if (e.dataTransfer?.dropEffect && e.dataTransfer.dropEffect !== "none") added(addr); }}
+      onClick={() => onAdd(addr)}>{a.name}{from !== "kit" && <span className="st-action-kit"> · {p.name}</span>}</button>
+      <button type="button" className={"st-fav" + (fav ? " is-on" : "")} aria-pressed={fav}
+        aria-label={fav ? "Remove " + a.name + " from favourites" : "Add " + a.name + " to favourites"}
+        title={fav ? "Remove from Favourites" : "Add to Favourites, at the top of this list"} onClick={() => star(addr)}><Icon name="star" size={12} /></button>
+    </li>;
+  };
+  // Favourites and Recent sit at the top, above Triggers, while nothing is searched (a search lists every match anyway)
+  const byAddr = new Map(packages.flatMap((p) => p.actions.map((a) => [p.id + "/" + a.id, { p, a }] as const)));
+  const own: [id: string, name: string, icon: "star" | "clock", addrs: string[]][] = q ? [] : [
+    ["favourites", "Favourites", "star", favourites], ["recent", "Recent", "clock", recent]];
   return (
     <><SidePanel title="Actions" side="left" collapsed={hidden} onToggle={() => setHidden(!hidden)} className="st-actions"
       actions={<HelpButton topic={ACTIONS_HELP} />}
@@ -188,9 +216,21 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
       {place && onInsert && <p className="st-add-place" role="status"><span>The next action goes {place.label}.</span>
         <button type="button" className="ui-icon-btn" aria-label="Cancel: add after the selected step instead" title="Cancel: the next action goes after the selected step"
           onClick={() => setPlace(null)}><Icon name="close" size={12} /></button></p>}
-      <div className="st-actions-tools"><TreeTools what="toolkits" onExpandAll={() => setOpen(new Set([...(onTrigger ? ["triggers"] : []), ...list.map((x) => x.p.id)]))}
+      <div className="st-actions-tools"><TreeTools what="toolkits" onExpandAll={() => setOpen(new Set(["favourites", "recent", ...(onTrigger ? ["triggers"] : []), ...list.map((x) => x.p.id)]))}
         onCollapseAll={() => setOpen(new Set())} /></div>
       <ul className="st-groups" onKeyDown={jump} aria-label="Toolkits: type a letter to jump to a toolkit">
+        {own.map(([id, name, icon, addrs]) => {
+          const rows = addrs.map((x) => byAddr.get(x)).filter((x): x is NonNullable<typeof x> => !!x);
+          if (!rows.length) return null;
+          const isOpen = open.has(id);
+          return <li key={id}>
+            <button type="button" className={`st-group${isOpen ? " is-open" : ""}`} data-name={name} aria-expanded={isOpen} onClick={() => flip(id, !isOpen)}
+              title={id === "favourites" ? "The actions you starred" : "The last 10 actions you added"}>
+              <IconTile name={icon} color={id === "favourites" ? "#b45309" : "#475569"} size={18} /><span className="st-group-name">{name}</span><span className="st-count">{rows.length}</span>
+            </button>
+            {isOpen && <ul className="st-group-actions">{rows.map(({ p, a }) => actionRow(p, a, id))}</ul>}
+          </li>;
+        })}
         {onTrigger && (() => {
           // as AA's editor, the triggers that start the agent sit beside its actions
           type Item = [kind: string, label: string, where: "studio" | "server"];
@@ -222,18 +262,7 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
               </button>
               {isOpen && <ul className="st-group-actions" style={{ "--kit": m.color } as CSSProperties}>{byCategory(p, actions).flatMap(([cat, acts]) => [
                 ...(cat ? [<li key={"cat-" + cat} className="st-action-cat" aria-hidden="true">{cat}</li>] : []),
-                ...acts.map((a) => {
-                  const addr = p.id + "/" + a.id;
-                  const idx = results.findIndex((r) => r.id === addr);
-                  const own = a.name.toLowerCase().includes(q);
-                  const alias = q && !own ? aaMatch(addr, q) ?? formerMatch(addr, q) : undefined;
-                  return <li key={a.id} className="st-action-row"><button type="button" id={idx >= 0 ? "st-result-" + idx : undefined}
-                    className={"st-action" + (q && idx === hi ? " is-hi" : "")} title={(alias ? "Found by: " + alias + ". " : "") + (a.description ?? "")} draggable
-                    onMouseEnter={() => setAbout(a.description ? { name: a.name, text: a.description } : null)} onFocus={() => setAbout(a.description ? { name: a.name, text: a.description } : null)}
-                    onDragStart={(e) => { e.dataTransfer.setData(ACTION_DRAG, addr); e.dataTransfer.effectAllowed = "copy"; }}
-                    onClick={() => onAdd(addr)}>{a.name}</button>
-                  </li>;
-                })])}</ul>}
+                ...acts.map((a) => actionRow(p, a, "kit"))])}</ul>}
             </li>
           );
         })}

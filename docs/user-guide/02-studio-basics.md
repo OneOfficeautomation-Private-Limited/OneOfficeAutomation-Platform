@@ -126,7 +126,9 @@ these parts:
 
 The menu on the far left is One CommandCenter's menu, narrow while an agent is open. Next to it, the **Actions** panel
 lists every action in groups by toolkit, with a count each. Type in **Search actions** and press Enter to add the best
-match after the selected step, or click an action, or drag it to where it goes. The **Triggers** group lists the triggers
+match after the selected step, or click an action, or drag it to where it goes. Point at an action and click its
+**star** to keep it in **Favourites**, at the top of the panel; **Recent** below it lists the last 10 actions you added.
+Studio remembers both for you in this browser. The **Triggers** group lists the triggers
 an agent can have (see [Running and debugging](04-studio-running-and-debugging.md#10-local-triggers)).
 
 **Simple mode** (the **Simple** switch at the top of the Actions panel) is for business users who automate their own
@@ -306,7 +308,8 @@ that Studio cannot edit shows a toast with its size and the path agents use to r
 - **Search agents** (box above the Explorer tree): "Search agents by name, description or action". Type two or more
   letters. Results show which parts matched; click one to open it.
 - **Search actions** (top of the Actions panel): type a word such as `pdf`, `email` or `click`. Groups open to show the
-  matches. **Recently used** lists the last actions you added.
+  matches. **Recent** (at the top of the panel when nothing is searched) lists the last 10 actions you added, and
+  **Favourites** the ones you starred.
 - **Enter in the search** adds the best match after the selected step (the same name, then a name starting with the
   words, then the first found). Ctrl+K goes to the workspace search at the top, not to the actions.
 - **Find a command** (Ctrl+Shift+P): a list of every command, with its key. Type a few letters of what you want to do,
