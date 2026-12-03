@@ -2134,9 +2134,19 @@ public final class ControlRoom {
         List<Map<String, Object>> last = db.query("SELECT status FROM runs WHERE source = ? AND status IN ('success', 'failed', 'stopped') ORDER BY created DESC LIMIT " + Math.min(most, 100),
                 "trigger:" + triggerId);
         if (last.size() < most || last.stream().anyMatch(x -> !"failed".equals(x.get("status")))) return;
+        // a grace period (Settings): only when the run of failures began at least that many days ago, by runs.created
+        int grace = platform.intSetting("trigger_failure_grace_days");
+        if (grace > 0) {
+            String source = "trigger:" + triggerId;
+            Map<String, Object> ok = db.one("SELECT MAX(created) AS t FROM runs WHERE source = ? AND status IN ('success', 'stopped')", source);
+            Map<String, Object> first = ok == null || ok.get("t") == null
+                    ? db.one("SELECT MIN(created) AS t FROM runs WHERE source = ? AND status = 'failed'", source)
+                    : db.one("SELECT MIN(created) AS t FROM runs WHERE source = ? AND status = 'failed' AND created > ?", source, Instant.parse(String.valueOf(ok.get("t"))));
+            if (first == null || first.get("t") == null || Instant.parse(String.valueOf(first.get("t"))).isAfter(now().minus(Duration.ofDays(grace)))) return;
+        }
         if (db.update("UPDATE triggers SET enabled = FALSE, last_error = ? WHERE id = ? AND enabled = TRUE",
-                "Switched off after " + most + " failed runs in a row (Settings)", triggerId) > 0)
-            audit.record("system", "trigger.switched_off", "trigger", triggerId, Map.of("failed_runs", most), "ok", null);
+                "Switched off after " + most + " failed runs in a row" + (grace > 0 ? " over at least " + grace + " day" + (grace == 1 ? "" : "s") : "") + " (Settings)", triggerId) > 0)
+            audit.record("system", "trigger.switched_off", "trigger", triggerId, Map.of("failed_runs", most, "grace_days", grace), "ok", null);
     }
 
     /** Settings: work items in progress longer than queue_abandon_hours are marked failed as abandoned (UiPath's abandoned items). */

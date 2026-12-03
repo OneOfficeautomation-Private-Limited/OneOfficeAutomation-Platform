@@ -153,6 +153,7 @@ public final class Platform {
         DEFAULTS.put("runner_require_https", 0);        // runners connect only over HTTPS (this computer always may)
         DEFAULTS.put("runs_refuse_offline_runner", 0);  // a run for a runner that is offline is refused instead of waiting
         DEFAULTS.put("trigger_max_failures", 0);        // a trigger is switched off after this many failed runs in a row; 0: never
+        DEFAULTS.put("trigger_failure_grace_days", 0);  // ...only when the first of those failed runs is at least this many days old; 0: no wait
         DEFAULTS.put("queue_abandon_hours", 0);         // a work item in progress longer than this is marked failed (abandoned); 0: never
         DEFAULTS.put("runner_error_screenshots", 1);    // runners take a picture of the screen when a step fails (a Catch block asks)
         // the run window on a runner's screen while an agent runs (item 1, 21 Nov 2026)
@@ -251,6 +252,7 @@ public final class Platform {
         Map.entry("runner_require_https", new long[] { 0, 1 }),
         Map.entry("runs_refuse_offline_runner", new long[] { 0, 1 }),
         Map.entry("trigger_max_failures", new long[] { 0, 100 }),
+        Map.entry("trigger_failure_grace_days", new long[] { 0, 30 }),
         Map.entry("queue_abandon_hours", new long[] { 0, 720 }),
         Map.entry("runner_error_screenshots", new long[] { 0, 1 }),
         Map.entry("run_window_show", new long[] { 0, 1 }),

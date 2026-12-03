@@ -297,6 +297,14 @@ The list also shows where each kind is evaluated, whether it is Windows only, th
 fired. A successful start increases the count and clears the error; a refused start (no live version, licence,
 disabled runner …) keeps the error ("Could not start the agent: …").
 
+**Failing triggers are switched off.** With the setting `trigger_max_failures` (0 = never, the default), a trigger
+whose last runs all failed that many times in a row is paused, with the reason as its last error ("Switched off after
+n failed runs in a row"). The setting `trigger_failure_grace_days` (0-30, default 0) adds a grace period: the trigger
+is paused only when the first of those failed runs started at least that many days ago. A trigger that fails often but
+only for a short time, for example while a system it reads is down for a day, keeps running. The time is the
+`created` time of the first failed run after the last run that did not fail. Both settings are under Settings > Runner
+Machines > Runs, triggers and work queues. The pause is in the Audit Trail (`trigger.switched_off`).
+
 ## 12. Studio's local triggers
 
 OneAgentStudio has its own Triggers panel for development, separate from One CommandCenter's: file arrives in a

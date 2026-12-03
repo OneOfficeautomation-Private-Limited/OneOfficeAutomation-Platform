@@ -875,7 +875,7 @@ it up; the calls are described in
 | --- | --- |
 | Runs stay **queued** on one runner | The runner is offline, disabled, or busy with a long run; check **Run > Runner Machines** |
 | A run for one runner is refused at once, saying the runner is offline | Your administrator has switched on **Refuse runs for a runner that is offline**. Start the runner, or send the run to a runner pool |
-| A trigger stopped by itself: "Switched off after n failed runs in a row" | Its last runs all failed, as many times in a row as your administrator allows. Fix the agent, then **Resume** the trigger |
+| A trigger stopped by itself: "Switched off after n failed runs in a row" | Its last runs all failed, as many times in a row as your administrator allows (and, when your administrator set a grace period, for at least that many days). Fix the agent, then **Resume** the trigger |
 | A work item failed as abandoned | It stayed in progress longer than your administrator allows (for example after a runner crashed). Retry it |
 | A failed step has no screenshot | Your administrator has switched off **Screenshots when a step fails**, for example where screens show private data; the run log says so |
 | A runner shows "update One CommandCenter" in **Agent** | The runner is newer than One CommandCenter and gets no work until One CommandCenter is updated |

@@ -88,6 +88,16 @@ class RunnerSettingsTest {
         } finally { server.stop(); }
     }
 
+    /** Phase 0.3: the grace period before a failing trigger is switched off is 0 (off) to 30 days. */
+    @Test void triggerGraceDaysSetting() {
+        assertEquals(0, cr.platform.intSetting("trigger_failure_grace_days"), "off by default");
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 31), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", -1), null)));
+        cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 30), null);
+        assertEquals(30, cr.platform.intSetting("trigger_failure_grace_days"));
+        cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 0), null);
+    }
+
     /** Phase 0.1: a settings change keeps the old and the new value in the Audit Trail; long details keep every key. */
     @SuppressWarnings("unchecked")
     @Test void auditKeepsOldAndNewValues() {

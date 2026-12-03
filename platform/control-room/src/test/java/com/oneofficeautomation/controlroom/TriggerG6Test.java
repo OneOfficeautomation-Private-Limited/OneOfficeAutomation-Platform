@@ -185,4 +185,43 @@ class TriggerG6Test {
         assertEquals(400, post(tid, "{bad", "application/json", Map.of("X-OOA-Secret", secret)).statusCode());
         assertEquals(403, post(tid, "{\"challenge\":\"x\"}", "application/json", Map.of()).statusCode(), "no challenge reply unless it is set up");
     }
+
+    /** Phase 0.3: with a grace period, a failing trigger is switched off only when its failures began that many days ago. */
+    @Test void aGracePeriodBeforeAFailingTriggerIsSwitchedOff() {
+        cr.platform.updateSettings(admin, Map.of("trigger_max_failures", 2, "trigger_failure_grace_days", 3), null);
+        try {
+            java.time.Instant now = java.time.Instant.now();
+            for (String t : List.of("g_recent", "g_old", "g_mixed"))
+                db.update("INSERT INTO triggers (id, name, bot_path, device_id, kind, enabled, created_by) VALUES (?,?,?,?,?,?,?)", t, t, "Ops/On hook.flow.json", deviceId, "file", true, "admin");
+            // failing for one day only: kept
+            run("g_recent", "failed", now.minus(java.time.Duration.ofDays(1)));
+            run("g_recent", "failed", now.minus(java.time.Duration.ofHours(1)));
+            // failing since 4 days ago: switched off
+            run("g_old", "failed", now.minus(java.time.Duration.ofDays(4)));
+            run("g_old", "failed", now.minus(java.time.Duration.ofHours(1)));
+            // an old failure, then a success 2 days ago: the run of failures began after the success, so it is kept
+            run("g_mixed", "failed", now.minus(java.time.Duration.ofDays(10)));
+            run("g_mixed", "success", now.minus(java.time.Duration.ofDays(2)));
+            run("g_mixed", "failed", now.minus(java.time.Duration.ofDays(1)));
+            run("g_mixed", "failed", now.minus(java.time.Duration.ofHours(1)));
+            for (String t : List.of("g_recent", "g_old", "g_mixed")) cr.switchOffFailingTrigger(t);
+            assertEquals(Boolean.TRUE, db.one("SELECT enabled FROM triggers WHERE id = 'g_recent'").get("enabled"));
+            assertEquals(Boolean.TRUE, db.one("SELECT enabled FROM triggers WHERE id = 'g_mixed'").get("enabled"));
+            Map<String, Object> old = db.one("SELECT enabled, last_error FROM triggers WHERE id = 'g_old'");
+            assertEquals(Boolean.FALSE, old.get("enabled"));
+            assertTrue(String.valueOf(old.get("last_error")).contains("over at least 3 days"), String.valueOf(old.get("last_error")));
+
+            // without a grace period the recent one is switched off at once, as before
+            cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 0), null);
+            cr.switchOffFailingTrigger("g_recent");
+            assertEquals(Boolean.FALSE, db.one("SELECT enabled FROM triggers WHERE id = 'g_recent'").get("enabled"));
+        } finally {
+            cr.platform.updateSettings(admin, Map.of("trigger_max_failures", 0, "trigger_failure_grace_days", 0), null);
+        }
+    }
+
+    void run(String trigger, String status, java.time.Instant created) {
+        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ControlRoom.id("run"), "Ops/On hook.flow.json", 1, deviceId, status, "admin", "trigger:" + trigger, created, false, false);
+    }
 }
