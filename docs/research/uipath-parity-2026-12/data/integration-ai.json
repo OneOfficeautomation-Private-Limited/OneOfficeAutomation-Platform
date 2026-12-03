@@ -1,0 +1,3866 @@
+[
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "HTTP",
+  "activity": "HTTP Request",
+  "what": "Calls a REST/web endpoint with any verb, headers, auth, body and retries; current version"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "HTTP",
+  "activity": "HTTP Request (legacy)",
+  "what": "Older HTTP call activity kept for existing workflows"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "SOAP",
+  "activity": "SOAP Request",
+  "what": "Calls a SOAP web service; only kept to replace existing legacy SOAP steps"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "JSON",
+  "activity": "Deserialize JSON",
+  "what": "Turns a JSON text into a JObject you can query"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "JSON",
+  "activity": "Deserialize Json Array",
+  "what": "Turns a JSON array text into a JArray"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "JSON",
+  "activity": "Serialize JSON",
+  "what": "Turns any object into JSON text, with optional serializer settings"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "XML",
+  "activity": "Deserialize XML",
+  "what": "Parses XML text into an XDocument"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "XML",
+  "activity": "Execute XPath",
+  "what": "Runs an XPath expression against an XML document"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "XML",
+  "activity": "Get XML Nodes",
+  "what": "Returns the top-level nodes of an XML document"
+ },
+ {
+  "package": "UiPath.WebAPI.Activities",
+  "category": "XML",
+  "activity": "Get XML Node Attributes",
+  "what": "Returns the attributes of one XML node"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Connection",
+  "activity": "Connect to Database",
+  "what": "Opens a database connection from a connection string and provider"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Connection",
+  "activity": "Disconnect from Database",
+  "what": "Closes an open database connection"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Connection",
+  "activity": "Start Transaction",
+  "what": "Opens a connection and runs inner steps as one transaction"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Query",
+  "activity": "Run Query",
+  "what": "Runs a SELECT and returns rows as a DataTable (or DataSet for several result sets)"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Query",
+  "activity": "Run Command",
+  "what": "Runs an INSERT/UPDATE/DELETE or other non-query statement and returns affected rows"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Data",
+  "activity": "Insert",
+  "what": "Writes the rows of a DataTable into an existing table"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Data",
+  "activity": "Bulk Insert",
+  "what": "Loads a DataTable into a table using the driver's bulk-copy path"
+ },
+ {
+  "package": "UiPath.Database.Activities",
+  "category": "Data",
+  "activity": "Bulk Update",
+  "what": "Updates many table rows at once from a DataTable"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Connection",
+  "activity": "Use FTP Connection",
+  "what": "Scope that opens an FTP/FTPS/SFTP session for the steps inside (formerly With FTP Session / FTP Scope)"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Files",
+  "activity": "Upload Files",
+  "what": "Sends local files to a remote server path"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Files",
+  "activity": "Download Files",
+  "what": "Fetches remote files to a local folder"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Files",
+  "activity": "Delete File or Folder",
+  "what": "Removes a remote file or folder"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Files",
+  "activity": "Move File or Folder",
+  "what": "Moves or renames an item on the server"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Files",
+  "activity": "Enumerate Objects",
+  "what": "Lists files/folders at a remote path into a DataTable"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Checks",
+  "activity": "File Exists",
+  "what": "Tells whether a remote file is present"
+ },
+ {
+  "package": "UiPath.FTP.Activities",
+  "category": "Checks",
+  "activity": "Directory Exists",
+  "what": "Tells whether a remote folder is present"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Encryption",
+  "activity": "Encrypt Text",
+  "what": "Encrypts a string with a chosen algorithm and key"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Encryption",
+  "activity": "Decrypt Text",
+  "what": "Decrypts a string encrypted with a chosen algorithm and key"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Encryption",
+  "activity": "Encrypt File",
+  "what": "Encrypts a file with a chosen algorithm and key"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Encryption",
+  "activity": "Decrypt File",
+  "what": "Decrypts a file with a chosen algorithm and key"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Hashing",
+  "activity": "Hash Text",
+  "what": "Computes a (keyed or plain) hash of a string as hex"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Hashing",
+  "activity": "Hash File",
+  "what": "Computes a (keyed or plain) hash of a file as hex"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Hashing",
+  "activity": "Hash Text (deprecated)",
+  "what": "Old plain-hash activity for strings, hidden in new projects"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "Hashing",
+  "activity": "Hash File (deprecated)",
+  "what": "Old plain-hash activity for files, hidden in new projects"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "PGP",
+  "activity": "PGP Generate Keys",
+  "what": "Creates an OpenPGP RSA public/private key pair on disk"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "PGP",
+  "activity": "PGP Sign File",
+  "what": "Makes a binary PGP signature of a file"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "PGP",
+  "activity": "PGP ClearSign File",
+  "what": "Makes a readable clear-text PGP signature of a file"
+ },
+ {
+  "package": "UiPath.Cryptography.Activities",
+  "category": "PGP",
+  "activity": "PGP Verify",
+  "what": "Checks a PGP signature or clear-signed file, or validates a public key"
+ },
+ {
+  "package": "UiPath.Python.Activities",
+  "category": "Scope",
+  "activity": "Python Scope",
+  "what": "Container that starts a chosen Python runtime for the inner Python steps"
+ },
+ {
+  "package": "UiPath.Python.Activities",
+  "category": "Script",
+  "activity": "Load Python Script",
+  "what": "Loads a .py file or code and keeps a handle to it"
+ },
+ {
+  "package": "UiPath.Python.Activities",
+  "category": "Script",
+  "activity": "Run Python Script",
+  "what": "Executes Python code or a script file"
+ },
+ {
+  "package": "UiPath.Python.Activities",
+  "category": "Script",
+  "activity": "Invoke Python Method",
+  "what": "Calls a named function in a loaded script with arguments"
+ },
+ {
+  "package": "UiPath.Python.Activities",
+  "category": "Script",
+  "activity": "Get Python Object",
+  "what": "Converts a Python result into a .NET value"
+ },
+ {
+  "package": "UiPath.System.Activities (scripting)",
+  "category": "Scripting",
+  "activity": "Invoke PowerShell",
+  "what": "Runs a PowerShell command or script and returns its output objects"
+ },
+ {
+  "package": "UiPath.System.Activities (scripting)",
+  "category": "Scripting",
+  "activity": "Invoke VBScript",
+  "what": "Runs a .vbs file with arguments and returns its result"
+ },
+ {
+  "package": "UiPath.System.Activities (scripting)",
+  "category": "Scripting",
+  "activity": "Invoke Code",
+  "what": "Runs inline VB.NET or C# code with in/out arguments"
+ },
+ {
+  "package": "UiPath.System.Activities (scripting)",
+  "category": "Scripting",
+  "activity": "Invoke COM Method",
+  "what": "Calls a method on a COM object"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Connection",
+  "activity": "Active Directory Scope",
+  "what": "Connects to a domain and hosts the other AD steps"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Get Object Distinguished Name",
+  "what": "Looks up the DN of an AD object"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Get Object Properties",
+  "what": "Reads all properties, or one named property, of an object"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Get Objects by Filter",
+  "what": "Finds AD objects matching a simple filter"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Get Objects by LDAP Filter",
+  "what": "Finds AD objects matching an LDAP query"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Is Object Member of Group",
+  "what": "Checks whether an object belongs to a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Move Object",
+  "what": "Moves an object to another container/OU"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Rename Object",
+  "what": "Renames an AD object"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Objects",
+  "activity": "Update Object Properties",
+  "what": "Writes new values to chosen object properties"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Add Computer To Group",
+  "what": "Puts a computer account into a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Computer Exists",
+  "what": "Checks for a computer account"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Create Computer",
+  "what": "Creates a computer account"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Delete Computer",
+  "what": "Removes a computer account"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Get Computer Status",
+  "what": "Reads whether a computer account is enabled"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Get Computers in Group",
+  "what": "Lists computer accounts in a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Join Computer to Domain",
+  "what": "Joins a machine to the domain"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Remove Computer From Group",
+  "what": "Takes a computer out of a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Set Computer Status",
+  "what": "Enables or disables a computer account"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Computers",
+  "activity": "Unjoin Computer From Domain",
+  "what": "Removes a machine from the domain"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Groups",
+  "activity": "Add Group To Group",
+  "what": "Nests one group inside another"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Groups",
+  "activity": "Create Group",
+  "what": "Creates a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Groups",
+  "activity": "Delete Group",
+  "what": "Removes a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Groups",
+  "activity": "Group Exists",
+  "what": "Checks for a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Groups",
+  "activity": "Remove Group From Group",
+  "what": "Un-nests a group from another"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Add User To Group",
+  "what": "Puts a user into a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Change User Password",
+  "what": "Sets a new password for a user"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Create User",
+  "what": "Creates a user account"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Delete User",
+  "what": "Permanently removes a user account"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Force Password Change",
+  "what": "Makes the user change password at next sign-in"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Get Password Expiration Date",
+  "what": "Returns when a user's password expires"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Get User Expiration Date",
+  "what": "Returns when a user account expires"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Get User Groups",
+  "what": "Lists all groups a user belongs to"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Get User Status",
+  "what": "Returns locked and enabled state of a user"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Get Users in Group",
+  "what": "Lists user accounts in a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Remove User From Group",
+  "what": "Takes a user out of a group"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Set User Expiration Date",
+  "what": "Sets the account expiry date for a user"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Set User Status",
+  "what": "Enables, disables or unlocks a user"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "User Exists",
+  "what": "Checks for a user account"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Users",
+  "activity": "Validate User Credentials",
+  "what": "Tests a username/password against the domain"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Organizational Units",
+  "activity": "Create Organizational Unit",
+  "what": "Creates an OU"
+ },
+ {
+  "package": "UiPath.ActiveDirectoryDomainServices.Activities",
+  "category": "Organizational Units",
+  "activity": "Delete Organizational Unit",
+  "what": "Removes an OU"
+ },
+ {
+  "package": "UiPath.ExchangeServer.Activities",
+  "category": "Connection",
+  "activity": "Exchange Server Scope",
+  "what": "Connects to an on-prem Exchange server (or an Integration Service connection) for admin steps"
+ },
+ {
+  "package": "UiPath.ExchangeServer.Activities",
+  "category": "Mailboxes",
+  "activity": "Create Mailbox",
+  "what": "Creates a mailbox for an existing AD user"
+ },
+ {
+  "package": "UiPath.ExchangeServer.Activities",
+  "category": "Mailboxes",
+  "activity": "Delete Mailbox",
+  "what": "Removes a mailbox"
+ },
+ {
+  "package": "UiPath.ExchangeServer.Activities",
+  "category": "Archive",
+  "activity": "Enable Mailbox Archive",
+  "what": "Turns on the archive for a mailbox"
+ },
+ {
+  "package": "UiPath.ExchangeServer.Activities",
+  "category": "Archive",
+  "activity": "Disable Mailbox Archive",
+  "what": "Turns off the archive for a mailbox"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Connection",
+  "activity": "Box Scope",
+  "what": "Authenticates to a Box app for the inner Box steps"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Upload sessions",
+  "activity": "Create Upload Session",
+  "what": "Starts a chunked upload for a large file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Upload sessions",
+  "activity": "Create File Version Session",
+  "what": "Starts a chunked upload of a new version of a file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Upload sessions",
+  "activity": "Upload Part",
+  "what": "Sends one chunk of a file in an upload session"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Upload sessions",
+  "activity": "Commit Session",
+  "what": "Finishes a chunked upload and returns the file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Versions",
+  "activity": "Get Versions",
+  "what": "Lists earlier versions of a file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Versions",
+  "activity": "Promote Version",
+  "what": "Makes an older version the current one"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Versions",
+  "activity": "Delete Old Version",
+  "what": "Removes an earlier file version"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Versions",
+  "activity": "Upload File Version",
+  "what": "Uploads a new version of an existing file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Copy File",
+  "what": "Copies a file to another folder"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Delete File",
+  "what": "Deletes a file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Download File",
+  "what": "Saves a Box file locally"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Get File Comments",
+  "what": "Lists comments on a file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Get File Info",
+  "what": "Returns basic file metadata (name, size, lock)"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Get File Info Details",
+  "what": "Returns extended file metadata"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Get File Lock Info",
+  "what": "Returns the lock state of a file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Lock File",
+  "what": "Locks a file, optionally with expiry and download block"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Unlock File",
+  "what": "Releases a file lock"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Move File",
+  "what": "Moves (and optionally renames) a file"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Files",
+  "activity": "Upload File",
+  "what": "Uploads a local file into a folder"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Folders",
+  "activity": "Copy Folder",
+  "what": "Copies a folder under a new parent"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Folders",
+  "activity": "Create Folder",
+  "what": "Creates a folder"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Folders",
+  "activity": "Delete Folder",
+  "what": "Deletes a folder, optionally with contents"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Folders",
+  "activity": "Get Folder Info",
+  "what": "Returns folder metadata"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Folders",
+  "activity": "Get Folder Items",
+  "what": "Lists files and sub-folders in a folder"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Folders",
+  "activity": "Rename Folder",
+  "what": "Renames a folder"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Search",
+  "activity": "Search For Content",
+  "what": "Finds Box items matching search terms"
+ },
+ {
+  "package": "UiPath.Box.Activities",
+  "category": "Generic",
+  "activity": "Execute Method",
+  "what": "Calls any Box API method directly"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Connection",
+  "activity": "Salesforce Application Scope",
+  "what": "Signs in to Salesforce and hosts the other Salesforce steps"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Connection",
+  "activity": "Composite Request",
+  "what": "Groups several Salesforce calls into one round trip"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Records",
+  "activity": "Get Record",
+  "what": "Reads one record by object and id"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Records",
+  "activity": "Insert Record",
+  "what": "Creates a record of a chosen object"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Records",
+  "activity": "Update Record",
+  "what": "Changes fields on a record"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Records",
+  "activity": "Upsert Record",
+  "what": "Inserts or updates a record by an external id"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Records",
+  "activity": "Delete Record",
+  "what": "Deletes a record"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Records",
+  "activity": "Get List View Records",
+  "what": "Pulls the rows of a list view into a DataTable"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Query",
+  "activity": "Execute SOQL",
+  "what": "Runs a SOQL query and returns a DataTable"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Query",
+  "activity": "Search",
+  "what": "Runs a parameterized search across objects"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Query",
+  "activity": "Execute Report",
+  "what": "Runs a report and returns its rows"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Files",
+  "activity": "Upload File",
+  "what": "Uploads a file or a new version of one"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Files",
+  "activity": "Download File",
+  "what": "Downloads a file by id"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Files",
+  "activity": "Assign File",
+  "what": "Links a file to a record with sharing settings"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Bulk API",
+  "activity": "Create Bulk API Job",
+  "what": "Opens a bulk insert/update/upsert/delete job"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Bulk API",
+  "activity": "Get Bulk API Job",
+  "what": "Reads the state of a bulk job"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Bulk API",
+  "activity": "Start or Abort Bulk API Job",
+  "what": "Starts or cancels a bulk job"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Bulk API",
+  "activity": "Get Bulk API Job Results",
+  "what": "Returns success/failed/unprocessed rows of a bulk job"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Generic",
+  "activity": "Lightning REST API Request",
+  "what": "Calls any Lightning REST endpoint not covered by an activity"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Helpers",
+  "activity": "Format Column Names",
+  "what": "Renames DataTable columns using a mapping table"
+ },
+ {
+  "package": "UiPath.Salesforce.Activities",
+  "category": "Helpers",
+  "activity": "Format Labels And Values",
+  "what": "Maps picklist labels to values in text"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Connection",
+  "activity": "ServiceNow Application Scope",
+  "what": "Signs in to a ServiceNow instance for the inner steps"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Records",
+  "activity": "Get ServiceNow Record",
+  "what": "Reads one record of a table"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Records",
+  "activity": "Insert ServiceNow Record",
+  "what": "Creates a record"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Records",
+  "activity": "Update ServiceNow Record",
+  "what": "Changes a record"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Records",
+  "activity": "Delete ServiceNow Record",
+  "what": "Deletes a record"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Records",
+  "activity": "Search ServiceNow Records",
+  "what": "Finds records with an encoded query"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Records",
+  "activity": "Upsert Records",
+  "what": "Inserts or updates several records"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Import sets",
+  "activity": "Insert ServiceNow ImportSet",
+  "what": "Creates one import set row"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Import sets",
+  "activity": "Insert ImportSet Records",
+  "what": "Loads several rows through an import set"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Attachments",
+  "activity": "Add Attachment",
+  "what": "Attaches a file to a record"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Attachments",
+  "activity": "Download Attachment",
+  "what": "Saves a record attachment locally"
+ },
+ {
+  "package": "UiPath.ServiceNow.Activities",
+  "category": "Attachments",
+  "activity": "Delete Attachment",
+  "what": "Removes an attachment"
+ },
+ {
+  "package": "UiPath.Workday.Activities",
+  "category": "Connection",
+  "activity": "Workday Scope",
+  "what": "Connects to Workday web services for the inner steps"
+ },
+ {
+  "package": "UiPath.Workday.Activities",
+  "category": "Reports",
+  "activity": "Get Report",
+  "what": "Runs a Report-as-a-Service report and returns the data"
+ },
+ {
+  "package": "UiPath.Workday.Activities",
+  "category": "Integrations",
+  "activity": "Launch EIB",
+  "what": "Starts an Enterprise Interface Builder integration"
+ },
+ {
+  "package": "UiPath.Workday.Activities",
+  "category": "Generic",
+  "activity": "Invoke Workday Operation",
+  "what": "Calls any public Workday SOAP operation"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Connection",
+  "activity": "Jira Scope",
+  "what": "Signs in to Jira for the inner steps"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Generic",
+  "activity": "Execute Method",
+  "what": "Calls any Jira REST method"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Attachments",
+  "activity": "Add Attachment",
+  "what": "Attaches a file to an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Attachments",
+  "activity": "Delete Attachment",
+  "what": "Removes an attachment"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Attachments",
+  "activity": "Download Attachment",
+  "what": "Saves an attachment locally"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Attachments",
+  "activity": "Get Attachments",
+  "what": "Lists attachments of an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Comments",
+  "activity": "Add Comment",
+  "what": "Posts a comment on an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Comments",
+  "activity": "Delete Comment",
+  "what": "Removes a comment"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Comments",
+  "activity": "Get Comments",
+  "what": "Lists comments of an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Components",
+  "activity": "Create Component",
+  "what": "Adds a project component"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Components",
+  "activity": "Delete Component",
+  "what": "Removes a project component"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Components",
+  "activity": "Get Components",
+  "what": "Lists components of a project"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Dashboards",
+  "activity": "Search Dashboards",
+  "what": "Finds dashboards by name, owner and more"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Filters",
+  "activity": "Create Filter",
+  "what": "Saves a new filter"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Filters",
+  "activity": "Get Filters",
+  "what": "Lists filters"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issue links",
+  "activity": "Create Issue Link",
+  "what": "Links two issues"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issue links",
+  "activity": "Delete Issue Link",
+  "what": "Removes an issue link"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issue links",
+  "activity": "Get Issue Link Types",
+  "what": "Lists available link types"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issue links",
+  "activity": "Get Issue Links",
+  "what": "Lists links on an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Add Watcher",
+  "what": "Adds a watcher to an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Assign Issue",
+  "what": "Sets the assignee"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Clone Issue",
+  "what": "Copies an issue like the UI clone"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Create Issue",
+  "what": "Creates an issue of a type in a project"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Delete Issue",
+  "what": "Deletes an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Get Issue",
+  "what": "Reads an issue with its fields"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Get Watchers",
+  "what": "Lists watchers of an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Remove Watcher",
+  "what": "Removes a watcher"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Search Issues Using JQL",
+  "what": "Finds issues with a JQL query"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Transition Issue",
+  "what": "Moves an issue to another workflow status"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Issues",
+  "activity": "Update Issue",
+  "what": "Changes fields on an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Projects",
+  "activity": "Create Project",
+  "what": "Creates a project from key, lead and template"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Projects",
+  "activity": "Delete Project",
+  "what": "Deletes a project (optionally to trash)"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Projects",
+  "activity": "Get Project Types",
+  "what": "Lists project types"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Projects",
+  "activity": "Get Projects",
+  "what": "Lists or searches projects"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Projects",
+  "activity": "Update Project",
+  "what": "Changes project settings"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Transitions",
+  "activity": "Get Transitions",
+  "what": "Lists possible transitions for an issue"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Users",
+  "activity": "Create User",
+  "what": "Creates a Jira user"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Users",
+  "activity": "Delete User",
+  "what": "Removes a Jira user"
+ },
+ {
+  "package": "UiPath.Jira.Activities",
+  "category": "Users",
+  "activity": "Find Users",
+  "what": "Searches users by text"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Connection",
+  "activity": "Slack Scope",
+  "what": "Connects to a Slack workspace for the inner steps"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Generic",
+  "activity": "Invoke Slack Operation",
+  "what": "Calls any non-admin Slack API method"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Generic",
+  "activity": "Invoke Slack Admin Operation",
+  "what": "Calls any Slack admin API method"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Channels",
+  "activity": "Create Channel",
+  "what": "Creates a channel"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Channels",
+  "activity": "Invite to Channel",
+  "what": "Invites users to a channel"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Channels",
+  "activity": "Join Channel",
+  "what": "Joins the bot user to a channel"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Channels",
+  "activity": "Leave Channel",
+  "what": "Leaves a channel"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Channels",
+  "activity": "Remove From Channel",
+  "what": "Removes a user from a channel"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Files",
+  "activity": "Download File",
+  "what": "Saves a Slack file locally"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Messages",
+  "activity": "Get Messages",
+  "what": "Reads recent messages of a conversation"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Messages",
+  "activity": "Get Replies",
+  "what": "Reads the thread replies of a message"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Messages",
+  "activity": "Send Message",
+  "what": "Posts to a channel, DM or group DM"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Messages",
+  "activity": "Reply",
+  "what": "Replies in a message thread"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Messages",
+  "activity": "Search",
+  "what": "Finds messages and files"
+ },
+ {
+  "package": "UiPath.Slack.Activities",
+  "category": "Users",
+  "activity": "Update Status",
+  "what": "Sets status text and emoji"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Connection",
+  "activity": "DocuSign Scope",
+  "what": "Signs in to DocuSign for the inner steps"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Generic",
+  "activity": "Invoke DocuSign Operation",
+  "what": "Calls any eSignature API method"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Create Envelope",
+  "what": "Creates a draft envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Create Envelope And Send",
+  "what": "Creates and sends an envelope in one step"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Create Envelope From Template",
+  "what": "Builds an envelope from a template"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Create Envelope Recipients",
+  "what": "Adds recipients to an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Get Document",
+  "what": "Downloads one document from an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Get Documents",
+  "what": "Lists documents in an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Get Envelope",
+  "what": "Reads envelope details"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Get Form Data",
+  "what": "Reads filled form fields of an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Send Envelope",
+  "what": "Sends a draft envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "Update Envelope",
+  "what": "Changes an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "List Attachments",
+  "what": "Lists attachments of an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "List Custom Fields",
+  "what": "Lists custom fields of an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "List Documents",
+  "what": "Lists documents of an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "List Envelope Status Changes",
+  "what": "Lists envelopes whose status changed"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Envelopes",
+  "activity": "List Recipients",
+  "what": "Lists recipients of an envelope"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Bulk send",
+  "activity": "Create Bulk Send List",
+  "what": "Creates a mailing list for bulk send"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Bulk send",
+  "activity": "Create Bulk Send Request",
+  "what": "Starts a bulk send from a list"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Bulk send",
+  "activity": "Get Bulk Send List",
+  "what": "Reads one bulk send list"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Bulk send",
+  "activity": "Get Bulk Send Lists",
+  "what": "Lists bulk send lists"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Templates",
+  "activity": "Create Template Custom Fields",
+  "what": "Adds custom fields to a template"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Templates",
+  "activity": "Create Template Recipients",
+  "what": "Adds recipients to a template"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Templates",
+  "activity": "Get Template",
+  "what": "Reads a template"
+ },
+ {
+  "package": "UiPath.DocuSign.Activities",
+  "category": "Templates",
+  "activity": "List Templates",
+  "what": "Lists templates"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "Connection",
+  "activity": "Amazon Web Services Scope",
+  "what": "Connects to an AWS account/region for the inner steps"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Configure Robot",
+  "what": "Connects the UiPath Robot on an EC2 instance to Orchestrator"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Create Instance",
+  "what": "Launches a new EC2 instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Create Instance from Launch Template",
+  "what": "Launches an instance from a launch template"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Get Instance by ID",
+  "what": "Returns details of one instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Get Instance List",
+  "what": "Lists instances matching filters"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Reboot Instance",
+  "what": "Restarts an instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Start Instance",
+  "what": "Starts a stopped instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Stop Instance",
+  "what": "Stops a running instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Terminate Instance",
+  "what": "Destroys an instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EC2",
+  "activity": "Run Power Shell Command",
+  "what": "Runs a PowerShell command on an instance (via Systems Manager)"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Attach Volume To Instance",
+  "what": "Attaches an EBS volume to an instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Create Instance Snapshots",
+  "what": "Snapshots every EBS volume of an instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Create Volume",
+  "what": "Creates an EBS volume"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Create Volume Snapshot",
+  "what": "Snapshots one volume"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Delete Snapshot",
+  "what": "Deletes a snapshot"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Delete Volume",
+  "what": "Deletes a volume"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Detach Volume From Instance",
+  "what": "Detaches a volume from an instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Get Instance Volumes",
+  "what": "Lists volumes on an instance"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Get Snapshot",
+  "what": "Returns a snapshot by id"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Get Volume",
+  "what": "Returns a volume by id"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "EBS",
+  "activity": "Get Volume List",
+  "what": "Lists volumes in an availability zone"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM groups",
+  "activity": "Add User To Group",
+  "what": "Puts an IAM user into an IAM group"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM groups",
+  "activity": "Create Group",
+  "what": "Creates an IAM group"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM groups",
+  "activity": "Delete Group",
+  "what": "Deletes an IAM group"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM groups",
+  "activity": "For Each Group",
+  "what": "Loops over IAM groups matching a filter"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM groups",
+  "activity": "Get Group",
+  "what": "Returns an IAM group"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM groups",
+  "activity": "Remove User From Group",
+  "what": "Takes an IAM user out of a group"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM groups",
+  "activity": "Update Group",
+  "what": "Renames or re-paths an IAM group"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Add/Remove Inline Policy",
+  "what": "Adds, changes or removes an inline policy on a user, group or role"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Attach/Detach Managed Policy",
+  "what": "Attaches or detaches a managed policy on a user, group or role"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Create Managed Policy",
+  "what": "Creates a managed policy"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Delete Managed Policy",
+  "what": "Deletes a managed policy and its versions"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "For Each Managed Policy",
+  "what": "Loops over managed policies matching a filter"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Get Managed Policy IAM Identities",
+  "what": "Lists users, groups and roles a policy is attached to"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Get IAM Identity Inline Policies",
+  "what": "Lists inline policies of a user, group or role"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Get IAM Identity Managed Polices",
+  "what": "Lists managed policies directly attached to an identity"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Get Managed Policy",
+  "what": "Returns a managed policy"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM policies",
+  "activity": "Update Managed Policy",
+  "what": "Changes a managed policy"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM roles",
+  "activity": "Add Role to Instance Profile",
+  "what": "Puts a role into an instance profile"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM roles",
+  "activity": "Create Role",
+  "what": "Creates an IAM role"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM roles",
+  "activity": "Delete Role",
+  "what": "Deletes an IAM role"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM roles",
+  "activity": "For Each Role",
+  "what": "Loops over roles matching a filter"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM roles",
+  "activity": "Get Role",
+  "what": "Returns an IAM role"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM roles",
+  "activity": "Remove Role from Instance Profile",
+  "what": "Takes a role out of an instance profile"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM roles",
+  "activity": "Update Role",
+  "what": "Changes an IAM role"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "Change User Password",
+  "what": "Sets a new console password for an IAM user"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "Create User",
+  "what": "Creates an IAM user"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "Delete User",
+  "what": "Deletes an IAM user"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "For Each User",
+  "what": "Loops over IAM users matching a filter"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "For Each User Group",
+  "what": "Loops over the groups of a user"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "For Each User in Group",
+  "what": "Loops over the users of a group"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "Get User",
+  "what": "Returns an IAM user"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "IAM users",
+  "activity": "Update User",
+  "what": "Changes an IAM user"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Configure Logging for Bucket",
+  "what": "Sets access logging on a bucket"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Configure Public Access to Bucket",
+  "what": "Sets the public-access block on a bucket"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Create Bucket",
+  "what": "Creates a bucket (public access blocked)"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Delete Bucket",
+  "what": "Deletes a bucket"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Delete Bucket Policy",
+  "what": "Removes the bucket policy"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Empty Bucket",
+  "what": "Deletes everything inside a bucket"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Get Bucket",
+  "what": "Returns bucket details"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Get Bucket List",
+  "what": "Lists buckets in a region"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Get Bucket Policy",
+  "what": "Reads the bucket policy"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Set Bucket Policy",
+  "what": "Writes the bucket policy"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 buckets",
+  "activity": "Update Bucket Properties",
+  "what": "Changes bucket settings"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Copy Object",
+  "what": "Copies an object to another bucket"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Delete Multiple Objects",
+  "what": "Deletes many objects in one call"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Delete Single Object",
+  "what": "Deletes one object"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Download Object to File",
+  "what": "Saves an object to a local file"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "For Each Object in Bucket",
+  "what": "Loops over objects in a bucket"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Get Object",
+  "what": "Returns object details"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Get Object ACL",
+  "what": "Reads an object's access list"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Set Object ACL",
+  "what": "Writes an object's access list"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Upload Object From File",
+  "what": "Uploads a local file as an object"
+ },
+ {
+  "package": "UiPath.AmazonWebServices.Activities",
+  "category": "S3 objects",
+  "activity": "Upload Objects From Folder",
+  "what": "Uploads a whole local folder"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Connection",
+  "activity": "Azure Scope",
+  "what": "Connects to an Azure subscription for the inner steps"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Key Vault",
+  "activity": "Get Secrets",
+  "what": "Lists secrets in a key vault"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Key Vault",
+  "activity": "Delete Secret",
+  "what": "Deletes a key vault secret"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Resource groups",
+  "activity": "Create Resource Group",
+  "what": "Creates or updates a resource group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Resource groups",
+  "activity": "Delete Resource Group",
+  "what": "Deletes a resource group and everything in it"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Resource groups",
+  "activity": "Get Resource Group",
+  "what": "Returns one resource group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Resource groups",
+  "activity": "Get Resource Group List",
+  "what": "Lists resource groups in the subscription"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Append to Blob",
+  "what": "Appends a file block to an append blob"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Copy Blob",
+  "what": "Copies a blob to another container"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Create Blob Container",
+  "what": "Creates or updates a container"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Delete Blob",
+  "what": "Deletes a blob"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Delete Blob Container",
+  "what": "Deletes a container"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Download Blob To File",
+  "what": "Saves a blob locally"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "For Each Blob Container",
+  "what": "Loops over containers"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "For Each Blob in Container",
+  "what": "Loops over blobs in a container"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Get Blob",
+  "what": "Returns blob details"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Get Blob Container",
+  "what": "Returns container details"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Get Blob Containers List",
+  "what": "Lists containers in a storage account"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Get Blob List",
+  "what": "Lists blobs in a container"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Upload Blob From File",
+  "what": "Creates or replaces a blob from a local file"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Blob storage",
+  "activity": "Set Blob Tier",
+  "what": "Sets hot/cool/archive tier on a blob"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Storage accounts",
+  "activity": "Create Storage Account",
+  "what": "Creates or updates a storage account"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Storage accounts",
+  "activity": "Delete Storage Account",
+  "what": "Deletes a storage account"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Storage accounts",
+  "activity": "Get Storage Account",
+  "what": "Returns storage account details"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Storage accounts",
+  "activity": "Get Storage Account Key",
+  "what": "Reads one access key"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Storage accounts",
+  "activity": "Get Storage Account List",
+  "what": "Lists storage accounts"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Storage accounts",
+  "activity": "Regenerate Storage Account Key",
+  "what": "Rotates an access key"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Create Tables",
+  "what": "Creates a table in a storage account"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Delete Rows",
+  "what": "Deletes table rows"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Delete Table",
+  "what": "Deletes a table"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "For Each Row In Table",
+  "what": "Loops over rows matching a filter"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Get Row",
+  "what": "Reads one row"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Get Rows By Filter",
+  "what": "Reads rows matching a filter"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Get Table",
+  "what": "Returns table details"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Get Table List",
+  "what": "Lists tables"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Table storage",
+  "activity": "Insert Rows",
+  "what": "Inserts or replaces rows"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Attach VM Data Disk",
+  "what": "Attaches a data disk to a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Configure Robot",
+  "what": "Connects the UiPath Robot on a VM to Orchestrator"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Create VM",
+  "what": "Creates a VM from a disk or image"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Delete VM",
+  "what": "Deletes a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Detach VM Data Disk",
+  "what": "Detaches a data disk from a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get Disk",
+  "what": "Returns a disk"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get Disk List",
+  "what": "Lists disks in the subscription"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get RDP Files",
+  "what": "Downloads the RDP file for a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get VM",
+  "what": "Returns VM details"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get VM Custom Image",
+  "what": "Returns a custom image"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get VM Custom Image List",
+  "what": "Lists custom images"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get VM Image By Publisher",
+  "what": "Finds marketplace images by publisher, offer and SKU"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get VM Disk List",
+  "what": "Lists disks on a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Get VM List",
+  "what": "Lists VMs"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Restart VM",
+  "what": "Restarts a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Run Script In VM",
+  "what": "Runs a script inside a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Shutdown VM",
+  "what": "Shuts down the guest OS"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Start VM",
+  "what": "Starts a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Virtual machines",
+  "activity": "Stop VM",
+  "what": "Stops and deallocates a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "Create Network Interface",
+  "what": "Creates or updates a NIC"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "Get Network Interface",
+  "what": "Returns a NIC"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "Delete Network Interface",
+  "what": "Deletes a NIC"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "For Each Network Interface",
+  "what": "Loops over NICs"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "Get VM Network Interface List",
+  "what": "Lists NICs on a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "Get NSG Network Interface List",
+  "what": "Lists NICs bound to a security group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "Create IP Configuration",
+  "what": "Creates or updates a NIC IP configuration"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Networking",
+  "activity": "Delete IP Configuration",
+  "what": "Deletes a NIC IP configuration"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Create NSG",
+  "what": "Creates or updates a network security group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Delete NSG",
+  "what": "Deletes a network security group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "For Each NSG",
+  "what": "Loops over security groups"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Get NSG",
+  "what": "Returns a security group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Get VM NSG List",
+  "what": "Lists security groups on a VM"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Create Security Rule",
+  "what": "Creates or updates a rule in a security group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Delete Security Rule",
+  "what": "Deletes a rule"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Get Security Rule",
+  "what": "Returns a rule"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Network security",
+  "activity": "Get Security Rule List",
+  "what": "Lists rules in a security group"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Security Center",
+  "activity": "For Each Security Alert",
+  "what": "Loops over security alerts"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Security Center",
+  "activity": "Get Security Alert",
+  "what": "Returns a security alert"
+ },
+ {
+  "package": "UiPath.Azure.Activities",
+  "category": "Security Center",
+  "activity": "Set Security Alert State",
+  "what": "Dismisses or reactivates an alert"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Generic",
+  "activity": "Wait for an Event on Microsoft Azure Active Directory and Resume",
+  "what": "Suspends the job until a directory event occurs (also in RPA)"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Generic",
+  "activity": "HTTP Request",
+  "what": "Calls any Microsoft Graph endpoint through the connector's connection"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Generic",
+  "activity": "List All Records",
+  "what": "Lists records of any directory object"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Groups",
+  "activity": "List All Groups in Group",
+  "what": "Lists groups nested directly in a group"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Groups",
+  "activity": "List Groups",
+  "what": "Lists groups"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Groups",
+  "activity": "List Owners of a Group",
+  "what": "Lists owners of a group"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Groups",
+  "activity": "List Users in Group",
+  "what": "Lists members of a group"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Groups",
+  "activity": "GetGroupMembersDelta",
+  "what": "Returns membership changes since the last call"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Lifecycle",
+  "activity": "Lists Lifecycle Policy",
+  "what": "Lists group expiry policies"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Users",
+  "activity": "List Users",
+  "what": "Lists users"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Users",
+  "activity": "List All Groups Of A User",
+  "what": "Lists groups a user directly belongs to"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Users",
+  "activity": "List Direct Reports",
+  "what": "Lists a user's direct reports"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Roles",
+  "activity": "Get User Roles",
+  "what": "Lists a user's directory roles"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Roles",
+  "activity": "List Directory Roles",
+  "what": "Lists active directory roles"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Roles",
+  "activity": "List Users in Role",
+  "what": "Lists members of a role"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Triggers",
+  "activity": "User Added to the Group",
+  "what": "Starts automation when a user joins a group"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Microsoft Azure Active Directory connector)",
+  "category": "Triggers",
+  "activity": "User Removed from the Group",
+  "what": "Starts automation when a user leaves a group"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Connection",
+  "activity": "Azure AD Delegated Scope",
+  "what": "Signs in with user-delegated rights for the inner steps"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Connection",
+  "activity": "Azure AD Application Scope",
+  "what": "Signs in with app-only rights for the inner steps"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Roles",
+  "activity": "Add Member To Role",
+  "what": "Adds a user or service principal to a directory role"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Roles",
+  "activity": "For Each Role",
+  "what": "Loops over active directory roles"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Roles",
+  "activity": "For Each User in Role",
+  "what": "Loops over members of a role"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Roles",
+  "activity": "Is Member In Role",
+  "what": "Checks role membership"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Roles",
+  "activity": "Remove Member from Role",
+  "what": "Removes a member from a role"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Lifecycle policies",
+  "activity": "Add Group to Lifecycle Policy",
+  "what": "Adds a group to an expiry policy"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Lifecycle policies",
+  "activity": "Create Lifecycle Policy",
+  "what": "Creates an M365 group expiry policy"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Lifecycle policies",
+  "activity": "Delete Lifecycle Policy",
+  "what": "Deletes an expiry policy"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Lifecycle policies",
+  "activity": "For Each Lifecycle Policy",
+  "what": "Loops over expiry policies"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Lifecycle policies",
+  "activity": "Is Group in Lifecycle Policy",
+  "what": "Checks if a group is under a policy"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Lifecycle policies",
+  "activity": "Remove Group From Lifecycle Policy",
+  "what": "Takes a group off a policy"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Lifecycle policies",
+  "activity": "Update Lifecycle Policy",
+  "what": "Changes an expiry policy"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group members",
+  "activity": "Add Member To Group",
+  "what": "Adds a member to a group"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group members",
+  "activity": "For Each Group in Group",
+  "what": "Loops over nested groups"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group members",
+  "activity": "For Each Parent Group",
+  "what": "Loops over groups that contain an object"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group members",
+  "activity": "For Each User In Group",
+  "what": "Loops over users in a group"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group members",
+  "activity": "Is Member of Group",
+  "what": "Checks group membership"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group members",
+  "activity": "Remove Member From Group",
+  "what": "Removes a group member"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group owners",
+  "activity": "Add Owner To Group",
+  "what": "Adds a group owner"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group owners",
+  "activity": "For Each User in Group Owners",
+  "what": "Loops over group owners"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group owners",
+  "activity": "Is Owner Of Group",
+  "what": "Checks group ownership"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Group owners",
+  "activity": "Remove Owner From Group",
+  "what": "Removes a group owner"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Groups",
+  "activity": "Create Assigned Group",
+  "what": "Creates a group with assigned membership"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Groups",
+  "activity": "Delete Group",
+  "what": "Deletes a group"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Groups",
+  "activity": "For Each Group",
+  "what": "Loops over groups matching a filter"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Groups",
+  "activity": "Get Group By Id",
+  "what": "Returns a group by id"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Groups",
+  "activity": "Get Group by Name",
+  "what": "Returns the first group with a display name"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Groups",
+  "activity": "Group Exists",
+  "what": "Checks a group exists"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Groups",
+  "activity": "Update Group",
+  "what": "Changes group properties"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "For Each Direct Report",
+  "what": "Loops over a user's direct reports"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "Get Manager",
+  "what": "Returns a user's manager"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "Set Manager",
+  "what": "Sets a user's manager"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "Create User",
+  "what": "Creates a user"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "Delete User",
+  "what": "Deletes a user"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "For Each User",
+  "what": "Loops over users matching a filter"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "For Each User Group",
+  "what": "Loops over a user's groups"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "For Each User Role",
+  "what": "Loops over a user's roles"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "Get User",
+  "what": "Returns a user"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "Reset Password",
+  "what": "Resets a user's password"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "Update User",
+  "what": "Changes user properties"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Users",
+  "activity": "User Exists",
+  "what": "Checks a user exists"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Licenses",
+  "activity": "Assign License",
+  "what": "Gives a user a license"
+ },
+ {
+  "package": "UiPath.AzureActiveDirectory.Activities",
+  "category": "Licenses",
+  "activity": "Remove License",
+  "what": "Takes a license from a user"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "Google",
+  "activity": "Google Text Analysis",
+  "what": "Gets language, sentiment, sentences and entities from text via Google Natural Language"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "Google",
+  "activity": "Google Text Translate",
+  "what": "Translates text with Google Translate"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "IBM Watson",
+  "activity": "IBM Watson NLU Text Analysis",
+  "what": "Gets categories, concepts, entities, keywords and sentiment via Watson NLU"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "IBM Watson",
+  "activity": "IBM Watson Text Analysis",
+  "what": "Gets language and analysis of text from Watson as JSON"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "Microsoft",
+  "activity": "Microsoft Text Analysis",
+  "what": "Gets language, sentiment and key phrases via Microsoft Text Analytics"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "Stanford CoreNLP",
+  "activity": "StanfordNLP Text Analysis",
+  "what": "Annotates text with Stanford CoreNLP (sentences, tokens, sentiment)"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "Stanford CoreNLP",
+  "activity": "StanfordNLP Get Components",
+  "what": "Splits a CoreNLP sentence into word/part-of-speech pairs"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "Stanford CoreNLP",
+  "activity": "StanfordNLP Get OpenIE Relations",
+  "what": "Pulls subject-relation-object triples from a sentence"
+ },
+ {
+  "package": "UiPath.Cognitive.Activities",
+  "category": "Stanford CoreNLP",
+  "activity": "StanfordNLP Get Sentence Sentiment",
+  "what": "Returns the sentiment label and score of a sentence"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Connection",
+  "activity": "Amazon Scope",
+  "what": "Connects to AWS for the Rekognition steps"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Faces",
+  "activity": "Add Face",
+  "what": "Detects faces in an image and stores them in a collection"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Faces",
+  "activity": "Analyze Face",
+  "what": "Returns attributes for the largest faces in an image"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Faces",
+  "activity": "Compare Faces",
+  "what": "Matches the main face in one image against faces in another"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Faces",
+  "activity": "Create Collection",
+  "what": "Creates a server-side face collection"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Faces",
+  "activity": "Identify Face",
+  "what": "Searches a collection for the largest face in an image"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Images",
+  "activity": "Detect Labels",
+  "what": "Names objects, scenes and concepts in an image"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Images",
+  "activity": "Detect Text",
+  "what": "Reads words and lines in an image"
+ },
+ {
+  "package": "UiPath.AmazonRekognition.Activities",
+  "category": "Images",
+  "activity": "Safe Search",
+  "what": "Flags unsafe or suggestive image content"
+ },
+ {
+  "package": "UiPath.AmazonTextract.Activities",
+  "category": "Connection",
+  "activity": "Amazon Scope",
+  "what": "Connects to AWS for the Textract steps"
+ },
+ {
+  "package": "UiPath.AmazonTextract.Activities",
+  "category": "Analysis",
+  "activity": "Analyze Single Page Document",
+  "what": "Analyzes one local or S3 document page synchronously"
+ },
+ {
+  "package": "UiPath.AmazonTextract.Activities",
+  "category": "Analysis",
+  "activity": "Analyze Multipage Document",
+  "what": "Analyzes a multipage S3 document"
+ },
+ {
+  "package": "UiPath.AmazonTextract.Activities",
+  "category": "Async analysis",
+  "activity": "Start Document Analysis",
+  "what": "Starts an asynchronous analysis job on an S3 document"
+ },
+ {
+  "package": "UiPath.AmazonTextract.Activities",
+  "category": "Async analysis",
+  "activity": "Get Document Analysis Status",
+  "what": "Reads the state of an analysis job"
+ },
+ {
+  "package": "UiPath.AmazonTextract.Activities",
+  "category": "Async analysis",
+  "activity": "Get Document Analysis",
+  "what": "Fetches the results of an analysis job"
+ },
+ {
+  "package": "UiPath.AmazonComprehend.Activities",
+  "category": "Connection",
+  "activity": "Amazon Comprehend Scope",
+  "what": "Connects to AWS for the Comprehend steps"
+ },
+ {
+  "package": "UiPath.AmazonComprehend.Activities",
+  "category": "Generic",
+  "activity": "Invoke Method",
+  "what": "Calls any public Comprehend API method"
+ },
+ {
+  "package": "UiPath.AmazonComprehend.Activities",
+  "category": "Medical",
+  "activity": "Infer ICD10CM",
+  "what": "Finds ICD-10-CM diagnosis codes in clinical text"
+ },
+ {
+  "package": "UiPath.AmazonComprehend.Activities",
+  "category": "Medical",
+  "activity": "Infer RxNorm",
+  "what": "Finds RxNorm medication codes in clinical text"
+ },
+ {
+  "package": "UiPath.AmazonComprehend.Activities",
+  "category": "Medical",
+  "activity": "Medical Entities Analysis",
+  "what": "Pulls medical entities from text"
+ },
+ {
+  "package": "UiPath.AmazonComprehend.Activities",
+  "category": "Medical",
+  "activity": "PHI Analysis",
+  "what": "Finds protected health information in text"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Connection",
+  "activity": "Google Vision Scope",
+  "what": "Authenticates to Google Cloud Vision"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Annotate Image",
+  "what": "Requests several annotation types for one image"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Face Detection",
+  "what": "Finds faces and facial features"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Handwriting Detection",
+  "what": "Reads handwritten text"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Label Detection",
+  "what": "Tags general categories in an image"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Logo Detection",
+  "what": "Finds known brand logos"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Safe Search",
+  "what": "Flags adult or violent content"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Text Detection",
+  "what": "Reads printed text in many languages"
+ },
+ {
+  "package": "UiPath.GoogleVision.Activities",
+  "category": "Images",
+  "activity": "Web Detection",
+  "what": "Finds similar images on the web"
+ },
+ {
+  "package": "UiPath.MicrosoftTranslator.Activities",
+  "category": "Connection",
+  "activity": "Microsoft Translator Scope",
+  "what": "Connects to Microsoft Translator"
+ },
+ {
+  "package": "UiPath.MicrosoftTranslator.Activities",
+  "category": "Text",
+  "activity": "Detect Language",
+  "what": "Identifies the language of text"
+ },
+ {
+  "package": "UiPath.MicrosoftTranslator.Activities",
+  "category": "Text",
+  "activity": "Translate",
+  "what": "Translates text to a target language"
+ },
+ {
+  "package": "UiPath.MicrosoftTranslator.Activities",
+  "category": "Text",
+  "activity": "Transliterate",
+  "what": "Converts text from one script to another"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Connection",
+  "activity": "Microsoft Vision Scope",
+  "what": "Connects to Microsoft Computer Vision"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Analyze Image",
+  "what": "Runs a general image analysis call"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Detect Faces",
+  "what": "Finds faces with age and gender estimates"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Generate Description",
+  "what": "Writes a plain-language caption of an image"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Generate Tags",
+  "what": "Lists tags for objects in an image"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Get Color",
+  "what": "Returns dominant and accent colours"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Get Thumbnail",
+  "what": "Makes a smart-cropped thumbnail"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Read Handwritten Text",
+  "what": "Reads handwriting in an image"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Read Text",
+  "what": "Reads printed text with positions"
+ },
+ {
+  "package": "UiPath.MicrosoftVision.Activities",
+  "category": "Images",
+  "activity": "Safe Search",
+  "what": "Flags adult or racy content"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Taxonomy",
+  "activity": "Load Taxonomy",
+  "what": "Loads the document types and fields file into a variable"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Digitization",
+  "activity": "Digitize Document",
+  "what": "OCRs a file and returns its text and document object model"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classification",
+  "activity": "Classify Document Scope",
+  "what": "Scope that runs one or more classifiers on a document"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classification",
+  "activity": "Keyword Based Classifier",
+  "what": "Classifies by keyword lists per document type"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classification",
+  "activity": "Intelligent Keyword Classifier",
+  "what": "Classifies and splits multi-document files by learned keywords"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classification",
+  "activity": "Document Understanding Project Classifier",
+  "what": "Classifies with a classifier from a DU/IXP project"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classification validation",
+  "activity": "Present Classification Station",
+  "what": "Opens an attended window to fix classification and splitting"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classification validation",
+  "activity": "Create Document Classification Action",
+  "what": "Creates a classification review task in Action Center"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classification validation",
+  "activity": "Wait For Document Classification Action And Resume",
+  "what": "Suspends until the classification task is done"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classifier training",
+  "activity": "Train Classifiers Scope",
+  "what": "Scope that feeds confirmed results to trainable classifiers"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classifier training",
+  "activity": "Keyword Based Classifier Trainer",
+  "what": "Learns keywords for the keyword classifier"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Classifier training",
+  "activity": "Intelligent Keyword Classifier Trainer",
+  "what": "Updates the intelligent keyword classifier's learning file"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction",
+  "activity": "Data Extraction Scope",
+  "what": "Scope that runs and combines extractors per document type"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction",
+  "activity": "Document Understanding Project Extractor",
+  "what": "Extracts fields with a model from a DU/IXP project"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction",
+  "activity": "RegEx Based Extractor",
+  "what": "Extracts fields with regular expressions"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction",
+  "activity": "Form Extractor",
+  "what": "Extracts fields from fixed-layout forms by templates"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction",
+  "activity": "Intelligent Form Extractor",
+  "what": "Extracts from forms including handwriting and signatures"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction validation",
+  "activity": "Present Validation Station",
+  "what": "Opens an attended window to review and correct extracted data"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction validation",
+  "activity": "Create Document Validation Action",
+  "what": "Creates an extraction review task in Action Center"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction validation",
+  "activity": "Wait For Document Validation Action And Resume",
+  "what": "Suspends until the review task is done"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction validation",
+  "activity": "Create Document Validation Artifacts",
+  "what": "Stores document data in a bucket for an Apps validation control"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extraction validation",
+  "activity": "Retrieve Document Validation Artifacts",
+  "what": "Reads back validated data from an Apps action"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extractor training",
+  "activity": "Train Extractors Scope",
+  "what": "Scope that feeds validated results to trainable extractors"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Extractor training",
+  "activity": "Document Understanding Project Extractor Trainer",
+  "what": "Sends validated data back to a DU project model"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Output",
+  "activity": "Export Extraction Results",
+  "what": "Turns extraction results into a DataSet"
+ },
+ {
+  "package": "UiPath.IntelligentOCR.Activities",
+  "category": "Output",
+  "activity": "Redact Document",
+  "what": "Produces a redacted PDF from extraction results and given words"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.ML.Activities",
+  "category": "Extraction",
+  "activity": "Machine Learning Extractor",
+  "what": "Extracts fields with an AI Center or public DU ML model"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.ML.Activities",
+  "category": "Extraction",
+  "activity": "Generative Extractor",
+  "what": "Extracts fields by prompting a generative model"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.ML.Activities",
+  "category": "Classification",
+  "activity": "Machine Learning Classifier",
+  "what": "Classifies with a DU ML classification model"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.ML.Activities",
+  "category": "Classification",
+  "activity": "Generative Classifier",
+  "what": "Classifies by prompting a generative model with type descriptions"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.ML.Activities",
+  "category": "Training",
+  "activity": "Machine Learning Extractor Trainer",
+  "what": "Collects validated extraction data for retraining"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.ML.Activities",
+  "category": "Training",
+  "activity": "Machine Learning Classifier Trainer",
+  "what": "Collects validated classification data for retraining"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Extraction",
+  "activity": "Extract Document Data",
+  "what": "Extracts data from a file or document object with a DU/IXP project model"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Classification",
+  "activity": "Classify Document",
+  "what": "Classifies a document with a DU project classifier"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Extraction validation",
+  "activity": "Create Validation Task",
+  "what": "Creates an extraction review task in Action Center"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Extraction validation",
+  "activity": "Create Validation Task and Wait",
+  "what": "Creates an extraction review task and waits for it"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Extraction validation",
+  "activity": "Wait for Validation Task and Resume",
+  "what": "Suspends until an extraction review task is done"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Extraction validation",
+  "activity": "Create Document Validation Artifacts",
+  "what": "Stores extraction results in a bucket for Apps validation"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Extraction validation",
+  "activity": "Retrieve Document Validation Artifacts",
+  "what": "Reads validated results from a completed task"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Classification validation",
+  "activity": "Create Classification Validation Task",
+  "what": "Creates a classification review task"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Classification validation",
+  "activity": "Create Classification Validation Task and Wait",
+  "what": "Creates a classification review task and waits"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "Classification validation",
+  "activity": "Wait for Classification Validation Task and Resume",
+  "what": "Suspends until a classification task is done"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "PDF",
+  "activity": "Set PDF Password",
+  "what": "Changes the password on a PDF"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "PDF",
+  "activity": "Merge PDFs",
+  "what": "Joins several files into one PDF"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "PDF",
+  "activity": "Get PDF Page Count",
+  "what": "Returns the number of pages"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "PDF",
+  "activity": "Extract PDF Text",
+  "what": "Reads the text layer of a PDF"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "PDF",
+  "activity": "Extract PDF Images",
+  "what": "Saves all images inside a PDF"
+ },
+ {
+  "package": "UiPath.DocumentUnderstanding.Activities",
+  "category": "PDF",
+  "activity": "Extract PDF Page Range",
+  "what": "Saves a page range as a new PDF"
+ },
+ {
+  "package": "UiPath.OCR.Activities",
+  "category": "OCR engines",
+  "activity": "UiPath Screen OCR",
+  "what": "In-house ML OCR tuned for screen text"
+ },
+ {
+  "package": "UiPath.OCR.Activities",
+  "category": "OCR engines",
+  "activity": "UiPath Document OCR",
+  "what": "In-house ML OCR tuned for scanned documents"
+ },
+ {
+  "package": "UiPath.OCR.Activities",
+  "category": "OCR engines",
+  "activity": "OCR for Chinese, Japanese and Korean",
+  "what": "OCR engine for CJK text on screen or images"
+ },
+ {
+  "package": "UiPath.OCR.Activities",
+  "category": "OCR engines",
+  "activity": "UiPath Extended Languages OCR",
+  "what": "OCR engine covering extra languages and scripts"
+ },
+ {
+  "package": "UiPath.MLServices.Activities",
+  "category": "AI Center",
+  "activity": "ML Skill",
+  "what": "Calls a deployed AI Center ML skill and returns its output"
+ },
+ {
+  "package": "UiPath.MLServices.Activities",
+  "category": "AI Center",
+  "activity": "Upload File",
+  "what": "Sends a file back into an AI Center dataset for retraining"
+ },
+ {
+  "package": "UiPath.MLServices.Activities",
+  "category": "AI Center",
+  "activity": "Create Labeling Task",
+  "what": "Sends data to an AI Center data-labeling session"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Text generation",
+  "activity": "Content Generation",
+  "what": "Gets a chat completion from an LLM, optionally grounded on an index or file"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Text generation",
+  "activity": "Generate Email",
+  "what": "Drafts an email in a chosen style"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Text generation",
+  "activity": "Rewrite",
+  "what": "Rewrites text to new style instructions"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Text generation",
+  "activity": "Reformat",
+  "what": "Detects and converts the format of a text"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Text generation",
+  "activity": "Summarize Text",
+  "what": "Produces a summary of text"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Language",
+  "activity": "Translate",
+  "what": "Translates text to a target language"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Language",
+  "activity": "Detect Language",
+  "what": "Identifies the language of a text"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Analysis",
+  "activity": "Categorize",
+  "what": "Puts text into one of the categories you give"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Analysis",
+  "activity": "Named Entity Recognition",
+  "what": "Finds and labels names, places, dates and other entities"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Analysis",
+  "activity": "Sentiment Analysis",
+  "what": "Scores the tone of a text"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Analysis",
+  "activity": "Semantic Similarity",
+  "what": "Scores how close one text is to another or to a list"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Privacy",
+  "activity": "PII Filtering",
+  "what": "Finds personal/health data in text and masks it"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Images",
+  "activity": "Image Analysis",
+  "what": "Answers a prompt about an image file or URL"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Images",
+  "activity": "Image Classification",
+  "what": "Assigns an image to custom categories"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Images",
+  "activity": "Image Comparison",
+  "what": "Compares two images by preset or custom criteria"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Images",
+  "activity": "Detect Object",
+  "what": "Finds custom-described objects in an image"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Images",
+  "activity": "Signature Similarity",
+  "what": "Compares two signatures and gives a similarity score"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Context Grounding",
+  "activity": "Context Grounding Search",
+  "what": "Retrieves passages relevant to a query from an index or files"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Context Grounding",
+  "activity": "Update Context Grounding Index",
+  "what": "Re-syncs an existing index with its data source"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Context Grounding",
+  "activity": "Get DeepRAG Analysis by ID",
+  "what": "Fetches a DeepRAG analysis result by id (was Context Grounding Summary - DeepRAG)"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Web",
+  "activity": "Web Search",
+  "what": "Searches the public web from a natural-language query"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Web",
+  "activity": "Web Summary",
+  "what": "Summarizes web results with citations (blocked for new workflows since May 2026)"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Web",
+  "activity": "Web Reader",
+  "what": "Pulls readable text from a public URL (blocked for new workflows since May 2026)"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Triggers",
+  "activity": "Index Completed",
+  "what": "Starts automation when an index finishes syncing"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (UiPath GenAI Activities)",
+  "category": "Generic",
+  "activity": "Wait for an Event on UiPath GenAI Activities and Resume",
+  "what": "Suspends a job until a GenAI event (e.g. index done) occurs"
+ },
+ {
+  "package": "UiPath.System.Activities (agents)",
+  "category": "Agents",
+  "activity": "Run Job",
+  "what": "Starts an Orchestrator process (RPA, agent, API or agentic) with inputs and can wait for its outputs"
+ },
+ {
+  "package": "UiPath.System.Activities (agents)",
+  "category": "Agents",
+  "activity": "Process",
+  "what": "Canvas wrapper that launches an RPA, agent, API or agentic process via Run Job"
+ },
+ {
+  "package": "UiPath.System.Activities (agents)",
+  "category": "Agents",
+  "activity": "Run Agent",
+  "what": "Former preview step to run a deployed agent; since System 25.4.2 it inserts Run Job instead"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Agent2Agent (A2A)",
+  "activity": "Invoke an Agent",
+  "what": "Sends a message to a remote A2A-protocol agent and returns its reply"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Microsoft Azure AI Foundry",
+  "activity": "Invoke Agent",
+  "what": "Calls an Azure AI Foundry agent built on the Responses API"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Salesforce Agentforce & Flows",
+  "activity": "Execute Salesforce Agent",
+  "what": "Sends a prompt to an Agentforce agent and returns the answer"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Salesforce Agentforce & Flows",
+  "activity": "End Session",
+  "what": "Closes an Agentforce conversation session"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Salesforce Agentforce & Flows",
+  "activity": "Execute Autolaunch Flow",
+  "what": "Runs a Salesforce autolaunched flow with inputs"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Google Vertex AI",
+  "activity": "Execute Google Vertex Agent",
+  "what": "Runs a Google Vertex AI agent"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "CrewAI",
+  "activity": "Start CrewAI Agent",
+  "what": "Starts a CrewAI crew/agent run (preview)"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Snowflake Cortex",
+  "activity": "Interact Agent",
+  "what": "Talks to a Snowflake Cortex agent object"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Snowflake Cortex",
+  "activity": "Run agent without an agent object",
+  "what": "Runs a Cortex agent defined inline"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Databricks Agent",
+  "activity": "Query serving endpoint",
+  "what": "Queries a Databricks model/agent serving endpoint"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (external agent connectors)",
+  "category": "Databricks Agent",
+  "activity": "Query a Serving Endpoint (Manual)",
+  "what": "Queries a serving endpoint with a hand-built payload"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Streams",
+  "activity": "Get Stream Results",
+  "what": "Reads the next batch of results from a stream"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Streams",
+  "activity": "Advance Stream",
+  "what": "Moves the stream position past processed results"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Streams",
+  "activity": "Reset Stream",
+  "what": "Rewinds a stream to an earlier point"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Streams",
+  "activity": "Fetch Batch from Stream (Legacy)",
+  "what": "Older batch reader replaced by Get Stream Results"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Records",
+  "activity": "Create Record",
+  "what": "Builds a record object for a dataset"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Records",
+  "activity": "Upload Record(s)",
+  "what": "Sends records into a dataset"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Records",
+  "activity": "Get Record",
+  "what": "Reads a record back (mainly for testing)"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Attachments",
+  "activity": "Get Attachment",
+  "what": "Downloads an attachment of a record for later processing"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Predictions",
+  "activity": "Predict Record(s)",
+  "what": "Gets label and field predictions for given records"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Validation",
+  "activity": "Create Communications Mining Validation Action",
+  "what": "Creates a review task for stream results in Action Center"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Validation",
+  "activity": "Wait For Communications Mining Validation Action",
+  "what": "Suspends until the review task is done"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Validation",
+  "activity": "Create Communications Mining Validation Artifacts",
+  "what": "Stores stream results in a bucket for an Apps validation control"
+ },
+ {
+  "package": "UiPath.CommunicationsMining.Activities",
+  "category": "Validation",
+  "activity": "Retrieve Communications Mining Validation Artifacts",
+  "what": "Reads validated results back from an Apps action"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Create Entity Record",
+  "what": "Adds a record to a Data Fabric entity"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Create Multiple Entity Records",
+  "what": "Adds many records in one call"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Get Entity Record By Id",
+  "what": "Reads one record by id"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Query Entity Records",
+  "what": "Reads records matching filters"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Update Entity Record",
+  "what": "Changes a record"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Update Multiple Entity Records",
+  "what": "Changes many records in one call"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Delete Entity Record",
+  "what": "Deletes a record"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "Records",
+  "activity": "Delete Multiple Entity Records",
+  "what": "Deletes many records in one call"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "File fields",
+  "activity": "Upload File to Record Field",
+  "what": "Stores a file in a record's file field"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "File fields",
+  "activity": "Download File From Record Field",
+  "what": "Saves a record's file field locally"
+ },
+ {
+  "package": "UiPath.DataService.Activities (classic, RPA only)",
+  "category": "File fields",
+  "activity": "Delete File From Record Field",
+  "what": "Clears a record's file field"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Records",
+  "activity": "Create Entity Record",
+  "what": "Inserts a record into an entity"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Records",
+  "activity": "Update Entity Record",
+  "what": "Replaces a record"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Records",
+  "activity": "Get Entity Record by Id",
+  "what": "Reads one record"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Records",
+  "activity": "Delete Entity Record",
+  "what": "Deletes a record"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Records",
+  "activity": "Query Entity Records",
+  "what": "Reads records with filters"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Records",
+  "activity": "Query Multiple Entity Records",
+  "what": "Queries a primary entity with related entities expanded (also RPA)"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "File fields",
+  "activity": "Upload File to Record Field",
+  "what": "Stores a file in a record field"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "File fields",
+  "activity": "Download File from Record Field",
+  "what": "Downloads a record's file"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "File fields",
+  "activity": "Delete File from Record Field",
+  "what": "Clears a record's file field"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Triggers",
+  "activity": "Record Created",
+  "what": "Starts or resumes automation when a record is created"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (Data Fabric connector)",
+  "category": "Triggers",
+  "activity": "Record Updated",
+  "what": "Starts or resumes automation when a record is updated"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Generic",
+  "activity": "HTTP Request",
+  "what": "Calls any endpoint of a connector's API using its stored connection"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Generic",
+  "activity": "Wait for an Event on {Connector} and Resume",
+  "what": "Suspends the job until a vendor event fires, then resumes"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "List All Records",
+  "what": "Lists records of any object, with Where filter, sort and max records"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "Get Record",
+  "what": "Reads one record of any object by id"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "Insert Record",
+  "what": "Creates a record of any object"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "Update Record",
+  "what": "Partially updates a record of any object"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "Replace Record",
+  "what": "Fully overwrites a record of any object"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "Upsert Record",
+  "what": "Creates or updates a record (some connectors)"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "Delete Record",
+  "what": "Deletes a record of any object"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Records",
+  "activity": "List Records",
+  "what": "Older list activity, replaced by List All Records"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Triggers",
+  "activity": "Record Created",
+  "what": "Starts automation when a record of an object is created"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Triggers",
+  "activity": "Record Updated",
+  "what": "Starts automation when a record of an object changes"
+ },
+ {
+  "package": "UiPath.IntegrationService.Activities (generic connector activities)",
+  "category": "Triggers",
+  "activity": "Record Deleted",
+  "what": "Starts automation when a record is deleted (some connectors)"
+ }
+]
