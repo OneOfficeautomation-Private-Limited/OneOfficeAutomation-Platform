@@ -643,16 +643,23 @@ public final class Platform {
         return best;
     }
 
-    public String pickDevice(String poolId) {
+    public String pickDevice(String poolId) { return pickDevice(poolId, null); }
+
+    /**
+     * The least busy online runner of a pool that takes work; with a runtime range (the agent's requires.runtime), only
+     * runners whose version meets it.
+     */
+    public String pickDevice(String poolId, String runtimeRange) {
         Map<String, Object> p = db.one("SELECT devices FROM device_pools WHERE id = ?", poolId);
         if (p == null) throw notFound("Runner pool");
         String best = null;
         long bestLoad = Long.MAX_VALUE;
         for (String d : csv(p.get("devices"))) {
-            Map<String, Object> dev = db.one("SELECT enabled, last_seen, maintenance, cpu_pct, mem_pct, cpu_max, mem_max FROM devices WHERE id = ?", d);
+            Map<String, Object> dev = db.one("SELECT enabled, last_seen, maintenance, cpu_pct, mem_pct, cpu_max, mem_max, agent_version FROM devices WHERE id = ?", d);
             if (dev == null || !Boolean.TRUE.equals(dev.get("enabled")) || dev.get("last_seen") == null
                     || Instant.parse(String.valueOf(dev.get("last_seen"))).isBefore(now().minus(ONLINE))) continue;
             if (cr.runnerCare.whyNoWork(dev) != null) continue;   // in maintenance, or above its CPU or memory limit
+            if (!ControlRoom.runtimeMet(dev.get("agent_version"), runtimeRange)) continue;   // too old (or new) for the agent
             long load = cr.count("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status IN ('queued', 'running')", d);
             if (load < bestLoad) { best = d; bestLoad = load; }
         }
@@ -1621,7 +1628,7 @@ public final class Platform {
                 Map<String, Object> next = db.one("SELECT id, data FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?)) "
                         + "ORDER BY priority DESC, created LIMIT 1", q.get("id"), t);
                 if (next == null) break;
-                String device = pickIdle((String) q.get("pool_id"));
+                String device = pickIdle((String) q.get("pool_id"), (String) q.get("bot_path"));
                 if (device == null) break;
                 if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
                         + "AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))", device, now(), next.get("id"), t) != 1) continue;
@@ -1647,9 +1654,13 @@ public final class Platform {
         return started;
     }
 
-    /** An online runner of the pool with no queued or running work. */
-    private String pickIdle(String poolId) {
-        String d = pickDevice(poolId);
+    /** An online runner of the pool with no queued or running work, whose version meets the agent's requires.runtime. */
+    @SuppressWarnings("unchecked")
+    private String pickIdle(String poolId, String botPath) {
+        String range = null;
+        try { range = ControlRoom.runtimeRange((Map<String, Object>) cr.content(botPath, "production").get("flow")); }
+        catch (OoaException e) { /* no live version: the start below says so */ }
+        String d = pickDevice(poolId, range);
         if (d == null) return null;
         return cr.count("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status IN ('queued', 'running')", d) == 0 ? d : null;
     }

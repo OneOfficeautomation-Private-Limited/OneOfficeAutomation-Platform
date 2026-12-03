@@ -12,6 +12,7 @@ import { NotifyMeDialog } from "../modules/insights/NotifyMe";
 import { HelpLinks } from "../shell/HelpLinks";
 import { varRef } from "../studio/variables";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { runtimeWarning } from "./runtimeRange";
 
 /**
  * Build > Agent Repository, built as AA's public workspace (checked 31 Oct 2026): a folder tree beside the agents in the
@@ -581,6 +582,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
   const [opts, setOpts] = useState({ more: false, mode: "unattended", priority: "0", callback: "", window: "default" });
   const [vars, setVars] = useState<FlowVariable[]>([]);
   const [files, setFiles] = useState<string[]>([]);   // pickers (14 Nov 2026): the agent's files, for Browse… on File inputs
+  const [runtime, setRuntime] = useState<string | null>(null);   // the runner versions the agent needs (requires.runtime)
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [bad, setBad] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -589,7 +591,8 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
     Promise.all([api.devices().catch(() => []), api.pools().catch(() => [])]).then(([d, p]) => {
       setRunners(d); setPools(p); const first = d.find((r) => r.enabled && r.status === "online") ?? d.find((r) => r.enabled); setWhere(first ? "d:" + first.id : p[0] ? "p:" + p[0].id : "");
     });
-    api.agentFlow(a.path, "production").then((r) => { setVars((r.flow.variables ?? []).filter((v) => v.direction === "input" || v.direction === "in_out")); setFiles(filesOf(r.flow)); },
+    api.agentFlow(a.path, "production").then((r) => { setVars((r.flow.variables ?? []).filter((v) => v.direction === "input" || v.direction === "in_out")); setFiles(filesOf(r.flow));
+      setRuntime((r.flow as { requires?: { runtime?: string } }).requires?.runtime ?? null); },
       (e) => reportMinor("the agent's inputs", e));
   }, [api, a.path]);
   const run = () => {
@@ -608,6 +611,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
   };
   useEffect(() => { if (where === "users" && people === null) api.defaultRunners().then(setPeople, (e) => { setPeople([]); reportMinor("the run-as users", e); }); }, [where]);   // eslint-disable-line react-hooks/exhaustive-deps
   const missing = missingInputs(vars, values).length > 0 || !!bad;
+  const tooOld = where.startsWith("d:") ? runtimeWarning(runtime, runners.find((r) => r.id === where.slice(2))) : null;
   return (
     <Dialog open title={"Run " + agentName(a.path)} width={620} onClose={onClose} help={<HelpLinks k="dialog:run" label="Run" />} footer={<><Button kind="plain" onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={!where || missing || (where === "users" && !picked.length)} onClick={run}>Run</Button></>}>
@@ -616,6 +620,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
       <Field label="Run on">{(id) => <Select id={id} value={where} onChange={(e) => setWhere(e.target.value)} options={[...runners.filter((r) => r.enabled).map((r) => ({ value: "d:" + r.id, label: r.name + " (" + r.status + ")" })),
         ...pools.map((p) => ({ value: "p:" + p.id, label: "Pool " + p.name + " (least busy runner)" })),
         { value: "users", label: "Run-as users (each on their default runner)" }]} />}</Field>
+      {tooOld && <p className="cc-list-hint cc-sev is-warning" role="status">{tooOld}</p>}
       {where === "users" && <fieldset className="cc-run-as"><legend>Run-as users</legend>
         {people === null ? <p className="st-muted">Loading users…</p> : !people.length ? <p className="st-muted">No run-as users.</p>
           : people.map((p) => <label key={p.username} className="cc-check"><input type="checkbox" disabled={!p.device_id} checked={picked.includes(p.username)}

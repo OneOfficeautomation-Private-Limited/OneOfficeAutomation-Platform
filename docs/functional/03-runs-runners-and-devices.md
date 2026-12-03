@@ -60,7 +60,7 @@ In this order; the first failing check refuses the run and nothing is queued:
 | Folder access of at least **run** on the agent's folder | `CR.FORBIDDEN` |
 | The mode is `unattended`, `attended` or `headless` | `CR.BAD_INPUT` |
 | A run-as user exists and is enabled; without a runner or pool, they have a default runner | `CR.NOT_FOUND`, `CR.NO_DEFAULT_RUNNER` |
-| A pool has an online runner | `CR.NO_RUNNER` (temporary error) |
+| A pool has an online runner whose version meets the agent's `requires.runtime` (when it has one) | `CR.NO_RUNNER` (temporary error) |
 | Only serverless Agent APIs may use One CommandCenter's virtual runner | `CR.BAD_INPUT` |
 | A callback URL is `http(s)://` | `CR.BAD_INPUT` |
 | The agent has a live production version and is not deleted | `CR.NO_PRODUCTION`, `CR.DELETED` |
@@ -149,6 +149,7 @@ to 1,000,000 characters, 20 callback URLs per run. Every suspend, callback, resu
 | --- | --- |
 | `CR.LICENSE_REQUIRED`, `CR.LICENSE_EXPIRED` | No seat for the runner, or the licence ended, when the run was claimed |
 | `RUN.TOOLKIT_MISSING` | The runner lacks a toolkit the agent or a child uses (listed) |
+| `RUN.RUNTIME_MISMATCH` | The runner's version does not meet the agent's `requires.runtime` (the message names both). **Run** in the console warns before the start when the chosen runner is too old |
 | `RUN.TOOLKIT_LOAD` | A custom toolkit's checksum or signature did not verify on the runner |
 | `RUN.NO_DESKTOP` | The agent uses the screen but the runner is locked or has no desktop |
 | `RUN.NEEDS_PERSON` | An unattended run reached a message box, prompt or file picker with no timeout, or a form |
@@ -275,6 +276,8 @@ Runs already queued on an offline runner wait for it. A running run whose runner
   otherwise); with none, anyone who may start runs. Owners and holders of `pools.manage` always may.
 - A run, schedule, test, API task or workflow stage sent to a pool goes to its **least busy online, enabled runner**
   (fewest queued and running runs) at the moment it starts. With none online the start fails with `CR.NO_RUNNER`.
+- When the agent sets `requires.runtime` (the runner versions it needs), only runners whose version meets it are
+  picked; a runner with no known version is not.
 - Work queues process items only on **idle** pool runners (nothing queued or running).
 - A pool still used by a work queue cannot be deleted.
 

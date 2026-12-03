@@ -1608,7 +1608,8 @@ public final class ControlRoom {
         }
         if ((deviceId == null || deviceId.isBlank()) && poolId != null && !poolId.isBlank()) {
             platform.requirePoolUse(requestedBy, role, poolId);
-            deviceId = platform.pickDevice(poolId);
+            // only a runner whose version meets the agent's requires.runtime
+            deviceId = platform.pickDevice(poolId, runtimeRange((Map<String, Object>) content(path, "production").get("flow")));
             if (deviceId == null) {
                 if (modules != null) modules.noRunner(poolId);   // demand for an auto-scaling pool (G52, runner-management)
                 throw new OoaException("CR.NO_RUNNER", "No runner of the pool is online", "Start a runner of the pool, or pick another pool.", true, null);
@@ -1871,7 +1872,31 @@ public final class ControlRoom {
         return missing;
     }
 
+    /** The runner versions an agent needs (its requires.runtime), or null when it names none. */
+    public static String runtimeRange(Map<String, Object> flow) {
+        return flow != null && flow.get("requires") instanceof Map<?, ?> req && req.get("runtime") instanceof String r && !r.isBlank() ? r.trim() : null;
+    }
+
+    /**
+     * Whether a runner's version meets an agent's requires.runtime (PackageRegistry.satisfies; a build suffix such as
+     * -SNAPSHOT is ignored). A runner whose version is unknown, or a range that cannot be read, does not.
+     */
+    public static boolean runtimeMet(Object runnerVersion, String range) {
+        if (range == null || range.isBlank()) return true;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+\\.\\d+)").matcher(runnerVersion == null ? "" : String.valueOf(runnerVersion).trim());
+        if (!m.find()) return false;
+        try { return com.oneofficeautomation.sdk.PackageRegistry.satisfies(m.group(1), range); }
+        catch (RuntimeException e) { return false; }
+    }
+
     private void requireToolkits(Map<String, Object> d, Map<String, Object> main, Map<String, Object> bundle) {
+        String range = runtimeRange(main);
+        if (!runtimeMet(d.get("agent_version"), range)) {
+            String has = d.get("agent_version") == null || String.valueOf(d.get("agent_version")).isBlank() ? "an unknown version" : String.valueOf(d.get("agent_version"));
+            throw new OoaException("RUN.RUNTIME_MISMATCH", "The agent needs runner version " + range + ", and the runner " + d.get("name") + " has " + has,
+                "Update the runner (Runners > Update), or send the run to a runner that has a version in that range.", false,
+                Map.of("needs", range, "runner_version", String.valueOf(d.get("agent_version"))));
+        }
         Set<String> missing = new TreeSet<>(missingToolkits(d.get("toolkits"), main, bundle));
         missing.removeIf(customToolkits::isCustom);   // custom toolkits go with the run
         if (!missing.isEmpty()) throw new OoaException("RUN.TOOLKIT_MISSING", "The runner " + d.get("name") + " does not have the toolkit(s) " + String.join(", ", missing),

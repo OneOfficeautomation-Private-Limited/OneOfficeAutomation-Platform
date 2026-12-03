@@ -166,4 +166,18 @@ class RunnerTest {
         String all = problems.toString();
         for (String frag : List.of("Duplicate step id", "not declared", "not installed")) assertTrue(all.contains(frag), frag);
     }
+
+    /** Phase 0.2: requires.runtime is a version or range the toolkits' syntax reads. */
+    @Test void runtimeRangeIsChecked() {
+        for (String ok : List.of("0.6.0", ">=0.6.0", "^1.2.0", "~1.2.0", "*", "")) {
+            Map<String, Object> f = new LinkedHashMap<>(bot(List.of(), List.of()));
+            f.put("requires", Map.of("runtime", ok));
+            assertFalse(new FlowValidator(registry(), null).validate(f).toString().contains("requires/runtime"), ok);
+        }
+        for (Object bad : List.of(">=0.6", "newest", "1.2.0-beta", 6)) {
+            Map<String, Object> f = new LinkedHashMap<>(bot(List.of(), List.of()));
+            f.put("requires", Map.of("runtime", bad));
+            assertTrue(new FlowValidator(registry(), null).validate(f).toString().contains("requires/runtime"), String.valueOf(bad));
+        }
+    }
 }
