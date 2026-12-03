@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Flow } from "../api/client";
-import { VariableDialog } from "./VariablesPanel";
+import { VariableDialog, VariablesPanel, VarsContext } from "./VariablesPanel";
 import { choicesOf, choose } from "../components/testing";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 const empty = (): Flow => ({ kind: "TaskBot", id: "a", name: "A", variables: [], steps: [] });
 
@@ -46,5 +46,48 @@ describe("variable types Time, TimeSpan, Image and Binary", () => {
   it("takes a file path as the default of an Image", () => {
     const v = create("Image", (input) => fireEvent.change(input, { target: { value: "pictures/logo.png" } }));
     expect(v).toMatchObject({ type: "Image", default: "pictures/logo.png" });
+  });
+});
+
+describe("variables as a table (Phase 1.7)", () => {
+  const flow = (): Flow => ({ kind: "TaskBot", id: "a", name: "A", steps: [{ id: "s1", action: "core/log", args: { message: "$total$ $total$ $name$" } }],
+    variables: [
+      { name: "name", type: "String", direction: "input", required: true, default: "Ada" },
+      { name: "total", type: "Number", direction: "output" },
+      { name: "rows", type: "List" }] });
+  const renderPanel = () => render(<VarsContext.Provider value={null}>
+    <VariablesPanel flow={flow()} builtins={{ sys: {}, global: {} }} last={new Map<string, unknown>([["total", 42]])} onEdit={() => {}} onRefresh={() => {}} />
+  </VarsContext.Provider>);
+  const rows = () => within(screen.getByRole("table", { name: "Variables" })).getAllByRole("row").slice(1)
+    .map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent));
+
+  it("switches List / Table, remembers it, and shows one row per variable with every column", () => {
+    renderPanel();
+    expect(screen.queryByRole("table")).toBeNull();   // List first
+    fireEvent.click(screen.getByRole("radio", { name: "Table" }));
+    expect(rows()).toEqual([
+      ["$name$", "String", "Input", "Yes", "Ada", "", "1"],
+      ["$rows$", "List", "Inside", "", "", "", "unused"],
+      ["$total$", "Number", "Output", "", "", "42", "2"]]);
+    cleanup();
+    renderPanel();
+    expect(screen.getByRole("radio", { name: "Table" }).getAttribute("aria-checked")).toBe("true");   // kept in the browser
+  });
+
+  it("sorts by every column, again the other way, and opens a variable from its row", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("radio", { name: "Table" }));
+    const sortBy = (name: string) => fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: new RegExp("^" + name) }));
+    sortBy("Uses");
+    expect(rows().map((r) => r[0])).toEqual(["$rows$", "$name$", "$total$"]);
+    expect(screen.getByRole("columnheader", { name: /^Uses/ }).getAttribute("aria-sort")).toBe("ascending");
+    sortBy("Uses");
+    expect(rows().map((r) => r[0])).toEqual(["$total$", "$name$", "$rows$"]);
+    for (const [col, first] of [["Type", "$rows$"], ["In/out", "$name$"], ["Required", "$name$"], ["Default", "$rows$"], ["Last run", "$name$"], ["Name", "$name$"]]) {
+      sortBy(col);
+      expect(rows()[0][0]).toBe(first);
+    }
+    fireEvent.click(screen.getByText("Output").closest("tr")!);
+    expect(screen.getByRole("dialog", { name: "Variable $total" })).toBeTruthy();
   });
 });

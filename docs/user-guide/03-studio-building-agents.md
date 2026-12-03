@@ -202,6 +202,10 @@ Lists, dictionaries, records and tables get small editors (**+ Item**, **+ Key**
 
 - Click a variable to edit it. Renaming updates every use in the agent.
 - Each row shows the type, default and how often it is used ("3 uses" or "unused").
+- **List** / **Table** at the top switches the view; Studio remembers your choice. **Table** shows one row per variable
+  with its name, type, **In/out** (Input, Output, In and out, or Inside), **Required**, default, **Last run** value and
+  **Uses**. Click a column heading to sort by it; click it again to sort the other way. Click a row to change the
+  variable. The search box filters both views.
 - **→** inserts `$name` into the field you edited last; **⧉** duplicates; **✕** deletes (Studio warns when it is in use).
 - **System variables** (`$sys.…`) are read-only values from the platform, such as today's date or the machine name.
 - **Shared Global values** (`$global.…`) are shared by all agents. They are managed in One CommandCenter > Shared Global values (or

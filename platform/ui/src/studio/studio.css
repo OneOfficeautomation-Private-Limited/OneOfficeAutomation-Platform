@@ -1306,3 +1306,13 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-timing th, .st-timing td { padding: 4px 12px; height: auto; }
 .st-timing th:not(:first-child), .st-timing td:not(:first-child) { text-align: right; width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-timing tbody tr { cursor: pointer; }
+/* Phase 1.7: the variables as a table (List / Table in the Variables tab): headings sort, a row opens the variable */
+.st-var-bar .st-seg { align-self: center; }
+.st-var-table-wrap { overflow-x: auto; padding: 0 0 8px; }
+.st-var-table { font-size: 12.5px; }
+.st-var-table th, .st-var-table td { padding: 3px 8px; height: auto; white-space: nowrap; }
+.st-var-table th { padding: 0; }
+.st-var-th { width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ui-text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.st-var-th:hover { background: var(--ui-row-hover); }
+.st-var-table tbody tr { cursor: pointer; }
+.st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }

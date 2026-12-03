@@ -128,6 +128,9 @@ Ctrl+Shift+P for a private window, so there the palette does not open by key.
 - Create or edit a variable: name, type, use as input and/or output, default value (with an editor for the type: text,
   number, true/false, date and time, list, keys and values, table grid, file path with suggestions, or JSON; "Edit as
   JSON" switch), description, required, and **Business figure (KPI)** on outputs.
+- **List** or **Table** view (since 3 Dec 2026, kept in the browser as `variables.view`): the list groups variables by use;
+  the table has one row per variable (name, type, in/out, required, default, last-run value, uses), sorts by any column
+  (`variables.sort`), and a click on a row opens the same editor dialog. There is no editing in the table itself.
 - Renaming a variable updates every `$name`, `${name}`, output and loop or catch name that uses it.
 - System variables (`$sys`) and shared values (`$global`) are listed for insertion.
 - A {x} button on text fields opens Insert a value (a preview, your variables of fitting types first, system values with what each holds, shared values); F2, Ctrl+Space or typing `$` does the same. Variables are written `$name$` as in AA; the runner also reads the earlier `$name` and `${name}`, and saving an agent rewrites them as `$name$`.
