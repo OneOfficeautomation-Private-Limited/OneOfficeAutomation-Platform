@@ -2333,4 +2333,41 @@ describe("new Studio", () => {
     steps = await openIntake();
     expect(wrap().classList.contains("is-compact")).toBe(true);
   });
+
+  it("shows a step's inputs as pills, closes blocks with an End row, and hides an empty Else until Add Else (Phase 2.2)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    // pills: the input's name, then its value; the text form for screen readers and the tooltip
+    const open = stepButton(steps, "Open workbook");
+    const pill = open.querySelector(".st-sum-pill")!;
+    expect(pill.querySelector(".st-sum-k")!.textContent).toBe("path");
+    expect(pill.querySelector(".st-sum-v")!.textContent).toBe("$workbook");
+    expect(pill.getAttribute("aria-hidden")).toBe("true");
+    expect(open.querySelector(".st-sum-pills")!.getAttribute("title")).toBe("path: $workbook");
+    expect(open.querySelector(".ui-sr")!.textContent).toBe("path: $workbook");
+    // the End row: not a step (no line, not in the step list's order), out of the Tab order; a click selects the block
+    const end = within(steps).getByRole("button", { name: "End Loop: the end of the block on line 2. Selects the block." });
+    expect(end.getAttribute("tabindex")).toBe("-1");
+    expect(stepNames(steps)).toEqual(["Open workbook", "Loop", "Write to log"]);
+    fireEvent.click(end);
+    expect(stepButton(steps, "Loop").getAttribute("aria-pressed")).toBe("true");
+    // a new If keeps an empty Else in the file, but it is not drawn; the If's menu shows it, selected
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    const search = screen.getByLabelText("Search actions");
+    fireEvent.change(search, { target: { value: "if" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(stepNames(steps)).toEqual(["Open workbook", "If", "Loop", "Write to log"]);
+    expect(within(steps).queryByRole("button", { name: "Else" })).toBeNull();
+    expect(within(steps).getByRole("button", { name: /^End If: the end of the block on line 2/ })).toBeTruthy();
+    fireEvent.contextMenu(stepButton(steps, "If"));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Add Else/ }));
+    const elseRow = await within(steps).findByRole("button", { name: "Else" });
+    expect(elseRow.getAttribute("aria-pressed")).toBe("true");
+    // an action picked now goes into the Else, which then stays
+    fireEvent.change(search, { target: { value: "write to log" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(stepNames(steps)).toEqual(["Open workbook", "If", "Write to log", "Loop", "Write to log"]);
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    expect(within(steps).getByRole("button", { name: "Else" })).toBeTruthy();
+  });
 });

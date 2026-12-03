@@ -443,6 +443,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
             : <ol className="st-step-list cc-agent-list" aria-label="Steps">
               <li aria-hidden="true"><span className="st-marker-row"><span className="st-marker st-start">START</span></span></li>
               {rows.map((r, i) => {
+              if (r.kind === "end") return null;   // no End rows here (stepRows draws them only when asked, Phase 2.2)
               if (r.kind === "section") return <li key={"s" + i}><div className="st-section cc-agent-section" style={{ paddingLeft: 46 + r.depth * 22 }}>{r.label}</div></li>;
               const st = r.step, d = describeAction(st.action ?? "", []), hasParts = !!(st.children || st.else || st.elseIf || st.catch || st.finally || st.cases || st.default || st.states || st.handlers);
               return <li key={st.id} className="st-step-row">

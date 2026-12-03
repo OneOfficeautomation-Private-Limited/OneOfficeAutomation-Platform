@@ -63,6 +63,8 @@ suggestion. Problems that are not about one step show `[bot]` or a path.
 
 > **Tip:** To see more steps while you follow a run, choose **More (⋯) > Step list > Compact** in the steps toolbar, or
 > press **Ctrl+Alt+D**. The rows get smaller; nothing else changes. Studio remembers your choice in this browser.
+> Each step shows its main settings as small labels (name, then value), and each If, Loop or Try ends with an
+> **End If**, **End Loop** or **End Try** line, so you can see where a block stops while the run moves through it.
 
 ## 3. Follow the run: Run dock and Run window
 

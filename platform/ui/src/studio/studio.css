@@ -1365,3 +1365,24 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .is-compact .st-fline { height: 17px; }
 .is-compact .st-fbranches { gap: 12px; margin-top: 6px; padding: 6px; }
 .is-compact .st-fframe { gap: 6px; margin-top: 6px; padding: 6px 9px; }
+/* Phase 2.2: a step's inputs as pills (name in --ui-text-2, value in --ui-text, both on --ui-bg, as checked by
+   check-contrast; the pill keeps its white on a hovered or selected row), and the thin End row closing a block (text
+   --ui-text-2 on --ui-bg; 22 px to click). */
+.st-sum-pills { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; }
+.st-sum-pill { flex: 0 1 auto; min-width: 0; max-width: 240px; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
+  border: 1px solid var(--ui-divider); border-radius: 10px; background: var(--ui-bg); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.st-sum-k { flex: none; color: var(--ui-text-2); }
+.st-sum-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ui-text); font-weight: 600; }
+.st-sum-pill.is-out .st-sum-v { font-family: var(--ui-mono); font-weight: 500; }
+.st-sum-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); }
+.st-sum-more { flex: none; font-size: 12px; color: var(--ui-text-2); }
+.is-compact .st-sum-pill { height: 18px; padding: 0 6px; }
+.st-step-end { width: 100%; height: 22px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 4px; border: 0; border-bottom: 1px solid var(--ui-divider);
+  background: var(--ui-bg); color: var(--ui-text-2); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.st-step-end:hover { background: var(--ui-row-hover); color: var(--ui-text); }
+.st-step-end.is-block-selected { background: var(--ui-selected); color: var(--ui-text); }
+.st-step-end-n { width: 30px; flex: none; }
+.st-step-end .st-guides { align-self: stretch; }
+/* under the block's icon (24 px wide), a corner from its middle to the label */
+.st-step-end-mark { flex: none; align-self: flex-start; width: 13px; height: 11px; margin-left: 11px; border-left: 2px solid var(--ui-guide);
+  border-bottom: 2px solid var(--ui-guide); border-bottom-left-radius: 4px; }

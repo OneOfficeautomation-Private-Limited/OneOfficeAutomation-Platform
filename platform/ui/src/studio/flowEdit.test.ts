@@ -175,7 +175,9 @@ describe("E1 step editing", () => {
     const iff: Flow = { kind: "TaskBot", id: "a", name: "A", steps: [{ id: "i", action: "core/if", children: [], else: [] }] };
     const ei = addBranch(iff, "i", "elseIf");
     expect(ei.part).toBe("elseIf:0");
-    expect(stepRows(ei.flow.steps).flatMap((r) => r.kind === "section" ? [r.label] : [])).toEqual(["Else if (no condition)", "Else"]);
+    // the empty Else is not drawn (Phase 2.2) unless asked for
+    expect(stepRows(ei.flow.steps).flatMap((r) => r.kind === "section" ? [r.label] : [])).toEqual(["Else if (no condition)"]);
+    expect(stepRows(ei.flow.steps, new Set(), 0, [], { showElse: new Set(["i"]) }).flatMap((r) => r.kind === "section" ? [r.label] : [])).toEqual(["Else if (no condition)", "Else"]);
   });
 
   it("keeps folded blocks in the ui section and still counts their lines", () => {

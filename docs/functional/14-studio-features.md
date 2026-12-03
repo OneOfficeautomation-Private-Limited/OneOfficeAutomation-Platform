@@ -128,6 +128,13 @@ New items go into the selected folder (or the folder of the selected file). Clos
   **Ctrl+Alt+D** (`view.density`). Compact rows are 28 px instead of 36 px (`--ui-step`), part headings 22 px instead of
   28 px, the indent 16 px instead of 22 px (`--st-indent`) and the step's own tools 22 px instead of 28 px; Flow view
   boxes shrink by the same ratio. Only sizes change. Kept per person in this browser (`editor.density`).
+- **Compact cards** (Phase 2.2, Dec 2026): a step's first three inputs show as pills (name, then value; `summaryParts` in
+  `toolkits.ts`), then where its outputs are kept; a condition, a loop or the step's note stays a sentence. The text
+  form (`summarize`) stays for the tooltip, screen readers, search and the Flow view. If, Loop, While, Try and Switch
+  end with a thin **End If** / **End Loop** … row (row kind `end`, drawn only in Studio's List view): not a step, no
+  line number, not selectable, movable or a breakpoint; a click selects the block. An **empty Else is not drawn** (List
+  and Flow view); the If's ⋮ menu has **Add Else**, which shows it selected so the next actions go in it. New If steps
+  still keep `else: []`, so files do not change.
 - Drag and drop: library actions are inserted and steps moved; a card takes drops on its top half (before) and bottom
   half (after, or into an open block); the canvas scrolls near its edges.
 - The step menu (⋮, right-click, Shift+F10) also has Run from here, Run from here with default values, Run this step

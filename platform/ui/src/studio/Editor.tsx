@@ -36,7 +36,8 @@ const openUrl = (flow: Flow): string | undefined => {
   return find(flow.steps);
 };
 import { VariableChooser } from "./ValueSources";
-import { agentRows, describeAction, startState, stepRows, summarize, toolkitMark, type StepRow } from "./toolkits";
+import { agentRows, describeAction, startState, stepRows, summarize, summaryParts, toolkitMark, type StepRow } from "./toolkits";
+import { EndRow, SummaryPills } from "./StepCard";
 import { AA_NAMES } from "./aaNames";
 import { FORMER_NAMES, FORMER_TOOLKIT_NAMES } from "./formerNames";
 import { MailSwitchDialog } from "./MailSwitchDialog";
@@ -392,7 +393,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     wrapRef.current?.requestFullscreen?.().catch(() => {});   // refused or not offered: the page area is used
   };
   const folded = useMemo(() => foldedSet(flow), [flow]);
-  const { rows, handlerFrom } = useMemo(() => agentRows(flow, folded, packages), [flow, folded, packages]);
+  // Phase 2.2: End rows close the blocks; an empty Else is drawn only while it is selected (the If's menu has Add Else)
+  const elseShown = selected.flatMap((k) => { const p = parseSection(k); return p?.part === "else" ? [p.id] : []; }).join("\n");
+  const { rows, handlerFrom } = useMemo(() => agentRows(flow, folded, packages, { ends: true, showElse: new Set(elseShown.split("\n")) }), [flow, folded, packages, elseShown]);
   const [rightTab, setRightTab] = useState("properties");
   useEffect(() => { if (askTrigger) { setRightTab("triggers"); setRightHidden(false); } }, [askTrigger]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [rightHidden, setRightHidden] = usePersistent("panel.details.hidden", false);
@@ -756,6 +759,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
         onSelect: () => onRunTo(step.id) },
     );
     if (innerLists(step).length) items.push({ key: "fold", label: folded.has(step.id) ? "Unfold" : "Fold", onSelect: () => act.fold([step.id], !folded.has(step.id)) });
+    // Phase 2.2: an empty Else is not drawn; this shows it (selected, so the next actions go in it)
+    if (step.action === "core/if" && !step.else?.length && chosen.length === 1) items.push({ key: "else", label: "Add Else", description: "Steps that run when no condition holds",
+      onSelect: () => { const key = sectionKey(step.id, "else"); if (step.else) onSelect([key]); else onEdit(addBranch(flow, step.id, "else").flow, [key]); } });
     return items;
   };
 
@@ -788,6 +794,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
 
   /** One line of the steps list: a step, or the heading of a block's part. */
   const rowItem = (r: StepRow) => {
+    if (r.kind === "end") return <EndRow key={"end:" + r.stepId} label={r.label} line={r.n} depth={r.depth} blockSelected={selected.includes(r.stepId)}
+      onSelectBlock={() => selectOne(r.stepId)} />;
     if (r.kind === "section") {
       const key = sectionKey(r.stepId, r.part);
       const isSel = selected.includes(key);
@@ -820,8 +828,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           <span className="st-guides" style={{ width: `calc(${r.depth} * var(--st-indent))` }} />
           <IconTile name={info.mark.icon} color={info.mark.color} size={24} />
           <strong>{info.name}</strong>
-          {(() => { const sum = r.step.action === "core/run_bot" && r.step.args?.automation && !r.step.note ? runSummary(r.step) : summarize(r.step, packages);
-            return <span className="st-step-sum" title={sum || undefined}>{sum}</span>; })()}
+          {/* Phase 2.2: the inputs as pills; a Run agent step's line stays a sentence */}
+          {(() => { if (r.step.action === "core/run_bot" && r.step.args?.automation && !r.step.note) { const sum = runSummary(r.step); return <span className="st-step-sum" title={sum}>{sum}</span>; }
+            return <SummaryPills parts={summaryParts(r.step, packages)} text={summarize(r.step, packages)} />; })()}
           {r.folded && <span className="st-pill">{r.hidden} {r.hidden === 1 ? "step" : "steps"} folded</span>}
           {r.step.disabled && <span className="st-badge" title="Disabled: kept in the agent, skipped when it runs">Disabled</span>}
           {r.step.retry?.max ? <span className="st-badge is-info" title="Tried again when it fails (If this step fails)">Retries {r.step.retry.max}×</span> : null}
