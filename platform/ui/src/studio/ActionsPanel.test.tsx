@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PackageManifest } from "../api/client";
+import type { PackageManifest, StudioApi } from "../api/client";
 import { act } from "react";
 import { ActionsPanel } from "./Editor";
+import { SnippetsPanel } from "./Snippets";
 
 const PACKAGES: PackageManifest[] = [
   { id: "ooa.application", name: "Application", version: "1.0.0", actions: [
@@ -136,5 +137,34 @@ describe("the action library (usage review item 26)", () => {
     fireEvent.keyDown(groups[0], { key: letter });
     expect((document.activeElement as HTMLElement).dataset.name?.toLowerCase().startsWith(letter.toLowerCase())).toBe(true);
     expect(document.activeElement?.classList.contains("st-group")).toBe(true);
+  });
+
+  it("has a Snippets tab beside the toolkits that lists, searches, inserts and deletes snippets (Phase 2.10)", async () => {
+    const step = { id: "s1", action: "core/comment", args: { text: "x" } };
+    let saved = [{ name: "Mine", description: "Our header", steps: [step] }];
+    const api = {
+      snippets: vi.fn(async () => [...saved, { name: "Try and log the error", description: "Logs it", steps: [step, step], builtIn: true }]),
+      deleteSnippet: vi.fn(async (n: string) => { saved = saved.filter((s) => s.name !== n); }),
+    } as unknown as StudioApi;
+    const onInsert = vi.fn();
+    render(<ActionsPanel packages={PACKAGES} onAdd={() => {}} onTrigger={() => {}} snippets={<SnippetsPanel api={api} onInsert={onInsert} />} />);
+    expect(screen.getByRole("tab", { name: "Toolkits" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "Snippets" }));
+    expect(await screen.findByRole("list", { name: "In this workspace" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Built in" }).textContent).toContain("Try and log the error");
+    expect(screen.queryByRole("button", { name: "Delete the snippet Try and log the error" })).toBeNull();   // built-ins stay
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search snippets" }), { target: { value: "header" } });
+    expect(screen.queryByRole("list", { name: "Built in" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Mine/ }));
+    expect(onInsert).toHaveBeenCalledWith({ steps: [step], variables: [] }, "Mine");
+    fireEvent.click(screen.getByRole("button", { name: "Delete the snippet Mine" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Delete" })); });
+    expect(api.deleteSnippet).toHaveBeenCalledWith("Mine");
+    expect(await screen.findByText("No snippet matches.")).toBeTruthy();
+    // the tab chosen is kept for next time
+    cleanup();
+    render(<ActionsPanel packages={PACKAGES} onAdd={() => {}} onTrigger={() => {}} snippets={<SnippetsPanel api={api} onInsert={onInsert} />} />);
+    expect(screen.getByRole("tab", { name: "Snippets" }).getAttribute("aria-selected")).toBe("true");
+    await screen.findByRole("list", { name: "Built in" });
   });
 });

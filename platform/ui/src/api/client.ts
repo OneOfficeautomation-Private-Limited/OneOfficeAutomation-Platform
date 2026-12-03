@@ -129,6 +129,13 @@ export type FlowOnError = { as?: string; message_to?: string; line_to?: string; 
 /** An agent to start from (Create > Start from): its variables and steps are copied into the new agent. */
 /** One entry of Help > What's new (Phase 1.9): when, what, one line, and a docs page (a path under the docs address). */
 export type WhatsNewEntry = { date: string; title: string; text: string; doc?: string };
+/** Phase 2.10: a named group of steps to insert again, with the variables they use. */
+export type Snippet = { name: string; description?: string; steps: FlowStep[]; variables: FlowVariable[]; builtIn?: boolean };
+/** Phase 2.11: a Run agent step in a caller that maps a renamed input (inputs) or output (output_map); clash when the new name is already there. */
+export type RenameIoKey = { where: "inputs" | "output_map"; from: string; to: string; clash: boolean };
+export type RenameIoCaller = { path: string; name: string; steps: { step: string; line: number; keys: RenameIoKey[] }[]; readOnly?: string };
+export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path: string; folder: string }[];
+  changed?: { path: string; keys: number }[]; skipped?: { path: string; why: string }[] };
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 
 /** Something the check on save found: the step, the field, what is wrong and how to fix it. */
@@ -370,6 +377,22 @@ export class StudioApi {
   }
   async crRepo(q = "") { const r = await this.call<{ bots?: RepoAgent[]; mapping?: Record<string, string> }>("GET", "cr/repo?q=" + encodeURIComponent(q)); return { agents: r.bots ?? [], mapping: r.mapping ?? {} }; }
   async crVersions(path: string) { return (await this.call<{ versions?: RepoVersion[] }>("GET", "cr/versions?path=" + encodeURIComponent(path))).versions ?? []; }
+  /**
+   * Phase 2.11: an agent's input or output renamed. Without apply, the callers' Run agent steps that map the old name;
+   * with apply, those in `only` are rewritten and saved (open tabs are left to the editor).
+   */
+  renameIo(body: { path: string; from: string; to: string; apply?: boolean; only?: string[] }) {
+    return this.call<RenameIoResult>("POST", "refactor/rename-io", body);
+  }
+  /** Phase 2.10: the snippets that ship with Studio (builtIn), then the workspace's own (.ooa/snippets). */
+  async snippets() { return (await this.call<{ snippets?: Snippet[] }>("GET", "snippets")).snippets ?? []; }
+  /** Saves a snippet in the workspace; one with the same name is replaced only with replace. */
+  saveSnippet(s: Snippet & { replace?: boolean }) { return this.call<{ saved: string }>("PUT", "snippets", s); }
+  deleteSnippet(name: string) { return this.call<{ deleted: string }>("DELETE", "snippets?name=" + encodeURIComponent(name)); }
+  /** One version's file from the repository, read only (Phase 2.9: versions compared step by step). */
+  crVersion(path: string, version: number | "latest" | "production") {
+    return this.call<{ path: string; version: number; flow: Flow }>("GET", "cr/version?path=" + encodeURIComponent(path) + "&version=" + encodeURIComponent(String(version)));
+  }
   crCheckout(path: string, version?: number) {
     return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[] }>("POST", "cr/checkout", version ? { path, version } : { path });
   }

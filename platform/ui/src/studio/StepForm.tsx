@@ -8,6 +8,8 @@ import { ColumnField, knownColumns, knownSessions, MoreConditions, SessionField 
 import { DatePatternField, DelimiterField, EncodingField, LocaleField, SizeField, TimeZoneField } from "./PickerFields";
 import { addBranch, fieldOrder, findAction, findStep, groupFields, labelsInScope, loopLabelsAround, parseLoose, setArg, setStepPolicy, showValue, type PanelGroup } from "./flowEdit";
 import { CaptureEditor } from "./CaptureEditor";
+import { CodeInput } from "./CodeInput";
+import { codeLanguageOf } from "./codeFields";
 import { ConnectionField, ElementActionSelect, WindowEditor } from "./KindFields";
 import {
   connectionInputs, EACH_KINDS, elementFields, helpText, isElementAction, LOOP_LABELS, loopIsMore, loopMode, outcomeOf, shownWhen, TIMEOUT_FIELDS,
@@ -404,6 +406,9 @@ export function InputField({ action, name, label, spec, required, value, onCommi
   if (spec.type === "boolean" && !spec.enum?.length)
     return <TickField id={tickId} name={name} label={label + (required ? " *" : "")} value={value} defaultValue={spec.default} tone={spec["x-ooa-tone"]}
       info={info} onCommit={onCommit} apply={apply} />;
+  // a script or code input opens in the code editor (Phase 2.10)
+  const code = codeLanguageOf(action, name);
+  if (code) return <CodeInput label={label + (required ? " *" : "")} info={info} language={code} value={value} placeholder={fallback || undefined} onCommit={onCommit} />;
   return (
     <Field label={(name.endsWith("_bytes") ? label.replace(/ \(bytes\)$/, "") : label) + (required ? " *" : "")} layout="beside" info={info}>{(id) => {
       if (spec.enum?.length) {

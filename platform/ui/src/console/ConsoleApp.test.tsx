@@ -2732,9 +2732,19 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(await within(versions).findByLabelText("Select v2"));
     fireEvent.click(within(versions).getByLabelText("Select v3"));
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Compare" })); });
-    expect(await screen.findByText(/line\(s\) added, 0 removed/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("dialog", { name: "v2 to v3 of Invoice intake" })).getByRole("button", { name: /close/i }));
-    fireEvent.click(within(versions).getByRole("button", { name: "Ask to make live" }));
+    // Phase 2.9: the steps compared by id (v3 adds an If with a Log inside), and the raw files with Show as text
+    const cmp = await screen.findByRole("dialog", { name: "v2 to v3 of Invoice intake" });
+    expect(within(cmp).getByRole("status").textContent).toBe("Steps: 2 added");
+    expect(within(within(cmp).getByRole("list", { name: "Step changes" })).getByRole("button", { name: /^Line 3, .*, added$/ })).toBeTruthy();
+    fireEvent.click(within(cmp).getByRole("button", { name: "Show as text" }));
+    expect(within(cmp).getByText(/line\(s\) added, 0 removed/)).toBeTruthy();
+    fireEvent.click(within(cmp).getByRole("button", { name: "Show the steps" }));
+    fireEvent.click(within(cmp).getByRole("button", { name: /^Line 2, .*, added$/ }));   // opens the step in its version's view
+    expect(screen.queryByRole("dialog", { name: "v2 to v3 of Invoice intake" })).toBeNull();
+    expect(within(d).getByRole("tab", { name: /^Steps/ }).getAttribute("aria-selected")).toBe("true");
+    expect((within(d).getByLabelText("Version shown") as HTMLSelectElement).value).toBe("3");
+    fireEvent.click(within(d).getByRole("tab", { name: /^Versions/ }));
+    fireEvent.click(within(within(d).getByRole("table", { name: "Versions" })).getByRole("button", { name: "Ask to make live" }));
     fireEvent.change(within(d).getByLabelText(/Ask for v2 to go live/), { target: { value: "Roll back" } });
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Ask" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "repo/production", body: { path: "Finance/Invoice intake.flow.json", version: 2, comment: "Roll back" } }));

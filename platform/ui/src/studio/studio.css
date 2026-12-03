@@ -1316,6 +1316,13 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-var-th:hover { background: var(--ui-row-hover); }
 .st-var-table tbody tr { cursor: pointer; }
 .st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* Phase 2.13: in a narrow Details panel the table scrolls sideways inside its box (its width never widens the panel)
+   and the Name column stays in place */
+.st-var-table-wrap { width: 0; min-width: 100%; max-width: 100%; }
+.st-var-table tbody tr { background: var(--ui-bg); }
+.st-var-table tbody tr:hover { background: var(--ui-row-hover); }
+.st-var-table th:first-child, .st-var-table td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: inset -1px 0 0 var(--ui-border); }
+.st-var-table td:first-child { background: inherit; }
 /* Phase 1.9: a folder's README.md above its list, folded from its header; the README switch in the list tools */
 .st-readme { border-bottom: 1px solid var(--ui-border); background: var(--ui-bg); }
 .st-readme-head { display: flex; align-items: center; gap: 6px; min-height: var(--ui-bar-h, 30px); padding: 2px 8px; }
@@ -1410,3 +1417,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* under the block's icon (24 px wide), a corner from its middle to the label */
 .st-step-end-mark { flex: none; align-self: flex-start; width: 13px; height: 11px; margin-left: 11px; border-left: 2px solid var(--ui-guide);
   border-bottom: 2px solid var(--ui-guide); border-bottom-left-radius: 4px; }
+
+/* Phase 2.10: the Actions panel's Toolkits and Snippets tabs, compact */
+.st-actions-tabs { height: 30px; flex: none; }
+.st-snippets { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }

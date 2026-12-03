@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, Field, Icon, IconTile, keyOf, Select, SidePanel, TextInput, usePersistent, type IconName } from "../components";
+import { Button, CodeEditor, Field, Icon, IconTile, keyOf, languageOfFile, Select, SidePanel, TextInput, usePersistent, type IconName } from "../components";
 
 /**
  * Editors for the items other than agents: forms, document types, Prompt Skills and scripts (workflows: the orchestration
@@ -235,24 +235,21 @@ export function SkillEditor({ data, onChange, name }: { data: Obj; onChange: Cha
   );
 }
 
-/** Scripts and other text: a plain editor with line numbers' count; each change is kept when the field loses focus. */
-export function TextEditor({ text, onChange, language }: { text: string; onChange: Change<string>; language: string }) {
+/**
+ * Scripts and other text in the code editor (Phase 2.10): colours by the file's language, line numbers, bracket matching,
+ * folding, search (Ctrl+F) and Tab to indent; Esc then Tab leaves it. What is typed is kept when the editor loses focus.
+ */
+export function TextEditor({ text, onChange, language, path }: { text: string; onChange: Change<string>; language: string; path?: string }) {
+  const [draft, setDraft] = useState(text);
+  const [seen, setSeen] = useState(text);
+  if (text !== seen) { setSeen(text); setDraft(text); }   // reloaded, or undone
   return (
     <div className="st-doc">
-      <section className="st-card st-code" aria-label="Script">
+      <section className="st-card st-code" aria-label="Script"
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && draft !== text) onChange(draft); }}>
         <h2>{language}</h2>
-        <textarea key={text} className="ui-input ui-textarea ui-mono st-code-area" aria-label={language} spellCheck={false} defaultValue={text}
-          onBlur={(e) => { if (e.currentTarget.value !== text) onChange(e.currentTarget.value); }}
-          onKeyDown={(e) => {
-            // Tab indents instead of leaving the editor; Esc then Tab leaves it, so keyboard users are never trapped
-            const t0 = e.currentTarget;
-            if (e.key === "Escape") { t0.dataset.leave = "1"; return; }
-            if (e.key !== "Tab" || e.shiftKey || t0.dataset.leave === "1") { delete t0.dataset.leave; return; }
-            e.preventDefault();
-            const t = e.currentTarget, a = t.selectionStart;
-            t.setRangeText("    ", a, t.selectionEnd, "end");
-          }} />
-        <p className="st-muted">{text.split("\n").length} lines. Tab indents. Agents run it with the Scripts toolkit (Run Python, Run PowerShell and so on).</p>
+        <CodeEditor value={draft} onChange={setDraft} language={path ? languageOfFile(path) : "text"} label={language} lines={24} />
+        <p className="st-muted">{draft.split("\n").length} lines. Tab indents; Esc then Tab leaves the editor. Agents run it with the Scripts toolkit (Run Python, Run PowerShell and so on).</p>
       </section>
     </div>
   );

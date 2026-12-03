@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Flow } from "../api/client";
 import {
   binarySummary, compatible, directionOf, guessType, holdsType, isoSpan, lastValues, parseTime, parseTimeSpan, renameRefs, saveVariable, TYPE_STYLE, TYPES,
-  uniqueName, usageCount,
+  uniqueName, usageCount, renamedIo, renameIoKeys,
 } from "./variables";
 
 const flow = (): Flow => ({ kind: "TaskBot", id: "a", name: "A",
@@ -134,5 +134,31 @@ describe("variables", () => {
     const r = renameRefs(f, "err", "problem");
     expect(r.onError!.as).toBe("problem");
     expect(r.onError!.steps[0].args).toEqual({ message: "${problem.message}" });
+  });
+});
+
+describe("renaming an input or output updates callers (Phase 2.11)", () => {
+  it("knows a rename of an input or output, and nothing else", () => {
+    expect(renamedIo({ name: "amount", type: "Number", direction: "input" }, { name: "value", type: "Number", direction: "input" })).toEqual({ from: "amount", to: "value" });
+    expect(renamedIo({ name: "total", type: "Number", direction: "output" }, { name: "sum", type: "Number" })).toEqual({ from: "total", to: "sum" });
+    expect(renamedIo({ name: "x", type: "Number" }, { name: "y", type: "Number" })).toBeNull();   // inside the agent only
+    expect(renamedIo({ name: "x", type: "Number", direction: "input" }, { name: "x", type: "String", direction: "input" })).toBeNull();
+    expect(renamedIo(undefined, { name: "x", type: "Number", direction: "input" })).toBeNull();
+  });
+
+  it("renames the keys of Run agent steps that run that agent, in place, nested and in subflows, leaving clashes", () => {
+    const caller: Flow = { kind: "TaskBot", id: "p", name: "P", steps: [
+      { id: "r1", action: "core/run_bot", args: { automation: "child", inputs: { amount: 5, note: "n" }, output_map: { total: "sum" } } },
+      { id: "i1", action: "core/if", args: {}, children: [{ id: "r2", action: "core/run_bot", args: { automation: "child", inputs: { amount: 1, value: 2 } } }] },
+      { id: "r3", action: "core/run_bot", args: { automation: "other", inputs: { amount: 9 } } }],
+      subflows: [{ name: "S", steps: [{ id: "r4", action: "core/run_bot", args: { automation: "child", inputs: { amount: 7 } } }] }] };
+    const r = renameIoKeys(caller, "child", "amount", "value");
+    expect(r.keys).toBe(2);
+    expect(Object.keys(r.flow.steps[0].args!.inputs as object)).toEqual(["value", "note"]);
+    expect(r.flow.steps[1].children![0].args!.inputs).toEqual({ amount: 1, value: 2 });   // already gives value: left as it is
+    expect(r.flow.steps[2].args!.inputs).toEqual({ amount: 9 });   // runs another agent
+    expect(r.flow.subflows![0].steps[0].args!.inputs).toEqual({ value: 7 });
+    expect(renameIoKeys(caller, "child", "total", "grand").flow.steps[0].args!.output_map).toEqual({ grand: "sum" });
+    expect(renameIoKeys(caller, "nobody", "amount", "value").flow).toBe(caller);   // nothing changed: the same agent
   });
 });

@@ -6,6 +6,8 @@ import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Fiel
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
 import { FileProperties } from "./FileProperties";
 import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
+import type { CompareHost } from "./VersionCompare";
+import type { OpenTabsHost } from "./RenameCallers";
 import { DocumentEditor, FormEditor, SkillEditor, TextEditor } from "./ItemEditors";
 import { modulePart } from "../modules/pages";
 
@@ -17,7 +19,8 @@ import { displayName } from "./itemTypes";
 import { CommandMenu, type StudioView } from "./CommandMenu";
 import { ActionsPanel, AgentView, SHOW_PROBLEMS_EVENT, type StepsClipboard } from "./Editor";
 import { StatusBar } from "./StatusBar";
-import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, swapSubflow, type Part, type Place } from "./flowEdit";
+import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
+import { SnippetsPanel } from "./Snippets";
 import { isFinished, type LiveRun } from "./RunPanel";
 import { aiAgentTemplate, isAiAgent } from "./aiAgent";
 import { AiAgentEditor } from "./AiAgentEditor";
@@ -254,6 +257,16 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (next !== view) edit(swapSubflow(next, list), [step.id]);
   };
   // an action picked after the "+" between two steps or Ctrl+Alt+A (Phase 1.3): at that place, else after the selection
+  /** Phase 2.10: a snippet goes in after the selected step as pasted steps (new ids; the variables it uses that are missing are added). */
+  const insertSnippet = (clip: Clip, name: string) => {
+    if (!agent) return;
+    const list = agent.list ?? null, view = swapSubflow(agent.flow, list);
+    const have = new Set((view.variables ?? []).map((v) => v.name));
+    const p = pasteSteps(view, clip, spotFor(view, agent.selected, false));
+    edit(swapSubflow(p.flow, list), p.ids);
+    const added = clip.variables.filter((v) => !have.has(v.name)).map((v) => "$" + v.name);
+    setNotice("Inserted the snippet " + name + (added.length ? "; added the variable" + (added.length === 1 ? " " : "s ") + added.join(", ") : "") + ".");
+  };
   const insertPicked = (action: string, targetId: string | null, where: Place) => {
     if (!agent) return;
     const list = agent.list ?? null, view = swapSubflow(agent.flow, list);
@@ -484,6 +497,19 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (flow) setActive(local);
     setNotice(note);
   };
+  // Phase 2.11: a renamed input or output changes the callers open in tabs there (one undo step, left unsaved)
+  const tabsHost: OpenTabsHost = {
+    agents: () => tabsRef.current.flatMap((t) => t.kind === "agent" ? [{ path: t.path, flow: t.flow }] : []),
+    update: (path, next) => {
+      const t = tabsRef.current.find((x) => x.path === path);
+      if (!t || t.kind !== "agent" || lockedWhy(t)) return false;
+      patch(path, (x) => ({ ...x, flow: next, past: [...x.past, x.flow].slice(-MAX_UNDO), future: [] }));
+      return true;
+    } };
+  // Phase 2.9: Versions compares with the copy as it is open here (unsaved changes too) and opens a step of it
+  const compareHost: CompareHost = { packages,
+    openFlow: (local) => { const t = tabsRef.current.find((x) => x.path === local); return t?.kind === "agent" ? t.flow : undefined; },
+    openStep: (local, stepId) => { open({ name: local.split("/").pop()!, path: local, type: "bot" }, { select: stepId }); } };
   const [repoLink, setRepoLink] = useState<RepoRequest | null>(null);   // the console agent page's Edit, Clone or Copy to Private
   // in the console the Public list is the console's, so the agent repository's part that carries out Edit, Clone and
   // Copy to Private runs out of sight, from the first such request on (its Copy dialog still shows)
@@ -753,7 +779,8 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
 
       <Wrap><div className={embedded ? "st-body st-embedded-body" : "st-body"}>
         {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={info?.controlRoom ?? null} onView={(v) => { setView(v); setActive(null); }} />}
-        {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} onInsert={insertPicked} simple={simple} onSimple={setSimple} onTrigger={(kind, where) => {
+        {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} onInsert={insertPicked} simple={simple} onSimple={setSimple}
+            snippets={<SnippetsPanel api={api} onInsert={insertSnippet} canInsert={!locked} />} onTrigger={(kind, where) => {
           if (where === "studio") { setAskTrigger({ kind, n: Date.now() }); return; }
           // One CommandCenter's triggers start the agent checked in there: its Create trigger, for this agent
           const cr = info?.controlRoom;
@@ -819,7 +846,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                 run={agent.run} breakpoints={agent.breakpoints} onToggleBreakpoint={toggleBreakpoint} onStop={stopRun} onDebug={debugCommand}
                 canUndo={agent.past.length > 0} canRedo={agent.future.length > 0} onUndo={undo} onRedo={redo}
                 clipboard={clipboard} onClipboard={setClipboard} onRunFrom={runFrom} onRunTo={runTo} onNotice={setNotice} onError={fail}
-                onOpenChild={openChild} onOpenPath={openPath} onNewConnection={() => setWizard(true)} dirty={isDirty(agent)}
+                onOpenChild={openChild} onOpenPath={openPath} onNewConnection={() => setWizard(true)} dirty={isDirty(agent)} tabs={tabsHost}
                 onChecked={(found) => patch(agent.path, (t) => ({ ...t, problems: found, checked: true }))} /></>
             : item
             ? <ItemView key={item.path} tab={item} tree={tree} onChange={editItem} canUndo={item.past.length > 0} canRedo={item.future.length > 0} onUndo={undo} onRedo={redo}
@@ -829,7 +856,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
               ? <Automation view={view} tree={tree} onPublic={embedded?.onPublic} startNew={embedded?.startNew}
                   publicCount={publicCount}
                   publicView={embedded ? undefined : <PublicRepository api={api} status={cr} home={crHome} onStatus={setCr} onCheckOut={checkOut} onOpenLocal={openLocal} onCount={setPublicCount}
-                    request={repoLink} onRequestDone={() => setRepoLink(null)} onNotice={setNotice} onError={fail} />} onRepoLink={setRepoLink} search={search} blueprints={blueprints.filter((b) => allInstalled([...b.steps, ...(b.subflows ?? []).flatMap((s) => s.steps), ...(b.onError?.steps ?? [])], packages))} onOpen={open} onCreated={created} onNewFolder={(p) => setNewFolderIn(p)} onDelete={setDeleting}
+                    request={repoLink} onRequestDone={() => setRepoLink(null)} onNotice={setNotice} onError={fail} compare={compareHost} />} onRepoLink={setRepoLink} search={search} blueprints={blueprints.filter((b) => allInstalled([...b.steps, ...(b.subflows ?? []).flatMap((s) => s.steps), ...(b.onError?.steps ?? [])], packages))} onOpen={open} onCreated={created} onNewFolder={(p) => setNewFolderIn(p)} onDelete={setDeleting}
                   repo={cr.connected ? { states: repoStates, onCheckIn: setCheckingIn, onUndo: (local, repoPath) => setUndoing({ local, repoPath }), onRevert: setReverting } : undefined}
                   api={api} onMoved={moved} onChanged={() => { loadStates(); return reloadTree(); }} onNotice={setNotice} onError={fail} />
               : treeError
@@ -1005,7 +1032,7 @@ function ItemView({ tab, tree, onChange, canUndo, canRedo, onUndo, onRedo, api, 
       </div>
       {tab.itemType === "script" || !data
         ? <>{!data && tab.itemType !== "script" && <p className="st-alert" role="alert">This file is not valid JSON, so it opens as text. Repair it and save.</p>}
-            <TextEditor text={tab.text} onChange={onChange} language={tab.itemType === "script" ? SCRIPT_LANGUAGE[ext] ?? "Script" : "Text"} />
+            <TextEditor text={tab.text} onChange={onChange} path={tab.path} language={tab.itemType === "script" ? SCRIPT_LANGUAGE[ext] ?? "Script" : "Text"} />
             {scriptRun && !scriptRun.busy && <section className="st-card st-script-out" aria-label="Script output">
               <h2>Output <span className={"st-run-state is-" + (scriptRun.status === "success" ? "success" : "failed")}>{scriptRun.status === "success" ? "Done" : scriptRun.status}</span>
                 {scriptRun.exit !== undefined && <span className="st-muted"> exit code {String(scriptRun.exit)}</span>}</h2>

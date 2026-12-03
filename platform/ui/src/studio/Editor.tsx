@@ -1,5 +1,5 @@
 import { errorText } from "../api/client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ClipboardEvent, type PointerEvent as ReactPointerEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ClipboardEvent, type PointerEvent as ReactPointerEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { simplePackages } from "./simpleMode";
 import { SapImportDialog } from "./sapRecording";
 import type { AgentSummary, Builtins, DebugCommand, Flow, FlowStep, OpenWindow, PackageManifest, Problem, RetryPolicy, StudioApi } from "../api/client";
@@ -8,7 +8,7 @@ import { AgentRepoFiles } from "./RepoFiles";
 import { actionFor, desktopActionFor, fillWindowFromCapture, longRecordedVariables, recordedVariables, shareDesktopWindow, shortenRecordedNames, type Captured } from "./capture";
 import { WhereDialog } from "./CaptureEditor";
 import { AssistantDialog, DependenciesPanel, FlowDiagram } from "./AgentsTogether";
-import { Button, Dialog, Field, fromMenu, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, pointerOf, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, TreeTools, usePaletteCommands, usePanelSize, usePersistent, withKey, type MenuItem, type MenuPoint, reportMinor } from "../components";
+import { Button, Dialog, Field, fromMenu, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, pointerOf, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, TreeTools, usePaletteCommands, usePanelSize, usePersistent, withKey, type MenuItem, type MenuPoint, type PaletteCommand, reportMinor } from "../components";
 import { ACTIONS_HELP, DETAILS_HELP, EDITOR_HELP, OUTPUT_HELP } from "./studioHelp";
 import { ConditionEditor, SpecFields } from "./ConditionEditor";
 import {
@@ -27,6 +27,8 @@ import { lastValues, varRef } from "./variables";
 import { densityMenu, fitFlow, OverviewStrip, useDensity, useScrollToStep, useZoom, ZoomBox } from "./EditorView";
 import { ConnectorsDialog, SavedConnectionsDialog } from "./WorkspaceTools";
 import { useVars, VariableDialog, VariablesPanel, VarsContext, type NewVariable, type VarsCtx, type WhereChoice } from "./VariablesPanel";
+import type { OpenTabsHost } from "./RenameCallers";
+import { SaveSnippetDialog } from "./Snippets";
 
 /** The address of the agent's first Open page step, to suggest when a capture opens a new page. */
 const openUrl = (flow: Flow): string | undefined => {
@@ -58,6 +60,8 @@ const formerMatch = (id: string, q: string) => q ? FORMER_NAMES[id]?.find((n) =>
 /** Drag data: a step being moved, or an action from the library being added. */
 const STEP_DRAG = "application/x-ooa-step";
 const ACTION_DRAG = "application/x-ooa-action";
+/** Phase 2.13: the Details panel's tabs as palette commands, so typing "variab" or "trig" finds them. */
+const DETAILS_TABS = [["variables", "Open the Variables tab"], ["properties", "Open Properties"], ["triggers", "Open Triggers"], ["deps", "Open Dependencies"]] as const;
 
 /**
  * The action library on the left: toolkits with their mark and count, searchable, one open at a time. Clicking an
@@ -85,7 +89,9 @@ const CATCH_CHOICES: [string, string][] = [
 ];
 const CATCH_CODES = new Set(CATCH_CHOICES.map(([c]) => c));
 
-export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert, onTrigger, simple = false, onSimple }: { packages: PackageManifest[]; onAdd: (action: string) => void;
+export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert, onTrigger, simple = false, onSimple, snippets }: { packages: PackageManifest[]; onAdd: (action: string) => void;
+  /** Phase 2.10: the Snippets tab beside the toolkits; without it the panel shows the toolkits only. */
+  snippets?: ReactNode;
   /** Adds an action at a place asked for with the "+" between two steps or Ctrl+Alt+A. */
   onInsert?: (action: string, targetId: string | null, where: Place) => void;
   onTrigger?: (kind: string, where: "studio" | "server") => void; simple?: boolean; onSimple?: (on: boolean) => void }) {
@@ -93,6 +99,7 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
   const packages = (simple ? simplePackages(all) : all).map((p) => ({ ...p, actions: p.actions.filter((a) => !RETIRED_ACTIONS.has(p.id + "/" + a.id)) }));
   if (simple) onTrigger = undefined;
   const [query, setQuery] = useState("");
+  const [tab, setTab] = usePersistent<"toolkits" | "snippets">("panel.actions.tab", "toolkits");   // Phase 2.10
   // the toolkits open (a click opens one and closes the rest; Expand all opens every one, item 3 of the fix list of 27 Nov 2026, 3e)
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const flip = (id: string, on: boolean) => setOpen(on ? new Set([id]) : new Set([...open].filter((x) => x !== id)));
@@ -202,6 +209,10 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
     <><SidePanel title="Actions" side="left" collapsed={hidden} onToggle={() => setHidden(!hidden)} className="st-actions"
       actions={<HelpButton topic={ACTIONS_HELP} />}
       style={width ? { width } : undefined} panelRef={(el) => { panel.current = el; }}>
+      {snippets && <div className="ov-tabs st-actions-tabs" role="tablist" aria-label="Actions or snippets">
+        <button type="button" role="tab" className="ov-tab" aria-selected={tab === "toolkits"} onClick={() => setTab("toolkits")}>Toolkits</button>
+        <button type="button" role="tab" className="ov-tab" aria-selected={tab === "snippets"} onClick={() => setTab("snippets")}>Snippets</button></div>}
+      {snippets && tab === "snippets" ? snippets : <>
       {/* Editor A (improvement list 12 Nov 2026, item 6): Simple became Common, a two-way switch beside All */}
       {onSimple && <div className="st-common-switch" role="radiogroup" aria-label="Which actions">
         <button type="button" role="radio" aria-checked={simple} onClick={() => onSimple(true)}
@@ -273,6 +284,7 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
         })}
       </ul>
       {about && <p className="st-actions-about" role="status" title={about.text}><strong>{about.name}</strong> {about.text}</p>}
+      </>}
     </SidePanel>
     {!hidden && <Splitter label="Resize the actions panel" axis="x" grow={1} value={width} min={200} max={520}
       measure={() => panel.current?.getBoundingClientRect().width ?? 272} onChange={setWidth} />}</>
@@ -348,7 +360,7 @@ function AgentProperties({ flow, onEdit }: { flow: Flow; onEdit: (next: Flow) =>
 }
 
 export function AgentView({ api, path, flow: whole, list: shown = null, onList: setShown = () => {}, packages, selected, onSelect, onEdit: onEditWhole, onInsert, problems, checked, canUndo, canRedo, onUndo, onRedo, askTrigger,
-  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty }:
+  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty, tabs }:
   { api: StudioApi; path: string; flow: Flow;
     /** The subflow shown (null: the main steps), and switching it. */
     list?: string | null; onList?: (name: string | null) => void; packages: PackageManifest[]; selected: string[]; onSelect: (ids: string[]) => void;
@@ -363,7 +375,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     onRunTo?: (stepId: string) => void; onNotice: (text: string) => void; onError: (e: unknown) => void;
     onOpenChild: (stepId: string) => void; onOpenPath: (path: string) => void; onNewConnection: () => void;
     /** The problems a check without saving found. */
-    onChecked: (problems: Problem[]) => void; dirty: boolean }) {
+    onChecked: (problems: Problem[]) => void; dirty: boolean;
+    /** Phase 2.11: the agents open in tabs, so a renamed input or output updates callers open there. */
+    tabs?: OpenTabsHost }) {
   // Subflows: the steps list shows the main steps or one subflow. Everything below edits `flow`, a view of the agent with
   // the shown subflow's steps as its steps (swapSubflow); each edit is swapped back before it reaches the agent. The
   // Studio keeps which list is shown (library clicks and drops go into it too).
@@ -528,8 +542,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   };
   const longNames = longRecordedVariables(flow).length;
   const [noRename, setNoRename] = useState(false);
+  const [snipping, setSnipping] = useState<Clip | null>(null);   // Phase 2.10: steps being saved as a snippet
   const vars: VarsCtx = { api, flow, builtins, agents, edit: (next) => onEdit(next), newVariable: (preset) => { setNewVar(preset); setRightHidden(false); },
-    notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages };
+    notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages, path, tabs };
   const [view, setView] = usePersistent<"list" | "flow">("agent.view", "list");
   const [density, setDensity] = useDensity();   // Phase 2.1
   const [zoom, setZoom] = useZoom(wrapRef);   // Phase 2.4
@@ -738,6 +753,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       { key: "shared", label: "Shared clipboard", description: "Copy and paste between agents and OneAgentStudio windows", separatorBefore: true, items: [
         { key: "share", label: "Copy to shared clipboard", description: "Paste in any agent, in any OneAgentStudio window", onSelect: act.share },
         { key: "from-shared", label: "Paste from shared clipboard", onSelect: act.fromShared }] },
+      // Phase 2.10: the selected steps kept as a named snippet in the workspace (Actions, Snippets)
+      { key: "snippet", label: "Save as snippet…", description: "Insert them again from Actions, Snippets", onSelect: () => { const c = copySteps(flow, chosen); if (c) setSnipping(c); } },
       { key: "rename", label: "Rename", description: "Shown on the step", shortcut: keyOf("steps.rename"), onSelect: act.note },
       { key: "duplicate", label: "Duplicate", shortcut: keyOf("steps.duplicate"), separatorBefore: true, onSelect: act.duplicate },
       { key: "disable", label: (allOff ? "Enable " : "Disable ") + (chosen.length > 1 ? "steps" : "step"),
@@ -798,7 +815,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   // the command palette (Phase 1.1) offers the More menu and the selected step's ⋮ menu, as they are now
   const menuStep = chosen.length ? rows.find((r) => r.kind === "step" && r.step.id === chosen[chosen.length - 1]) : undefined;
   usePaletteCommands("editor", [...(menuStep?.kind === "step" ? fromMenu(menuItems(menuStep.step), "Step menu", "step:") : []),
-    ...fromMenu(moreItems, "More step actions", "more:")]);
+    ...fromMenu(moreItems, "More step actions", "more:"), ...DETAILS_TABS.map(([tab, label]): PaletteCommand =>
+      ({ id: "details:" + tab, label, group: "Details panel", run: () => { setRightTab(tab); setRightHidden(false); } }))]);
 
   /** One line of the steps list: a step, or the heading of a block's part. */
   const rowItem = (r: StepRow) => {
@@ -1114,6 +1132,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       {newVar && <VariableDialog flow={flow} preset={newVar} onClose={() => setNewVar(null)}
         onSave={(next, name) => { setNewVar(null); onEdit(newVar.then ? newVar.then(name, next) : next); }} />}
     </div>
+    {snipping && <SaveSnippetDialog api={api} clip={snipping} onClose={() => setSnipping(null)} onSaved={(n) => { setSnipping(null); onNotice("Saved the snippet " + n + "."); }} />}
     </VarsContext.Provider>
   );
 }
