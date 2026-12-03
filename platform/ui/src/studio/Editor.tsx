@@ -8,7 +8,7 @@ import { AgentRepoFiles } from "./RepoFiles";
 import { actionFor, desktopActionFor, fillWindowFromCapture, longRecordedVariables, recordedVariables, shareDesktopWindow, shortenRecordedNames, type Captured } from "./capture";
 import { WhereDialog } from "./CaptureEditor";
 import { AssistantDialog, DependenciesPanel, FlowDiagram } from "./AgentsTogether";
-import { Button, Dialog, Field, fromMenu, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, pointerOf, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, TreeTools, usePaletteCommands, usePanelSize, usePersistent, withKey, type MenuItem, type MenuPoint, reportMinor } from "../components";
+import { Button, Dialog, Field, fromMenu, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, pointerOf, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, TreeTools, usePaletteCommands, usePanelSize, usePersistent, withKey, type MenuItem, type MenuPoint, type PaletteCommand, reportMinor } from "../components";
 import { ACTIONS_HELP, DETAILS_HELP, EDITOR_HELP, OUTPUT_HELP } from "./studioHelp";
 import { ConditionEditor, SpecFields } from "./ConditionEditor";
 import {
@@ -57,6 +57,8 @@ const formerMatch = (id: string, q: string) => q ? FORMER_NAMES[id]?.find((n) =>
 /** Drag data: a step being moved, or an action from the library being added. */
 const STEP_DRAG = "application/x-ooa-step";
 const ACTION_DRAG = "application/x-ooa-action";
+/** Phase 2.13: the Details panel's tabs as palette commands, so typing "variab" or "trig" finds them. */
+const DETAILS_TABS = [["variables", "Open the Variables tab"], ["properties", "Open Properties"], ["triggers", "Open Triggers"], ["deps", "Open Dependencies"]] as const;
 
 /**
  * The action library on the left: toolkits with their mark and count, searchable, one open at a time. Clicking an
@@ -796,7 +798,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   // the command palette (Phase 1.1) offers the More menu and the selected step's ⋮ menu, as they are now
   const menuStep = chosen.length ? rows.find((r) => r.kind === "step" && r.step.id === chosen[chosen.length - 1]) : undefined;
   usePaletteCommands("editor", [...(menuStep?.kind === "step" ? fromMenu(menuItems(menuStep.step), "Step menu", "step:") : []),
-    ...fromMenu(moreItems, "More step actions", "more:")]);
+    ...fromMenu(moreItems, "More step actions", "more:"), ...DETAILS_TABS.map(([tab, label]): PaletteCommand =>
+      ({ id: "details:" + tab, label, group: "Details panel", run: () => { setRightTab(tab); setRightHidden(false); } }))]);
 
   /** One line of the steps list: a step, or the heading of a block's part. */
   const rowItem = (r: StepRow) => {

@@ -1010,6 +1010,15 @@ describe("new Studio", () => {
     fireEvent.change(await screen.findByRole("combobox", { name: "Find a command" }), { target: { value: "fold all" } });
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Find a command" }), { key: "Enter" });
     expect(await screen.findByRole("button", { name: /^Unfold line/ })).toBeTruthy();
+    // Phase 2.13: the Details panel's tabs are commands too
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Find a command" }), { target: { value: "variab" } });
+    expect(within(screen.getByRole("dialog", { name: "Commands" })).getAllByRole("option")[0].textContent).toContain("Open the Variables tab");
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Find a command" }), { key: "Enter" });
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Variables" }).getAttribute("aria-selected")).toBe("true"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    const labels2 = within(await screen.findByRole("dialog", { name: "Commands" })).getAllByRole("option").map((o) => o.querySelector(".ui-palette-label")!.textContent);
+    expect(labels2).toEqual(expect.arrayContaining(["Open Properties", "Open Triggers", "Open Dependencies"]));
   });
 
   it("lists the triggers beside the actions, as AA's editor: a workspace trigger opens Details, One CommandCenter's its Create trigger", async () => {
