@@ -103,14 +103,26 @@ class DebuggerTest {
         new StudioServer(ws, port, Path.of("/nonexistent")).start();
         String base = "http://127.0.0.1:" + port;
         Map<String, Object> flow = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"priv\",\"name\":\"Private\","
-                + "\"variables\":[{\"name\":\"pin\",\"type\":\"String\",\"private\":true},{\"name\":\"n\",\"type\":\"Number\"}],"
+                + "\"variables\":[{\"name\":\"pin\",\"type\":\"String\",\"private\":true},{\"name\":\"n\",\"type\":\"Number\",\"default\":40}],"
                 + "\"steps\":[{\"id\":\"s1\",\"action\":\"core/set\",\"args\":{\"variable\":\"pin\",\"value\":\"5522-hush\"}},"
                 + "{\"id\":\"s2\",\"action\":\"core/set\",\"args\":{\"variable\":\"n\",\"value\":1}}]}");
         String id = (String) call(base, "POST", "/api/runs", Map.of("flow", flow, "inputs", Map.of(), "debug", true, "breakpoints", List.of("s2"))).get("run_id");
         Map<String, Object> st = waitStoppedAt(base, id, "s2");
         assertEquals("****", ((Map<String, Object>) ((Map<String, Object>) st.get("debug")).get("variables")).get("pin"));
         assertFalse(JsonLite.write(st).contains("5522-hush"), "nothing the run shows holds the value");
+        // Phase 2.6: Evaluate and Watch at the pause, masked as Debug values are
+        Map<String, Object> ev = call(base, "POST", "/api/runs/" + id + "/evaluate", Map.of("expressions", List.of("$n + 1", "$pin", "'x' + $pin", "$nope")));
+        List<Map<String, Object>> rs = (List<Map<String, Object>>) ev.get("results");
+        assertEquals(4, rs.size(), String.valueOf(ev));
+        assertEquals(41, ((Number) rs.get(0).get("value")).intValue(), "the default 40, plus 1");
+        assertEquals("****", rs.get(1).get("value"));
+        assertEquals("****", rs.get(2).get("value"));
+        assertEquals("VAR.UNDECLARED", ((Map<String, Object>) rs.get(3).get("error")).get("code"));
+        assertFalse(JsonLite.write(ev).contains("5522-hush"));
         call(base, "POST", "/api/runs/" + id + "/debug", Map.of("command", "continue"));
+        for (int i = 0; i < 50 && call(base, "GET", "/api/runs/" + id, null).get("result") == null; i++) Thread.sleep(100);
+        Map<String, Object> late = call(base, "POST", "/api/runs/" + id + "/evaluate", Map.of("expression", "$n"));
+        assertEquals("DEBUG.NOT_STOPPED", ((Map<String, Object>) late.get("error")).get("code"), "only at a pause");
     }
 
     @SuppressWarnings("unchecked")

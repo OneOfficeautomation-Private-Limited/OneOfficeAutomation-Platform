@@ -42,7 +42,7 @@ check-out, check-in).
 | Left | One CommandCenter menu (narrow while an item is open); the Actions panel while an agent is open, with its own fold button |
 | Centre | The Agents page, the agent editor (steps toolbar: undo, redo, step tools, More, List or Flow, Assistant, Record, Capture, full screen), or another item's editor |
 | Right | Details: Properties, Variables, Triggers and Dependencies of the open agent, with its own fold button |
-| Bottom | Output panel (the run dock): Problems (with a count), Run output, Debug values and Timing; placed at the bottom, on the right or floating, and minimised to a bar |
+| Bottom | Output panel (the run dock): Problems (with a count), Run output, Debug values, Watch and Timing; placed at the bottom, on the right or floating, and minimised to a bar |
 | Status bar | A thin line along the bottom (since 3 Dec 2026): One CommandCenter connected or not, and the user; the workspace folder; how many open items are unsaved (their names on hover); the open agent's problems at the last check ("Not checked", "No problems" or a count; a click opens the Problems tab); and "Runs on: this computer" |
 
 There are no panel toggles in the top bar: each panel folds from its own button, and since 3 Dec 2026 by key from
@@ -225,8 +225,15 @@ of the applications the agent brings forward. The Run dock can be minimised; its
 - **Debug** runs with the debugger: it stops at breakpoints, or before the first step when there are none.
 - When stopped ("At breakpoint" or "Paused"): **Continue** (F5), **Step over** (F10), **Step into** (F11, into blocks
   and child agents), **Step out** (Shift+F11), **Stop**. The **Call stack** shows the agents running, outermost first.
-- **Variables (edit and press Set)**: the current agent's variables can be changed while stopped (converted to the
-  variable's type). Credentials are masked and cannot be changed (`DEBUG.READ_ONLY`).
+- **Debug values** tab: the current agent's variables at the pause. **Change** on a row edits the value (text as typed
+  for String, JSON for other types; `POST runs/{id}/variable`, converted to the variable's type). Credentials and values
+  shown as `****` have no Change (`DEBUG.READ_ONLY` for credentials).
+- **Evaluate** box at the top of Debug values (Phase 2.6): an expression (`$total * 2`, `$rows[0].name`) worked out at
+  the pause with the run's values (`POST runs/{id}/evaluate`). Read-only: expressions cannot assign or call actions. The
+  result is masked as Debug values are: a private variable, or a value holding one of the run's secrets, shows as
+  `****`; an expression whose value is a credential is refused (`DEBUG.SECRET`). **Add to Watch** keeps it.
+- **Watch** tab (Phase 2.6): a list of expressions, kept per agent in the browser (`debug.watch.<agent path>`), worked
+  out again at every pause in one call; rows can be added, moved up or down and removed.
 - Breakpoints also apply inside child agents.
 - **Run to here** (step menu, since 3 Dec 2026): Debug with a one-time breakpoint on that step of the agent being run
   (`run_to` on `POST /api/runs`, held by `StudioDebugger`). It is not added to the agent's breakpoints, it does not stop

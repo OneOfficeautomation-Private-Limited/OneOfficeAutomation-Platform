@@ -84,6 +84,25 @@ final class StudioDebugger implements Runner.Debugger {
         }
     }
 
+    /**
+     * Phase 2.6: works out expressions at the pause with the run's values, read-only and masked as Debug values are.
+     * Each result is {expression, value} or {expression, error: {code, message}}.
+     */
+    List<Map<String, Object>> evaluate(List<String> expressions) {
+        synchronized (lock) {
+            if (stopped == null) throw new OoaException("DEBUG.NOT_STOPPED", "Expressions can be evaluated only while the run is stopped at a step", "Pause the run at a step first.");
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (String e : expressions) {
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("expression", e);
+                try { r.put("value", stopped.evaluate(e)); }
+                catch (OoaException x) { r.put("error", Map.of("code", x.code(), "message", String.valueOf(x.getMessage()))); }
+                out.add(r);
+            }
+            return out;
+        }
+    }
+
     /** Null while running; otherwise where the run is stopped, why, the call stack and the variables. */
     Map<String, Object> state() {
         synchronized (lock) {

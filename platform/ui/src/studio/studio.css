@@ -239,6 +239,11 @@ button.st-marker-row { cursor: pointer; }
 .st-run-error { margin: 6px 0; color: var(--ui-error-text); }
 .st-values th { width: 35%; font-family: var(--ui-mono); color: var(--ui-variable); font-weight: 600; }
 .st-values td, .st-values th { padding: 6px 12px; height: auto; vertical-align: top; word-break: break-word; }
+/* Phase 2.6: Watch and Evaluate */
+.st-eval-error { color: var(--ui-error-text); }
+.st-eval-result { margin: 0; }
+.st-values td.st-watch-tools { width: 1%; white-space: nowrap; text-align: right; padding: 2px 8px; }
+.st-debug-values .st-row-tight .ui-input, .st-watch .st-row-tight .ui-input { flex: 1; min-width: 0; }
 .st-step.is-running { background: var(--ui-running-bg); box-shadow: inset 4px 0 0 var(--ui-debug); }
 .st-bp { display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: #b91c1c; margin-right: 5px; vertical-align: 1px; }
 /* triggers */

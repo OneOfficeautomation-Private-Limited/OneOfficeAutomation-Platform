@@ -19,7 +19,8 @@ import {
   addTransition, moveState, moveTransition, renameState, setStateFinal, setTransition,
   addSubflow, listOf, removeSubflow, renameSubflow, swapSubflow,
 } from "./flowEdit";
-import { DebugValues, RunOutput, runningStep, StepTimings, type LiveRun } from "./RunPanel";
+import { RunOutput, runningStep, StepTimings, type LiveRun } from "./RunPanel";
+import { DebugValuesPanel, WatchPanel } from "./DebugTools";
 import { CommitInput, StepForm } from "./StepForm";
 import { TriggersPanel } from "./TriggersPanel";
 import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
@@ -1036,7 +1037,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             <Button kind="plain" onClick={() => setOutMin(true)} title="Fold the output panel to a bar">Minimise</Button>
           </>}
           tabs={[{ value: "problems", label: <>Problems{problems.length > 0 && <span className="st-check st-tab-count">{problems.length}</span>}</> },
-            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }, { value: "timing", label: "Timing" }]}>
+            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }, { value: "watch", label: "Watch" }, { value: "timing", label: "Timing" }]}>
           <TabPanel value="problems">
             <div role="region" aria-label="Problems">
               <div className="st-pad st-row-tight"><Button kind="secondary" onClick={checkNow} disabled={checking}>{checking ? "Checking…" : "Check now"}</Button>
@@ -1059,7 +1060,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             </div>
           </TabPanel>
           <TabPanel value="run"><RunOutput run={run} stepName={lineOf} onStop={onStop} onDebug={onDebug} /></TabPanel>
-          <TabPanel value="values"><DebugValues run={run} /></TabPanel>
+          <TabPanel value="values"><DebugValuesPanel api={api} run={run} agent={path} flow={flow} /></TabPanel>
+          <TabPanel value="watch"><WatchPanel api={api} run={run} agent={path} /></TabPanel>
           <TabPanel value="timing"><StepTimings run={run} stepName={lineOf} onStep={(id) => { onSelect([id]); setRightTab("properties"); }} /></TabPanel>
         </Tabs>
       </section></>}

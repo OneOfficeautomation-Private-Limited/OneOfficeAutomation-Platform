@@ -12,7 +12,7 @@ fails, and fix it quickly.
 5. [Read the result, the log and the variables](#5-read-the-result-the-log-and-the-variables)
 6. [Debug with breakpoints](#6-debug-with-breakpoints)
 7. [Step into, over and out](#7-step-into-over-and-out)
-8. [Change variables while stopped](#8-change-variables-while-stopped)
+8. [Change variables, Evaluate and Watch while stopped](#8-change-variables-evaluate-and-watch-while-stopped)
 9. [Run from here, Run this step only and Run to here](#9-run-from-here-run-this-step-only-and-run-to-here)
 10. [Local triggers](#10-local-triggers)
 11. [If it goes wrong](#11-if-it-goes-wrong)
@@ -185,16 +185,23 @@ You can add or clear breakpoints while debugging; the run picks up the change.
 | **Step out** | Shift+F11 | Finishes the current block or child agent and stops after it. The Run window has no button for it; use the dock or the key. |
 | **Stop** | | Ends the run. |
 
-## 8. Change variables while stopped
+## 8. Change variables, Evaluate and Watch while stopped
 
-In the debugger panel, under **Variables (edit and press Set)**:
+In the Output panel's **Debug values** tab:
 
-1. Change the value in the box. Text is taken as typed for String variables; other types take JSON (`42`, `true`,
-   `["a"]`).
-2. Press **Set** (or Enter). The toast says "Changed $name".
-3. Continue or step; the agent goes on with the new value.
+1. Click **Change** on a variable's row.
+2. Type the new value. Text is taken as typed for String variables; other types take JSON (`42`, `true`, `["a"]`).
+3. Press **Set** (or Enter). Continue or step; the agent goes on with the new value.
 
-Credential variables cannot be shown or changed.
+Credential variables, and values shown as `****`, cannot be changed.
+
+**Evaluate**: type an expression in the box at the top of **Debug values**, such as `$total * 2` or `$rows[0].name`,
+and press Enter. The result shows below the box. Evaluating changes nothing: expressions cannot assign values or run
+commands. Private variables, and values that hold a password or another secret, show as `****`; an expression that
+gives a credential is refused. **Add to Watch** keeps the expression.
+
+**Watch** tab: the expressions you watch, worked out again each time the run stops. Add one in the box at the top;
+use the arrows to move a row and the cross to remove it. The list is kept in this browser, for each agent.
 
 ## 9. Run from here, Run this step only and Run to here
 

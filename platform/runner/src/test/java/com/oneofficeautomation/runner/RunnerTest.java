@@ -174,6 +174,38 @@ class RunnerTest {
         assertFalse(all.contains("tk-99887766"), all);
     }
 
+    /** Phase 2.6: Evaluate at a pause: real values, masked as Debug values are, credentials refused, nothing changed. */
+    @Test void evaluateAtAPauseIsMaskedAndReadOnly() {
+        CredentialVault vault = new CredentialVault.InMemory().put("test", "app", "password", "s3cr3t-pw");
+        Map<String, Object> seen = new LinkedHashMap<>();
+        Runner.Debugger dbg = f -> {
+            if (!"s3".equals(f.stepId())) return;
+            for (String e : List.of("$n * 2", "$pin", "'pin ' + $pin", "$pw", "$note", "$missing", "$n = 5", "len($n"))
+                try { seen.put(e, f.evaluate(e)); } catch (OoaException x) { seen.put(e, x.code()); }
+            seen.put("after", f.lookup("n"));
+        };
+        Runner r = Runner.builder(registry()).service("vault", vault).build();
+        RunResult res = r.run(bot(List.of(
+                        j("{\"id\":\"s1\",\"action\":\"core/set\",\"args\":{\"variable\":\"pin\",\"value\":\"77-31-90\"}}"),
+                        j("{\"id\":\"s2\",\"action\":\"core/set\",\"args\":{\"variable\":\"note\",\"value\":\"pw is s3cr3t-pw\"}}"),
+                        j("{\"id\":\"s3\",\"action\":\"core/log\",\"args\":{\"message\":\"x\"}}")),
+                List.of(j("{\"name\":\"n\",\"type\":\"Number\",\"default\":21}"),
+                        j("{\"name\":\"pin\",\"type\":\"String\",\"private\":true}"),
+                        j("{\"name\":\"note\",\"type\":\"String\"}"),
+                        j("{\"name\":\"pw\",\"type\":\"Credential\",\"direction\":\"input\",\"required\":true}"))),
+                Map.of("pw", Map.of("$credential", "test/app/password")), new Runner.RunOptions().debugger(dbg));
+        assertTrue(res.ok(), String.valueOf(res.error()));
+        assertEquals(0, new BigDecimal("42").compareTo((BigDecimal) seen.get("$n * 2")));
+        assertEquals("****", seen.get("$pin"), "a private variable");
+        assertEquals("****", seen.get("'pin ' + $pin"), "anything worked out from a private variable");
+        assertEquals("DEBUG.SECRET", seen.get("$pw"), "a credential is refused");
+        assertEquals("pw is ****", seen.get("$note"), "a secret inside another value");
+        assertEquals("VAR.UNDECLARED", seen.get("$missing"));
+        assertEquals("EXPR.INVALID", seen.get("$n = 5"), "no assignments");
+        assertEquals("EXPR.INVALID", seen.get("len($n"));
+        assertEquals(0, new BigDecimal("21").compareTo((BigDecimal) seen.get("after")), "evaluating changed nothing");
+    }
+
     @Test void cancelStopsRun() throws Exception {
         AtomicBoolean cancel = new AtomicBoolean();
         new Thread(() -> { try { Thread.sleep(100); } catch (InterruptedException ignored) { } cancel.set(true); }).start();

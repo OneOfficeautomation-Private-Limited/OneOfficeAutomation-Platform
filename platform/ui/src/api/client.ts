@@ -146,6 +146,8 @@ export type DebugState = { stepId: string; action: string; reason?: string; vari
   /** The agent it stopped in (its id) and how deep: 0 the agent being debugged, 1 an agent it runs, and so on. */
   automation?: string; depth?: number };
 export type RunState = { run_id: string; state: string; debug?: DebugState; elapsed_ms: number; events: RunEvent[]; result?: RunResult };
+/** One expression worked out at a pause (Phase 2.6): its value, or why it could not be. */
+export type EvalResult = { expression: string; value?: unknown; error?: { code: string; message: string } };
 /**
  * How a run starts: debugging (with breakpoints), from a step (start_at) or only one step (only_step); the skipped
  * steps' variables take the values the last run here had at that step, unless carry_over is false (their defaults).
@@ -247,6 +249,10 @@ export class StudioApi {
   runControl(id: string, what: "stop" | "pause" | "resume") { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/" + what); }
   debug(id: string, command: DebugCommand) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/debug", { command }); }
   setBreakpoints(id: string, ids: string[]) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/breakpoints", { ids }); }
+  /** Phase 2.6: works out expressions at the pause, read-only; values come masked as Debug values are. */
+  async evaluate(id: string, expressions: string[]) { return (await this.call<{ results: EvalResult[] }>("POST", "runs/" + id + "/evaluate", { expressions })).results; }
+  /** Changes a variable while the debugged run is stopped (credentials are refused). */
+  setDebugVariable(id: string, name: string, value: unknown) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/variable", { name, value }); }
   async triggers() { return (await this.call<{ triggers: Trigger[] }>("GET", "triggers")).triggers; }
   /** Replaces every trigger of the workspace (the server checks each one: folder, schedule, secret). */
   async saveTriggers(list: Trigger[]) { return (await this.call<{ triggers: Trigger[] }>("PUT", "triggers", list)).triggers; }

@@ -128,13 +128,3 @@ export function StepTimings({ run, stepName, onStep }: { run: LiveRun | null; st
   );
 }
 
-export function DebugValues({ run }: { run: LiveRun | null }) {
-  const vars = Object.entries(run?.stopped?.variables ?? {});
-  if (!run?.stopped) return <p className="st-muted st-pad">Values show here while a debugged run is stopped at a step. Press Debug, with a breakpoint on a step (F9).</p>;
-  return (
-    <table className="st-table st-values"><tbody>
-      {vars.map(([k, v]) => <tr key={k}><th scope="row">{varRef(k)}</th><td>{showValue(v)}</td></tr>)}
-      {!vars.length && <tr><td className="st-empty">No values yet.</td></tr>}
-    </tbody></table>
-  );
-}

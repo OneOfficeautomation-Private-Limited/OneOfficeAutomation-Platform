@@ -110,6 +110,17 @@ public final class Runner {
         Map<String, Object> variables();
         /** Change a variable while stopped (the value is converted to the variable's type). */
         void setVariable(String name, Object value);
+        /**
+         * The real value of a variable (or a built-in such as $sys) of this agent, for breakpoint conditions: never
+         * shown, so credentials and private values come as they are.
+         */
+        default Object lookup(String name) { throw new OoaException("DEBUG.UNSUPPORTED", "This debugger view cannot read values", "Update the runner."); }
+        /**
+         * Phase 2.6: works out an expression read-only with this agent's values. The result is masked as Debug values
+         * are (a private variable, or a value holding one of the run's secrets, shows as ****); an expression whose value
+         * is a Credential is refused. Expressions cannot assign or call actions.
+         */
+        default Object evaluate(String expression) { throw new OoaException("DEBUG.UNSUPPORTED", "This debugger view cannot evaluate", "Update the runner."); }
     }
 
     /**
@@ -536,6 +547,26 @@ public final class Runner {
             return v;
         }
 
+        /** Phase 2.6: an expression worked out at a pause, masked as Debug values are; a Credential result is refused. */
+        Object evaluateForDebug(String expression) {
+            String src = com.oneofficeautomation.runner.expr.Expressions.plain(expression == null ? "" : expression.strip());
+            if (src.isEmpty()) throw new OoaException("DEBUG.BAD_EXPRESSION", "Type an expression to evaluate", "For example $total * 2 or $rows.length.");
+            if (src.startsWith("${") && src.endsWith("}")) src = src.substring(2, src.length() - 1);
+            Object v;
+            try { v = com.oneofficeautomation.runner.expr.Expressions.evaluate(src, this::lookup); }
+            catch (OoaException e) {
+                // an error message could quote a value: it is masked as values are
+                String msg = String.valueOf(masked(e.getMessage()));
+                throw new OoaException(e.code(), msg, e.suggestedFix());
+            }
+            if (v instanceof SecureString)
+                throw new OoaException("DEBUG.SECRET", "The expression gives a credential, which is never shown", "Evaluate a value that is not a credential.");
+            for (String ref : com.oneofficeautomation.runner.expr.Expressions.references(Map.of("expr", src)))
+                if (scope.privates.contains(ref)) return SecureString.MASK;
+            if (v instanceof String s && secrets.contains(s)) return SecureString.MASK;
+            return Values.toDisplay(masked(v));
+        }
+
         /** A variable's value as events show it: masked when it is hidden, otherwise short, with the run's secrets masked. */
         String repr(String name, Object v) { return hidden(name, v) ? SecureString.MASK : Values.safeRepr(v, secrets); }
 
@@ -939,6 +970,8 @@ public final class Runner {
                     }
                     return out;
                 }
+                public Object lookup(String name) { return run.lookup(name); }
+                public Object evaluate(String expression) { return run.evaluateForDebug(expression); }
                 public void setVariable(String name, Object value) {
                     if (run.scope.types.containsKey(name) && "Credential".equals(run.scope.types.get(name)))
                         throw new OoaException("DEBUG.READ_ONLY", "Credentials cannot be changed while debugging", "Stop debugging to change credentials.");

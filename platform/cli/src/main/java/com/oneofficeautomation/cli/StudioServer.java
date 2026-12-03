@@ -486,6 +486,16 @@ public final class StudioServer {
                 default -> { lr.cancel.set(true); lr.pause.set(false); if (lr.debugger != null) lr.debugger.release(); }
             }
             sendJson(ex, 200, Map.of("ok", true));
+        } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/evaluate")) {
+            // Phase 2.6: Evaluate and Watch, read-only at the pause, masked as Debug values are
+            LiveRun lr = live.get(route.split("/")[1]);
+            if (lr == null || lr.debugger == null) throw new OoaException("STUDIO.NOT_FOUND", "Unknown run, or the run is not being debugged", "Start the run with Debug to use the debugger.");
+            Map<String, Object> b = (Map<String, Object>) body(ex);
+            List<String> exprs = new ArrayList<>();
+            if (b.get("expressions") instanceof List<?> l) for (Object o : l) exprs.add(String.valueOf(o));
+            else if (b.get("expression") != null) exprs.add(String.valueOf(b.get("expression")));
+            if (exprs.size() > 50) throw new OoaException("STUDIO.BAD_INPUT", "Up to 50 expressions at a time", "Remove some from the Watch list.");
+            sendJson(ex, 200, Map.of("results", lr.debugger.evaluate(exprs)));
         } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/(debug|breakpoints|variable)")) {
             String[] parts = route.split("/");
             LiveRun lr = live.get(parts[1]);
