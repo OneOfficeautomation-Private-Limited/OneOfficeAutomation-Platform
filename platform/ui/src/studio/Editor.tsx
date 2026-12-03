@@ -90,6 +90,20 @@ export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, 
   const [hidden, setHidden] = usePersistent("panel.actions.hidden", false);
   const [width, setWidth] = usePanelSize("actions");
   const panel = useRef<HTMLElement | null>(null);
+  // Phase 1.2: Ctrl+B shows or hides the panel from anywhere in the editor; shown again, the cursor goes to its search
+  const hiddenNow = useRef(hidden);
+  hiddenNow.current = hidden;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!is(e, "panel.actions")) return;
+      e.preventDefault();
+      const show = hiddenNow.current;
+      setHidden(!show);
+      if (show) setTimeout(() => panel.current?.querySelector<HTMLInputElement>('input[aria-label="Search actions"]')?.focus(), 30);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   // 14 Nov usability round, item 7: "+ Add step" under a step opens this panel with the cursor in its search
   useEffect(() => {
     const open = () => { setHidden(false); setTimeout(() => panel.current?.querySelector<HTMLInputElement>('input[aria-label="Search actions"]')?.focus(), 30); };
@@ -338,6 +352,17 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   const [outWidth, setOutWidth] = usePanelSize("output.right");
   const [outPos, setOutPos] = usePersistent<{ x: number; y: number } | null>("output.float", null);
   const outPanel = useRef<HTMLElement | null>(null);
+  // Phase 1.2: Ctrl+Alt+B shows or hides Details (Space too, in the steps), Ctrl+` the Output panel, from anywhere in the editor
+  const panelsNow = useRef({ rightHidden, outMin });
+  panelsNow.current = { rightHidden, outMin };
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (is(e, "panel.details")) { e.preventDefault(); setRightHidden(!panelsNow.current.rightHidden); }
+      else if (is(e, "panel.output")) { e.preventDefault(); setOutMin(!panelsNow.current.outMin); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const moveOutput = (e: ReactPointerEvent<HTMLElement>) => {
     const box = outPanel.current?.getBoundingClientRect();
     if (!box || e.button !== 0) return;

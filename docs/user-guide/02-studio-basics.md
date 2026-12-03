@@ -314,17 +314,20 @@ that Studio cannot edit shows a toast with its size and the path agents use to r
 ## 9. Arrange the screen to suit you
 
 - Drag the thin bars between panels to make them wider or narrower. Studio remembers the sizes.
-- **Theme**: One Dark (default), One Light (blue), Ocean teal, Graphite, Sunrise orange.
-- **Density**: Compact (more steps on screen) or Comfortable.
-- **Language**: English, Deutsch, Français, Español, 日本語. Names, ids and messages from the server stay in English.
-- **Expand all** and **Collapse all** in the canvas toolbar open or fold every block. Left and Right arrow keys fold or
-  open the selected block.
+- **Fold a panel away** with the button on its edge, or by key from anywhere in the editor: **Ctrl+B** the Actions
+  panel, **Ctrl+Alt+B** the Details panel (Space also does it while you are in the steps) and **Ctrl+`** the Output
+  panel. Shown again with Ctrl+B, the Actions panel puts the cursor in its search.
+- **The Output panel** sits at the bottom, on the right or floating (the list at its top right); **Minimise** folds it
+  to a bar.
+- **Full screen** (top right of the steps) shows only the steps and Details; Esc brings everything back.
+- **Fold all blocks** and **Unfold all** are in the steps' **⋯** menu (Ctrl+[ and Ctrl+]). Left and Right arrow keys fold
+  or open the selected block.
 
 These choices are kept in your browser.
 
 ## 10. Keyboard shortcuts
 
-Press **?** (or choose **Keyboard shortcuts** in the Display menu) to see every key, grouped by area. In that window you
+Press **?** (or the keyboard button in the top bar) to see every key, grouped by area. In that window you
 can switch off the single-key shortcuts (`[`, `]`, `/` and `?`), for example if you use speech input. Keys work while
 the page has focus; text fields keep their own keys, and keys the browser keeps for itself are never used.
 
@@ -342,6 +345,7 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | Ctrl+A, Esc | Select every step / clear the selection |
 | Enter | Go to the selected step's settings (Details > Properties) |
 | Space | Show or hide the Details panel |
+| Ctrl+B / Ctrl+Alt+B / Ctrl+` | Show or hide the Actions panel / the Details panel / the Output panel, from anywhere in the editor |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste steps (paste goes after the selection) |
 | Ctrl+D, Ctrl+/, Del | Duplicate, switch off or on, delete the selected steps |
 | Alt+↑ / Alt+↓ | Move the selected steps up or down |

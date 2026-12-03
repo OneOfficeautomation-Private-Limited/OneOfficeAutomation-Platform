@@ -38,13 +38,16 @@ check-out, check-in).
 
 | Area | Contents |
 | --- | --- |
-| Top bar | Automation home, breadcrumbs of the open item, Close, "Unsaved" marker, One CommandCenter link (opens the console in another tab), toggles for the left panel, Run dock and Action settings, theme (light or dark), Model Connections…, Connectors…, Save, Validate, Assistant, Debug, Run |
-| Left rail | Explorer, Actions, Variables, Triggers |
-| Centre | The Automation home, the agent editor, or another item's editor |
-| Right | Action settings of the selected step (collapsible) |
-| Bottom | Run dock with tabs Run, Problems (with a count), Run log, Variables |
+| Top bar | One CommandCenter name (OneAgentStudio while an item is open), breadcrumbs of the open item (rename, repository state, "Run by", "Unsaved"), the workspace search (Ctrl+K), Keyboard shortcuts, and for an open item Save, Run (with the Run window choice), Debug, Check in and Close |
+| Left | One CommandCenter menu (narrow while an item is open); the Actions panel while an agent is open, with its own fold button |
+| Centre | The Agents page, the agent editor (steps toolbar: undo, redo, step tools, More, List or Flow, Assistant, Record, Capture, full screen), or another item's editor |
+| Right | Details: Properties, Variables, Triggers and Dependencies of the open agent, with its own fold button |
+| Bottom | Output panel (the run dock): Problems (with a count), Run output and Debug values; placed at the bottom, on the right or floating, and minimised to a bar |
 
-Validate, Debug and Assistant show only while an agent is open; Run shows for agents and scripts.
+There are no panel toggles in the top bar: each panel folds from its own button, and since 3 Dec 2026 by key from
+anywhere in the editor: **Ctrl+B** the Actions panel, **Ctrl+Alt+B** Details (Space too, in the steps) and **Ctrl+`**
+the Output panel. Studio remembers each panel's state in the browser (`panel.actions.hidden`, `panel.details.hidden`,
+`output.min`). Debug and Check in show only while an agent is open; Check the agent is in the steps toolbar's More menu.
 
 ## 2. Automation home and the Create menu
 

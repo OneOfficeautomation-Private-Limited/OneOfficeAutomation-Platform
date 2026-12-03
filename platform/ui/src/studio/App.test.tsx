@@ -433,6 +433,28 @@ describe("new Studio", () => {
     expect(screen.getByRole("tab", { name: "Variables" })).toBeTruthy();
   });
 
+  it("shows and hides the panels with keys from anywhere in the editor: Ctrl+B, Ctrl+Alt+B and Ctrl+` (Phase 1.2)", async () => {
+    render(<App api={fakeServer().api} />);
+    await openIntake();
+    const press = (key: string, more: Record<string, boolean> = {}) => fireEvent.keyDown(document.body, { key, ctrlKey: true, ...more });
+    press("b");
+    expect(screen.queryByLabelText("Search actions")).toBeNull();
+    press("b");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Search actions")));
+    // Ctrl+B in the actions search too (a text field): the panel folds
+    fireEvent.keyDown(screen.getByLabelText("Search actions"), { key: "b", ctrlKey: true });
+    expect(screen.queryByLabelText("Search actions")).toBeNull();
+    press("b", { altKey: true });
+    expect(screen.queryByRole("tab", { name: "Variables" })).toBeNull();
+    press("b", { altKey: true });
+    expect(screen.getByRole("tab", { name: "Variables" })).toBeTruthy();
+    press("`");
+    expect(screen.getByRole("button", { name: "Show output" })).toBeTruthy();
+    press("`");
+    expect(screen.queryByRole("button", { name: "Show output" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /Problems/ })).toBeTruthy();
+  });
+
   it("makes a folder from the + next to Folders, inside the chosen folder", async () => {
     const { api, created } = fakeServer();
     render(<App api={api} />);
