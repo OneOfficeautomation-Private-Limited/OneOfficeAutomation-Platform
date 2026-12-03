@@ -26,6 +26,9 @@ export const SHORTCUTS: Shortcut[] = [
   S("panel.details", "Ctrl+Alt+B", "Show or hide the Details panel", "Panels", "studio", "studio/Editor.tsx"),
   S("panel.output", "Ctrl+`", "Show or hide the Output panel (the run dock)", "Panels", "studio", "studio/Editor.tsx"),
   S("view.density", "Ctrl+Alt+D", "Switch the step list between comfortable and compact rows", "Panels", "studio", "studio/EditorView.tsx"),
+  S("view.zoomIn", "Ctrl+=", "Zoom in on the steps (in the editor, not the page)", "Panels", "studio", "studio/EditorView.tsx"),
+  S("view.zoomOut", "Ctrl+-", "Zoom out on the steps", "Panels", "studio", "studio/EditorView.tsx"),
+  S("view.zoomReset", "Ctrl+0", "Zoom the steps back to 100%", "Panels", "studio", "studio/EditorView.tsx"),
 
   S("run.debug", "F5", "Debug, or continue from a breakpoint", "Run and debug", "studio", "studio/App.tsx"),
   S("run.run", "Ctrl+F5", "Run without stopping at breakpoints", "Run and debug", "studio", "studio/App.tsx"),

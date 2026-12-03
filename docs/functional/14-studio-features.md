@@ -141,6 +141,14 @@ New items go into the selected folder (or the folder of the selected file). Clos
   saves through `setArg` with undo. Pickers, tables, files, code, credentials and the other special editors show
   **Set in Details**, which opens that field in the Details panel. A filled input leaves the card; Details stays the
   full editor.
+- **Zoom and overview strip** (Phase 2.4, Dec 2026): the List and Flow views zoom 80-150 % in 10 % steps with the
+  zoom box in the steps toolbar or **Ctrl+=**, **Ctrl+-** and **Ctrl+0** (`view.zoomIn`, `view.zoomOut`,
+  `view.zoomReset`) while the focus is in the editor or on nothing (the browser's own zoom is not used there); the
+  Flow view also has **Fit** (the widest zoom step at which the diagram fits the width, 80 % at the least). Kept per
+  person in this browser (`editor.zoom`). A 10 px **overview strip** along the right of the List marks blocks (grey),
+  problems (red), breakpoints (dark red) and the step a run is at (blue) by line; a mark scrolls to its line, each is
+  a named button (22 px to click) and the strip has a text summary. While debugging, the step the run stops at is
+  scrolled into view in the List and the Flow view.
 - Drag and drop: library actions are inserted and steps moved; a card takes drops on its top half (before) and bottom
   half (after, or into an open block); the canvas scrolls near its edges.
 - The step menu (⋮, right-click, Shift+F10) also has Run from here, Run from here with default values, Run this step

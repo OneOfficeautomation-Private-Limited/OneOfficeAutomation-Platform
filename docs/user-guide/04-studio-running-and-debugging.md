@@ -182,6 +182,11 @@ The toast says "Breakpoint set on s4" or "Breakpoint cleared". Breakpoints are s
 
 You can add or clear breakpoints while debugging; the run picks up the change.
 
+**Find your way in a long agent:** the thin strip at the right of the step list marks each breakpoint (dark red),
+each problem (red), each block (grey) and the step the run is at (blue). Click a mark to go to that line. To zoom the
+steps, use the zoom box in the steps toolbar or press **Ctrl+=**, **Ctrl+-** and **Ctrl+0** while you work in the
+steps; in the Flow view, **Fit** makes the diagram fit the width.
+
 ## 7. Step into, over and out
 
 | Button | Key | What it does |

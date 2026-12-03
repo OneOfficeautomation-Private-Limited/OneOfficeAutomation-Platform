@@ -64,6 +64,12 @@ describe("keyboard shortcuts", () => {
     expect(is(key("d", { ctrlKey: true }), "view.density")).toBe(false);
     expect(is(key("d", { ctrlKey: true, altKey: true }), "steps.duplicate")).toBe(false);
     expect(keyOf("view.density")).toBe("Ctrl+Alt+D");
+    // Phase 2.4: the editor's zoom keys
+    expect(is(key("=", { ctrlKey: true }), "view.zoomIn")).toBe(true);
+    expect(is(key("="), "view.zoomIn")).toBe(false);
+    expect(is(key("-", { ctrlKey: true }), "view.zoomOut")).toBe(true);
+    expect(is(key("0", { ctrlKey: true }), "view.zoomReset")).toBe(true);
+    expect(is(key("0", { ctrlKey: true, shiftKey: true }), "view.zoomReset")).toBe(false);
   });
 
   it("lets a person switch single-key shortcuts off, but not keys with Ctrl", () => {

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import { StudioApi } from "../api/client";
 import { App } from "./App";
+import { fitZoom } from "./EditorView";
 import { chooseIn } from "../components/filterTestKit";
 import { choose, valueOf } from "../components/testing";
 
@@ -2398,5 +2399,70 @@ describe("new Studio", () => {
     fireEvent.click(within(steps).getByRole("button", { name: "Set Password in Details" }));
     const details = screen.getByRole("complementary", { name: /Properties, variables and triggers/ });
     await waitFor(() => expect(details.contains(document.activeElement)).toBe(true));
+  });
+
+  it("zooms the steps 80-150 % with the zoom box and Ctrl+= / Ctrl+- / Ctrl+0 in the editor, remembered (Phase 2.4)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    const wrap = steps.closest(".st-agent-wrap") as HTMLElement;
+    const box = within(steps).getByRole("combobox", { name: "Zoom the steps" }) as HTMLSelectElement;
+    const zoom = () => wrap.style.getPropertyValue("--st-zoom");
+    expect(zoom()).toBe("1");
+    const press = (el: Element, k: string) => fireEvent.keyDown(el, { key: k, ctrlKey: true });
+    press(stepButton(steps, "Loop"), "=");
+    expect(zoom()).toBe("1.1");
+    expect(box.value).toBe("1.1");
+    expect(localStorage.getItem("ooa.studio.editor.zoom")).toBe("1.1");
+    press(stepButton(steps, "Loop"), "-"); press(stepButton(steps, "Loop"), "-");
+    expect(zoom()).toBe("0.9");
+    for (let i = 0; i < 4; i++) press(document.body, "-");   // with nothing focused too; never below 80 %
+    expect(zoom()).toBe("0.8");
+    press(document.body, "0");
+    expect(zoom()).toBe("1");
+    for (let i = 0; i < 9; i++) press(document.body, "=");
+    expect(zoom()).toBe("1.5");
+    // outside the editor (the Actions panel) the key is left to the browser
+    const outside = new KeyboardEvent("keydown", { key: "0", ctrlKey: true, bubbles: true, cancelable: true });
+    screen.getByLabelText("Search actions").dispatchEvent(outside);
+    expect(outside.defaultPrevented).toBe(false);
+    expect(zoom()).toBe("1.5");
+    fireEvent.change(box, { target: { value: "0.8" } });
+    expect(zoom()).toBe("0.8");
+    // Fit is only in the Flow view
+    expect(within(steps).queryByRole("button", { name: "Fit" })).toBeNull();
+    fireEvent.click(within(steps).getByRole("radio", { name: "Flow" }));
+    expect(within(steps).getByRole("button", { name: "Fit" })).toBeTruthy();
+    expect([fitZoom(800, 1000), fitZoom(1000, 800), fitZoom(100, 1000), fitZoom(2000, 500)]).toEqual([0.8, 1.2, 0.8, 1.5]);
+  });
+
+  it("has an overview strip with marks for blocks, problems, breakpoints and the run's step, and keeps that step in view (Phase 2.4)", async () => {
+    const scrolled: Element[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    try {
+      render(<App api={fakeServer().api} />);
+      const steps = await openIntake();
+      const strip = screen.getByRole("navigation", { name: "Overview of the steps" });
+      const marks = () => within(strip).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+      expect(marks()).toEqual(["Block on line 2"]);
+      expect(strip.textContent).toContain("No problems or breakpoints");
+      // a breakpoint, then the problems of a check
+      fireEvent.click(stepButton(steps, "Loop"));
+      fireEvent.keyDown(stepButton(steps, "Loop"), { key: "F9" });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Check now" })); });
+      await waitFor(() => expect(marks()).toEqual(["Problem on line 1", "Block on line 2", "Breakpoint on line 2"]));
+      expect(strip.textContent).toContain("1 problem, 1 breakpoint");
+      // a mark scrolls to its line
+      scrolled.length = 0;
+      fireEvent.click(within(strip).getByRole("button", { name: "Problem on line 1" }));
+      expect(scrolled).toEqual([stepButton(steps, "Open workbook")]);
+      // debugging: the step the run stops at is marked and scrolled into view
+      scrolled.length = 0;
+      fireEvent.keyDown(window, { key: "F5" });
+      await act(async () => { fireEvent.click(within(await screen.findByRole("dialog", { name: "Debug Invoice intake" })).getByRole("button", { name: "Debug" })); });
+      expect(await screen.findByText("Stopped at a step", {}, { timeout: 3000 })).toBeTruthy();
+      await waitFor(() => expect(marks()).toContain("The run is at line 2"));
+      expect(scrolled).toContain(stepButton(steps, "Loop"));
+    } finally { Element.prototype.scrollIntoView = before; }
   });
 });

@@ -24,7 +24,7 @@ import { CommitInput, StepForm } from "./StepForm";
 import { TriggersPanel } from "./TriggersPanel";
 import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
 import { lastValues, varRef } from "./variables";
-import { densityMenu, useDensity } from "./EditorView";
+import { densityMenu, fitFlow, OverviewStrip, useDensity, useScrollToStep, useZoom, ZoomBox } from "./EditorView";
 import { ConnectorsDialog, SavedConnectionsDialog } from "./WorkspaceTools";
 import { useVars, VariableDialog, VariablesPanel, VarsContext, type NewVariable, type VarsCtx, type WhereChoice } from "./VariablesPanel";
 
@@ -532,6 +532,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages };
   const [view, setView] = usePersistent<"list" | "flow">("agent.view", "list");
   const [density, setDensity] = useDensity();   // Phase 2.1
+  const [zoom, setZoom] = useZoom(wrapRef);   // Phase 2.4
   const [assistant, setAssistant] = useState<"build" | "explain" | null>(null);
   const agentName = (id: unknown) => { const a = agents.find((x) => x.id === id); return a ? a.name || a.id : String(id ?? ""); };
   /** A Run agent step's line (item E): which agent, and where its outputs are kept. */
@@ -542,6 +543,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   };
   useEffect(() => { if (run) setBottomTab("run"); }, [run?.id]);   // a new run: show its output
   const at = runningStep(run);
+  useScrollToStep(wrapRef, run?.debug ? at : null, view + ":" + (sub ?? ""));   // Phase 2.4: while debugging, the step the run is at stays in view
   // a step of the list on screen by its line; one in another list (a subflow, or the main steps) by its line there and the list's name
   const lineOf = (id: string) => {
     const name = (r: StepRow | undefined, where?: string) => r?.kind === "step" ? `Line ${r.n}${where ? " of " + where : ""} ${describeAction(r.step.action, packages).name}` : undefined;
@@ -869,6 +871,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   return (
     <VarsContext.Provider value={vars}>
     <div className={`st-agent-wrap is-out-${outMin ? "min" : outAt}${full ? " is-full" : ""}${density === "compact" ? " is-compact" : ""}`} ref={wrapRef}
+      style={{ "--st-zoom": zoom } as CSSProperties}
       onKeyDown={(e) => { if (e.key === "Escape" && full && !document.fullscreenElement) setFull(false); }}>
       <div className="st-agent">
         {replacing && <ReplaceDialog flow={flow} selected={chosen} onClose={() => setReplacing(false)}
@@ -905,6 +908,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             <div className="st-seg st-view-seg" role="radiogroup" aria-label="Show the steps as">
               {([["list", "List"], ["flow", "Flow"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={view === k} className="st-seg-btn" onClick={() => setView(k)}>{t}</button>)}
             </div>
+            <ZoomBox zoom={zoom} onZoom={setZoom} onFit={view === "flow" ? () => setZoom(fitFlow(wrapRef.current?.querySelector<HTMLElement>("section.st-steps") ?? null, zoom)) : undefined} />
             {/* Editor X (improvement list 13 Nov 2026, item 5): Assistant, Record and Capture as one squared tool group */}
             <span className="st-tool-group" role="group" aria-label="Build steps">
             <button type="button" className="st-tool-text is-ai" title="Assistant: build steps from a description, or explain this agent" aria-label="Assistant" onClick={() => setAssistant("build")}><Icon name="spark" size={13} /><span className="st-tool-label">Assistant</span></button>
@@ -989,6 +993,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
               title="A named list of steps that Run subflow steps run, to reuse a part of this agent">Add a subflow</button>}
           </div>
         </section>
+        {view === "list" && <OverviewStrip rows={rows} problems={problemSteps} breakpoints={breakpoints} current={at}
+          onGo={(id) => list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: "center" })} />}
 
         {!rightHidden && <Splitter label="Resize the details panel" axis="x" grow={-1} value={rightWidth} min={260} max={680}
           measure={() => rightPanel.current?.getBoundingClientRect().width ?? 340} onChange={setRightWidth} />}
