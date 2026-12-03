@@ -1,6 +1,7 @@
 package com.oneofficeautomation.cli;
 
 import com.oneofficeautomation.runner.Runner;
+import com.oneofficeautomation.runner.expr.Expressions;
 import com.oneofficeautomation.sdk.OoaException;
 
 import java.util.*;
@@ -12,21 +13,43 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * variables changed. Breakpoints are step ids and apply in child agents too. "Run to here" (Phase 1.6) is a one-time
  * breakpoint on a step of the agent being run (not its child agents): it is removed when the run stops there, and it
  * goes with the run when the run ends first.
+ * <p>
+ * Phase 2.5: a breakpoint may be a plain step id or {step, enabled, condition, hitCount, log}. A condition is worked out
+ * with the run's real values and stops only when true (an error in it stops, saying why); hitCount stops on that hit
+ * only (counted among the hits whose condition held); a log message makes it a logpoint, which writes to the run log and
+ * does not stop; a switched-off one is kept but skipped.
  */
 final class StudioDebugger implements Runner.Debugger {
     enum Mode { RUN, STEP_INTO, STEP_OVER, STEP_OUT }
 
     private final Object lock = new Object();
     private final AtomicBoolean cancel;
-    private final Set<String> breakpoints = new HashSet<>();
+    /** One breakpoint and its options (Phase 2.5). */
+    record Breakpoint(String step, boolean enabled, String condition, int hitCount, String log) {
+        /** A step id, or a map {step, enabled, condition, hitCount, log}; null when it names no step. */
+        static Breakpoint of(Object o) {
+            if (o instanceof Map<?, ?> m) {
+                Object step = m.get("step");
+                if (step == null || String.valueOf(step).isBlank()) return null;
+                return new Breakpoint(String.valueOf(step), !Boolean.FALSE.equals(m.get("enabled")), text(m.get("condition")),
+                        m.get("hitCount") instanceof Number n ? Math.max(0, n.intValue()) : 0, text(m.get("log")));
+            }
+            return o == null || String.valueOf(o).isBlank() ? null : new Breakpoint(String.valueOf(o), true, null, 0, null);
+        }
+        private static String text(Object v) { return v == null || String.valueOf(v).isBlank() ? null : String.valueOf(v); }
+    }
+
+    private final Map<String, Breakpoint> breakpoints = new HashMap<>();
+    /** Hits per breakpoint step (where its condition held), for hit counts; kept when the breakpoints change. */
+    private final Map<String, Integer> hits = new HashMap<>();
     private Mode mode;
     private int targetLevel;
     private Runner.Frame stopped;
     private String reason;
     private String runTo;
 
-    StudioDebugger(Collection<String> breakpoints, boolean stopAtStart, AtomicBoolean cancel) {
-        this.breakpoints.addAll(breakpoints);
+    StudioDebugger(Collection<?> breakpoints, boolean stopAtStart, AtomicBoolean cancel) {
+        breakpoints(breakpoints);
         this.mode = stopAtStart ? Mode.STEP_INTO : Mode.RUN;
         this.cancel = cancel;
     }
@@ -39,7 +62,8 @@ final class StudioDebugger implements Runner.Debugger {
 
     @Override public void beforeStep(Runner.Frame frame) {
         synchronized (lock) {
-            boolean bp = breakpoints.contains(frame.stepId());
+            String why = hit(breakpoints.get(frame.stepId()), frame);
+            boolean bp = why != null;
             boolean here = runTo != null && frame.depth() == 0 && runTo.equals(frame.stepId());
             if (here) runTo = null;   // one time only
             boolean stop = bp || here || switch (mode) {
@@ -50,7 +74,7 @@ final class StudioDebugger implements Runner.Debugger {
             };
             if (!stop) return;
             stopped = frame;
-            reason = bp ? "breakpoint" : here ? "run to here" : "step";
+            reason = bp ? why : here ? "run to here" : "step";
             lock.notifyAll();
             while (stopped == frame && !cancel.get()) {
                 try { lock.wait(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Run thread interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
@@ -75,7 +99,29 @@ final class StudioDebugger implements Runner.Debugger {
         }
     }
 
-    void breakpoints(Collection<String> ids) { synchronized (lock) { breakpoints.clear(); breakpoints.addAll(ids); } }
+    /**
+     * Whether a breakpoint stops the run here: null when not (none, switched off, its condition false, not yet its hit,
+     * or a logpoint, which writes its message instead); otherwise the reason to show.
+     */
+    private String hit(Breakpoint bp, Runner.Frame frame) {
+        if (bp == null || !bp.enabled()) return null;
+        if (bp.condition() != null) {
+            try { if (!Expressions.truthy(Expressions.evaluate(Expressions.plain(bp.condition()), frame::lookup))) return null; }
+            catch (OoaException e) { return "breakpoint condition failed: " + e.getMessage(); }
+        }
+        int n = hits.merge(bp.step(), 1, Integer::sum);
+        if (bp.hitCount() > 0 && n != bp.hitCount()) return null;
+        if (bp.log() != null) { frame.log(bp.log()); return null; }
+        return "breakpoint";
+    }
+
+    /** Replaces the breakpoints: step ids, or maps with options (Phase 2.5). */
+    void breakpoints(Collection<?> list) {
+        synchronized (lock) {
+            breakpoints.clear();
+            for (Object o : list) { Breakpoint b = Breakpoint.of(o); if (b != null) breakpoints.put(b.step(), b); }
+        }
+    }
 
     void setVariable(String name, Object value) {
         synchronized (lock) {

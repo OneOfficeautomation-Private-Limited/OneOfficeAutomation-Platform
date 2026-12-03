@@ -408,8 +408,9 @@ public final class StudioServer {
             LiveRun lr = new LiveRun(id);
             Runner.RunOptions opts = new Runner.RunOptions().runId(id).cancel(lr.cancel).pause(lr.pause).maxRunSeconds(3600);
             if (Boolean.TRUE.equals(req.get("debug"))) {
-                List<String> bps = new ArrayList<>();
-                if (req.get("breakpoints") instanceof List<?> l) for (Object o : l) bps.add(String.valueOf(o));
+                // step ids, or {step, enabled, condition, hitCount, log} (Phase 2.5)
+                List<Object> bps = new ArrayList<>();
+                if (req.get("breakpoints") instanceof List<?> l) bps.addAll(l);
                 lr.debugger = new StudioDebugger(bps, Boolean.TRUE.equals(req.get("stopAtStart")), lr.cancel);
                 // the step menu's "Run to here" (Phase 1.6): a one-time breakpoint on that step
                 if (req.get("run_to") instanceof String to) lr.debugger.runTo(to);
@@ -503,7 +504,7 @@ public final class StudioServer {
             Map<String, Object> b = (Map<String, Object>) body(ex);
             switch (parts[2]) {
                 case "debug" -> lr.debugger.command(String.valueOf(b.get("command")));
-                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of());
+                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l : b.get("breakpoints") instanceof List<?> l2 ? l2 : List.of());
                 default -> lr.debugger.setVariable(String.valueOf(b.get("name")), b.get("value"));
             }
             sendJson(ex, 200, Map.of("ok", true));

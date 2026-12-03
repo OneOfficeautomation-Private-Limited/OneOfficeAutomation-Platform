@@ -125,6 +125,43 @@ class DebuggerTest {
         assertEquals("DEBUG.NOT_STOPPED", ((Map<String, Object>) late.get("error")).get("code"), "only at a pause");
     }
 
+    /** Phase 2.5: breakpoint options: a condition, a hit count, a logpoint, switched off, and a condition that fails. */
+    @SuppressWarnings("unchecked")
+    @Test void breakpointOptions() throws Exception {
+        Path ws = Files.createTempDirectory("ooa-dbg-bp");
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(ws, port, Path.of("/nonexistent")).start();
+        String base = "http://127.0.0.1:" + port;
+        // n goes 1..5 in the loop: l1 sets it, l2 logs, l3 does nothing
+        Map<String, Object> flow = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"bps\",\"name\":\"Breakpoints\","
+                + "\"variables\":[{\"name\":\"n\",\"type\":\"Number\",\"default\":0},{\"name\":\"pin\",\"type\":\"String\",\"private\":true,\"default\":\"9876-hidden\"}],"
+                + "\"steps\":[{\"id\":\"lp\",\"action\":\"core/loop\",\"args\":{\"iterator\":\"times\",\"count\":5},\"children\":["
+                + "{\"id\":\"l1\",\"action\":\"core/set\",\"args\":{\"variable\":\"n\",\"value\":\"${$n + 1}\"}},"
+                + "{\"id\":\"l2\",\"action\":\"core/comment\",\"args\":{}},"
+                + "{\"id\":\"l3\",\"action\":\"core/comment\",\"args\":{}}]},"
+                + "{\"id\":\"end\",\"action\":\"core/comment\",\"args\":{}}]}");
+        List<Object> bps = List.of(
+                Map.of("step", "l2", "log", "n is $n$, pin $pin$"),                // a logpoint: never stops
+                Map.of("step", "l3", "condition", "$n > 2", "hitCount", 2),        // stops when n is 4 (the 2nd time n > 2)
+                Map.of("step", "l1", "enabled", false),                            // switched off
+                Map.of("step", "end", "condition", "$nope > 1"));                   // its condition fails: stops and says why
+        String id = (String) call(base, "POST", "/api/runs", Map.of("flow", flow, "inputs", Map.of(), "debug", true, "breakpoints", bps)).get("run_id");
+        Map<String, Object> dbg = (Map<String, Object>) waitStopped(base, id).get("debug");
+        assertEquals("l3", dbg.get("stepId"), "the switched-off l1 and the logpoint l2 did not stop: " + dbg);
+        assertEquals("breakpoint", dbg.get("reason"));
+        assertEquals(4, ((Number) ((Map<String, Object>) dbg.get("variables")).get("n")).intValue(), "condition and hit count");
+        call(base, "POST", "/api/runs/" + id + "/debug", Map.of("command", "continue"));
+        Map<String, Object> at = (Map<String, Object>) waitStoppedAt(base, id, "end").get("debug");
+        assertTrue(String.valueOf(at.get("reason")).startsWith("breakpoint condition failed"), String.valueOf(at.get("reason")));
+        call(base, "POST", "/api/runs/" + id + "/debug", Map.of("command", "continue"));
+        Map<String, Object> r = null;
+        for (int i = 0; i < 100 && (r == null || r.get("result") == null); i++) { r = call(base, "GET", "/api/runs/" + id, null); if (r.get("result") == null) Thread.sleep(100); }
+        String log = JsonLite.write(r.get("events"));
+        assertTrue(log.contains("n is 1, pin ****"), "the logpoint wrote with the value filled in and the private one masked: " + log);
+        assertTrue(log.contains("n is 5, pin ****"));
+        assertFalse(log.contains("9876-hidden"));
+    }
+
     @SuppressWarnings("unchecked")
     @Test void modelConnectionsKeepKeysOutOfFiles() throws Exception {
         Path ws = Files.createTempDirectory("ooa-conn");

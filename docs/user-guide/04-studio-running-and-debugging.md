@@ -159,6 +159,18 @@ A **breakpoint** stops the run just before a step, so you can look at the variab
 
 The toast says "Breakpoint set on s4" or "Breakpoint cleared". Breakpoints are saved with the agent.
 
+**Breakpoint options**: choose **Edit breakpoint…** in the step menu, or open the **Breakpoints** tab of the Output
+panel, which lists every breakpoint:
+
+- **On**: untick to keep the breakpoint but skip it. Its mark becomes a hollow circle.
+- **Condition**: stop only when it is true, for example `$total > 1000`. If the condition has an error, the run stops
+  there and says why. The mark shows "?".
+- **Stop on hit**: stop only the Nth time the step is reached (for example the 3rd time round a loop).
+- **Log message**: write a line to the run log instead of stopping, with values filled in (`Row $n$ of $count$`).
+  Passwords and private values show as `****`. The mark is a diamond.
+
+**Switch all off** and **Remove all** are at the top of the Breakpoints tab. Click a step's name there to go to it.
+
 **Start debugging:**
 
 1. Fill in the inputs in the Run tab, if any.

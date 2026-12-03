@@ -75,6 +75,7 @@ export const OUTPUT_HELP: HelpTopic = {
     { name: "Run output", text: "What happens while the agent runs: each step, its time, and the result. While a debug run waits at a step, Continue (F5), Step over (F10), Step into (F11) and Step out (Shift+F11) show here." },
     { name: "Debug values", text: "The variables' values at the step where a debug run is waiting; Change sets a new one. Evaluate at the top works out an expression with these values, without changing anything." },
     { name: "Watch", text: "Expressions worked out again each time a debug run stops. Private values and secrets show as ****." },
+    { name: "Breakpoints", text: "Every breakpoint: switch it off, give it a condition, a hit to stop on, or a log message (a logpoint writes to the log instead of stopping)." },
     { name: "Timing", text: "How long each step took in the last run: how often it ran, its total and its average time, the slowest first. Click a step to go to it." },
     { name: "Place and Minimise", text: "Put the panel at the bottom, at the right or floating; Minimise folds it to a bar." },
   ] };

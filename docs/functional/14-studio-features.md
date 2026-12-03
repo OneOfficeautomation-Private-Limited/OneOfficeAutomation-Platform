@@ -42,7 +42,7 @@ check-out, check-in).
 | Left | One CommandCenter menu (narrow while an item is open); the Actions panel while an agent is open, with its own fold button |
 | Centre | The Agents page, the agent editor (steps toolbar: undo, redo, step tools, More, List or Flow, Assistant, Record, Capture, full screen), or another item's editor |
 | Right | Details: Properties, Variables, Triggers and Dependencies of the open agent, with its own fold button |
-| Bottom | Output panel (the run dock): Problems (with a count), Run output, Debug values, Watch and Timing; placed at the bottom, on the right or floating, and minimised to a bar |
+| Bottom | Output panel (the run dock): Problems (with a count), Run output, Debug values, Watch, Breakpoints and Timing; placed at the bottom, on the right or floating, and minimised to a bar |
 | Status bar | A thin line along the bottom (since 3 Dec 2026): One CommandCenter connected or not, and the user; the workspace folder; how many open items are unsaved (their names on hover); the open agent's problems at the last check ("Not checked", "No problems" or a count; a click opens the Problems tab); and "Runs on: this computer" |
 
 There are no panel toggles in the top bar: each panel folds from its own button, and since 3 Dec 2026 by key from
@@ -221,7 +221,17 @@ of the applications the agent brings forward. The Run dock can be minimised; its
 ## 12. Debugging and breakpoints
 
 - **Toggle breakpoint**: F9, the step menu, or a click on the step number. Breakpoints are kept in the agent file
-  (designer data only) and can be changed while a run is going.
+  (`ui.breakpoints`, designer data the runner ignores; Phase 2.5) and can be changed while a run is going. Undo and Redo
+  leave them as they are.
+- **Breakpoint options** (Phase 2.5): a breakpoint is a step id or `{step, enabled, condition, hitCount, log}` (one
+  without options is still saved as its plain id). **Condition**: worked out by `StudioDebugger` with the run's real
+  values (`Frame.lookup`); it stops only when true, and an error in it stops with the reason "breakpoint condition
+  failed: …". **Stop on hit**: stops only the Nth time, counting hits where the condition held. **Log message**: a
+  logpoint writes the text to the run log with `$name$` filled in and secrets masked, and does not stop. **Off**: kept
+  but skipped. `POST runs` and `runs/{id}/breakpoints` take ids or objects.
+- **Breakpoints** tab of the Output panel: every breakpoint with its step (a click goes to it), On switch, condition,
+  hit and log message, changed in place; **Switch all off** and **Remove all**. The step menu has **Edit breakpoint…**.
+  The line mark is a dot, hollow when off, with "?" for a condition or hit, and a diamond for a logpoint.
 - **Debug** runs with the debugger: it stops at breakpoints, or before the first step when there are none.
 - When stopped ("At breakpoint" or "Paused"): **Continue** (F5), **Step over** (F10), **Step into** (F11, into blocks
   and child agents), **Step out** (Shift+F11), **Stop**. The **Call stack** shows the agents running, outermost first.

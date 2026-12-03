@@ -111,7 +111,12 @@ export type FlowState = { name: string; description?: string; final?: boolean; e
 /** A way out of a state: taken when its condition is true (always, without one); its steps run on the way to state `to`. */
 export type FlowTransition = { to: string; when?: unknown; steps?: FlowStep[] };
 /** How the agent is shown, kept apart from what it does: folded blocks (as Classic Studio keeps them). */
-export type FlowUi = { collapsed?: string[]; breakpoints?: string[]; [key: string]: unknown };
+export type FlowUi = { collapsed?: string[]; breakpoints?: (string | Breakpoint)[]; [key: string]: unknown };
+/**
+ * A breakpoint with options (Phase 2.5): switched off (kept, skipped), a condition that must be true, the hit it stops
+ * on, or a log message (a logpoint: writes to the run log, with $name$ filled in, and does not stop).
+ */
+export type Breakpoint = { step: string; enabled?: boolean; condition?: string; hitCount?: number; log?: string };
 /** A named list of steps inside an agent, run by a Run subflow step; it shares the agent's variables. */
 export type Subflow = { name: string; description?: string; steps: FlowStep[] };
 export type Flow = { kind: string; id: string; name: string; description?: string; tags?: string[]; variables?: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError; ui?: FlowUi;
@@ -154,7 +159,7 @@ export type EvalResult = { expression: string; value?: unknown; error?: { code: 
  */
 /** run_window (item 1, 21 Nov 2026): the run window on the desktop for a run that is not debugged; false or absent: none. */
 export type RunWindowSize = "small" | "medium" | "large";
-export type RunOptions = { debug?: boolean; breakpoints?: string[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
+export type RunOptions = { debug?: boolean; breakpoints?: (string | Breakpoint)[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
   /** Debug only: a one-time breakpoint on this step (the step menu's Run to here, Phase 1.6). */
   run_to?: string;
   run_window?: false | { size: RunWindowSize } };
@@ -248,7 +253,7 @@ export class StudioApi {
   runState(id: string, after: number) { return this.call<RunState>("GET", "runs/" + id + "?after=" + after); }
   runControl(id: string, what: "stop" | "pause" | "resume") { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/" + what); }
   debug(id: string, command: DebugCommand) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/debug", { command }); }
-  setBreakpoints(id: string, ids: string[]) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/breakpoints", { ids }); }
+  setBreakpoints(id: string, ids: (string | Breakpoint)[]) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/breakpoints", { ids }); }
   /** Phase 2.6: works out expressions at the pause, read-only; values come masked as Debug values are. */
   async evaluate(id: string, expressions: string[]) { return (await this.call<{ results: EvalResult[] }>("POST", "runs/" + id + "/evaluate", { expressions })).results; }
   /** Changes a variable while the debugged run is stopped (credentials are refused). */

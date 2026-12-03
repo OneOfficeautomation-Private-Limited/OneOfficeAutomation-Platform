@@ -945,6 +945,26 @@ describe("new Studio", () => {
     expect(await screen.findByText("Run finished", {}, { timeout: 3000 })).toBeTruthy();
   });
 
+  it("keeps breakpoints and their options in the agent's ui block, and sends them to a debug run (Phase 2.5)", async () => {
+    const { api, runs, created } = fakeServer();
+    render(<App api={api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "F9" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Breakpoints" }));
+    const cond = await screen.findByLabelText(/^Condition of Line \d+/);
+    fireEvent.change(cond, { target: { value: "$count > 1" } });
+    fireEvent.blur(cond);
+    expect(stepButton(steps, "Loop").querySelector(".st-bp.is-condition")).toBeTruthy();
+    await act(async () => { fireEvent.keyDown(window, { key: "s", ctrlKey: true }); await new Promise((r) => setTimeout(r, 20)); });
+    const saved = (created.filter((c: any) => c.saved).pop() as any).saved;
+    expect(saved.ui.breakpoints).toEqual([{ step: "loop", condition: "$count > 1" }]);
+    fireEvent.keyDown(window, { key: "F5" });
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, breakpoints: [{ step: "loop", condition: "$count > 1" }], stopAtStart: false });
+  });
+
   it("debugging into an agent it runs opens that agent in its own tab, at its line (item 12)", async () => {
     const { api, routes } = fakeServer();
     let polls = 0;

@@ -121,6 +121,11 @@ public final class Runner {
          * is a Credential is refused. Expressions cannot assign or call actions.
          */
         default Object evaluate(String expression) { throw new OoaException("DEBUG.UNSUPPORTED", "This debugger view cannot evaluate", "Update the runner."); }
+        /**
+         * Phase 2.5: a logpoint's message, with $name$ and ${...} filled in, written to the run log at this step (secrets
+         * and private values masked, as every log line is).
+         */
+        default void log(String message) { }
     }
 
     /**
@@ -972,6 +977,12 @@ public final class Runner {
                 }
                 public Object lookup(String name) { return run.lookup(name); }
                 public Object evaluate(String expression) { return run.evaluateForDebug(expression); }
+                public void log(String message) {
+                    String text;
+                    try { text = Values.text(Expressions.resolve(message == null ? "" : message, run::lookup)); }
+                    catch (OoaException e) { text = message + " (could not fill in: " + e.getMessage() + ")"; }
+                    run.log("info", text, stepId());
+                }
                 public void setVariable(String name, Object value) {
                     if (run.scope.types.containsKey(name) && "Credential".equals(run.scope.types.get(name)))
                         throw new OoaException("DEBUG.READ_ONLY", "Credentials cannot be changed while debugging", "Stop debugging to change credentials.");
