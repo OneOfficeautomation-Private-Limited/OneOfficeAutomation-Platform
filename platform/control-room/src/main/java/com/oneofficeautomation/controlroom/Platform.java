@@ -1628,13 +1628,16 @@ public final class Platform {
     public synchronized int dispatch() {
         int started = 0;
         for (Map<String, Object> q : db.query("SELECT * FROM queues WHERE processing = TRUE")) {
+            String range = null; // the runner version the queue's agent needs, read once per queue
+            boolean rangeRead = false;
             for (int guard = 0; guard < 50; guard++) {
                 // new and retry items, and deferred items whose time has come
                 Instant t = now();
                 Map<String, Object> next = db.one("SELECT id, data FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?)) "
                         + "ORDER BY priority DESC, created LIMIT 1", q.get("id"), t);
                 if (next == null) break;
-                String device = pickIdle((String) q.get("pool_id"), (String) q.get("bot_path"));
+                if (!rangeRead) { range = runtimeRangeOf((String) q.get("bot_path")); rangeRead = true; }
+                String device = pickIdle((String) q.get("pool_id"), range);
                 if (device == null) break;
                 if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
                         + "AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))", device, now(), next.get("id"), t) != 1) continue;
@@ -1660,12 +1663,15 @@ public final class Platform {
         return started;
     }
 
-    /** An online runner of the pool with no queued or running work, whose version meets the agent's requires.runtime. */
+    /** The requires.runtime range of an agent's live version, or null. */
     @SuppressWarnings("unchecked")
-    private String pickIdle(String poolId, String botPath) {
-        String range = null;
-        try { range = ControlRoom.runtimeRange((Map<String, Object>) cr.content(botPath, "production").get("flow")); }
-        catch (OoaException e) { /* no live version: the start below says so */ }
+    private String runtimeRangeOf(String botPath) {
+        try { return ControlRoom.runtimeRange((Map<String, Object>) cr.content(botPath, "production").get("flow")); }
+        catch (OoaException e) { return null; /* no live version: the start says so */ }
+    }
+
+    /** An online runner of the pool with no queued or running work, whose version meets the range. */
+    private String pickIdle(String poolId, String range) {
         String d = pickDevice(poolId, range);
         if (d == null) return null;
         return cr.count("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status IN ('queued', 'running')", d) == 0 ? d : null;
