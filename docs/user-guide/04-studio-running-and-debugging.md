@@ -61,6 +61,9 @@ suggestion. Problems that are not about one step show `[bot]` or a path.
 
 > **Tip:** Studio can run up to four runs at once. A run started in Studio may last up to an hour (a debug run, a day).
 
+> **Tip:** To see more steps while you follow a run, choose **More (⋯) > Step list > Compact** in the steps toolbar, or
+> press **Ctrl+Alt+D**. The rows get smaller; nothing else changes. Studio remembers your choice in this browser.
+
 ## 3. Follow the run: Run dock and Run window
 
 ### 3.1 The Run dock

@@ -59,6 +59,11 @@ describe("keyboard shortcuts", () => {
     expect(is(key("b", { ctrlKey: true, altKey: true }), "panel.details")).toBe(true);
     expect(is(key("`", { ctrlKey: true }), "panel.output")).toBe(true);
     expect(is(key("`"), "panel.output")).toBe(false);
+    // Phase 2.1: the step density, Ctrl+Alt+D (not Ctrl+D, Duplicate)
+    expect(is(key("d", { ctrlKey: true, altKey: true }), "view.density")).toBe(true);
+    expect(is(key("d", { ctrlKey: true }), "view.density")).toBe(false);
+    expect(is(key("d", { ctrlKey: true, altKey: true }), "steps.duplicate")).toBe(false);
+    expect(keyOf("view.density")).toBe("Ctrl+Alt+D");
   });
 
   it("lets a person switch single-key shortcuts off, but not keys with Ctrl", () => {

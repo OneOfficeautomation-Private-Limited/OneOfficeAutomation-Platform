@@ -124,6 +124,10 @@ New items go into the selected folder (or the folder of the selected file). Clos
   the place; the panel says where the action will go, with a Cancel. The place is used once; if it is gone (the step
   was deleted, another agent is open), the action goes after the selection. **Ctrl+Alt+A** does the same after the
   selected step (after a block, not inside it; Ctrl+Shift+T is kept by the browser).
+- **Step list: Comfortable or Compact** (Phase 2.1, Dec 2026): More (⋯) > Step list, the command palette or
+  **Ctrl+Alt+D** (`view.density`). Compact rows are 28 px instead of 36 px (`--ui-step`), part headings 22 px instead of
+  28 px, the indent 16 px instead of 22 px (`--st-indent`) and the step's own tools 22 px instead of 28 px; Flow view
+  boxes shrink by the same ratio. Only sizes change. Kept per person in this browser (`editor.density`).
 - Drag and drop: library actions are inserted and steps moved; a card takes drops on its top half (before) and bottom
   half (after, or into an open block); the canvas scrolls near its edges.
 - The step menu (⋮, right-click, Shift+F10) also has Run from here, Run from here with default values, Run this step

@@ -24,6 +24,7 @@ import { CommitInput, StepForm } from "./StepForm";
 import { TriggersPanel } from "./TriggersPanel";
 import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
 import { lastValues, varRef } from "./variables";
+import { densityMenu, useDensity } from "./EditorView";
 import { ConnectorsDialog, SavedConnectionsDialog } from "./WorkspaceTools";
 import { useVars, VariableDialog, VariablesPanel, VarsContext, type NewVariable, type VarsCtx, type WhereChoice } from "./VariablesPanel";
 
@@ -526,6 +527,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   const vars: VarsCtx = { api, flow, builtins, agents, edit: (next) => onEdit(next), newVariable: (preset) => { setNewVar(preset); setRightHidden(false); },
     notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages };
   const [view, setView] = usePersistent<"list" | "flow">("agent.view", "list");
+  const [density, setDensity] = useDensity();   // Phase 2.1
   const [assistant, setAssistant] = useState<"build" | "explain" | null>(null);
   const agentName = (id: unknown) => { const a = agents.find((x) => x.id === id); return a ? a.name || a.id : String(id ?? ""); };
   /** A Run agent step's line (item E): which agent, and where its outputs are kept. */
@@ -773,6 +775,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     { key: "add-subflow", label: "Add a subflow…", description: "A named list of steps that Run subflow steps run", separatorBefore: true, onSelect: () => setSubDialog({}) },
     ...(sub === null ? [flow.onError ? { key: "onerror", label: "Go to On error", description: "The steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onSelect([ON_ERROR]) } : { key: "onerror", label: "Add error steps (On error)", description: "Steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onEdit(addOnError(flow), [ON_ERROR]) }] : []),
     { key: "check", label: "Check the agent", description: "Find problems without saving", separatorBefore: true, onSelect: checkNow },
+    densityMenu(density, setDensity),
     { key: "connections", label: "Saved connections…", description: "A connector's address and sign-in, kept once", separatorBefore: true, onSelect: () => setTool("connections") },
     { key: "connectors", label: "Custom connectors…", description: "Import an OpenAPI, Swagger or Postman file; add a step for an operation", onSelect: () => setTool("connectors") },
     { key: "sap", label: "Import SAP GUI recording…", description: "Turn a script recorded in SAP GUI into SAP GUI steps", onSelect: () => setTool("sap") },
@@ -791,7 +794,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       return (
         <li key={key}>
           <button type="button" data-key={key} className={`st-section${isSel ? " is-selected" : ""}${drop?.key === key ? " drop-inside" : ""}`}
-            style={{ paddingLeft: 46 + r.depth * 22 }} aria-pressed={isSel} onClick={() => onSelect([key])}
+            style={{ paddingLeft: `calc(46px + ${r.depth} * var(--st-indent))` }} aria-pressed={isSel} onClick={() => onSelect([key])}
             onDragOver={(e) => over(e, key, "inside")} onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, r.stepId, "inside", r.part)}>
             {r.label}
           </button>
@@ -814,7 +817,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, r.step.id, placeFor(e, r.step))}
           onClick={(e) => click(e, r.step.id)}>
           <span className="st-step-n" title={(bp ? "Remove the breakpoint" : "Set a breakpoint: a debug run stops here") + " (" + keyOf("run.breakpoint") + ")"}>{bp && <span className="st-bp" aria-label="breakpoint" />}{r.n}</span>
-          <span className="st-guides" style={{ width: r.depth * 22 }} />
+          <span className="st-guides" style={{ width: `calc(${r.depth} * var(--st-indent))` }} />
           <IconTile name={info.mark.icon} color={info.mark.color} size={24} />
           <strong>{info.name}</strong>
           {(() => { const sum = r.step.action === "core/run_bot" && r.step.args?.automation && !r.step.note ? runSummary(r.step) : summarize(r.step, packages);
@@ -847,7 +850,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
 
   return (
     <VarsContext.Provider value={vars}>
-    <div className={`st-agent-wrap is-out-${outMin ? "min" : outAt}${full ? " is-full" : ""}`} ref={wrapRef}
+    <div className={`st-agent-wrap is-out-${outMin ? "min" : outAt}${full ? " is-full" : ""}${density === "compact" ? " is-compact" : ""}`} ref={wrapRef}
       onKeyDown={(e) => { if (e.key === "Escape" && full && !document.fullscreenElement) setFull(false); }}>
       <div className="st-agent">
         {replacing && <ReplaceDialog flow={flow} selected={chosen} onClose={() => setReplacing(false)}

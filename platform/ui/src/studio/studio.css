@@ -1349,3 +1349,19 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-loading-line { position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--ui-accent); animation: st-loading 1.2s ease-in-out infinite; }
 @keyframes st-loading { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .st-skel-bar, .st-loading-line { animation: none; } .st-loading-line { left: 0; width: 100%; } }
+/* Phase 2.1: Comfortable or Compact steps (More > Step list, Ctrl+Alt+D). Compact: rows 36 -> 28 px, part headings 28 -> 22 px,
+   indent 22 -> 16 px, the step's own tools 28 -> 22 px (still 22 px to click), Flow view boxes by the same ratio (about 0.78).
+   Only sizes change, so every colour pair stays as checked. */
+.st-agent-wrap { --st-indent: 22px; }
+.st-guides { background: repeating-linear-gradient(to right, transparent 0 calc(var(--st-indent, 22px) / 2 - 1px),
+  var(--ui-guide) calc(var(--st-indent, 22px) / 2 - 1px) calc(var(--st-indent, 22px) / 2), transparent calc(var(--st-indent, 22px) / 2) var(--st-indent, 22px)); }
+.st-agent-wrap.is-compact { --ui-step: 28px; --st-indent: 16px; }
+.is-compact .st-section { height: 22px; }
+.is-compact .st-step { gap: 6px; }
+.is-compact .st-step-tools { top: 3px; }
+.is-compact .st-step-tools .ui-icon-btn { width: 22px; height: 22px; }
+.is-compact .st-step-tools .st-run-here, .is-compact .st-step-tools .st-add-here { height: 22px; padding: 0 6px; }
+.is-compact .st-fnode { width: 204px; gap: 6px; padding: 3px 8px; }
+.is-compact .st-fline { height: 17px; }
+.is-compact .st-fbranches { gap: 12px; margin-top: 6px; padding: 6px; }
+.is-compact .st-fframe { gap: 6px; margin-top: 6px; padding: 6px 9px; }

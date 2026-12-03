@@ -2305,4 +2305,32 @@ describe("new Studio", () => {
     await waitFor(() => expect(localStorage.getItem("ooa.studio.tabs.open")).toBe("[]"));
     expect(screen.queryByRole("tablist", { name: "Open items" })).toBeNull();
   });
+
+  it("switches the step list between Comfortable and Compact from More and Ctrl+Alt+D, remembered per person (Phase 2.1)", async () => {
+    const first = render(<App api={fakeServer().api} />);
+    let steps = await openIntake();
+    const wrap = () => steps.closest(".st-agent-wrap")!;
+    expect(wrap().classList.contains("is-compact")).toBe(false);
+    // the More menu's Step list is in the command palette too
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    const box = within(await screen.findByRole("dialog", { name: "Commands" })).getByRole("combobox", { name: "Find a command" });
+    fireEvent.change(box, { target: { value: "step list: compact" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(wrap().classList.contains("is-compact")).toBe(true));
+    expect(localStorage.getItem("ooa.studio.editor.density")).toBe('"compact"');
+    // the key switches back and forth, but not while typing in a text field
+    fireEvent.keyDown(document.body, { key: "d", ctrlKey: true, altKey: true });
+    expect(wrap().classList.contains("is-compact")).toBe(false);
+    fireEvent.keyDown(screen.getByLabelText("Search actions"), { key: "d", ctrlKey: true, altKey: true });
+    expect(wrap().classList.contains("is-compact")).toBe(false);
+    fireEvent.keyDown(document.body, { key: "d", ctrlKey: true, altKey: true });
+    expect(wrap().classList.contains("is-compact")).toBe(true);
+    // the indent follows the density through a CSS variable, not a number in the row
+    expect((steps.querySelector(".st-guides") as HTMLElement).style.width).toBe("calc(0 * var(--st-indent))");
+    first.unmount();
+    render(<App api={fakeServer().api} />);
+    steps = await openIntake();
+    expect(wrap().classList.contains("is-compact")).toBe(true);
+  });
 });
