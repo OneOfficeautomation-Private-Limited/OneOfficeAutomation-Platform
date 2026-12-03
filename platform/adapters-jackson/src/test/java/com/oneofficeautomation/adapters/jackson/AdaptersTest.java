@@ -57,6 +57,18 @@ class AdaptersTest {
                 "a note is text");
     }
 
+    // Phase 2.12: a variable can be private, but not private and a KPI at once
+    @Test void schemaTakesAPrivateVariableButNotAPrivateKpi() {
+        var v = new NetworkntFlowSchemaValidator();
+        Map<String, Object> priv = Map.of("name", "pin", "type", "String", "private", true);
+        assertEquals(List.of(), v.validate(Map.of("kind", "TaskBot", "id", "x", "name", "X", "steps", List.of(), "variables", List.of(priv))));
+        Map<String, Object> both = Map.of("name", "total", "type", "Number", "direction", "output", "private", true, "kpi", true);
+        assertFalse(v.validate(Map.of("kind", "TaskBot", "id", "x", "name", "X", "steps", List.of(), "variables", List.of(both))).isEmpty(),
+                "private and kpi together are refused");
+        Map<String, Object> notPriv = Map.of("name", "total", "type", "Number", "direction", "output", "private", false, "kpi", true);
+        assertEquals(List.of(), v.validate(Map.of("kind", "TaskBot", "id", "x", "name", "X", "steps", List.of(), "variables", List.of(notPriv))));
+    }
+
     @Test void everyExampleFlowValidates() throws Exception {
         FlowValidator v = new FlowValidator(FirstPartyPackages.registry(), new NetworkntFlowSchemaValidator());
         List<Path> flows;

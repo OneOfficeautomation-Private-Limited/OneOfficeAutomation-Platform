@@ -391,6 +391,16 @@ public final class StudioServer {
                 sendJson(ex, 200, st);
             }
             else if (method.equals("POST") && r.equals("disconnect")) { cr.disconnect(); sendJson(ex, 200, cr.status()); }
+            else if (method.equals("POST") && r.equals("analyze")) {
+                // Phase 2.8 code analysis for the Problems tab: signed in, the folder's policy in One CommandCenter;
+                // otherwise the built-in rules as they come, here, and the answer says so (signed_in false)
+                Map<String, Object> b = (Map<String, Object>) body(ex);
+                if (!(b.get("flow") instanceof Map<?, ?> f)) throw new OoaException("STUDIO.BAD_INPUT", "Send the agent to analyse as flow", "Send {flow, path}.");
+                Map<String, Object> out = new LinkedHashMap<>(cr.connected() ? cr.analyze(b.get("path") instanceof String p ? p : null, (Map<String, Object>) f)
+                        : com.oneofficeautomation.modules.governance.CodeAnalysis.analyzeWithDefaults((Map<String, Object>) f));
+                out.put("signed_in", cr.connected());
+                sendJson(ex, 200, out);
+            }
             else if (method.equals("GET") && r.equals("repo")) { Map<String, Object> out = new LinkedHashMap<>(cr.repo(q.get("q"))); out.put("mapping", cr.mapping()); sendJson(ex, 200, out); }
             else if (method.equals("GET") && r.equals("folders")) sendJson(ex, 200, cr.folders());
             else if (method.equals("GET") && r.equals("versions")) sendJson(ex, 200, cr.versions(q.get("path")));
@@ -419,11 +429,16 @@ public final class StudioServer {
             LiveRun lr = new LiveRun(id);
             Runner.RunOptions opts = new Runner.RunOptions().runId(id).cancel(lr.cancel).pause(lr.pause).maxRunSeconds(3600);
             if (Boolean.TRUE.equals(req.get("debug"))) {
-                List<String> bps = new ArrayList<>();
-                if (req.get("breakpoints") instanceof List<?> l) for (Object o : l) bps.add(String.valueOf(o));
+                // step ids, or {step, enabled, condition, hitCount, log} (Phase 2.5)
+                List<Object> bps = new ArrayList<>();
+                if (req.get("breakpoints") instanceof List<?> l) bps.addAll(l);
                 lr.debugger = new StudioDebugger(bps, Boolean.TRUE.equals(req.get("stopAtStart")), lr.cancel);
                 // the step menu's "Run to here" (Phase 1.6): a one-time breakpoint on that step
                 if (req.get("run_to") instanceof String to) lr.debugger.runTo(to);
+                // Debug settings (Phase 2.7), for debug runs only: slow step, outlined UI targets, break on failure
+                lr.debugger.breakOnFailure(Boolean.TRUE.equals(req.get("break_on_failure")));
+                if (req.get("step_delay_ms") instanceof Number n) opts.stepDelayMs(n.longValue());
+                opts.highlightTargets(Boolean.TRUE.equals(req.get("highlight_targets")));
                 opts.debugger(lr.debugger).maxRunSeconds(86400);
             }
             // Step menu: "Run this step only" (only_step) and "Run from here" (start_at); see Runner.RunOptions.
@@ -497,6 +512,16 @@ public final class StudioServer {
                 default -> { lr.cancel.set(true); lr.pause.set(false); if (lr.debugger != null) lr.debugger.release(); }
             }
             sendJson(ex, 200, Map.of("ok", true));
+        } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/evaluate")) {
+            // Phase 2.6: Evaluate and Watch, read-only at the pause, masked as Debug values are
+            LiveRun lr = live.get(route.split("/")[1]);
+            if (lr == null || lr.debugger == null) throw new OoaException("STUDIO.NOT_FOUND", "Unknown run, or the run is not being debugged", "Start the run with Debug to use the debugger.");
+            Map<String, Object> b = (Map<String, Object>) body(ex);
+            List<String> exprs = new ArrayList<>();
+            if (b.get("expressions") instanceof List<?> l) for (Object o : l) exprs.add(String.valueOf(o));
+            else if (b.get("expression") != null) exprs.add(String.valueOf(b.get("expression")));
+            if (exprs.size() > 50) throw new OoaException("STUDIO.BAD_INPUT", "Up to 50 expressions at a time", "Remove some from the Watch list.");
+            sendJson(ex, 200, Map.of("results", lr.debugger.evaluate(exprs)));
         } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/(debug|breakpoints|variable)")) {
             String[] parts = route.split("/");
             LiveRun lr = live.get(parts[1]);
@@ -504,7 +529,7 @@ public final class StudioServer {
             Map<String, Object> b = (Map<String, Object>) body(ex);
             switch (parts[2]) {
                 case "debug" -> lr.debugger.command(String.valueOf(b.get("command")));
-                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of());
+                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l : b.get("breakpoints") instanceof List<?> l2 ? l2 : List.of());
                 default -> lr.debugger.setVariable(String.valueOf(b.get("name")), b.get("value"));
             }
             sendJson(ex, 200, Map.of("ok", true));

@@ -42,7 +42,7 @@ check-out, check-in).
 | Left | One CommandCenter menu (narrow while an item is open); the Actions panel while an agent is open, with its own fold button |
 | Centre | The Agents page, the agent editor (steps toolbar: undo, redo, step tools, More, List or Flow, Assistant, Record, Capture, full screen), or another item's editor |
 | Right | Details: Properties, Variables, Triggers and Dependencies of the open agent, with its own fold button |
-| Bottom | Output panel (the run dock): Problems (with a count), Run output, Debug values and Timing; placed at the bottom, on the right or floating, and minimised to a bar |
+| Bottom | Output panel (the run dock): Problems (with a count), Run output, Debug values, Watch, Breakpoints and Timing; placed at the bottom, on the right or floating, and minimised to a bar |
 | Status bar | A thin line along the bottom (since 3 Dec 2026): One CommandCenter connected or not, and the user; the workspace folder; how many open items are unsaved (their names on hover); the open agent's problems at the last check ("Not checked", "No problems" or a count; a click opens the Problems tab); and "Runs on: this computer" |
 
 There are no panel toggles in the top bar: each panel folds from its own button, and since 3 Dec 2026 by key from
@@ -179,6 +179,12 @@ Ctrl+Shift+P for a private window, so there the palette does not open by key.
 - Create or edit a variable: name, type, use as input and/or output, default value (with an editor for the type: text,
   number, true/false, date and time, list, keys and values, table grid, file path with suggestions, or JSON; "Edit as
   JSON" switch), description, required, and **Business figure (KPI)** on outputs.
+- **Private** (Phase 2.12, flow flag `private`; not with KPI, not offered for Credentials): the value is masked as `****`
+  in step logs, `variable.set` events, Debug values, Watch and Evaluate, the value trail and `run.finished` outputs; text
+  values of 4+ characters join the run's secrets, so they are masked wherever they appear. A private output still goes
+  to a parent agent; run history keeps it masked. One CommandCenter keeps a private input encrypted in `runs.inputs`
+  (shown as `****`) and gives the runner the real value. The list and table mark it with a lock. Code analysis rule
+  `private_to_log` warns when a Log step writes one.
 - **List** or **Table** view (since 3 Dec 2026, kept in the browser as `variables.view`): the list groups variables by use;
   the table has one row per variable (name, type, in/out, required, default, last-run value, uses), sorts by any column
   (`variables.sort`), and a click on a row opens the same editor dialog. There is no editing in the table itself.
@@ -218,6 +224,14 @@ Text with a bare `$name` inside other text gets a note that it is sent literally
   reports the count.
 - **Problems** lists each problem with its step id (a link that selects the step) and the suggested fix. Save keeps an
   agent with problems and reports their count; check-in and runs refuse it.
+- **Code analysis in Problems** (Phase 2.8): **Check now** also runs code analysis (`POST cr/analyze` in Studio).
+  Signed in, Studio sends the flow and the path it checks in at to One CommandCenter (`POST /api/repo/analyze` with
+  `{flow, path}`), which uses that folder's code analysis policy (`CodeAnalysis.policyFor`), the same rules as the
+  check-in gate. Not signed in, Studio runs the built-in rules itself (`CodeAnalysis.analyzeWithDefaults`) and the tab
+  says "Default rules: not signed in". Each problem has a severity (schema problems are errors) and, for analysis
+  findings, a rule chip (`empty_catch`, …) linking to the rule's help (help key `rule:<id>`). The tab counts errors,
+  warnings and notes, and filters by severity, by rule and by text. The status bar counts errors and warnings apart.
+  Automatic checks and Save still run only the schema check.
 
 ## 10. Running an agent
 
@@ -240,12 +254,39 @@ of the applications the agent brings forward. The Run dock can be minimised; its
 ## 12. Debugging and breakpoints
 
 - **Toggle breakpoint**: F9, the step menu, or a click on the step number. Breakpoints are kept in the agent file
-  (designer data only) and can be changed while a run is going.
+  (`ui.breakpoints`, designer data the runner ignores; Phase 2.5) and can be changed while a run is going. Undo and Redo
+  leave them as they are.
+- **Breakpoint options** (Phase 2.5): a breakpoint is a step id or `{step, enabled, condition, hitCount, log}` (one
+  without options is still saved as its plain id). **Condition**: worked out by `StudioDebugger` with the run's real
+  values (`Frame.lookup`); it stops only when true, and an error in it stops with the reason "breakpoint condition
+  failed: …". **Stop on hit**: stops only the Nth time, counting hits where the condition held. **Log message**: a
+  logpoint writes the text to the run log with `$name$` filled in and secrets masked, and does not stop. **Off**: kept
+  but skipped. `POST runs` and `runs/{id}/breakpoints` take ids or objects.
+- **Breakpoints** tab of the Output panel: every breakpoint with its step (a click goes to it), On switch, condition,
+  hit and log message, changed in place; **Switch all off** and **Remove all**. The step menu has **Edit breakpoint…**.
+  The line mark is a dot, hollow when off, with "?" for a condition or hit, and a diamond for a logpoint.
 - **Debug** runs with the debugger: it stops at breakpoints, or before the first step when there are none.
+- **Debug settings** (Phase 2.7), the ▾ joined to Debug, kept per person in the browser (`debug.settings`) and sent with
+  debug runs only (`POST runs` fields `step_delay_ms`, `highlight_targets`, `break_on_failure`, read only when `debug`
+  is true; runners never get them). **Slow step** (off, 0.5 s, 1 s, 2 s): `RunOptions.stepDelayMs` waits before each
+  step, in child agents too, in 50 ms slices so Pause and Stop still answer. **Highlight UI targets**:
+  `ActionContext.highlightTargets()`; the Browser toolkit outlines the element (the Highlight command's outline) and
+  waits 0.3 s before acting, giving up after a second when the element is not there; Desktop UI draws a red frame round
+  the control for 0.6 s (`uia_bridge.ps1` `highlight`). Other toolkits ignore it. **Break when a step fails**:
+  `Runner.Debugger.stepFailed` is called after `step.failed` and before Catch or continue on error; the run stops with
+  the reason "step failed: CODE message" and the masked error in the debug state. Continue or a step command lets the
+  normal handling go on.
 - When stopped ("At breakpoint" or "Paused"): **Continue** (F5), **Step over** (F10), **Step into** (F11, into blocks
   and child agents), **Step out** (Shift+F11), **Stop**. The **Call stack** shows the agents running, outermost first.
-- **Variables (edit and press Set)**: the current agent's variables can be changed while stopped (converted to the
-  variable's type). Credentials are masked and cannot be changed (`DEBUG.READ_ONLY`).
+- **Debug values** tab: the current agent's variables at the pause. **Change** on a row edits the value (text as typed
+  for String, JSON for other types; `POST runs/{id}/variable`, converted to the variable's type). Credentials and values
+  shown as `****` have no Change (`DEBUG.READ_ONLY` for credentials).
+- **Evaluate** box at the top of Debug values (Phase 2.6): an expression (`$total * 2`, `$rows[0].name`) worked out at
+  the pause with the run's values (`POST runs/{id}/evaluate`). Read-only: expressions cannot assign or call actions. The
+  result is masked as Debug values are: a private variable, or a value holding one of the run's secrets, shows as
+  `****`; an expression whose value is a credential is refused (`DEBUG.SECRET`). **Add to Watch** keeps it.
+- **Watch** tab (Phase 2.6): a list of expressions, kept per agent in the browser (`debug.watch.<agent path>`), worked
+  out again at every pause in one call; rows can be added, moved up or down and removed.
 - Breakpoints also apply inside child agents.
 - **Run to here** (step menu, since 3 Dec 2026): Debug with a one-time breakpoint on that step of the agent being run
   (`run_to` on `POST /api/runs`, held by `StudioDebugger`). It is not added to the agent's breakpoints, it does not stop

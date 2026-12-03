@@ -46,6 +46,7 @@ export const EDITOR_HELP: HelpTopic = {
     { name: "Record and Capture", text: "Record clicks and typing in a browser or a Windows application and turn them into steps; Capture adds one step for a single web element or desktop control." },
     { name: "Assistant", text: "Describe what the agent should do and it suggests steps, or ask it to explain the agent." },
     { name: "Run and Debug", text: "Run (Ctrl+F5) runs the agent on this computer as it is in the editor. Debug (F5) stops at breakpoints (F9) so you can step through with F10, F11 and Shift+F11; Shift+F5 stops." },
+    { name: "Debug settings", text: "The ▾ beside Debug: slow step waits before each step, highlight UI targets outlines each element on screen before a step uses it, and break when a step fails stops there before Catch deals with it. Kept for your next debug runs; ordinary runs ignore them." },
     { name: "Save and Check in", text: "Save (Ctrl+S) keeps the agent in your workspace. Check in sends it to One CommandCenter as a new version for others to run. The dialog lists the agents it runs: new ones are checked in with it, first, and ones checked out to you can be ticked to go in too." },
     { name: "Undo and Redo", text: "Ctrl+Z and Ctrl+Y, or the arrows at the left of the toolbar." },
   ] };
@@ -71,9 +72,11 @@ export const DETAILS_HELP: HelpTopic = {
 export const OUTPUT_HELP: HelpTopic = {
   title: "Output", about: "What checking and running the agent tell you.",
   items: [
-    { name: "Problems", text: "What stops the agent from running, such as a required field left empty. Check now looks again without saving; click a problem to go to its step." },
+    { name: "Problems", text: "What stops the agent from running, such as a required field left empty. Check now looks again without saving and also checks your company's code rules (your folder's policy when signed in, else the built-in rules); filter by severity, rule or text, and click a rule's name to read about it." },
     { name: "Run output", text: "What happens while the agent runs: each step, its time, and the result. While a debug run waits at a step, Continue (F5), Step over (F10), Step into (F11) and Step out (Shift+F11) show here." },
-    { name: "Debug values", text: "The variables' values at the step where a debug run is waiting." },
+    { name: "Debug values", text: "The variables' values at the step where a debug run is waiting; Change sets a new one. Evaluate at the top works out an expression with these values, without changing anything." },
+    { name: "Watch", text: "Expressions worked out again each time a debug run stops. Private values and secrets show as ****." },
+    { name: "Breakpoints", text: "Every breakpoint: switch it off, give it a condition, a hit to stop on, or a log message (a logpoint writes to the log instead of stopping)." },
     { name: "Timing", text: "How long each step took in the last run: how often it ran, its total and its average time, the slowest first. Click a step to go to it." },
     { name: "Place and Minimise", text: "Put the panel at the bottom, at the right or floating; Minimise folds it to a bar." },
   ] };

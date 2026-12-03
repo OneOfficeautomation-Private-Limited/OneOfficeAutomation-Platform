@@ -91,3 +91,29 @@ describe("variables as a table (Phase 1.7)", () => {
     expect(screen.getByRole("dialog", { name: "Variable $total" })).toBeTruthy();
   });
 });
+
+describe("private variables (Phase 2.12)", () => {
+  it("offers Private next to the business figure, clears the figure when ticked, and shows a lock in the list and the table", () => {
+    let saved: Flow | null = null;
+    render(<VariableDialog flow={empty()} onClose={() => {}} onSave={(f) => { saved = f; }} />);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "pin" } });
+    fireEvent.click(screen.getByLabelText(/Use as output/));
+    fireEvent.click(screen.getByLabelText(/Business figure/));
+    fireEvent.click(screen.getByLabelText(/Private: never shown in logs or run history/));
+    expect(screen.queryByLabelText(/Business figure/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create variable" }));
+    expect(saved!.variables![0]).toEqual({ name: "pin", type: "String", direction: "output", private: true });
+    cleanup();
+    const flow: Flow = { ...empty(), variables: [{ name: "pin", type: "String", private: true }, { name: "who", type: "String" }] };
+    render(<VarsContext.Provider value={null}><VariablesPanel flow={flow} builtins={{ sys: {}, global: {} }} last={new Map()} onEdit={() => {}} onRefresh={() => {}} /></VarsContext.Provider>);
+    expect(screen.getAllByRole("img", { name: "Private" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("radio", { name: "Table" }));
+    expect(within(screen.getByRole("table", { name: "Variables" })).getAllByRole("img", { name: "Private" })).toHaveLength(1);
+  });
+
+  it("has no Private choice for a Credential (it is always masked)", () => {
+    render(<VariableDialog flow={empty()} onClose={() => {}} onSave={() => {}} />);
+    choose(screen.getByLabelText("Type"), "Credential");
+    expect(screen.queryByLabelText(/Private:/)).toBeNull();
+  });
+});

@@ -2,7 +2,7 @@ import { errorText } from "../api/client";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ClipboardEvent, type PointerEvent as ReactPointerEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { simplePackages } from "./simpleMode";
 import { SapImportDialog } from "./sapRecording";
-import type { AgentSummary, Builtins, DebugCommand, Flow, FlowStep, OpenWindow, PackageManifest, Problem, RetryPolicy, StudioApi } from "../api/client";
+import type { AgentSummary, Breakpoint, Builtins, DebugCommand, Flow, FlowStep, OpenWindow, PackageManifest, Problem, RetryPolicy, StudioApi } from "../api/client";
 import { RetryFields } from "./ErrorPolicy";
 import { AgentRepoFiles } from "./RepoFiles";
 import { actionFor, desktopActionFor, fillWindowFromCapture, longRecordedVariables, recordedVariables, shareDesktopWindow, shortenRecordedNames, type Captured } from "./capture";
@@ -19,7 +19,10 @@ import {
   addTransition, moveState, moveTransition, renameState, setStateFinal, setTransition,
   addSubflow, listOf, removeSubflow, renameSubflow, swapSubflow,
 } from "./flowEdit";
-import { DebugValues, RunOutput, runningStep, StepTimings, type LiveRun } from "./RunPanel";
+import { RunOutput, runningStep, StepTimings, type LiveRun } from "./RunPanel";
+import { DebugValuesPanel, WatchPanel } from "./DebugTools";
+import { BreakpointDialog, BreakpointMark, BreakpointsTab } from "./BreakpointsTab";
+import { analysisProblems, describeCounts, ProblemsPanel, type AnalysisSource } from "./ProblemsPanel";
 import { CommitInput, StepForm } from "./StepForm";
 import { TriggersPanel } from "./TriggersPanel";
 import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
@@ -360,7 +363,7 @@ function AgentProperties({ flow, onEdit }: { flow: Flow; onEdit: (next: Flow) =>
 }
 
 export function AgentView({ api, path, flow: whole, list: shown = null, onList: setShown = () => {}, packages, selected, onSelect, onEdit: onEditWhole, onInsert, problems, checked, canUndo, canRedo, onUndo, onRedo, askTrigger,
-  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty, tabs }:
+  run, breakpoints, breakpointInfo, onBreakpoints = () => {}, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty, tabs }:
   { api: StudioApi; path: string; flow: Flow;
     /** The subflow shown (null: the main steps), and switching it. */
     list?: string | null; onList?: (name: string | null) => void; packages: PackageManifest[]; selected: string[]; onSelect: (ids: string[]) => void;
@@ -369,6 +372,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     /** A workspace trigger kind picked in the command list (n changes each time). */
     askTrigger?: { kind: string; n: number } | null;
     run: LiveRun | null; breakpoints: string[]; onToggleBreakpoint: (id: string) => void; onStop: () => void; onDebug: (c: DebugCommand) => void;
+    /** Phase 2.5: the breakpoints with their options (the ui block's), and replacing them. */
+    breakpointInfo?: Breakpoint[]; onBreakpoints?: (next: Breakpoint[]) => void;
     clipboard: StepsClipboard | null; onClipboard: (c: StepsClipboard) => void;
     onRunFrom: (stepId: string, only: boolean, defaults: boolean, note?: string) => void;
     /** Run to here: Debug with a one-time breakpoint on the step (Phase 1.6). */
@@ -452,6 +457,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   const rightPanel = useRef<HTMLElement | null>(null);
   const [drop, setDrop] = useState<{ key: string | null; where: Place } | null>(null);
   const [bottomTab, setBottomTab] = useState("problems");
+  const [editingBp, setEditingBp] = useState<string | null>(null);   // Phase 2.5: Edit breakpoint… for this step
+  const bpList: Breakpoint[] = breakpointInfo ?? breakpoints.map((step) => ({ step }));
   useEffect(() => {
     const show = () => { setBottomTab("problems"); setOutMin(false); };
     window.addEventListener(SHOW_PROBLEMS_EVENT, show);
@@ -459,14 +466,18 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [tool, setTool] = useState<"connections" | "connectors" | "sap" | "mail" | null>(null);
   const [checking, setChecking] = useState(false);
-  /** Checks the agent as it is in the editor, without saving it. */
+  const [analysis, setAnalysis] = useState<AnalysisSource>(null);   // Phase 2.8: which rules the last Check now used
+  /** Checks the agent as it is in the editor, without saving it: its schema, then code analysis (Phase 2.8). */
   const checkNow = async () => {
     setChecking(true);
     try {
-      const found = await api.validate(whole);
+      const [schema, report] = await Promise.all([api.validate(whole),
+        api.analyze(whole, path).catch((e) => { reportMinor("code analysis", e); return null; })]);
+      const found = [...schema.map((p) => ({ ...p, severity: p.severity ?? "error" as const })), ...(report ? analysisProblems(report) : [])];
+      setAnalysis(report ? { policy: report.policy, signedIn: !!report.signed_in } : null);
       onChecked(found);
       setBottomTab("problems");
-      onNotice(found.length ? found.length + " problem" + (found.length > 1 ? "s" : "") + " to check." : "No problems found.");
+      onNotice(found.length ? describeCounts(found) + " to check." : "No problems found.");
     } catch (e) { onError(e); }
     finally { setChecking(false); }
   };
@@ -764,6 +775,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       { key: "down", label: "Move down", shortcut: keyOf("steps.down"), onSelect: act.down },
       { key: "breakpoint", label: breakpoints.includes(step.id) ? "Remove breakpoint" : "Breakpoint", separatorBefore: true, shortcut: keyOf("run.breakpoint"), onSelect: () => chosen.forEach(onToggleBreakpoint) },
     );
+    if (chosen.length === 1) items.push({ key: "edit-bp", label: "Edit breakpoint…", description: "A condition, a hit to stop on, or a log message", onSelect: () => setEditingBp(step.id) });
     if (step.action === "core/run_bot" && step.args?.automation && chosen.length === 1)
       items.push({ key: "child", label: "Open the agent it runs in a new tab", description: agentName(step.args.automation), separatorBefore: true, onSelect: () => onOpenChild(step.id) });
     const target = step.action === "core/run_subflow" ? String(step.args?.subflow ?? "") : "";
@@ -850,7 +862,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           onDragOver={(e) => over(e, r.step.id, placeFor(e, r.step))}
           onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, r.step.id, placeFor(e, r.step))}
           onClick={(e) => click(e, r.step.id)}>
-          <span className="st-step-n" title={(bp ? "Remove the breakpoint" : "Set a breakpoint: a debug run stops here") + " (" + keyOf("run.breakpoint") + ")"}>{bp && <span className="st-bp" aria-label="breakpoint" />}{r.n}</span>
+          <span className="st-step-n" title={(bp ? "Remove the breakpoint" : "Set a breakpoint: a debug run stops here") + " (" + keyOf("run.breakpoint") + ")"}>{bp && <BreakpointMark bp={bpList.find((b) => b.step === r.step.id) ?? { step: r.step.id }} />}{r.n}</span>
           <span className="st-guides" style={{ width: `calc(${r.depth} * var(--st-indent))` }} />
           <IconTile name={info.mark.icon} color={info.mark.color} size={24} />
           <strong>{info.name}</strong>
@@ -1081,30 +1093,23 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             <Button kind="plain" onClick={() => setOutMin(true)} title="Fold the output panel to a bar">Minimise</Button>
           </>}
           tabs={[{ value: "problems", label: <>Problems{problems.length > 0 && <span className="st-check st-tab-count">{problems.length}</span>}</> },
-            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }, { value: "timing", label: "Timing" }]}>
+            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }, { value: "watch", label: "Watch" }, { value: "breakpoints", label: "Breakpoints" }, { value: "timing", label: "Timing" }]}>
           <TabPanel value="problems">
-            <div role="region" aria-label="Problems">
-              <div className="st-pad st-row-tight"><Button kind="secondary" onClick={checkNow} disabled={checking}>{checking ? "Checking…" : "Check now"}</Button>
-                <span className="st-muted">Finds problems without saving; Save checks too.</span></div>
-              {!checked ? <p className="st-muted st-pad">Not checked yet.</p>
-                : problems.length === 0 ? <p className="st-pad">No problems found at the last check.</p>
-                : <ul className="st-problem-list">{problems.map((p, i) => {
-                    const row = rows.find((r) => r.kind === "step" && r.step.id === p.stepId);
-                    // a step in a list not shown now (the main steps or another subflow): name the list and offer to show it
-                    const other = !row && p.stepId ? listOf(whole, p.stepId) : undefined;
-                    return (
-                      <li key={i}>
-                        <span className="st-check">CHECK</span>
-                        <span>{row?.kind === "step" ? `Line ${row.n}: ` : other !== undefined ? (other === null ? "Main steps: " : `Subflow ${other}: `) : ""}{p.message}{p.suggestedFix ? ` (${p.suggestedFix})` : ""}</span>
-                        {row?.kind === "step" && <Button kind="plain" onClick={() => { onSelect([p.stepId!]); setRightTab("properties"); }}>Go to line {row.n}</Button>}
-                        {other !== undefined && <Button kind="plain" onClick={() => { onSelect([p.stepId!]); setRightTab("properties"); }}>Show the step</Button>}
-                      </li>
-                    );
-                  })}</ul>}
-            </div>
+            <ProblemsPanel problems={problems} checked={checked} checking={checking} onCheck={checkNow} source={analysis}
+              locate={(p) => {
+                const row = rows.find((r) => r.kind === "step" && r.step.id === p.stepId);
+                if (row?.kind === "step") return { prefix: `Line ${row.n}: `, go: `Go to line ${row.n}` };
+                // a step in a list not shown now (the main steps or another subflow): name the list and offer to show it
+                const other = p.stepId ? listOf(whole, p.stepId) : undefined;
+                return other === undefined ? { prefix: "" } : { prefix: other === null ? "Main steps: " : `Subflow ${other}: `, go: "Show the step" };
+              }}
+              onGo={(id) => { onSelect([id]); setRightTab("properties"); }} />
           </TabPanel>
           <TabPanel value="run"><RunOutput run={run} stepName={lineOf} onStop={onStop} onDebug={onDebug} /></TabPanel>
-          <TabPanel value="values"><DebugValues run={run} /></TabPanel>
+          <TabPanel value="values"><DebugValuesPanel api={api} run={run} agent={path} flow={flow} /></TabPanel>
+          <TabPanel value="watch"><WatchPanel api={api} run={run} agent={path} /></TabPanel>
+          <TabPanel value="breakpoints"><BreakpointsTab list={bpList} lineOf={lineOf} exists={(id) => listOf(whole, id) !== undefined} onChange={onBreakpoints}
+            onStep={(id) => { onSelect([id]); setRightTab("properties"); }} /></TabPanel>
           <TabPanel value="timing"><StepTimings run={run} stepName={lineOf} onStep={(id) => { onSelect([id]); setRightTab("properties"); }} /></TabPanel>
         </Tabs>
       </section></>}
@@ -1129,6 +1134,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
         <p role="status">Recording actions (<strong>{recording.count}</strong>)…</p>
         <p className="st-muted">Press Stop recording in the browser or on the bar at the top right of the screen when you are done.</p>
       </Dialog>}
+      {editingBp && <BreakpointDialog step={editingBp} name={lineOf(editingBp)} list={bpList} onSave={onBreakpoints} onClose={() => setEditingBp(null)} />}
       {newVar && <VariableDialog flow={flow} preset={newVar} onClose={() => setNewVar(null)}
         onSave={(next, name) => { setNewVar(null); onEdit(newVar.then ? newVar.then(name, next) : next); }} />}
     </div>

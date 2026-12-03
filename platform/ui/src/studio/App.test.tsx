@@ -946,6 +946,38 @@ describe("new Studio", () => {
     expect(await screen.findByText("Run finished", {}, { timeout: 3000 })).toBeTruthy();
   });
 
+  it("keeps breakpoints and their options in the agent's ui block, and sends them to a debug run (Phase 2.5)", async () => {
+    const { api, runs, created } = fakeServer();
+    render(<App api={api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "F9" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Breakpoints" }));
+    const cond = await screen.findByLabelText(/^Condition of Line \d+/);
+    fireEvent.change(cond, { target: { value: "$count > 1" } });
+    fireEvent.blur(cond);
+    expect(stepButton(steps, "Loop").querySelector(".st-bp.is-condition")).toBeTruthy();
+    await act(async () => { fireEvent.keyDown(window, { key: "s", ctrlKey: true }); await new Promise((r) => setTimeout(r, 20)); });
+    const saved = (created.filter((c: any) => c.saved).pop() as any).saved;
+    expect(saved.ui.breakpoints).toEqual([{ step: "loop", condition: "$count > 1" }]);
+    fireEvent.keyDown(window, { key: "F5" });
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, breakpoints: [{ step: "loop", condition: "$count > 1" }], stopAtStart: false });
+  });
+
+  it("sends the remembered debug settings with a debug run only (Phase 2.7)", async () => {
+    localStorage.setItem("ooa.studio.debug.settings", JSON.stringify({ slowStepMs: 500, highlight: true, breakOnFailure: true }));
+    const { api, runs } = fakeServer();
+    render(<App api={api} />);
+    await openIntake();
+    expect(screen.getByRole("button", { name: "Debug settings: slow step 0.5 s, highlight UI targets, break when a step fails" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "F5" });
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, step_delay_ms: 500, highlight_targets: true, break_on_failure: true });
+  });
+
   it("debugging into an agent it runs opens that agent in its own tab, at its line (item 12)", async () => {
     const { api, routes } = fakeServer();
     let polls = 0;
@@ -2134,7 +2166,7 @@ describe("new Studio", () => {
     expect(within(bar).getByText("1 unsaved").getAttribute("title")).toBe("Unsaved: Invoice intake");
     // a check finds a problem; with the Output panel folded, the count opens it at the Problems tab
     fireEvent.click(screen.getByRole("button", { name: "Check now" }));
-    const count = await within(bar).findByRole("button", { name: "1 problem. Open the Problems tab" });
+    const count = await within(bar).findByRole("button", { name: "1 error. Open the Problems tab" });
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Run output" }));
     fireEvent.click(screen.getByRole("button", { name: "Minimise" }));
     expect(screen.queryByRole("tab", { name: /^Problems/ })).toBeNull();
@@ -2145,6 +2177,35 @@ describe("new Studio", () => {
     cleanup();
     render(<App api={api} />);
     await waitFor(() => expect(screen.getByRole("contentinfo", { name: "Status bar" }).textContent).toContain("One CommandCenter: connected as ravi"));
+  });
+
+  it("Check now adds code analysis: rule chips, a filter, counts per severity, and errors and warnings apart in the status bar (Phase 2.8)", async () => {
+    const { api, routes, created } = fakeServer();
+    routes["POST cr/analyze"] = (b) => { created.push({ analyzed: b.path }); return { signed_in: false, policy: "Default code analysis", violations: [
+      { rule: "require_description", severity: "warning", step: null, message: "The agent has no description" },
+      { rule: "empty_catch", severity: "warning", step: "loop", message: "A Catch block does nothing" }] }; };
+    render(<App api={api} />);
+    await openIntake();
+    fireEvent.click(screen.getByRole("button", { name: "Check now" }));
+    const bar = screen.getByRole("contentinfo", { name: "Status bar" });
+    expect(await within(bar).findByRole("button", { name: "1 error, 2 warnings. Open the Problems tab" })).toBeTruthy();
+    expect(created).toContainEqual({ analyzed: "Finance/Invoices/Invoice intake.flow.json" });
+    const panel = screen.getByRole("region", { name: "Problems" });
+    expect(within(panel).getByText("Default rules: not signed in")).toBeTruthy();
+    const chip = within(panel).getByRole("link", { name: "empty_catch" });
+    expect(chip.getAttribute("href")).toMatch(/rules\/empty-catch$/);
+    expect(within(panel).getByLabelText("Problems by severity").textContent).toContain("2 warnings");
+    fireEvent.change(within(panel).getByLabelText("Show severity"), { target: { value: "error" } });
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel).getByText(/Choose the workbook to open/)).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText("Show severity"), { target: { value: "all" } });
+    fireEvent.change(within(panel).getByLabelText("Show rule"), { target: { value: "empty_catch" } });
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel).getByRole("button", { name: /^Go to line/ })).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText("Show rule"), { target: { value: "all" } });
+    fireEvent.change(within(panel).getByLabelText("Search problems"), { target: { value: "description" } });
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel).getByText("1 of 3 shown")).toBeTruthy();
   });
 
   it("shows no status bar inside the console, which has its own top bar (Phase 1.5)", async () => {
@@ -2298,7 +2359,7 @@ describe("new Studio", () => {
     await act(async () => { release(); });
     await waitFor(() => expect(screen.queryByText(/read-only until its toolkits/)).toBeNull());
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByRole("button", { name: /1 problem\. Open the Problems tab/ })).toBeTruthy();   // its check at start
+    expect(screen.getByRole("button", { name: /1 error\. Open the Problems tab/ })).toBeTruthy();   // its check at start
     drag(stepButton(steps, "Open workbook"), stepButton(steps, "Write to log"));
     expect(stepNames(steps)).toEqual(["Loop", "Write to log", "Open workbook"]);
   });

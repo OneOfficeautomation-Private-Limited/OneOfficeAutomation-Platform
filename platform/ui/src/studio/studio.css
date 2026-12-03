@@ -172,6 +172,20 @@ button.st-marker-row { cursor: pointer; }
 .st-problem-list li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--ui-divider); }
 .st-problem-list li .st-check { margin-left: 0; }
 .st-problem-list li span:nth-child(2) { flex: 1; }
+/* Phase 2.8: severity labels, rule chips (each a link to the rule's help), the filter row and the rules used */
+.st-sev { flex: none; padding: 1px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+.st-sev.is-error { background: var(--ui-error-bg); color: var(--ui-error-text); }
+.st-sev.is-warning { background: #fff6db; color: var(--ui-warning-text); }
+.st-sev.is-info { background: #e8f0fc; color: #1f56b8; }
+.st-rule-chip { flex: none; padding: 0 7px; border: 1px solid var(--ui-border); border-radius: 9px; font: 11px/18px var(--ui-mono, monospace);
+  color: var(--ui-accent-text); text-decoration: none; }
+.st-rule-chip:hover, .st-rule-chip:focus-visible { text-decoration: underline; outline: none; box-shadow: var(--ui-focus); }
+.st-problems-tools { flex-wrap: wrap; }
+.st-problems-source { margin-left: auto; font-size: 12px; color: var(--ui-text-2); }
+.st-problems-filter { flex-wrap: wrap; gap: 6px 8px; padding-top: 0; }
+.st-problems-filter .ui-input { width: auto; min-width: 130px; height: 26px; }
+.st-problems-counts { display: inline-flex; gap: 4px; }
+.st-status-btn.is-warn { color: var(--ui-warning-text); font-weight: 600; }
 .st-more { padding: 0 12px 8px; border-bottom: 1px solid var(--ui-divider); }
 .st-more summary { cursor: pointer; padding: 8px 0; font-weight: 600; color: var(--ui-accent-text); }
 .st-more .st-prop-fields { padding: 4px 0 0; border: 0; }
@@ -239,8 +253,20 @@ button.st-marker-row { cursor: pointer; }
 .st-run-error { margin: 6px 0; color: var(--ui-error-text); }
 .st-values th { width: 35%; font-family: var(--ui-mono); color: var(--ui-variable); font-weight: 600; }
 .st-values td, .st-values th { padding: 6px 12px; height: auto; vertical-align: top; word-break: break-word; }
+/* Phase 2.6: Watch and Evaluate */
+.st-eval-error { color: var(--ui-error-text); }
+.st-eval-result { margin: 0; }
+.st-values td.st-watch-tools { width: 1%; white-space: nowrap; text-align: right; padding: 2px 8px; }
+.st-debug-values .st-row-tight .ui-input, .st-watch .st-row-tight .ui-input { flex: 1; min-width: 0; }
 .st-step.is-running { background: var(--ui-running-bg); box-shadow: inset 4px 0 0 var(--ui-debug); }
 .st-bp { display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: #b91c1c; margin-right: 5px; vertical-align: 1px; }
+/* Phase 2.5: switched off (hollow), with a condition or hit count ("?"), a logpoint (diamond) */
+.st-bp.is-off { background: transparent; box-shadow: inset 0 0 0 1.5px #b91c1c; }
+.st-bp.is-condition { width: 11px; height: 11px; color: #ffffff; font-size: 9px; line-height: 11px; text-align: center; font-weight: 700; vertical-align: 0; }
+.st-bp.is-log { width: 8px; height: 8px; border-radius: 1px; transform: rotate(45deg); }
+.st-bp-table td { padding: 2px 8px; vertical-align: middle; }
+.st-bp-table .ui-input { width: 100%; min-width: 80px; }
+.st-bp-table td.st-bp-hit { width: 90px; }
 /* triggers */
 .st-trigger-list { list-style: none; margin: 0; padding: 0 12px; }
 .st-trigger-list li { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); display: flex; flex-direction: column; gap: 4px; }
@@ -329,6 +355,8 @@ span.st-var-main { cursor: default; }
 button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-var-text { min-width: 0; display: flex; flex-direction: column; }
 .st-var-meta { font-size: 12px; color: var(--ui-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Phase 2.12: the lock beside a private variable */
+.st-var-private { display: inline-flex; vertical-align: -1px; margin-left: 4px; color: var(--ui-text-2); }
 .st-uses { margin-left: auto; flex: none; font-size: 12px; color: var(--ui-text-2); }
 .st-uses.is-none { font-style: italic; }
 .st-var-note { padding: 2px 12px 6px; margin: 0; font-size: 12px; }
@@ -1156,6 +1184,9 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
   background: var(--ui-run); color: #ffffff; font-size: 11px; cursor: pointer; padding: 0; }
 .st-run-more:hover { background: #166338; }
 .st-run-more:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+/* Phase 2.7: Debug settings (▾) joined to Debug, in the Debug colour */
+.st-run-more.st-debug-more { background: var(--ui-debug); color: var(--ui-on-debug); border-left-color: rgba(0, 0, 0, .25); }
+.st-run-more.st-debug-more:hover { background: #f0a51c; }
 /* G1 (AA parity, 21 Nov 2026): a value check's options under it, and "keep checking" under the whole condition */
 .st-cond-ticks { display: flex; flex-wrap: wrap; gap: 2px 14px; flex-basis: 100%; font-size: 12px; }
 .st-cond-ticks .st-check-line { margin: 0; }

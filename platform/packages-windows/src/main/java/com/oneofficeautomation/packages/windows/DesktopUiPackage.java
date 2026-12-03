@@ -210,6 +210,11 @@ public final class DesktopUiPackage {
     }
 
     static Object act(ActionContext ctx, Element e, String action, Map<String, Object> options) {
+        // Phase 2.7 debug setting "Highlight UI targets": a red frame round the control first (best effort)
+        if (ctx.highlightTargets()) {
+            try { call(ctx, "act", new LinkedHashMap<>(Map.of("ref", e.ref(), "action", "highlight", "ms", 600))); }
+            catch (RuntimeException ignored) { }
+        }
         Map<String, Object> args = new LinkedHashMap<>(options);
         args.put("ref", e.ref());
         args.put("action", action);

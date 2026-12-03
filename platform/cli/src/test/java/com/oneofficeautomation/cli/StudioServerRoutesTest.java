@@ -215,6 +215,23 @@ class StudioServerRoutesTest {
         assertEquals("STUDIO.NOT_FOUND", code(call(base, "DELETE", "/api/snippets?name=" + enc("Log in"), null)));
     }
 
+    /** Phase 2.8: not signed in, Check now's code analysis runs here with the built-in rules, and says so. */
+    @SuppressWarnings("unchecked")
+    @Test void codeAnalysisWithoutSigningIn() throws Exception {
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(Files.createTempDirectory("ooa-routes-analyze"), port, Path.of("/nonexistent")).start();
+        String base = "http://127.0.0.1:" + port;
+        Map<String, Object> flow = Map.of("kind", "TaskBot", "id", "a", "name", "A", "steps", List.of(Map.of("id", "s1", "action", "core/comment", "args", Map.of(), "disabled", true)));
+        Map<String, Object> r = call(base, "POST", "/api/cr/analyze", Map.of("flow", flow, "path", "Finance/A.flow.json"));
+        assertEquals(200, r.get("_status"), String.valueOf(r));
+        assertEquals(false, r.get("signed_in"));
+        assertEquals(Boolean.TRUE, r.get("defaults"));
+        List<Map<String, Object>> v = (List<Map<String, Object>>) r.get("violations");
+        assertTrue(v.stream().anyMatch(x -> "require_description".equals(x.get("rule")) && "warning".equals(x.get("severity"))), String.valueOf(v));
+        assertTrue(v.stream().anyMatch(x -> "disabled_steps".equals(x.get("rule")) && "s1".equals(x.get("step"))), String.valueOf(v));
+        assertEquals("STUDIO.BAD_INPUT", code(call(base, "POST", "/api/cr/analyze", Map.of("path", "x"))));
+    }
+
     @Test void classicStudioIsGone() throws Exception {
         int port = StudioControlRoomTest.freePort();
         new StudioServer(Files.createTempDirectory("ooa-routes-pages"), port, Path.of("/nonexistent")).start();

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
-  type CrStatus, StudioApi, type AgentSummary, type Blueprint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
+  type CrStatus, StudioApi, type AgentSummary, type Blueprint, type Breakpoint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
 } from "../api/client";
 import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
@@ -22,6 +22,8 @@ import { StatusBar } from "./StatusBar";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
 import { SnippetsPanel } from "./Snippets";
 import { isFinished, type LiveRun } from "./RunPanel";
+import { breakpointsOf, compact, toggleBreakpoint as toggleBreakpointIn, withBreakpoints } from "./breakpoints";
+import { DebugSettingsMenu, debugRunOptions, useDebugSettings } from "./DebugSettings";
 import { aiAgentTemplate, isAiAgent } from "./aiAgent";
 import { AiAgentEditor } from "./AiAgentEditor";
 import { ConnectionWizard } from "./ConnectionWizard";
@@ -38,11 +40,12 @@ import { WhatsNewDialog, hasUnseen, newestFirst } from "./WhatsNew";
 
 /**
  * One open agent: the flow being edited, the last saved copy (to know about unsaved changes), undo and redo
- * history, the selected step, what the last save's check found, its run and its breakpoints.
+ * history, the selected step, what the last save's check found and its run. Its breakpoints are in the flow's ui block
+ * (Phase 2.5), so they are saved with it; Undo and Redo leave them as they are.
  */
 type AgentTab = {
   kind: "agent"; path: string; name: string; flow: Flow; saved: string; past: Flow[]; future: Flow[]; selected: string[]; problems: Problem[]; checked: boolean;
-  run: LiveRun | null; breakpoints: string[];
+  run: LiveRun | null;
   /** The subflow whose steps are shown and edited; none (the default) for the main steps. */
   list?: string | null;
   /** Opened from a Run agent step: the way back, parent by parent (breadcrumb). */
@@ -115,6 +118,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   const [simple, setSimple] = usePersistent("mode.simple", false);   // Simple mode for business users (G47)
   // the run window on the desktop while an agent runs (item 1, 21 Nov 2026): chosen beside Run, kept for the next runs
   const [runWindow, setRunWindow] = usePersistent<"hidden" | RunWindowSize>("run.window", "medium");
+  const [debugSettings, setDebugSettings] = useDebugSettings();   // Phase 2.7, on the ▾ beside Debug
   const [showKeys, setShowKeys] = useState(false);
   // the command palette (Phase 1.1): open or not, and where the focus was, so a key it runs acts there
   const [palette, setPalette] = useState(false);
@@ -192,7 +196,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           if (n.type === "bot") {
             const flow = await api.bot(n.path);
             setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "agent", path: n.path, name: flow.name || n.name, flow, saved: JSON.stringify(flow), past: [], future: [],
-              selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, breakpoints: [], loading: true, checking: true }]);
+              selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, loading: true, checking: true }]);
             api.validate(flow).then((found) => patch(n.path, (t) => ({ ...t, problems: found, checked: true, checking: false })),
               () => patch(n.path, (t) => ({ ...t, checking: false })));
           } else {
@@ -234,11 +238,11 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     patchItem(item.path, (t) => ({ ...t, text, past: [...t.past, t.text].slice(-MAX_UNDO), future: [] }));
   };
   const undo = () => {
-    if (agent?.past.length) patch(agent.path, (t) => ({ ...t, flow: t.past[t.past.length - 1], past: t.past.slice(0, -1), future: [t.flow, ...t.future] }));
+    if (agent?.past.length) patch(agent.path, (t) => ({ ...t, flow: withBreakpoints(t.past[t.past.length - 1], breakpointsOf(t.flow)), past: t.past.slice(0, -1), future: [t.flow, ...t.future] }));
     if (item?.past.length) patchItem(item.path, (t) => ({ ...t, text: t.past[t.past.length - 1], past: t.past.slice(0, -1), future: [t.text, ...t.future] }));
   };
   const redo = () => {
-    if (agent?.future.length) patch(agent.path, (t) => ({ ...t, flow: t.future[0], future: t.future.slice(1), past: [...t.past, t.flow] }));
+    if (agent?.future.length) patch(agent.path, (t) => ({ ...t, flow: withBreakpoints(t.future[0], breakpointsOf(t.flow)), future: t.future.slice(1), past: [...t.past, t.flow] }));
     if (item?.future.length) patchItem(item.path, (t) => ({ ...t, text: t.future[0], future: t.future.slice(1), past: [...t.past, t.text] }));
   };
   // a new step goes into the list shown: the main steps, or a subflow (edited as a view with its steps in front, swapped back)
@@ -380,7 +384,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           // round 2 item 5 (13 Nov 2026): a double-click (and the name's own click) asked for the item two or three times
           // while it loaded, and each added a tab; it is added only if it is not open by now
           setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "agent", path: n.path, name: flow.name || n.name, flow, saved: JSON.stringify(flow), past: [], future: [],
-            selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, breakpoints: [] }]);
+            selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null }]);
         } else {
           const it = await api.item(n.path);
           setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "item", path: n.path, name: displayName(n), itemType: it.type, text: it.text, saved: it.text, past: [], future: [] }]);
@@ -477,7 +481,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     else {
       if (tabsRef.current.length >= MAX_TABS) { setNotice(`Checked out v${r.version} into ${r.local}. Close an item to open it.`); return; }
       setTabs((t) => [...t, { kind: "agent", path: r.local, name: flow.name || r.local.split("/").pop()!, flow, saved: JSON.stringify(flow), past: [], future: [],
-        selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, breakpoints: [] }]);
+        selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null }]);
     }
     setActive(r.local);
     const also = r.cloned?.length ? ` Also copied ${r.cloned.length === 1 ? "the agent" : r.cloned.length + " agents"} it runs (not checked out): ${r.cloned.join(", ")}.` : "";
@@ -492,7 +496,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (flow && !tabsRef.current.some((t) => t.path === local)) {
       if (tabsRef.current.length >= MAX_TABS) { setNotice(note + " Close an item to open it."); return; }
       setTabs((t) => [...t, { kind: "agent", path: local, name: flow.name || local.split("/").pop()!, flow, saved: JSON.stringify(flow), past: [], future: [],
-        selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, breakpoints: [] }]);
+        selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null }]);
     } else if (flow) patch(local, (t) => ({ ...t, flow, saved: JSON.stringify(flow), past: [], future: [] }));
     if (flow) setActive(local);
     setNotice(note);
@@ -629,8 +633,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const tab = tabsRef.current.find((t) => t.path === path);
     if (!tab || tab.kind !== "agent") return;
     try {
-      const id = await api.startRun(tab.flow, inputs, debug ? { debug: true, breakpoints: tab.breakpoints, stopAtStart: !tab.breakpoints.length && !from.run_to,
-        ...(from.run_to ? { run_to: from.run_to } : {}) }
+      const bps = breakpointsOf(tab.flow);
+      const id = await api.startRun(tab.flow, inputs, debug ? { debug: true, breakpoints: bps.map(compact), stopAtStart: !bps.length && !from.run_to,
+        ...(from.run_to ? { run_to: from.run_to } : {}), ...debugRunOptions(debugSettings) }
         : { ...from, run_window: runWindow === "hidden" ? false : { size: runWindow } });
       patch(path, (t) => ({ ...t, run: { id, debug, state: "running", events: [], elapsed: 0 } }));
       follow(path, id);
@@ -656,7 +661,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       await open({ name: child.path.split("/").pop()!, path: child.path, type: "bot" }, here ? { trail: [...(parent?.kind === "agent" ? parent.trail ?? [] : []), here] } : undefined);
     }
     intoChild.current[parentPath] = child.path;
-    patch(child.path, (t) => ({ ...t, run: { ...run, stopped: dbg }, breakpoints: t.breakpoints }));
+    patch(child.path, (t) => ({ ...t, run: { ...run, stopped: dbg } }));
     setActive(child.path);
   };
   const follow = async (path: string, id: string) => {
@@ -684,12 +689,13 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   };
   const stopRun = () => { if (agent?.run) api.runControl(agent.run.id, "stop").catch(fail); };
   const debugCommand = (c: DebugCommand) => { if (agent?.run) api.debug(agent.run.id, c).catch(fail); };
-  const toggleBreakpoint = (id: string) => {
+  // Phase 2.5: breakpoints live in the flow's ui block (not in Undo); a run being debugged gets the change at once
+  const setBreakpointList = (next: Breakpoint[]) => {
     if (!agent) return;
-    const next = agent.breakpoints.includes(id) ? agent.breakpoints.filter((x) => x !== id) : [...agent.breakpoints, id];
-    patch(agent.path, (t) => ({ ...t, breakpoints: next }));
-    if (agent.run?.debug && !isFinished(agent.run)) api.setBreakpoints(agent.run.id, next).catch(fail);   // also for the run in progress
+    patch(agent.path, (t) => ({ ...t, flow: withBreakpoints(t.flow, next) }));
+    if (agent.run?.debug && !isFinished(agent.run)) api.setBreakpoints(agent.run.id, next.map(compact)).catch(fail);   // also for the run in progress
   };
+  const toggleBreakpoint = (id: string) => { if (agent) setBreakpointList(toggleBreakpointIn(breakpointsOf(agent.flow), id)); };
   const running = !!agent?.run && !isFinished(agent.run);
 
   const dirty = current ? isDirty(current) : false;
@@ -735,7 +741,10 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                           trigger={<button type="button" className="st-run-more" aria-label={"Run window: " + RUN_WINDOWS.find(([k]) => k === runWindow)?.[1]}
                             title="Run window: whether a small window shows the run on the desktop, and its size">▾</button>} />
                       </span>
-                      <Button kind="debug" icon="bug" onClick={() => startRun(true)} title={withKey("Run and stop at breakpoints, or at the first step", "run.debug")}>Debug</Button>
+                      <span className="st-run-split">
+                        <Button kind="debug" icon="bug" onClick={() => startRun(true)} title={withKey("Run and stop at breakpoints, or at the first step", "run.debug")}>Debug</Button>
+                        <DebugSettingsMenu settings={debugSettings} onChange={setDebugSettings} />
+                      </span>
                     </>}
                 {agent && !isClone && <Button kind="light" icon="globe" onClick={() => setCheckingIn([current.path])} title="Check the agent in to One CommandCenter agent repository as a new version">Check in</Button>}
                 <Button kind="plain" icon="close" className="st-top-close" onClick={() => close(current.path)}>Close</Button>
@@ -843,7 +852,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                 list={agent.list ?? null} onList={(l) => patch(agent.path, (t) => ({ ...t, list: l }))}
                 onSelect={(ids) => patch(agent.path, (t) => ({ ...t, selected: ids }))} onEdit={edit} onInsert={insert}
                 problems={agent.problems} checked={agent.checked} api={api} path={agent.path}
-                run={agent.run} breakpoints={agent.breakpoints} onToggleBreakpoint={toggleBreakpoint} onStop={stopRun} onDebug={debugCommand}
+                run={agent.run} breakpoints={breakpointsOf(agent.flow).map((b) => b.step)} breakpointInfo={breakpointsOf(agent.flow)} onBreakpoints={setBreakpointList} onToggleBreakpoint={toggleBreakpoint} onStop={stopRun} onDebug={debugCommand}
                 canUndo={agent.past.length > 0} canRedo={agent.future.length > 0} onUndo={undo} onRedo={redo}
                 clipboard={clipboard} onClipboard={setClipboard} onRunFrom={runFrom} onRunTo={runTo} onNotice={setNotice} onError={fail}
                 onOpenChild={openChild} onOpenPath={openPath} onNewConnection={() => setWizard(true)} dirty={isDirty(agent)} tabs={tabsHost}

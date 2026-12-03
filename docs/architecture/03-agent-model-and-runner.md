@@ -103,6 +103,7 @@ Other workspace item types sit beside agents: forms `*.form.json`, workflows `*.
 | `default` | Starting value (deep-copied for each run) |
 | `enum` | Allowed input values (`RUN.INPUT_INVALID` otherwise) |
 | `kpi` | Output recorded as a business KPI after each successful run (see `Dashboards`) |
+| `private` | The value is masked (`****`) in step logs, `variable.set` events, debug views, the value trail, `run.finished` outputs and run history; text of 4+ characters joins the run's secrets. Not allowed with `kpi`. Older runners ignore it |
 
 Rules enforced by the engine (`Runner.Scope`):
 

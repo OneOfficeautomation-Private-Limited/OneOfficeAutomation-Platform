@@ -68,7 +68,9 @@ export type PackageManifest = { id: string; name: string; version: string; descr
 
 /** A variable: in_out is both an input and an output; local (or none) is a working value inside the agent. */
 export type FlowVariable = { name: string; type: string; direction?: "input" | "output" | "in_out" | "local"; default?: unknown; description?: string;
-  required?: boolean; enum?: unknown[]; kpi?: boolean };
+  required?: boolean; enum?: unknown[]; kpi?: boolean;
+  /** Phase 2.12: the value is masked in logs, events, debug views and run history. */
+  private?: boolean };
 /** A saved connection: a connector's address and settings, with vault references (folder/credential/attribute) for its secrets. */
 export type SavedConnection = { name: string; package: string; description?: string; values?: Record<string, unknown>; credentials?: Record<string, string> };
 /** A custom connector made from an OpenAPI, Swagger or Postman file (in the workspace's connectors folder). */
@@ -109,7 +111,12 @@ export type FlowState = { name: string; description?: string; final?: boolean; e
 /** A way out of a state: taken when its condition is true (always, without one); its steps run on the way to state `to`. */
 export type FlowTransition = { to: string; when?: unknown; steps?: FlowStep[] };
 /** How the agent is shown, kept apart from what it does: folded blocks (as Classic Studio keeps them). */
-export type FlowUi = { collapsed?: string[]; breakpoints?: string[]; [key: string]: unknown };
+export type FlowUi = { collapsed?: string[]; breakpoints?: (string | Breakpoint)[]; [key: string]: unknown };
+/**
+ * A breakpoint with options (Phase 2.5): switched off (kept, skipped), a condition that must be true, the hit it stops
+ * on, or a log message (a logpoint: writes to the run log, with $name$ filled in, and does not stop).
+ */
+export type Breakpoint = { step: string; enabled?: boolean; condition?: string; hitCount?: number; log?: string };
 /** A named list of steps inside an agent, run by a Run subflow step; it shares the agent's variables. */
 export type Subflow = { name: string; description?: string; steps: FlowStep[] };
 export type Flow = { kind: string; id: string; name: string; description?: string; tags?: string[]; variables?: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError; ui?: FlowUi;
@@ -139,7 +146,17 @@ export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 
 /** Something the check on save found: the step, the field, what is wrong and how to fix it. */
-export type Problem = { stepId?: string; path?: string; message: string; suggestedFix?: string };
+export type Problem = { stepId?: string; path?: string; message: string; suggestedFix?: string;
+  /** Phase 2.8: the code analysis rule that found it (empty_catch, …); schema problems have none. */
+  rule?: string;
+  /** Phase 2.8: how serious; schema problems are errors. */
+  severity?: "error" | "warning" | "info" };
+/** Phase 2.8: code analysis of an agent for the Problems tab (POST cr/analyze). */
+export type CodeAnalysisReport = { violations: { rule: string; severity: string; step?: string | null; message: string }[];
+  /** The policy used: the folder's when signed in, else the default. */
+  policy?: string;
+  /** False: run here with the built-in rules, because Studio is not signed in to One CommandCenter. */
+  signed_in: boolean };
 
 /** One thing a run reported: a step started, finished or failed, a log line, a variable set, the run ended. */
 export type RunEvent = { seq: number; type: string; stepId?: string | null; ts?: string; data?: Record<string, unknown> };
@@ -149,17 +166,23 @@ export type RunResult = { status: string; outputs?: Record<string, unknown>; err
 /** Where a debugged run is stopped, and the values it holds there. */
 export type DebugState = { stepId: string; action: string; reason?: string; variables?: Record<string, unknown>;
   /** The agent it stopped in (its id) and how deep: 0 the agent being debugged, 1 an agent it runs, and so on. */
-  automation?: string; depth?: number };
+  automation?: string; depth?: number;
+  /** Stopped by Break when a step fails (Phase 2.7): the step's error, masked; the reason then starts "step failed". */
+  error?: { code?: string; message?: string; fix?: string } };
 export type RunState = { run_id: string; state: string; debug?: DebugState; elapsed_ms: number; events: RunEvent[]; result?: RunResult };
+/** One expression worked out at a pause (Phase 2.6): its value, or why it could not be. */
+export type EvalResult = { expression: string; value?: unknown; error?: { code: string; message: string } };
 /**
  * How a run starts: debugging (with breakpoints), from a step (start_at) or only one step (only_step); the skipped
  * steps' variables take the values the last run here had at that step, unless carry_over is false (their defaults).
  */
 /** run_window (item 1, 21 Nov 2026): the run window on the desktop for a run that is not debugged; false or absent: none. */
 export type RunWindowSize = "small" | "medium" | "large";
-export type RunOptions = { debug?: boolean; breakpoints?: string[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
+export type RunOptions = { debug?: boolean; breakpoints?: (string | Breakpoint)[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
   /** Debug only: a one-time breakpoint on this step (the step menu's Run to here, Phase 1.6). */
   run_to?: string;
+  /** Debug settings (Phase 2.7), debug runs only: a wait before each step, outlined UI targets, a stop when a step fails. */
+  step_delay_ms?: number; highlight_targets?: boolean; break_on_failure?: boolean;
   run_window?: false | { size: RunWindowSize } };
 /** One handler of Watch for interruptions (when, max_times) or of a trigger loop (trigger, args, as). */
 export type FlowHandler = { name?: string; when?: unknown; max_times?: number; trigger?: string; args?: Record<string, unknown>; as?: string; disabled?: boolean; children?: FlowStep[] };
@@ -251,7 +274,11 @@ export class StudioApi {
   runState(id: string, after: number) { return this.call<RunState>("GET", "runs/" + id + "?after=" + after); }
   runControl(id: string, what: "stop" | "pause" | "resume") { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/" + what); }
   debug(id: string, command: DebugCommand) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/debug", { command }); }
-  setBreakpoints(id: string, ids: string[]) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/breakpoints", { ids }); }
+  setBreakpoints(id: string, ids: (string | Breakpoint)[]) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/breakpoints", { ids }); }
+  /** Phase 2.6: works out expressions at the pause, read-only; values come masked as Debug values are. */
+  async evaluate(id: string, expressions: string[]) { return (await this.call<{ results: EvalResult[] }>("POST", "runs/" + id + "/evaluate", { expressions })).results; }
+  /** Changes a variable while the debugged run is stopped (credentials are refused). */
+  setDebugVariable(id: string, name: string, value: unknown) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/variable", { name, value }); }
   async triggers() { return (await this.call<{ triggers: Trigger[] }>("GET", "triggers")).triggers; }
   /** Replaces every trigger of the workspace (the server checks each one: folder, schedule, secret). */
   async saveTriggers(list: Trigger[]) { return (await this.call<{ triggers: Trigger[] }>("PUT", "triggers", list)).triggers; }
@@ -285,6 +312,8 @@ export class StudioApi {
   }
   /** The problems the server finds in an agent, without saving it. */
   async validate(flow: Flow) { return (await this.call<{ problems?: Problem[] }>("POST", "validate", flow)).problems ?? []; }
+  /** Phase 2.8: code analysis of an agent, under its folder's policy when signed in (path: where it is in the workspace). */
+  analyze(flow: Flow, path?: string) { return this.call<CodeAnalysisReport>("POST", "cr/analyze", path ? { flow, path } : { flow }); }
   /** A formula's result with the given variable values (Calculate, Set Yes/No); variables it needs that have no value are listed instead. */
   formulaPreview(expr: string, variables: Record<string, unknown>) {
     return this.call<FormulaPreview>("POST", "formula/preview", { expr, variables });

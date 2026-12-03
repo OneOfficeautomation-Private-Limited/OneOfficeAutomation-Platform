@@ -7,7 +7,7 @@ import { setErrorLinkResolver } from "../components/errorLink";
  *
  * Keys: `page:<page id>` (a console page, as #/<id>), `studio:agents-public`, `studio:agents-private`,
  * `docs:<tab>` (Document Automation), `dialog:<name>`, `setting:<section>`, `item:<kind>` (what Create makes),
- * `command:<toolkit>.<action>` (an agent command) and `error:<CODE>`.
+ * `command:<toolkit>.<action>` (an agent command), `error:<CODE>` and `rule:<id>` (a code analysis rule, Phase 2.8).
  *
  * How an address is made:
  * 1. A link set for the key in OVERRIDES below, or in the server's `<data>/config/help-links.json` (read on each start

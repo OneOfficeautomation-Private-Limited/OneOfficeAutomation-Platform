@@ -12,7 +12,7 @@ fails, and fix it quickly.
 5. [Read the result, the log and the variables](#5-read-the-result-the-log-and-the-variables)
 6. [Debug with breakpoints](#6-debug-with-breakpoints)
 7. [Step into, over and out](#7-step-into-over-and-out)
-8. [Change variables while stopped](#8-change-variables-while-stopped)
+8. [Change variables, Evaluate and Watch while stopped](#8-change-variables-evaluate-and-watch-while-stopped)
 9. [Run from here, Run this step only and Run to here](#9-run-from-here-run-this-step-only-and-run-to-here)
 10. [Local triggers](#10-local-triggers)
 11. [If it goes wrong](#11-if-it-goes-wrong)
@@ -39,6 +39,18 @@ suggestion. Problems that are not about one step show `[bot]` or a path.
 
 > **Tip:** A selected step shows its required settings that are still empty right on the step, under its name. Type
 > the value and press Enter; for a file, a table or a password, **Set in Details** opens the field in the Details panel.
+
+**Code analysis**: **Check now** in the Problems tab also checks the agent against your company's code rules, for
+example "a Catch block that does nothing" or "the agent has no description".
+
+- Signed in to One CommandCenter, it uses the code analysis policy of the folder the agent is checked in to, so you see
+  now what check-in would report. The tab says "Rules:" and the policy's name.
+- Not signed in, it uses the built-in rules and says "Default rules: not signed in".
+
+Each problem is marked **ERROR**, **WARNING** or **NOTE**. Problems found by a rule show the rule's name (for example
+`empty_catch`); click it to read what the rule checks. Above the list are the counts per severity, a **severity** list,
+a **rule** list and a search box to narrow the list. The status bar counts errors and warnings apart, for example
+"1 error, 2 warnings".
 
 ## 2. Run an agent with inputs
 
@@ -142,7 +154,8 @@ When the run ends:
 - **Run log** tab: every event with the time since the start ("+250ms"): run started, each step done with its duration,
   **FAILED** lines with code and message, **retry** lines, variables set (`name = value`), **log** lines from
   *Log message* steps, and run finished. Click a step id to jump to it.
-- **Variables** tab: a table of each variable's **Last value**, plus **Outputs**. Credentials always show as `****`.
+- **Variables** tab: a table of each variable's **Last value**, plus **Outputs**. Credentials and private variables
+  always show as `****` (a private value is also hidden inside other text, such as a log line).
 - The step that failed stays marked on the canvas.
 - When the agent has **On error** steps (guide 03, section 9.4), the output shows **On error started** after the
   failed step, the On error steps as they run, then **On error finished**. With **Fail the run** the result still shows
@@ -166,6 +179,18 @@ A **breakpoint** stops the run just before a step, so you can look at the variab
 
 The toast says "Breakpoint set on s4" or "Breakpoint cleared". Breakpoints are saved with the agent.
 
+**Breakpoint options**: choose **Edit breakpoint…** in the step menu, or open the **Breakpoints** tab of the Output
+panel, which lists every breakpoint:
+
+- **On**: untick to keep the breakpoint but skip it. Its mark becomes a hollow circle.
+- **Condition**: stop only when it is true, for example `$total > 1000`. If the condition has an error, the run stops
+  there and says why. The mark shows "?".
+- **Stop on hit**: stop only the Nth time the step is reached (for example the 3rd time round a loop).
+- **Log message**: write a line to the run log instead of stopping, with values filled in (`Row $n$ of $count$`).
+  Passwords and private values show as `****`. The mark is a diamond.
+
+**Switch all off** and **Remove all** are at the top of the Breakpoints tab. Click a step's name there to go to it.
+
 **Start debugging:**
 
 1. Fill in the inputs in the Run tab, if any.
@@ -187,6 +212,17 @@ each problem (red), each block (grey) and the step the run is at (blue). Click a
 steps, use the zoom box in the steps toolbar or press **Ctrl+=**, **Ctrl+-** and **Ctrl+0** while you work in the
 steps; in the Flow view, **Fit** makes the diagram fit the width.
 
+**Debug settings**: click **▾** beside **Debug**. They are kept for your next debug runs; Run ignores them.
+
+- **Slow step**: Off, 0.5 s, 1 s or 2 s. The run waits that long before each step, so you can follow it on screen.
+- **Highlight UI targets**: before a step clicks or types in a web page or a desktop application, the element is
+  outlined for a moment, so you can see which one the step found.
+- **Break when a step fails**: the run stops at the step that failed, before Catch or "continue on error" deals with
+  it. The debugger panel says "step failed" with the error code and message. Look at the values, then press
+  **Continue**: the error is handled as usual.
+
+The ▾ button's name lists the settings that are on.
+
 ## 7. Step into, over and out
 
 | Button | Key | What it does |
@@ -197,16 +233,23 @@ steps; in the Flow view, **Fit** makes the diagram fit the width.
 | **Step out** | Shift+F11 | Finishes the current block or child agent and stops after it. The Run window has no button for it; use the dock or the key. |
 | **Stop** | | Ends the run. |
 
-## 8. Change variables while stopped
+## 8. Change variables, Evaluate and Watch while stopped
 
-In the debugger panel, under **Variables (edit and press Set)**:
+In the Output panel's **Debug values** tab:
 
-1. Change the value in the box. Text is taken as typed for String variables; other types take JSON (`42`, `true`,
-   `["a"]`).
-2. Press **Set** (or Enter). The toast says "Changed $name".
-3. Continue or step; the agent goes on with the new value.
+1. Click **Change** on a variable's row.
+2. Type the new value. Text is taken as typed for String variables; other types take JSON (`42`, `true`, `["a"]`).
+3. Press **Set** (or Enter). Continue or step; the agent goes on with the new value.
 
-Credential variables cannot be shown or changed.
+Credential variables, and values shown as `****`, cannot be changed.
+
+**Evaluate**: type an expression in the box at the top of **Debug values**, such as `$total * 2` or `$rows[0].name`,
+and press Enter. The result shows below the box. Evaluating changes nothing: expressions cannot assign values or run
+commands. Private variables, and values that hold a password or another secret, show as `****`; an expression that
+gives a credential is refused. **Add to Watch** keeps the expression.
+
+**Watch** tab: the expressions you watch, worked out again each time the run stops. Add one in the box at the top;
+use the arrows to move a row and the cross to remove it. The list is kept in this browser, for each agent.
 
 ## 9. Run from here, Run this step only and Run to here
 

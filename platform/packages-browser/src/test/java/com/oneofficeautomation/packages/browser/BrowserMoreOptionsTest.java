@@ -72,6 +72,34 @@ class BrowserMoreOptionsTest {
         assertTrue(BrowserPackage.SCROLL_TO_END_JS.contains("$T"));
     }
 
+    /** Phase 2.7 "Highlight UI targets": only a run that asks for it outlines the element before acting on it. */
+    @Test void debugRunsCanOutlineTargetsBeforeActing() throws Exception {
+        HttpServer s = server();
+        Path w = Files.createTempDirectory("ooa-browser-outline");
+        ActionContext plain = ctx(w);
+        ActionContext lit = new ActionContext("run", "s", "default", w, plain.sessions(), new HashMap<>(Map.of(ActionContext.HIGHLIGHT_TARGETS_SERVICE, true)),
+                new AtomicBoolean(), List::of, (l, m) -> {});
+        BrowserPackage b = new BrowserPackage();
+        try {
+            String base = "http://127.0.0.1:" + s.getAddress().getPort();
+            try { b.open(plain, base + "/", "edge", true, null, "browser", false, "playwright", "new_window", null, 60000); }
+            catch (RuntimeException e) { System.out.println("    (no browser available: " + e.getMessage() + "; skipped)"); return; }
+            assertFalse(plain.highlightTargets());
+            assertTrue(lit.highlightTargets());
+            BrowserPackage.target(plain, "browser", null, "#grid", null, 5000);
+            assertEquals("", b.runJs(plain, "document.getElementById('grid').style.outline", "browser", null, null).get("result"), "no outline unless asked");
+            BrowserPackage.target(lit, "browser", byId("grid"), null, null, 5000);
+            assertTrue(String.valueOf(b.runJs(plain, "document.getElementById('grid').style.outline", "browser", null, null).get("result")).contains("solid"), "outlined");
+            // a missing element is left to the step, which reports it as usual
+            long t0 = System.currentTimeMillis();
+            BrowserPackage.target(lit, "browser", null, "#nothing-here", null, 5000);
+            assertTrue(System.currentTimeMillis() - t0 < 3000, "waits at most a second for the outline");
+        } finally {
+            try { b.close(plain, "browser", "session", null); } catch (RuntimeException ignored) { }
+            s.stop(0);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     @Test void lazyTableAndScriptsInAFrame() throws Exception {
         HttpServer s = server();

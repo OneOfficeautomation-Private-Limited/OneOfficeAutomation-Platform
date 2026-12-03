@@ -112,8 +112,14 @@
           "default": false,
           "description": "For outputs: the value is a business figure; each successful run records it for dashboards in One CommandCenter."
         },
-        "enum": {"type": "array", "description": "Allowed values for an input."}
-      }
+        "enum": {"type": "array", "description": "Allowed values for an input."},
+        "private": {
+          "type": "boolean",
+          "default": false,
+          "description": "The value is sensitive: it is masked in step logs, variable events, debug views and run history. Not allowed together with kpi."
+        }
+      },
+      "not": {"required": ["private", "kpi"], "properties": {"private": {"const": true}, "kpi": {"const": true}}}
     },
     "retry": {
       "type": "object",
