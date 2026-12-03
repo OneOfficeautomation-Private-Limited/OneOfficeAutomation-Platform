@@ -1647,6 +1647,8 @@ public final class ControlRoom {
             if (var == null) throw new OoaException("CR.BAD_INPUT", "The agent has no input named '" + e.getKey() + "'", "Inputs: " + declared.keySet());
             if ("Credential".equals(var.get("type")) && !(e.getValue() instanceof Map<?, ?> m && m.get("$credential") instanceof String))
                 throw new OoaException("CR.BAD_INPUT", "Input '" + e.getKey() + "' is a Credential: give a vault reference {\"$credential\": \"locker/credential/attribute\"}, never the secret itself");
+            // Phase 2.12: a private input is kept encrypted in run history; the runner gets the real value with its job
+            if (Boolean.TRUE.equals(var.get("private")) && e.getValue() != null) { clean.put(e.getKey(), privateInput(path, e.getKey(), e.getValue())); continue; }
             clean.put(e.getKey(), e.getValue());
         }
         String runId = id("run");
@@ -1942,7 +1944,9 @@ public final class ControlRoom {
             Map<String, Object> files;
             Map<String, Map<String, Object>> moduleParts = new LinkedHashMap<>();
             List<Map<String, Object>> custom;
+            Map<String, Object> jobInputs;
             try {
+                jobInputs = inputsForJob(String.valueOf(run.get("bot_path")), (String) run.get("inputs"));
                 requireToolkits(d, main, bundle);
                 custom = customToolkits.forJob(main, bundle);
                 files = repoFiles.forJob(main, String.valueOf(principal), role);
@@ -1955,7 +1959,7 @@ public final class ControlRoom {
                 continue;
             }
             Map<String, Object> job = new LinkedHashMap<>(Map.of("run_id", run.get("id"), "bot_path", run.get("bot_path"), "version", run.get("version"), "flow", main, "bots", bundle,
-                    "inputs", JsonLite.parse((String) run.get("inputs")), "principal", principal, "global_values", globals));
+                    "inputs", jobInputs, "principal", principal, "global_values", globals));
             job.put("mode", run.get("run_mode") == null ? "unattended" : run.get("run_mode"));
             job.put("model_connections", platform.connectionsForJob(rolesOf(String.valueOf(principal), role)));
             Map<String, Object> saved = new LinkedHashMap<>(mailAccounts.forJob());   // mail accounts, as the Email toolkit's connections (MA-4)
@@ -2400,6 +2404,44 @@ public final class ControlRoom {
         return m;
     }
 
+    /** Marker of a private input in runs.inputs (Phase 2.12): {"$private": ciphertext}, bound to the agent and the input. */
+    static final String PRIVATE_INPUT = "$private";
+
+    /** A private input as runs.inputs keeps it: encrypted; one already kept so (Run again, a resumed run) stays as it is. */
+    Map<String, Object> privateInput(String path, String name, Object value) {
+        String bound = "run-input:" + path + ":" + name;
+        if (value instanceof Map<?, ?> m && m.size() == 1 && m.get(PRIVATE_INPUT) instanceof String ct) {
+            try { vault.decrypt(ct, bound); } catch (RuntimeException ex) {
+                throw new OoaException("CR.BAD_INPUT", "Input '" + name + "' is private and its kept value cannot be read", "Give the value again.");
+            }
+            return Map.of(PRIVATE_INPUT, ct);
+        }
+        return Map.of(PRIVATE_INPUT, vault.encrypt(JsonLite.write(value), bound));
+    }
+
+    /** The inputs a runner gets: private inputs decrypted (Phase 2.12). */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> inputsForJob(String path, String stored) {
+        Object parsed = stored == null ? null : JsonLite.parse(stored);
+        Map<String, Object> in = parsed instanceof Map<?, ?> m ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
+        for (var e : in.entrySet())
+            if (e.getValue() instanceof Map<?, ?> m && m.size() == 1 && m.get(PRIVATE_INPUT) instanceof String ct)
+                try { e.setValue(JsonLite.parse(vault.decrypt(ct, "run-input:" + path + ":" + e.getKey()))); }
+                catch (RuntimeException ex) { throw new OoaException("CR.BAD_INPUT", "Private input '" + e.getKey() + "' cannot be read", "Start the run again and give the value."); }
+        return in;
+    }
+
+    /** The inputs as people see them (run details): private inputs as ****. */
+    @SuppressWarnings("unchecked")
+    static String inputsShown(String stored) {
+        if (stored == null || !stored.contains(PRIVATE_INPUT)) return stored;
+        Object parsed = JsonLite.parse(stored);
+        if (!(parsed instanceof Map<?, ?> m)) return stored;
+        Map<String, Object> in = new LinkedHashMap<>((Map<String, Object>) m);
+        in.replaceAll((k, v) -> v instanceof Map<?, ?> pm && pm.size() == 1 && pm.containsKey(PRIVATE_INPUT) ? com.oneofficeautomation.sdk.SecureString.MASK : v);
+        return JsonLite.write(in);
+    }
+
     /** Runs the bot again on the same device with the same inputs (the current production version). */
     @SuppressWarnings("unchecked")
     public Map<String, Object> rerun(User by, String runId, String ip) {
@@ -2428,6 +2470,7 @@ public final class ControlRoom {
         List<Object> events = new ArrayList<>();
         for (Map<String, Object> e : db.query("SELECT event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) events.add(JsonLite.parse((String) e.get("event")));
         Map<String, Object> out = new LinkedHashMap<>(r);
+        out.put("inputs", inputsShown((String) r.get("inputs")));
         out.put("events", events);
         out.putAll(runWaits.chain(runId));   // suspended and resumed runs (G36): what it waits for, the runs before and after
         return out;

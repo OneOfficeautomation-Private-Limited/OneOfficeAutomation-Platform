@@ -244,6 +244,23 @@ public final class Runner {
      * {source: "toolkit/id", inputs, connection, list_output, step} to a List.
      */
     public static final String ITEM_SOURCE_SERVICE = "item_source";
+
+    /** Phase 2.12: the names of a flow's private variables (flag `private`). */
+    public static Set<String> privateNames(Map<String, Object> flow) {
+        Set<String> out = new HashSet<>();
+        if (flow != null && flow.get("variables") instanceof List<?> vars)
+            for (Object o : vars) if (o instanceof Map<?, ?> v && Boolean.TRUE.equals(v.get("private")) && v.get("name") instanceof String n) out.add(n);
+        return out;
+    }
+
+    /** Phase 2.12: outputs as run history keeps them: a private output's value is masked. */
+    public static Map<String, Object> maskPrivateOutputs(Map<String, Object> flow, Map<String, Object> outputs) {
+        Set<String> priv = privateNames(flow);
+        if (outputs == null || priv.isEmpty()) return outputs;
+        Map<String, Object> out = new LinkedHashMap<>(outputs);
+        out.replaceAll((n, v) -> priv.contains(n) && v != null ? SecureString.MASK : v);
+        return out;
+    }
     /** Most items one look at a source reads. */
     static final int MAX_SOURCE_ITEMS = 10_000;
 
@@ -253,6 +270,9 @@ public final class Runner {
         final Map<String, java.util.function.Supplier<Object>> builtins = new HashMap<>();
         /** Where relative file paths given to Image and Binary variables are read from (the run's working folder). */
         Path baseDir;
+        /** Phase 2.12: the private variables, and what is told each value one of them is set to (the run masks it). */
+        final Set<String> privates = new HashSet<>();
+        java.util.function.Consumer<Object> onPrivate;
 
         synchronized Object get(String name) {
             java.util.function.Supplier<Object> b = builtins.get(name);
@@ -268,6 +288,7 @@ public final class Runner {
             if (!types.containsKey(name)) throw new OoaException("VAR.UNDECLARED", "Variable '" + name + "' is not declared", "Add the variable in the Variables panel, or correct its name.");
             Object v = Values.coerce(value, types.get(name), name, baseDir);
             values.put(name, v);
+            if (onPrivate != null && privates.contains(name)) onPrivate.accept(v);
             return v;
         }
     }
@@ -329,7 +350,9 @@ public final class Runner {
             for (Object o : (List<Object>) flow.getOrDefault("variables", List.of())) {
                 Map<String, Object> v = (Map<String, Object>) o;
                 scope.types.put((String) v.get("name"), (String) v.get("type"));
+                if (Boolean.TRUE.equals(v.get("private"))) scope.privates.add((String) v.get("name"));
             }
+            scope.onPrivate = this::notePrivate;
             Map<String, Object> req = (Map<String, Object>) flow.getOrDefault("requires", Map.of());
             this.requires = (Map<String, Object>) req.getOrDefault("packages", Map.of());
             scope.builtins.put("sys", this::systemValues);
@@ -487,6 +510,35 @@ public final class Runner {
             return m;
         }
 
+        /**
+         * Phase 2.12: a private variable's value, as text when it has 4 or more characters, joins the run's secrets, so
+         * it is masked wherever a secret is (step logs, events, debug views).
+         */
+        void notePrivate(Object v) {
+            if (v == null || v instanceof SecureString) return;
+            String t;
+            try { t = Values.text(v); } catch (RuntimeException e) { return; }
+            if (t.length() >= 4 && !secrets.contains(t)) secrets.add(t);
+        }
+
+        /** Whether a variable's value is never shown: a credential, a private variable, or a value that is one of the run's secrets. */
+        boolean hidden(String name, Object v) {
+            return v instanceof SecureString || (name != null && scope.privates.contains(name)) || (v instanceof String str && secrets.contains(str));
+        }
+
+        /** A value with the run's secrets masked inside it: text has each secret replaced; other values that hold one are masked whole. */
+        Object masked(Object v) {
+            if (v instanceof String str) { for (String sec : secrets) if (!sec.isEmpty()) str = str.replace(sec, SecureString.MASK); return str; }
+            if (v instanceof Map || v instanceof List) {
+                String t = JsonLite.write(Values.toDisplay(v));
+                for (String sec : secrets) if (!sec.isEmpty() && t.contains(sec)) return SecureString.MASK;
+            }
+            return v;
+        }
+
+        /** A variable's value as events show it: masked when it is hidden, otherwise short, with the run's secrets masked. */
+        String repr(String name, Object v) { return hidden(name, v) ? SecureString.MASK : Values.safeRepr(v, secrets); }
+
         void log(String level, String message, String stepId) {
             for (String s : secrets) if (!s.isEmpty()) message = message.replace(s, SecureString.MASK);
             emit("log", stepId, logData(level, message));
@@ -530,7 +582,7 @@ public final class Runner {
                         + (startIn == null ? "" : " in subflow " + startIn + " (the run ends with the subflow)") + "; earlier steps are skipped", null);
                 if (!carried.isEmpty()) {
                     log("info", "Values from the last run: " + String.join(", ", carried), null);
-                    for (String n : carried) emit("variable.set", null, data("name", n, "value", Values.safeRepr(scope.values.get(n)), "carried", true));
+                    for (String n : carried) emit("variable.set", null, data("name", n, "value", repr(n, scope.values.get(n)), "carried", true));
                 }
                 try {
                     if (startIn != null) runSubflow(startIn, null);
@@ -569,9 +621,12 @@ public final class Runner {
                 Map<String, Object> v = (Map<String, Object>) o;
                 if (java.util.Arrays.asList("output", "in_out").contains(v.get("direction"))) outputs.put((String) v.get("name"), scope.values.get(v.get("name")));
             }
+            // a private output is masked in the event; the result still carries it, for a parent agent
+            Map<String, Object> shownOutputs = new LinkedHashMap<>(outputs);
+            shownOutputs.replaceAll((n, v) -> v == null ? null : hidden(n, v) ? SecureString.MASK : masked(v));
             long dur = (System.nanoTime() - t0) / 1_000_000;
             if (trail != null && depth == 0) { trail.endedEarly = !"success".equals(status); trail.atEnd = snapshot(); }
-            Map<String, Object> finished = data("status", status, "durationMs", dur, "error", error, "outputs", outputs);
+            Map<String, Object> finished = data("status", status, "durationMs", dur, "error", error, "outputs", shownOutputs);
             if (handled != null) finished.put("handledError", handled.toMap());   // ended as succeeded by the error handler
             emit("run.finished", null, finished);
             if (depth == 0) { secureValues.forEach(SecureString::wipe); secrets.clear(); }
@@ -645,7 +700,7 @@ public final class Runner {
             List<String> set = new ArrayList<>();
             for (var e : carryOver.entrySet()) {
                 String name = e.getKey(), type = scope.types.get(name);
-                if (type == null || "Credential".equals(type) || inputs.containsKey(name) || e.getValue() == null) continue;
+                if (type == null || "Credential".equals(type) || scope.privates.contains(name) || inputs.containsKey(name) || e.getValue() == null) continue;
                 try { scope.set(name, Values.deepCopy(e.getValue())); set.add(name); }
                 catch (OoaException ignored) { /* the variable's type changed since: keep its default */ }
             }
@@ -658,7 +713,7 @@ public final class Runner {
             synchronized (scope) {
                 for (var e : scope.types.entrySet()) {
                     Object v = scope.values.get(e.getKey());
-                    if (v == null || "Credential".equals(e.getValue()) || v instanceof SecureString || (v instanceof String s && secrets.contains(s))) continue;
+                    if (v == null || "Credential".equals(e.getValue()) || hidden(e.getKey(), v)) continue;
                     out.put(e.getKey(), Values.toJsonable(v));
                 }
             }
@@ -879,7 +934,7 @@ public final class Runner {
                     synchronized (run.scope) {
                         for (String name : run.scope.types.keySet()) {
                             Object v = run.scope.values.get(name);
-                            out.put(name, v instanceof SecureString || (v instanceof String str && run.secrets.contains(str)) ? SecureString.MASK : Values.toDisplay(v));
+                            out.put(name, run.hidden(name, v) ? SecureString.MASK : Values.toDisplay(v));
                         }
                     }
                     return out;
@@ -888,7 +943,7 @@ public final class Runner {
                     if (run.scope.types.containsKey(name) && "Credential".equals(run.scope.types.get(name)))
                         throw new OoaException("DEBUG.READ_ONLY", "Credentials cannot be changed while debugging", "Stop debugging to change credentials.");
                     Object stored = run.scope.set(name, value);
-                    emit("variable.set", stepId(), data("name", name, "value", Values.safeRepr(stored), "edited", true));
+                    emit("variable.set", stepId(), data("name", name, "value", repr(name, stored), "edited", true));
                 }
             };
         }
@@ -1032,7 +1087,7 @@ public final class Runner {
             if ("Credential".equals(scope.types.get(variable)) && value instanceof Map<?, ?> m && m.containsKey("$credential"))
                 value = credentialArg(variable, value);
             Object stored = scope.set(variable, value);
-            emit("variable.set", sid, data("name", variable, "value", Values.safeRepr(stored)));
+            emit("variable.set", sid, data("name", variable, "value", repr(variable, stored)));
         }
 
         Object resolve(Object v) { return Expressions.resolve(v, this::lookup); }
@@ -1049,7 +1104,7 @@ public final class Runner {
             boolean byCondition = match.equals("expression");
             Object value = byCondition ? null : resolve(a.get("value"));
             Map<String, Object> opts = !byCondition && flag(a, "ignore_case", false) ? Map.of("ignoreCase", true) : Map.of();
-            String shown = byCondition ? "" : " (value " + Values.safeRepr(value) + ")";
+            String shown = byCondition ? "" : " (value " + Values.safeRepr(value, secrets) + ")";
             List<Object> cases = list(step, "cases");
             for (int i = 0; i < cases.size(); i++) {
                 Map<String, Object> c = cases.get(i) instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
@@ -1797,7 +1852,7 @@ public final class Runner {
                     }
                     Object v = outputs.get(e.getKey());
                     Object stored = scope.set(Values.text(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v));
-                    emit("variable.set", String.valueOf(step.get("id")), data("name", Values.text(e.getValue()), "value", Values.safeRepr(stored)));
+                    emit("variable.set", String.valueOf(step.get("id")), data("name", Values.text(e.getValue()), "value", repr(Values.text(e.getValue()), stored)));
                 }
             }
             Map<String, Object> result = new LinkedHashMap<>();
@@ -1832,7 +1887,10 @@ public final class Runner {
         RunResult executeAsChild(Map<String, Object> inputs, long parentDeadline, List<String> parentSecrets) {
             secrets.addAll(parentSecrets);
             deadlineNanos = Math.min(deadlineNanos, parentDeadline);  // a child agent cannot outlive the run that started it
-            return execute(inputs, true);
+            RunResult res = execute(inputs, true);
+            // the child's secrets and private values stay masked in the parent (a private output it hands back, say)
+            for (String sec : secrets) if (!parentSecrets.contains(sec)) parentSecrets.add(sec);
+            return res;
         }
 
         // ----- leaf actions -----
@@ -2218,7 +2276,7 @@ public final class Runner {
                 Object v = result.get(e.getKey());
                 if (v instanceof SecureString s) { secrets.add(s.reveal()); secureValues.add(s); }
                 Object stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v));
-                emit("variable.set", String.valueOf(step.get("id")), data("name", e.getValue(), "value", Values.safeRepr(stored)));
+                emit("variable.set", String.valueOf(step.get("id")), data("name", e.getValue(), "value", repr(String.valueOf(e.getValue()), stored)));
             }
         }
 

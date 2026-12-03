@@ -166,6 +166,9 @@ Variables hold values while the agent runs. Open the **Variables** panel from th
    - **Required: the agent cannot start without a value** (inputs only).
    - **Business figure (KPI)** (Number, String or Boolean outputs): each successful run records it for dashboards in One
      One CommandCenter.
+   - **Private: never shown in logs or run history** (any type but Credential, which is always hidden): the value
+     shows as `****` in the log, the Debug values, Watch and run history. The agent itself still uses the real value.
+     A private variable has a lock beside its name. It cannot also be a business figure.
    - **Default value**: an editor that suits the type.
    - **Allowed values** (String and Number inputs): a comma-separated list; people then pick from it.
    - **Description**: what it holds. People running the agent, and AI agents, read it.

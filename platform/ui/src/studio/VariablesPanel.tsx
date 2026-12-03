@@ -263,8 +263,10 @@ export function VariableDialog({ flow, existing, preset, onSave, onClose }:
           <label className="st-check-line"><input type="checkbox" checked={isInput(v)} onChange={(e) => setUse(e.target.checked, isOutput(v))} /> Use as input: given when the agent starts (by a person, a schedule or a parent agent)</label>
           <label className="st-check-line"><input type="checkbox" checked={isOutput(v)} onChange={(e) => setUse(isInput(v), e.target.checked)} /> Use as output: returned when the agent ends</label>
           {isInput(v) && <label className="st-check-line"><input type="checkbox" checked={!!v.required} onChange={(e) => put({ required: e.target.checked || undefined })} /> Required: the agent cannot start without a value</label>}
-          {isOutput(v) && ["Number", "String", "Boolean"].includes(v.type) && <label className="st-check-line"><input type="checkbox" checked={!!v.kpi}
+          {isOutput(v) && !v.private && ["Number", "String", "Boolean"].includes(v.type) && <label className="st-check-line"><input type="checkbox" checked={!!v.kpi}
             onChange={(e) => put({ kpi: e.target.checked || undefined })} /> Business figure: each successful run records it for One CommandCenter dashboards</label>}
+          {v.type !== "Credential" && <label className="st-check-line"><input type="checkbox" checked={!!v.private}
+            onChange={(e) => put(e.target.checked ? { private: true, kpi: undefined } : { private: undefined })} /> Private: never shown in logs or run history</label>}
         </fieldset>
         {isInput(v) && ["String", "Number"].includes(v.type) && <Field label="Allowed values" hint="Optional: the only values a caller may give, separated by commas.">{(id) =>
           <TextInput id={id} value={allowed} onChange={(e) => setAllowed(e.target.value)} />}</Field>}
@@ -286,6 +288,11 @@ export function VariableDialog({ flow, existing, preset, onSave, onClose }:
 type VarColumn = "name" | "type" | "use" | "required" | "default" | "last" | "uses";
 const USE_WORD: Record<string, string> = { input: "Input", in_out: "In and out", output: "Output", local: "Inside" };
 const DIR_ORDER = GROUPS.map((g) => g.dir as string);
+
+/** Phase 2.12: the lock beside a private variable's name. */
+function PrivateMark() {
+  return <span className="st-var-private" role="img" aria-label="Private" title="Private: never shown in logs or run history"><Icon name="lock" size={12} /></span>;
+}
 
 /**
  * The variables as a table (Phase 1.7): one row per variable with its name, type, use, required, default, last-run value
@@ -315,7 +322,8 @@ function VariablesTable({ vars, uses, last, onOpen }: { vars: FlowVariable[]; us
           {sorted.map((v) => {
             const n = uses(v);
             return <tr key={v.name} onClick={() => onOpen(v)} title={(v.description ? v.description + "\n" : "") + "Click to change"}>
-              <td><button type="button" className="st-link ui-mono" onClick={(e) => { e.stopPropagation(); onOpen(v); }} aria-label={"Change " + varRef(v.name)}>{varRef(v.name)}</button></td>
+              <td><button type="button" className="st-link ui-mono" onClick={(e) => { e.stopPropagation(); onOpen(v); }} aria-label={"Change " + varRef(v.name)}>{varRef(v.name)}</button>
+                {v.private && <PrivateMark />}</td>
               <td>{v.type}</td>
               <td>{USE_WORD[v.direction ?? "local"]}</td>
               <td>{v.required ? "Yes" : ""}</td>
@@ -358,7 +366,7 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
       <li key={v.name} className="st-var-row">
         <button type="button" className="st-var-main" onClick={() => setEditing(v)} title={(v.description ? v.description + "\n" : "") + "Click to change"}>
           <TypeBadge type={v.type} />
-          <span className="st-var-text"><span className="st-var ui-mono">{varRef(v.name)}</span><span className="st-var-meta">{meta}</span></span>
+          <span className="st-var-text"><span className="st-var ui-mono">{varRef(v.name)}{v.private && <PrivateMark />}</span><span className="st-var-meta">{meta}</span></span>
           <span className={"st-uses" + (uses ? "" : " is-none")}>{uses ? uses + (uses === 1 ? " use" : " uses") : "unused"}</span>
         </button>
         <Menu label={varRef(v.name) + " menu"} align="end" items={[

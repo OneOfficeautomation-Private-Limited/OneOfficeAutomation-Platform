@@ -44,6 +44,8 @@ public final class CodeAnalysis {
         // every other toolkit is non-business, and one agent may not use business and non-business toolkits together
         rule("connector_groups", false, "error", Map.of("business", List.of(), "blocked", List.of(), "neutral", neutralToolkits()),
                 "Toolkits are grouped as business, non-business (the rest) and blocked; an agent may not mix business and non-business ones");
+        // Phase 2.12: a private variable is masked in logs, but writing it to a log on purpose is still a smell
+        rule("private_to_log", true, "warning", Map.of(), "A private variable is written by a Log step");
     }
     private static String label(Map<String, Object> step) {
         return step.get("args") instanceof Map<?, ?> a && a.get("label") != null ? "'" + a.get("label") + "'" : "a label";
@@ -285,6 +287,22 @@ public final class CodeAnalysis {
                     if (firstBusiness != null && firstOther != null)
                         out.add(new Violation("connector_groups", sev, otherStep, "The agent uses " + firstBusiness + " (business, step " + businessStep + ") and "
                                 + firstOther + " (non-business) together; data could pass between them. Move one to another agent, or ask for the toolkit to be grouped"));
+                }
+                case "private_to_log" -> {
+                    List<String> priv = new ArrayList<>();
+                    for (Object v : (List<Object>) flow.getOrDefault("variables", List.of()))
+                        if (v instanceof Map<?, ?> vm && Boolean.TRUE.equals(vm.get("private"))) priv.add(String.valueOf(vm.get("name")));
+                    if (priv.isEmpty()) break;
+                    for (Map<String, Object> s : all) {
+                        String a = String.valueOf(s.get("action"));
+                        if (!a.equals("core/log") && !a.startsWith("ooa.log/")) continue;
+                        String args = JsonLite.write(s.getOrDefault("args", Map.of()));
+                        for (String n : priv)
+                            if (Pattern.compile("\\$\\{?" + Pattern.quote(n) + "(?![A-Za-z0-9_])").matcher(args).find()) {
+                                out.add(new Violation("private_to_log", sev, id(s), "The Log step writes private variable $" + n + "; it shows as **** in the log"));
+                                break;
+                            }
+                    }
                 }
                 default -> { }
             }

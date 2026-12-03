@@ -66,6 +66,15 @@ describe("variables", () => {
     expect(cred.variables!.at(-1)).toEqual({ name: "pw", type: "Credential", direction: "input", required: true });
   });
 
+  it("keeps private only where it applies: never with a business figure, never on a Credential (Phase 2.12)", () => {
+    const f = saveVariable(flow(), { name: "pin", type: "String", direction: "output", kpi: true, private: true });
+    expect(f.variables!.at(-1)).toEqual({ name: "pin", type: "String", direction: "output", private: true });
+    const c = saveVariable(flow(), { name: "pw", type: "Credential", private: true });
+    expect(c.variables!.at(-1)).toEqual({ name: "pw", type: "Credential" });
+    const n = saveVariable(flow(), { name: "plain", type: "String", private: false });
+    expect(n.variables!.at(-1)).toEqual({ name: "plain", type: "String" });
+  });
+
   it("matches types as Classic does", () => {
     expect(compatible("String", "Number")).toBe(true);
     expect(compatible("Number", "String")).toBe(false);

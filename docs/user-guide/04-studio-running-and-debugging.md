@@ -134,7 +134,8 @@ When the run ends:
 - **Run log** tab: every event with the time since the start ("+250ms"): run started, each step done with its duration,
   **FAILED** lines with code and message, **retry** lines, variables set (`name = value`), **log** lines from
   *Log message* steps, and run finished. Click a step id to jump to it.
-- **Variables** tab: a table of each variable's **Last value**, plus **Outputs**. Credentials always show as `****`.
+- **Variables** tab: a table of each variable's **Last value**, plus **Outputs**. Credentials and private variables
+  always show as `****` (a private value is also hidden inside other text, such as a log line).
 - The step that failed stays marked on the canvas.
 - When the agent has **On error** steps (guide 03, section 9.4), the output shows **On error started** after the
   failed step, the On error steps as they run, then **On error finished**. With **Fail the run** the result still shows

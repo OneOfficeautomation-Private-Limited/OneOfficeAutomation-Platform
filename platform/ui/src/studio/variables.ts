@@ -188,6 +188,9 @@ export function saveVariable(flow: Flow, v: FlowVariable, previousName?: string)
   if (!isInput(clean)) { delete clean.required; delete clean.enum; }
   if (!clean.required) delete clean.required;
   if (!isOutput(clean)) delete clean.kpi;
+  // Phase 2.12: a private variable is never a business figure; a Credential is masked anyway
+  if (clean.type === "Credential" || !clean.private) delete clean.private;
+  if (clean.private) delete clean.kpi;
   if (!clean.description?.trim()) delete clean.description;
   if (clean.type === "Credential") delete clean.default;
   if (clean.default === undefined) delete clean.default;

@@ -213,6 +213,9 @@ public final class RunWorker {
         }
         runEnded.set(true);
         Map<String, Object> resultMap = new LinkedHashMap<>(result.toMap());
+        // Phase 2.12: private outputs stay out of run history (masked); a parent agent in the same run still gets them
+        @SuppressWarnings("unchecked") Map<String, Object> shownOutputs = Runner.maskPrivateOutputs(main, (Map<String, Object>) resultMap.get("outputs"));
+        resultMap.put("outputs", shownOutputs);
         List<Object> aiCalls = aiCalls(aiLog, aiStart);
         if (!aiCalls.isEmpty()) resultMap.put("ai_calls", aiCalls);
         send(Map.of("type", "result", "result", resultMap));

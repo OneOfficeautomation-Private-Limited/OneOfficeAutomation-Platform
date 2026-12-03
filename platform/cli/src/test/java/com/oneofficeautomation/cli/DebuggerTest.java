@@ -95,6 +95,24 @@ class DebuggerTest {
         assertEquals(3, ((Number) ((Map<String, Object>) done.get("outputs")).get("n")).intValue());
     }
 
+    /** Phase 2.12: a private variable shows as **** in Debug values, and in the events of the run. */
+    @SuppressWarnings("unchecked")
+    @Test void privateVariablesAreMaskedWhileDebugging() throws Exception {
+        Path ws = Files.createTempDirectory("ooa-dbg-private");
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(ws, port, Path.of("/nonexistent")).start();
+        String base = "http://127.0.0.1:" + port;
+        Map<String, Object> flow = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"priv\",\"name\":\"Private\","
+                + "\"variables\":[{\"name\":\"pin\",\"type\":\"String\",\"private\":true},{\"name\":\"n\",\"type\":\"Number\"}],"
+                + "\"steps\":[{\"id\":\"s1\",\"action\":\"core/set\",\"args\":{\"variable\":\"pin\",\"value\":\"5522-hush\"}},"
+                + "{\"id\":\"s2\",\"action\":\"core/set\",\"args\":{\"variable\":\"n\",\"value\":1}}]}");
+        String id = (String) call(base, "POST", "/api/runs", Map.of("flow", flow, "inputs", Map.of(), "debug", true, "breakpoints", List.of("s2"))).get("run_id");
+        Map<String, Object> st = waitStoppedAt(base, id, "s2");
+        assertEquals("****", ((Map<String, Object>) ((Map<String, Object>) st.get("debug")).get("variables")).get("pin"));
+        assertFalse(JsonLite.write(st).contains("5522-hush"), "nothing the run shows holds the value");
+        call(base, "POST", "/api/runs/" + id + "/debug", Map.of("command", "continue"));
+    }
+
     @SuppressWarnings("unchecked")
     @Test void modelConnectionsKeepKeysOutOfFiles() throws Exception {
         Path ws = Files.createTempDirectory("ooa-conn");

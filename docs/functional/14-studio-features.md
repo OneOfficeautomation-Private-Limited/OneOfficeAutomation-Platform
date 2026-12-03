@@ -154,6 +154,12 @@ Ctrl+Shift+P for a private window, so there the palette does not open by key.
 - Create or edit a variable: name, type, use as input and/or output, default value (with an editor for the type: text,
   number, true/false, date and time, list, keys and values, table grid, file path with suggestions, or JSON; "Edit as
   JSON" switch), description, required, and **Business figure (KPI)** on outputs.
+- **Private** (Phase 2.12, flow flag `private`; not with KPI, not offered for Credentials): the value is masked as `****`
+  in step logs, `variable.set` events, Debug values, Watch and Evaluate, the value trail and `run.finished` outputs; text
+  values of 4+ characters join the run's secrets, so they are masked wherever they appear. A private output still goes
+  to a parent agent; run history keeps it masked. One CommandCenter keeps a private input encrypted in `runs.inputs`
+  (shown as `****`) and gives the runner the real value. The list and table mark it with a lock. Code analysis rule
+  `private_to_log` warns when a Log step writes one.
 - **List** or **Table** view (since 3 Dec 2026, kept in the browser as `variables.view`): the list groups variables by use;
   the table has one row per variable (name, type, in/out, required, default, last-run value, uses), sorts by any column
   (`variables.sort`), and a click on a row opens the same editor dialog. There is no editing in the table itself.

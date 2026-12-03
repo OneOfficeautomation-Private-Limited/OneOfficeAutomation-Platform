@@ -68,7 +68,9 @@ export type PackageManifest = { id: string; name: string; version: string; descr
 
 /** A variable: in_out is both an input and an output; local (or none) is a working value inside the agent. */
 export type FlowVariable = { name: string; type: string; direction?: "input" | "output" | "in_out" | "local"; default?: unknown; description?: string;
-  required?: boolean; enum?: unknown[]; kpi?: boolean };
+  required?: boolean; enum?: unknown[]; kpi?: boolean;
+  /** Phase 2.12: the value is masked in logs, events, debug views and run history. */
+  private?: boolean };
 /** A saved connection: a connector's address and settings, with vault references (folder/credential/attribute) for its secrets. */
 export type SavedConnection = { name: string; package: string; description?: string; values?: Record<string, unknown>; credentials?: Record<string, string> };
 /** A custom connector made from an OpenAPI, Swagger or Postman file (in the workspace's connectors folder). */
