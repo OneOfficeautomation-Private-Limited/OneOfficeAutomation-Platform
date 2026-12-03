@@ -9,6 +9,8 @@ import { plainValue } from "./toolkits";
 import {
   compatible, directionOf, GROUPS, guessType, isInput, isOutput, parseTime, parseTimeSpan, saveVariable, SYS_HELP, TYPE_STYLE, varRef, TYPES, uniqueName, usageCount, type Direction,
 } from "./variables";
+import { renamedIo } from "./variables";
+import { RenameCallers, type OpenTabsHost } from "./RenameCallers";
 
 /**
  * What a new variable starts as, and what to change once it is made (put it in the field that asked): a change to
@@ -30,7 +32,9 @@ export type VarsCtx = { api: StudioApi; flow: Flow; builtins: Builtins; agents: 
   /** Opens the agent a Run agent step runs, with the way back. */
   openChild?: (stepId: string) => void;
   /** Opens a workspace item (an object repository) in a tab. */
-  openPath?: (path: string) => void };
+  openPath?: (path: string) => void;
+  /** Phase 2.11: the open agent's workspace path, and the other agents open in tabs (a renamed input or output updates its callers). */
+  path?: string; tabs?: OpenTabsHost };
 /** Where a capture or a recording happens. */
 /** Where to capture or record: a tab, a new page, or (target desktop) an application window by its title and program. */
 export type WhereChoice = { tab_id?: number; endpoint?: string; tab_title?: string; tab_url?: string; url?: string; browser?: string; target?: "desktop";
@@ -342,6 +346,7 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<FlowVariable | null>(null);
   const [asking, setAsking] = useState<FlowVariable | null>(null);   // a variable in use, asked before it is deleted
+  const [renamed, setRenamed] = useState<{ from: string; to: string } | null>(null);   // Phase 2.11: callers to update
   const [layout, setLayout] = usePersistent<"list" | "table">("variables.view", "list");   // Phase 1.7
   const f = q.trim().toLowerCase();
   const vars = (flow.variables ?? []).filter((v) => !f || v.name.toLowerCase().includes(f) || v.type.toLowerCase().includes(f) || (v.description ?? "").toLowerCase().includes(f));
@@ -411,7 +416,14 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
       {builtin("System variables", "$sys.", builtins.sys, "Read-only values from the platform at run time, such as today's date or the machine name.")}
       {builtin("Shared Global values", "$global.", builtins.global, "Shared by all agents; managed in One CommandCenter under Shared Global values.")}
       <div className="st-pad"><Button kind="plain" onClick={onRefresh}>Refresh system and shared values</Button></div>
-      {editing && <VariableDialog flow={flow} existing={editing} onClose={() => setEditing(null)} onSave={(next) => { onEdit(next); setEditing(null); }} />}
+      {editing && <VariableDialog flow={flow} existing={editing} onClose={() => setEditing(null)} onSave={(next, name) => {
+        onEdit(next); setEditing(null);
+        // Phase 2.11: a renamed input or output: the agents that run this one are offered the new name too
+        const r = renamedIo(editing, { ...editing, name });
+        if (r && ctx?.path) setRenamed(r);
+      }} />}
+      {renamed && ctx?.path && <RenameCallers api={ctx.api} path={ctx.path} agentId={flow.id} from={renamed.from} to={renamed.to} tabs={ctx.tabs}
+        onClose={() => setRenamed(null)} onDone={(t) => { setRenamed(null); ctx.notice?.(t); }} />}
     </div>
   );
 }

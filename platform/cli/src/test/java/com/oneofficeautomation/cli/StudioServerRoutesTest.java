@@ -133,6 +133,49 @@ class StudioServerRoutesTest {
         }
     }
 
+    /** Phase 2.11: an agent's input renamed; its callers' Run agent steps are listed, and only the ticked ones change. */
+    @SuppressWarnings("unchecked")
+    @Test void renamingAnInputUpdatesTheTickedCallers() throws Exception {
+        Path root = Files.createTempDirectory("ooa-rename-io");
+        Files.createDirectories(root.resolve("A"));
+        Files.writeString(root.resolve("A/Child.flow.json"), "{\"kind\":\"TaskBot\",\"id\":\"child\",\"name\":\"Child\",\"variables\":[{\"name\":\"amount\",\"type\":\"Number\",\"direction\":\"input\"},"
+                + "{\"name\":\"total\",\"type\":\"Number\",\"direction\":\"output\"}],\"steps\":[]}");
+        String caller = "{\"kind\":\"TaskBot\",\"id\":\"%s\",\"name\":\"%s\",\"variables\":[],\"steps\":[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"x\"}},"
+                + "{\"id\":\"r1\",\"action\":\"core/run_bot\",\"args\":{\"automation\":\"child\",\"inputs\":{\"amount\":5,\"note\":\"n\"},\"output_map\":{\"total\":\"sum\"}}}]}";
+        Files.writeString(root.resolve("A/One.flow.json"), caller.formatted("one", "One"));
+        Files.writeString(root.resolve("A/Two.flow.json"), caller.formatted("two", "Two"));
+        Files.writeString(root.resolve("A/Other.flow.json"), caller.formatted("other", "Other").replace("\"automation\":\"child\"", "\"automation\":\"someone_else\""));
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(root, port, Path.of("/nonexistent")).start();
+        String base = "http://127.0.0.1:" + port;
+
+        Map<String, Object> preview = call(base, "POST", "/api/refactor/rename-io", Map.of("path", "A/Child.flow.json", "from", "amount", "to", "value"));
+        List<Map<String, Object>> callers = (List<Map<String, Object>>) preview.get("callers");
+        assertEquals(List.of("A/One.flow.json", "A/Two.flow.json"), callers.stream().map(c -> c.get("path")).toList(), String.valueOf(preview));
+        Map<String, Object> st = ((List<Map<String, Object>>) callers.get(0).get("steps")).get(0);
+        assertEquals("r1", st.get("step"));
+        assertEquals(2, ((Number) st.get("line")).intValue());
+        assertEquals("inputs", ((List<Map<String, Object>>) st.get("keys")).get(0).get("where"));
+        assertEquals(List.of(), preview.get("repositoryOnly"), "not signed in: no repository callers");
+        assertFalse(read(root.resolve("A/One.flow.json")).contains("\"value\""), "a preview changes nothing");
+
+        Map<String, Object> done = call(base, "POST", "/api/refactor/rename-io", Map.of("path", "A/Child.flow.json", "from", "amount", "to", "value", "apply", true, "only", List.of("A/One.flow.json")));
+        assertEquals("[{path=A/One.flow.json, keys=1}]", String.valueOf(done.get("changed")));
+        String one = read(root.resolve("A/One.flow.json"));
+        assertTrue(one.matches("(?s).*\"inputs\"\\s*:\\s*\\{\\s*\"value\"\\s*:\\s*5,\\s*\"note\".*"), "renamed in place, in the same order: " + one);
+        assertTrue(read(root.resolve("A/Two.flow.json")).contains("\"amount\""), "an unticked caller is left as it was");
+
+        // an output: output_map's key follows; a caller that already gives the new name is not overwritten
+        Files.writeString(root.resolve("A/Two.flow.json"), read(root.resolve("A/Two.flow.json")).replace("{\"total\":\"sum\"}", "{\"total\":\"sum\",\"grand\":\"g\"}"));
+        Map<String, Object> out = call(base, "POST", "/api/refactor/rename-io", Map.of("path", "A/Child.flow.json", "from", "total", "to", "grand", "apply", true,
+                "only", List.of("A/One.flow.json", "A/Two.flow.json")));
+        assertEquals("[{path=A/One.flow.json, keys=1}]", String.valueOf(out.get("changed")), String.valueOf(out));
+        assertTrue(String.valueOf(out.get("skipped")).contains("A/Two.flow.json"), String.valueOf(out));
+        assertTrue(read(root.resolve("A/One.flow.json")).contains("\"grand\""));
+        assertEquals("STUDIO.BAD_REQUEST", code(call(base, "POST", "/api/refactor/rename-io", Map.of("path", "A/Child.flow.json", "from", "x", "to", "bad name"))));
+        assertEquals("WORKSPACE.OUTSIDE", code(call(base, "POST", "/api/refactor/rename-io", Map.of("path", "../x.flow.json", "from", "a", "to", "b"))));
+    }
+
     @Test void classicStudioIsGone() throws Exception {
         int port = StudioControlRoomTest.freePort();
         new StudioServer(Files.createTempDirectory("ooa-routes-pages"), port, Path.of("/nonexistent")).start();

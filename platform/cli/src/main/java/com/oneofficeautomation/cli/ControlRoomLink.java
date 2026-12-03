@@ -143,6 +143,13 @@ final class ControlRoomLink {
 
     Map<String, Object> versions(String path) { return call("GET", "repo/versions?path=" + enc(path), null, true); }
 
+    /** The repository agents that run the agent at this repository path (Phase 2.11: callers listed, never changed). */
+    List<String> calledBy(String repoPath) {
+        List<String> out = new ArrayList<>();
+        if (call("GET", "repo/dependencies?path=" + enc(repoPath), null, true).get("called_by") instanceof List<?> l) for (Object o : l) out.add(String.valueOf(o));
+        return out;
+    }
+
     /**
      * One version of an agent in the repository, read only (Phase 2.9, a version compared step by step in Studio): its
      * file and version number. The version is a number, "latest" or "production"; nothing is written in the workspace.

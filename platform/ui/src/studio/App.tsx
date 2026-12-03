@@ -7,6 +7,7 @@ import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from 
 import { FileProperties } from "./FileProperties";
 import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
 import type { CompareHost } from "./VersionCompare";
+import type { OpenTabsHost } from "./RenameCallers";
 import { DocumentEditor, FormEditor, SkillEditor, TextEditor } from "./ItemEditors";
 import { modulePart } from "../modules/pages";
 
@@ -485,6 +486,15 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (flow) setActive(local);
     setNotice(note);
   };
+  // Phase 2.11: a renamed input or output changes the callers open in tabs there (one undo step, left unsaved)
+  const tabsHost: OpenTabsHost = {
+    agents: () => tabsRef.current.flatMap((t) => t.kind === "agent" ? [{ path: t.path, flow: t.flow }] : []),
+    update: (path, next) => {
+      const t = tabsRef.current.find((x) => x.path === path);
+      if (!t || t.kind !== "agent" || lockedWhy(t)) return false;
+      patch(path, (x) => ({ ...x, flow: next, past: [...x.past, x.flow].slice(-MAX_UNDO), future: [] }));
+      return true;
+    } };
   // Phase 2.9: Versions compares with the copy as it is open here (unsaved changes too) and opens a step of it
   const compareHost: CompareHost = { packages,
     openFlow: (local) => { const t = tabsRef.current.find((x) => x.path === local); return t?.kind === "agent" ? t.flow : undefined; },
@@ -824,7 +834,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                 run={agent.run} breakpoints={agent.breakpoints} onToggleBreakpoint={toggleBreakpoint} onStop={stopRun} onDebug={debugCommand}
                 canUndo={agent.past.length > 0} canRedo={agent.future.length > 0} onUndo={undo} onRedo={redo}
                 clipboard={clipboard} onClipboard={setClipboard} onRunFrom={runFrom} onRunTo={runTo} onNotice={setNotice} onError={fail}
-                onOpenChild={openChild} onOpenPath={openPath} onNewConnection={() => setWizard(true)} dirty={isDirty(agent)}
+                onOpenChild={openChild} onOpenPath={openPath} onNewConnection={() => setWizard(true)} dirty={isDirty(agent)} tabs={tabsHost}
                 onChecked={(found) => patch(agent.path, (t) => ({ ...t, problems: found, checked: true }))} /></>
             : item
             ? <ItemView key={item.path} tab={item} tree={tree} onChange={editItem} canUndo={item.past.length > 0} canRedo={item.future.length > 0} onUndo={undo} onRedo={redo}

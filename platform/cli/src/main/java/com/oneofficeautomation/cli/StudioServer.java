@@ -323,6 +323,9 @@ public final class StudioServer {
             sendJson(ex, 200, assistantFeedback((Map<String, Object>) body(ex)));
         } else if (method.equals("GET") && route.equals("deps")) {
             sendJson(ex, 200, dependencies(query(ex).getOrDefault("path", "")));
+        } else if (method.equals("POST") && route.equals("refactor/rename-io")) {
+            // Phase 2.11: an input or output renamed; the Run agent steps of its callers here are listed, then changed when ticked
+            sendJson(ex, 200, RenameIo.run(ws, json, cr, (Map<String, Object>) body(ex)));
         } else if (method.equals("POST") && route.equals("condition/test")) {
             sendJson(ex, 200, testCondition((Map<String, Object>) body(ex)));
         } else if (method.equals("POST") && route.equals("formula/preview")) {

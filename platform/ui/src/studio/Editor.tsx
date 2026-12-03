@@ -26,6 +26,7 @@ import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
 import { lastValues, varRef } from "./variables";
 import { ConnectorsDialog, SavedConnectionsDialog } from "./WorkspaceTools";
 import { useVars, VariableDialog, VariablesPanel, VarsContext, type NewVariable, type VarsCtx, type WhereChoice } from "./VariablesPanel";
+import type { OpenTabsHost } from "./RenameCallers";
 
 /** The address of the agent's first Open page step, to suggest when a capture opens a new page. */
 const openUrl = (flow: Flow): string | undefined => {
@@ -345,7 +346,7 @@ function AgentProperties({ flow, onEdit }: { flow: Flow; onEdit: (next: Flow) =>
 }
 
 export function AgentView({ api, path, flow: whole, list: shown = null, onList: setShown = () => {}, packages, selected, onSelect, onEdit: onEditWhole, onInsert, problems, checked, canUndo, canRedo, onUndo, onRedo, askTrigger,
-  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty }:
+  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty, tabs }:
   { api: StudioApi; path: string; flow: Flow;
     /** The subflow shown (null: the main steps), and switching it. */
     list?: string | null; onList?: (name: string | null) => void; packages: PackageManifest[]; selected: string[]; onSelect: (ids: string[]) => void;
@@ -360,7 +361,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     onRunTo?: (stepId: string) => void; onNotice: (text: string) => void; onError: (e: unknown) => void;
     onOpenChild: (stepId: string) => void; onOpenPath: (path: string) => void; onNewConnection: () => void;
     /** The problems a check without saving found. */
-    onChecked: (problems: Problem[]) => void; dirty: boolean }) {
+    onChecked: (problems: Problem[]) => void; dirty: boolean;
+    /** Phase 2.11: the agents open in tabs, so a renamed input or output updates callers open there. */
+    tabs?: OpenTabsHost }) {
   // Subflows: the steps list shows the main steps or one subflow. Everything below edits `flow`, a view of the agent with
   // the shown subflow's steps as its steps (swapSubflow); each edit is swapped back before it reaches the agent. The
   // Studio keeps which list is shown (library clicks and drops go into it too).
@@ -524,7 +527,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   const longNames = longRecordedVariables(flow).length;
   const [noRename, setNoRename] = useState(false);
   const vars: VarsCtx = { api, flow, builtins, agents, edit: (next) => onEdit(next), newVariable: (preset) => { setNewVar(preset); setRightHidden(false); },
-    notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages };
+    notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages, path, tabs };
   const [view, setView] = usePersistent<"list" | "flow">("agent.view", "list");
   const [assistant, setAssistant] = useState<"build" | "explain" | null>(null);
   const agentName = (id: unknown) => { const a = agents.find((x) => x.id === id); return a ? a.name || a.id : String(id ?? ""); };

@@ -129,6 +129,11 @@ export type FlowOnError = { as?: string; message_to?: string; line_to?: string; 
 /** An agent to start from (Create > Start from): its variables and steps are copied into the new agent. */
 /** One entry of Help > What's new (Phase 1.9): when, what, one line, and a docs page (a path under the docs address). */
 export type WhatsNewEntry = { date: string; title: string; text: string; doc?: string };
+/** Phase 2.11: a Run agent step in a caller that maps a renamed input (inputs) or output (output_map); clash when the new name is already there. */
+export type RenameIoKey = { where: "inputs" | "output_map"; from: string; to: string; clash: boolean };
+export type RenameIoCaller = { path: string; name: string; steps: { step: string; line: number; keys: RenameIoKey[] }[]; readOnly?: string };
+export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path: string; folder: string }[];
+  changed?: { path: string; keys: number }[]; skipped?: { path: string; why: string }[] };
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 
 /** Something the check on save found: the step, the field, what is wrong and how to fix it. */
@@ -370,6 +375,13 @@ export class StudioApi {
   }
   async crRepo(q = "") { const r = await this.call<{ bots?: RepoAgent[]; mapping?: Record<string, string> }>("GET", "cr/repo?q=" + encodeURIComponent(q)); return { agents: r.bots ?? [], mapping: r.mapping ?? {} }; }
   async crVersions(path: string) { return (await this.call<{ versions?: RepoVersion[] }>("GET", "cr/versions?path=" + encodeURIComponent(path))).versions ?? []; }
+  /**
+   * Phase 2.11: an agent's input or output renamed. Without apply, the callers' Run agent steps that map the old name;
+   * with apply, those in `only` are rewritten and saved (open tabs are left to the editor).
+   */
+  renameIo(body: { path: string; from: string; to: string; apply?: boolean; only?: string[] }) {
+    return this.call<RenameIoResult>("POST", "refactor/rename-io", body);
+  }
   /** One version's file from the repository, read only (Phase 2.9: versions compared step by step). */
   crVersion(path: string, version: number | "latest" | "production") {
     return this.call<{ path: string; version: number; flow: Flow }>("GET", "cr/version?path=" + encodeURIComponent(path) + "&version=" + encodeURIComponent(String(version)));
