@@ -370,6 +370,10 @@ export class StudioApi {
   }
   async crRepo(q = "") { const r = await this.call<{ bots?: RepoAgent[]; mapping?: Record<string, string> }>("GET", "cr/repo?q=" + encodeURIComponent(q)); return { agents: r.bots ?? [], mapping: r.mapping ?? {} }; }
   async crVersions(path: string) { return (await this.call<{ versions?: RepoVersion[] }>("GET", "cr/versions?path=" + encodeURIComponent(path))).versions ?? []; }
+  /** One version's file from the repository, read only (Phase 2.9: versions compared step by step). */
+  crVersion(path: string, version: number | "latest" | "production") {
+    return this.call<{ path: string; version: number; flow: Flow }>("GET", "cr/version?path=" + encodeURIComponent(path) + "&version=" + encodeURIComponent(String(version)));
+  }
   crCheckout(path: string, version?: number) {
     return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[] }>("POST", "cr/checkout", version ? { path, version } : { path });
   }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { ApiFailure, type CrStatus, type RepoAgent, type RepoVersion, type StudioApi, errorText } from "../api/client";
 import { Button, Dialog, Field, Icon, IconTile, Menu, SidePanel, Splitter, TextInput, Tree, usePanelSize, usePersistent, type TreeNode } from "../components";
 import { Analysis, ColumnsDialog, labelText, listTime, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText, typeOf } from "./columns";
+import { VersionsDialog, type CompareHost } from "./VersionCompare";
 
 /** The server's message, with what to do when it says ("Check the address and that One CommandCenter is running."). */
 const message = errorText;
@@ -124,8 +125,10 @@ export function CopyToPrivate({ api, path, onClose, onCopied }: { api: StudioApi
 const publicViews = new WeakMap<object, { folder: string; expanded: string[] }>();
 const publicViewOf = (api: object) => { let v = publicViews.get(api); if (!v) { v = { folder: "", expanded: [""] }; publicViews.set(api, v); } return v; };
 
-export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOpenLocal, request, onRequestDone, onCount, onNotice, onError }:
+export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOpenLocal, request, onRequestDone, onCount, onNotice, onError, compare }:
   { api: StudioApi; status: CrStatus; home: string; onStatus: (s: CrStatus) => void; onCheckOut: (repoPath: string, local?: string, mine?: boolean, version?: number) => Promise<void>;
+    /** Phase 2.9: what Versions needs to compare with the copy open in the editor and to open a step there. */
+    compare?: CompareHost;
     onOpenLocal: (local: string, note: string) => Promise<void>; request?: RepoRequest | null; onRequestDone?: () => void;
     /** The count line for the page's header, as the console's Public tab: "195 agents · 23 folders". */
     onCount?: (text: string) => void;
@@ -283,17 +286,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
           </table>
         </div>
       </div>
-      {versions && (
-        <Dialog open onClose={() => setVersions(null)} title={"Versions of " + shortName(versions.agent.path)} width={620}
-          footer={<Button kind="secondary" onClick={() => setVersions(null)}>Close</Button>}>
-          <table className="st-table">
-            <thead><tr><th scope="col">Version</th><th scope="col">By</th><th scope="col">When</th><th scope="col">What changed</th></tr></thead>
-            <tbody>{versions.list.map((v) => (
-              <tr key={v.version}><td>v{v.version}{v.version === versions.agent.production_version && <strong> · live</strong>}</td><td>{v.author}</td>
-                <td>{v.created ? new Date(v.created).toLocaleString() : ""}</td><td>{v.comment}</td></tr>))}</tbody>
-          </table>
-        </Dialog>
-      )}
+      {versions && <VersionsDialog api={api} agent={versions.agent} list={versions.list} local={localOf(versions.agent.path)} host={compare} onClose={() => setVersions(null)} />}
       {choosingCols && <ColumnsDialog columns={PUBLIC_COLUMNS} hidden={hiddenCols} onChange={setHiddenCols} onClose={() => setChoosingCols(false)} />}
       {copying && <CopyToPrivate api={api} path={copying} onClose={() => setCopying(null)}
         onCopied={(local, note) => { setCopying(null); reload(); onOpenLocal(local, note).catch(onError); }} />}

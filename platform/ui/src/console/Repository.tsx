@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, CrUser, FlowVariable, ProductionRequest, RepoAgent, RepoFolder, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
 import type { FlowStep } from "../api/client";
-import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom } from "../components";
+import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow } from "../components";
 import { conditionText, describeAction, plainValue, stepRows, summarize } from "../studio/toolkits";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { AgentAnalysis, ExportAgents, ImportAgents, RepoFiles } from "./RepoTools";
@@ -67,7 +67,8 @@ const HELP_AGENT: HelpTopic = { title: "Agent",
       + "Open all or Close all unfolds or folds blocks." },
     { name: "Inputs and details", text: "Where the agent is, its live and latest versions, who changed it last and your access; then the inputs and "
       + "outputs of the version you pick (the live one first)." },
-    { name: "Versions", text: "Every checked-in version with its comment, author and labels. Tick two and press Compare to see what changed line by line." },
+    { name: "Versions", text: "Every checked-in version with its comment, author and labels. Tick two and press Compare to see which steps were added, removed, "
+      + "moved or changed, and which variables and settings changed; pick a step there to see it in its version. Show as text compares the raw files." },
     { name: "Make live", text: "Makes a version the one that runs; runners, schedules and triggers use it from their next run. "
       + "When approval is on, Ask to make live sends it to someone else to approve." },
     { name: "Label", text: "Puts a name such as UAT on a version. A label is on one version at a time, so it moves from the version that had it." },
@@ -333,7 +334,8 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
   const [runs, setRuns] = useState<Run[]>([]);
   const [versions, setVersions] = useState<RepoVersion[] | null>(null);
   const [picks, setPicks] = useState<number[]>([]);
-  const [diff, setDiff] = useState<null | { a: number; b: number; lines: [string, string][]; added: number; removed: number }>(null);
+  // Phase 2.9: Compare shows the step-level diff; "Show as text" keeps the line diff of the raw file
+  const [diff, setDiff] = useState<null | { a: number; b: number; fa: DiffFlow; fb: DiffFlow; text: boolean }>(null);
   const [ask, setAsk] = useState<null | { kind: "label" | "live" | "move" | "delete"; version?: number }>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -354,7 +356,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
     const [x, y] = [...picks].sort((m, n) => m - n);
     try {
       const [fa, fb] = await Promise.all([api.agentFlow(a.path, x), api.agentFlow(a.path, y)]);
-      setDiff({ a: x, b: y, ...lineDiff(JSON.stringify(fa.flow, null, 2).split("\n"), JSON.stringify(fb.flow, null, 2).split("\n")) });
+      setDiff({ a: x, b: y, fa: fa.flow as DiffFlow, fb: fb.flow as DiffFlow, text: false });
     } catch (e) { fail(e); }
   };
   const confirm = () => {
@@ -546,11 +548,23 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
       </>}
       </div>
       {diff && <Dialog open title={"v" + diff.a + " to v" + diff.b + " of " + agentName(a.path)} width={860} onClose={() => setDiff(null)} footer={null}>
-        <p className="st-muted">{diff.added} line(s) added, {diff.removed} removed.</p>
-        <ol className="cc-log" aria-label="Changes">{diff.lines.length ? diff.lines.map(([k, l], i) => <li key={i} className={k === "+" ? "cc-add" : k === "-" ? "cc-del" : undefined}>{k} {l}</li>) : <li>The versions are the same.</li>}</ol>
+        <div className="cc-bar"><span className="ov-fill" />
+          <Button kind="plain" onClick={() => setDiff({ ...diff, text: !diff.text })}>{diff.text ? "Show the steps" : "Show as text"}</Button></div>
+        {diff.text ? <TextDiff a={diff.fa} b={diff.fb} />
+          : <StepDiff a={diff.fa} b={diff.fb} labels={["v" + diff.a, "v" + diff.b]} nameOf={nameOf}
+            onOpenStep={(id, side) => { setShownVersion(String(side === "a" ? diff.a : diff.b)); setPicked(id); setTab("steps"); setDiff(null); }} />}
       </Dialog>}
     </div>
   );
+}
+
+/** The raw files compared line by line ("Show as text"). */
+function TextDiff({ a, b }: { a: DiffFlow; b: DiffFlow }) {
+  const d = useMemo(() => lineDiff(JSON.stringify(a, null, 2).split("\n"), JSON.stringify(b, null, 2).split("\n")), [a, b]);
+  return <>
+    <p className="st-muted">{d.added} line(s) added, {d.removed} removed.</p>
+    <ol className="cc-log" aria-label="Changes">{d.lines.length ? d.lines.map(([k, l], i) => <li key={i} className={k === "+" ? "cc-add" : k === "-" ? "cc-del" : undefined}>{k} {l}</li>) : <li>The versions are the same.</li>}</ol>
+  </>;
 }
 
 /** Line by line changes (longest common subsequence), with three lines of context around each change. */

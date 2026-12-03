@@ -6,6 +6,7 @@ import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Fiel
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
 import { FileProperties } from "./FileProperties";
 import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
+import type { CompareHost } from "./VersionCompare";
 import { DocumentEditor, FormEditor, SkillEditor, TextEditor } from "./ItemEditors";
 import { modulePart } from "../modules/pages";
 
@@ -484,6 +485,10 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (flow) setActive(local);
     setNotice(note);
   };
+  // Phase 2.9: Versions compares with the copy as it is open here (unsaved changes too) and opens a step of it
+  const compareHost: CompareHost = { packages,
+    openFlow: (local) => { const t = tabsRef.current.find((x) => x.path === local); return t?.kind === "agent" ? t.flow : undefined; },
+    openStep: (local, stepId) => { open({ name: local.split("/").pop()!, path: local, type: "bot" }, { select: stepId }); } };
   const [repoLink, setRepoLink] = useState<RepoRequest | null>(null);   // the console agent page's Edit, Clone or Copy to Private
   // in the console the Public list is the console's, so the agent repository's part that carries out Edit, Clone and
   // Copy to Private runs out of sight, from the first such request on (its Copy dialog still shows)
@@ -829,7 +834,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
               ? <Automation view={view} tree={tree} onPublic={embedded?.onPublic} startNew={embedded?.startNew}
                   publicCount={publicCount}
                   publicView={embedded ? undefined : <PublicRepository api={api} status={cr} home={crHome} onStatus={setCr} onCheckOut={checkOut} onOpenLocal={openLocal} onCount={setPublicCount}
-                    request={repoLink} onRequestDone={() => setRepoLink(null)} onNotice={setNotice} onError={fail} />} onRepoLink={setRepoLink} search={search} blueprints={blueprints.filter((b) => allInstalled([...b.steps, ...(b.subflows ?? []).flatMap((s) => s.steps), ...(b.onError?.steps ?? [])], packages))} onOpen={open} onCreated={created} onNewFolder={(p) => setNewFolderIn(p)} onDelete={setDeleting}
+                    request={repoLink} onRequestDone={() => setRepoLink(null)} onNotice={setNotice} onError={fail} compare={compareHost} />} onRepoLink={setRepoLink} search={search} blueprints={blueprints.filter((b) => allInstalled([...b.steps, ...(b.subflows ?? []).flatMap((s) => s.steps), ...(b.onError?.steps ?? [])], packages))} onOpen={open} onCreated={created} onNewFolder={(p) => setNewFolderIn(p)} onDelete={setDeleting}
                   repo={cr.connected ? { states: repoStates, onCheckIn: setCheckingIn, onUndo: (local, repoPath) => setUndoing({ local, repoPath }), onRevert: setReverting } : undefined}
                   api={api} onMoved={moved} onChanged={() => { loadStates(); return reloadTree(); }} onNotice={setNotice} onError={fail} />
               : treeError

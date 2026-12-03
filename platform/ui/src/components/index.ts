@@ -28,3 +28,4 @@ export { AgentInputs, agentFilesBrowse, filesOf, type BrowseFile, ListValue, Pai
 export { PickerDialog, PickerTree, TreeTools, allIds, filterTree, type PickerTreeProps } from "./PickerLayout";
 export { CommandPalette, fromMenu, fuzzyScore, offeredCommands, rankCommands, shortcutCommands, uniqueCommands, usePaletteCommands, type PaletteCommand } from "./CommandPalette";
 export { Markdown } from "./Markdown";
+export { StepDiff, diffFlows, changedOnly, stepChanges, valueText, type DiffFlow, type DiffRow, type FlowDiff } from "./StepDiff";

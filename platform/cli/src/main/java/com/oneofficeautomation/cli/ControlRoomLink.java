@@ -144,6 +144,23 @@ final class ControlRoomLink {
     Map<String, Object> versions(String path) { return call("GET", "repo/versions?path=" + enc(path), null, true); }
 
     /**
+     * One version of an agent in the repository, read only (Phase 2.9, a version compared step by step in Studio): its
+     * file and version number. The version is a number, "latest" or "production"; nothing is written in the workspace.
+     */
+    Map<String, Object> version(String path, String version) {
+        String v = version == null || version.isBlank() ? "latest" : version.strip();
+        if (path == null || path.isBlank()) throw new OoaException("STUDIO.BAD_REQUEST", "Say which agent", "Give the agent's repository path.");
+        if (!v.matches("\\d{1,9}|latest|production"))
+            throw new OoaException("STUDIO.BAD_REQUEST", "Not a version: " + v, "Give a version number, latest or production.");
+        Map<String, Object> got = call("GET", "repo/bot?path=" + enc(path) + "&version=" + v, null, true);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("path", path);
+        out.put("version", got.get("version"));
+        out.put("flow", got.get("flow"));
+        return out;
+    }
+
+    /**
      * The vault credentials the signed-in person may use, as folder (locker), credential and attribute: never a value.
      * For a step's Credential field in OneAgentStudio; none when not connected.
      */
