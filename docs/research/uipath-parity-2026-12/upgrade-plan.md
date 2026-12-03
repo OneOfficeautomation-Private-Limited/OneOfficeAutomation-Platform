@@ -18,7 +18,7 @@ Sizes:
 
 ---
 
-**Status (3 Dec 2026):** the user marked all of Phase 0 (0.1-0.4) and Phase 1 (1.1-1.10) **Fix now**. The
+**Status (3 Dec 2026), see [HANDOVER.md](HANDOVER.md) for where to carry on:** the user marked all of Phase 0 (0.1-0.4) and Phase 1 (1.1-1.10) **Fix now**. The
 numbered change list ([phase0-1-change-list.md](phase0-1-change-list.md)) was approved and all 14 items
 were built and pushed to the branch on 3 Dec. The user then marked all of Phase 2 (2.1-2.12) **Fix now**; its change
 list ([phase2-change-list.md](phase2-change-list.md)) was approved the same day.
