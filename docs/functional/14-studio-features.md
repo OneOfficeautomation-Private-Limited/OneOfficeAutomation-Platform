@@ -90,6 +90,12 @@ New items go into the selected folder (or the folder of the selected file). Clos
   (Ctrl+C), Paste after (Ctrl+V), Duplicate (Ctrl+D; copies get new ids), Delete (Del), Disable/Enable (Ctrl+/), Move up
   and down (Alt+Up/Down; selected neighbours move together), Copy to shared clipboard and Paste from shared clipboard
   (between agents), Expand all, Collapse all, Add note….
+- **"+" between step cards** (since 3 Dec 2026): a small "+" on the line between two cards shows on hover or keyboard
+  focus (one more above END adds at the end). It sets the place the next action goes (before the card below it, at that
+  card's depth; `insertOrAdd` in `flowEdit.ts`) and opens the Actions search through `ADD_STEP_EVENT`, which carries
+  the place; the panel says where the action will go, with a Cancel. The place is used once; if it is gone (the step
+  was deleted, another agent is open), the action goes after the selection. **Ctrl+Alt+A** does the same after the
+  selected step (after a block, not inside it; Ctrl+Shift+T is kept by the browser).
 - Drag and drop: library actions are inserted and steps moved; a card takes drops on its top half (before) and bottom
   half (after, or into an open block); the canvas scrolls near its edges.
 - The step menu (⋮, right-click, Shift+F10) also has Run from here, Run from here with default values, Run this step

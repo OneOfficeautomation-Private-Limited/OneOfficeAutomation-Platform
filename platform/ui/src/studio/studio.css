@@ -1264,3 +1264,15 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-page > .ov-tabs { flex: none; }
 /* layout fixes 27 Nov, item 6: the Details panel's tabs wrap onto a second row in a narrow panel instead of the last one being cut off */
 .st-right .ui-tabs > .ui-tab-list { flex-wrap: wrap; overflow-x: visible; }
+/* Phase 1.3: the "+" between two step cards, on the line between them; shown on hover of the card below it or on keyboard
+   focus (white on --ui-accent 4.7:1, the accent on white 4.7:1). The place the next action goes, above the action list. */
+.st-step-list > li { position: relative; }
+.st-gap-add { position: absolute; z-index: 3; top: -9px; left: 38px; width: 18px; height: 18px; padding: 0; display: inline-flex;
+  align-items: center; justify-content: center; border: 1px solid var(--ui-accent); border-radius: 50%; background: var(--ui-accent);
+  color: #ffffff; cursor: pointer; opacity: 0; transition: opacity .1s; }
+.st-step-row:hover > .st-gap-add, .st-step-list > li:hover > .st-gap-add, .st-gap-add:hover, .st-gap-add:focus-visible { opacity: 1; }
+.st-gap-add:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.st-add-place { display: flex; align-items: center; gap: 6px; margin: 0 8px 4px; padding: 2px 4px 2px 8px; border-radius: var(--ui-radius);
+  background: var(--ui-selected); color: var(--ui-text); font-size: 12px; flex: none; }
+.st-add-place > span { flex: 1; min-width: 0; }
+.st-add-place .ui-icon-btn { width: 22px; height: 22px; }

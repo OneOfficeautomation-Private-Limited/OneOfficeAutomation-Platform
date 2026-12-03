@@ -63,8 +63,13 @@ const ACTION_DRAG = "application/x-ooa-action";
 /** The triggers in the command list: the workspace's own (Details > Triggers) and One CommandCenter's (after check-in). */
 const STUDIO_TRIGGERS: [string, string][] = [["schedule", "On a schedule"], ["file", "When a file arrives in a folder"], ["webhook", "When a web address is called (webhook)"]];
 
-/** Asks the Actions panel to open with the cursor in its search (a step's "+ Add step"). */
+/**
+ * Asks the Actions panel to open with the cursor in its search (a step's "+ Add step"). With a place (the "+" between two
+ * steps, Ctrl+Alt+A; Phase 1.3) the next action picked there goes to that place instead of after the selection.
+ */
 const ADD_STEP_EVENT = "ooa:add-step";
+export type AddStepPlace = { targetId: string | null; where: Place; label: string };
+const askToAdd = (at?: AddStepPlace) => window.dispatchEvent(new CustomEvent<AddStepPlace | undefined>(ADD_STEP_EVENT, { detail: at }));
 
 /** A Catch's common choices: error kinds the runner knows (ErrorCodes.KINDS) and whole toolkits, in words (item 18). */
 const CATCH_CHOICES: [string, string][] = [
@@ -75,7 +80,9 @@ const CATCH_CHOICES: [string, string][] = [
 ];
 const CATCH_CODES = new Set(CATCH_CHOICES.map(([c]) => c));
 
-export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, onSimple }: { packages: PackageManifest[]; onAdd: (action: string) => void;
+export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert, onTrigger, simple = false, onSimple }: { packages: PackageManifest[]; onAdd: (action: string) => void;
+  /** Adds an action at a place asked for with the "+" between two steps or Ctrl+Alt+A. */
+  onInsert?: (action: string, targetId: string | null, where: Place) => void;
   onTrigger?: (kind: string, where: "studio" | "server") => void; simple?: boolean; onSimple?: (on: boolean) => void }) {
   // Simple mode (G47): everyday toolkits under plain names; no triggers
   const packages = (simple ? simplePackages(all) : all).map((p) => ({ ...p, actions: p.actions.filter((a) => !RETIRED_ACTIONS.has(p.id + "/" + a.id)) }));
@@ -105,11 +112,20 @@ export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, 
     return () => window.removeEventListener("keydown", onKey);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   // 14 Nov usability round, item 7: "+ Add step" under a step opens this panel with the cursor in its search
+  // Phase 1.3: the place the next action goes, when one was asked for; it is used once
+  const [place, setPlace] = useState<AddStepPlace | null>(null);
   useEffect(() => {
-    const open = () => { setHidden(false); setTimeout(() => panel.current?.querySelector<HTMLInputElement>('input[aria-label="Search actions"]')?.focus(), 30); };
+    const open = (e: Event) => {
+      setPlace((e as CustomEvent<AddStepPlace | undefined>).detail ?? null);
+      setHidden(false); setTimeout(() => panel.current?.querySelector<HTMLInputElement>('input[aria-label="Search actions"]')?.focus(), 30);
+    };
     window.addEventListener(ADD_STEP_EVENT, open);
     return () => window.removeEventListener(ADD_STEP_EVENT, open);
   }, [setHidden]);
+  const onAdd = (action: string) => {
+    if (place && onInsert) { onInsert(action, place.targetId, place.where); setPlace(null); }
+    else addAfterSelection(action);
+  };
   const total = packages.reduce((n, p) => n + p.actions.length, 0);
   // a search also finds an action by its AA command name ("Open program/file") or a name it had before; the match is
   // not written under the name (Studio defects 21 Nov 2026, item 5: one line per command), only in its tooltip
@@ -166,8 +182,12 @@ export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, 
           if (e.key === "ArrowDown" && results.length) { e.preventDefault(); setHi((h) => Math.min(results.length - 1, h + 1)); }
           else if (e.key === "ArrowUp" && results.length) { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
           else if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); }
+          else if (e.key === "Escape" && place) { e.preventDefault(); setPlace(null); }
           else if (e.key === "Enter" && q) { e.preventDefault(); const b = best(); if (b) onAdd(b); }
         }} /></div>
+      {place && onInsert && <p className="st-add-place" role="status"><span>The next action goes {place.label}.</span>
+        <button type="button" className="ui-icon-btn" aria-label="Cancel: add after the selected step instead" title="Cancel: the next action goes after the selected step"
+          onClick={() => setPlace(null)}><Icon name="close" size={12} /></button></p>}
       <div className="st-actions-tools"><TreeTools what="toolkits" onExpandAll={() => setOpen(new Set([...(onTrigger ? ["triggers"] : []), ...list.map((x) => x.p.id)]))}
         onCollapseAll={() => setOpen(new Set())} /></div>
       <ul className="st-groups" onKeyDown={jump} aria-label="Toolkits: type a letter to jump to a toolkit">
@@ -613,6 +633,12 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       return;
     }
     else if (is(e, "steps.disable")) act.disable();
+    else if (is(e, "steps.add")) {
+      // Phase 1.3: after the selected step (after a block, not inside it); with none selected, where a click in Actions goes
+      const last = chosen[chosen.length - 1];
+      const row = last ? rows.find((r) => r.kind === "step" && r.step.id === last) : undefined;
+      askToAdd(row?.kind === "step" ? { targetId: last, where: "after", label: "after line " + row.n } : undefined);
+    }
     else if (is(e, "run.breakpoint") && chosen.length) chosen.forEach(onToggleBreakpoint);
     else if (is(e, "run.clearBreakpoints") && breakpoints.length) breakpoints.forEach(onToggleBreakpoint);
     else if (is(e, "steps.menu") && chosen.length) { setMenuAt(null); setMenuFor(chosen[chosen.length - 1]); }
@@ -740,6 +766,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     return (
       <li key={r.step.id} className={"st-step-row" + (isSel ? " is-selected" : "")}
         onContextMenu={(e) => { e.preventDefault(); if (!isSel) selectOne(r.step.id); setMenuAt(pointerOf(e)); setMenuFor(r.step.id); }}>
+        {/* Phase 1.3: the "+" between this step and the one above, shown on hover or keyboard focus */}
+        <GapAdd label={"before line " + r.n} onClick={() => askToAdd({ targetId: r.step.id, where: "before", label: "before line " + r.n })} />
         <button type="button" data-key={r.step.id} className={`st-step${isSel ? " is-selected" : ""}${r.step.disabled ? " is-disabled" : ""}${hint}`} aria-pressed={isSel}
           draggable onDragStart={(e) => { e.dataTransfer.setData(STEP_DRAG, JSON.stringify(dragIds(r.step.id))); e.dataTransfer.effectAllowed = "move"; }}
           onDragOver={(e) => over(e, r.step.id, placeFor(e, r.step))}
@@ -873,6 +901,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             {rows.slice(0, handlerFrom).map(rowItem)}
             {!ids.length && <li><p className="st-empty-steps">No steps yet. Pick an action in the Actions panel on the left, or drag one here.</p></li>}
             <li>
+              {ids.length > 0 && <GapAdd label="at the end" onClick={() => askToAdd({ targetId: null, where: "after", label: "at the end" })} />}
               <div className={`st-marker-row${drop?.key === null ? " drop-inside" : ""}`}
                 onDragOver={(e) => over(e, null, "after")} onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, null, "after")}>
                 <span className="st-marker st-end">END</span>
@@ -1019,6 +1048,12 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     </div>
     </VarsContext.Provider>
   );
+}
+
+/** The thin "+" between two step cards (Phase 1.3): a new step goes there, picked in Actions. */
+function GapAdd({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" className="st-gap-add" aria-label={"Add a step " + label} title={"Add a step " + label + ": pick it in Actions"}
+    onClick={onClick}><Icon name="plus" size={10} stroke={3} /></button>;
 }
 
 /** The parts an If or a Try can have, with buttons to add them; each new part is selected so clicked actions go in it. */

@@ -1444,6 +1444,32 @@ describe("new Studio", () => {
     expect(stepNames(steps)).toEqual(["Open workbook", "Close workbook", "Loop", "Write to log"]);
   });
 
+  it("adds a step between two steps with the + between them, and after the selected block with Ctrl+Alt+A (Phase 1.3)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    const search = screen.getByLabelText("Search actions");
+    // the + above line 3 (inside the loop): the step goes there, at that depth, though line 1 is selected
+    fireEvent.click(within(steps).getByRole("button", { name: "Add a step before line 3" }));
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    expect(screen.getByText("The next action goes before line 3.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "close" } });
+    key(search, "Enter");
+    expect(stepNames(steps)).toEqual(["Open workbook", "Loop", "Close workbook", "Write to log"]);
+    expect(screen.queryByText(/The next action goes/)).toBeNull();
+    // Ctrl+Alt+A on the Loop: after the block, not inside it
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "a", ctrlKey: true, altKey: true });
+    expect(await screen.findByText("The next action goes after line 2.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "count" } });
+    key(search, "Enter");
+    expect(stepNames(steps)).toEqual(["Open workbook", "Loop", "Close workbook", "Write to log", "Count rows"]);
+    // the + at the end, then Cancel: the action goes after the selection again
+    fireEvent.click(within(steps).getByRole("button", { name: "Add a step at the end" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel: add after the selected step instead" }));
+    expect(screen.queryByText(/The next action goes/)).toBeNull();
+  });
+
   it("pastes with Ctrl+V when the browser sends no paste event (Chrome on a step)", async () => {
     render(<App api={fakeServer().api} />);
     const steps = await openIntake();

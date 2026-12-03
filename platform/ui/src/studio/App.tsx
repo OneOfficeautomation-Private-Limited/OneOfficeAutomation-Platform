@@ -16,7 +16,7 @@ import { ObjectRepositoryEditor } from "./ObjectRepository";
 import { displayName } from "./itemTypes";
 import { CommandMenu, type StudioView } from "./CommandMenu";
 import { ActionsPanel, AgentView, type StepsClipboard } from "./Editor";
-import { addStep, innerLists, insertAt, locateAny, newStep, swapSubflow, type Part, type Place } from "./flowEdit";
+import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, swapSubflow, type Part, type Place } from "./flowEdit";
 import { isFinished, type LiveRun } from "./RunPanel";
 import { aiAgentTemplate, isAiAgent } from "./aiAgent";
 import { AiAgentEditor } from "./AiAgentEditor";
@@ -180,6 +180,13 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const step = newStep(action, view, packages);
     const next = insertAt(view, step, targetId, where, part);
     if (next !== view) edit(swapSubflow(next, list), [step.id]);
+  };
+  // an action picked after the "+" between two steps or Ctrl+Alt+A (Phase 1.3): at that place, else after the selection
+  const insertPicked = (action: string, targetId: string | null, where: Place) => {
+    if (!agent) return;
+    const list = agent.list ?? null, view = swapSubflow(agent.flow, list);
+    const step = newStep(action, view, packages);
+    edit(swapSubflow(insertOrAdd(view, step, targetId, where, agent.selected), list), [step.id]);
   };
   const save = async (path: string) => {
     // a field still being typed in (Ctrl+S without leaving it) commits first, then the latest flow is saved
@@ -658,7 +665,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
 
       <Wrap><div className={embedded ? "st-body st-embedded-body" : "st-body"}>
         {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={info?.controlRoom ?? null} onView={(v) => { setView(v); setActive(null); }} />}
-        {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} simple={simple} onSimple={setSimple} onTrigger={(kind, where) => {
+        {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} onInsert={insertPicked} simple={simple} onSimple={setSimple} onTrigger={(kind, where) => {
           if (where === "studio") { setAskTrigger({ kind, n: Date.now() }); return; }
           // One CommandCenter's triggers start the agent checked in there: its Create trigger, for this agent
           const cr = info?.controlRoom;

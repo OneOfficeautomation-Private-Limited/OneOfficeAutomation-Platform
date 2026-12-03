@@ -46,6 +46,7 @@ export const SHORTCUTS: Shortcut[] = [
   S("steps.copy", "Ctrl+C", "Copy", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.cut", "Ctrl+X", "Cut", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.paste", "Ctrl+V", "Paste after the selected step", "Agent steps", "studio", "studio/Editor.tsx"),
+  S("steps.add", "Ctrl+Alt+A", "Add a step after the selected step (pick it in Actions)", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.duplicate", "Ctrl+D", "Duplicate", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.disable", "Ctrl+/", "Switch the steps off or on", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.delete", "Del", "Delete", "Agent steps", "studio", "studio/Editor.tsx"),

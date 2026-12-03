@@ -157,6 +157,9 @@ More on the step list:
 - **Run from here**: the chosen step shows this button; earlier steps are skipped and their values come from the last run.
 - **+ Add step**: under the chosen step (and the one under the pointer); it opens **Actions** with the cursor in its
   search, and the action you pick goes after that step.
+- **+ between two steps**: point at the line between two steps (or Tab to it) and a small **+** shows. Click it, then
+  pick an action: it goes exactly there, at the same level as the step below. Actions says where the next action
+  goes; its **×** (or Esc in the empty search) cancels. **Ctrl+Alt+A** does the same after the selected step.
 - **Duplicate** and **Disable** in the step tools say what they do; the common ones (undo, redo, cut, copy, delete)
   keep their icons, with their name and key on hover.
 - Pointing at an action in **Actions** (or moving to it with the keyboard) shows what it does at the panel's foot.
@@ -348,6 +351,7 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | Ctrl+B / Ctrl+Alt+B / Ctrl+` | Show or hide the Actions panel / the Details panel / the Output panel, from anywhere in the editor |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste steps (paste goes after the selection) |
 | Ctrl+D, Ctrl+/, Del | Duplicate, switch off or on, delete the selected steps |
+| Ctrl+Alt+A | Add a step after the selected step (pick it in Actions) |
 | Alt+↑ / Alt+↓ | Move the selected steps up or down |
 | `[` or ← / `]` or → | Fold / unfold the selected block |
 | Ctrl+[ / Ctrl+] | Fold / unfold every block |

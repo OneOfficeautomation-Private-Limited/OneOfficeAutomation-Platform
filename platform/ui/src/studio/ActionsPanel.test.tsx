@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PackageManifest } from "../api/client";
+import { act } from "react";
 import { ActionsPanel } from "./Editor";
 
 const PACKAGES: PackageManifest[] = [
@@ -57,6 +58,29 @@ describe("the action library (usage review item 26)", () => {
     expect(results[1].classList.contains("is-hi")).toBe(true);
     fireEvent.keyDown(box, { key: "Enter" });
     expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds the next action at the place the + between two steps asked for, once, and Esc forgets the place (Phase 1.3)", () => {
+    const onAdd = vi.fn(), onInsert = vi.fn();
+    render(<ActionsPanel packages={PACKAGES} onAdd={onAdd} onInsert={onInsert} />);
+    const ask = () => act(() => { window.dispatchEvent(new CustomEvent("ooa:add-step", { detail: { targetId: "s4", where: "before", label: "before line 3" } })); });
+    ask();
+    expect(screen.getByRole("status").textContent).toBe("The next action goes before line 3.");
+    const box = screen.getByRole("textbox", { name: "Search actions" });
+    fireEvent.change(box, { target: { value: "type" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onInsert).toHaveBeenCalledWith("ooa.desktop/type_text", "s4", "before");
+    // used once: the next one goes after the selection
+    fireEvent.click(screen.getByRole("button", { name: "Type text" }));
+    expect(onAdd).toHaveBeenCalledWith("ooa.desktop/type_text");
+    ask();
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByText(/The next action goes/)).toBeNull();
+    // "+ Add step" on a step asks with no place
+    ask();
+    act(() => { window.dispatchEvent(new Event("ooa:add-step")); });
+    expect(screen.queryByText(/The next action goes/)).toBeNull();
   });
 
   it("a letter typed on the toolkit list jumps to the next toolkit starting with it, not to commands (item 6)", () => {
