@@ -97,7 +97,17 @@ New items go into the selected folder (or the folder of the selected file). Clos
 The Actions panel lists every action grouped by technology under sections (Flow and control, Data and variables, Data
 formats, Files and folders, Office documents, Web and desktop, Email and collaboration, APIs and databases, Business
 applications, System and security, Scripts, AI …), with a search and Collapse all. A toolkit without a listed group gets
-its own. **+ Quick add** (Ctrl+K or `/`) finds an action by typing and inserts it with Enter.
+its own. **Search actions** at the top of the panel is the Quick add: type, Down and Up move through the results, and
+Enter adds the highlighted one (or the best match) after the selected step. It has no key of its own: Ctrl+K goes to the
+workspace search in the top bar, as in the console.
+
+**Command palette** (Ctrl+Shift+P, since 3 Dec 2026): one search over every command, in
+`ui/src/components/CommandPalette.tsx`. It lists the shortcuts that work where the person is (from
+`ui/src/components/shortcuts.ts`), the One CommandCenter menu's pages, and, while an agent is open, the steps toolbar's
+**More** menu and the selected step's **⋮** menu as they are at that moment. Each row shows its key; the search is fuzzy
+(the letters in order); the last 5 commands used come first (kept in the browser as `palette.recent`). A command that
+is a key runs by pressing that key where the focus was, so it does exactly what the key does. Firefox keeps
+Ctrl+Shift+P for a private window, so there the palette does not open by key.
 
 ## 7. Variables panel
 
@@ -265,8 +275,9 @@ text files open in their own editors in the centre area, with Save and, for scri
 
 Theme, light or dark only (top bar); a full-screen button at the top right of the canvas (Esc leaves it); language (view menu: English, Deutsch, Français, Español, 日本語), panel and dock
 visibility, and the Run window position are remembered in the browser. Keys: every shortcut is in one list
-(`ui/src/components/shortcuts.ts`) that feeds the key handlers, menus, tooltips and the **Keyboard shortcuts** window (`?`,
-or the Display menu), and a test fails if a key is shown without a handler. Run and debug follow UiPath (F5, Ctrl+F5,
+(`ui/src/components/shortcuts.ts`) that feeds the key handlers, menus, tooltips, the **Keyboard shortcuts** window (`?`,
+or the keyboard button in the top bar) and the command palette (Ctrl+Shift+P, section 6), and a test fails if a key is
+shown without a handler. Run and debug follow UiPath (F5, Ctrl+F5,
 Shift+F5, F10 or F6, F11, Shift+F11); the step list follows AA's editor (Enter, Space, `[` `]`, Ctrl+`[` `]`, Shift+F9,
 Ctrl+Shift+F, Ctrl+Shift+R). Single-character keys can be switched off per person (WCAG 2.1.4); no key the browser keeps
 for itself is used. See the user guide, Studio basics, section 10.

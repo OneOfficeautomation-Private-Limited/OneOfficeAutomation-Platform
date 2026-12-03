@@ -306,6 +306,10 @@ that Studio cannot edit shows a toast with its size and the path agents use to r
   matches. **Recently used** lists the last actions you added.
 - **Enter in the search** adds the best match after the selected step (the same name, then a name starting with the
   words, then the first found). Ctrl+K goes to the workspace search at the top, not to the actions.
+- **Find a command** (Ctrl+Shift+P): a list of every command, with its key. Type a few letters of what you want to do,
+  such as `fold`, `find` or `activity`, then press Enter. It lists the keys that work where you are, the pages of the
+  menu and, while an agent is open, the **⋯** menu of the steps and the **⋮** menu of the selected step. The last five
+  commands you used come first. In Firefox, Ctrl+Shift+P opens a private window instead.
 
 ## 9. Arrange the screen to suit you
 
@@ -327,6 +331,7 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | Keys | Action |
 | --- | --- |
 | Ctrl+K | Go to the search |
+| Ctrl+Shift+P | Find and run a command (the command palette) |
 | Ctrl+S or Ctrl+Enter | Save the open item |
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / Redo (outside text fields) |
 | F5 | Debug; while stopped at a step, continue |

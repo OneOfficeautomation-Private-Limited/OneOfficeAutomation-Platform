@@ -8,7 +8,7 @@ import { AgentRepoFiles } from "./RepoFiles";
 import { actionFor, desktopActionFor, fillWindowFromCapture, longRecordedVariables, recordedVariables, shareDesktopWindow, shortenRecordedNames, type Captured } from "./capture";
 import { WhereDialog } from "./CaptureEditor";
 import { AssistantDialog, DependenciesPanel, FlowDiagram } from "./AgentsTogether";
-import { Button, Dialog, Field, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, pointerOf, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, TreeTools, usePanelSize, usePersistent, withKey, type MenuItem, type MenuPoint, reportMinor } from "../components";
+import { Button, Dialog, Field, fromMenu, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, pointerOf, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, TreeTools, usePaletteCommands, usePanelSize, usePersistent, withKey, type MenuItem, type MenuPoint, reportMinor } from "../components";
 import { ACTIONS_HELP, DETAILS_HELP, EDITOR_HELP, OUTPUT_HELP } from "./studioHelp";
 import { ConditionEditor, SpecFields } from "./ConditionEditor";
 import {
@@ -666,6 +666,32 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     return items;
   };
 
+  /** The steps toolbar's More menu (⋯); the command palette offers it too. */
+  const moreItems: MenuItem[] = [
+    ...(chosen.length ? [
+      { key: "up", label: "Move up", shortcut: keyOf("steps.up"), onSelect: act.up },
+      { key: "down", label: "Move down", shortcut: keyOf("steps.down"), onSelect: act.down },
+      { key: "bp", label: "Breakpoint", description: "Stop here when debugging", shortcut: keyOf("run.breakpoint"), onSelect: () => chosen.forEach(onToggleBreakpoint) },
+    ] : []),
+    ...(breakpoints.length ? [{ key: "nobp", label: "Remove every breakpoint", shortcut: keyOf("run.clearBreakpoints"), onSelect: () => breakpoints.forEach(onToggleBreakpoint) }] : []),
+    { key: "all", label: "Select all", shortcut: keyOf("steps.all"), onSelect: () => onSelect(ids) },
+    { key: "find", label: "Find in this agent", shortcut: keyOf("steps.find"), onSelect: () => setFinding("") },
+    { key: "replace", label: "Find and replace…", shortcut: keyOf("steps.replace"), onSelect: () => setReplacing(true) },
+    ...(blocks.length ? [{ key: "fold", label: "Fold all blocks", shortcut: keyOf("steps.foldAll"), separatorBefore: true, onSelect: () => act.fold(blocks, true) }] : []),
+    ...(folded.size ? [{ key: "unfold", label: "Unfold all", shortcut: keyOf("steps.unfoldAll"), onSelect: () => onEdit(setFolded(flow, [...folded], false)) }] : []),
+    { key: "add-subflow", label: "Add a subflow…", description: "A named list of steps that Run subflow steps run", separatorBefore: true, onSelect: () => setSubDialog({}) },
+    ...(sub === null ? [flow.onError ? { key: "onerror", label: "Go to On error", description: "The steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onSelect([ON_ERROR]) } : { key: "onerror", label: "Add error steps (On error)", description: "Steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onEdit(addOnError(flow), [ON_ERROR]) }] : []),
+    { key: "check", label: "Check the agent", description: "Find problems without saving", separatorBefore: true, onSelect: checkNow },
+    { key: "connections", label: "Saved connections…", description: "A connector's address and sign-in, kept once", separatorBefore: true, onSelect: () => setTool("connections") },
+    { key: "connectors", label: "Custom connectors…", description: "Import an OpenAPI, Swagger or Postman file; add a step for an operation", onSelect: () => setTool("connectors") },
+    { key: "sap", label: "Import SAP GUI recording…", description: "Turn a script recorded in SAP GUI into SAP GUI steps", onSelect: () => setTool("sap") },
+    { key: "mail", label: "Switch mail service…", description: "Turn the mail steps into another service's, e.g. Exchange to Microsoft 365", onSelect: () => setTool("mail") },
+  ];
+  // the command palette (Phase 1.1) offers the More menu and the selected step's ⋮ menu, as they are now
+  const menuStep = chosen.length ? rows.find((r) => r.kind === "step" && r.step.id === chosen[chosen.length - 1]) : undefined;
+  usePaletteCommands("editor", [...(menuStep?.kind === "step" ? fromMenu(menuItems(menuStep.step), "Step menu", "step:") : []),
+    ...fromMenu(moreItems, "More step actions", "more:")]);
+
   /** One line of the steps list: a step, or the heading of a block's part. */
   const rowItem = (r: StepRow) => {
     if (r.kind === "section") {
@@ -750,26 +776,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
               <button type="button" className="st-tool st-tool-word" aria-label="Duplicate" title={withKey("Duplicate", "steps.duplicate")} onClick={act.duplicate}><Icon name="duplicate" size={16} /><span>Duplicate</span></button>
               <button type="button" className="st-tool st-tool-word" aria-label={allOff ? "Enable" : "Disable"} title={withKey(allOff ? "Enable (it runs again)" : "Disable (kept, but skipped when the agent runs)", "steps.disable")} onClick={act.disable}><Icon name="power" size={16} /><span>{allOff ? "Enable" : "Disable"}</span></button>
             </>}
-            <Menu label="More step actions" items={[
-              ...(chosen.length ? [
-                { key: "up", label: "Move up", shortcut: keyOf("steps.up"), onSelect: act.up },
-                { key: "down", label: "Move down", shortcut: keyOf("steps.down"), onSelect: act.down },
-                { key: "bp", label: "Breakpoint", description: "Stop here when debugging", shortcut: keyOf("run.breakpoint"), onSelect: () => chosen.forEach(onToggleBreakpoint) },
-              ] : []),
-              ...(breakpoints.length ? [{ key: "nobp", label: "Remove every breakpoint", shortcut: keyOf("run.clearBreakpoints"), onSelect: () => breakpoints.forEach(onToggleBreakpoint) }] : []),
-              { key: "all", label: "Select all", shortcut: keyOf("steps.all"), onSelect: () => onSelect(ids) },
-              { key: "find", label: "Find in this agent", shortcut: keyOf("steps.find"), onSelect: () => setFinding("") },
-              { key: "replace", label: "Find and replace…", shortcut: keyOf("steps.replace"), onSelect: () => setReplacing(true) },
-              ...(blocks.length ? [{ key: "fold", label: "Fold all blocks", shortcut: keyOf("steps.foldAll"), separatorBefore: true, onSelect: () => act.fold(blocks, true) }] : []),
-              ...(folded.size ? [{ key: "unfold", label: "Unfold all", shortcut: keyOf("steps.unfoldAll"), onSelect: () => onEdit(setFolded(flow, [...folded], false)) }] : []),
-              { key: "add-subflow", label: "Add a subflow…", description: "A named list of steps that Run subflow steps run", separatorBefore: true, onSelect: () => setSubDialog({}) },
-              ...(sub === null ? [flow.onError ? { key: "onerror", label: "Go to On error", description: "The steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onSelect([ON_ERROR]) } : { key: "onerror", label: "Add error steps (On error)", description: "Steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onEdit(addOnError(flow), [ON_ERROR]) }] : []),
-              { key: "check", label: "Check the agent", description: "Find problems without saving", separatorBefore: true, onSelect: checkNow },
-              { key: "connections", label: "Saved connections…", description: "A connector's address and sign-in, kept once", separatorBefore: true, onSelect: () => setTool("connections") },
-              { key: "connectors", label: "Custom connectors…", description: "Import an OpenAPI, Swagger or Postman file; add a step for an operation", onSelect: () => setTool("connectors") },
-              { key: "sap", label: "Import SAP GUI recording…", description: "Turn a script recorded in SAP GUI into SAP GUI steps", onSelect: () => setTool("sap") },
-              { key: "mail", label: "Switch mail service…", description: "Turn the mail steps into another service's, e.g. Exchange to Microsoft 365", onSelect: () => setTool("mail") },
-            ]} trigger={<button type="button" className="st-tool" aria-label="More" title="More step actions"><Icon name="more" size={16} stroke={3} /></button>} />
+            <Menu label="More step actions" items={moreItems} trigger={<button type="button" className="st-tool" aria-label="More" title="More step actions"><Icon name="more" size={16} stroke={3} /></button>} />
             {finding !== null && <span className="st-find">
               <input ref={findBox} type="search" aria-label="Find in this agent" placeholder="Find in this agent" value={finding}
                 onChange={(e) => { setFinding(e.target.value); const found = findSteps(e.target.value); setHits(found); if (found.length) onSelect(found); }}

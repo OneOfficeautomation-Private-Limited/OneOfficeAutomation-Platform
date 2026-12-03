@@ -17,6 +17,7 @@ const S = (id: string, keys: string | string[], label: string, area: string, app
 export const SHORTCUTS: Shortcut[] = [
   S("app.search", "Ctrl+K", "Go to the search", "Everywhere", "both", "studio/App.tsx console/TopBar.tsx"),
   S("app.shortcuts", "?", "Show these keyboard shortcuts", "Everywhere", "both", "studio/App.tsx console/ConsoleApp.tsx"),
+  S("app.palette", "Ctrl+Shift+P", "Find and run a command", "Everywhere", "studio", "studio/App.tsx"),
   S("app.save", ["Ctrl+S", "Ctrl+Enter"], "Save the open item", "Everywhere", "studio", "studio/App.tsx"),
   S("app.undo", "Ctrl+Z", "Undo (outside text fields)", "Everywhere", "studio", "studio/App.tsx"),
   S("app.redo", ["Ctrl+Y", "Ctrl+Shift+Z"], "Redo (outside text fields)", "Everywhere", "studio", "studio/App.tsx"),
@@ -80,6 +81,18 @@ export function keyOf(id: string): string {
   const s = byId.get(id);
   if (!s) throw new Error("No shortcut " + id);
   return s.keys.filter((k) => k !== "ContextMenu").join(" or ");
+}
+
+/** A key event for a shortcut's first key, to do what the key does (the command palette runs shortcuts this way). */
+export function keyEventFor(id: string): KeyboardEventInit {
+  const s = byId.get(id);
+  if (!s) throw new Error("No shortcut " + id);
+  const spec = s.keys[0];
+  const parts = spec === "+" ? ["+"] : spec.split("+");
+  const key = parts[parts.length - 1], mods = new Set(parts.slice(0, -1));
+  const name = KEY_NAMES[key] ?? key;
+  return { key: name.length === 1 && mods.has("Shift") && /[a-z]/i.test(name) ? name.toUpperCase() : name,
+    ctrlKey: mods.has("Ctrl"), shiftKey: mods.has("Shift") || (single(key) && key === "?"), altKey: mods.has("Alt"), bubbles: true, cancelable: true };
 }
 
 /** A label with its keys: "Save (Ctrl+S or Ctrl+Enter)". */

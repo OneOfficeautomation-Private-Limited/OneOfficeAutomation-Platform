@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   type CrStatus, StudioApi, type AgentSummary, type Blueprint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WorkspaceNode, errorText, runErrorText,
 } from "../api/client";
-import { AgentInputs, Button, Dialog, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, usePersistent, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover } from "../components";
+import { AgentInputs, Button, CommandPalette, Dialog, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
 import { FileProperties } from "./FileProperties";
 import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
@@ -27,6 +27,7 @@ import { oneStep, runOnce } from "./runOnce";
 import { TopBrand } from "../shell/TopBrand";
 import { loadHelpConfig } from "../shell/helpCatalogue";
 import { HelpLinks } from "../shell/HelpLinks";
+import { MENU_GROUPS, MENU_SECTIONS } from "../shell/menu";
 import { upgradeRefs } from "./variables";
 import { PathBrowse, isFolderField } from "./FieldKinds";
 
@@ -106,6 +107,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   // the run window on the desktop while an agent runs (item 1, 21 Nov 2026): chosen beside Run, kept for the next runs
   const [runWindow, setRunWindow] = usePersistent<"hidden" | RunWindowSize>("run.window", "medium");
   const [showKeys, setShowKeys] = useState(false);
+  // the command palette (Phase 1.1): open or not, and where the focus was, so a key it runs acts there
+  const [palette, setPalette] = useState(false);
+  const paletteFrom = useRef<Element | null>(null);
   const [askTrigger, setAskTrigger] = useState<{ kind: string; n: number } | null>(null);   // a workspace trigger picked in the command list   // AI agents shown as plain steps instead of in the AI agent editor
 
   const fail = (e: unknown) => setError(errorText(e));
@@ -212,8 +216,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   // the keys of the shortcut list (components/shortcuts.ts): save, undo and redo (outside text fields, which keep their
   // own undo); run and debug as UiPath's (F5 debug or continue, Ctrl+F5 run, Shift+F5 stop, F10 step over, F11 step into,
   // Shift+F11 step out), with AA's F6 as step over too; ? shows the Keyboard shortcuts
-  const keys = useRef({ save, undo, redo, current, runKey: (_e: KeyboardEvent): boolean => false, shortcuts: () => {} });
-  keys.current = { save, undo, redo, current, shortcuts: () => setShowKeys(true), runKey: (e: KeyboardEvent) => {
+  const keys = useRef({ save, undo, redo, current, runKey: (_e: KeyboardEvent): boolean => false, shortcuts: () => {}, palette: () => {} });
+  keys.current = { save, undo, redo, current, shortcuts: () => setShowKeys(true),
+    palette: () => { paletteFrom.current = document.activeElement; setPalette(true); }, runKey: (e: KeyboardEvent) => {
     const k = !agent ? null : is(e, "run.stop") ? "run.stop" : is(e, "run.run") ? "run.run" : is(e, "run.debug") ? "run.debug"
       : is(e, "run.stepOut") ? "run.stepOut" : is(e, "run.stepInto") ? "run.stepInto" : is(e, "run.stepOver") ? "run.stepOver" : null;
     if (!agent || !k) return false;
@@ -229,6 +234,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       const { current: tab } = keys.current;
       const inField = inTextField(e);
       if (!inField && is(e, "app.shortcuts")) { e.preventDefault(); keys.current.shortcuts(); return; }
+      if (is(e, "app.palette")) { e.preventDefault(); keys.current.palette(); return; }
       if (tab && keys.current.runKey(e)) { e.preventDefault(); return; }
       if (!tab) return;
       if (is(e, "app.save")) { e.preventDefault(); keys.current.save(tab.path); }
@@ -238,6 +244,31 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  /**
+   * The palette's commands: the open agent's menus (the editor offers them), the shortcuts that work where the person
+   * is, and the One CommandCenter menu's pages. A shortcut runs by pressing its key where the focus was before the
+   * palette opened, or in the place its handler listens: the steps list, the Agents list, or the page.
+   */
+  const paletteCommands = (): PaletteCommand[] => {
+    const from = paletteFrom.current;
+    const inside = (sel: string) => from instanceof HTMLElement && !!from.closest(sel) && !from.closest("input, textarea, select") ? from : null;
+    const where = (s: Shortcut): EventTarget | null => s.handler.includes("studio/Editor.tsx")
+      ? inside(".st-steps") ?? document.querySelector(".st-steps .st-step.is-selected") ?? document.querySelector("section.st-steps")
+      : s.handler.includes("studio/Automation.tsx") ? inside(".st-page") ?? document.querySelector("section.st-page") : document.body;
+    const keep = (s: Shortcut) => s.id === "app.shortcuts" ? true : s.id === "app.search" ? !embedded
+      : s.area === "Everywhere" ? !!current : s.area === "Agents list" ? !current : !!agent;
+    const pages = new Map(MENU_SECTIONS.flatMap((sec) => sec.pages.map((p) => [p.id, p] as const)));
+    const go = (page: string) => {
+      if (page === "automation" && !embedded) { setView("automation"); setActive(null); }
+      else if (embedded) window.location.hash = "#/" + page;
+      else if (info?.controlRoom) window.location.href = info.controlRoom + "next/#/" + page;
+    };
+    const nav: PaletteCommand[] = MENU_GROUPS.flatMap((g) => {
+      const page = g.pages.find((p) => pages.has(p));
+      return page && (embedded || page === "automation" || info?.controlRoom) ? [{ id: "page:" + g.id, label: g.label, group: "Go to page", run: () => go(page) }] : [];
+    });
+    return uniqueCommands([...offeredCommands(), ...shortcutCommands(keep, where), ...nav]);
+  };
   // leaving the page with unsaved changes: the browser asks first
   const anyDirty = tabs.some(isDirty);
   useEffect(() => {
@@ -710,6 +741,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         {embedded && repoHost && <div hidden><PublicRepository api={api} status={cr} home={crHome} onStatus={setCr} onCheckOut={checkOut} onOpenLocal={openLocal}
           request={repoLink} onRequestDone={() => setRepoLink(null)} onNotice={setNotice} onError={fail} /></div>}
         {showKeys && <ShortcutsDialog app="studio" onClose={() => setShowKeys(false)} />}
+        {palette && <CommandPalette commands={paletteCommands()} onClose={() => setPalette(false)} />}
         {copyingClone && <CopyToPrivate api={api} path={copyingClone} onClose={() => setCopyingClone(null)}
           onCopied={(local, note) => { setCopyingClone(null); openLocal(local, note).catch(fail); }} />}
       </div></Wrap>

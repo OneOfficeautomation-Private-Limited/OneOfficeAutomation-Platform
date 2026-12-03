@@ -15,7 +15,7 @@ export { Splitter, usePanelSize } from "./Splitter";
 export { Tabs, TabPanel } from "./Tabs";
 export { Tree, type TreeNode } from "./Tree";
 export { usePersistent } from "./usePersistent";
-export { SHORTCUTS, inTextField, is, keyOf, shortcutsFor, singleKeysOn, withKey, type Shortcut } from "./shortcuts";
+export { SHORTCUTS, inTextField, is, keyEventFor, keyOf, shortcutsFor, singleKeysOn, withKey, type Shortcut } from "./shortcuts";
 export { ShortcutsDialog } from "./ShortcutsDialog";
 export { MinorNotices, reportMinor } from "./MinorNotices";
 export { PageError, PageRetry } from "./PageError";
@@ -26,3 +26,4 @@ export { AHEAD, BACK, RANGE_NAMES, rangeDays, rangeFrom, rangeLabel, rangeParams
 export { ChoiceFilter, choiceParam, choiceText, choicesOf, choiceHas, type ChoiceOption } from "./ChoiceFilter";
 export { AgentInputs, agentFilesBrowse, filesOf, type BrowseFile, ListValue, PairRows, TableValue, TypedValue, VaultPicker, missingInputs, parseCsv, typeWord, vaultRefsFrom, looseValue, type InputSpec, type VaultRef } from "./AgentInputs";
 export { PickerDialog, PickerTree, TreeTools, allIds, filterTree, type PickerTreeProps } from "./PickerLayout";
+export { CommandPalette, fromMenu, fuzzyScore, offeredCommands, rankCommands, shortcutCommands, uniqueCommands, usePaletteCommands, type PaletteCommand } from "./CommandPalette";

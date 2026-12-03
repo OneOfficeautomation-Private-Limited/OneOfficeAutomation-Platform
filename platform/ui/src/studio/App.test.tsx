@@ -967,6 +967,29 @@ describe("new Studio", () => {
     await waitFor(() => expect(screen.getByRole("complementary", { name: /Properties, variables and triggers/ }).contains(document.activeElement)).toBe(true));
   });
 
+  it("finds and runs any command from the command palette (Ctrl+Shift+P, Phase 1.1)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Commands" });
+    const box = within(dialog).getByRole("combobox", { name: "Find a command" });
+    const labels = () => within(dialog).getAllByRole("option").map((o) => o.querySelector(".ui-palette-label")!.textContent);
+    // the step menu, the More menu, the shortcuts and the menu's pages, each once
+    expect(labels()).toEqual(expect.arrayContaining(["Cut", "Find in this agent", "Save the open item", "Agent Activity", "Show these keyboard shortcuts"]));
+    expect(labels().filter((l) => l === "Move up")).toHaveLength(1);
+    expect(labels().filter((l) => l === "Cut")).toHaveLength(1);
+    fireEvent.change(box, { target: { value: "find in" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Commands" })).toBeNull());
+    expect(await screen.findByLabelText("Find in this agent")).toBeTruthy();
+    // a shortcut runs by its key, on the selected step: Fold every block
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Find a command" }), { target: { value: "fold all" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Find a command" }), { key: "Enter" });
+    expect(await screen.findByRole("button", { name: /^Unfold line/ })).toBeTruthy();
+  });
+
   it("lists the triggers beside the actions, as AA's editor: a workspace trigger opens Details, One CommandCenter's its Create trigger", async () => {
     render(<App api={fakeServer().api} />);
     await openIntake();

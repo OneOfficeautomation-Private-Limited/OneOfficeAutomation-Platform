@@ -59,6 +59,18 @@
 .ui-dialog-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .ui-dialog-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--ui-border); }
 
+/* Command palette (CommandPalette.tsx; Ctrl+Shift+P): menu-sized rows (12.5 px text, 28 px), the highlighted one on
+   --ui-selected (text 14.3:1, group and keys --ui-text-2 at least 4.5:1 on every surface, tools/check-contrast.mjs) */
+.ui-palette .ui-dialog-body { padding: 12px 14px; gap: 8px; }
+.ui-palette-list { list-style: none; margin: 0; padding: 0; max-height: min(420px, 55vh); overflow-y: auto; font-size: 12.5px; }
+.ui-palette-row { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 0 8px; border-radius: 4px; cursor: pointer; color: var(--ui-text); }
+.ui-palette-row.is-hi { background: var(--ui-selected); }
+.ui-palette-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.ui-palette-group { flex: none; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ui-text-2); }
+.ui-palette .ui-menu-key { padding-left: 6px; }
+.ui-palette-none { margin: 6px 8px; color: var(--ui-text-2); }
+.ui-palette-hint { margin-right: auto; color: var(--ui-text-2); font-size: 12px; }
+
 /* Tree */
 .ui-tree { display: flex; flex-direction: column; gap: 1px; }
 .ui-tree-item { display: flex; align-items: center; gap: 6px; height: 30px; padding-right: 8px; border-radius: var(--ui-radius); cursor: pointer; }
