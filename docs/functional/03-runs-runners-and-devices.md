@@ -153,7 +153,7 @@ to 1,000,000 characters, 20 callback URLs per run. Every suspend, callback, resu
 | `RUN.TOOLKIT_LOAD` | A custom toolkit's checksum or signature did not verify on the runner |
 | `RUN.NO_DESKTOP` | The agent uses the screen but the runner is locked or has no desktop |
 | `RUN.NEEDS_PERSON` | An unattended run reached a message box, prompt or file picker with no timeout, or a form |
-| `RUN.TIMEOUT` | The run passed its maximum duration (24 hours on a runner; serverless 5 minutes at first, up to 60 in Settings) |
+| `RUN.TIMEOUT` | The run passed its maximum duration: on a runner, the setting `run_max_hours` (1-168, default 24; runners older than this release ignore it and keep 24 hours); serverless 5 minutes at first, up to 60 in Settings |
 | `STEP.TIMEOUT` | One action passed its time limit |
 | `AGENT.LOST` | The runner stopped reporting for 2 minutes |
 | `AGENT.STOPPED` | The agent ran Stop agent with status failed |
@@ -337,6 +337,10 @@ until Settings `runner_screen_pictures` allows them. The latest of each is kept;
 
 - **Runner secrets** are replaced automatically every `runner_secret_days` (0-365, default 30; 0 turns it off). The old
   secret keeps working for a short while in case saving the new one is interrupted.
+- **Run time limit**: One CommandCenter sends `run_max_hours` (Settings > Runner Machines > Runs, triggers and work
+  queues, 1-168 hours, default 24) with each job as `max_run_seconds`. A run that lasts longer fails with
+  `RUN.TIMEOUT`; if the run's worker does not end, the runner ends it 10 minutes after the limit. Runners older than
+  this release ignore the field and keep 24 hours.
 - **Toolkits on the runner**: each runner reports its toolkit ids and versions; runs needing one it lacks fail with
   `RUN.TOOLKIT_MISSING`.
 - **Updates**: the Runners list shows whether each runner has One CommandCenter's program files ("Up to date" or

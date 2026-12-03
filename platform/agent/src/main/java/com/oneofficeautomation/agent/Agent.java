@@ -337,6 +337,9 @@ public final class Agent {
     }
 
     /** The run's mode from One CommandCenter: attended, unattended (the default) or headless. */
+    /** How long the runner waits for a run's worker before ending it: the run time limit plus 10 minutes. */
+    static long backstopSeconds(Map<String, Object> job) { return (long) RunWorker.maxRunSeconds(job) + 600; }
+
     static String workerMode(Map<String, Object> job) {
         String m = String.valueOf(job.getOrDefault("mode", "unattended"));
         return List.of("attended", "unattended", "headless").contains(m) ? m : "unattended";
@@ -381,7 +384,8 @@ public final class Agent {
         flusher.scheduleWithFixedDelay(() -> flush(wk), 1, 1, TimeUnit.SECONDS);
         w.send(job);
         try {
-            if (!w.proc.waitFor(24, TimeUnit.HOURS)) { w.proc.destroyForcibly(); }
+            // a backstop for a worker that never ends: the run time limit plus 10 minutes for the worker to report
+            if (!w.proc.waitFor(backstopSeconds(job), TimeUnit.SECONDS)) { w.proc.destroyForcibly(); }
             reader.get(10, TimeUnit.SECONDS);
         } catch (Exception ignored) { }
         flusher.shutdownNow();

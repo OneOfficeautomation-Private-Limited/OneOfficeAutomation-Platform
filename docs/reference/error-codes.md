@@ -1806,7 +1806,7 @@ Areas: [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [ALERT](#alert)
 | `RUN.NEEDS_PERSON` | … waits for an answer, but this run is unattended and nobody is at the runner<br>Forms wait for a person to fill them in, but this run is unattended and nobody is at the runner | Give it a timeout so it closes by itself, or run the agent attended.<br>Run this agent attended. | packages |
 | `RUN.RUNTIME_MISMATCH` | The agent needs runner version …, and the runner …name… has … | Update the runner (Runners > Update), or send the run to a runner that has a version in that range. | control-room |
 | `RUN.START_NOT_FOUND` | There is no step '…' in agent … | Choose a step of the agent being run. | runner |
-| `RUN.TIMEOUT` | Run exceeded its maximum duration<br>Run exceeded its maximum duration while a step was running; the step was stopped | Raise the run time limit or split the bot. | runner |
+| `RUN.TIMEOUT` | Run exceeded its maximum duration<br>Run exceeded its maximum duration while a step was running; the step was stopped | Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent. | runner |
 | `RUN.TOOLKIT_LOAD` | … | Install the toolkit on the runner (Manage > Toolkits) or update it; the message names it. | agent |
 | `RUN.TOOLKIT_MISSING` | The runner …name… does not have the toolkit(s) …, …<br>The jar of … cannot be read on One CommandCenter: … | Update the runner (Runners > Update), or send the run to a runner that has them.<br>Upload the toolkit again in Manage > Toolkits. | control-room |
 | `RUN.WRONG_KIND` | Agent definitions run in the agent runtime, not the Runner | Use `ooa agent run`. | runner |

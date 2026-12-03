@@ -98,6 +98,21 @@ class RunnerSettingsTest {
         cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 0), null);
     }
 
+    /** Phase 0.4: the run time limit is a setting (1-168 hours, 24 by default) and goes to the runner with each job. */
+    @Test void runTimeLimitSetting() {
+        assertEquals(24, cr.platform.intSetting("run_max_hours"));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("run_max_hours", 0), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("run_max_hours", 169), null)));
+        String device = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "PC-T", "pc-t", "Windows 11", "0.2.0", null).get("device_id");
+        cr.checkin(admin, "Ops/Limit.flow.json", RepositoryLifecycleTest.flow("limit"), "v1", true, null);
+        cr.startRun("admin", "admin", "Ops/Limit.flow.json", device, Map.of(), "manual", null);
+        assertEquals(24 * 3600L, ((Number) cr.claimNext(db.one("SELECT * FROM devices WHERE id = ?", device)).get("max_run_seconds")).longValue());
+        cr.platform.updateSettings(admin, Map.of("run_max_hours", 6), null);
+        cr.startRun("admin", "admin", "Ops/Limit.flow.json", device, Map.of(), "manual", null);
+        assertEquals(6 * 3600L, ((Number) cr.claimNext(db.one("SELECT * FROM devices WHERE id = ?", device)).get("max_run_seconds")).longValue());
+        cr.platform.updateSettings(admin, Map.of("run_max_hours", 24), null);
+    }
+
     /** Phase 0.1: a settings change keeps the old and the new value in the Audit Trail; long details keep every key. */
     @SuppressWarnings("unchecked")
     @Test void auditKeepsOldAndNewValues() {

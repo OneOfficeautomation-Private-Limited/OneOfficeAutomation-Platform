@@ -1969,6 +1969,8 @@ public final class ControlRoom {
                 if (platform.intSetting("ai_log_content") == 1) guardrails.put("log_content", true);
             }
             if (guardrails != null) job.put("guardrails", guardrails);
+            // Settings: the run time limit; runners older than this release ignore it and keep 24 hours
+            job.put("max_run_seconds", platform.intSetting("run_max_hours") * 3600L);
             if (platform.intSetting("runner_error_screenshots") == 0) job.put("error_screenshots", false);   // Settings: no pictures of the screen
             Map<String, Object> window = runWindowForJob(String.valueOf(job.get("mode")), run.get("run_window"));   // the run window on the runner's screen
             if (window != null) job.put("run_window", window);
