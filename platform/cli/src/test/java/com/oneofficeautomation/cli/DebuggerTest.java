@@ -163,6 +163,47 @@ class DebuggerTest {
     }
 
     @SuppressWarnings("unchecked")
+    @Test void debugSettingsBreakOnFailureAndSlowStep() throws Exception {
+        Path ws = Files.createTempDirectory("ooa-dbg-settings");
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(ws, port, Path.of("/nonexistent")).start();
+        String base = "http://127.0.0.1:" + port;
+        // boom fails inside a Try; its Catch then handles the error, so the run still succeeds
+        Map<String, Object> flow = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"bof\",\"name\":\"Break on failure\","
+                + "\"variables\":[{\"name\":\"pin\",\"type\":\"String\",\"private\":true,\"default\":\"5555-hidden\"},{\"name\":\"err\",\"type\":\"Dictionary\"}],"
+                + "\"steps\":[{\"id\":\"try\",\"action\":\"core/try\",\"children\":[{\"id\":\"boom\",\"action\":\"core/throw\",\"args\":{\"code\":\"X.BAD\",\"message\":\"pin $pin$ refused\"}}],"
+                + "\"catch\":[{\"as\":\"err\",\"children\":[{\"id\":\"handled\",\"action\":\"core/comment\",\"args\":{}}]}]},"
+                + "{\"id\":\"end\",\"action\":\"core/comment\",\"args\":{}}]}");
+        String id = (String) call(base, "POST", "/api/runs", Map.of("flow", flow, "inputs", Map.of(), "debug", true, "break_on_failure", true)).get("run_id");
+        Map<String, Object> dbg = (Map<String, Object>) waitStoppedAt(base, id, "boom").get("debug");
+        assertTrue(String.valueOf(dbg.get("reason")).startsWith("step failed: X.BAD"), String.valueOf(dbg.get("reason")));
+        Map<String, Object> err = (Map<String, Object>) dbg.get("error");
+        assertEquals("X.BAD", err.get("code"));
+        assertFalse(JsonLite.write(dbg).contains("5555-hidden"), "the error is masked: " + dbg);
+        call(base, "POST", "/api/runs/" + id + "/debug", Map.of("command", "continue"));
+        Map<String, Object> r = finished(base, id);
+        assertEquals("success", ((Map<String, Object>) r.get("result")).get("status"), "Continue let the Catch handle it: " + r);
+        assertTrue(JsonLite.write(r.get("events")).contains("\"handled\""));
+
+        // slow step: waits before each step of a debug run, and only there
+        Map<String, Object> two = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"slow\",\"name\":\"Slow\",\"steps\":["
+                + "{\"id\":\"a\",\"action\":\"core/comment\",\"args\":{}},{\"id\":\"b\",\"action\":\"core/comment\",\"args\":{}}]}");
+        String slow = (String) call(base, "POST", "/api/runs", Map.of("flow", two, "inputs", Map.of(), "debug", true, "step_delay_ms", 500)).get("run_id");
+        long ms = ((Number) ((Map<String, Object>) finished(base, slow).get("result")).get("durationMs")).longValue();
+        assertTrue(ms >= 900, "two steps, half a second before each: " + ms);
+        String plain = (String) call(base, "POST", "/api/runs", Map.of("flow", two, "inputs", Map.of(), "step_delay_ms", 500)).get("run_id");
+        long fast = ((Number) ((Map<String, Object>) finished(base, plain).get("result")).get("durationMs")).longValue();
+        assertTrue(fast < 900, "an ordinary run ignores it: " + fast);
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> finished(String base, String id) throws Exception {
+        Map<String, Object> r = null;
+        for (int i = 0; i < 100 && (r == null || r.get("result") == null); i++) { r = call(base, "GET", "/api/runs/" + id, null); if (r.get("result") == null) Thread.sleep(100); }
+        return r;
+    }
+
+    @SuppressWarnings("unchecked")
     @Test void modelConnectionsKeepKeysOutOfFiles() throws Exception {
         Path ws = Files.createTempDirectory("ooa-conn");
         int port = StudioControlRoomTest.freePort();

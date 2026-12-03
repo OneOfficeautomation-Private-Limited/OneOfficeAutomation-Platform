@@ -18,6 +18,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * with the run's real values and stops only when true (an error in it stops, saying why); hitCount stops on that hit
  * only (counted among the hits whose condition held); a log message makes it a logpoint, which writes to the run log and
  * does not stop; a switched-off one is kept but skipped.
+ * <p>
+ * Phase 2.7: with break on failure, a failed step stops the run (reason "step failed", with the error) before Catch or
+ * "continue on error" deals with it; Continue or a step command then lets that normal handling go on.
  */
 final class StudioDebugger implements Runner.Debugger {
     enum Mode { RUN, STEP_INTO, STEP_OVER, STEP_OUT }
@@ -47,6 +50,9 @@ final class StudioDebugger implements Runner.Debugger {
     private Runner.Frame stopped;
     private String reason;
     private String runTo;
+    private boolean breakOnFailure;
+    /** The error of the failed step the run is stopped at (break on failure), else null. */
+    private Map<String, Object> error;
 
     StudioDebugger(Collection<?> breakpoints, boolean stopAtStart, AtomicBoolean cancel) {
         breakpoints(breakpoints);
@@ -56,6 +62,9 @@ final class StudioDebugger implements Runner.Debugger {
 
     /** Run to here: stop once before this step of the agent being run; null or blank for none. */
     StudioDebugger runTo(String stepId) { synchronized (lock) { runTo = stepId == null || stepId.isBlank() ? null : stepId; } return this; }
+
+    /** Break on failure (Phase 2.7): stop when a step fails, before its error is handled. */
+    StudioDebugger breakOnFailure(boolean on) { synchronized (lock) { breakOnFailure = on; } return this; }
 
     /** The one-time Run to here step still waiting, or null once it was reached. */
     String runTo() { synchronized (lock) { return runTo; } }
@@ -73,13 +82,27 @@ final class StudioDebugger implements Runner.Debugger {
                 case RUN -> false;
             };
             if (!stop) return;
-            stopped = frame;
-            reason = bp ? why : here ? "run to here" : "step";
-            lock.notifyAll();
-            while (stopped == frame && !cancel.get()) {
-                try { lock.wait(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Run thread interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
-            }
+            hold(frame, bp ? why : here ? "run to here" : "step", null);
         }
+    }
+
+    @Override public void stepFailed(Runner.Frame frame, Map<String, Object> err) {
+        synchronized (lock) {
+            if (!breakOnFailure) return;
+            hold(frame, "step failed: " + err.getOrDefault("code", "?") + " " + err.getOrDefault("message", ""), err);
+        }
+    }
+
+    /** Stops the run at the frame (called holding the lock) until a command, release or cancel. */
+    private void hold(Runner.Frame frame, String why, Map<String, Object> err) {
+        stopped = frame;
+        reason = why;
+        error = err;
+        lock.notifyAll();
+        while (stopped == frame && !cancel.get()) {
+            try { lock.wait(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Run thread interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
+        }
+        error = null;
     }
 
     /** continue, stepInto, stepOver or stepOut. */
@@ -159,6 +182,7 @@ final class StudioDebugger implements Runner.Debugger {
             m.put("automation", stopped.automation());
             m.put("depth", stopped.depth());
             m.put("reason", reason);
+            if (error != null) m.put("error", error);
             m.put("stack", stopped.stack());
             m.put("variables", stopped.variables());
             return m;

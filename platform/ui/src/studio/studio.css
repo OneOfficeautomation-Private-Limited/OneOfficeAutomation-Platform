@@ -1170,6 +1170,9 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
   background: var(--ui-run); color: #ffffff; font-size: 11px; cursor: pointer; padding: 0; }
 .st-run-more:hover { background: #166338; }
 .st-run-more:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+/* Phase 2.7: Debug settings (▾) joined to Debug, in the Debug colour */
+.st-run-more.st-debug-more { background: var(--ui-debug); color: var(--ui-on-debug); border-left-color: rgba(0, 0, 0, .25); }
+.st-run-more.st-debug-more:hover { background: #f0a51c; }
 /* G1 (AA parity, 21 Nov 2026): a value check's options under it, and "keep checking" under the whole condition */
 .st-cond-ticks { display: flex; flex-wrap: wrap; gap: 2px 14px; flex-basis: 100%; font-size: 12px; }
 .st-cond-ticks .st-check-line { margin: 0; }

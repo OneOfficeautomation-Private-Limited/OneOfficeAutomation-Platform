@@ -46,6 +46,7 @@ export const EDITOR_HELP: HelpTopic = {
     { name: "Record and Capture", text: "Record clicks and typing in a browser or a Windows application and turn them into steps; Capture adds one step for a single web element or desktop control." },
     { name: "Assistant", text: "Describe what the agent should do and it suggests steps, or ask it to explain the agent." },
     { name: "Run and Debug", text: "Run (Ctrl+F5) runs the agent on this computer as it is in the editor. Debug (F5) stops at breakpoints (F9) so you can step through with F10, F11 and Shift+F11; Shift+F5 stops." },
+    { name: "Debug settings", text: "The ▾ beside Debug: slow step waits before each step, highlight UI targets outlines each element on screen before a step uses it, and break when a step fails stops there before Catch deals with it. Kept for your next debug runs; ordinary runs ignore them." },
     { name: "Save and Check in", text: "Save (Ctrl+S) keeps the agent in your workspace. Check in sends it to One CommandCenter as a new version for others to run. The dialog lists the agents it runs: new ones are checked in with it, first, and ones checked out to you can be ticked to go in too." },
     { name: "Undo and Redo", text: "Ctrl+Z and Ctrl+Y, or the arrows at the left of the toolbar." },
   ] };

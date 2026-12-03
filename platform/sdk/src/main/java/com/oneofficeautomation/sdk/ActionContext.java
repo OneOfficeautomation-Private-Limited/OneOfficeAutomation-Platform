@@ -141,6 +141,17 @@ public final class ActionContext {
     /** The service key under which the runner offers the current loop item. */
     public static final String LOOP_ITEM_SERVICE = "loop.item";
 
+    /**
+     * The service key the runner sets (to Boolean.TRUE) when a Studio debug run asked to highlight UI targets
+     * (Phase 2.7): toolkits that find screen elements outline each one before acting on it. Others ignore it.
+     */
+    public static final String HIGHLIGHT_TARGETS_SERVICE = "debug.highlight_targets";
+
+    /** True when the run asked toolkits to outline each UI element before acting on it (Studio debug runs only). */
+    public boolean highlightTargets() {
+        return services != null && Boolean.TRUE.equals(services.get(HIGHLIGHT_TARGETS_SERVICE));
+    }
+
     /** The service key under which the runner offers the running agent's name. */
     public static final String AGENT_NAME_SERVICE = "agent.name";
 

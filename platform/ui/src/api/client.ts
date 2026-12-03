@@ -149,7 +149,9 @@ export type RunResult = { status: string; outputs?: Record<string, unknown>; err
 /** Where a debugged run is stopped, and the values it holds there. */
 export type DebugState = { stepId: string; action: string; reason?: string; variables?: Record<string, unknown>;
   /** The agent it stopped in (its id) and how deep: 0 the agent being debugged, 1 an agent it runs, and so on. */
-  automation?: string; depth?: number };
+  automation?: string; depth?: number;
+  /** Stopped by Break when a step fails (Phase 2.7): the step's error, masked; the reason then starts "step failed". */
+  error?: { code?: string; message?: string; fix?: string } };
 export type RunState = { run_id: string; state: string; debug?: DebugState; elapsed_ms: number; events: RunEvent[]; result?: RunResult };
 /** One expression worked out at a pause (Phase 2.6): its value, or why it could not be. */
 export type EvalResult = { expression: string; value?: unknown; error?: { code: string; message: string } };
@@ -162,6 +164,8 @@ export type RunWindowSize = "small" | "medium" | "large";
 export type RunOptions = { debug?: boolean; breakpoints?: (string | Breakpoint)[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
   /** Debug only: a one-time breakpoint on this step (the step menu's Run to here, Phase 1.6). */
   run_to?: string;
+  /** Debug settings (Phase 2.7), debug runs only: a wait before each step, outlined UI targets, a stop when a step fails. */
+  step_delay_ms?: number; highlight_targets?: boolean; break_on_failure?: boolean;
   run_window?: false | { size: RunWindowSize } };
 /** One handler of Watch for interruptions (when, max_times) or of a trigger loop (trigger, args, as). */
 export type FlowHandler = { name?: string; when?: unknown; max_times?: number; trigger?: string; args?: Record<string, unknown>; as?: string; disabled?: boolean; children?: FlowStep[] };

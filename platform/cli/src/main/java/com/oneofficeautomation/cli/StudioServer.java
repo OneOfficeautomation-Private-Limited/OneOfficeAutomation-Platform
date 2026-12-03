@@ -414,6 +414,10 @@ public final class StudioServer {
                 lr.debugger = new StudioDebugger(bps, Boolean.TRUE.equals(req.get("stopAtStart")), lr.cancel);
                 // the step menu's "Run to here" (Phase 1.6): a one-time breakpoint on that step
                 if (req.get("run_to") instanceof String to) lr.debugger.runTo(to);
+                // Debug settings (Phase 2.7), for debug runs only: slow step, outlined UI targets, break on failure
+                lr.debugger.breakOnFailure(Boolean.TRUE.equals(req.get("break_on_failure")));
+                if (req.get("step_delay_ms") instanceof Number n) opts.stepDelayMs(n.longValue());
+                opts.highlightTargets(Boolean.TRUE.equals(req.get("highlight_targets")));
                 opts.debugger(lr.debugger).maxRunSeconds(86400);
             }
             // Step menu: "Run this step only" (only_step) and "Run from here" (start_at); see Runner.RunOptions.

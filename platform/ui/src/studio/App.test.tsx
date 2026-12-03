@@ -965,6 +965,18 @@ describe("new Studio", () => {
     expect(runs[0]).toMatchObject({ debug: true, breakpoints: [{ step: "loop", condition: "$count > 1" }], stopAtStart: false });
   });
 
+  it("sends the remembered debug settings with a debug run only (Phase 2.7)", async () => {
+    localStorage.setItem("ooa.studio.debug.settings", JSON.stringify({ slowStepMs: 500, highlight: true, breakOnFailure: true }));
+    const { api, runs } = fakeServer();
+    render(<App api={api} />);
+    await openIntake();
+    expect(screen.getByRole("button", { name: "Debug settings: slow step 0.5 s, highlight UI targets, break when a step fails" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "F5" });
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, step_delay_ms: 500, highlight_targets: true, break_on_failure: true });
+  });
+
   it("debugging into an agent it runs opens that agent in its own tab, at its line (item 12)", async () => {
     const { api, routes } = fakeServer();
     let polls = 0;

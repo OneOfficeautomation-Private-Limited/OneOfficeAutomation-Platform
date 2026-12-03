@@ -233,6 +233,16 @@ of the applications the agent brings forward. The Run dock can be minimised; its
   hit and log message, changed in place; **Switch all off** and **Remove all**. The step menu has **Edit breakpoint…**.
   The line mark is a dot, hollow when off, with "?" for a condition or hit, and a diamond for a logpoint.
 - **Debug** runs with the debugger: it stops at breakpoints, or before the first step when there are none.
+- **Debug settings** (Phase 2.7), the ▾ joined to Debug, kept per person in the browser (`debug.settings`) and sent with
+  debug runs only (`POST runs` fields `step_delay_ms`, `highlight_targets`, `break_on_failure`, read only when `debug`
+  is true; runners never get them). **Slow step** (off, 0.5 s, 1 s, 2 s): `RunOptions.stepDelayMs` waits before each
+  step, in child agents too, in 50 ms slices so Pause and Stop still answer. **Highlight UI targets**:
+  `ActionContext.highlightTargets()`; the Browser toolkit outlines the element (the Highlight command's outline) and
+  waits 0.3 s before acting, giving up after a second when the element is not there; Desktop UI draws a red frame round
+  the control for 0.6 s (`uia_bridge.ps1` `highlight`). Other toolkits ignore it. **Break when a step fails**:
+  `Runner.Debugger.stepFailed` is called after `step.failed` and before Catch or continue on error; the run stops with
+  the reason "step failed: CODE message" and the masked error in the debug state. Continue or a step command lets the
+  normal handling go on.
 - When stopped ("At breakpoint" or "Paused"): **Continue** (F5), **Step over** (F10), **Step into** (F11, into blocks
   and child agents), **Step out** (Shift+F11), **Stop**. The **Call stack** shows the agents running, outermost first.
 - **Debug values** tab: the current agent's variables at the pause. **Change** on a row edits the value (text as typed

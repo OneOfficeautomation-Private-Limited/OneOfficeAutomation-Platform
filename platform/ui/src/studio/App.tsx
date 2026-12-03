@@ -20,6 +20,7 @@ import { StatusBar } from "./StatusBar";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, swapSubflow, type Part, type Place } from "./flowEdit";
 import { isFinished, type LiveRun } from "./RunPanel";
 import { breakpointsOf, compact, toggleBreakpoint as toggleBreakpointIn, withBreakpoints } from "./breakpoints";
+import { DebugSettingsMenu, debugRunOptions, useDebugSettings } from "./DebugSettings";
 import { aiAgentTemplate, isAiAgent } from "./aiAgent";
 import { AiAgentEditor } from "./AiAgentEditor";
 import { ConnectionWizard } from "./ConnectionWizard";
@@ -114,6 +115,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   const [simple, setSimple] = usePersistent("mode.simple", false);   // Simple mode for business users (G47)
   // the run window on the desktop while an agent runs (item 1, 21 Nov 2026): chosen beside Run, kept for the next runs
   const [runWindow, setRunWindow] = usePersistent<"hidden" | RunWindowSize>("run.window", "medium");
+  const [debugSettings, setDebugSettings] = useDebugSettings();   // Phase 2.7, on the ▾ beside Debug
   const [showKeys, setShowKeys] = useState(false);
   // the command palette (Phase 1.1): open or not, and where the focus was, so a key it runs acts there
   const [palette, setPalette] = useState(false);
@@ -607,7 +609,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     try {
       const bps = breakpointsOf(tab.flow);
       const id = await api.startRun(tab.flow, inputs, debug ? { debug: true, breakpoints: bps.map(compact), stopAtStart: !bps.length && !from.run_to,
-        ...(from.run_to ? { run_to: from.run_to } : {}) }
+        ...(from.run_to ? { run_to: from.run_to } : {}), ...debugRunOptions(debugSettings) }
         : { ...from, run_window: runWindow === "hidden" ? false : { size: runWindow } });
       patch(path, (t) => ({ ...t, run: { id, debug, state: "running", events: [], elapsed: 0 } }));
       follow(path, id);
@@ -713,7 +715,10 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                           trigger={<button type="button" className="st-run-more" aria-label={"Run window: " + RUN_WINDOWS.find(([k]) => k === runWindow)?.[1]}
                             title="Run window: whether a small window shows the run on the desktop, and its size">▾</button>} />
                       </span>
-                      <Button kind="debug" icon="bug" onClick={() => startRun(true)} title={withKey("Run and stop at breakpoints, or at the first step", "run.debug")}>Debug</Button>
+                      <span className="st-run-split">
+                        <Button kind="debug" icon="bug" onClick={() => startRun(true)} title={withKey("Run and stop at breakpoints, or at the first step", "run.debug")}>Debug</Button>
+                        <DebugSettingsMenu settings={debugSettings} onChange={setDebugSettings} />
+                      </span>
                     </>}
                 {agent && !isClone && <Button kind="light" icon="globe" onClick={() => setCheckingIn([current.path])} title="Check the agent in to One CommandCenter agent repository as a new version">Check in</Button>}
                 <Button kind="plain" icon="close" className="st-top-close" onClick={() => close(current.path)}>Close</Button>

@@ -187,6 +187,17 @@ panel, which lists every breakpoint:
 
 You can add or clear breakpoints while debugging; the run picks up the change.
 
+**Debug settings**: click **▾** beside **Debug**. They are kept for your next debug runs; Run ignores them.
+
+- **Slow step**: Off, 0.5 s, 1 s or 2 s. The run waits that long before each step, so you can follow it on screen.
+- **Highlight UI targets**: before a step clicks or types in a web page or a desktop application, the element is
+  outlined for a moment, so you can see which one the step found.
+- **Break when a step fails**: the run stops at the step that failed, before Catch or "continue on error" deals with
+  it. The debugger panel says "step failed" with the error code and message. Look at the values, then press
+  **Continue**: the error is handled as usual.
+
+The ▾ button's name lists the settings that are on.
+
 ## 7. Step into, over and out
 
 | Button | Key | What it does |

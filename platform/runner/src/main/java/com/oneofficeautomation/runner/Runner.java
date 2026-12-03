@@ -84,11 +84,20 @@ public final class Runner {
         r.resumeAnswer = opts.resumeAnswer;
         r.trail = opts.trail;
         r.maxJumps = opts.maxJumps;
+        r.stepDelayMs = opts.stepDelayMs;
+        r.highlightTargets = opts.highlightTargets;
         return r.execute(inputs == null ? Map.of() : inputs, true);
     }
 
     /** Debug hook, called before every step (also in child agents). It may block to stop at breakpoints or step, and may read or change variables. */
-    public interface Debugger { void beforeStep(Frame frame); }
+    public interface Debugger {
+        void beforeStep(Frame frame);
+        /**
+         * Phase 2.7: a step failed (the error as code, message, fix and details, with secrets masked), before Catch or
+         * "continue on error" deals with it. It may block, as beforeStep does; the run then goes on with normal handling.
+         */
+        default void stepFailed(Frame frame, Map<String, Object> error) { }
+    }
 
     /** What a debugger sees while a run is stopped before a step. */
     public interface Frame {
@@ -170,6 +179,11 @@ public final class Runner {
         public RunOptions runId(String id) { runId = id; return this; }
         public RunOptions cancel(AtomicBoolean c) { cancel = c; return this; }
         public RunOptions maxRunSeconds(double s) { maxRunSeconds = s; return this; }
+        long stepDelayMs; boolean highlightTargets;
+        /** Phase 2.7, Studio debug runs only (never set on runners): waits this long before each step, up to 10 s. */
+        public RunOptions stepDelayMs(long ms) { stepDelayMs = Math.max(0, Math.min(ms, 10_000)); return this; }
+        /** Phase 2.7, Studio debug runs only: toolkits outline each UI element before acting on it (ActionContext.highlightTargets). */
+        public RunOptions highlightTargets(boolean on) { highlightTargets = on; return this; }
     }
 
     /**
@@ -331,6 +345,9 @@ public final class Runner {
         final ThreadLocal<ExecutorService> worker = new ThreadLocal<>();
         AtomicBoolean pause = new AtomicBoolean();
         Debugger debugger;
+        /** Debug settings (Phase 2.7, see RunOptions): a wait before each step, and outlined UI targets. Child agents get them too. */
+        long stepDelayMs;
+        boolean highlightTargets;
         /** Run from here / run this step only (see RunOptions): the start step, the ids of the blocks around it, and progress. */
         String startAt;
         boolean onlyStep;
@@ -997,8 +1014,20 @@ public final class Runner {
             return step.get(key) instanceof List<?> l ? (List<Object>) l : List.of();
         }
 
+        /** Phase 2.7 slow step: waits before a step in short slices, so Stop and Pause still answer at once. */
+        void stepDelay() {
+            if (stepDelayMs <= 0) return;
+            long end = System.nanoTime() + stepDelayMs * 1_000_000;
+            for (long left; (left = end - System.nanoTime()) > 0; ) {
+                check();
+                try { Thread.sleep(Math.min(left / 1_000_000 + 1, 50)); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Run thread interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
+            }
+        }
+
         void execStep(Map<String, Object> step, boolean forceContinue) {
             check();
+            stepDelay();
             if (debugger != null) { debugger.beforeStep(frame(step)); check(); }
             String sid = String.valueOf(step.get("id")), act = String.valueOf(step.get("action"));
             if (trail != null && depth == 0 && !trail.atStep.containsKey(sid)) trail.atStep.put(sid, snapshot());
@@ -1022,6 +1051,13 @@ public final class Runner {
                 Map<String, Object> d = data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000);
                 d.putAll(e.toMap());
                 emit("step.failed", sid, d);
+                // Phase 2.7 break on failure: the debugger hears of it first, then Catch or continue-on-error takes over
+                if (debugger != null) {
+                    Map<String, Object> err = new LinkedHashMap<>();
+                    for (var en : e.toMap().entrySet()) err.put(en.getKey(), masked(en.getValue()));
+                    debugger.stepFailed(frame(step), err);
+                    check();
+                }
                 if (Boolean.TRUE.equals(step.get("continueOnError")) || forceContinue) {
                     log("warning", "Continuing after error " + e.code(), sid);
                     return;
@@ -1860,6 +1896,8 @@ public final class Runner {
                 Run child = new Run(childFlow, runId + "." + step.get("id") + (numbered ? "." + (r + 1) : ""), cancel, timeout, depth + 1);
                 child.pause = pause;
                 child.debugger = debugger;
+                child.stepDelayMs = stepDelayMs;
+                child.highlightTargets = highlightTargets;
                 child.parent = this;
                 child.parentStep = String.valueOf(step.get("id"));
                 child.maxJumps = maxJumps;
@@ -1915,6 +1953,8 @@ public final class Runner {
             Run child = new Run(repo.get(automation, "production"), runId + ".handler-" + UUID.randomUUID().toString().substring(0, 8), cancel, null, depth + 1);
             child.pause = pause;
             child.debugger = debugger;
+            child.stepDelayMs = stepDelayMs;
+            child.highlightTargets = highlightTargets;
             child.parent = this;
             child.parentStep = "interrupt";
             RunResult res = child.executeAsChild(inputs == null ? Map.of() : inputs, deadlineNanos, secrets);
@@ -1962,6 +2002,7 @@ public final class Runner {
                 m.putIfAbsent(ActionContext.LOOP_ITEM_SERVICE, (java.util.function.Supplier<Object>) () -> { Object o = loopItems.peek(); return o == NO_ITEM ? null : o; });
                 // the agent's name: dialogs use it as their window title when the step gives none
                 m.putIfAbsent(ActionContext.AGENT_NAME_SERVICE, String.valueOf(flow.getOrDefault("name", "")));
+                if (highlightTargets) m.put(ActionContext.HIGHLIGHT_TARGETS_SERVICE, Boolean.TRUE);
                 stepServices = java.util.Collections.unmodifiableMap(m);
             }
             return stepServices;
