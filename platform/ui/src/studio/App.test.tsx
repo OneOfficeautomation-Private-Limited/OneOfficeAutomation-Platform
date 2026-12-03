@@ -195,7 +195,7 @@ function fakeServer() {
     try { return new Response(JSON.stringify(handler(init.body ? JSON.parse(init.body as string) : undefined)), { status: 200 }); }
     catch (e: any) { if (e?.api) return new Response(JSON.stringify({ error: e.api }), { status: 400 }); throw e; }
   }) as unknown as typeof fetch;
-  return { api: new StudioApi("/api/", f), routes, created, runs, triggers: () => triggers, savedItems, connections: () => connections, setWindows: (w: unknown[]) => { windows = w; }, setEdited: (e: boolean) => { edited = e; } };
+  return { api: new StudioApi("/api/", f), routes, created, runs, items, tree, triggers: () => triggers, savedItems, connections: () => connections, setWindows: (w: unknown[]) => { windows = w; }, setEdited: (e: boolean) => { edited = e; } };
 }
 
 describe("new Studio", () => {
@@ -2189,5 +2189,60 @@ describe("new Studio", () => {
       ["Line 1 Open workbook", "1", "4 ms", "4 ms"]]);   // a failed step has no time
     fireEvent.click(within(table).getByRole("button", { name: "Line 3 Write to log" }));
     expect(stepButton(steps, "Write to log").classList.contains("is-selected")).toBe(true);
+  });
+
+  it("shows a folder's README.md above its list, folded or switched off as last left (Phase 1.9)", async () => {
+    const { api, items, tree } = fakeServer();
+    const invoices = (tree.children[0] as any).children[0];
+    invoices.children.push({ name: "README.md", path: "Finance/Invoices/README.md", type: "file", modified: "2026-10-28T09:12:00Z" });
+    items["Finance/Invoices/README.md"] = { type: "file", text: "# Invoices\n\nAgents that **read** invoices.\n\n- Intake\n- Check\n\n[Guide](https://example.com/guide) and [bad](javascript:alert(1))" };
+    render(<App api={api} />);
+    await goToFolder("Finance");
+    expect(screen.queryByRole("region", { name: "README of this folder" })).toBeNull();   // Finance has none
+    expect(screen.queryByRole("switch", { name: "Show the folder README" })).toBeNull();
+    await goToFolder("Invoices");
+    const readme = await screen.findByRole("region", { name: "README of this folder" });
+    expect(await within(readme).findByRole("heading", { name: "Invoices" })).toBeTruthy();
+    expect(within(readme).getByText("read").tagName).toBe("STRONG");
+    expect(within(readme).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Intake", "Check"]);
+    expect(within(readme).getByRole("link", { name: "Guide" }).getAttribute("href")).toBe("https://example.com/guide");
+    expect(within(readme).queryByRole("link", { name: "bad" })).toBeNull();   // only http, https and mailto become links
+    // folded from its header, and remembered
+    fireEvent.click(within(readme).getByRole("button", { name: "README.md" }));
+    expect(within(readme).getByRole("button", { name: "README.md" }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(readme).queryByRole("heading", { name: "Invoices" })).toBeNull();
+    expect(localStorage.getItem("ooa.studio.folder.readme.folded")).toBe("true");
+    // switched off, and back on, from the list tools
+    const on = screen.getByRole("switch", { name: "Show the folder README" }) as HTMLInputElement;
+    expect(on.checked).toBe(true);
+    fireEvent.click(on);
+    expect(screen.queryByRole("region", { name: "README of this folder" })).toBeNull();
+    expect(localStorage.getItem("ooa.studio.folder.readme")).toBe("false");
+    fireEvent.click(on);
+    expect(await screen.findByRole("region", { name: "README of this folder" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Turn off folder READMEs" }));
+    expect(on.checked).toBe(false);
+  });
+
+  it("has Help > What's new, newest first, with a dot on Help until it is seen (Phase 1.9)", async () => {
+    const { api, routes } = fakeServer();
+    routes["GET whats-new"] = () => ({ entries: [
+      { date: "2026-11-20", title: "Older thing", text: "Was added before.", doc: "user-guide/02-studio-basics" },
+      { date: "2026-12-03", title: "Command palette", text: "Press Ctrl+Shift+P.", doc: "user-guide/02-studio-basics" }] });
+    localStorage.setItem("ooa.studio.whatsnew.seen", JSON.stringify("2026-11-25"));
+    render(<App api={api} />);
+    const help = await screen.findByRole("button", { name: "Help, What's new has new entries" });
+    expect(help.querySelector(".st-news-dot")).toBeTruthy();
+    fireEvent.keyDown(help, { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /What's new/ }));
+    const d = await screen.findByRole("dialog", { name: "What's new" });
+    const entries = within(d).getAllByRole("listitem");
+    expect(entries.map((e) => e.querySelector("strong")?.textContent)).toEqual(["Command palette", "Older thing"]);
+    expect(within(entries[0]).getByText("New")).toBeTruthy();   // newer than the last date seen
+    expect(within(entries[1]).queryByText("New")).toBeNull();
+    expect(within(entries[0]).getByRole("link", { name: "Read more about Command palette" }).getAttribute("href")).toMatch(/\/user-guide\/02-studio-basics$/);
+    expect(localStorage.getItem("ooa.studio.whatsnew.seen")).toBe(JSON.stringify("2026-12-03"));
+    fireEvent.click(within(d).getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(screen.getByRole("button", { name: "Help" }).querySelector(".st-news-dot")).toBeNull();
   });
 });

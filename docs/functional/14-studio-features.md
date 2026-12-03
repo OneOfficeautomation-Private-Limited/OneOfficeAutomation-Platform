@@ -38,7 +38,7 @@ check-out, check-in).
 
 | Area | Contents |
 | --- | --- |
-| Top bar | One CommandCenter name (OneAgentStudio while an item is open), breadcrumbs of the open item (rename, repository state, "Run by", "Unsaved"), the workspace search (Ctrl+K), Keyboard shortcuts, and for an open item Save, Run (with the Run window choice), Debug, Check in and Close |
+| Top bar | One CommandCenter name (OneAgentStudio while an item is open), breadcrumbs of the open item (rename, repository state, "Run by", "Unsaved"), the workspace search (Ctrl+K), Keyboard shortcuts, **Help** (User guide, What's new, Keyboard shortcuts; a dot while What's new has entries not seen yet), and for an open item Save, Run (with the Run window choice), Debug, Check in and Close |
 | Left | One CommandCenter menu (narrow while an item is open); the Actions panel while an agent is open, with its own fold button |
 | Centre | The Agents page, the agent editor (steps toolbar: undo, redo, step tools, More, List or Flow, Assistant, Record, Capture, full screen), or another item's editor |
 | Right | Details: Properties, Variables, Triggers and Dependencies of the open agent, with its own fold button |
@@ -66,6 +66,15 @@ New items go into the selected folder (or the folder of the selected file). Clos
   move after Cut; an open agent follows a move), Copy path, Upload file(s)… (a taken name gets " (2)"), Download (files
   as they are, folders as .zip), Delete (to the workspace trash, after confirmation).
 - **Search** finds agents by name, description or action.
+- **Folder README** (since 3 Dec 2026): an agent is one `*.flow.json` file, not a folder, so a folder's `README.md`
+  (any case) is where a team writes what its agents are for. When the open folder has one, it shows above the list as
+  simple Markdown (headings, lists, quotes, code, bold, italic; only http, https and mailto links; no HTML). Its header
+  folds it, and the **README** switch in the list tools (or the × on the README) turns READMEs off. Both are remembered
+  in the browser (`folder.readme.folded`, `folder.readme`). A search hides it.
+- **Help > What's new** (since 3 Dec 2026): what changed in this release, newest first, each with a **Read more**
+  link to its docs page. Studio carries the list (`cli/src/main/resources/studio/whats-new.json`, served at
+  `GET /api/whats-new`; each entry is `{date, title, text, doc}`, `doc` a path under the docs address). The newest
+  date seen is remembered in the browser (`whatsnew.seen`); newer entries put a dot on **Help** and say **New**.
 - Agents checked out from One CommandCenter are copied under `Control Room/<repository path>`; the mapping is
   remembered so check-in sends the copy back to the right path.
 

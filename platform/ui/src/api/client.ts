@@ -127,6 +127,8 @@ export type RetryPolicy = { max?: number; backoff?: "fixed" | "exponential"; del
 export type FlowOnError = { as?: string; message_to?: string; line_to?: string; steps: FlowStep[]; then?: "fail" | "succeed"; screenshot?: boolean | string };
 
 /** An agent to start from (Create > Start from): its variables and steps are copied into the new agent. */
+/** One entry of Help > What's new (Phase 1.9): when, what, one line, and a docs page (a path under the docs address). */
+export type WhatsNewEntry = { date: string; title: string; text: string; doc?: string };
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 
 /** Something the check on save found: the step, the field, what is wrong and how to fix it. */
@@ -342,6 +344,7 @@ export class StudioApi {
   saveModelConnections(c: ModelConnections) { return this.call<ModelConnections>("PUT", "model-connections", c); }
 
   async blueprints() { return (await this.call<{ blueprints: Blueprint[] }>("GET", "blueprints")).blueprints; }
+  async whatsNew() { return (await this.call<{ entries: WhatsNewEntry[] }>("GET", "whats-new")).entries ?? []; }
   /** Moves an item or folder to the workspace's .trash folder (it can be moved back); returns where it went. */
   async remove(path: string) { return (await this.call<{ path: string }>("POST", "files/delete", { path })).path; }
   /** Renames a file or folder; an item keeps its type (Invoice stays Invoice.form.json). Gives the new path. */

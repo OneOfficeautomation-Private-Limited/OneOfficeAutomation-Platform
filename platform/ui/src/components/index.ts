@@ -27,3 +27,4 @@ export { ChoiceFilter, choiceParam, choiceText, choicesOf, choiceHas, type Choic
 export { AgentInputs, agentFilesBrowse, filesOf, type BrowseFile, ListValue, PairRows, TableValue, TypedValue, VaultPicker, missingInputs, parseCsv, typeWord, vaultRefsFrom, looseValue, type InputSpec, type VaultRef } from "./AgentInputs";
 export { PickerDialog, PickerTree, TreeTools, allIds, filterTree, type PickerTreeProps } from "./PickerLayout";
 export { CommandPalette, fromMenu, fuzzyScore, offeredCommands, rankCommands, shortcutCommands, uniqueCommands, usePaletteCommands, type PaletteCommand } from "./CommandPalette";
+export { Markdown } from "./Markdown";

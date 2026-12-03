@@ -65,6 +65,11 @@ export function helpLinks(key: string): HelpLink {
   return { doc: set.doc ?? config.docsBase + config.version + "/" + path, video: set.video ?? config.videoBase + path };
 }
 
+/** A docs page by its path under the docs address and version ("user-guide/02-studio-basics"); a full address is kept. */
+export function docLink(path: string): string {
+  return /^https?:\/\//i.test(path) ? path : config.docsBase + config.version + "/" + path.replace(/^\/+/, "");
+}
+
 /** The same, for a component: it updates when the server's answer arrives. */
 export function useHelpLinks(key: string): HelpLink {
   useSyncExternalStore((f) => { subscribers.add(f); return () => { subscribers.delete(f); }; }, () => config);

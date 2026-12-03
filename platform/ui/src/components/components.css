@@ -209,3 +209,18 @@ body.ui-resizing * { cursor: inherit !important; }
 .ui-dialog.is-resizable { resize: both; overflow: hidden; min-width: min(420px, calc(100vw - 16px)); min-height: 280px; max-height: calc(100vh - 32px); }
 .ui-dialog.is-resizable .ui-dialog-body { flex: 1; min-height: 0; }
 .ui-dialog.is-max { top: 16px; width: calc(100vw - 32px) !important; height: calc(100vh - 32px) !important; max-width: none !important; resize: none; }
+
+/* Simple Markdown (Markdown.tsx, Phase 1.9): a folder's README; dark text on white, code on the soft surface */
+.ui-md { color: var(--ui-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.ui-md > :first-child { margin-top: 0; }
+.ui-md > :last-child { margin-bottom: 0; }
+.ui-md p, .ui-md ul, .ui-md ol, .ui-md pre, .ui-md blockquote { margin: 0 0 8px; }
+.ui-md ul, .ui-md ol { padding-left: 20px; }
+.ui-md h3, .ui-md h4, .ui-md h5, .ui-md h6 { margin: 10px 0 4px; font-size: 13.5px; font-weight: 700; color: var(--ui-text); }
+.ui-md h3 { font-size: 14.5px; }
+.ui-md code { font-family: var(--ui-mono); font-size: 12px; padding: 0 3px; border: 1px solid var(--ui-border); border-radius: 4px; background: var(--ui-soft); color: var(--ui-text); }
+.ui-md pre { padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-soft); overflow: auto; }
+.ui-md pre code { padding: 0; border: 0; background: none; }
+.ui-md blockquote { padding-left: 10px; border-left: 3px solid var(--ui-border); color: var(--ui-text-2); }
+.ui-md a { color: var(--ui-accent-text); }
+.ui-md hr { border: 0; border-top: 1px solid var(--ui-border); margin: 10px 0; }

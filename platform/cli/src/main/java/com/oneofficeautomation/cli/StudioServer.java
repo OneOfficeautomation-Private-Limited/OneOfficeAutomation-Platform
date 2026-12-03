@@ -189,6 +189,11 @@ public final class StudioServer {
             try (InputStream in = StudioServer.class.getResourceAsStream("/studio/blueprints.json")) {
                 sendJson(ex, 200, Map.of("blueprints", in == null ? List.of() : json.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8))));
             }
+        } else if (method.equals("GET") && route.equals("whats-new")) {
+            // Help > What's new (Phase 1.9): what changed in this release, bundled with Studio like the blueprints
+            try (InputStream in = StudioServer.class.getResourceAsStream("/studio/whats-new.json")) {
+                sendJson(ex, 200, Map.of("entries", in == null ? List.of() : json.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8))));
+            }
         } else if (method.equals("GET") && route.equals("packages")) {
             sendJson(ex, 200, Map.of("packages", registry.allManifests()));
         } else if (method.equals("GET") && route.equals("tree")) {

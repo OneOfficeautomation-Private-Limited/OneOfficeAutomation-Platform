@@ -1316,3 +1316,22 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-var-th:hover { background: var(--ui-row-hover); }
 .st-var-table tbody tr { cursor: pointer; }
 .st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* Phase 1.9: a folder's README.md above its list, folded from its header; the README switch in the list tools */
+.st-readme { border-bottom: 1px solid var(--ui-border); background: var(--ui-bg); }
+.st-readme-head { display: flex; align-items: center; gap: 6px; min-height: var(--ui-bar-h, 30px); padding: 2px 8px; }
+.st-readme-fold { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; font: inherit; font-weight: 600;
+  color: var(--ui-text); cursor: pointer; border-radius: var(--ui-radius); }
+.st-readme-fold:hover { background: var(--ui-row-hover); }
+.st-readme-fold:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.st-readme-body { max-height: 40vh; overflow: auto; padding: 2px 16px 10px 30px; }
+.st-readme-switch { font-size: 12.5px; color: var(--ui-text); }
+/* Phase 1.9: Help > What's new, and the dot on Help while there are entries not seen yet */
+.st-help-menu { position: relative; }
+.st-news-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 1.5px #ffffff; }
+.st-news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.st-news-item { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); }
+.st-news-item:last-child { border-bottom: 0; }
+.st-news-item p { margin: 2px 0 0; color: var(--ui-text); }
+.st-news-item a { color: var(--ui-accent-text); }
+.st-news-head { display: flex; align-items: center; gap: 8px; }
+.st-news-date { margin-left: auto; color: var(--ui-text-2); font-size: 12px; white-space: nowrap; }

@@ -118,6 +118,21 @@ class StudioServerRoutesTest {
         assertEquals(List.of(), call(base, "PUT", "/api/triggers", List.of()).get("triggers"));
     }
 
+    /** Help > What's new (Phase 1.9): the list bundled with Studio, each entry with a date, a title, one line and a doc link. */
+    @SuppressWarnings("unchecked")
+    @Test void whatsNewIsServed() throws Exception {
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(Files.createTempDirectory("ooa-routes-news"), port, Path.of("/nonexistent")).start();
+        Map<String, Object> r = call("http://127.0.0.1:" + port, "GET", "/api/whats-new", null);
+        assertEquals(200, r.get("_status"));
+        List<Map<String, Object>> entries = (List<Map<String, Object>>) r.get("entries");
+        assertTrue(entries.size() >= 14, String.valueOf(entries.size()));
+        for (Map<String, Object> e : entries) {
+            assertTrue(String.valueOf(e.get("date")).matches("\\d{4}-\\d{2}-\\d{2}"), String.valueOf(e));
+            for (String k : List.of("title", "text", "doc")) assertFalse(String.valueOf(e.getOrDefault(k, "")).isBlank(), k + " in " + e);
+        }
+    }
+
     @Test void classicStudioIsGone() throws Exception {
         int port = StudioControlRoomTest.freePort();
         new StudioServer(Files.createTempDirectory("ooa-routes-pages"), port, Path.of("/nonexistent")).start();

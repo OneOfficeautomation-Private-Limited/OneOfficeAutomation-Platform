@@ -90,6 +90,11 @@ first in its tools, and a **Version** column. Only the actions differ: **Check o
 
 The **i** after the page title explains each part.
 
+**Folder README.** When the folder you open has a `README.md` file, it shows above the list, so the folder can say
+what its agents are for (an agent is one file, not a folder). Click its name to fold it. To turn READMEs off, use the
+**README** switch in the list tools, or the **×** on the README; the switch turns them on again. Studio remembers your
+choice in this browser.
+
 To come back to the home page at any time, click the **house** button in the top bar or the word **Agents** in the
 breadcrumb. If the open item has unsaved changes, Studio asks **Save changes?** with **Save**,
 **Don't save** and **Cancel**.
@@ -382,6 +387,10 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | Shift+F10 or the menu key | Open the step's menu |
 | F2 or Ctrl+Space | Insert a value (a variable) in a field |
 | F2, Del, Ctrl+C/X/V, Ctrl+A, Esc in the Automation list | Rename, delete, copy, cut, paste, select all, clear the selection |
+
+**Help** (the **?** in the top bar) has the **User guide**, **What's new** and **Keyboard shortcuts**. **What's new**
+lists what changed in this release, newest first, with a **Read more** link to each topic. A dot on **Help** means there
+are entries you have not seen yet; it goes once you open **What's new**.
 
 In One CommandCenter's lists: `/` goes to the list's search, ↓ and ↑ move between rows, Enter opens a row and Shift+F10
 opens its ⋯ menu. **?** or **Help > Keyboard shortcuts** shows them.

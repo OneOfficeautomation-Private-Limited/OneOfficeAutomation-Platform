@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
-  type CrStatus, StudioApi, type AgentSummary, type Blueprint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WorkspaceNode, errorText, runErrorText,
+  type CrStatus, StudioApi, type AgentSummary, type Blueprint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
 } from "../api/client";
 import { AgentInputs, Button, CommandPalette, Dialog, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
@@ -26,11 +26,12 @@ import { agentRows, allInstalled } from "./toolkits";
 import type { Captured } from "./capture";
 import { oneStep, runOnce } from "./runOnce";
 import { TopBrand } from "../shell/TopBrand";
-import { loadHelpConfig } from "../shell/helpCatalogue";
+import { helpLinks, loadHelpConfig } from "../shell/helpCatalogue";
 import { HelpLinks } from "../shell/HelpLinks";
 import { MENU_GROUPS, MENU_SECTIONS } from "../shell/menu";
 import { upgradeRefs } from "./variables";
 import { PathBrowse, isFolderField } from "./FieldKinds";
+import { WhatsNewDialog, hasUnseen, newestFirst } from "./WhatsNew";
 
 /**
  * One open agent: the flow being edited, the last saved copy (to know about unsaved changes), undo and redo
@@ -111,6 +112,12 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   // the command palette (Phase 1.1): open or not, and where the focus was, so a key it runs acts there
   const [palette, setPalette] = useState(false);
   const paletteFrom = useRef<Element | null>(null);
+  // Help > What's new (Phase 1.9): the entries Studio carries, the newest date the person has seen, and the dialog
+  // (open with the date seen before it opened, so its entries still say New)
+  const [news, setNews] = useState<WhatsNewEntry[]>([]);
+  const [newsSeen, setNewsSeen] = usePersistent("whatsnew.seen", "");
+  const [newsFrom, setNewsFrom] = useState<string | null>(null);
+  const openNews = () => { setNewsFrom(newsSeen); const top = newestFirst(news)[0]?.date; if (top && top > newsSeen) setNewsSeen(top); };
   const [askTrigger, setAskTrigger] = useState<{ kind: string; n: number } | null>(null);   // a workspace trigger picked in the command list   // AI agents shown as plain steps instead of in the AI agent editor
 
   const fail = (e: unknown) => setError(errorText(e));
@@ -124,6 +131,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     api.packages().then(setPackages).catch(fail);
     api.crStatus().then(setCr).catch(() => setCr({ connected: false }));
     api.blueprints().then((b) => setBlueprints(b ?? [])).catch(() => setBlueprints([]));   // without them Create offers a blank agent only
+    api.whatsNew().then(setNews, () => setNews([]));   // an older server has none: Help shows no dot
     reloadTree();
   }, [api, reloadTree]);
 
@@ -657,6 +665,14 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         {/* one light theme since 27 Nov 2026 (the Display menu held light, dark and this): the shortcuts on their own */}
         <button type="button" className="st-top-icon" aria-label="Keyboard shortcuts" title={"Keyboard shortcuts (" + keyOf("app.shortcuts") + ")"}
           onClick={() => setShowKeys(true)}><Icon name="keyboard" size={16} /></button>
+        {/* Phase 1.9: Help, as the console's, with What's new; a dot while there are entries not seen yet */}
+        <Menu label="Help" align="end" items={[
+          { key: "guide", label: "User guide", description: "How to use One CommandCenter and OneAgentStudio, step by step",
+            onSelect: () => window.open(helpLinks("page:user-guide").doc, "_blank", "noopener,noreferrer") },
+          { key: "news", label: "What's new" + (hasUnseen(news, newsSeen) ? " (new)" : ""), description: "What changed in this release", onSelect: openNews },
+          { key: "keys", label: "Keyboard shortcuts", description: "Every key, and single-key shortcuts on or off", shortcut: keyOf("app.shortcuts"), onSelect: () => setShowKeys(true) }]}
+          trigger={<button type="button" className="st-top-icon st-help-menu" aria-label={hasUnseen(news, newsSeen) ? "Help, What's new has new entries" : "Help"} title="Help">
+            <Icon name="help" size={16} />{hasUnseen(news, newsSeen) && <span className="st-news-dot" aria-hidden="true" />}</button>} />
         {editActions}
       </header>}
       {propsFor && (() => {
@@ -757,6 +773,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         {embedded && repoHost && <div hidden><PublicRepository api={api} status={cr} home={crHome} onStatus={setCr} onCheckOut={checkOut} onOpenLocal={openLocal}
           request={repoLink} onRequestDone={() => setRepoLink(null)} onNotice={setNotice} onError={fail} /></div>}
         {showKeys && <ShortcutsDialog app="studio" onClose={() => setShowKeys(false)} />}
+        {newsFrom !== null && <WhatsNewDialog entries={news} seen={newsFrom} onClose={() => setNewsFrom(null)} />}
         {palette && <CommandPalette commands={paletteCommands()} onClose={() => setPalette(false)} />}
         {copyingClone && <CopyToPrivate api={api} path={copyingClone} onClose={() => setCopyingClone(null)}
           onCopied={(local, note) => { setCopyingClone(null); openLocal(local, note).catch(fail); }} />}
