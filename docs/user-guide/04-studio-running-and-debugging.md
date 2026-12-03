@@ -37,6 +37,9 @@ suggestion. Problems that are not about one step show `[bot]` or a path.
 > **Tip:** An agent with problems can be saved, but it cannot be run. Run refuses it with "n problem(s): fix them before
 > running" and opens the Problems tab.
 
+> **Tip:** A selected step shows its required settings that are still empty right on the step, under its name. Type
+> the value and press Enter; for a file, a table or a password, **Set in Details** opens the field in the Details panel.
+
 ## 2. Run an agent with inputs
 
 1. Open the agent.

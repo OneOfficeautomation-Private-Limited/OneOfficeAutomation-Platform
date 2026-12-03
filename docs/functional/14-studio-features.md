@@ -135,6 +135,12 @@ New items go into the selected folder (or the folder of the selected file). Clos
   line number, not selectable, movable or a breakpoint; a click selects the block. An **empty Else is not drawn** (List
   and Flow view); the If's ⋮ menu has **Add Else**, which shows it selected so the next actions go in it. New If steps
   still keep `else: []`, so files do not change.
+- **Required inputs on the card** (Phase 2.3, Dec 2026): when one step is selected, its required inputs that are still
+  empty (`inputs.required`, no default, shown now) appear under its title, at most three (`InlineFields.tsx`). Plain
+  inputs (text, number, Yes/No, a choice, a variable) are fields there, the Details panel's own `InputField`; typing
+  saves through `setArg` with undo. Pickers, tables, files, code, credentials and the other special editors show
+  **Set in Details**, which opens that field in the Details panel. A filled input leaves the card; Details stays the
+  full editor.
 - Drag and drop: library actions are inserted and steps moved; a card takes drops on its top half (before) and bottom
   half (after, or into an open block); the canvas scrolls near its edges.
 - The step menu (⋮, right-click, Shift+F10) also has Run from here, Run from here with default values, Run this step

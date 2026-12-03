@@ -2370,4 +2370,33 @@ describe("new Studio", () => {
     fireEvent.click(stepButton(steps, "Open workbook"));
     expect(within(steps).getByRole("button", { name: "Else" })).toBeTruthy();
   });
+
+  it("edits the selected step's empty required inputs on its card, saved with undo, and sends the rest to Details (Phase 2.3)", async () => {
+    const srv = fakeServer();
+    const packages = srv.routes["GET packages"];
+    srv.routes["GET packages"] = (b) => {
+      const r = packages(b) as any;
+      r.packages.find((p: any) => p.id === "ooa.excel").actions[0].inputs = { required: ["path", "sheet", "password"],
+        properties: { path: { "x-ooa-type": "File" }, sheet: { "x-ooa-type": "String", "x-ooa-label": "Sheet" }, password: { "x-ooa-type": "Credential", "x-ooa-label": "Password" } } };
+      return r;
+    };
+    render(<App api={srv.api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Loop"));
+    expect(within(steps).queryByRole("group", { name: /^Required settings/ })).toBeNull();   // only on the selected step
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    const card = within(steps).getByRole("group", { name: "Required settings of line 1" });
+    // path is filled already; Sheet is typed here, Password (a credential) is set in Details
+    const sheet = within(card).getByLabelText("Sheet *");
+    fireEvent.change(sheet, { target: { value: "Data" } });
+    fireEvent.keyDown(sheet, { key: "Enter" });
+    await waitFor(() => expect(within(card).queryByLabelText("Sheet *")).toBeNull());
+    expect(stepButton(steps, "Open workbook").querySelector(".st-sum-pills")!.getAttribute("title")).toBe("path: $workbook · sheet: Data");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(within(steps).getByRole("group", { name: "Required settings of line 1" })).toBeTruthy();
+    expect(within(steps).getByLabelText("Sheet *")).toBeTruthy();
+    fireEvent.click(within(steps).getByRole("button", { name: "Set Password in Details" }));
+    const details = screen.getByRole("complementary", { name: /Properties, variables and triggers/ });
+    await waitFor(() => expect(details.contains(document.activeElement)).toBe(true));
+  });
 });

@@ -1383,6 +1383,16 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-step-end.is-block-selected { background: var(--ui-selected); color: var(--ui-text); }
 .st-step-end-n { width: 30px; flex: none; }
 .st-step-end .st-guides { align-self: stretch; }
+/* Phase 2.3: the selected step's empty required inputs on its card, under its title (the row's own selected colour; labels
+   --ui-text on --ui-selected, checked by check-contrast; fields 24 px high, links 22 px to click). */
+.st-inline-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 3px 12px 5px 74px; background: var(--ui-selected);
+  border-bottom: 1px solid var(--ui-accent); font-size: 12.5px; }
+.st-inline-field { flex: 0 1 300px; min-width: 200px; }
+.st-inline-field .ui-field-beside { grid-template-columns: auto minmax(120px, 1fr); gap: 6px; }
+.st-inline-field .ui-field-label > label, .st-inline-label { color: var(--ui-text); font-size: 12.5px; white-space: nowrap; }
+.st-inline-field .ui-input, .st-inline-field select { height: 24px; font-size: 12.5px; padding: 0 6px; }
+.st-inline-field.is-details { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; }
+.st-inline-fields .st-link { min-height: 22px; }
 /* under the block's icon (24 px wide), a corner from its middle to the label */
 .st-step-end-mark { flex: none; align-self: flex-start; width: 13px; height: 11px; margin-left: 11px; border-left: 2px solid var(--ui-guide);
   border-bottom: 2px solid var(--ui-guide); border-bottom-left-radius: 4px; }

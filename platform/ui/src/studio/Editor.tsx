@@ -38,6 +38,7 @@ const openUrl = (flow: Flow): string | undefined => {
 import { VariableChooser } from "./ValueSources";
 import { agentRows, describeAction, startState, stepRows, summarize, summaryParts, toolkitMark, type StepRow } from "./toolkits";
 import { EndRow, SummaryPills } from "./StepCard";
+import { focusField, InlineFields } from "./InlineFields";
 import { AA_NAMES } from "./aaNames";
 import { FORMER_NAMES, FORMER_TOOLKIT_NAMES } from "./formerNames";
 import { MailSwitchDialog } from "./MailSwitchDialog";
@@ -611,6 +612,11 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       setRightTab("properties"); setRightHidden(false);
       setTimeout(() => rightPanel.current?.querySelector<HTMLElement>("input, select, textarea")?.focus(), 30);
     },
+    /** Phase 2.3: "Set in Details" on a card opens that field in the Details panel. */
+    field: (label: string) => {
+      setRightTab("properties"); setRightHidden(false);
+      setTimeout(() => focusField(rightPanel.current, label), 30);
+    },
     note: () => {
       setRightTab("properties"); setRightHidden(false);
       setTimeout(() => [...document.querySelectorAll("label")].find((l) => l.textContent === "Shown on the step")?.control?.focus(), 30);
@@ -837,6 +843,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           {r.step.continueOnError && <span className="st-badge is-info" title="Logs its error and goes on (If this step fails)">Continues on error</span>}
           {problemSteps.has(r.step.id) && <span className="st-check">CHECK</span>}
         </button>
+        {/* Phase 2.3: the selected step's empty required inputs, on its card */}
+        {isSel && chosen.length === 1 && <InlineFields step={r.step} line={r.n} packages={packages}
+          onArg={(name, v) => onEdit(setArg(flow, r.step.id, name, v))} onDetails={act.field} />}
         <span className="st-step-tools">
           {/* 14 Nov defects r3: Run from here and Add step with the step's own tools; Docs and Video only in Details */}
           {isSel && chosen.length === 1 && !running && !inHandler(flow, r.step.id) &&

@@ -384,7 +384,7 @@ const choosesExistingFiles = (name: string) =>
 
 const isNumber = (spec?: FieldSpec) => spec?.["x-ooa-type"] === "Number" || spec?.type === "number";
 /** A Number field as typed: a number, a variable, or anything else as a calculation ({expr}), so "$n - 1" needs no JSON. */
-function parseValue(text: string, spec?: FieldSpec): unknown {
+export function parseValue(text: string, spec?: FieldSpec): unknown {
   // as AA: what is typed into a Text or File field is text, so 123 stays "123" (it was saved as a number, and the
   // check then said the field takes text only); only empty means "not set"
   const t = spec?.["x-ooa-type"];
@@ -395,7 +395,7 @@ function parseValue(text: string, spec?: FieldSpec): unknown {
 }
 const showNumber = (v: unknown) => v && typeof v === "object" && typeof (v as { expr?: unknown }).expr === "string" ? (v as { expr: string }).expr : showValue(v);
 
-function InputField({ action, name, label, spec, required, value, onCommit, apply }:
+export function InputField({ action, name, label, spec, required, value, onCommit, apply }:
   { action: string; name: string; label: string; spec: FieldSpec; required: boolean; value: unknown; onCommit: (v: unknown) => void; apply: (text: string, flow: Flow) => Flow }) {
   const fallback = spec.default !== undefined ? "Default: " + showValue(spec.default) : required ? "" : "Not set";
   const info = helpText(spec, required) || undefined;
