@@ -46,9 +46,13 @@ not pushed. They were merged into this branch in this order:
 
 ### Test status at handover
 - After merging A and C: the full UI suite passed (106 files, 727 tests) and the typecheck was clean.
-- After merging B: the **typecheck is clean**. The full UI suite and the touched Java tests (runner, governance,
-  Studio server routes, Studio control room, debugger, private inputs) were **still running** when this was written.
-  **Re-run them first** (section 5).
+- After merging B (`cdb14d9e`), all pass:
+  - typecheck;
+  - the **full UI suite: 110 files, 746 tests**;
+  - the touched Java tests, **236 passed**: `:runner:test`, `:governance:test`, and in `:cli:test` StudioServerRoutesTest,
+    StudioControlRoomTest, DebuggerTest and PrivateInputsTest.
+- Still to run: `npm run check` (contrast, licences, build), the full `:cli:test` and `:control-room:test`, and the
+  browser check.
 - Each group's builder reported green on its own branch:
   - A: 708 UI tests;
   - B: 717 UI tests plus its Java classes;
@@ -59,7 +63,7 @@ not pushed. They were merged into this branch in this order:
 ## 3. Pending items (do these next, in this order)
 
 ### 3.1 Finish the Phase 2 quality gate (required before any PR)
-1. Run the full UI suite and `npm run check` on the merged branch. The `peers` check may fail because node_modules in
+1. Run `npm run check` on the merged branch (the full UI suite already passed after the merge). The `peers` check may fail because node_modules in
    the worktree have drifted; that is known and unrelated.
 2. Run the Java tests:
    - `:runner:test`, `:governance:test`, `:control-room:test`;
