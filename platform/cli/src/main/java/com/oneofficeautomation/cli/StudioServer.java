@@ -64,6 +64,33 @@ public final class StudioServer {
         ws.seedIfEmpty(examples);
     }
 
+    /** AGENTS.md for coding agents (Phase 1.8): off until a start command allows it (ooa studio without --no-agents-md, ooa server). */
+    private volatile boolean agentsMd;
+
+    /**
+     * Writes AGENTS.md and a short CLAUDE.md into the workspace where they are missing (never over a file that is there,
+     * and nothing is removed later). {@code allowed}: the start command's choice. {@code commandCenter}: One
+     * CommandCenter's studio_agents_md when it is known at start (ooa server, same process); null when Studio is on its
+     * own and not signed in yet, so the answer of its last sign-in counts. Signing in later reads the setting again.
+     */
+    StudioServer agentsMd(boolean allowed, Boolean commandCenter) throws IOException {
+        agentsMd = allowed;
+        if (!allowed) return this;
+        if (commandCenter != null) AgentsMd.remember(workspace, commandCenter);
+        if (commandCenter != null ? commandCenter : AgentsMd.lastKnownOn(workspace)) AgentsMd.write(workspace);
+        return this;
+    }
+
+    /** Just signed in to One CommandCenter: its studio_agents_md (GET auth/me) is kept, and when on the files are written. */
+    private void afterSignIn() {
+        if (!agentsMd || cr == null || !cr.connected()) return;
+        try {
+            if (!(cr.call("GET", "auth/me", null, true).get("studio_agents_md") instanceof Boolean on)) return;   // an older One CommandCenter
+            AgentsMd.remember(workspace, on);
+            if (on) AgentsMd.write(workspace);
+        } catch (OoaException | IOException e) { /* a help for coding assistants, never a reason for a sign-in to fail */ }
+    }
+
     void start() throws IOException {
         HttpServer server;
         try { server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0); }
@@ -342,13 +369,18 @@ public final class StudioServer {
                 // Same server as Control Room: reuse the browser's Control Room sign-in instead of asking again.
                 if (sameServerControlRoom != null && !cr.connected()) {
                     String token = sessionCookie(ex);
-                    if (token != null) try { cr.adopt(sameServerControlRoom, token); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
+                    if (token != null) try { cr.adopt(sameServerControlRoom, token); afterSignIn(); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
                 }
                 Map<String, Object> st = new LinkedHashMap<>(cr.status());
                 st.put("sameServer", sameServerControlRoom != null);
                 sendJson(ex, 200, st);
             }
-            else if (method.equals("POST") && r.equals("connect")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.connect((String) b.get("url"), (String) b.get("username"), (String) b.get("password"), (String) b.get("code"), Boolean.TRUE.equals(b.get("accepted")))); }
+            else if (method.equals("POST") && r.equals("connect")) {
+                Map<String, Object> b = (Map<String, Object>) body(ex);
+                Map<String, Object> st = cr.connect((String) b.get("url"), (String) b.get("username"), (String) b.get("password"), (String) b.get("code"), Boolean.TRUE.equals(b.get("accepted")));
+                afterSignIn();
+                sendJson(ex, 200, st);
+            }
             else if (method.equals("POST") && r.equals("disconnect")) { cr.disconnect(); sendJson(ex, 200, cr.status()); }
             else if (method.equals("GET") && r.equals("repo")) { Map<String, Object> out = new LinkedHashMap<>(cr.repo(q.get("q"))); out.put("mapping", cr.mapping()); sendJson(ex, 200, out); }
             else if (method.equals("GET") && r.equals("folders")) sendJson(ex, 200, cr.folders());

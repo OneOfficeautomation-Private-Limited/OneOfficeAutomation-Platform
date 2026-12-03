@@ -370,9 +370,11 @@ and a runner.
 ## ooa studio
 
 ```text
-Usage: ooa studio [-h] [--port=N] [--workspace=DIR]
+Usage: ooa studio [-h] [--no-agents-md] [--port=N] [--workspace=DIR]
 Start OneAgentStudio on its own (http://localhost:8710).
   -h, --help            Show this help.
+      --no-agents-md    Do not write AGENTS.md and CLAUDE.md for coding
+                          assistants into the workspace.
       --port=N          The port (default 8710).
       --workspace=DIR   The workspace (default: ~/OOA Workspace).
 ```

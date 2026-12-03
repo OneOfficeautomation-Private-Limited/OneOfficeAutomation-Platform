@@ -74,6 +74,15 @@ New items go into the selected folder (or the folder of the selected file). Clos
   move after Cut; an open agent follows a move), Copy path, Upload file(s)… (a taken name gets " (2)"), Download (files
   as they are, folders as .zip), Delete (to the workspace trash, after confirmation).
 - **Search** finds agents by name, description or action.
+- **AGENTS.md for coding assistants** (since 3 Dec 2026): when Studio starts on a workspace without `AGENTS.md`, it
+  writes one, and a short `CLAUDE.md` that points to it (`cli/AgentsMd.java`). It says where agents live
+  (`*.flow.json`), describes the flow schema (`contracts/flow-schema/flow.v1.json`) in brief, because a customer's
+  workspace has no copy of the repository, and gives `ooa catalog`, `ooa validate` and `ooa run -i NAME=VALUE`, with
+  the rule: no secrets in steps, use the Vault. A file already there is never overwritten, and nothing is removed.
+  Off with `ooa studio --no-agents-md`, or with One CommandCenter's setting `studio_agents_md` (Settings > Agents and
+  repository > Studio). `ooa server` reads the setting at start (same process). Studio on its own starts before it
+  signs in: it reads the setting at each sign-in (`GET auth/me` returns `studio_agents_md`), writes the files then when
+  it is on, and keeps the answer in `.ooa/agents-md.json` for its next start.
 - **Folder README** (since 3 Dec 2026): an agent is one `*.flow.json` file, not a folder, so a folder's `README.md`
   (any case) is where a team writes what its agents are for. When the open folder has one, it shows above the list as
   simple Markdown (headings, lists, quotes, code, bold, italic; only http, https and mailto links; no HTML). Its header

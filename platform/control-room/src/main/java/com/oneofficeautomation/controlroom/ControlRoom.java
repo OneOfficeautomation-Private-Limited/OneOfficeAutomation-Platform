@@ -668,6 +668,8 @@ public final class ControlRoom {
         m.put("leads_team", count("SELECT COUNT(*) AS n FROM team_members WHERE username = ? AND team_role = 'lead'", u.username()) > 0);
         // Setup > Install and set up in the menu: administrators, unless an administrator switched it off for everyone
         m.put("setup_menu", can(u, "settings.manage") && !"off".equals(String.valueOf(platform.setting("setup_menu"))));
+        // Studio, once signed in, writes AGENTS.md for coding assistants only while this is on (Phase 1.8)
+        m.put("studio_agents_md", platform.intSetting("studio_agents_md") == 1);
         if (mfa.setupNeeded(u)) m.put("mfa_setup_required", true);
         Object note = platform.setting("announcement");
         if (note instanceof String n && !n.isBlank()) m.put("announcement", n);
