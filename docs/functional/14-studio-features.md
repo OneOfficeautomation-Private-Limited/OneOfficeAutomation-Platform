@@ -42,7 +42,7 @@ check-out, check-in).
 | Left | One CommandCenter menu (narrow while an item is open); the Actions panel while an agent is open, with its own fold button |
 | Centre | The Agents page, the agent editor (steps toolbar: undo, redo, step tools, More, List or Flow, Assistant, Record, Capture, full screen), or another item's editor |
 | Right | Details: Properties, Variables, Triggers and Dependencies of the open agent, with its own fold button |
-| Bottom | Output panel (the run dock): Problems (with a count), Run output and Debug values; placed at the bottom, on the right or floating, and minimised to a bar |
+| Bottom | Output panel (the run dock): Problems (with a count), Run output, Debug values and Timing; placed at the bottom, on the right or floating, and minimised to a bar |
 | Status bar | A thin line along the bottom (since 3 Dec 2026): One CommandCenter connected or not, and the user; the workspace folder; how many open items are unsaved (their names on hover); the open agent's problems at the last check ("Not checked", "No problems" or a count; a click opens the Problems tab); and "Runs on: this computer" |
 
 There are no panel toggles in the top bar: each panel folds from its own button, and since 3 Dec 2026 by key from
@@ -193,6 +193,12 @@ of the applications the agent brings forward. The Run dock can be minimised; its
 - **Variables (edit and press Set)**: the current agent's variables can be changed while stopped (converted to the
   variable's type). Credentials are masked and cannot be changed (`DEBUG.READ_ONLY`).
 - Breakpoints also apply inside child agents.
+- **Run to here** (step menu, since 3 Dec 2026): Debug with a one-time breakpoint on that step of the agent being run
+  (`run_to` on `POST /api/runs`, held by `StudioDebugger`). It is not added to the agent's breakpoints, it does not stop
+  in child agents, and it is removed when the run stops there (reason "run to here") or when the run ends. Debug does not
+  stop at the first step when Run to here is used. Not offered for a disabled step.
+- **Timing** tab of the Output panel: built from the run's `step.finished` events (`durationMs`); one row per step with
+  the times it finished, its total and its average, the slowest total first. A click on a row selects the step.
 
 ## 13. Run from here and Run this step only
 
@@ -203,8 +209,9 @@ From the step menu (not while a run is going):
 | Run from here | Steps before the chosen step (in document order) are skipped: they do not run and emit no events. The skipped steps' variables start with the values **this agent's last run in Studio** had when it first reached this step; if that run never reached it, the values it ended with. A toast says which. |
 | Run from here with default values | As above, but variables keep their defaults and the run's inputs |
 | Run this step only | Runs the chosen step (and, for a block, everything inside it), then ends successfully |
+| Run to here | A debug run of the whole agent that stops once before the chosen step (see section 12) |
 
-Rules for both:
+Rules for Run from here and Run this step only:
 
 - Blocks that contain the chosen step are entered without being evaluated: an If's condition is not checked, a Loop
   runs one pass without setting its item or index variable, a Parallel runs only the branch holding the step, and a

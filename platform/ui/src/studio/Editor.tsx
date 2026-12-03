@@ -19,7 +19,7 @@ import {
   addTransition, moveState, moveTransition, renameState, setStateFinal, setTransition,
   addSubflow, listOf, removeSubflow, renameSubflow, swapSubflow,
 } from "./flowEdit";
-import { DebugValues, RunOutput, runningStep, type LiveRun } from "./RunPanel";
+import { DebugValues, RunOutput, runningStep, StepTimings, type LiveRun } from "./RunPanel";
 import { CommitInput, StepForm } from "./StepForm";
 import { TriggersPanel } from "./TriggersPanel";
 import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
@@ -345,7 +345,7 @@ function AgentProperties({ flow, onEdit }: { flow: Flow; onEdit: (next: Flow) =>
 }
 
 export function AgentView({ api, path, flow: whole, list: shown = null, onList: setShown = () => {}, packages, selected, onSelect, onEdit: onEditWhole, onInsert, problems, checked, canUndo, canRedo, onUndo, onRedo, askTrigger,
-  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty }:
+  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty }:
   { api: StudioApi; path: string; flow: Flow;
     /** The subflow shown (null: the main steps), and switching it. */
     list?: string | null; onList?: (name: string | null) => void; packages: PackageManifest[]; selected: string[]; onSelect: (ids: string[]) => void;
@@ -355,7 +355,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     askTrigger?: { kind: string; n: number } | null;
     run: LiveRun | null; breakpoints: string[]; onToggleBreakpoint: (id: string) => void; onStop: () => void; onDebug: (c: DebugCommand) => void;
     clipboard: StepsClipboard | null; onClipboard: (c: StepsClipboard) => void;
-    onRunFrom: (stepId: string, only: boolean, defaults: boolean, note?: string) => void; onNotice: (text: string) => void; onError: (e: unknown) => void;
+    onRunFrom: (stepId: string, only: boolean, defaults: boolean, note?: string) => void;
+    /** Run to here: Debug with a one-time breakpoint on the step (Phase 1.6). */
+    onRunTo?: (stepId: string) => void; onNotice: (text: string) => void; onError: (e: unknown) => void;
     onOpenChild: (stepId: string) => void; onOpenPath: (path: string) => void; onNewConnection: () => void;
     /** The problems a check without saving found. */
     onChecked: (problems: Problem[]) => void; dirty: boolean }) {
@@ -748,6 +750,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       { key: "from-defaults", label: "Run from here with default values", onSelect: () => onRunFrom(step.id, false, true, offNote) },
       { key: "only", label: "Run this step only", disabled: !!off, description: off ? "Disabled steps do not run: enable it first" : undefined,
         onSelect: () => onRunFrom(step.id, true, false) },
+      { key: "to", label: "Run to here", disabled: !!off, description: off ? "Disabled steps do not run: enable it first" : "Debug, and stop once before this step",
+        onSelect: () => onRunTo(step.id) },
     );
     if (innerLists(step).length) items.push({ key: "fold", label: folded.has(step.id) ? "Unfold" : "Fold", onSelect: () => act.fold([step.id], !folded.has(step.id)) });
     return items;
@@ -1032,7 +1036,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             <Button kind="plain" onClick={() => setOutMin(true)} title="Fold the output panel to a bar">Minimise</Button>
           </>}
           tabs={[{ value: "problems", label: <>Problems{problems.length > 0 && <span className="st-check st-tab-count">{problems.length}</span>}</> },
-            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }]}>
+            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }, { value: "timing", label: "Timing" }]}>
           <TabPanel value="problems">
             <div role="region" aria-label="Problems">
               <div className="st-pad st-row-tight"><Button kind="secondary" onClick={checkNow} disabled={checking}>{checking ? "Checking…" : "Check now"}</Button>
@@ -1056,6 +1060,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           </TabPanel>
           <TabPanel value="run"><RunOutput run={run} stepName={lineOf} onStop={onStop} onDebug={onDebug} /></TabPanel>
           <TabPanel value="values"><DebugValues run={run} /></TabPanel>
+          <TabPanel value="timing"><StepTimings run={run} stepName={lineOf} onStep={(id) => { onSelect([id]); setRightTab("properties"); }} /></TabPanel>
         </Tabs>
       </section></>}
       {assistant && <AssistantDialog api={api} flow={flow} packages={packages} initial={assistant} onClose={() => setAssistant(null)}

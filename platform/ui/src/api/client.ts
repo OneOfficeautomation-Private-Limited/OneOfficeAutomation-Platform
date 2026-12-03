@@ -149,6 +149,8 @@ export type RunState = { run_id: string; state: string; debug?: DebugState; elap
 /** run_window (item 1, 21 Nov 2026): the run window on the desktop for a run that is not debugged; false or absent: none. */
 export type RunWindowSize = "small" | "medium" | "large";
 export type RunOptions = { debug?: boolean; breakpoints?: string[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
+  /** Debug only: a one-time breakpoint on this step (the step menu's Run to here, Phase 1.6). */
+  run_to?: string;
   run_window?: false | { size: RunWindowSize } };
 /** One handler of Watch for interruptions (when, max_times) or of a trigger loop (trigger, args, as). */
 export type FlowHandler = { name?: string; when?: unknown; max_times?: number; trigger?: string; args?: Record<string, unknown>; as?: string; disabled?: boolean; children?: FlowStep[] };

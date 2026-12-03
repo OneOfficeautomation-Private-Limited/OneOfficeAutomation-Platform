@@ -65,6 +65,37 @@ class DebuggerTest {
     }
 
     @SuppressWarnings("unchecked")
+    @Test void runToHereStopsOnceAtThatStep() throws Exception {
+        Path ws = Files.createTempDirectory("ooa-runto");
+        int port = StudioControlRoomTest.freePort();
+        new StudioServer(ws, port, Path.of("/nonexistent")).start();
+        String base = "http://127.0.0.1:" + port;
+        // l1 runs three times in the loop: Run to here stops before its first run only, then the run goes on to the end
+        Map<String, Object> flow = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"runto\",\"name\":\"Run to here\","
+                + "\"variables\":[{\"name\":\"n\",\"type\":\"Number\",\"direction\":\"output\",\"default\":0}],"
+                + "\"steps\":[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"start\"}},"
+                + "{\"id\":\"lp\",\"action\":\"core/loop\",\"args\":{\"iterator\":\"times\",\"count\":3},\"children\":["
+                + "{\"id\":\"l1\",\"action\":\"core/set\",\"args\":{\"variable\":\"n\",\"value\":\"${$n + 1}\"}}]}]}");
+        Map<String, Object> started = call(base, "POST", "/api/runs", Map.of("flow", flow, "inputs", Map.of(), "debug", true, "breakpoints", List.of(), "run_to", "l1"));
+        String id = (String) started.get("run_id");
+        assertNotNull(id, String.valueOf(started));
+        Map<String, Object> dbg = (Map<String, Object>) waitStopped(base, id).get("debug");
+        assertEquals("l1", dbg.get("stepId"), "does not stop at the start, but at the chosen step");
+        assertEquals("run to here", dbg.get("reason"));
+        assertEquals(0, ((Number) ((Map<String, Object>) dbg.get("variables")).get("n")).intValue(), "before the step runs");
+        call(base, "POST", "/api/runs/" + id + "/debug", Map.of("command", "continue"));
+        Map<String, Object> done = null;
+        for (int i = 0; i < 100 && done == null; i++) {
+            Map<String, Object> r = call(base, "GET", "/api/runs/" + id, null);
+            assertNotEquals("debugging", r.get("state"), "the one-time breakpoint is gone after it was hit");
+            if (r.get("result") != null) done = (Map<String, Object>) r.get("result"); else Thread.sleep(100);
+        }
+        assertNotNull(done);
+        assertEquals("success", done.get("status"));
+        assertEquals(3, ((Number) ((Map<String, Object>) done.get("outputs")).get("n")).intValue());
+    }
+
+    @SuppressWarnings("unchecked")
     @Test void modelConnectionsKeepKeysOutOfFiles() throws Exception {
         Path ws = Files.createTempDirectory("ooa-conn");
         int port = StudioControlRoomTest.freePort();

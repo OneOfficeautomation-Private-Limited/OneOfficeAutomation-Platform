@@ -13,7 +13,7 @@ fails, and fix it quickly.
 6. [Debug with breakpoints](#6-debug-with-breakpoints)
 7. [Step into, over and out](#7-step-into-over-and-out)
 8. [Change variables while stopped](#8-change-variables-while-stopped)
-9. [Run from here and Run this step only](#9-run-from-here-and-run-this-step-only)
+9. [Run from here, Run this step only and Run to here](#9-run-from-here-run-this-step-only-and-run-to-here)
 10. [Local triggers](#10-local-triggers)
 11. [If it goes wrong](#11-if-it-goes-wrong)
 12. [Related guides](#related-guides)
@@ -74,6 +74,17 @@ While the run lasts, the right side of the **Run** tab shows:
 - **Live log**: the last eight events.
 
 With the dock set to **Mini bar**, the bar shows the same in one line, with **Pause**, **Stop** and **Expand**.
+
+The dock's **Timing** tab shows how long each step took in the run, the slowest first:
+
+| Column | Shows |
+| --- | --- |
+| **Step** | The step's line and name. Click it to go to the step. |
+| **Runs** | How many times the step finished (a step in a loop runs many times). |
+| **Total** | All its runs together. The table is sorted by this column. |
+| **Average** | Total divided by runs. |
+
+A step that failed has no time. Use the tab to find the slow part of an agent before you change it.
 
 ### 3.2 The Run window
 
@@ -184,15 +195,16 @@ In the debugger panel, under **Variables (edit and press Set)**:
 
 Credential variables cannot be shown or changed.
 
-## 9. Run from here and Run this step only
+## 9. Run from here, Run this step only and Run to here
 
-These two entries of the step menu save time when you work on one part of a long agent.
+These entries of the step menu save time when you work on one part of a long agent.
 
 | Menu entry | What runs |
 | --- | --- |
 | **Run from here** | This step and everything after it. The steps before it are skipped. |
 | **Run from here with default values** | The same, but variables start from their defaults instead of earlier values. |
 | **Run this step only** | Just this step (for a block: everything inside it), then the run ends successfully. |
+| **Run to here** | The whole agent as **Debug** does, from the first step; it stops once, just before this step. |
 
 **Where the variables come from.** Skipped steps never set their variables. So that the step has realistic values to work
 with, Studio remembers each agent's last run in Studio:
@@ -211,6 +223,11 @@ Finally. Then the run carries on normally.
 
 > **Tip:** A typical loop for fixing a failing step: run the whole agent once, change the step, then **Run this step
 > only** on it. It starts with the values the last run had there, so you see the effect at once.
+
+**Run to here** is a breakpoint for one run only. It is not added to the agent's breakpoints: it goes as soon as the run
+stops there, or when the run ends without reaching the step. Breakpoints you set (F9) still stop the run on the way.
+When stopped, use **Continue**, **Step over** and the other debug buttons as usual (see [Step into, over and
+out](#7-step-into-over-and-out)). It is not offered for a disabled step, which never runs.
 
 The entries are greyed out while a run is going on ("A run is already in progress.").
 

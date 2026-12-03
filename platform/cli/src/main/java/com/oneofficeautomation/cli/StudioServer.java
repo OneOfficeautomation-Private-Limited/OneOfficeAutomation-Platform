@@ -374,6 +374,8 @@ public final class StudioServer {
                 List<String> bps = new ArrayList<>();
                 if (req.get("breakpoints") instanceof List<?> l) for (Object o : l) bps.add(String.valueOf(o));
                 lr.debugger = new StudioDebugger(bps, Boolean.TRUE.equals(req.get("stopAtStart")), lr.cancel);
+                // the step menu's "Run to here" (Phase 1.6): a one-time breakpoint on that step
+                if (req.get("run_to") instanceof String to) lr.debugger.runTo(to);
                 opts.debugger(lr.debugger).maxRunSeconds(86400);
             }
             // Step menu: "Run this step only" (only_step) and "Run from here" (start_at); see Runner.RunOptions.

@@ -9,7 +9,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * OneAgentStudio's debugger: stops before steps that have a breakpoint, or after a step command (step into, over, out),
  * and holds the run until the developer continues. While stopped, the call stack and variables can be read and
- * variables changed. Breakpoints are step ids and apply in child agents too.
+ * variables changed. Breakpoints are step ids and apply in child agents too. "Run to here" (Phase 1.6) is a one-time
+ * breakpoint on a step of the agent being run (not its child agents): it is removed when the run stops there, and it
+ * goes with the run when the run ends first.
  */
 final class StudioDebugger implements Runner.Debugger {
     enum Mode { RUN, STEP_INTO, STEP_OVER, STEP_OUT }
@@ -21,6 +23,7 @@ final class StudioDebugger implements Runner.Debugger {
     private int targetLevel;
     private Runner.Frame stopped;
     private String reason;
+    private String runTo;
 
     StudioDebugger(Collection<String> breakpoints, boolean stopAtStart, AtomicBoolean cancel) {
         this.breakpoints.addAll(breakpoints);
@@ -28,10 +31,18 @@ final class StudioDebugger implements Runner.Debugger {
         this.cancel = cancel;
     }
 
+    /** Run to here: stop once before this step of the agent being run; null or blank for none. */
+    StudioDebugger runTo(String stepId) { synchronized (lock) { runTo = stepId == null || stepId.isBlank() ? null : stepId; } return this; }
+
+    /** The one-time Run to here step still waiting, or null once it was reached. */
+    String runTo() { synchronized (lock) { return runTo; } }
+
     @Override public void beforeStep(Runner.Frame frame) {
         synchronized (lock) {
             boolean bp = breakpoints.contains(frame.stepId());
-            boolean stop = bp || switch (mode) {
+            boolean here = runTo != null && frame.depth() == 0 && runTo.equals(frame.stepId());
+            if (here) runTo = null;   // one time only
+            boolean stop = bp || here || switch (mode) {
                 case STEP_INTO -> true;
                 case STEP_OVER -> frame.level() <= targetLevel;
                 case STEP_OUT -> frame.level() < targetLevel;
@@ -39,7 +50,7 @@ final class StudioDebugger implements Runner.Debugger {
             };
             if (!stop) return;
             stopped = frame;
-            reason = bp ? "breakpoint" : "step";
+            reason = bp ? "breakpoint" : here ? "run to here" : "step";
             lock.notifyAll();
             while (stopped == frame && !cancel.get()) {
                 try { lock.wait(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Run thread interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }

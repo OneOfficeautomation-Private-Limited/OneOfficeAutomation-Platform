@@ -193,13 +193,14 @@ On the right, **Details** has four tabs:
 
 ### 4.5 The Run dock
 
-At the bottom, the **Run dock** has three tabs:
+At the bottom, the **Run dock** has four tabs:
 
 | Tab | Shows |
 | --- | --- |
 | **Problems** | What stops the agent from running. **Check now** looks again without saving; click a problem to go to its step. |
 | **Run output** | What happens while the agent runs: each step, its time and the result; while a debug run waits, Continue, Step over, Step into and Step out. |
 | **Debug values** | The variables' values at the step where a debug run is waiting. |
+| **Timing** | How long each step took in the last run, the slowest first; click a step to go to it. |
 
 The **Dock** list moves the dock: **Bottom**, **Right**, **Floating** (drag it by its title bar) or **Mini bar**.
 **Minimise** turns it into the mini bar; **Expand** on the mini bar brings it back.

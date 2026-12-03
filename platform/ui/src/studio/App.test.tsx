@@ -2142,4 +2142,52 @@ describe("new Studio", () => {
     await screen.findByRole("tree", { name: "Folders" });
     expect(screen.queryByRole("contentinfo", { name: "Status bar" })).toBeNull();
   });
+
+  it("Run to here debugs with a one-time breakpoint on the step, not kept in the agent's breakpoints (Phase 1.6)", async () => {
+    const { api, runs } = fakeServer();
+    render(<App api={api} />);
+    const steps = await openIntake();
+    fireEvent.contextMenu(stepButton(steps, "Loop"));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Run to here/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });   // the agent has an input
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, run_to: "loop", breakpoints: [], stopAtStart: false });
+    expect(await screen.findByText("Stopped at a step", {}, { timeout: 3000 })).toBeTruthy();
+    expect(stepButton(steps, "Loop").querySelector(".st-bp")).toBeNull();   // not one of the agent's breakpoints
+    // a plain Debug afterwards has no Run to here
+    await act(async () => { fireEvent.keyDown(window, { key: "F5" }); });
+    expect(await screen.findByText("Run finished", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "F5" });
+    await act(async () => { fireEvent.click(within(await screen.findByRole("dialog", { name: "Debug Invoice intake" })).getByRole("button", { name: "Debug" })); });
+    expect(runs[runs.length - 1].run_to).toBeUndefined();
+  });
+
+  it("has a Timing tab: each step's runs, total and average, the slowest first; a click goes to the step (Phase 1.6)", async () => {
+    const { api, routes } = fakeServer();
+    let polls = 0;
+    routes["GET runs/run_0123456789abcdef"] = () => ++polls < 2 ? { run_id: "x", state: "running", elapsed_ms: 5, events: [] }
+      : { run_id: "x", state: "success", elapsed_ms: 60, result: { status: "success", outputs: {}, error: null }, events: polls > 2 ? [] : [
+        { seq: 1, type: "step.finished", stepId: "open", data: { durationMs: 4 } },
+        { seq: 2, type: "step.finished", stepId: "log", data: { durationMs: 10 } },
+        { seq: 3, type: "step.finished", stepId: "log", data: { durationMs: 1500 } },
+        { seq: 4, type: "step.finished", stepId: "loop", data: { durationMs: 1520 } },
+        { seq: 5, type: "step.failed", stepId: "open", data: { code: "X" } }] };
+    render(<App api={api} />);
+    const steps = await openIntake();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Timing" }));
+    expect(screen.getByText(/Run or debug the agent/)).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Run output" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Run" }).find((b) => !b.closest("nav"))!);
+    await act(async () => { fireEvent.click(within(await screen.findByRole("dialog", { name: "Run Invoice intake" })).getByRole("button", { name: "Run" })); });
+    expect(await screen.findByText("Finished", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Timing" }));
+    const table = screen.getByRole("table", { name: "Step timings" });
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent));
+    expect(rows).toEqual([
+      ["Line 2 Loop", "1", "1.52 s", "1.52 s"],
+      ["Line 3 Write to log", "2", "1.51 s", "755 ms"],
+      ["Line 1 Open workbook", "1", "4 ms", "4 ms"]]);   // a failed step has no time
+    fireEvent.click(within(table).getByRole("button", { name: "Line 3 Write to log" }));
+    expect(stepButton(steps, "Write to log").classList.contains("is-selected")).toBe(true);
+  });
 });

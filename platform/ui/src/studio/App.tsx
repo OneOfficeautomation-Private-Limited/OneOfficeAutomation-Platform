@@ -521,11 +521,19 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     setNotice(note ? note + "." : only ? "Running only the chosen step." : "Running from the chosen step; the steps before it are skipped" + (defaults ? ", and their variables keep their default values." : "."));
     if (inputsOf(agent.flow).length) setAsking({ path: agent.path, debug: false, from }); else go(agent.path, {}, false, from);
   };
+  /** Run to here (Phase 1.6): Debug, with a one-time breakpoint on the step that goes when it is hit or the run ends. */
+  const runTo = (stepId: string) => {
+    if (!agent) return;
+    const from: RunOptions = { run_to: stepId };
+    setNotice("Debugging to the chosen step: the run stops there once, or earlier at a breakpoint.");
+    if (inputsOf(agent.flow).length) setAsking({ path: agent.path, debug: true, from }); else go(agent.path, {}, true, from);
+  };
   const go = async (path: string, inputs: Record<string, unknown>, debug: boolean, from: RunOptions = {}) => {
     const tab = tabsRef.current.find((t) => t.path === path);
     if (!tab || tab.kind !== "agent") return;
     try {
-      const id = await api.startRun(tab.flow, inputs, debug ? { debug: true, breakpoints: tab.breakpoints, stopAtStart: !tab.breakpoints.length }
+      const id = await api.startRun(tab.flow, inputs, debug ? { debug: true, breakpoints: tab.breakpoints, stopAtStart: !tab.breakpoints.length && !from.run_to,
+        ...(from.run_to ? { run_to: from.run_to } : {}) }
         : { ...from, run_window: runWindow === "hidden" ? false : { size: runWindow } });
       patch(path, (t) => ({ ...t, run: { id, debug, state: "running", events: [], elapsed: 0 } }));
       follow(path, id);
@@ -729,7 +737,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                 problems={agent.problems} checked={agent.checked} api={api} path={agent.path}
                 run={agent.run} breakpoints={agent.breakpoints} onToggleBreakpoint={toggleBreakpoint} onStop={stopRun} onDebug={debugCommand}
                 canUndo={agent.past.length > 0} canRedo={agent.future.length > 0} onUndo={undo} onRedo={redo}
-                clipboard={clipboard} onClipboard={setClipboard} onRunFrom={runFrom} onNotice={setNotice} onError={fail}
+                clipboard={clipboard} onClipboard={setClipboard} onRunFrom={runFrom} onRunTo={runTo} onNotice={setNotice} onError={fail}
                 onOpenChild={openChild} onOpenPath={openPath} onNewConnection={() => setWizard(true)} dirty={isDirty(agent)}
                 onChecked={(found) => patch(agent.path, (t) => ({ ...t, problems: found, checked: true }))} /></>
             : item

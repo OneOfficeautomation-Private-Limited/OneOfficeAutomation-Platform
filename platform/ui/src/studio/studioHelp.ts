@@ -39,7 +39,7 @@ export const EDITOR_HELP: HelpTopic = {
   items: [
     { name: "Adding steps", text: "Click an action in the Actions panel to add it after the selected step, or drag it to where it goes. Select START to add at the very beginning." },
     { name: "Selecting steps", text: "Click a step; Ctrl+click or Shift+click selects several; the arrow keys move between steps. The toolbar then shows Cut, Copy, Delete, Duplicate, Disable and Breakpoint." },
-    { name: "⋮ on a step", text: "Everything for that step: run from here, run only this step, move up or down, fold, breakpoint and more. Right-click a step for the same menu." },
+    { name: "⋮ on a step", text: "Everything for that step: run from here, run only this step, run to here (debug and stop there once), move up or down, fold, breakpoint and more. Right-click a step for the same menu." },
     { name: "Disable step", text: "Keeps a step in the agent but skips it when the agent runs (Ctrl+/); it shows Disabled. Enable it again the same way. "
       + "Run from here on a disabled step, or on a step inside a disabled block, starts at the next enabled step; Run this step only needs the step enabled." },
     { name: "List and Flow", text: "Shows the steps as a numbered list or as a flow chart. Both edit the same agent." },
@@ -74,5 +74,6 @@ export const OUTPUT_HELP: HelpTopic = {
     { name: "Problems", text: "What stops the agent from running, such as a required field left empty. Check now looks again without saving; click a problem to go to its step." },
     { name: "Run output", text: "What happens while the agent runs: each step, its time, and the result. While a debug run waits at a step, Continue (F5), Step over (F10), Step into (F11) and Step out (Shift+F11) show here." },
     { name: "Debug values", text: "The variables' values at the step where a debug run is waiting." },
+    { name: "Timing", text: "How long each step took in the last run: how often it ran, its total and its average time, the slowest first. Click a step to go to it." },
     { name: "Place and Minimise", text: "Put the panel at the bottom, at the right or floating; Minimise folds it to a bar." },
   ] };

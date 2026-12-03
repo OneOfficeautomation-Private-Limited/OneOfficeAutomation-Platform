@@ -93,6 +93,41 @@ function RunSummary({ result, stepName }: { result: RunResult; stepName: (id: st
   );
 }
 
+/** One step's times in a run: how often it finished, and its total and average time (ms). */
+export type StepTiming = { stepId: string; count: number; total: number; average: number };
+
+/** The run's step.finished events per step, the slowest (most time in all) first; equal totals keep the run's order. */
+export function stepTimings(run: LiveRun | null | undefined): StepTiming[] {
+  const by = new Map<string, { count: number; total: number }>();
+  for (const e of run?.events ?? []) {
+    const ms = e.data?.durationMs;
+    if (e.type !== "step.finished" || !e.stepId || typeof ms !== "number") continue;
+    const t = by.get(e.stepId) ?? { count: 0, total: 0 };
+    by.set(e.stepId, { count: t.count + 1, total: t.total + ms });
+  }
+  return [...by].map(([stepId, t]) => ({ stepId, ...t, average: t.total / t.count })).sort((a, b) => b.total - a.total);
+}
+
+const msText = (ms: number) => ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + " s";
+
+/** The Run dock's Timing tab (Phase 1.6): the slowest steps first; a click on a step goes to it. */
+export function StepTimings({ run, stepName, onStep }: { run: LiveRun | null; stepName: (id: string) => string; onStep: (id: string) => void }) {
+  const rows = stepTimings(run);
+  if (!run) return <p className="st-muted st-pad">Run or debug the agent: the time each step took shows here, the slowest first.</p>;
+  if (!rows.length) return <p className="st-muted st-pad">No step has finished yet.</p>;
+  return (
+    <table className="st-table st-timing" aria-label="Step timings">
+      <thead><tr><th scope="col">Step</th><th scope="col">Runs</th><th scope="col">Total</th><th scope="col">Average</th></tr></thead>
+      <tbody>
+        {rows.map((r) => <tr key={r.stepId} onClick={() => onStep(r.stepId)}>
+          <td><button type="button" className="st-link" onClick={(e) => { e.stopPropagation(); onStep(r.stepId); }} title="Go to the step">{stepName(r.stepId)}</button></td>
+          <td>{r.count}</td><td>{msText(r.total)}</td><td>{msText(r.average)}</td>
+        </tr>)}
+      </tbody>
+    </table>
+  );
+}
+
 export function DebugValues({ run }: { run: LiveRun | null }) {
   const vars = Object.entries(run?.stopped?.variables ?? {});
   if (!run?.stopped) return <p className="st-muted st-pad">Values show here while a debugged run is stopped at a step. Press Debug, with a breakpoint on a step (F9).</p>;
