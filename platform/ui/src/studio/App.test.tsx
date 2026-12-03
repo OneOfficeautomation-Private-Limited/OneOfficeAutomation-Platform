@@ -2245,4 +2245,64 @@ describe("new Studio", () => {
     fireEvent.click(within(d).getAllByRole("button", { name: "Close" }).at(-1)!);
     expect(screen.getByRole("button", { name: "Help" }).querySelector(".st-news-dot")).toBeNull();
   });
+
+  it("shows skeleton rows while the workspace loads, and the error with Retry when it fails (Phase 1.10)", async () => {
+    const { api, routes } = fakeServer();
+    const tree = routes["GET tree"];
+    let fails = true;
+    routes["GET tree"] = (b) => { if (fails) throw Object.assign(new Error("x"), { api: { code: "WORKSPACE.UNREADABLE", message: "The folder cannot be read" } }); return tree(b); };
+    render(<App api={api} />);
+    const skeleton = screen.getByRole("region", { name: "Loading the workspace" });
+    expect(skeleton.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByText("Loading the workspace…")).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/The workspace could not be loaded\. The folder cannot be read/);
+    expect(screen.queryByRole("region", { name: "Loading the workspace" })).toBeNull();
+    fails = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("tree", { name: "Folders" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("reopens the items left open, read-only with a Loading bar until toolkits and checks are ready (Phase 1.10)", async () => {
+    const first = render(<App api={fakeServer().api} />);
+    await openIntake();
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("ooa.studio.tabs.open")!)).toEqual(["Finance/Invoices/Invoice intake.flow.json"]));
+    first.unmount();
+
+    const { api } = fakeServer();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const packages = api.packages.bind(api);
+    api.packages = async () => { await gate; return packages(); };
+    render(<App api={api} />);
+    expect((await screen.findByRole("tab", { name: "Invoice intake" })).getAttribute("aria-selected")).toBe("true");
+    const steps = await screen.findByRole("region", { name: "Agent steps" });
+    expect((await screen.findByText(/Invoice intake is read-only until its toolkits and checks are ready/)).getAttribute("role")).toBe("status");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    // before the toolkits load, the steps show without their names; a change is refused, as on a clone
+    const cards = () => within(steps).getAllByRole("button").filter((x) => x.classList.contains("st-step"));
+    const before = stepNames(steps);
+    drag(cards()[0], cards()[2]);
+    expect(stepNames(steps)).toEqual(before);
+    expect(screen.getByText(/Invoice intake is still loading/)).toBeTruthy();
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByText(/read-only until its toolkits/)).toBeNull());
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: /1 problem\. Open the Problems tab/ })).toBeTruthy();   // its check at start
+    drag(stepButton(steps, "Open workbook"), stepButton(steps, "Write to log"));
+    expect(stepNames(steps)).toEqual(["Loop", "Write to log", "Open workbook"]);
+  });
+
+  it("does not reopen items inside the console, nor items no longer in the workspace (Phase 1.10)", async () => {
+    localStorage.setItem("ooa.studio.tabs.open", JSON.stringify(["Finance/Invoices/Invoice intake.flow.json"]));
+    const embedded = render(<App api={fakeServer().api} embedded={{ onPublic: () => {}, onEditing: () => {} }} />);
+    expect(await screen.findByRole("tree", { name: "Folders" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Invoice intake" })).toBeNull();
+    embedded.unmount();
+    localStorage.setItem("ooa.studio.tabs.open", JSON.stringify(["Finance/Gone.flow.json"]));
+    render(<App api={fakeServer().api} />);
+    expect(await screen.findByRole("tree", { name: "Folders" })).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem("ooa.studio.tabs.open")).toBe("[]"));
+    expect(screen.queryByRole("tablist", { name: "Open items" })).toBeNull();
+  });
 });

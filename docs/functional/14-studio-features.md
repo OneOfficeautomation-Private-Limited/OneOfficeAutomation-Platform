@@ -51,6 +51,14 @@ the Output panel. Studio remembers each panel's state in the browser (`panel.act
 `output.min`). Debug and Check in show only while an agent is open; Check the agent is in the steps toolbar's More menu.
 Studio inside the console has no status bar: the console's own top bar names the user and the page.
 
+**Loading** (since 3 Dec 2026). While the workspace loads, the Agents page shows its shape as skeleton rows (a folder
+tree and list rows, `aria-busy`, with a hidden "Loading the workspace" label) instead of a blank page. If the workspace
+cannot be read, the page says why and offers **Retry**, which loads everything again. Studio on its own remembers the
+items open when it was left (`tabs.open`, `tabs.active` in the browser) and reopens them at the next start; items no
+longer in the workspace are skipped. A reopened item is read-only, with a thin "Loading…" bar, until the toolkits are
+loaded and (for an agent) its check is back; edits are refused the same way as on a read-only clone, and Save is off.
+Studio inside the console does not reopen items: its Agents page starts on its list.
+
 ## 2. Automation home and the Create menu
 
 The home lists the workspace's items. **+ Create** offers: Agent, Agent from a blueprint, Headless API agent, Form,

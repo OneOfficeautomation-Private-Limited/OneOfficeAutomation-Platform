@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   type CrStatus, StudioApi, type AgentSummary, type Blueprint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
 } from "../api/client";
-import { AgentInputs, Button, CommandPalette, Dialog, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover } from "../components";
+import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
 import { FileProperties } from "./FileProperties";
 import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
@@ -44,10 +44,14 @@ type AgentTab = {
   list?: string | null;
   /** Opened from a Run agent step: the way back, parent by parent (breadcrumb). */
   trail?: Trail[];
+  /** Reopened at start (Phase 1.10): read-only until the toolkits are loaded and its check is back. */
+  loading?: boolean;
+  /** Its check at start is still running. */
+  checking?: boolean;
 };
 type Trail = { path: string; name: string; stepId: string; line: number };
 /** One open form, workflow, document type, Prompt Skill or script: its text, the saved text, and undo and redo history. */
-type ItemTab = { kind: "item"; path: string; name: string; itemType: WorkspaceNode["type"]; text: string; saved: string; past: string[]; future: string[] };
+type ItemTab = { kind: "item"; path: string; name: string; itemType: WorkspaceNode["type"]; text: string; saved: string; past: string[]; future: string[]; loading?: boolean };
 type OpenTab = AgentTab | ItemTab;
 const MAX_TABS = 10;
 const MAX_UNDO = 100;
@@ -121,24 +125,37 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   const [askTrigger, setAskTrigger] = useState<{ kind: string; n: number } | null>(null);   // a workspace trigger picked in the command list   // AI agents shown as plain steps instead of in the AI agent editor
 
   const fail = (e: unknown) => setError(errorText(e));
+  // Phase 1.10: the first load shows skeleton rows; when it fails, the main area says why and offers Retry (a later
+  // reload that fails keeps the list and says so in the red bar)
+  const [treeError, setTreeError] = useState<string | null>(null);
+  const [packagesReady, setPackagesReady] = useState(false);
+  const hasTree = useRef(false);
   const reloadTree = useCallback(() => {
     api.agents().then(setAgents).catch(() => setAgents([]));
     api.modelConnections().then(setConnections).catch(() => setConnections(null));
-    return api.tree().then(setTree).catch(fail);
+    return api.tree().then((t) => { hasTree.current = true; setTree(t); setTreeError(null); },
+      (e) => { if (hasTree.current) fail(e); else setTreeError(errorText(e)); });
   }, [api]);
-  useEffect(() => {
+  const loadAll = useCallback(() => {
+    setTreeError(null);
     api.info().then(setInfo).catch(fail);
-    api.packages().then(setPackages).catch(fail);
+    api.packages().then(setPackages).catch(fail).finally(() => setPackagesReady(true));
     api.crStatus().then(setCr).catch(() => setCr({ connected: false }));
     api.blueprints().then((b) => setBlueprints(b ?? [])).catch(() => setBlueprints([]));   // without them Create offers a blank agent only
     api.whatsNew().then(setNews, () => setNews([]));   // an older server has none: Help shows no dot
     reloadTree();
-  }, [api, reloadTree]);
+  }, [api, reloadTree]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAll(); }, [loadAll]);
 
   const current = tabs.find((t) => t.path === active) ?? null;
   useEffect(() => { document.title = current ? current.name + " · OneAgentStudio" : "One CommandCenter"; }, [current?.name]);   // eslint-disable-line react-hooks/exhaustive-deps
   const agent = current?.kind === "agent" ? current : null;
   const isClone = !!agent && repoStates[agent.path]?.status === "cloned";
+  // read-only: a clone (item 21), or a tab reopened at start that is still loading (Phase 1.10); one path refuses edits
+  const locked = isClone || !!current?.loading;
+  const lockedWhy = (t: OpenTab) => repoStatesRef.current[t.path]?.status === "cloned"
+    ? t.name + " is a read-only clone. Check it out, or copy it to Private, to change it."
+    : t.loading ? t.name + " is still loading. You can change it once its toolkits and checks are ready." : null;
   const item = current?.kind === "item" ? current : null;
   // a file or folder was renamed or moved: open tabs in it follow (an item's tab takes the new name)
   const moved = (from: string, to: string) => {
@@ -155,16 +172,62 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   const patch = (path: string, change: (t: AgentTab) => AgentTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "agent" ? change(t) : t));
   const patchItem = (path: string, change: (t: ItemTab) => ItemTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "item" ? change(t) : t));
 
+  // ---- Phase 1.10: the items open when Studio was left come back at the next start (Studio on its own: in the console,
+  // its Agents page starts on its list). They are read-only until the toolkits are loaded and each agent's check is back.
+  const [savedTabs, setSavedTabs] = usePersistent<string[]>("tabs.open", []);
+  const [savedActive, setSavedActive] = usePersistent<string | null>("tabs.active", null);
+  const restored = useRef(!!embedded || !savedTabs.length);
+  const [restoreDone, setRestoreDone] = useState(restored.current);
+  useEffect(() => {
+    if (restored.current || !tree) return;
+    restored.current = true;
+    const want = savedTabs.slice(0, MAX_TABS).map((p) => findNode(tree, p))
+      .filter((n): n is WorkspaceNode => !!n && (n.type === "bot" || EDITABLE.includes(n.type)));
+    (async () => {
+      for (const n of want) {
+        try {
+          if (n.type === "bot") {
+            const flow = await api.bot(n.path);
+            setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "agent", path: n.path, name: flow.name || n.name, flow, saved: JSON.stringify(flow), past: [], future: [],
+              selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, breakpoints: [], loading: true, checking: true }]);
+            api.validate(flow).then((found) => patch(n.path, (t) => ({ ...t, problems: found, checked: true, checking: false })),
+              () => patch(n.path, (t) => ({ ...t, checking: false })));
+          } else {
+            const it = await api.item(n.path);
+            setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "item", path: n.path, name: displayName(n), itemType: it.type, text: it.text, saved: it.text, past: [], future: [], loading: true }]);
+          }
+        } catch { /* moved, deleted or unreadable since: not reopened */ }
+      }
+      if (savedActive && want.some((n) => n.path === savedActive)) setActive((a) => a ?? savedActive);
+      setRestoreDone(true);
+    })();
+  }, [tree]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ready: the toolkits are loaded, and an agent's check is back
+  const ready = (t: OpenTab) => t.loading && packagesReady && !(t.kind === "agent" && t.checking);
+  useEffect(() => {
+    if (tabs.some(ready)) setTabs((all) => all.map((t) => ready(t) ? { ...t, loading: false } : t));
+  }, [packagesReady, tabs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // what is open is remembered for the next start (only when it changes)
+  const openPaths = JSON.stringify(tabs.map((t) => t.path));
+  useEffect(() => {
+    if (!restoreDone || embedded) return;
+    setSavedTabs(JSON.parse(openPaths) as string[]);
+    setSavedActive(active);
+  }, [openPaths, active, restoreDone]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // ---- editing: every change keeps the previous flow for Undo ----
   const edit = (next: Flow, select?: string[]) => {
     if (!agent || next === agent.flow) return;   // nothing changed (a drop on itself, a move past the end)
-    // a clone is read-only (AA): it is checked out, or copied to Private, to be changed
-    if (repoStatesRef.current[agent.path]?.status === "cloned") { setNotice(agent.name + " is a read-only clone. Check it out, or copy it to Private, to change it."); return; }
+    // a clone is read-only (AA): it is checked out, or copied to Private, to be changed; a reopened tab waits to load
+    const why = lockedWhy(agent);
+    if (why) { setNotice(why); return; }
     patch(agent.path, (t) => ({ ...t, flow: next, past: [...t.past, t.flow].slice(-MAX_UNDO), future: [],
       selected: select ?? t.selected }));
   };
   const editItem = (text: string) => {
     if (!item || text === item.text) return;
+    const why = lockedWhy(item);
+    if (why) { setNotice(why); return; }
     patchItem(item.path, (t) => ({ ...t, text, past: [...t.past, t.text].slice(-MAX_UNDO), future: [] }));
   };
   const undo = () => {
@@ -635,7 +698,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         <div className="st-top-actions">
           {/* only what works today, never faded buttons: Run and Debug join here in P3 */}
           {current && <>
-                <Button kind="primary" icon="save" onClick={() => save(current.path)} disabled={isClone} title={isClone ? "A clone is read-only" : withKey("Save", "app.save")}>Save</Button>
+                <Button kind="primary" icon="save" onClick={() => save(current.path)} disabled={locked} title={isClone ? "A clone is read-only" : current.loading ? "Still loading" : withKey("Save", "app.save")}>Save</Button>
                 {!agent ? null : running
                   ? <Button kind="danger" icon="close" onClick={stopRun} title={withKey("Stop the run", "run.stop")}>Stop run</Button>
                   : <>
@@ -736,6 +799,8 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
               ))}
             </div>
           )}
+          {current?.loading && <div className="st-loading-bar" role="status">
+            <span className="st-loading-line" aria-hidden="true" />Loading… {current.name} is read-only until its toolkits and checks are ready.</div>}
           {agent && isAiAgent(agent.flow) && !asSteps.includes(agent.path)
             ? <AiAgentEditor key={agent.path} api={api} flow={agent.flow} onEdit={(f) => edit(f)} agents={agents} connections={connections}
                 onNewConnection={() => setWizard(true)} run={agent.run} onTry={(request) => go(agent.path, { request }, false)}
@@ -767,7 +832,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                     request={repoLink} onRequestDone={() => setRepoLink(null)} onNotice={setNotice} onError={fail} />} onRepoLink={setRepoLink} search={search} blueprints={blueprints.filter((b) => allInstalled([...b.steps, ...(b.subflows ?? []).flatMap((s) => s.steps), ...(b.onError?.steps ?? [])], packages))} onOpen={open} onCreated={created} onNewFolder={(p) => setNewFolderIn(p)} onDelete={setDeleting}
                   repo={cr.connected ? { states: repoStates, onCheckIn: setCheckingIn, onUndo: (local, repoPath) => setUndoing({ local, repoPath }), onRevert: setReverting } : undefined}
                   api={api} onMoved={moved} onChanged={() => { loadStates(); return reloadTree(); }} onNotice={setNotice} onError={fail} />
-              : <p className="st-pad">Loading the workspace…</p>}
+              : treeError
+              ? <PageRetry.Provider value={loadAll}><div className="st-pad"><PageError text={"The workspace could not be loaded. " + treeError} /></div></PageRetry.Provider>
+              : <WorkspaceSkeleton />}
         </MainTag>
         {!embedded && <HelpPanel page={active ?? view} links={!active ? <HelpLinks k={"studio:agents-" + agentsTab()} long /> : undefined} />}
         {embedded && repoHost && <div hidden><PublicRepository api={api} status={cr} home={crHome} onStatus={setCr} onCheckOut={checkOut} onOpenLocal={openLocal}
@@ -953,5 +1020,23 @@ function ItemView({ tab, tree, onChange, canUndo, canRedo, onUndo, onRedo, api, 
         : tab.itemType === "objects" ? <ObjectRepositoryEditor data={data} onChange={set} />
         : <SkillEditor data={data} onChange={set} name={tab.path.split("/").pop()!.replace(/\.json$/i, "")} />}
     </div>
+  );
+}
+
+/**
+ * While the workspace loads (Phase 1.10): the Agents page's shape in grey bars, a folder tree on the left and rows on
+ * the right, instead of a blank page. Busy for screen readers, with a hidden "Loading the workspace" label.
+ */
+function WorkspaceSkeleton() {
+  const bar = (w: string, i: number) => <span key={i} className="st-skel-bar" style={{ width: w }} />;
+  return (
+    <section className="st-page st-skel" aria-busy="true" aria-label="Loading the workspace">
+      <span className="st-sr">Loading the workspace</span>
+      <div className="st-skel-head" aria-hidden="true">{bar("120px", 0)}</div>
+      <div className="st-page-body" aria-hidden="true">
+        <div className="st-skel-tree">{["70%", "55%", "62%", "48%", "66%"].map((w, i) => <div key={i} className="st-skel-row" style={{ paddingLeft: 10 + (i % 3) * 14 }}>{bar(w, i)}</div>)}</div>
+        <div className="st-skel-list">{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="st-skel-row">{bar(["38%", "52%", "30%", "46%", "41%", "34%", "49%"][i], 0)}{bar("14%", 1)}{bar("18%", 2)}</div>)}</div>
+      </div>
+    </section>
   );
 }

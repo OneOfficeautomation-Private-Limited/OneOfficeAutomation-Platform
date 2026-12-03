@@ -59,6 +59,11 @@ the editor; the browser tab then shows the item's name. Close the item to come b
 
 The first time Studio starts with an empty workspace, it copies in the sample agents so you have something to look at.
 
+While the workspace loads you see grey placeholder rows. If it cannot be loaded, the page says why; fix the cause (for
+example, start ONEOFFICEAUTOMATION again) and press **Retry**. The items you had open last time open again. For a
+moment they show a thin **Loading…** bar and cannot be changed; once their toolkits and checks are ready the bar goes
+and you can edit as usual.
+
 ## 3. The Agents page
 
 The home page is **Agents** (**Build > Agents** in the menu on the left). As in One CommandCenter, it has two

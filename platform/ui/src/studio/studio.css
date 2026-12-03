@@ -1335,3 +1335,17 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-news-item a { color: var(--ui-accent-text); }
 .st-news-head { display: flex; align-items: center; gap: 8px; }
 .st-news-date { margin-left: auto; color: var(--ui-text-2); font-size: 12px; white-space: nowrap; }
+/* Phase 1.10: skeleton rows while the workspace loads, and the thin bar on a reopened tab until it is ready */
+.st-skel-head { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border-bottom: 1px solid var(--ui-border); }
+.st-skel-tree { flex: 0 0 240px; padding: 8px 0; border-right: 1px solid var(--ui-border); }
+.st-skel-list { flex: 1; min-width: 0; padding: 4px 0; }
+.st-skel-row { display: flex; align-items: center; gap: 24px; height: 32px; padding: 0 12px; border-bottom: 1px solid var(--ui-divider); }
+.st-skel-tree .st-skel-row { border-bottom: 0; height: 28px; }
+.st-skel-bar { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #e3e8ef 0%, #eef2f6 50%, #e3e8ef 100%);
+  background-size: 200% 100%; animation: st-skel 1.4s ease-in-out infinite; }
+@keyframes st-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.st-loading-bar { position: relative; display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 2px 12px 4px; font-size: 12px;
+  color: var(--ui-text); background: var(--ui-running-bg); border-bottom: 1px solid var(--ui-border); overflow: hidden; }
+.st-loading-line { position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--ui-accent); animation: st-loading 1.2s ease-in-out infinite; }
+@keyframes st-loading { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .st-skel-bar, .st-loading-line { animation: none; } .st-loading-line { left: 0; width: 100%; } }
