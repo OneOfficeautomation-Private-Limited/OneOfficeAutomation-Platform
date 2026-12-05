@@ -1443,6 +1443,11 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-overview-mark.is-block { left: 1px; right: 5px; background: var(--ui-field); }
 .st-overview-mark.is-problem { background: #dc2626; z-index: 1; }
 .st-overview-mark.is-breakpoint { background: #7f1d1d; z-index: 2; }
+/* like the mark on the line: hollow when off, a white dot for a condition or hit count, a diamond for a logpoint */
+.st-overview-mark.is-bp-off { background: transparent; box-shadow: inset 0 0 0 1.5px #7f1d1d; }
+.st-overview-mark.is-bp-condition { background: radial-gradient(circle, #ffffff 0 1.5px, #7f1d1d 2px); }
+.st-overview-mark.is-bp-log { background: transparent; }
+.st-overview-mark.is-bp-log::after { content: ""; position: absolute; inset: 0; background: #7f1d1d; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .st-overview-mark.is-current { background: var(--ui-accent); z-index: 3; }
 .st-overview-mark:hover, .st-overview-mark:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
 /* under the block's icon (24 px wide), a corner from its middle to the label */

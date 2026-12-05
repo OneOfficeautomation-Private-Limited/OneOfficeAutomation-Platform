@@ -1023,7 +1023,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
               title="A named list of steps that Run subflow steps run, to reuse a part of this agent">Add a subflow</button>}
           </div>
         </section>
-        {view === "list" && <OverviewStrip rows={rows} problems={problemSteps} breakpoints={breakpoints} current={at}
+        {view === "list" && <OverviewStrip rows={rows} problems={problemSteps} breakpoints={bpList} current={at}
           onGo={(id) => list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: "center" })} />}
 
         {!rightHidden && <Splitter label="Resize the details panel" axis="x" grow={-1} value={rightWidth} min={260} max={680}

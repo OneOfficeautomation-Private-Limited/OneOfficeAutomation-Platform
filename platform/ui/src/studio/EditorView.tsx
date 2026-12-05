@@ -1,5 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { inTextField, is, keyOf, usePersistent, type MenuItem } from "../components";
+import type { Breakpoint } from "../api/client";
+import { describeBreakpoint, lookOf, type BreakpointLook } from "./breakpoints";
 import { isBlock } from "./flowEdit";
 import type { StepRow } from "./toolkits";
 
@@ -94,15 +96,16 @@ export function ZoomBox({ zoom, onZoom, onFit }: { zoom: number; onZoom: (z: num
   );
 }
 
-type Mark = { id: string; kind: "block" | "problem" | "breakpoint" | "current"; from: number; to: number; label: string };
+type Mark = { id: string; kind: "block" | "problem" | "breakpoint" | "current"; look?: BreakpointLook; from: number; to: number; label: string };
 
 /**
  * The overview strip along the right edge of the List view: grey for blocks, red for problems, dark red for breakpoints
- * and blue for the step a run is at, placed by line. Each mark is a button that scrolls to its line; the strip's summary
- * and the marks' names are the text alternative.
+ * and blue for the step a run is at, placed by line. A breakpoint looks like its mark on the line: hollow when switched
+ * off, with a white dot for a condition or hit count, a diamond for a logpoint. Each mark is a button that scrolls to its
+ * line; the strip's summary and the marks' names are the text alternative.
  */
 export function OverviewStrip({ rows, problems, breakpoints, current, onGo }:
-  { rows: StepRow[]; problems: ReadonlySet<string | undefined>; breakpoints: string[]; current: string | null; onGo: (id: string) => void }) {
+  { rows: StepRow[]; problems: ReadonlySet<string | undefined>; breakpoints: Breakpoint[]; current: string | null; onGo: (id: string) => void }) {
   if (!rows.length) return null;
   const marks: Mark[] = [];
   const total = rows.length;
@@ -114,16 +117,22 @@ export function OverviewStrip({ rows, problems, breakpoints, current, onGo }:
       marks.push({ id: r.step.id, kind: "block", from: i, to: end > i ? end : i, label: "Block on " + name(r) });
     }
     if (problems.has(r.step.id)) marks.push({ id: r.step.id, kind: "problem", from: i, to: i, label: "Problem on " + name(r) });
-    if (breakpoints.includes(r.step.id)) marks.push({ id: r.step.id, kind: "breakpoint", from: i, to: i, label: "Breakpoint on " + name(r) });
+    const bp = breakpoints.find((b) => b.step === r.step.id);
+    if (bp) {
+      const look = lookOf(bp), more = describeBreakpoint(bp).split(", ").slice(1).join(", ");
+      marks.push({ id: r.step.id, kind: "breakpoint", look, from: i, to: i, label: (look === "log" ? "Logpoint" : "Breakpoint") + " on " + name(r) + (more ? ", " + more : "") });
+    }
     if (current === r.step.id) marks.push({ id: r.step.id, kind: "current", from: i, to: i, label: "The run is at " + name(r) });
   });
   const count = (k: Mark["kind"]) => marks.filter((m) => m.kind === k).length;
-  const words = [[count("problem"), "problem"], [count("breakpoint"), "breakpoint"]].filter(([n]) => n).map(([n, w]) => n + " " + w + (n === 1 ? "" : "s"));
+  const plural = (n: number, w: string) => n ? n + " " + w + (n === 1 ? "" : "s") : "";
+  const off = marks.filter((m) => m.look === "off").length;
+  const words = [plural(count("problem"), "problem"), plural(count("breakpoint"), "breakpoint") + (off ? " (" + off + " switched off)" : "")].filter((w) => w.trim());
   return (
     <nav className="st-overview" aria-label="Overview of the steps">
       <p className="ui-sr">{(words.length ? words.join(", ") : "No problems or breakpoints") + (current ? "; the run is at a step" : "") + ". Each mark goes to its line."}</p>
-      {marks.map((m) => <button key={m.kind + m.id} type="button" className={"st-overview-mark is-" + m.kind} aria-label={m.label} title={m.label}
-        style={{ top: (m.from / total * 100) + "%", height: "max(4px, " + ((m.to - m.from + 1) / total * 100) + "%)" }} onClick={() => onGo(m.id)} />)}
+      {marks.map((m) => <button key={m.kind + m.id} type="button" className={"st-overview-mark is-" + m.kind + (m.look ? " is-bp-" + m.look : "")} aria-label={m.label} title={m.label}
+        style={{ top: (m.from / total * 100) + "%", height: "max(" + (m.look ? 6 : 4) + "px, " + ((m.to - m.from + 1) / total * 100) + "%)" }} onClick={() => onGo(m.id)} />)}
     </nav>
   );
 }
