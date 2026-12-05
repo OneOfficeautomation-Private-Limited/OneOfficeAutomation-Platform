@@ -1958,13 +1958,26 @@ describe("rebuilt One CommandCenter console", () => {
     expect((within(guard).getByLabelText("Mask personal data before it reaches a model") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(await within(guard).findByRole("checkbox", { name: /company-gpt/ }));
     fireEvent.change(within(guard).getByLabelText("Content check"), { target: { value: "log" } });
+    // Phase 4.7a: the prompt-injection check, tool rules in order (a new one asks a person first) and the approvers
+    fireEvent.change(within(guard).getByLabelText("Prompt injection"), { target: { value: "block" } });
+    expect(within(guard).getByText(/No tool rules/)).toBeTruthy();
+    fireEvent.click(within(guard).getByRole("button", { name: "Add rule" }));
+    fireEvent.change(within(guard).getByLabelText("Tool of rule 1"), { target: { value: "Finance/Payments/" } });
+    expect((within(guard).getByLabelText("What to do, rule 1") as HTMLSelectElement).value).toBe("ask");
+    fireEvent.click(within(guard).getByRole("button", { name: "Add rule" }));
+    fireEvent.change(within(guard).getByLabelText("Tool of rule 2"), { target: { value: "mcp:*" } });
+    fireEvent.change(within(guard).getByLabelText("What to do, rule 2"), { target: { value: "block" } });
+    fireEvent.click(within(guard).getByRole("button", { name: "Move rule 2 up" }));
+    expect((within(guard).getByLabelText("Tool of rule 1") as HTMLInputElement).value).toBe("mcp:*");
+    fireEvent.change(within(guard).getByLabelText(/^Approvers/), { target: { value: "role:supervisor" } });
     fireEvent.click(within(guard).getByRole("tab", { name: "Folders (0)" }));
     expect([...(within(guard).getByLabelText("Folder to add") as HTMLSelectElement).options].map((o) => o.value)).toEqual(["", "HR"]);
     fireEvent.change(within(guard).getByLabelText("Folder to add"), { target: { value: "HR" } });
     fireEvent.click(within(guard).getByRole("button", { name: "Add folder" }));
     await act(async () => { fireEvent.click(within(guard).getByRole("button", { name: "Create policy" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "policies", body: expect.objectContaining({ name: "HR AI", kind: "ai", folders: ["HR"],
-      rules: { mask: true, models: ["company-gpt"], content: "log" } }) }));
+      rules: { mask: true, models: ["company-gpt"], content: "log", injection: "block",
+        tool_rules: [{ tool: "mcp:*", action: "block" }, { tool: "Finance/Payments/", action: "ask" }], approvers: "role:supervisor" } }) }));
     // deleting asks first; the default cannot be deleted
     const list2 = await screen.findByRole("table", { name: "Policies list" });
     fireEvent.keyDown(within(list2).getByRole("button", { name: "Actions for Default code analysis" }), { key: "Enter" });
