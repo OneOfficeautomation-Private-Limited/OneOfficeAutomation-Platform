@@ -156,6 +156,9 @@ public final class AiAgentPackage {
         return out;
     }
 
+    /** Whether a tool of the step's MCP server needs a person's approval: named as mcp:NAME, or every tool with mcp:* (4.6). */
+    static boolean sensitiveMcp(Set<String> sensitive, String tool) { return sensitive.contains("mcp:" + tool) || sensitive.contains("mcp:*"); }
+
     /** Checks required arguments and rejects unknown ones; returns an error text for the model, or null when valid. */
     @SuppressWarnings("unchecked")
     static String checkArgs(Tool t, Map<String, Object> args) {
@@ -295,7 +298,7 @@ public final class AiAgentPackage {
                     description = "Knowledge indexes (Knowledge Q&A > Build index) the agent searches itself for facts, with a search_knowledge tool.") List<Object> knowledge,
             @Input(name = "mcp_server_url", type = OoaType.STRING, required = false, example = "https://mcp.example.com/mcp", description = "An MCP server whose tools the agent may use (Streamable HTTP).") String mcpUrl,
             @Input(name = "mcp_token", type = OoaType.CREDENTIAL, required = false, description = "The MCP server's bearer token, when it needs one.") Object mcpToken,
-            @Input(name = "mcp_tools", type = OoaType.LIST, required = false, description = "Which of the server's tools it may use (names); empty: all. Name them in sensitive_tools as mcp:NAME to need approval.") List<Object> mcpTools,
+            @Input(name = "mcp_tools", type = OoaType.LIST, required = false, description = "Which of the server's tools it may use (names); empty: all. Name them in sensitive_tools as mcp:NAME (or mcp:* for all of them) to need approval.") List<Object> mcpTools,
             @Input(name = "goal_file", type = OoaType.FILE, required = false, visibleWhen = "goal=", example = "Inbox/request.txt",
                     description = "A text file holding the goal, read as UTF-8 when the step runs (at most 1 MB).") String goalFile,
             @Input(name = "workspace_folder", type = OoaType.FILE, required = false, example = "Work/claims",
@@ -447,7 +450,7 @@ public final class AiAgentPackage {
         if (!indexes.isEmpty()) toolSpecs.add(Map.of("name", KNOWLEDGE_TOOL, "description", "Search the company's documents for passages that answer a question. Use it for facts and rules; cite what you use.",
                 "input_schema", Map.of("type", "object", "properties", Map.of("query", Map.of("type", "string", "description", "The question or words to look for.")), "required", List.of("query"))));
         for (var e : mcpTools.entrySet()) {
-            boolean sens = sensitive.contains("mcp:" + e.getValue().get("name"));
+            boolean sens = sensitiveMcp(sensitive, String.valueOf(e.getValue().get("name")));
             toolSpecs.add(Map.of("name", e.getKey(), "description", String.valueOf(e.getValue().getOrDefault("description", "")) + (sens ? " (Needs human approval; may be denied.)" : ""),
                     "input_schema", e.getValue().get("inputSchema") instanceof Map<?, ?> sch ? sch : Map.of("type", "object")));
         }
@@ -503,7 +506,7 @@ public final class AiAgentPackage {
                 else if (t == null && ft == null && mcpTools.containsKey(tc.name())) {
                     Map<String, Object> mt = mcpTools.get(tc.name());
                     String server = String.valueOf(mt.get("name"));
-                    if (sensitive.contains("mcp:" + server) && !approve(ctx, "mcp:" + server, tc.args(), extras, trace)) {
+                    if (sensitiveMcp(sensitive, server) && !approve(ctx, "mcp:" + server, tc.args(), extras, trace)) {
                         content = JsonLite.write(Map.of("status", "denied", "error", "A person did not approve this action. Do not retry; explain the outcome."));
                         trace.add(Map.of("type", "approval", "tool", "mcp:" + server, "status", "denied"));
                     } else {

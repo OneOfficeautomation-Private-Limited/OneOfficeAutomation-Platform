@@ -49,6 +49,10 @@ public final class CodeAnalysis {
         // Phase 4.6: AI agent steps that a run can rely on to stop (Q8): a time limit, and turns and tokens within the thresholds
         rule("ai_agent_limits", true, "warning", ordered("max_steps", 25, "max_tokens", 200_000),
                 "AI agent steps have a time limit, and their model turns and tokens stay within the thresholds (no limit given as a variable)");
+        // Q9: the tools listed (agent ids, paths or folders; mcp:NAME, mcp:*, a2a:NAME, a2a:*) need a person's approval
+        rule("ai_agent_sensitive_tools", true, "warning", ordered("tools", List.of(), "open_mcp_servers", true, "need_approvers", true),
+                "AI agents ask a person before using a sensitive tool (agent ids, paths or folders, mcp:NAME, mcp:*, a2a:NAME); "
+                        + "also MCP servers with every tool offered, and approval with nobody named to ask");
     }
 
     /** Settings in the order they are shown. */
@@ -190,15 +194,50 @@ public final class CodeAnalysis {
      * not signed in to One CommandCenter.
      */
     public static Map<String, Object> analyzeWithDefaults(Map<String, Object> flow) {
-        Map<String, Object> rep = report(null, null, check(flow, effective(Map.of())));
+        Map<String, Object> rep = report(null, null, check(flow, effective(Map.of()), null));
         rep.put("policy", Policies.DEFAULT_NAME);
         rep.put("defaults", true);
         return rep;
     }
 
-    /** Checks a flow against a policy (the agent's folder's, from policyFor). */
+    /**
+     * Phase 4.6: what some rules need from the repository: an agent id's path and its latest checked-in content (null
+     * when there is no such agent). Studio's offline analysis has no repository, so it passes none.
+     */
+    public interface Repo {
+        String pathOf(String agentId);
+        Map<String, Object> latest(String agentId);
+    }
+
+    /** The repository as the rules see it, for one check (each agent looked up once). */
     @SuppressWarnings("unchecked")
-    public static List<Map<String, Object>> check(Map<String, Object> flow, Map<String, Object> policy) {
+    Repo repo() {
+        Map<String, Optional<String>> paths = new HashMap<>();
+        Map<String, Optional<Map<String, Object>>> flows = new HashMap<>();
+        return new Repo() {
+            public String pathOf(String agentId) {
+                return paths.computeIfAbsent(agentId, k -> {
+                    Map<String, Object> r = db.one("SELECT path FROM bots WHERE bot_id = ? AND deleted_at IS NULL", k);
+                    return Optional.ofNullable(r == null ? null : (String) r.get("path"));
+                }).orElse(null);
+            }
+            public Map<String, Object> latest(String agentId) {
+                return flows.computeIfAbsent(agentId, k -> {
+                    String path = pathOf(k);
+                    if (path == null) return Optional.empty();
+                    try { return Optional.ofNullable((Map<String, Object>) ctx.agentContent(path, "latest").get("flow")); }
+                    catch (OoaException e) { return Optional.empty(); }
+                }).orElse(null);
+            }
+        };
+    }
+
+    /** Checks a flow against a policy (the agent's folder's, from policyFor), with the repository for the rules that need it. */
+    public List<Map<String, Object>> check(Map<String, Object> flow, Map<String, Object> policy) { return check(flow, policy, repo()); }
+
+    /** Checks a flow against a policy; without a repository (null) the rules that need one skip what they cannot know. */
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> check(Map<String, Object> flow, Map<String, Object> policy, Repo repo) {
         Map<String, Object> rules = (Map<String, Object>) policy.get("rules");
         List<Violation> out = new ArrayList<>();
         List<Object> top = (List<Object>) flow.getOrDefault("steps", List.of());
@@ -335,6 +374,22 @@ public final class CodeAnalysis {
                         if (why != null) out.add(new Violation("ai_agent_limits", sev, id(s), "The AI agent " + why + ". Give it limits a run cannot pass"));
                     }
                 }
+                case "ai_agent_sensitive_tools" -> {
+                    List<String> listed = csv(p.get("tools"));
+                    for (Map<String, Object> s : all) {
+                        if (!AI_AGENT.equals(s.get("action"))) continue;
+                        Map<String, Object> a = args(s);
+                        List<String> missing = unmarkedSensitive(a, listed, repo);
+                        if (!missing.isEmpty()) out.add(new Violation("ai_agent_sensitive_tools", sev, id(s), "The AI agent may use sensitive tools without asking a person: "
+                                + String.join(", ", missing) + ". Tick Needs a person's approval for them"));
+                        boolean mcp = a.get("mcp_server_url") instanceof String u && !u.isBlank();
+                        if (flag(p.get("open_mcp_servers")) && mcp && csv(a.get("mcp_tools")).isEmpty())
+                            out.add(new Violation("ai_agent_sensitive_tools", sev, id(s), "The AI agent may use every tool the MCP server offers; list the tools it needs (mcp_tools)"));
+                        if (flag(p.get("need_approvers")) && !csv(a.get("sensitive_tools")).isEmpty() && (!(a.get("approvers") instanceof String ap) || ap.isBlank()))
+                            out.add(new Violation("ai_agent_sensitive_tools", sev, id(s), "Tools that need a person's approval have no approvers: in an unattended run they are refused, "
+                                    + "unless the folder's AI guardrails name approvers. Name approvers (user:NAME or role:NAME)"));
+                    }
+                }
                 default -> { }
             }
         }
@@ -343,6 +398,49 @@ public final class CodeAnalysis {
 
     @SuppressWarnings("unchecked")
     static Map<String, Object> args(Map<String, Object> s) { return s.get("args") instanceof Map<?, ?> a ? (Map<String, Object>) a : Map.of(); }
+
+    /** A yes/no setting: true unless it is false (a value saved as text before 4.6d counts too). */
+    static boolean flag(Object v) { return !(Boolean.FALSE.equals(v) || "false".equalsIgnoreCase(String.valueOf(v).strip())); }
+
+    /**
+     * Q9: the tools an AI agent step may use that the rule lists as sensitive but the step does not mark as needing a
+     * person's approval (sensitive_tools): its tool agents (by id, path or folder; paths need the repository), the tools
+     * of its own MCP server (mcp:NAME, or mcp:* for all of them) and its outside tools (mcp:NAME, a2a:NAME, or kind:*).
+     */
+    static List<String> unmarkedSensitive(Map<String, Object> a, List<String> listed, Repo repo) {
+        List<String> missing = new ArrayList<>();
+        if (listed.isEmpty()) return missing;
+        Set<String> marked = new HashSet<>(csv(a.get("sensitive_tools")));
+        for (String tool : csv(a.get("tools"))) {
+            if (tool.isBlank() || marked.contains(tool)) continue;
+            String path = repo == null ? null : repo.pathOf(tool);
+            if (agentListed(listed, tool, path)) missing.add(path == null ? tool : path.replaceAll("\\.flow\\.json$", ""));
+        }
+        if (a.get("mcp_server_url") instanceof String u && !u.isBlank() && !marked.contains("mcp:*")) {
+            List<String> named = csv(a.get("mcp_tools"));
+            if (named.isEmpty()) { if (listed.stream().anyMatch(e -> e.startsWith("mcp:"))) missing.add("every tool of the MCP server (mcp:*)"); }
+            else for (String n : named) if (!marked.contains("mcp:" + n) && (listed.contains("mcp:" + n) || listed.contains("mcp:*"))) missing.add("mcp:" + n);
+        }
+        for (String o : csv(a.get("outside_tools"))) {
+            List<String> names = o.startsWith("mcp:") || o.startsWith("a2a:") ? List.of(o) : List.of("mcp:" + o, "a2a:" + o);
+            boolean isMarked = marked.contains(o) || names.stream().anyMatch(n -> marked.contains(n) || marked.contains(n.substring(0, 4) + "*"));
+            boolean isListed = names.stream().anyMatch(n -> listed.contains(n) || listed.contains(n.substring(0, 4) + "*"));
+            if (!isMarked && isListed) missing.add(names.size() == 1 ? o : o + " (outside tool)");
+        }
+        return missing;
+    }
+
+    /** Whether an agent tool is in the list: its id, its path (with or without .flow.json), or a folder it is in. */
+    static boolean agentListed(List<String> listed, String id, String path) {
+        for (String e : listed) {
+            if (e.isBlank() || e.startsWith("mcp:") || e.startsWith("a2a:")) continue;
+            if (e.equals(id)) return true;
+            if (path == null) continue;
+            String folder = e.replaceAll("/+$", "");
+            if (e.equals(path) || (e + ".flow.json").equals(path) || (!folder.isEmpty() && path.startsWith(folder + "/"))) return true;
+        }
+        return false;
+    }
 
     /** A setting given as a variable or an expression ($x$, ${x}, {"expr": ...}): its value is only known when the agent runs. */
     static boolean variable(Object v) {

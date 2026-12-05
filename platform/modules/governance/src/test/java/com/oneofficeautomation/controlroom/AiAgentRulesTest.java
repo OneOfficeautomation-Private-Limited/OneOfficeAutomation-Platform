@@ -61,4 +61,50 @@ class AiAgentRulesTest {
             {"id":"big","action":"ooa.ai_agent/run","args":{"max_steps":40,"max_tokens_total":500000,"max_duration_seconds":600}}"""), pol)
             .stream().noneMatch(v -> "ai_agent_limits".equals(v.get("rule"))));
     }
+
+    List<Map<String, Object>> sensitive(Map<String, Object> rule, Map<String, Object> flow) {
+        Map<String, Object> pol = CodeAnalysis.effective(Map.of("rules", Map.of("ai_agent_sensitive_tools", rule)));
+        return ca().check(flow, pol).stream().filter(v -> "ai_agent_sensitive_tools".equals(v.get("rule"))).toList();
+    }
+
+    @Test void sensitiveToolsNeedApprovalAndApprovers() {
+        cr.checkin(admin, "Finance/Payments/Refund.flow.json", RepositoryLifecycleTest.flow("refund"), "v1", true, null);
+        cr.checkin(admin, "Finance/Lookup.flow.json", RepositoryLifecycleTest.flow("lookup"), "v1", true, null);
+        // nothing is listed: no finding about unmarked tools; approvers are still asked for when a tool needs approval
+        String steps = """
+            {"id":"one","action":"ooa.ai_agent/run","args":{"tools":["refund","lookup"],"sensitive_tools":[],"approvers":"role:supervisor"}},
+            {"id":"two","action":"ooa.ai_agent/run","args":{"tools":["lookup"],"sensitive_tools":["lookup"],"mcp_server_url":"https://mcp.example.com/mcp","mcp_tools":["read","write"],
+              "outside_tools":["mcp:crm","billing"]}}""";
+        List<Map<String, Object>> f = sensitive(Map.of(), agent(steps));
+        assertEquals(1, f.size(), String.valueOf(f));
+        assertEquals("two", f.get(0).get("step"));
+        assertTrue(String.valueOf(f.get(0).get("message")).contains("no approvers"));
+
+        // a folder, an MCP tool and an outside tool listed: the step leaves them unmarked
+        f = sensitive(Map.of("params", Map.of("tools", List.of("Finance/Payments", "mcp:write", "a2a:billing", "mcp:crm"))), agent(steps));
+        List<String> msgs = f.stream().map(v -> v.get("step") + ": " + v.get("message")).toList();
+        assertEquals(3, f.size(), String.valueOf(msgs));
+        assertTrue(msgs.get(0).startsWith("one:") && msgs.get(0).contains("Finance/Payments/Refund") && !msgs.get(0).contains("Lookup"), msgs.get(0));
+        assertTrue(msgs.get(1).startsWith("two:") && msgs.get(1).contains("mcp:write") && msgs.get(1).contains("mcp:crm") && msgs.get(1).contains("billing (outside tool)")
+                && !msgs.get(1).contains("mcp:read"), msgs.get(1));
+
+        // marked (by id, mcp:*, a2a:NAME and NAME): only the missing approvers are left
+        f = sensitive(Map.of("params", Map.of("tools", List.of("Finance/Payments/Refund.flow.json", "mcp:*", "a2a:*"))), agent("""
+            {"id":"ok","action":"ooa.ai_agent/run","args":{"tools":["refund"],"sensitive_tools":["refund","mcp:*","a2a:billing","mcp:crm"],
+              "mcp_server_url":"https://mcp.example.com/mcp","mcp_tools":["read"],"outside_tools":["billing","mcp:crm"]}}"""));
+        assertEquals(1, f.size(), String.valueOf(f));
+        assertTrue(String.valueOf(f.get(0).get("message")).contains("no approvers"));
+
+        // an MCP server with every tool offered; switched off by the rule's yes/no settings (saved as text before 4.6d too)
+        String open = """
+            {"id":"open","action":"ooa.ai_agent/run","args":{"mcp_server_url":"https://mcp.example.com/mcp","sensitive_tools":["mcp:x"]}}""";
+        f = sensitive(Map.of(), agent(open));
+        assertEquals(2, f.size(), String.valueOf(f));
+        assertTrue(String.valueOf(f.get(0).get("message")).contains("every tool the MCP server offers"));
+        assertTrue(sensitive(Map.of("params", Map.of("open_mcp_servers", false, "need_approvers", "false")), agent(open)).isEmpty());
+        // without the repository (Studio offline) an agent is matched by its id only
+        assertTrue(CodeAnalysis.check(agent(steps), CodeAnalysis.effective(Map.of("rules", Map.of("ai_agent_sensitive_tools",
+                Map.of("params", Map.of("tools", List.of("Finance/Payments"), "need_approvers", false))))), null)
+                .stream().noneMatch(v -> "ai_agent_sensitive_tools".equals(v.get("rule"))));
+    }
 }
