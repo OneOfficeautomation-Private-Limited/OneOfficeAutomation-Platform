@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, ItemModel, RunnerPool, WorkItem, WorkQueue } from "../api/cr";
-import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, principalLabel, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError } from "../components";
+import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, principalLabel, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError,
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
@@ -30,6 +31,16 @@ function save(name: string, text: string, type: string) {
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
+/** Group by, one line each (Phase 3.1). A queue's folder is the folder of the agent that works it. */
+const QUEUE_GROUPS: GroupChoice<WorkQueue>[] = [
+  { key: "folder", label: "Folder", value: (x) => x.bot_path ? x.bot_path.split("/").slice(0, -1).join("/") : null },
+  { key: "status", label: "Status", value: (x) => x.processing ? "On" : "Off" },
+];
+const ITEM_GROUPS: GroupChoice<WorkItem>[] = [
+  { key: "status", label: "Status", value: (it) => statusName(it.status) },
+  { key: "tag", label: "Tag", value: (it) => (it.tags ?? []).join(", ") },
+  { key: "attempts", label: "Attempts", value: (it) => String(it.attempts) },
+];
 
 const HELP: HelpTopic = { title: "Work queues",
   about: "Lists of work items, such as invoices, tickets or orders, that an agent works one by one on a runner pool, with retries and a service level. "
@@ -89,10 +100,15 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   const [list, setList] = useState<WorkQueue[] | null>(null);
   const [pools, setPools] = useState<RunnerPool[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<null | { kind: "edit"; queue: WorkQueue | null } | { kind: "models" } | { kind: "import" }>(null);
   // a queue's own page, in place of the list; #/queues?queue=<id> (Work queue insights) opens it
-  const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("queue"));
+  const [openId, setOpenId] = useState<string | null>(() => addressQuery().get("queue"));
+  // the list in the address (Phase 3.1): #/queues?q=…&group=folder&page=2, while no queue is open
+  const filters = useListState({ page: "queues", keys: ["q", "group", "page"], text: ["q"], active: !openId });
+  const q = filters.values.q;
+  const [size, setSize] = useRowsPerPage("queues", 50);
+  const group = groupChoice(QUEUE_GROUPS, filters.values.group);
+  const [folded, fold] = useFolded(filters.values.group);
   const [version, setVersion] = useState(0);   // read the open queue again after its settings change
   const can = (p: string) => user.permissions.includes(p);
 
@@ -101,10 +117,11 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
     catch (e) { setError(message(e)); }
   }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (location.hash.includes("?")) history.replaceState(null, "", "#/queues"); }, []);
+  useEffect(() => { setAddressKeys("queues", { queue: null }); }, []);   // the queue named in the address is open; the address then keeps the list
   useEffect(() => { const t = setInterval(() => { if (!dialog && !openId) load(); }, 10_000); return () => clearInterval(t); }, [load, dialog, openId]);
   const poolName = (id?: string | null) => id ? pools.find((p) => p.id === id)?.name ?? id : "Not chosen";
   const shown = useMemo(() => (list ?? []).filter((x) => !q.trim() || (x.name + " " + (x.description ?? "") + " " + (x.bot_path ?? "")).toLowerCase().includes(q.trim().toLowerCase())), [list, q]);
+  const pageOf = pageRows(shown, filters.page, size);
 
   const totals = (list ?? []).reduce((t, x) => ({ waiting: t.waiting + waiting(x), failed: t.failed + (x.counts.failed ?? 0), overdue: t.overdue + (x.overdue ?? 0) }), { waiting: 0, failed: 0, overdue: 0 });
   const setOn = (x: WorkQueue) => api.setProcessing(x.id, !x.processing).then(() => { onNotice((x.processing ? "Stopped " : "Started ") + x.name + "."); load(); }, (e) => setError(message(e)));
@@ -137,18 +154,23 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search work queues" placeholder="Search work queues" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search work queues" placeholder="Search work queues" value={q} onChange={(e) => filters.set({ q: e.target.value })} /></span>
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="Work queues list tools"><RefreshButton onClick={load} /></div>
+        <div className="cc-list-right" role="toolbar" aria-label="Work queues list tools">
+          <GroupBy choices={QUEUE_GROUPS} value={group?.key ?? ""} onChange={(g) => filters.set({ group: g })} />
+          <RefreshButton onClick={load} />
+        </div>
       </div>
       <div className="cc-list-panel">
+        <FilterSummary table="Work queues list" shown={shown.length} total={list?.length ?? null} noun={["queue", "queues"]}
+          chips={chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }])} onClear={() => filters.reset(["group"])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Work queues list">
             <thead><tr><th scope="col">Status</th><th scope="col">Queue</th><th scope="col">Agent</th><th scope="col">Runner pool</th><th scope="col">Waiting</th>
               <th scope="col">In progress</th><th scope="col">Succeeded</th><th scope="col">Failed</th><th scope="col">Service level</th>
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {shown.map((x) => (
+              {groupedRows({ rows: pageOf, choice: group, folded, onFold: fold, span: 10, row: (x) => (
                 <tr key={x.id} onClick={rowClick(() => setOpenId(x.id))}>
                   <td><span className={"cc-pill is-" + (x.processing ? "active" : "disabled")}><span className="cc-pill-dot" />{x.processing ? "On" : "Off"}</span></td>
                   <td title={x.description ?? undefined}><strong>{x.name}</strong></td>
@@ -158,13 +180,13 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
                   <td>{x.sla_minutes ? x.sla_minutes + " min" : <span className="cc-none">None</span>}{x.overdue ? <span className="cc-risk">{x.overdue} past it</span> : null}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + x.name} items={rowMenu(x)} /></td>
                 </tr>
-              ))}
+              ) })}
               {list && !shown.length && <tr className="is-static"><td colSpan={10} className="cc-none">{list.length ? "No queues match." : "No work queues yet. Create one, then add items by hand, from a CSV or Excel file, or from an agent."}</td></tr>}
               {!list && !error && <tr className="is-static"><td colSpan={10} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {list && <div className="cc-list-pager"><span>{shown.length} of {list.length}{q.trim() ? " matching" : ""} · refreshes every 10 seconds</span></div>}
+        {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} note="refreshes every 10 seconds" />}
       </div>
       {form}
       {dialog?.kind === "models" && <Models api={api} manage={can("queues.manage")} onClose={() => setDialog(null)} onNotice={onNotice} />}
@@ -228,17 +250,24 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
   const [x, setX] = useState<Full | null>(null);
   const [items, setItems] = useState<{ items: WorkItem[]; total: number } | null>(null);
   const [tab, setTab] = useState<"items" | "details" | "members">("items");
-  const [status, setStatus] = useState("");
-  const [search, setSearch] = useState("");
-  const [tag, setTag] = useState("");
+  // the items' filters, grouping and page, kept while the queue is open (the address keeps the queues list's own)
+  const filters = useListState({ page: "queues", keys: ["status", "q", "tag", "group", "page"], text: ["q", "tag"], active: false });
+  const { status, q: search, tag } = filters.values;
+  const setStatus = (v: string) => filters.set({ status: v });
+  const [size, setSize] = useRowsPerPage("queue-items", 50);
+  const offset = (filters.page - 1) * size;
+  const group = groupChoice(ITEM_GROUPS, filters.values.group);
+  const [folded, fold] = useFolded(filters.values.group);
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [sub, setSub] = useState<null | "add" | "members" | "defer" | "delete" | "tags" | "purge" | { move: boolean } | { item: string } | { validate: WorkItem }>(null);
   const load = useCallback(async () => {
-    try { const [q, it] = await Promise.all([api.queue(id), api.queueItems(id, status, search.trim(), 200, tag.trim())]); setX(q); setItems(it); setError(null); setSelected((s) => s.filter((k) => it.items.some((i) => i.id === k))); }
+    try { const [q, it] = await Promise.all([api.queue(id), api.queueItems(id, status, search.trim(), size, tag.trim(), offset)]); setX(q); setItems(it); setError(null); setSelected((s) => s.filter((k) => it.items.some((i) => i.id === k))); }
     catch (e) { setError(message(e)); }
-  }, [api, id, status, search, tag, version]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, id, status, search, tag, version, size, offset]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // a page past the end (items done or deleted meanwhile) goes to the last page there is
+  useEffect(() => { if (items && items.total > 0 && offset >= items.total) filters.setPage(Math.ceil(items.total / size)); }, [items, offset, size]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
   useEffect(() => { const t = setInterval(() => { if (!sub) load(); }, 10_000); return () => clearInterval(t); }, [load, sub]);
   const act = (fn: () => Promise<unknown>, done: string) => fn().then(() => { if (done) onNotice(done); setSelected([]); setSub(null); load(); }, (e) => setError(message(e)));
@@ -292,10 +321,11 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
         </div>
         <div className="cc-list-tools cc-pane-tools">
           <div className="cc-list-filters" role="group" aria-label="Filters">
-            <span className="cc-list-search"><TextInput type="search" aria-label="Search items" placeholder="Search reference or data" value={search} onChange={(e) => setSearch(e.target.value)} /></span>
-            <span className="cc-list-search"><TextInput type="search" aria-label="Filter by tag" placeholder="Filter by tag" value={tag} onChange={(e) => setTag(e.target.value)} /></span>
+            <span className="cc-list-search"><TextInput type="search" aria-label="Search items" placeholder="Search reference or data" value={search} onChange={(e) => filters.set({ q: e.target.value })} /></span>
+            <span className="cc-list-search"><TextInput type="search" aria-label="Filter by tag" placeholder="Filter by tag" value={tag} onChange={(e) => filters.set({ tag: e.target.value })} /></span>
           </div>
           <div className="cc-list-right" role="toolbar" aria-label="Work items tools">
+            <GroupBy choices={ITEM_GROUPS} value={group?.key ?? ""} onChange={(g) => filters.set({ group: g })} />
             <Button kind="plain" onClick={() => api.itemsCsv(x.id, status).then((t) => save(x.name.replace(/[^A-Za-z0-9_.-]+/g, "_") + "-items.csv", t, "text/csv"), (e) => setError(message(e)))}>Export CSV</Button>
             <RefreshButton onClick={load} />
           </div>
@@ -313,6 +343,8 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
           </>}
           <Button kind="plain" onClick={() => setSelected([])}>Clear selection</Button>
         </div>}
+        <FilterSummary table="Work items" shown={items?.total ?? null} total={total} noun={["item", "items"]} onClear={() => filters.reset(["group"])}
+          chips={chipsOf(filters, [{ key: "status", label: "Status", options: STATUS.map(([value, label]) => ({ value, label })) }, { key: "q", label: "Search", text: (v) => v }, { key: "tag", label: "Tag", text: (v) => v }])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Work items">
             <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all items" checked={!!items?.items.length && items.items.every((i) => selected.includes(i.id))}
@@ -320,7 +352,7 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
               <th scope="col">Reference</th><th scope="col">Data</th><th scope="col">Status</th><th scope="col" className="cc-num">Attempts</th><th scope="col" className="cc-num">Priority</th>
               <th scope="col">Added</th><th scope="col">Result or error</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {(items?.items ?? []).map((it) => (
+              {groupedRows({ rows: items?.items ?? [], choice: group, folded, onFold: fold, span: 9, onPage: true, row: (it) => (
                 <tr key={it.id} className={selected.includes(it.id) ? "is-selected" : ""} onClick={rowClick(() => open(it))}>
                   <td className="cc-check"><input type="checkbox" aria-label={"Select " + (it.reference || it.id)} checked={selected.includes(it.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, it.id] : selected.filter((k) => k !== it.id))} /></td>
                   <td><strong>{it.reference || it.id}</strong>{(it.tags ?? []).map((t) => <span key={t} className="cc-tag">{t}</span>)}</td>
@@ -330,14 +362,13 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
                   <td className={it.error ? "cc-err cc-clip" : "cc-clip"} title={it.error ? short(it.error) : short(it.result)}>{it.error_kind && it.error ? <span className="cc-tag">{KIND[it.error_kind] ?? it.error_kind}</span> : null}{it.error ? short(it.error) : short(it.result) || <span className="cc-none">–</span>}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + (it.reference || it.id)} items={itemMenu(it)} /></td>
                 </tr>
-              ))}
+              ) })}
               {items && !items.items.length && <tr className="is-static"><td colSpan={9} className="cc-none">No items{status ? " " + statusName(status).toLowerCase() : ""}.</td></tr>}
               {!items && <tr className="is-static"><td colSpan={9} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {items && <div className="cc-list-pager"><span>{items.items.length} of {items.total} item{items.total === 1 ? "" : "s"}{status ? ", " + statusName(status).toLowerCase() + " only" : ""}
-          {items.total > items.items.length ? " · narrow the search to see more" : ""}</span></div>}
+        {items && <Pager total={items.total} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
       </>}
       {tab === "details" && <div className="cc-agent-tab">
         {x.description && <p>{x.description}</p>}

@@ -33,6 +33,49 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 4. Look at **Run > Triggers** for any trigger whose **Status** is **error**.
 5. Deal with failures (section 13), then rerun what needs rerunning.
 
+### Finding things in lists
+
+Every list works the same way: Agent Activity, Runner Machines, Schedules, Triggers, Work queues and their items, the
+Task inbox, Agents, Users, Alerts and the Audit Trail.
+
+- **Shared links.** The filters, the tab, the grouping and the page are kept in the page's address, for example
+  `#/activity?tab=completed&status=failed&period=24h`. Copy the address to send someone exactly the list you see, or
+  bookmark it; a reload opens the list the same way. Changing a filter does not add a step to the browser's **Back**.
+  Quick filters typed in a column heading, and the filters of a queue's work items, stay on your screen only.
+- **The summary line.** While a filter is set, a line above the list says what it shows, such as "Showing 25 of 340
+  runners", and names each filter, such as **Status: Failed**. Click **×** beside a filter to take it off, or
+  **Clear all** to take them all off. Column-heading filters show in the same line.
+- **Group by.** Above the list on the right, choose what to group by. The rows go under a heading for each value,
+  with its count; click a heading to fold or unfold its rows. Lists that load one page at a time (Completed runs, a
+  queue's work items, Alerts and the Audit Trail) group the page shown and say "on this page".
+- **Pages.** Under the list: which rows you see ("1–50 of 340"), **‹** and **›** for the page before and after, and
+  **Rows per page** (25, 50 or 100), remembered for each list in this browser.
+
+| List | Group by |
+| --- | --- |
+| Agent Activity | Status, Agent, Folder, Runner, How started |
+| Work queues | Folder, Status |
+| A queue's work items | Status, Tag, Attempts |
+| Runner Machines (runners) | Status, Pool, Type |
+| Agents | Type, Status, Folder |
+| Triggers | Event, Agent, Health |
+| Schedules | Status, Agent |
+| Task inbox | Kind, Assigned to, Overdue |
+| Alerts | Severity, Kind, Status |
+| Audit Trail | Action, User, Object type |
+| Users | Role, Status |
+
+Some addresses worth keeping:
+
+| Address | What it shows |
+| --- | --- |
+| `#/activity?tab=completed&status=failed&period=24h` | Runs that failed in the last 24 hours |
+| `#/activity?status=running` | Runs going now (In progress is the first tab) |
+| `#/devices?status=online` | Runners that are online |
+| `#/schedules?state=on` | Schedules that are on |
+| `#/inbox?mine=1` | Tasks you have taken |
+| `#/automation?type=agent` | Agents only, without workflows and forms |
+
 ## 2. Agent Activity: what is running and what ran
 
 **Run > Agent Activity** (needs `runs.view`) has four tabs: **In progress** and **Scheduled**, each with a count,
@@ -84,7 +127,7 @@ disabled, its runner removed or disabled, no licence) ends **Failed** with `LONG
 
 ### The Completed tab
 
-Runs that ended (completed, failed, stopped) in the chosen period, 25 per page, as one list with the newest first.
+Runs that ended (completed, failed, stopped) in the chosen period, 25 per page (or as set in **Rows per page**), as one list with the newest first.
 Columns: **Status**, **Agent**, **Runner**, **Started by**, **Trigger**, **Start time**, **End time**, **Duration** and
 **Error message** (the error code and message, cut short to the room left; hover for the whole text). **Columns** adds
 **Folder**, **Run as user** and **Steps** (they start hidden so a run fits on one line at 1366 px). Every tab shows how
@@ -100,8 +143,11 @@ Filters (above the table):
 - **More filters** opens a second row: **Runner**, **Trigger** (Run now, Schedule, Trigger, Work queue, API, Run
   again, AI assistant (MCP)), **Started by (user name)** and, for Chosen dates, **From** and **To** (whole days in
   your time zone). The row stays open while one of them is set;
-- **Clear filters**, **Columns**, and **Export CSV** (every run that matches the filters; with runs ticked, **Export
+- **Group by**, **Columns**, and **Export CSV** (every run that matches the filters; with runs ticked, **Export
   selected**).
+
+The line above the list names each filter in use: **×** takes one off, **Clear all** takes them all off (see
+[Finding things in lists](#finding-things-in-lists)).
 
 > **Tip.** On **Schedules**, click a schedule's **Last run** to open that run here.
 

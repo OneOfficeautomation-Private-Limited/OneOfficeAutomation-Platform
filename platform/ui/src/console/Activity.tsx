@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AiCall, CrApi, CrUser, Run, RunEvent, Schedule } from "../api/cr";
-import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError } from "../components";
+import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView } from "./ListParts";
 /** A run's time, short enough for the list at 1366 px: "13 Nov, 08:49" (the year only when it is not this year); in full on hover. */
 function when(t?: string | null) {
@@ -94,7 +95,6 @@ const COMPLETED_COLS: Col[] = [
 const rangeOf = (f: Record<string, string>) => rangeFrom(f.period, f.from, f.to, { key: "90d" });
 /** Filters that take several values: the server takes them as a comma list. */
 const MULTI = ["status", "bot", "device", "source"];
-const PAGE = 25;
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
 const PILL: Record<string, string> = { queued: "pending", running: "active", paused: "pending", stopping: "pending", success: "success", failed: "failed", stopped: "stopped", suspended: "pending" };
 const DAY = 86_400_000;
@@ -105,10 +105,22 @@ function save(fileName: string, text: string, type: string) {
   a.download = fileName;
   document.body.appendChild(a); a.click(); a.remove();
 }
-/** What the address asks for: #/activity?run=<id> opens a run; tab, status, period, q (search), bot and device set the list. */
-const linked = () => new URLSearchParams(location.hash.split("?")[1] ?? "");
-const linkedRun = () => linked().get("run");
-const linkedFilters = () => { const l = linked(); return Object.fromEntries(["status", "period", "from", "to", "q", "bot", "device", "source"].filter((k) => l.get(k)).map((k) => [k, k === "period" && l.get(k) === "90d" ? "" : l.get(k)!])); };
+/**
+ * The list in the address (Phase 3.1): #/activity?tab=completed&status=failed&period=24h&q=…&bot=…&device=…&source=…
+ * &user=…&group=agent&page=2. A run opens from #/activity?run=<id>, kept beside the list's keys.
+ */
+const LIST_KEYS = ["tab", "status", "period", "from", "to", "q", "bot", "device", "source", "user", "group", "page"] as const;
+const TABS: Tab[] = ["progress", "scheduled", "suspended", "completed"];
+/** The keys sent to the server as they are (the period is sent as dates). */
+const QUERY_KEYS = ["status", "q", "bot", "device", "source", "user"] as const;
+/** Group by: one line each (Phase 3.1). */
+const RUN_GROUPS: GroupChoice<Run>[] = [
+  { key: "status", label: "Status", value: (r) => STATUS[runState(r)] ?? r.status },
+  { key: "agent", label: "Agent", value: (r) => name(r.bot_path) },
+  { key: "folder", label: "Folder", value: (r) => folderOf(r.bot_path) },
+  { key: "runner", label: "Runner", value: (r) => r.device_name ?? r.device_id },
+  { key: "how", label: "How started", value: (r) => howStarted(r.source) },
+];
 
 type Summary = { running: number; queued: number; failed: number; ended: number; succeeded: number; next: Schedule | null; schedulesOn: number | null;
   suspended: number | null; completed: number };
@@ -127,8 +139,10 @@ const HELP: HelpTopic = { title: "Agent Activity", about: "What is running now, 
     { name: "Completed", text: "Every run that ended in the chosen period, newest first, with its error message. Select runs to run them again." },
     { name: "Period", text: "On Completed, choose how far back to look: today, yesterday, the last 24 hours, 7, 30 or 90 days (the default), "
       + "this or last month, or Custom… to pick days on the calendar or type a From and To date, with times if you like." },
-    { name: "Status, Agent, Runner, Trigger", text: "Narrow the list to the runs you want: tick one or several in each; × clears one, Clear filters shows every run again. "
-      + "The search box finds an agent, run id, user or error." },
+    { name: "Status, Agent, Runner, Trigger", text: "Narrow the list to the runs you want: tick one or several in each. The line above the list names each filter in use: × takes one off, Clear all shows every run again. "
+      + "The search box finds an agent, run id, user or error. The address keeps the filters, so a link or bookmark opens the same list." },
+    { name: "Group by", text: "Puts the runs under a heading per status, agent, folder, runner or how they started, with a count; click a heading to fold it. "
+      + "On Completed only the page shown is grouped." },
     { name: "More filters", text: "Adds Started by, to find the runs one person started." },
     { name: "Columns", text: "Choose which columns the list shows; your choice is kept for next time." },
     { name: "Export CSV", text: "Saves every run the filters find as a CSV file. With runs selected it becomes Export selected and saves only those." },
@@ -153,11 +167,19 @@ const HELP_RUN: HelpTopic = { title: "A run", about: "One run beside the list: h
   ] };
 
 export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
-  const [stored, setTabState] = usePersistent<Tab>("activity.tab", "progress");
-  const tab: Tab = stored === "scheduled" && !user.permissions.includes("schedules.view") ? "progress" : stored;
+  const [stored, setStored] = usePersistent<Tab>("activity.tab", "progress");
+  // the tab used last, unless the address names the list: then its tab, In progress when none is named
+  // (the default is not written, so a shared #/activity?status=running opens In progress for everyone)
+  const list = useListState({ page: "activity", keys: LIST_KEYS, defaults: { tab: "progress" }, text: ["q", "user"],
+    initial: { tab: LIST_KEYS.some((k) => addressQuery().has(k)) || !TABS.includes(stored) ? "progress" : stored } });
+  const f = list.values;
+  const named = f.tab as Tab;
+  const tab: Tab = !TABS.includes(named) || (named === "scheduled" && !user.permissions.includes("schedules.view")) ? "progress" : named;
   const [hidden, setHidden] = usePersistent<Record<string, string[]>>("activity.hidden.v2", { progress: ["folder", "runas"], completed: ["steps", "folder", "runas"] });   // one line at 1366 px; Columns shows them
-  const [f, setF] = useState<Record<string, string>>(linkedFilters);
-  const [offset, setOffset] = useState(0);
+  const [size, setSize] = useRowsPerPage("activity.completed", 25);
+  const offset = (list.page - 1) * size;
+  const group = groupChoice(RUN_GROUPS, f.group);
+  const [folded, fold] = useFolded(f.group);
   const [data, setData] = useState<{ runs: Run[]; total: number } | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -167,17 +189,12 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const [names, setNames] = useState<Names>({});
   const [choosing, setChoosing] = useState(false);
   const [more, setMore] = useState(false);
-  const [details, setDetails] = useState<string | null>(linkedRun);
+  const [details, setDetails] = useState<string | null>(() => addressQuery().get("run"));
   const can = (p: string) => user.permissions.includes(p);
   const allCols = useMemo(() => tab === "progress" ? progressCols(names) : COMPLETED_COLS, [tab, names]);
   const cols = allCols.filter((c) => !(hidden[tab] ?? []).includes(c.key));
 
-  useEffect(() => {   // a tab named in the address wins over the one remembered; the address then keeps only a run
-    const t = linked().get("tab");
-    if (t === "progress" || t === "completed" || t === "scheduled" || t === "suspended") setTabState(t);
-    const run = linkedRun();
-    if (location.hash.includes("?")) history.replaceState(null, "", "#/activity" + (run ? "?run=" + encodeURIComponent(run) : ""));
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab !== stored) setStored(tab); }, [tab]);   // eslint-disable-line react-hooks/exhaustive-deps -- a tab named in the address is remembered too
   useEffect(() => {
     if (can("repo.view")) api.agents().then((b) => setAgents(b.map((x) => x.path)), (e) => reportMinor("the list of agents", e));
     if (can("devices.view")) api.runners().then(setRunners, (e) => reportMinor("the list of runners", e));
@@ -186,27 +203,29 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
 
   /** Opens a tab, with the filters given (a tab's own status filter does not carry over to another tab). */
   const go = (t: Tab, filters?: Record<string, string>) => {
-    setTabState(t); setOffset(0); setSelected([]);
+    setSelected([]);
     if (t !== tab) setData(null);
-    setF((o) => { const { status: _s, period: _p, ...rest } = o; return filters ?? (t === tab ? o : rest); });
+    if (filters) list.set({ ...Object.fromEntries(LIST_KEYS.map((k) => [k, ""])), tab: t, ...filters });
+    else list.set(t === tab ? { tab: t } : { tab: t, status: "", period: "", from: "", to: "" });
   };
 
   /** The query for the tab: Completed covers the chosen period, the last 90 days unless changed. */
+  const filterKey = [...QUERY_KEYS, "period", "from", "to"].map((k) => f[k]).join("\u0001");   // grouping and the page do not change the query
   const params = useCallback((limit: number, off: number) => {
     const p: Record<string, string> = { filter: tab === "progress" ? "active" : "history", limit: String(limit), offset: String(off) };
-    for (const [k, v] of Object.entries(f)) if (v && !["from", "to", "period", "state"].includes(k)) p[k] = MULTI.includes(k) ? choiceParam(v) : v;
+    for (const k of QUERY_KEYS) { const v = f[k]; if (v) p[k] = MULTI.includes(k) ? choiceParam(v) : v; }
     if (tab === "completed") Object.assign(p, rangeParams(rangeOf(f)));
     return p;
-  }, [tab, f]);
+  }, [tab, filterKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     if (tab === "scheduled" || tab === "suspended") return;
     try {
-      const r = await api.runs(params(tab === "progress" ? 200 : PAGE, tab === "progress" ? 0 : offset));
+      const r = await api.runs(params(tab === "progress" ? 200 : size, tab === "progress" ? 0 : offset));
       setData(r); setError(null);
       setSelected((s) => s.filter((id) => r.runs.some((x) => x.id === id)));
     } catch (e) { setError(message(e)); }
-  }, [api, params, tab, offset]);
+  }, [api, params, tab, offset, size]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (tab !== "progress") return;
@@ -230,7 +249,9 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
 
   const runs = data?.runs ?? [];
   const chosen = runs.filter((r) => selected.includes(r.id));
-  const setFilter = (k: string, v: string) => { setF({ ...f, [k]: v }); setOffset(0); };
+  const setFilter = (k: string, v: string) => list.set({ [k]: v });
+  // a page past the end (fewer runs now, or a page number in an old link) goes to the last page there is
+  useEffect(() => { if (tab === "completed" && data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (what: "pause" | "resume" | "stop" | "rerun") => {
     let done = 0;
     for (const r of chosen) { try { if (what === "rerun") await api.rerun(r.id); else await api.control(r.id, what); done++; } catch (e) { setError(message(e)); } }
@@ -253,16 +274,23 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       [["Run id", ...allCols.map((c) => c.label)], ...rows.map((r) => [r.id, ...allCols.map((c) => c.cell(r))])].map((l) => l.map(csvCell).join(",")).join("\n"), "text/csv");
     onNotice("Exported " + rows.length + " run" + (rows.length === 1 ? "" : "s") + ".");
   };
-  const openRun = (id: string | null) => {
-    setDetails(id);
-    const base = location.hash.split("?")[0] || "#/activity";
-    history.replaceState(null, "", id ? base + "?run=" + encodeURIComponent(id) : base);
-  };
+  const openRun = (id: string | null) => { setDetails(id); setAddressKeys("activity", { run: id }); };
   const counts: Record<Tab, number | null> = { progress: summary ? summary.running + summary.queued : null, scheduled: summary?.schedulesOn ?? null, suspended: summary?.suspended ?? null,
     completed: tab === "completed" && data ? data.total : summary?.completed ?? null };
   const tabs: [Tab, string][] = [["progress", "In progress"], ...(can("schedules.view") ? [["scheduled", "Scheduled"] as [Tab, string]] : []), ["suspended", "Suspended"], ["completed", "Completed"]];
 
-  const filtered = Object.values(f).some(Boolean);
+  const statusOptions = (tab === "progress" ? [["queued", "Queued"], ["running", "Running"]] : [["success", "Completed"], ["failed", "Failed"], ["stopped", "Stopped"]]).map(([value, label]) => ({ value, label }));
+  const chips = chipsOf(list, [
+    { key: "q", label: "Search", text: (v) => v },
+    ...(tab === "completed" ? [{ key: "period", label: "Period", text: () => periodChip(rangeOf(f)), also: ["from", "to"] }] : []),
+    { key: "status", label: "Status", options: statusOptions },
+    { key: "bot", label: "Agent", text: (v) => choicesOf(v).map(name).join(", ") },
+    { key: "device", label: "Runner", options: runners.map((d) => ({ value: d.id, label: d.name })) },
+    { key: "source", label: "Trigger", options: SOURCES.map(([value, label]) => ({ value, label })) },
+    { key: "user", label: "Started by", text: (v) => v },
+  ]);
+  /** In progress loads every running and waiting run (up to 200) and pages them here; Completed is paged by the server. */
+  const shownRuns = tab === "progress" ? pageRows(runs, list.page, size) : runs;
   const periodWords = rangeWords(rangeOf(f));
   const byOutcome = data && data.runs.length === data.total && tab === "completed"
     ? ([["success", "completed"], ["failed", "failed"], ["stopped", "stopped"]] as const).map(([k, l]) => [runs.filter((r) => r.status === k).length, l] as const).filter(([n]) => n > 0) : [];
@@ -287,18 +315,15 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       ...(can("repo.view") ? [{ key: "agent", label: "Open the agent in Agents", onSelect: () => { location.hash = "#/automation?q=" + encodeURIComponent(name(r.bot_path)); } }] : []),
     ];
   };
-  const rows: ReactNode[] = [];
-  runs.forEach((r) => {
-    rows.push(
-      <tr key={r.id} className={(selected.includes(r.id) ? "is-selected" : "") + (details === r.id ? " is-open" : "")} onClick={rowClick(() => openRun(r.id))}>
-        <td className="cc-check"><input type="checkbox" aria-label={"Select the run of " + name(r.bot_path)} checked={selected.includes(r.id)}
-          onChange={(e) => setSelected(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))} /></td>
-        {cols.map((c) => <td key={c.key} className={c.key === "duration" || c.key === "steps" ? "cc-num" : c.key === "error" ? "cc-clip cc-fill" : c.key === "agent" || c.key === "runner" ? "cc-clip cc-cap" : undefined}
-          title={c.key === "error" ? errorText(r.error) || undefined : undefined}>{cell(c, r)}</td>)}
-        <td className="cc-list-menu"><RowMenu label={"Actions for the run of " + name(r.bot_path)} items={rowMenu(r)} /></td>
-      </tr>);
-  });
-  const at = details ? runs.findIndex((r) => r.id === details) : -1;
+  const rows: ReactNode[] = groupedRows({ rows: shownRuns, choice: group, folded, onFold: fold, span: cols.length + 2, onPage: tab === "completed", row: (r) => (
+    <tr key={r.id} className={(selected.includes(r.id) ? "is-selected" : "") + (details === r.id ? " is-open" : "")} onClick={rowClick(() => openRun(r.id))}>
+      <td className="cc-check"><input type="checkbox" aria-label={"Select the run of " + name(r.bot_path)} checked={selected.includes(r.id)}
+        onChange={(e) => setSelected(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))} /></td>
+      {cols.map((c) => <td key={c.key} className={c.key === "duration" || c.key === "steps" ? "cc-num" : c.key === "error" ? "cc-clip cc-fill" : c.key === "agent" || c.key === "runner" ? "cc-clip cc-cap" : undefined}
+        title={c.key === "error" ? errorText(r.error) || undefined : undefined}>{cell(c, r)}</td>)}
+      <td className="cc-list-menu"><RowMenu label={"Actions for the run of " + name(r.bot_path)} items={rowMenu(r)} /></td>
+    </tr>) });
+  const at = details ? shownRuns.findIndex((r) => r.id === details) : -1;
 
   return (
     <section className={"st-page cc-home cc-list" + (details ? " has-run" : "")} aria-labelledby="cc-act-title">
@@ -331,14 +356,13 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
           <div className="cc-list-filters" role="group" aria-label="Filters">
             <span className="cc-list-search"><TextInput type="search" aria-label="Search runs" placeholder="Search agent, run id, user or error" value={f.q ?? ""} onChange={(e) => setFilter("q", e.target.value)} /></span>
             {tab === "completed" && <DateRange label="Period" value={rangeOf(f)} choices={["today", "yesterday", "24h", "7d", "30d", "90d", "month", "last-month", "custom"]}
-              onChange={(v) => { setF({ ...f, period: v.key === "90d" ? "" : v.key, from: v.from ?? "", to: v.to ?? "" }); setOffset(0); }} />}
-            <ChoiceFilter label="Status" value={choicesOf(f.status)} onChange={(v) => setFilter("status", choiceText(v))}
-              options={(tab === "progress" ? [["queued", "Queued"], ["running", "Running"]] : [["success", "Completed"], ["failed", "Failed"], ["stopped", "Stopped"]]).map(([value, label]) => ({ value, label }))} />
+              onChange={(v) => list.set({ period: v.key === "90d" ? "" : v.key, from: v.from ?? "", to: v.to ?? "" })} />}
+            <ChoiceFilter label="Status" value={choicesOf(f.status)} onChange={(v) => setFilter("status", choiceText(v))} options={statusOptions} />
             {agents.length > 0 && <ChoiceFilter label="Agent" value={choicesOf(f.bot)} onChange={(v) => setFilter("bot", choiceText(v))} options={agents.map((p) => ({ value: p, label: name(p) }))} />}
             <Button kind="plain" aria-expanded={more || !!f.user || !!f.device || !!f.source} onClick={() => setMore(!more)}>{more ? "Fewer filters" : "More filters"}</Button>
-            {filtered && <Button kind="plain" onClick={() => { setF({}); setOffset(0); }}>Clear filters</Button>}
           </div>
           <div className="cc-list-right" role="toolbar" aria-label="Runs list tools">
+            <GroupBy choices={RUN_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
             <Button kind="plain" onClick={() => setChoosing(true)}>Columns</Button>
             <Button kind="plain" onClick={() => exportCsv().catch((e) => setError(message(e)))}>{chosen.length ? "Export selected" : "Export CSV"}</Button>
             <RefreshButton onClick={() => { load(); loadSummary(); }} />
@@ -351,6 +375,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         </div>}
         {error && <PageError text={error} />}
         <div className="cc-list-panel">
+          <FilterSummary table={tab === "progress" ? "Runs in progress" : "Completed runs"} shown={data?.total ?? null} noun={["run", "runs"]} chips={chips} onClear={() => list.reset(["tab", "group"])} />
           {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Runs actions">
             <strong>{chosen.length} selected</strong>
             {tab === "progress" && can("runs.stop") && <>
@@ -364,8 +389,8 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
           <div className="cc-list-scroll">
             <table className="cc-list-table" aria-label={tab === "progress" ? "Runs in progress" : "Completed runs"}>
               <thead><tr>
-                <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={runs.length > 0 && chosen.length === runs.length}
-                  onChange={(e) => setSelected(e.target.checked ? runs.map((r) => r.id) : [])} /></th>
+                <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={shownRuns.length > 0 && shownRuns.every((r) => selected.includes(r.id))}
+                  onChange={(e) => setSelected(e.target.checked ? shownRuns.map((r) => r.id) : [])} /></th>
                 {cols.map((c) => <th key={c.key} scope="col" className={c.key === "duration" || c.key === "steps" ? "cc-num" : c.key === "error" ? "cc-fill" : undefined}>{c.label}</th>)}
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>
               </tr></thead>
@@ -376,13 +401,8 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
               </tbody>
             </table>
           </div>
-          {data && <div className="cc-list-pager">
-            <span>{tab === "progress" ? runs.length + " running or waiting · refreshes every 5 seconds"
-              : (data.total ? (offset + 1) + "–" + Math.min(offset + PAGE, data.total) + " of " + data.total : "0 of 0") + (filtered ? " matching" : "")}</span>
-            {tab === "completed" && <><span className="ov-fill" />
-              <button type="button" className="cc-list-icon" aria-label="Previous page" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>‹</button>
-              <button type="button" className="cc-list-icon" aria-label="Next page" disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>›</button></>}
-          </div>}
+          {data && <Pager total={tab === "progress" ? runs.length : data.total} page={list.page} size={size} onPage={list.setPage} onSize={setSize}
+            note={tab === "progress" ? "refreshes every 5 seconds" : undefined} />}
         </div>
       </>}
       {choosing && (
@@ -396,7 +416,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         </Dialog>
       )}
       {details && <RunView api={api} user={user} id={details} names={names} onClose={() => openRun(null)} onOpen={openRun} onNotice={onNotice}
-        onChanged={() => { load(); loadSummary(); }} newer={at > 0 ? runs[at - 1].id : null} older={at >= 0 && at < runs.length - 1 ? runs[at + 1].id : null}
+        onChanged={() => { load(); loadSummary(); }} newer={at > 0 ? shownRuns[at - 1].id : null} older={at >= 0 && at < shownRuns.length - 1 ? shownRuns[at + 1].id : null}
         onSearch={(q) => { openRun(null); go("completed", { q }); }} />}
     </section>
   );

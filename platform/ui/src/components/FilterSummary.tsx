@@ -1,5 +1,9 @@
 import { choicesOf } from "./ChoiceFilter";
+import { RANGE_NAMES, rangeLabel, type DateRangeValue } from "./rangeRules";
 import type { ListState } from "./useListState";
+
+/** A period in a chip: its name ("Last 24 hours"), or the dates when chosen. */
+export const periodChip = (v: DateRangeValue) => v.key === "custom" ? rangeLabel(v) : RANGE_NAMES[v.key];
 
 /**
  * One summary line above every list (Phase 3.1): "Showing 25 of 340 runs · Status: Failed × · Period: Last 24 hours ×

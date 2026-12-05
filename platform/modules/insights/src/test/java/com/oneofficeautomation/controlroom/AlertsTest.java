@@ -214,4 +214,37 @@ class AlertsTest {
         alerts.removeMine(admin, id, null);
         assertEquals(1, alerts.mine(admin).size());
     }
+
+    /** Phase 3.1: the console pages the alerts list; severity and words are filtered before paging, and more says a next page exists. */
+    @Test @Order(13)
+    @SuppressWarnings("unchecked")
+    void theAlertsListPagesAndFiltersBeforePaging() {
+        Alerts alerts = cr.modules.service(Alerts.class);
+        Instant t = Instant.now().minusSeconds(60);
+        for (int i = 1; i <= 5; i++)
+            db.update("INSERT INTO alerts (id, rule_id, rule_name, kind, subject, subject_label, message, severity, status, raised) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    "alp_" + i, "rule_page", "Paging rule", "run_failed", "s" + i, "Subject " + i, (i == 3 ? "Disk full on " : "Run failed on ") + i,
+                    i % 2 == 0 ? "critical" : "warning", "open", t.plusSeconds(i));
+        java.util.function.Function<Map<String, String>, Map<String, Object>> page = q -> {
+            Map<String, String> m = new HashMap<>(q);
+            m.put("rule", "rule_page");
+            return alerts.list(admin, m);
+        };
+        java.util.function.Function<Map<String, Object>, List<Object>> ids = r -> ((List<Map<String, Object>>) r.get("alerts")).stream().map(a -> a.get("id")).toList();
+        Map<String, Object> first = page.apply(Map.of("limit", "2"));
+        assertEquals(List.of("alp_5", "alp_4"), ids.apply(first));   // newest first
+        assertEquals(true, first.get("more"));
+        Map<String, Object> second = page.apply(Map.of("limit", "2", "offset", "2"));
+        assertEquals(List.of("alp_3", "alp_2"), ids.apply(second));
+        assertEquals(true, second.get("more"));
+        Map<String, Object> last = page.apply(Map.of("limit", "2", "offset", "4"));
+        assertEquals(List.of("alp_1"), ids.apply(last));
+        assertEquals(false, last.get("more"));
+        assertEquals(false, page.apply(Map.of("limit", "5")).get("more"));   // exactly one full page: no next page
+        assertEquals(List.of("alp_4", "alp_2"), ids.apply(page.apply(Map.of("severity", "critical"))));
+        assertEquals(5, ids.apply(page.apply(Map.of("severity", "nope"))).size());   // an unknown severity does not filter
+        assertEquals(List.of("alp_3"), ids.apply(page.apply(Map.of("q", "DISK"))));   // words in the message, any case
+        assertEquals(List.of("alp_2"), ids.apply(page.apply(Map.of("q", "subject 2"))));   // or in the subject
+        assertEquals(5, ids.apply(page.apply(Map.of("q", "paging rule"))).size());   // or in the rule's name
+    }
 }

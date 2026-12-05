@@ -246,7 +246,11 @@ public final class Alerts {
 
     // ---------- alerts ----------
 
-    /** Alerts, newest first: status open (the default), acknowledged, cleared or all; rule; paged. */
+    /**
+     * Alerts, newest first: status open (the default), acknowledged, cleared or all; rule; severity (critical or
+     * warning); q, words in the message, rule or subject; paged by limit and offset. more says a next page exists
+     * (Phase 3.1: the console pages the list, so its filters are applied here, not to one page in the browser).
+     */
     public Map<String, Object> list(User by, Map<String, String> q) {
         ctx.require(by, "analytics.view", "view alerts");
         List<String> conds = new ArrayList<>();
@@ -254,19 +258,27 @@ public final class Alerts {
         String status = q.getOrDefault("status", "open");
         if (Set.of("open", "acknowledged", "cleared").contains(status)) { conds.add("status = ?"); p.add(status); }
         if (q.get("rule") != null && !q.get("rule").isBlank()) { conds.add("rule_id = ?"); p.add(q.get("rule")); }
+        if (Set.of("critical", "warning").contains(q.getOrDefault("severity", ""))) { conds.add("severity = ?"); p.add(q.get("severity")); }
+        String words = q.getOrDefault("q", "").trim().toLowerCase(Locale.ROOT);
+        if (!words.isEmpty()) {
+            conds.add("(LOWER(COALESCE(message, '')) LIKE ? OR LOWER(COALESCE(rule_name, '')) LIKE ? OR LOWER(COALESCE(subject_label, '')) LIKE ? OR LOWER(COALESCE(subject, '')) LIKE ?)");
+            String like = "%" + words + "%";
+            p.addAll(List.of(like, like, like, like));
+        }
         String where = conds.isEmpty() ? "" : " WHERE " + String.join(" AND ", conds);   // constant conditions with ? placeholders
         int limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100))), offset = Math.max(0, intOr(q.get("offset"), 0));
         List<Map<String, Object>> out = new ArrayList<>();
         int skipped = 0;
-        for (Map<String, Object> a : db.query("SELECT * FROM alerts" + where + " ORDER BY raised DESC LIMIT " + (limit + offset + 500), p.toArray())) {
+        boolean more = false;
+        for (Map<String, Object> a : db.query("SELECT * FROM alerts" + where + " ORDER BY raised DESC, id DESC LIMIT " + (limit + offset + 500), p.toArray())) {
             if (a.get("bot_path") != null && !ctx.mayView(by, (String) a.get("bot_path"))) continue;
             if (skipped++ < offset) continue;
+            if (out.size() >= limit) { more = true; break; }   // one more the person may see: there is a next page
             Map<String, Object> m = new LinkedHashMap<>(a);
             if (a.get("delivery") instanceof String d && !d.isBlank()) { try { m.put("delivery", JsonLite.parse(d)); } catch (RuntimeException ignored) { } }
             out.add(m);
-            if (out.size() >= limit) break;
         }
-        return Map.of("alerts", out, "open", ctx.count("SELECT COUNT(*) AS n FROM alerts WHERE status = 'open'"));
+        return Map.of("alerts", out, "open", ctx.count("SELECT COUNT(*) AS n FROM alerts WHERE status = 'open'"), "more", more);
     }
 
     /** Marks alerts as seen: an event alert is then done; a state alert stays until its state ends. */

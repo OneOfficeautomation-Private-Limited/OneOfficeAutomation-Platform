@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AuditRecord, CrApi } from "../api/cr";
-import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, Select, TextInput, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type DateRangeValue, type HelpTopic, PageError } from "../components";
+import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, Select, TextInput, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type DateRangeValue, type HelpTopic, PageError,
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, periodChip, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
@@ -108,7 +109,6 @@ const COLS: Col[] = [
   { key: "ip", label: "From address", cell: (a) => a.ip ?? "" },
   { key: "details", label: "Details", cell: (a) => detailsText(a.details, a.action) },
 ];
-const SIZE = 100;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, run and credential use, grouped by day. "
@@ -124,6 +124,9 @@ const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, r
       + "and show or hide history checkpoints." },
     { name: "Hide checkpoints", text: "History checkpoints seal the records before them. "
       + "They are hidden by default so the list shows what people and runners did." },
+    { name: "Filters in use", text: "The line above the list names each filter in use: × takes one off, Clear all shows every record of the last 24 hours again. "
+      + "The address keeps the period and filters, so a link or bookmark opens the same list." },
+    { name: "Group by", text: "Puts the records of the page shown under a heading per action, user or object type, with a count; click a heading to fold it." },
     { name: "Columns", text: "Choose which columns the list shows, such as the address someone came from or the details; your choice is kept for next time." },
     { name: "Export CSV", text: "Saves every record the filters find as a CSV file. The export is recorded in the Audit Trail too." },
     { name: "Actions (⋯)", text: "Open a record, find every record about the same object, or show the records from 5 minutes around it." },
@@ -157,24 +160,36 @@ function Who({ actor }: { actor: string }) {
 }
 const ResultPill = ({ result }: { result: string }) => { const [, label, cls] = resultOf(result); return <span className={"cc-pill is-" + cls}><span className="cc-pill-dot" />{label}</span>; };
 
-/** Filters given in the address (#/audit?actor=admin&result=failed&area=auth.), as Operations > Audit links here. */
-const fromAddress = () => {
-  const q = new URLSearchParams(location.hash.split("?")[1] ?? ""), f: Record<string, string> = {};
-  for (const k of ["q", "actor", "object_type", "object_id", "result", "area", "action"]) { const v = q.get(k); if (v) f[k] = v; }
-  return f;
-};
+/**
+ * The list in the address (Phase 3.1), as Operations > Audit links here: #/audit?range=7d&actor=admin&result=failed
+ * &area=auth.&q=…&action=…&object_type=…&object_id=…&around=<time>&sort=oldest&group=user&page=2.
+ */
+const LIST_KEYS = ["range", "from", "to", "around", "q", "area", "actor", "result", "action", "object_type", "object_id", "sort", "group", "page"] as const;
+/** The keys a search from a record replaces (the period only when it gives one). */
+const FILTER_KEYS = ["around", "q", "area", "actor", "result", "action", "object_type", "object_id", "sort"] as const;
+/** Group by: one line each (Phase 3.1). */
+const AUDIT_GROUPS: GroupChoice<AuditRecord>[] = [
+  { key: "action", label: "Action", value: (a) => wordsOf(a.action) },
+  { key: "user", label: "User", value: (a) => a.actor === "system" ? "System" : a.actor },
+  { key: "object_type", label: "Object type", value: (a) => a.object_type },
+];
+const sameRange = (a: DateRangeValue, b: DateRangeValue) => a.key === b.key && (a.from ?? "") === (b.from ?? "") && (a.to ?? "") === (b.to ?? "");
 
 export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => void }) {
   const [hidden, setHidden] = usePersistent<string[]>("audit.hidden2", ["details"]);
-  const [range, setRange] = usePersistent<DateRangeValue>("audit.period", { key: "24h" });
+  const [stored, setStored] = usePersistent<DateRangeValue>("audit.period", { key: "24h" });
   const [hideCheckpoints, setHideCheckpoints] = usePersistent<boolean>("audit.hideCheckpoints", true);
-  const [f, setF] = useState<Record<string, string>>(fromAddress);
-  const [more, setMore] = useState(() => { const a = fromAddress(); return !!(a.object_type || a.object_id || a.action); });
-  useEffect(() => {   // a period given in the address, as Operations > Audit links here
-    const q = new URLSearchParams(location.hash.split("?")[1] ?? ""), r = q.get("range");
-    if (r) setRange(rangeFrom(r, q.get("from"), q.get("to"), { key: "24h" }));
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const [offset, setOffset] = useState(0);
+  const list = useListState({ page: "audit", keys: LIST_KEYS, defaults: { range: "24h" }, text: ["q", "action", "object_type", "object_id"],
+    // the period used last, unless the address names one
+    initial: addressQuery().has("range") ? {} : { range: stored.key, from: stored.key === "custom" ? stored.from ?? "" : "", to: stored.key === "custom" ? stored.to ?? "" : "" } });
+  const f = list.values;
+  const range = rangeFrom(f.range, f.from, f.to, { key: "24h" });
+  useEffect(() => { if (!sameRange(range, stored)) setStored(range); }, [f.range, f.from, f.to]);   // eslint-disable-line react-hooks/exhaustive-deps -- the period is remembered for next time
+  const [more, setMore] = useState(() => !!(f.object_type || f.object_id || f.action));
+  const [size, setSize] = useRowsPerPage("audit", 100);
+  const offset = (list.page - 1) * size;
+  const group = groupChoice(AUDIT_GROUPS, f.group);
+  const [folded, fold] = useFolded(f.group);
   const [data, setData] = useState<{ records: AuditRecord[]; total: number } | null>(null);
   const [actors, setActors] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -183,6 +198,7 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   const [columns, setColumns] = useState(false);
 
   /** The query: filters, then the time (5 minutes around a record, or the range; Any time adds nothing). */
+  const filterKey = LIST_KEYS.filter((k) => k !== "group" && k !== "page").map((k) => f[k]).join("\u0001");   // grouping and the page do not change the query
   const params = useCallback(() => {
     const p: Record<string, string> = {};
     for (const k of ["q", "object_type", "object_id", "sort"]) if (f[k]?.trim()) p[k] = f[k].trim();
@@ -193,20 +209,33 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
     if (f.around) { const t = new Date(f.around).getTime(); p.from = new Date(t - 300_000).toISOString(); p.to = new Date(t + 300_000).toISOString(); }
     else Object.assign(p, rangeParams(range));
     return p;
-  }, [f, range, hideCheckpoints]);
+  }, [filterKey, hideCheckpoints]);   // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(async () => {
     try {
-      const d = await api.audit({ ...params(), limit: String(SIZE), offset: String(offset) });
+      const d = await api.audit({ ...params(), limit: String(size), offset: String(offset) });
       setData(d); setError(null);
       setActors((a) => [...new Set([...a, ...d.records.map((r) => r.actor)])].sort());
     } catch (e) { setError(message(e)); }
-  }, [api, params, offset]);
+  }, [api, params, offset, size]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);   // typing waits a moment
+  // a page past the end (fewer records now, or a page number in an old link) goes to the last page there is
+  useEffect(() => { if (data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setFilter = (k: string, v: string) => { setF({ ...f, [k]: v }); setOffset(0); };
+  const setFilter = (k: string, v: string) => list.set({ [k]: v });
   // beside an open record the list keeps only what tells records apart, so both fit at 1366 px
   const cols = COLS.filter((c) => !hidden.includes(c.key) && (!open || BESIDE_RECORD.has(c.key)));
-  const filtered = Object.values(f).some(Boolean);
+  const chips = chipsOf(list, [
+    { key: "range", label: "Period", text: () => periodChip(range), also: ["from", "to"] },
+    { key: "around", label: "Time", text: (v) => "within 5 minutes of " + new Date(v).toLocaleString() },
+    { key: "q", label: "Search", text: (v) => v },
+    { key: "area", label: "Area", options: AREAS.map(([value, label]) => ({ value, label })) },
+    { key: "actor", label: "Who", text: (v) => choicesOf(v).map((a) => a === "system" ? "System" : a).join(", ") },
+    { key: "result", label: "Result", options: RESULTS.map(([value, label]) => ({ value, label })) },
+    { key: "action", label: "Action", text: (v) => v },
+    { key: "object_type", label: "Object type", text: (v) => v },
+    { key: "object_id", label: "Object id", text: (v) => v },
+    { key: "sort", label: "Order", text: (v) => v === "oldest" ? "Oldest first" : "Newest first" },
+  ]);
   const exportCsv = async () => {
     try {
       const text = await api.auditCsv(params());
@@ -226,7 +255,10 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   };
   const records = data?.records ?? [];
   /** Searches from a record: about its object, by its person that day, or 5 minutes around it. */
-  const search = (next: Record<string, string>, nextRange?: DateRangeValue) => { setF(next); if (nextRange) setRange(nextRange); setOffset(0); setOpen(null); };
+  const search = (next: Record<string, string>, nextRange?: DateRangeValue) => {
+    list.set({ ...Object.fromEntries(FILTER_KEYS.map((k) => [k, ""])), ...next, ...(nextRange ? { range: nextRange.key, from: nextRange.from ?? "", to: nextRange.to ?? "" } : {}) });
+    setOpen(null);
+  };
   const cell = (c: Col, a: AuditRecord) => {
     if (c.key === "ts") return <span title={new Date(a.ts).toLocaleString()}>{hhmm(a.ts)}</span>;
     if (c.key === "actor") return <Who actor={a.actor} />;
@@ -237,17 +269,19 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
     const v = c.cell(a);
     return v || <span className="cc-none">–</span>;
   };
-  const rows: ReactNode[] = [];
-  records.forEach((a, i) => {
+  const recordRow = (a: AuditRecord) => (
+    <tr key={a.seq} className={open?.seq === a.seq ? "is-selected" : ""} onClick={rowClick(() => setOpen(a))}>
+      {cols.map((c) => <td key={c.key} className={CELL_CLASS[c.key]} title={c.key in CELL_CLASS && c.key !== "details" ? c.cell(a) : undefined}>{cell(c, a)}</td>)}
+      <td className="cc-list-menu"><RowMenu label={"Actions for record " + a.seq} items={[
+        { key: "open", label: "Open", onSelect: () => setOpen(a) },
+        ...(a.object_type && a.object_id ? [{ key: "about", label: "Every record about this " + a.object_type, onSelect: () => search({ object_type: a.object_type!, object_id: a.object_id! }, { key: "any" }) }] : []),
+        { key: "around", label: "5 minutes around it", onSelect: () => search({ around: a.ts }) }]} /></td>
+    </tr>);
+  // grouped: a heading per group of the page shown; else a heading per day
+  const rows: ReactNode[] = group ? groupedRows({ rows: records, choice: group, folded, onFold: fold, span: cols.length + 1, onPage: true, row: recordRow }) : [];
+  if (!group) records.forEach((a, i) => {
     if (i === 0 || isoDay(a.ts) !== isoDay(records[i - 1].ts)) rows.push(<tr key={"d" + a.seq} className="cc-au-day is-static"><td colSpan={cols.length + 1}>{dayLabel(a.ts)}</td></tr>);
-    rows.push(
-      <tr key={a.seq} className={open?.seq === a.seq ? "is-selected" : ""} onClick={rowClick(() => setOpen(a))}>
-        {cols.map((c) => <td key={c.key} className={CELL_CLASS[c.key]} title={c.key in CELL_CLASS && c.key !== "details" ? c.cell(a) : undefined}>{cell(c, a)}</td>)}
-        <td className="cc-list-menu"><RowMenu label={"Actions for record " + a.seq} items={[
-          { key: "open", label: "Open", onSelect: () => setOpen(a) },
-          ...(a.object_type && a.object_id ? [{ key: "about", label: "Every record about this " + a.object_type, onSelect: () => search({ object_type: a.object_type!, object_id: a.object_id! }, { key: "any" }) }] : []),
-          { key: "around", label: "5 minutes around it", onSelect: () => search({ around: a.ts }) }]} /></td>
-      </tr>);
+    rows.push(recordRow(a));
   });
   const index = open ? records.findIndex((r) => r.seq === open.seq) : -1;
 
@@ -265,15 +299,13 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <DateRange label="Period" value={range} choices={["today", "yesterday", "24h", "7d", "30d", "90d", "month", "last-month", "any", "custom"]}
-            onChange={(v) => { setRange(v); setF({ ...f, around: "" }); setOffset(0); }} />
+            onChange={(v) => list.set({ range: v.key, from: v.from ?? "", to: v.to ?? "", around: "" })} />
           <span className="cc-list-search"><TextInput type="search" aria-label="Search the audit trail" placeholder="Search everything" value={f.q ?? ""} onChange={(e) => setFilter("q", e.target.value)} /></span>
           <ChoiceFilter label="Area" value={choicesOf(f.area)} onChange={(v) => setFilter("area", choiceText(v))} options={AREAS.map(([value, label]) => ({ value, label }))} />
           <Button kind="plain" aria-expanded={more || !!f.actor || !!f.result} onClick={() => setMore(!more)}>{more ? "Fewer filters" : "More filters"}</Button>
-          {(f.object_type || f.object_id) && <span className="cc-tag">Object: {[f.object_type, f.object_id].filter(Boolean).join(" ")}</span>}
-          {f.around && <span className="cc-tag">Within 5 minutes of {new Date(f.around).toLocaleString()}</span>}
-          {filtered && <Button kind="plain" onClick={() => { setF({}); setOffset(0); }}>Clear filters</Button>}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Audit Trail tools">
+          <GroupBy choices={AUDIT_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
           <Button kind="plain" onClick={() => setColumns(true)}>Columns</Button>
           <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
           <RefreshButton onClick={load} />
@@ -286,12 +318,13 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
         <TextInput aria-label="Action" placeholder="Action, e.g. user.create" value={f.action ?? ""} onChange={(e) => setFilter("action", e.target.value)} />
         <TextInput aria-label="Object type" placeholder="Object type, e.g. run" value={f.object_type ?? ""} onChange={(e) => setFilter("object_type", e.target.value)} />
         <TextInput aria-label="Object id" placeholder="Object id" value={f.object_id ?? ""} onChange={(e) => setFilter("object_id", e.target.value)} />
-        <span className="cc-chip"><Select aria-label="Order" value={f.sort ?? "newest"} onChange={(e) => setFilter("sort", e.target.value)}
+        <span className="cc-chip"><Select aria-label="Order" value={f.sort || "newest"} onChange={(e) => setFilter("sort", e.target.value === "newest" ? "" : e.target.value)}
           options={[{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }]} /></span>
         <label className={"cc-chip-check" + (hideCheckpoints ? " is-on" : "")} title="History checkpoints seal the records before them; they are hidden to keep the list to what people and runners did">
-          <input type="checkbox" checked={hideCheckpoints} onChange={(e) => { setHideCheckpoints(e.target.checked); setOffset(0); }} /> Hide checkpoints</label>
+          <input type="checkbox" checked={hideCheckpoints} onChange={(e) => { setHideCheckpoints(e.target.checked); list.setPage(1); }} /> Hide checkpoints</label>
       </div>}
       <div className="cc-list-panel">
+        <FilterSummary table="Audit records" shown={data?.total ?? null} noun={["record", "records"]} chips={chips} onClear={() => list.reset(["group"])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Audit records">
             <thead><tr>{cols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}<th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
@@ -302,12 +335,7 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
             </tbody>
           </table>
         </div>
-        {data && <div className="cc-list-pager">
-          <span>{data.total ? (offset + 1) + "–" + Math.min(offset + SIZE, data.total) + " of " + data.total : "0 of 0"}{hideCheckpoints ? " · history checkpoints hidden" : ""}</span>
-          <span className="ov-fill" />
-          <button type="button" className="cc-list-icon" aria-label="Previous page" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - SIZE))}>‹</button>
-          <button type="button" className="cc-list-icon" aria-label="Next page" disabled={offset + SIZE >= data.total} onClick={() => setOffset(offset + SIZE)}>›</button>
-        </div>}
+        {data && <Pager total={data.total} page={list.page} size={size} onPage={list.setPage} onSize={setSize} note={hideCheckpoints ? "history checkpoints hidden" : undefined} />}
       </div>
       {columns && (
         <Dialog open title="Columns" width={360} onClose={() => setColumns(false)} footer={<Button kind="primary" onClick={() => setColumns(false)}>Done</Button>}>

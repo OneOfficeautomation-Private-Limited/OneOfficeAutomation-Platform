@@ -988,7 +988,7 @@ public final class Platform {
         page.add(Math.max(1, Math.min(500, limit)));
         page.add(Math.max(0, offset));
         List<Map<String, Object>> rows = db.query("SELECT * FROM queue_items" +
-                where + " ORDER BY created DESC LIMIT ? OFFSET ?", page.toArray());
+                where + " ORDER BY created DESC, id DESC LIMIT ? OFFSET ?", page.toArray());   // id: items added together share a time; pages must not overlap
         return Map.of("items", rows.stream().map(queueTools::view).toList(), "total", total);
     }
 

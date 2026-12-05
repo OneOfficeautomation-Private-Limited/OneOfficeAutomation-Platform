@@ -81,6 +81,26 @@ class WorkQueueUpgradesTest {
         assertEquals("INV-9", db.one("SELECT unique_ref FROM queue_items WHERE id = ?", inv2).get("unique_ref"));
     }
 
+    /** Phase 3.1: the console pages a queue's items from the server: a total, and pages that do not overlap. */
+    @Test @SuppressWarnings("unchecked")
+    void itemsComeInPagesWithATotal() {
+        List<Map<String, Object>> five = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) five.add(Map.of("n", i, "_tags", i % 2 == 0 ? "even" : "odd"));
+        cr.platform.addItems(admin, qid, new ArrayList<Object>(five), null);   // one batch: the items share a time, so the order needs a tiebreak
+        Set<Object> seen = new HashSet<>();
+        for (int offset = 0; offset < 6; offset += 2) {
+            Map<String, Object> page = cr.platform.items(admin, qid, null, null, null, 2, offset);
+            assertEquals(5L, ((Number) page.get("total")).longValue(), "the total counts every item, not the page");
+            List<Map<String, Object>> rows = (List<Map<String, Object>>) page.get("items");
+            assertEquals(offset < 4 ? 2 : 1, rows.size());
+            rows.forEach(r -> assertTrue(seen.add(r.get("id")), "an item is on one page only"));
+        }
+        assertEquals(5, seen.size());
+        Map<String, Object> even = cr.platform.items(admin, qid, null, null, "even", 1, 1);
+        assertEquals(2L, ((Number) even.get("total")).longValue(), "the total counts the items the filters keep");
+        assertEquals(1, ((List<?>) even.get("items")).size());
+    }
+
     @Test void unlockDeleteCopyAndMove() {
         String a = add(Map.of("n", 1, "_reference", "R1", "_tags", "eu", "_priority", 5));
         String b = add(Map.of("n", 2, "_reference", "R2"));

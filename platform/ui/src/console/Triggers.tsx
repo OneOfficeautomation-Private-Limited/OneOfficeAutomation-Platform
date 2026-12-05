@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, Runner, Trigger } from "../api/cr";
-import { Button, ChoiceFilter, Dialog, Field, HelpButton, MicrosoftSignInDialog, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, reportMinor, PageError } from "../components";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, MicrosoftSignInDialog, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, reportMinor, PageError,
+  FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { ADVANCED_FIELDS, DOCUMENT_KINDS, KINDS, TRIGGER_GROUPS as GROUPS, type F } from "../shell/triggerKinds";
 import { PageIntro } from "../shell/PageIntro";
@@ -64,13 +65,29 @@ const HELP: HelpTopic = { title: "Triggers",
     { name: "Check now", text: "For triggers One CommandCenter checks: looks for new mail, records or items straight away instead of waiting for the next "
       + "check." },
     { name: "Pause and Resume", text: "A paused trigger keeps its settings but does not start the agent until you resume it." },
+    { name: "Filters and Group by", text: "The line above the list names each filter in use: × takes one off, Clear all shows every trigger again. "
+      + "Group by puts the triggers under a heading per event, agent or health, with a count. The address keeps them, so a link opens the same list." },
   ] };
+
+/** Group by, one line each (Phase 3.1). */
+const GROUP_BY: GroupChoice<Trigger>[] = [
+  { key: "kind", label: "Event", value: (t) => kindName(t.kind) },
+  { key: "agent", label: "Agent", value: (t) => agentName(t.bot_path) },
+  { key: "health", label: "Health", value: (t) => HEALTH[health(t)] },
+];
+const WHERE = [{ value: "runner", label: "A runner" }, { value: "server", label: "One CommandCenter" }];
 
 export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [list, setList] = useState<Trigger[] | null>(null);
   const [runners, setRunners] = useState<Runner[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState<Record<string, string>>({});
+  // the list in the address (Phase 3.1): #/triggers?q=…&where=server&health=error&group=kind&page=2 (new=… still opens Create trigger)
+  const filters = useListState({ page: "triggers", keys: ["q", "where", "health", "group", "page"], text: ["q"] });
+  const f = filters.values;
+  const setF = (patch: Record<string, string>) => filters.set(patch);
+  const [size, setSize] = useRowsPerPage("triggers", 50);
+  const group = groupChoice(GROUP_BY, f.group);
+  const [folded, fold] = useFolded(f.group);
   // OneAgentStudio's command list opens #/triggers?new=<event>&bot=<agent>: Create trigger, for that agent and event
   // a click trigger from OneAgentStudio also brings the captured element's settings (window, process, element_name, ...)
   const [dialog, setDialog] = useState<null | { kind: "new"; event?: string; bot?: string; preset?: Record<string, string> } | { kind: "edit"; t: Trigger } | { kind: "hook"; url: string; secret: string }>(() => {
@@ -94,10 +111,12 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     const text = (f.q ?? "").trim().toLowerCase();
     return (list ?? []).filter((t) => (!text || (t.name + " " + t.bot_path + " " + kindName(t.kind) + " " + details(t)).toLowerCase().includes(text))
       && (!f.where || t.evaluated_on === f.where) && choiceHas(f.health, health(t)));
-  }, [list, f]);
+  }, [list, f.q, f.where, f.health]);
+  const page = pageRows(shown, filters.page, size);
   const act = (fn: () => Promise<unknown>, done: string) => fn().then(() => { onNotice(done); load(); }, (e) => setError(message(e)));
 
-  const filtered = Object.values(f).some(Boolean);
+  const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "where", label: "Listens on", options: WHERE },
+    { key: "health", label: "Health", options: Object.entries(HEALTH).map(([value, label]) => ({ value, label })) }]);
   const errors = (list ?? []).filter((t) => health(t) === "error").length;
   const listening = (list ?? []).filter((t) => health(t) === "listening").length;
   const checkNow = (t: Trigger) => api.pollTrigger(t.id).then((x) => { onNotice(x.error ? x.error : "Checked " + t.name + ": " + (x.fired ?? 0) + " new."); load(); }, (e) => setError(message(e)));
@@ -119,24 +138,25 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search triggers" placeholder="Search triggers, agents, events" value={f.q ?? ""} onChange={(e) => setF({ ...f, q: e.target.value })} /></span>
-          <span className={"cc-chip" + (f.where ? " is-on" : "")}><Select aria-label="Listens on" value={f.where ?? ""} onChange={(e) => setF({ ...f, where: e.target.value })}
-            options={[{ value: "", label: "Listens on: Anywhere" }, { value: "runner", label: "Listens on: A runner" }, { value: "server", label: "Listens on: One CommandCenter" }]} /></span>
-          <ChoiceFilter label="Health" value={choicesOf(f.health)} onChange={(v) => setF({ ...f, health: choiceText(v) })} options={Object.entries(HEALTH).map(([value, label]) => ({ value, label }))} />
-          {filtered && <Button kind="plain" onClick={() => setF({})}>Clear filters</Button>}
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search triggers" placeholder="Search triggers, agents, events" value={f.q ?? ""} onChange={(e) => setF({ q: e.target.value })} /></span>
+          <span className={"cc-chip" + (f.where ? " is-on" : "")}><Select aria-label="Listens on" value={f.where ?? ""} onChange={(e) => setF({ where: e.target.value })}
+            options={[{ value: "", label: "Listens on: Anywhere" }, ...WHERE.map((w) => ({ value: w.value, label: "Listens on: " + w.label }))]} /></span>
+          <ChoiceFilter label="Health" value={choicesOf(f.health)} onChange={(v) => setF({ health: choiceText(v) })} options={Object.entries(HEALTH).map(([value, label]) => ({ value, label }))} />
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Triggers list tools">
+          <GroupBy choices={GROUP_BY} value={group?.key ?? ""} onChange={(g) => setF({ group: g })} />
           <RefreshButton onClick={load} />
         </div>
       </div>
       <div className="cc-list-panel">
+        <FilterSummary table="Triggers list" shown={shown.length} total={list?.length ?? null} noun={["trigger", "triggers"]} chips={chips} onClear={() => filters.reset(["group"])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Triggers list">
             <thead><tr><th scope="col">Status</th><th scope="col">Trigger</th><th scope="col">Event</th><th scope="col">Listens on</th><th scope="col">Agent</th>
               <th scope="col">Details</th><th scope="col" className="cc-num">Times fired</th><th scope="col">Last fired</th><th scope="col">Last problem</th>
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {shown.map((t) => (
+              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 10, row: (t) => (
                 <tr key={t.id} onClick={rowClick(() => setDialog({ kind: "edit", t }))}>
                   <td title={t.last_error ?? undefined}><span className={"cc-pill is-" + (health(t) === "listening" ? "active" : health(t) === "error" ? "failed" : "disabled")}><span className="cc-pill-dot" />{HEALTH[health(t)]}</span></td>
                   <td><strong>{t.name}</strong>{t.run_as && <span className="cc-none"> · runs as {t.run_as}</span>}</td>
@@ -149,13 +169,13 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
                   <td>{t.last_error ? <span className="cc-err cc-clip cc-trig-problem" title={t.last_error}>{t.last_error}</span> : <span className="cc-none">–</span>}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.name} items={rowMenu(t)} /></td>
                 </tr>
-              ))}
+              ) })}
               {list && !shown.length && <tr className="is-static"><td colSpan={10} className="cc-none">{list.length ? "No triggers match." : "No triggers yet. Press Create trigger to start an agent when a file arrives, an e-mail comes in or another system calls."}</td></tr>}
               {!list && !error && <tr className="is-static"><td colSpan={10} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {list && <div className="cc-list-pager"><span>{shown.length} of {list.length}{filtered ? " matching" : ""} · refreshes every 30 seconds</span></div>}
+        {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} note="refreshes every 30 seconds" />}
       </div>
       {dialog?.kind === "new" && <NewTrigger api={api} runners={runners} event={dialog.event} agent={dialog.bot} preset={dialog.preset} onClose={() => setDialog(null)}
         onCreated={(t, hook) => { onNotice(t); load(); setDialog(hook ? { kind: "hook", ...hook } : null); }} />}

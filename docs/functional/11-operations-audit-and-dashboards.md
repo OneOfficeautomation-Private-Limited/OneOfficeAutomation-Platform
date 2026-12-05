@@ -39,6 +39,45 @@ second of a change: the console keeps one request open (`GET /api/changes?since=
 anything changes, on any node. Lists with an export also have **Columns** to hide columns (remembered per browser).
 The console is available in English, Deutsch, Français, Español and 日本語 (user menu > Language; kept per browser).
 
+### Lists: address, summary line, pages and group by
+
+Since Phase 3.1 (December 2026) every list follows one standard, built from shared parts (`useListState`,
+`FilterSummary`, `Pager`, `GroupBy` and `groupRows` in `platform/ui/src/components`).
+
+- **Address.** A list keeps its filters, tab, grouping and page in the hash query (`#/page?key=value`). They are
+  written with `history.replaceState`, so a change adds no history entry; text boxes are written 300 ms after typing
+  stops. Values at their default are left out, and a filter with several values repeats its key. Other keys in the
+  address (`run`, `queue`, `runner`, `user`, `new`, `bot`) are left alone. A remembered tab is used only when the
+  address names nothing of the list, so a shared link opens the same list for everyone. Column-heading quick filters
+  and a queue's work-item filters stay in memory. The keys are the filters' own names:
+
+| Page | Keys |
+| --- | --- |
+| Agent Activity `#/activity` | `tab`, `status`, `period`, `from`, `to`, `q`, `bot`, `device`, `source`, `user`, `group`, `page` |
+| Audit Trail `#/audit` | `range`, `from`, `to`, `around`, `q`, `area`, `actor`, `result`, `action`, `object_type`, `object_id`, `sort`, `group`, `page` |
+| Work queues `#/queues` | `q`, `group`, `page` |
+| Runner Machines `#/devices` | `tab`, `searchIn`, `q`, `status`, `pool`, `group`, `page` |
+| Schedules `#/schedules` | `q`, `state`, `agent`, `group`, `page` |
+| Triggers `#/triggers` | `q`, `where`, `health`, `group`, `page` |
+| Task inbox `#/inbox` | `tab`, `q`, `kind`, `overdue`, `mine`, `all`, `group`, `page` |
+| Agents `#/automation` | `folder`, `q`, `type`, `status`, `group`, `page` |
+| Users `#/users` | `searchIn`, `q`, `status`, `role`, `group`, `page` |
+| Alerts `#/alerts` | `status`, `severity`, `rule`, `q`, `group`, `page` |
+
+- **Summary line.** Above the table, while something narrows the list: "Showing 25 of 340 · Status: Failed × · … ·
+  Clear all". × takes one filter off; Clear all resets the filters (the tab and grouping stay). It replaces each
+  page's own Clear filters button, and the column-heading filters are drawn in the same line.
+- **Pager.** "1–50 of 340 · ‹ › · Rows per page 25/50/100", the size remembered per list in the browser. Completed
+  runs, the Audit Trail, a queue's work items and Alerts are paged by the server (`limit` and `offset`; runs, audit
+  records and queue items return `total`, alerts return `more: true` when a next page exists). Runners, Users, Work
+  queues, Agents, Triggers, Schedules, the Task inbox and runs in progress (up to 200) are paged in the browser.
+- **Group by.** A heading row per value with its count, folded and unfolded on click; rows with no value come last as
+  "(none)". Lists paged by the server group the page shown and say "on this page". The choices: Agent Activity
+  (Status, Agent, Folder, Runner, How started), work items (Status, Tag, Attempts), Work queues (Folder, Status),
+  runners (Status, Pool, Type), Agents (Type, Status, Folder), Triggers (Event, Agent, Health), Schedules (Status,
+  Agent), Alerts (Severity, Kind, Status), Task inbox (Kind, Assigned to, Overdue), Audit Trail (Action, User, Object
+  type), Users (Role, Status).
+
 ## 2. Home
 
 Home shows its figures in two strips of equal cells, **Runs · last 24 hours** and **Platform**, red only when
@@ -221,7 +260,7 @@ are shown only to people who may see it. Overview shows the open alerts.
 
 | API | Does |
 | --- | --- |
-| `GET /api/alerts?status=open\|acknowledged\|cleared\|all&rule=&limit=&offset=` | Alerts, newest first, with the number open |
+| `GET /api/alerts?status=open\|acknowledged\|cleared\|all&rule=&severity=critical\|warning&q=&limit=&offset=` | Alerts, newest first, with the number open; `q` finds words in the message, rule or subject; `more` is true when a next page exists |
 | `POST /api/alerts/acknowledge` `{ids}` | Acknowledges open alerts |
 | `POST /api/alerts/notify-me` `{agent, on: failure|success|either}` or `{run}`; `GET /api/alerts/mine`; `DELETE /api/alerts/mine/{id}` | Notify me: a person's own notices (kinds `run_failed`, `run_succeeded` for an agent, `run_ended` for one run, removed once it told), sent to their task inbox; needs only that they may see the agent |
 | `GET /api/alert-rules`, `POST`, `PUT /api/alert-rules/{id}`, `PATCH` `{enabled}`, `DELETE` | The rules (`kind`, `scope`, `threshold`, `window_minutes`, `notify_to`, `webhook_url`, `severity`, `enabled`) |
