@@ -853,6 +853,22 @@ class DocFlowProxyTest {
         }
     }
 
+    /** Follow-up B2: a trigger whose agent cannot start is written to the audit trail once, by the platform. */
+    @Test void aFailedStartIsAuditedOnce() throws Exception {
+        flowsJson = "[{\"id\":\"ap-invoices\",\"name\":\"AP invoices\",\"folder\":\"\",\"status\":\"live\"}]";
+        String t = trigger("doc_processed", Map.of());
+        cr.db.update("UPDATE triggers SET bot_path = ? WHERE id = ?", "Finance/Not there.flow.json", t);   // the agent is gone
+        try {
+            HttpResponse<String> r = event("svc-123", "default", "{\"event\":\"processed\",\"document_id\":\"doc9\",\"process_id\":\"ap-invoices\",\"process\":\"AP invoices\",\"status\":\"success\",\"fields\":{}}");
+            assertEquals("processed 0 1", counts(r.body()));
+            assertEquals(1, cr.db.query("SELECT seq FROM audit WHERE action = 'trigger.fire' AND object_id = ? AND result = 'failed'", t).size(), "one entry, not two");
+            assertEquals("failed", cr.db.one("SELECT outcome FROM trigger_firings WHERE trigger_id = ?", t).get("outcome"));
+        } finally {
+            cr.deleteTrigger(cr.session(token), t, null);
+            flowsJson = "[]";
+        }
+    }
+
     @Test void documentTriggerSettings() {
         assertEquals(Map.of("process", "AP invoices", "doc_type", "Invoice"), TriggerKinds.validate("doc_rejected", Map.of("process", " AP invoices ", "doc_type", "Invoice", "fire_existing", true)));
         assertEquals(Map.of(), TriggerKinds.validate("doc_review_overdue", Map.of()));
