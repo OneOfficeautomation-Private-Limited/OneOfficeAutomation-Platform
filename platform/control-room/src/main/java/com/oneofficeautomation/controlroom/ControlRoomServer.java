@@ -722,7 +722,12 @@ public final class ControlRoomServer {
             // a release without rebuilding, from <data>/config/help-links.json ({"links": {"page:activity": {"doc": ".."}}})
             case "help-links" -> {
                 if (!m.equals("GET")) { notFound(ex); return; }
-                sendJson(ex, 200, helpLinks());
+                sendJson(ex, 200, helpLinks(u));
+            }
+            // Help > What's new in the console (Phase 3.10): what changed in this release, bundled like Studio's list
+            case "whats-new" -> {
+                if (!m.equals("GET")) { notFound(ex); return; }
+                sendJson(ex, 200, Map.of("entries", whatsNew()));
             }
             // My account (round 3, item 9): a person's own profile, where they are signed in, and their runners
             // a ready runner installer (round 4, A1): GET runner-package/info says whether one can be made here;
@@ -1234,11 +1239,23 @@ public final class ControlRoomServer {
      * in {@code <data>/config/help-links.json}, read on each call so a changed file applies at once. A file that does
      * not parse is reported in the answer and ignored, so a typo never takes the help links away.
      */
-    Map<String, Object> helpLinks() {
+    Map<String, Object> helpLinks() { return helpLinks(null); }
+
+    /**
+     * The same for a signed-in person, with the Help menu's addresses (Phase 3.10: release notes, support, feedback;
+     * the built-in ones filled in, "off" for a hidden item) and what Copy support details needs: the database schema,
+     * and the installation id for administrators and people who manage users only, as /api/license shows it.
+     */
+    Map<String, Object> helpLinks(ControlRoom.User u) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("version", ControlRoom.VERSION);   // the documentation of the release people are on
         out.put("docs_base", String.valueOf(cr.platform.setting("help_docs_base")).trim());
         out.put("video_base", String.valueOf(cr.platform.setting("help_video_base")).trim());
+        out.put("release_notes_url", cr.platform.helpAddress("help_release_notes_url"));
+        out.put("support_url", cr.platform.helpAddress("help_support_url"));
+        out.put("feedback_url", cr.platform.helpAddress("help_feedback_url"));
+        out.put("schema", cr.db.schemaVersion());
+        if (u != null && (Licensing.isAdmin(cr, u) || cr.can(u, "users.manage"))) out.put("install_id", cr.licensing.installId());
         Path file = cr.dataDir == null ? null : cr.dataDir.resolve("config").resolve("help-links.json");
         Object links = Map.of();
         if (file != null && Files.isRegularFile(file)) {
@@ -1252,6 +1269,16 @@ public final class ControlRoomServer {
         }
         out.put("links", links);
         return out;
+    }
+
+    /**
+     * The console's What's new list (Phase 3.10): the entries bundled in console/whats-new.json, in the format of
+     * Studio's ({date, title, text, doc}). A list that is missing or does not parse gives none, so Help never breaks.
+     */
+    static List<Object> whatsNew() {
+        try (InputStream in = ControlRoomServer.class.getResourceAsStream("/console/whats-new.json")) {
+            return in != null && JsonLite.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8)) instanceof List<?> l ? new ArrayList<>(l) : List.of();
+        } catch (IOException | RuntimeException e) { return List.of(); }
     }
 
     private static void notFound(HttpExchange ex) throws IOException { sendJson(ex, 404, Map.of("error", Map.of("code", "CR.NOT_FOUND", "message", "Unknown API route"))); }

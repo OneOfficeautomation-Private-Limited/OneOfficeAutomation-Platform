@@ -183,7 +183,9 @@ password.
 - **Search pages and agents** (Ctrl+K): type part of a page's or an agent's name, or paste a run id to open that run.
 - **OneOfficeAutomation**, in the middle (it hides on narrow windows).
 - The bell shows how many alerts are open; click it to open **Alerts**.
-- **Help** (the question mark): **Keyboard shortcuts**.
+- **Help** (the question mark): **User guide**, **What's new**, **Release notes**, **Keyboard shortcuts**, **Get
+  support**, **Send feedback** and **Copy support details** (see [Getting help](#getting-help)). A dot on the question
+  mark means What's new has entries you have not seen.
 - Your account (the person icon): **My account**, **My devices** and **Sign out** (see [My account](#my-account)).
 
 Banners can appear under the top bar: an administrator's **announcement** (for example planned maintenance), a
@@ -225,10 +227,28 @@ and roles. An agent's inputs (when running it, in a schedule, in a workflow stag
 input, with **Edit as JSON** for those who prefer it.
 
 Every page has a **? Help** button after its title: it opens a help panel that explains each part of the page. The
-**?** in the top bar opens the **User guide** and the keyboard shortcuts. After it comes one
+**?** in the top bar opens the Help menu (see [Getting help](#getting-help)). After it comes one
 line saying what the page does, then **Docs** (the documentation, in a new tab) and **Video** (how to use it, played
 beside the page). Dialogs, Settings sections and each agent command have the same two links, and an error with a code
 has **Learn more**.
+
+### Getting help
+
+The **?** on the top bar opens the Help menu. Its links open in a new tab.
+
+| Item | What it does |
+| --- | --- |
+| **User guide** | This guide, for the version you are on |
+| **What's new** | What changed in this release, newest first, each with **Read more**. Entries you have not seen are marked **New**, and the **?** shows a dot until you open the list. Your browser remembers what you have seen, for you only |
+| **Release notes** | The release page for this version: every change and fix |
+| **Keyboard shortcuts** | Every key, grouped by area (also the **?** key) |
+| **Get support** | The support site: help pages and how to reach the support team |
+| **Send feedback** | A form to tell us what to fix or add |
+| **Copy support details** | Copies a few lines a support person asks for first: the product version, the database schema, the page you are on, the time (UTC), your browser and your role. Administrators also get the installation id. It says **Copied** with a **Show** link, so you can read it before you paste it into a request |
+
+Your administrator can point **Release notes**, **Get support** and **Send feedback** at the company's own pages, or hide
+them (Settings > General > Help links). Pages marked **New** or **Preview** in the menu are new in this release, or
+still being finished; **New** goes once you have opened the page.
 
 ### My account
 

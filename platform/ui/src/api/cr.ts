@@ -163,6 +163,11 @@ export type WorkQueue = { id: string; name: string; description?: string | null;
   retry_delay_seconds?: number | null; retry_doubling?: boolean | null; retry_max_delay_seconds?: number | null; dead_letter_queue?: string | null };
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
   data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null };
+/** GET /api/help-links (Phase 3.10): the help addresses, "off" for a hidden Help item, the schema, and the installation id for administrators. */
+export type HelpLinksInfo = { version: string; docs_base?: string; video_base?: string; links?: Record<string, { doc?: string; video?: string }>;
+  release_notes_url?: string; support_url?: string; feedback_url?: string; schema?: number; install_id?: string };
+/** An entry of What's new, in Studio's format. */
+export type ConsoleNewsEntry = { date: string; title: string; text: string; doc?: string };
 /** The fields every item of a queue has (AA's work item template). */
 export type ItemModel = { id: string; name: string; description?: string | null; queues?: number; fields: { name: string; type: "text" | "number" | "boolean" | "date"; required?: boolean; display?: boolean }[] };
 export type GlobalValue = { name: string; value: unknown; changeable: boolean; my_value?: unknown; updated?: string; updated_by?: string;
@@ -292,6 +297,10 @@ export class CrApi {
 
   /** The signed-in person (CR.UNAUTHENTICATED when there is no session). */
   me() { return this.call<CrUser>("GET", "auth/me"); }
+  /** Where help points and what Copy support details needs (Phase 3.10); install_id only for administrators and users.manage. */
+  helpLinks() { return this.call<HelpLinksInfo>("GET", "help-links"); }
+  /** Help > What's new in the console (Phase 3.10); an older server has none. */
+  async whatsNew() { return (await this.call<{ entries?: ConsoleNewsEntry[] }>("GET", "whats-new")).entries ?? []; }
   /** Setup > Install and set up: every step with its live check (administrators). */
   setup() { return this.call<SetupGuide>("GET", "setup"); }
   /** Checks the sample agent in when it is not there and runs it on the first runner online. */

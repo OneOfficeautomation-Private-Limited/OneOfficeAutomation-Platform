@@ -53,5 +53,56 @@ class HelpLinksTest {
         Map<String, Object> broken = server.helpLinks();
         assertEquals(Map.of(), broken.get("links"));
         assertTrue(String.valueOf(broken.get("problem")).startsWith("help-links.json could not be read"));
+        Files.delete(file);
+    }
+
+    /** Phase 3.10: the Help menu's release notes, support and feedback addresses: ours while empty, a company's own, or off. */
+    @Test void helpMenuAddressesWithDefaultsAndOff() {
+        Map<String, Object> first = server.helpLinks(admin);
+        assertEquals("https://downloads.oneofficeautomation.com/releases/index.html#v" + ControlRoom.VERSION, first.get("release_notes_url"), "this version's entry");
+        assertEquals("https://support.oneofficeautomation.com/", first.get("support_url"));
+        assertEquals("https://support.oneofficeautomation.com/tickets/new", first.get("feedback_url"));
+
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("help_support_url", "support.example.com"), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("help_feedback_url", "javascript:alert(1)"), null)));
+        cr.platform.updateSettings(admin, Map.of("help_support_url", "https://help.example.com/it", "help_feedback_url", "OFF", "help_release_notes_url", "off"), null);
+        Map<String, Object> own = server.helpLinks(admin);
+        assertEquals("https://help.example.com/it", own.get("support_url"));
+        assertEquals("off", own.get("feedback_url"), "off hides the item, whatever its case");
+        assertEquals("off", own.get("release_notes_url"));
+        assertEquals("off", cr.platform.setting("help_feedback_url"));
+        cr.platform.updateSettings(admin, Map.of("help_support_url", "", "help_feedback_url", "", "help_release_notes_url", ""), null);
+        assertEquals("https://support.oneofficeautomation.com/", server.helpLinks(admin).get("support_url"), "empty again: ours again");
+    }
+
+    /** Phase 3.10 (P9): what Copy support details needs; the installation id only for administrators and people who manage users. */
+    @Test void supportDetailsAndTheInstallationIdForAdministratorsOnly() {
+        Map<String, Object> mine = server.helpLinks(admin);
+        assertEquals(cr.db.schemaVersion(), mine.get("schema"));
+        assertTrue(((Number) mine.get("schema")).intValue() > 0);
+        assertEquals(cr.licensing.installId(), mine.get("install_id"));
+        assertTrue(String.valueOf(mine.get("install_id")).startsWith("OOA-"));
+        Map<String, Object> vic = cr.createUser(admin, "vic", "Vic", "viewer", null);
+        ControlRoom.User viewer = new ControlRoom.User(String.valueOf(vic.getOrDefault("id", "vic")), "vic", "viewer", "Vic", false);
+        Map<String, Object> theirs = server.helpLinks(viewer);
+        assertFalse(theirs.containsKey("install_id"), "not for a viewer");
+        assertEquals(mine.get("schema"), theirs.get("schema"));
+        assertFalse(server.helpLinks().containsKey("install_id"));
+    }
+
+    /** Phase 3.10: the console's What's new list is bundled, in Studio's format, and every entry's page exists. */
+    @Test @SuppressWarnings("unchecked")
+    void theConsolesWhatsNewList() {
+        List<Object> entries = ControlRoomServer.whatsNew();
+        assertFalse(entries.isEmpty());
+        Path docs = Path.of("../../docs");
+        for (Object o : entries) {
+            Map<String, Object> e = (Map<String, Object>) o;
+            assertTrue(String.valueOf(e.get("date")).matches("\\d{4}-\\d{2}-\\d{2}"), String.valueOf(e));
+            assertFalse(String.valueOf(e.get("title")).isBlank());
+            assertFalse(String.valueOf(e.get("text")).isBlank());
+            assertFalse(String.valueOf(e).matches("(?is).*(uipath|automation anywhere|blue prism|power automate|\\baa\\b).*"), "no other products' names: " + e);
+            if (e.get("doc") != null && Files.isDirectory(docs)) assertTrue(Files.isRegularFile(docs.resolve(e.get("doc") + ".md")), "the docs page exists: " + e.get("doc"));
+        }
     }
 }

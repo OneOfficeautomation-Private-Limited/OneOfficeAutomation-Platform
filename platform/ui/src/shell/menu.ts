@@ -8,7 +8,31 @@ import { UI_MODULES, withModules } from "../modules/registry";
  * did not change, so old links work; `perm` is the permission a page needs (several joined by "|": any of them;
  * "team_lead" means the person leads a team), as today's console checks.
  */
-export type MenuPage = { id: string; label: string; perm?: string };
+export type MenuPage = { id: string; label: string; perm?: string;
+  /** A small pill beside the page in the menus (Phase 3.10, P10): see pageBadge. No page has one yet. */
+  badge?: PageBadge;
+  /** The release that added the page, such as "0.3.0": a "new" badge shows only while that release runs. */
+  since?: string };
+/** New: a page this release added. Preview: a page still being finished, until the badge is taken away here. */
+export type PageBadge = "new" | "preview";
+
+/** The release a version belongs to: its first two numbers ("0.3.1" and "v0.3.0-preview" are both release 0.3). */
+export const releaseOf = (version: string) => version.trim().replace(/^v/i, "").split(/[.+-]/).slice(0, 2).join(".");
+
+/**
+ * The badge a person sees on a page (P10): "preview" as long as the page has it; "new" until the person opens the page,
+ * and only while the running version is of the release named in `since` (so it goes by itself with the next release).
+ * The pages a person opened are kept per person in the browser (shell/personal.ts).
+ */
+export function pageBadge(page: MenuPage, seen: { version?: string; opened: readonly string[] }): PageBadge | null {
+  if (page.badge === "preview") return "preview";
+  if (page.badge !== "new" || !page.since || !seen.version) return null;
+  return releaseOf(seen.version) === releaseOf(page.since) && !seen.opened.includes(page.id) ? "new" : null;
+}
+
+/** One badge for several pages (a menu entry with tabs): New if any page is new, else Preview if any is. */
+export const strongestBadge = (badges: (PageBadge | null | undefined)[]): PageBadge | null =>
+  badges.includes("new") ? "new" : badges.includes("preview") ? "preview" : null;
 export type MenuSection = { id: string; label: string; color: string; icon: IconName; pages: MenuPage[] };
 
 /** The kernel's own pages; feature modules add theirs (modules/<id>/module.ts). */

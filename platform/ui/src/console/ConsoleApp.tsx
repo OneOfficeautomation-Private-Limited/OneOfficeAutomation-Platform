@@ -35,6 +35,7 @@ import { Breadcrumb, EnvironmentLabel, TopBar } from "./TopBar";
 import { listKeys } from "./listKeys";
 import { Vault } from "./Vault";
 import { loadHelpConfig } from "../shell/helpCatalogue";
+import { usePageBadges } from "../shell/pageBadges";
 import { HelpLinks } from "../shell/HelpLinks";
 
 /** The pages this console shows itself so far; every other page opens in today's console. */
@@ -70,6 +71,7 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   const [editing, setEditing] = useState(false);   // an item open in the Private workspace: the menu folds, as Studio's
   const [studioApi] = useState(() => new StudioApi(new URL("../studio/api/", location.href).toString()));
   useEffect(() => { if (user) loadHelpConfig(); }, [user]);   // where Docs and Video point (round 3, item 6)
+  const badgeOf = usePageBadges(user?.id ?? null, page);   // New and Preview in the menu, per person (Phase 3.10)
   // 14 Nov 2026: a click in the menu always opens the page fresh, at its list, even when it is the page already open
   // with an agent, a run or a person shown (it used to stay on that view, which felt stuck)
   const [visit, setVisit] = useState(0);
@@ -160,7 +162,7 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
       <MinorNotices />
       <HelpProvider><div className="st-body">
         <CommandMenu sections={user.setup_menu && !hideSetup ? MENU_SECTIONS : MENU_SECTIONS.filter((s) => s.id !== "setup")} current={page} local={LOCAL} onLocal={setPage} hrefFor={hrefFor} editing={editing}
-          viewer={{ permissions: user.permissions, leadsTeam: user.leads_team }} console groups={MENU_GROUPS} />
+          viewer={{ permissions: user.permissions, leadsTeam: user.leads_team }} console groups={MENU_GROUPS} badgeOf={badgeOf} />
         <main className={"st-main cc-main" + (inGroup ? " cc-in-group" : "")} onKeyDown={listKeys}>
           <Breadcrumb user={user} page={page} onPage={setPage} />
           {/* fix list 27 Nov, items 3d and 3e (board B1): the page's title is its menu entry's name, and the entry's

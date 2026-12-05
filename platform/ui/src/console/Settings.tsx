@@ -82,7 +82,11 @@ const SECTIONS: Section[] = [
     // round 3, item 6: where every Docs and Video link points; a company's own copy for servers with no internet
     { title: "Help links", settings: [
       { key: "help_docs_base", label: "Documentation address", hint: "Where every Docs link points. Empty: the product's documentation.", kind: "text", placeholder: "https://docs.example.com/ooa/" },
-      { key: "help_video_base", label: "Video address", hint: "Where every Video link points. Empty: the product's videos.", kind: "text", placeholder: "https://videos.example.com/ooa/" }] },
+      { key: "help_video_base", label: "Video address", hint: "Where every Video link points. Empty: the product's videos.", kind: "text", placeholder: "https://videos.example.com/ooa/" },
+      // Phase 3.10: the Help menu's other items; off hides one
+      { key: "help_release_notes_url", label: "Release notes address", hint: "Help > Release notes. Empty: the product's release page. off: hidden.", kind: "text", placeholder: "https://intranet.example.com/ooa/releases" },
+      { key: "help_support_url", label: "Support address", hint: "Help > Get support. Empty: the product's support site. off: hidden.", kind: "text", placeholder: "https://servicedesk.example.com/" },
+      { key: "help_feedback_url", label: "Feedback address", hint: "Help > Send feedback. Empty: the support site's request form. off: hidden.", kind: "text", placeholder: "https://servicedesk.example.com/new" }] },
   ] },
   { id: "security", title: "Sign-in and security", mark: "S", colour: "#be185d", about: "Sessions, passwords, two-step sign-in, and which addresses may connect. This computer is always allowed.", groups: [
     { title: "Sessions", settings: [
@@ -526,8 +530,15 @@ function Extras({ api, section, form, saved, onNotice, onError }: { api: CrApi; 
         : "Git: last sync failed " + new Date(g.at!).toLocaleString() + ": " + g.error}</p>), (e) => reportMinor("the Git status", e));
     if (section === "data") api.backups().then((b) => setInfo(<p className="st-muted">{b.backups.length ? b.backups.length + " backup(s) in " + b.folder + ", newest " + new Date(b.backups[0].created).toLocaleString() + " (" + b.backups[0].size_mb + " MB)."
       : "No backups in " + b.folder + " yet."}{b.state === "failed" ? " Last attempt failed: " + b.error : ""} {b.key_note}</p>), (e) => reportMinor("the backups", e));
+    // Phase 3.10: the product version, and the installation id the server sends administrators, each with Copy
+    const copy = (text: string, what: string) => { navigator.clipboard?.writeText(text).then(() => onNotice("Copied the " + what + "."), () => onError("Copying did not work here: select the " + what + " and copy it.")); };
     if (section === "about") Promise.all([api.database().catch(() => null), api.cluster().catch(() => null),
-      Promise.resolve().then(() => api.modules()).catch(() => null)]).then(([d, c, mods]) => setInfo(<>
+      Promise.resolve().then(() => api.modules()).catch(() => null), Promise.resolve().then(() => api.helpLinks()).catch(() => null)]).then(([d, c, mods, h]) => setInfo(<>
+      {h && <dl className="cc-facts" aria-label="Product">
+        <dt>Product version</dt><dd>{h.version} <Button kind="plain" aria-label="Copy the product version" onClick={() => copy(h.version, "product version")}>Copy</Button></dd>
+        {h.install_id && <><dt>Installation id</dt><dd><span className="ui-mono">{h.install_id}</span> <Button kind="plain" aria-label="Copy the installation id"
+          onClick={() => copy(h.install_id!, "installation id")}>Copy</Button></dd></>}
+      </dl>}
       {d && <dl className="cc-facts">
         <dt>Database</dt><dd>{str(d.engine)} {str(d.version)}{d.edition ? " (" + d.edition + ")" : ""}</dd>
         {d.server && <><dt>Server</dt><dd>{str(d.server)}</dd></>}
