@@ -637,8 +637,14 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await within(keys).findByText("ERP sync")).toBeTruthy();
     fireEvent.change(within(keys).getByLabelText("Name"), { target: { value: "Nightly" } });
     await act(async () => { fireEvent.click(within(keys).getByRole("button", { name: "Create key" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "apikeys", body: { name: "Nightly", days: 90 } }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "apikeys", body: { name: "Nightly", days: 90, scope: "all" } }));
     expect(within(keys).getByText("ooa_k_shown_once")).toBeTruthy();   // shown once
+    // Phase 4.1: a key's scope, in the list and when made (a build pipeline's key reaches the repository only)
+    expect(within(within(keys).getByRole("table", { name: "Your API keys" })).getByText("Everything you may do")).toBeTruthy();
+    fireEvent.change(within(keys).getByLabelText("Name"), { target: { value: "Pipeline" } });
+    fireEvent.change(within(keys).getByLabelText("Scope"), { target: { value: "repo" } });
+    await act(async () => { fireEvent.click(within(keys).getByRole("button", { name: "Create key" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "apikeys", body: { name: "Pipeline", days: 90, scope: "repo" } }));
   });
 
   it("shows only the pages a person may open, and signs out", async () => {

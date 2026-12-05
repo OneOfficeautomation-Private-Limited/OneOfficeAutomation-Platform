@@ -19,7 +19,8 @@ export type CrUser = { id: string; username: string; display_name: string; role:
 /** This One CommandCenter's name and colour (Settings > General). */
 export type Environment = { label: string; colour: string };
 /** Signing in: the person, or (two-step sign-in) a token to send with the code. */
-export type ApiKey = { id: string; name: string; created?: string; expires?: string | null; last_used?: string | null };
+/** An API key: its scope is "all" (everything the person may do) or "repo" (the repository only, for build pipelines; Phase 4.1). */
+export type ApiKey = { id: string; name: string; created?: string; expires?: string | null; last_used?: string | null; scope?: "all" | "repo" };
 export type SignIn = { user?: CrUser; token?: string; mfa_required?: boolean; mfa_token?: string };
 /** The Home page's figures (GET dashboard). */
 export type Dashboard = {
@@ -688,7 +689,7 @@ export class CrApi {
   setDeviceCredentials(b: { username: string; password: string; device_id?: string | null }) { return this.call<{ ok: boolean }>("PUT", "me/device-credentials", b); }
   removeDeviceCredentials(deviceId?: string | null) { return this.call<{ ok: boolean }>("DELETE", "me/device-credentials" + (deviceId ? "?device_id=" + encodeURIComponent(deviceId) : "")); }
   checkDeviceLogin(deviceId: string, apply = false) { return this.call<{ asked: boolean }>("POST", "me/devices/" + encodeURIComponent(deviceId) + (apply ? "/apply-login" : "/check-login"), {}); }
-  createApiKey(name: string, days: number) { return this.call<{ name?: string; key: string }>("POST", "apikeys", { name, days }); }
+  createApiKey(name: string, days: number, scope: "all" | "repo" = "all") { return this.call<{ name?: string; key: string; scope?: string }>("POST", "apikeys", { name, days, scope }); }
   async revokeApiKey(id: string) { await this.call("DELETE", "apikeys/" + encodeURIComponent(id)); }
   // ---- Agent Templates: ready-made agents to install, share to the region, or load from a signed catalogue file ----
   templates() { return this.call<{ templates: AgentTemplate[]; categories: string[]; can_share?: boolean; can_arrange?: boolean; problem?: string | null }>("GET", "templates"); }

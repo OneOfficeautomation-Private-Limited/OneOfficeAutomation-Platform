@@ -459,11 +459,17 @@ public final class ControlRoom {
 
     /**
      * Exchanges an API key for a session token (8 hours, extended while used), so systems that sign in once and then
-     * send a token can use the key. The key itself keeps working as a Bearer token.
+     * send a token can use the key. The key itself keeps working as a Bearer token. A Repository-only key (Phase 4.1) is
+     * not exchanged: a session token would reach everything its owner may do.
      */
     public Map<String, Object> tokenFromApiKey(String apiKey, String ip) {
-        User u = apiKey == null || !apiKey.startsWith("ooak_") ? null : platform.apiKeyUser(apiKey);
-        if (u == null) { audit.record("api key", "auth.token", "user", null, null, "failed", ip); throw new OoaException("CR.LOGIN_FAILED", "Unknown, expired or revoked API key", "Make a new API key in Manage > Settings > API access and use it in place of the old one."); }
+        Platform.ApiKeyUse key = apiKey == null || !apiKey.startsWith("ooak_") ? null : platform.apiKey(apiKey);
+        User u = key == null ? null : key.user();
+        if (u == null) { audit.record("api key", "auth.token", "user", null, null, "failed", ip); throw new OoaException("CR.LOGIN_FAILED", "Unknown, expired or revoked API key", "Make a new API key in My account > Your API keys (the menu under your name) and use it in place of the old one."); }
+        if (key.repositoryOnly()) {
+            audit.record(u.username(), "auth.token", "user", u.username(), Map.of("via", "api key", "scope", key.scope()), "failed", ip);
+            throw new OoaException("CR.FORBIDDEN", "This API key may only use the repository", "Send it as a Bearer token to the /api/repo routes (ooa repo does this); a Repository-only key is not exchanged for a session token.");
+        }
         Map<String, Object> r = db.one("SELECT * FROM users WHERE username = ?", u.username());
         audit.record(u.username(), "auth.token", "user", u.username(), Map.of("via", "api key"), "ok", ip);
         return newSession(r, ip);
@@ -482,8 +488,8 @@ public final class ControlRoom {
     /** Whether a token is valid now, for whom and until when, without extending it. */
     public Map<String, Object> verifyToken(String token) {
         if (token != null && token.startsWith("ooak_")) {
-            User u = platform.apiKeyUser(token);
-            return u == null ? Map.of("valid", false) : Map.of("valid", true, "username", u.username(), "kind", "api_key");
+            Platform.ApiKeyUse k = platform.apiKey(token);
+            return k == null ? Map.of("valid", false) : Map.of("valid", true, "username", k.user().username(), "kind", "api_key", "scope", k.scope());
         }
         Map<String, Object> r = token == null || token.isBlank() ? null
                 : db.one("SELECT u.username, u.enabled, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?", Security.sha256(token));
@@ -589,7 +595,7 @@ public final class ControlRoom {
         if (audience.isEmpty()) throw new OoaException("CR.UNAUTHENTICATED", "MCP sign-in with OAuth is not set up", "An administrator sets the MCP audience in Settings > AI assistants.");
         Map<String, Object> claims;
         try { claims = sso.verify(jwt, audience, null); }
-        catch (OoaException e) { audit.record("mcp", "auth.mcp_oauth", "user", null, e.getMessage(), "failed", ip); throw new OoaException("CR.UNAUTHENTICATED", "The access token was refused: " + e.getMessage(), "Get a new access token (Manage > Settings > API access) and use it in place of the old one."); }
+        catch (OoaException e) { audit.record("mcp", "auth.mcp_oauth", "user", null, e.getMessage(), "failed", ip); throw new OoaException("CR.UNAUTHENTICATED", "The access token was refused: " + e.getMessage(), "Get a new access token from your identity provider and use it in place of the old one."); }
         String scope = String.valueOf(platform.setting("mcp_oauth_scope")).trim();
         if (!scope.isEmpty()) {
             String granted = claims.get("scp") instanceof String sc ? sc : claims.get("scope") instanceof String sc2 ? sc2 : "";

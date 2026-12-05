@@ -548,23 +548,51 @@ public final class Platform {
 
     // ===================== API keys =====================
 
+    /**
+     * An API key's scope (Phase 4.1, schema 57): {@code all}, everything its owner may do (the default, and every key made
+     * before); {@code repo}, the repository only (/api/repo and its code analysis, and /api/auth/me), for build pipelines.
+     */
+    public static final String KEY_SCOPE_ALL = "all", KEY_SCOPE_REPO = "repo";
+
+    /** An API key in use: whose it is, and what it may reach. */
+    public record ApiKeyUse(User user, String scope) {
+        public boolean repositoryOnly() { return KEY_SCOPE_REPO.equals(scope); }
+    }
+
+    /** Whether a Repository-only key may call this API route (the path after /api/). */
+    public static boolean repositoryRoute(String route) {
+        return route.equals("repo") || route.startsWith("repo/") || route.equals("auth/me");
+    }
+
     public List<Map<String, Object>> apiKeys(User by) {
-        return db.query("SELECT id, name, created, expires, last_used FROM api_keys WHERE user_id = ? ORDER BY created DESC", by.id());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> k : db.query("SELECT id, name, created, expires, last_used, scope FROM api_keys WHERE user_id = ? ORDER BY created DESC", by.id())) {
+            Map<String, Object> m = new LinkedHashMap<>(k);
+            m.put("scope", KEY_SCOPE_REPO.equals(k.get("scope")) ? KEY_SCOPE_REPO : KEY_SCOPE_ALL);
+            out.add(m);
+        }
+        return out;
     }
 
     /** Creates a key for the signed-in user; the key is shown once and only its hash is stored. */
-    public Map<String, Object> createApiKey(User by, String name, int days, String ip) {
+    public Map<String, Object> createApiKey(User by, String name, int days, String ip) { return createApiKey(by, name, days, KEY_SCOPE_ALL, ip); }
+
+    /** As above, with its scope: {@code all} (or none) or {@code repo}. */
+    public Map<String, Object> createApiKey(User by, String name, int days, String scope, String ip) {
         if (name == null || name.isBlank() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Give the key a name of up to 120 characters");
+        String s = scope == null || scope.isBlank() ? KEY_SCOPE_ALL : scope.trim();
+        if (!s.equals(KEY_SCOPE_ALL) && !s.equals(KEY_SCOPE_REPO))
+            throw new OoaException("CR.BAD_INPUT", "A key's scope is all (everything you may do) or repo (the repository only)", "Choose Everything you may do, or Repository only for a build pipeline.");
         String key = "ooak_" + Security.token(30);
         String kid = id("key");
         // with a longest lifetime set (Settings: api_key_max_days), a key with no end, or a longer one, gets that lifetime
         int most = intSetting("api_key_max_days");
         if (most > 0 && (days <= 0 || days > most)) days = most;
         Instant expires = days <= 0 ? null : now().plus(Duration.ofDays(Math.min(days, 730)));
-        db.update("INSERT INTO api_keys (id, user_id, name, key_hash, created, expires) VALUES (?,?,?,?,?,?)", kid, by.id(), name.trim(), Security.sha256(key), now(), expires);
-        cr.audit.record(by.username(), "apikey.create", "apikey", kid, Map.of("name", name, "days", days), "ok", ip);
+        db.update("INSERT INTO api_keys (id, user_id, name, key_hash, created, expires, scope) VALUES (?,?,?,?,?,?,?)", kid, by.id(), name.trim(), Security.sha256(key), now(), expires, s);
+        cr.audit.record(by.username(), "apikey.create", "apikey", kid, Map.of("name", name, "days", days, "scope", s), "ok", ip);
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("id", kid); out.put("key", key); out.put("expires", expires == null ? null : expires.toString());
+        out.put("id", kid); out.put("key", key); out.put("expires", expires == null ? null : expires.toString()); out.put("scope", s);
         return out;
     }
 
@@ -575,14 +603,20 @@ public final class Platform {
 
     /** The user behind an API key, or null. */
     public User apiKeyUser(String key) {
+        ApiKeyUse k = apiKey(key);
+        return k == null ? null : k.user();
+    }
+
+    /** The user behind an API key and the key's scope, or null for an unknown, expired or revoked key. */
+    public ApiKeyUse apiKey(String key) {
         if (key == null || !key.startsWith("ooak_")) return null;
-        Map<String, Object> k = db.one("SELECT k.id AS kid, k.expires, u.* FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?", Security.sha256(key));
+        Map<String, Object> k = db.one("SELECT k.id AS kid, k.expires, k.scope AS key_scope, u.* FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?", Security.sha256(key));
         if (k == null || !Boolean.TRUE.equals(k.get("enabled"))) return null;
         if (k.get("expires") != null && Instant.parse(String.valueOf(k.get("expires"))).isBefore(now())) return null;
         db.update("UPDATE api_keys SET last_used = ? WHERE id = ?", now(), k.get("kid"));
         User u = new User((String) k.get("id"), (String) k.get("username"), (String) k.get("role"), (String) k.get("display_name"), false);
         cr.licensing.checkSignIn(u);
-        return u;
+        return new ApiKeyUse(u, KEY_SCOPE_REPO.equals(k.get("key_scope")) ? KEY_SCOPE_REPO : KEY_SCOPE_ALL);
     }
 
     // ===================== runner pools =====================

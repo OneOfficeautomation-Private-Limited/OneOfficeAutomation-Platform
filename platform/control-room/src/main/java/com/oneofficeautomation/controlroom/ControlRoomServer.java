@@ -389,8 +389,14 @@ public final class ControlRoomServer {
         String t = token(ex);
         // MCP clients may send an OAuth access token (a JWT) from the identity provider instead of an API key
         boolean jwt = t != null && !t.startsWith("ooak_") && t.chars().filter(ch -> ch == '.').count() == 2 && ex.getRequestURI().getPath().equals("/api/mcp");
-        ControlRoom.User u = jwt ? cr.oauthUser(sso, t, ex.getRemoteAddress().getAddress().getHostAddress()) : t != null && t.startsWith("ooak_") ? cr.platform.apiKeyUser(t) : cr.session(t);
+        Platform.ApiKeyUse key = !jwt && t != null && t.startsWith("ooak_") ? cr.platform.apiKey(t) : null;
+        ControlRoom.User u = jwt ? cr.oauthUser(sso, t, ex.getRemoteAddress().getAddress().getHostAddress()) : t != null && t.startsWith("ooak_") ? (key == null ? null : key.user()) : cr.session(t);
         if (u == null) throw new OoaException("CR.UNAUTHENTICATED", "Please sign in", "Sign in again; your session may have ended.");
+        // Phase 4.1: a Repository-only key (a build pipeline's) reaches the repository routes and nothing else
+        String path = ex.getRequestURI().getPath();
+        if (key != null && key.repositoryOnly() && !(path.startsWith("/api/") && Platform.repositoryRoute(path.substring(5))))
+            throw new OoaException("CR.FORBIDDEN", "This API key may only use the repository",
+                    "Use it for the /api/repo routes only (ooa repo), or make a key with the scope Everything you may do in My account > Your API keys.");
         boolean viaCookie = ex.getRequestHeaders().getFirst("Authorization") == null;
         if (viaCookie && !Set.of("GET", "HEAD").contains(ex.getRequestMethod()) && !"1".equals(ex.getRequestHeaders().getFirst("X-OOA-Request")))
             throw new OoaException("CR.CSRF", "Missing request header X-OOA-Request", "Send the header X-OOA-Request: 1 with every change request; the console does this itself, so reload the page.");
@@ -805,7 +811,7 @@ public final class ControlRoomServer {
             }
             case "apikeys" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("keys", cr.platform.apiKeys(u)));
-                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, ip)); }
+                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, b.get("scope") == null ? null : String.valueOf(b.get("scope")), ip)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteApiKey(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
