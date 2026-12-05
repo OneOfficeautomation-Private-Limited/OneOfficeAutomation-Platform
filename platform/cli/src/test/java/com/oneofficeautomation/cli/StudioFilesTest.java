@@ -51,7 +51,7 @@ class StudioFilesTest {
         Files.writeString(root.resolve("CLAUDE.md"), "my own notes");
         new StudioServer(root, 0, Path.of("/nonexistent")).agentsMd(true, null);
         String agents = Files.readString(root.resolve("AGENTS.md"));
-        for (String must : List.of(".flow.json", "contracts/flow-schema/flow.v1.json", "ooa catalog", "ooa validate", "ooa run -i", "Credential", "Vault"))
+        for (String must : List.of(".flow.json", "contracts/flow-schema/flow.v1.json", "ooa catalog", "ooa validate", "ooa run -i", "Credential", "Vault", "ooa coding-skills install"))
             assertTrue(agents.contains(must), must);
         assertEquals("my own notes", Files.readString(root.resolve("CLAUDE.md")), "a person's own file is never overwritten");
         Files.writeString(root.resolve("AGENTS.md"), "edited");
