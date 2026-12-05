@@ -32,6 +32,21 @@ public final class Platform {
 
     // ===================== settings =====================
 
+    /**
+     * The Help menu's addresses (Phase 3.10, P8) and the built-in one each uses while its setting is empty: the downloads
+     * portal's release page at this version's entry, the support portal and its request form. "off" hides the item.
+     */
+    static final Map<String, String> HELP_MENU_ADDRESSES = Map.of(
+            "help_release_notes_url", "https://downloads.oneofficeautomation.com/releases/index.html#v" + ControlRoom.VERSION,
+            "help_support_url", "https://support.oneofficeautomation.com/",
+            "help_feedback_url", "https://support.oneofficeautomation.com/tickets/new");
+
+    /** A Help menu address as people get it: the setting, or the built-in address when it is empty; "off" stays "off". */
+    public String helpAddress(String key) {
+        String s = String.valueOf(setting(key) == null ? "" : setting(key)).trim();
+        return s.isEmpty() ? HELP_MENU_ADDRESSES.get(key) : s;
+    }
+
     /** Defaults for settings an administrator can change. */
     static final Map<String, Object> DEFAULTS = new LinkedHashMap<>();
     /** Checks of the settings feature modules define (ModuleContext.defineSetting). */
@@ -149,6 +164,10 @@ public final class Platform {
         // addresses. A company without internet points these at its own copy of the documentation and videos.
         DEFAULTS.put("help_docs_base", "");
         DEFAULTS.put("help_video_base", "");
+        // the Help menu's other addresses (Phase 3.10): empty: our portal pages; off: the item is hidden (offline or private installs)
+        DEFAULTS.put("help_release_notes_url", "");
+        DEFAULTS.put("help_support_url", "");
+        DEFAULTS.put("help_feedback_url", "");
         // runners and runs (Settings item 4, batch 2)
         DEFAULTS.put("runner_registration_open", 1);    // new runners may register with a key
         DEFAULTS.put("runner_require_https", 0);        // runners connect only over HTTPS (this computer always may)
@@ -395,6 +414,9 @@ public final class Platform {
                 }
                 if ((k.equals("help_docs_base") || k.equals("help_video_base")) && !s.isEmpty() && !s.matches("(?i)https?://[^\\s\"'<>]+"))
                     throw new OoaException("CR.BAD_INPUT", "The help address is a web address, for example https://docs.example.com/ooa/");
+                if (HELP_MENU_ADDRESSES.containsKey(k) && s.equalsIgnoreCase("off")) s = "off";
+                else if (HELP_MENU_ADDRESSES.containsKey(k) && !s.isEmpty() && !s.matches("(?i)https?://[^\\s\"'<>]+"))
+                    throw new OoaException("CR.BAD_INPUT", "The help address is a web address, for example https://support.example.com/, or off to hide the item");
                 if (k.equals("outbound_proxy") && !s.isEmpty() && !s.matches("(?i)http://[A-Za-z0-9.\\-]+:\\d{1,5}/?"))
                     throw new OoaException("CR.BAD_INPUT", "The proxy is http://host:port, for example http://proxy.example.com:8080");
                 if (k.equals("outbound_proxy_bypass") && !s.isEmpty() && !s.matches("[A-Za-z0-9.*\\-|,; ]+"))

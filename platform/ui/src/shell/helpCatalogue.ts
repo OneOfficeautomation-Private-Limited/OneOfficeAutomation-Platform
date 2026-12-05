@@ -18,28 +18,62 @@ import { setErrorLinkResolver } from "../components/errorLink";
  * The addresses are placeholders until the documentation and video sites exist (the user's choice on 13 Nov 2026:
  * show the links now, change them later). Settings > Help links (help_docs_base, help_video_base) points them at a
  * company's own copy, for servers with no internet. How to update: docs/architecture/help-links.md.
+ * Phase 3.10: the console's Help menu also takes its Release notes, Get support and Send feedback addresses from here
+ * (helpMenuLinks), as the server sends them (help_release_notes_url, help_support_url, help_feedback_url; "off" hides one).
  */
 export const DEFAULT_DOCS_BASE = "https://docs.oneofficeautomation.com/";
 export const DEFAULT_VIDEO_BASE = "https://videos.oneofficeautomation.com/";
+
+/**
+ * The Help menu's other addresses (Phase 3.10), used when the server gives none (an older server): the downloads
+ * portal's release page (at the version's entry), the support portal and its request form. The server fills in the
+ * same ones while its settings are empty, and sends "off" for an item an administrator hid.
+ */
+export const DEFAULT_RELEASE_NOTES = "https://downloads.oneofficeautomation.com/releases/index.html";
+export const DEFAULT_SUPPORT = "https://support.oneofficeautomation.com/";
+export const DEFAULT_FEEDBACK = "https://support.oneofficeautomation.com/tickets/new";
 
 export type HelpLink = { doc?: string; video?: string };
 /** Links set by hand for a key, where the rule's address is not the right one. */
 export const OVERRIDES: Record<string, HelpLink> = {};
 
-type Config = { version: string; docsBase: string; videoBase: string; links: Record<string, HelpLink> };
+type Config = { version: string; docsBase: string; videoBase: string; links: Record<string, HelpLink>; releaseNotes?: string; support?: string; feedback?: string };
 let config: Config = { version: "latest", docsBase: DEFAULT_DOCS_BASE, videoBase: DEFAULT_VIDEO_BASE, links: {} };
 const subscribers = new Set<() => void>();
 const withSlash = (s: string) => s.endsWith("/") ? s : s + "/";
 
 /** What the server says (GET /api/help-links): its version, its addresses (empty: ours) and the links set there. */
-export function setHelpConfig(c: { version?: string; docs_base?: string; video_base?: string; links?: Record<string, HelpLink> }) {
+export function setHelpConfig(c: { version?: string; docs_base?: string; video_base?: string; links?: Record<string, HelpLink>;
+  release_notes_url?: string; support_url?: string; feedback_url?: string }) {
   config = {
     version: c.version || config.version,
     docsBase: c.docs_base ? withSlash(c.docs_base) : DEFAULT_DOCS_BASE,
     videoBase: c.video_base ? withSlash(c.video_base) : DEFAULT_VIDEO_BASE,
     links: c.links ?? {},
+    releaseNotes: c.release_notes_url, support: c.support_url, feedback: c.feedback_url,
   };
   subscribers.forEach((f) => f());
+}
+
+export type HelpMenuLinks = { releaseNotes?: string; support?: string; feedback?: string };
+/** Help > Release notes, Get support and Send feedback: the server's address, ours when it gave none, nothing for "off" (hidden). */
+export function helpMenuLinks(): HelpMenuLinks {
+  const pick = (v: string | undefined, fallback: string) => v?.trim().toLowerCase() === "off" ? undefined : v?.trim() || fallback;
+  return {
+    releaseNotes: pick(config.releaseNotes, DEFAULT_RELEASE_NOTES + (config.version === "latest" ? "" : "#v" + config.version)),
+    support: pick(config.support, DEFAULT_SUPPORT),
+    feedback: pick(config.feedback, DEFAULT_FEEDBACK),
+  };
+}
+/** The running product version the server said (undefined until it answered), for the New badge's release (P10). */
+export function useHelpVersion(): string | undefined {
+  useSyncExternalStore((f) => { subscribers.add(f); return () => { subscribers.delete(f); }; }, () => config);
+  return config.version === "latest" ? undefined : config.version;
+}
+/** The same, for a component: it updates when the server's answer arrives. */
+export function useHelpMenuLinks(): HelpMenuLinks {
+  useSyncExternalStore((f) => { subscribers.add(f); return () => { subscribers.delete(f); }; }, () => config);
+  return helpMenuLinks();
 }
 /** Asks the server once for its help links; without an answer (Studio on its own) the rule's addresses are used. */
 let loaded = false;

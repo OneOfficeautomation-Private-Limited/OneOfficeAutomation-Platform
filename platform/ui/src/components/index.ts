@@ -7,7 +7,7 @@ export { MicrosoftSignInDialog, type MsSignInStart, type MsSignInState } from ".
 export { Field, TextInput, TextArea, Select, SEARCH_AFTER } from "./Field";
 export { HelpButton, HelpPanel, HelpProvider, type HelpItem, type HelpTopic } from "./Help";
 export { Icon, IconTile, ICONS, type IconName } from "./Icon";
-export { Menu, pointerOf, type MenuItem, type MenuPoint } from "./Menu";
+export { BadgePill, Menu, pointerOf, type MenuBadge, type MenuItem, type MenuPoint } from "./Menu";
 export { placePopup, usePopupPlace, type Box, type PopupPlace } from "./placePopup";
 export { Notice } from "./Notice";
 export { SearchSelect, type SearchOption } from "./SearchSelect";

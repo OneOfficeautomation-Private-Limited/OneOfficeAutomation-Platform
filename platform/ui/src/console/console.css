@@ -266,6 +266,10 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-search-head { padding: 6px 8px 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ui-text-2); }
 .cc-search-results p { margin: 0; padding: 8px; color: var(--ui-text-2); }
 .cc-bell { position: relative; color: var(--ui-frame-text); }
+/* Help > Copy support details (Phase 3.10): "copied · Show" for a few seconds, white on the top bar */
+.cc-copied { font-size: 12.5px; white-space: nowrap; color: var(--ui-frame-text); }
+.cc-copied button { border: 0; padding: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.cc-copied button:focus-visible { outline: 2px solid var(--ui-frame-text); outline-offset: 2px; }
 /* the account button (item 1, A2): initials in a round white badge, then the name in white */
 .cc-user { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; border: 1px solid transparent; border-radius: var(--ui-radius);
   background: transparent; color: #ffffff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
