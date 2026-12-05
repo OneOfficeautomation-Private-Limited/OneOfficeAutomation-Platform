@@ -60,7 +60,7 @@ export type ListOptions = {
 export type ListState = {
   /** Every key's value, its default when none is chosen ("" when it has none). Several values are kept one per line. */
   values: Record<string, string>;
-  /** Changes some keys ("" or null: back to the default). Any change but the page itself goes back to the first page. */
+  /** Changes some keys ("" or null: back to the default). Any change but the page or the grouping goes back to the first page. */
   set: (patch: Record<string, string | null | undefined>) => void;
   /** Every key back to its default, except those kept (such as the tab). */
   reset: (keep?: readonly string[]) => void;
@@ -105,7 +105,8 @@ export function useListState(options: ListOptions): ListState {
       if (nv !== cur[k]) { next[k] = nv; changed.push(k); }
     }
     if (!changed.length) return;
-    if (!("page" in patch) && keys.includes("page")) next.page = defaults.page || "";
+    // a new filter or tab starts at the first page; grouping keeps the page shown
+    if (!("page" in patch) && keys.includes("page") && changed.some((k) => k !== "group")) next.page = defaults.page || "";
     apply(next, changed.every((k) => text.includes(k)));
   }, [apply]);
 

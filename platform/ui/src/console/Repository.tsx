@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, CrUser, FlowVariable, ProductionRequest, RepoAgent, RepoFolder, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
 import type { FlowStep } from "../api/client";
-import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow } from "../components";
+import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow,
+  FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { conditionText, describeAction, plainValue, stepRows, summarize } from "../studio/toolkits";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { AgentAnalysis, ExportAgents, ImportAgents, RepoFiles } from "./RepoTools";
@@ -35,6 +36,15 @@ export function FolderIcon({ open }: { open?: boolean }) {
 const AgentIcon = ({ kind }: { kind: string }) => <span className={"cc-aico is-" + kind.toLowerCase()} aria-hidden="true">{kind === "Workflow" ? "W" : kind === "Form" ? "F" : "A"}</span>;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const ACCESS = [["view", "View: see and export"], ["run", "Run: also run and schedule"], ["edit", "Edit: also check out, check in, move, delete"], ["manage", "Manage: also live version and labels"]];
+/** The list's filters (Phase 3.1): Type and Status, by the values the address uses (#/automation?type=agent&status=live). */
+const TYPES = [{ value: "agent", label: "Agents" }, { value: "workflow", label: "Workflows" }, { value: "form", label: "Forms" }];
+const STATES = [{ value: "live", label: "Live" }, { value: "notlive", label: "Not live yet" }, { value: "out", label: "Checked out" }];
+/** Group by, one line each (Phase 3.1). */
+const AGENT_GROUPS: GroupChoice<RepoAgent>[] = [
+  { key: "type", label: "Type", value: (a) => kindOf(a.path) },
+  { key: "status", label: "Status", value: (a) => a.locked_by ? "Checked out" : a.production_version ? "Live" : "Not live yet" },
+  { key: "folder", label: "Folder", value: (a) => folderOf(a.path) || "(top)" },
+];
 
 type Dlg = null | { kind: "agent"; a: RepoAgent } | { kind: "notify"; a: RepoAgent } | { kind: "folder"; parent: string } | { kind: "rename" } | { kind: "permissions" } | { kind: "deleted" } | { kind: "approvals" }
   | { kind: "run"; a: RepoAgent; from?: "agent" } | { kind: "export" } | { kind: "import" } | { kind: "share"; a: RepoAgent };
@@ -46,7 +56,10 @@ const HELP: HelpTopic = { title: "Agents",
     { name: "Folders", text: "Pick a folder in the tree to list what is in it; Open all unfolds every folder. A tag shows folders with permissions of their "
       + "own." },
     { name: "Include subfolders", text: "On lists the agents in the chosen folder and every folder below it; off lists only the chosen folder." },
-    { name: "Type and State", text: "Show only agents, workflows or forms, and only those that are live, not live yet or checked out by someone." },
+    { name: "Type and State", text: "Show only agents, workflows or forms, and only those that are live, not live yet or checked out by someone. "
+      + "The line above the list names each filter in use: × takes one off, Clear all shows everything in the folder again. "
+      + "The address keeps the folder and filters, so a link opens the same list." },
+    { name: "Group by", text: "Puts the agents under a heading per type, status or folder, with a count; click a heading to fold it." },
     { name: "Live and Status", text: "Live is the version that runs; Latest is the newest checked-in version. Status shows who has the agent checked out to "
       + "change it in their Private workspace." },
     { name: "Folder permissions", text: "Lets you say who sees the chosen folder's agents and what they may do: view, run, edit or manage. Roles still "
@@ -95,11 +108,14 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
   const [agents, setAgents] = useState<RepoAgent[] | null>(null);
   const [folders, setFolders] = useState<RepoFolder[]>([]);
   const [requests, setRequests] = useState<{ requests: ProductionRequest[]; approval_on: boolean }>({ requests: [], approval_on: false });
-  const [folder, setFolder] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("q") ?? "");   // #/automation?q=<agent>, from the top bar's search
-  const [kind, setKind] = useState("");
-  const [show, setShow] = useState("");
+  // the list in the address (Phase 3.1): #/automation?folder=Finance&q=<agent>&type=agent&status=live&group=type&page=2 (q from the top bar's search)
+  const filters = useListState({ page: "automation", keys: ["folder", "q", "type", "status", "group", "page"], text: ["q"] });
+  const { folder, q, type: kind, status: show } = filters.values;
+  const setFolder = (f: string) => filters.set({ folder: f });
+  const [size, setSize] = useRowsPerPage("agents", 50);
+  const group = groupChoice(AGENT_GROUPS, filters.values.group);
+  const [folded, fold] = useFolded(filters.values.group);
   const [dialog, setDialog] = useState<Dlg>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [atTop, setAtTop] = useState(0);   // agents in no folder: counted on Agents too (fix list 27 Nov: 194 here, 195 in Studio)
@@ -115,11 +131,12 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
   const cur = folders.find((f) => f.path === folder);
   const inside = cur ? folders.filter((f) => f.path === cur.path || f.path.startsWith(cur.path + "/")).reduce((n, f) => n + f.agents, 0) : 0;
   const shown = useMemo(() => (agents ?? []).filter((a) => (!q.trim() || (a.path + " " + (a.description ?? "") + " " + (a.bot_id ?? "")).toLowerCase().includes(q.trim().toLowerCase()))
-    && choiceHas(kind, kindOf(a.path))
+    && choiceHas(kind, kindOf(a.path).toLowerCase())
     && (!show || choicesOf(show).some((s) => s === "live" ? !!a.production_version : s === "notlive" ? !a.production_version : !!a.locked_by))), [agents, q, kind, show]);
   const done = (m: string) => { onNotice(m); setDialog(null); load(); };
   const toDecide = requests.requests.filter((r) => r.can_decide).length;
   const filtered = !!(q.trim() || kind || show);
+  const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "type", label: "Type", options: TYPES }, { key: "status", label: "Status", options: STATES }]);
   const rowMenu = (a: RepoAgent) => [
     { key: "open", label: "Open", onSelect: () => setDialog({ kind: "agent", a }) },
     ...(can("runs.start") && a.production_version && kindOf(a.path) === "Agent" ? [{ key: "run", label: "Run…", onSelect: () => setDialog({ kind: "run", a }) }] : []),
@@ -160,7 +177,9 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
     </li>;
   };
   const here = shown.filter((a) => withSub || folderOf(a.path) === folder);
-  const subfolders = filtered ? [] : kids(folder);
+  const inFolder = (agents ?? []).filter((a) => withSub || folderOf(a.path) === folder).length;
+  const pageOf = pageRows(here, filters.page, size);
+  const subfolders = filtered || filters.page > 1 ? [] : kids(folder);   // folders first, on the first page
   const crumbs = folder ? folder.split("/") : [];
   const manage = [
     ...(can("lifecycle.import") ? [{ key: "import", label: "Import", onSelect: () => setDialog({ kind: "import" }) }] : []),
@@ -254,15 +273,17 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
             <Button kind="plain" onClick={() => setConfirmDelete(false)}>Cancel</Button></div>}
           <div className="cc-list-tools cc-pane-tools">
             <div className="cc-list-filters" role="group" aria-label="Filters">
-              <span className="cc-list-search"><TextInput type="search" aria-label="Search agents" placeholder={"Search in " + (folder ? folder.split("/").pop() : "Agents")} value={q} onChange={(e) => setQ(e.target.value)} /></span>
-              <label className={"cc-chip-check" + (withSub ? " is-on" : "")}><input type="checkbox" checked={withSub} onChange={(e) => setWithSub(e.target.checked)} /> Include subfolders</label>
-              <ChoiceFilter label="Type" value={choicesOf(kind)} onChange={(v) => setKind(choiceText(v))} options={["Agent", "Workflow", "Form"].map((k) => ({ value: k, label: k + "s" }))} />
-              <ChoiceFilter label="Status" value={choicesOf(show)} onChange={(v) => setShow(choiceText(v))} options={[{ value: "live", label: "Live" }, { value: "notlive", label: "Not live yet" }, { value: "out", label: "Checked out" }]} />
-              {filtered && <Button kind="plain" onClick={() => { setQ(""); setKind(""); setShow(""); }}>Clear filters</Button>}
+              <span className="cc-list-search"><TextInput type="search" aria-label="Search agents" placeholder={"Search in " + (folder ? folder.split("/").pop() : "Agents")} value={q} onChange={(e) => filters.set({ q: e.target.value })} /></span>
+              <label className={"cc-chip-check" + (withSub ? " is-on" : "")}><input type="checkbox" checked={withSub} onChange={(e) => { setWithSub(e.target.checked); filters.setPage(1); }} /> Include subfolders</label>
+              <ChoiceFilter label="Type" value={choicesOf(kind)} onChange={(v) => filters.set({ type: choiceText(v) })} options={TYPES} />
+              <ChoiceFilter label="Status" value={choicesOf(show)} onChange={(v) => filters.set({ status: choiceText(v) })} options={STATES} />
             </div>
-            <div className="cc-list-right" role="toolbar" aria-label="Agents list tools"><Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button><RefreshButton onClick={load} /></div>
+            <div className="cc-list-right" role="toolbar" aria-label="Agents list tools">
+              <GroupBy choices={AGENT_GROUPS} value={group?.key ?? ""} onChange={(g) => filters.set({ group: g })} />
+              <Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button><RefreshButton onClick={load} /></div>
             {choosingCols && <ColumnsDialog columns={PUBLIC_COLUMNS} hidden={hiddenCols} onChange={setHiddenCols} onClose={() => setChoosingCols(false)} />}
           </div>
+          <FilterSummary table="Agents list" shown={here.length} total={agents ? inFolder : null} noun={["agent", "agents"]} chips={chips} onClear={() => filters.reset(["folder", "group"])} />
           <div className="cc-list-scroll">
             <table className="cc-list-table" aria-label="Agents list">
               <thead><tr><th scope="col">Name</th>{showFolder && <th scope="col">Folder</th>}{shownCols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}
@@ -274,20 +295,21 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
                     {showFolder && <td>{folderOf(f.path) || <span className="cc-none">(top)</span>}</td>}{shownCols.map((c) => <td key={c.key}>{c.key === "type" ? "Folder" : ""}</td>)}<td className="cc-list-menu" />
                   </tr>
                 ))}
-                {here.map((a) => (
+                {groupedRows({ rows: pageOf, choice: group, folded, onFold: fold, span, row: (a) => (
                   <tr key={a.path} onClick={rowClick(() => setDialog({ kind: "agent", a }))}>
                     <td title={a.description ?? undefined}><AgentIcon kind={kindOf(a.path)} /><strong>{agentName(a.path)}</strong></td>
                     {showFolder && <td>{folderOf(a.path) || <span className="cc-none">(top)</span>}</td>}
                     {shownCols.map((c) => <td key={c.key}>{cellOf(c.key, a)}</td>)}
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + agentName(a.path)} items={rowMenu(a)} /></td>
                   </tr>
-                ))}
+                ) })}
                 {agents && !subfolders.length && !here.length && <tr className="is-static"><td colSpan={span} className="cc-none">{agents.length ? "Nothing matches." : "No agents here yet. Build one in Private and check it in."}</td></tr>}
                 {!agents && !error && <tr className="is-static"><td colSpan={span} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>
           </div>
-          {agents && <div className="cc-list-pager"><span>{subfolders.length ? subfolders.length + " folder" + (subfolders.length === 1 ? "" : "s") + " · " : ""}{here.length} agent{here.length === 1 ? "" : "s"}{withSub ? " here and in subfolders" : " in this folder"}{filtered ? " matching" : ""}</span></div>}
+          {agents && <Pager total={here.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize}
+            note={(subfolders.length ? subfolders.length + " folder" + (subfolders.length === 1 ? "" : "s") + " · " : "") + (withSub ? "here and in subfolders" : "in this folder")} />}
           <RepoFiles key={folder} api={api} user={user} folder={folder} onNotice={onNotice} />
         </div>
       </div>

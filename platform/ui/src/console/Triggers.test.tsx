@@ -45,11 +45,11 @@ describe("trigger history", () => {
     expect(within(rows[2]).getByText("Running")).toBeTruthy();
 
     // the pager: 1–50 of 61, then the last 11
-    const pager = within(dialog).getByRole("group", { name: "History pages" });
+    const pager = within(dialog).getByRole("group", { name: "Pages" });
     expect(pager.textContent).toContain("1–50 of 61");
     expect((within(pager).getByRole("button", { name: "Previous page" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pager).getByRole("button", { name: "Next page" }));
-    await waitFor(() => expect(within(dialog).getByRole("group", { name: "History pages" }).textContent).toContain("51–61 of 61"));
+    await waitFor(() => expect(within(dialog).getByRole("group", { name: "Pages" }).textContent).toContain("51–61 of 61"));
     expect(triggerHistory).toHaveBeenLastCalledWith("t1", { limit: "50", offset: "50" });
     expect(within(within(dialog).getByRole("table", { name: "Trigger history" })).getAllByRole("row")).toHaveLength(12);
     expect((within(dialog).getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled).toBe(true);
@@ -57,7 +57,7 @@ describe("trigger history", () => {
     // the outcome filter starts again at the first page
     fireEvent.change(within(dialog).getByLabelText("Outcome"), { target: { value: "failed" } });
     await waitFor(() => expect(triggerHistory).toHaveBeenLastCalledWith("t1", { limit: "50", offset: "0", outcome: "failed" }));
-    await waitFor(() => expect(within(dialog).getByRole("group", { name: "History pages" }).textContent).toContain("1–13 of 13"));
+    await waitFor(() => expect(within(dialog).getByRole("group", { name: "Pages" }).textContent).toContain("1–13 of 13"));
 
     // Details has today's content; Save changes is only there (a viewer sees no buttons at all)
     fireEvent.click(within(dialog).getByRole("tab", { name: "Details" }));

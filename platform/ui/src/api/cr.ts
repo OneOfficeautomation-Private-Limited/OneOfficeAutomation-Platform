@@ -519,7 +519,7 @@ export class CrApi {
   async deleteQueue(id: string) { await this.call("DELETE", "queues/" + encodeURIComponent(id)); }
   async setProcessing(id: string, on: boolean) { await this.call("POST", "queues/" + encodeURIComponent(id) + (on ? "/start" : "/stop")); }
   async setQueueMembers(id: string, members: { principal: string; role: string }[]) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/members", { members }); }
-  queueItems(id: string, status: string, q: string, limit = 200, tag = "") { return this.call<{ items: WorkItem[]; total: number }>("GET", "queues/" + encodeURIComponent(id) + "/items?" + new URLSearchParams({ status, q, limit: String(limit), ...(tag ? { tag } : {}) })); }
+  queueItems(id: string, status: string, q: string, limit = 200, tag = "", offset = 0) { return this.call<{ items: WorkItem[]; total: number }>("GET", "queues/" + encodeURIComponent(id) + "/items?" + new URLSearchParams({ status, q, limit: String(limit), ...(tag ? { tag } : {}), ...(offset ? { offset: String(offset) } : {}) })); }
   queueItem(id: string, itemId: string) { return this.call<WorkItem>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId)); }
   async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
   /** retry, defer (until a time, or until someone presses Retry) or delete several items. */
@@ -711,7 +711,8 @@ export class CrApi {
   async deletePool(id: string) { await this.call("DELETE", "pools/" + encodeURIComponent(id)); }
   /** Home's figures; the runs-per-day chart counts days in the given time zone. */
   // ---- Alerts: rules checked once a minute, and the alerts they raised ----
-  alerts(params: Record<string, string>) { return this.call<{ alerts: Alert[]; open: number }>("GET", "alerts?" + new URLSearchParams(params).toString()); }
+  /** A page of alerts (limit, offset); more says a next page exists (Phase 3.1). */
+  alerts(params: Record<string, string>) { return this.call<{ alerts: Alert[]; open: number; more?: boolean }>("GET", "alerts?" + new URLSearchParams(params).toString()); }
   async queueInsights(params: Record<string, string>) { return (await this.call<{ queues?: QueueInsight[] }>("GET", "analytics/queues?" + new URLSearchParams(params).toString())).queues ?? []; }
   /** Minutes of manual work one successful run of the agent saves; null uses the default in Settings. */
   async setMinutesSaved(path: string, minutes: number | null) { await this.call("POST", "repo/roi", { path, minutes_saved: minutes }); }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type CrApi, type CrUser, type FlowVariable, type HolidayCalendar, type Runner, type RunnerPool, type Schedule, type ScheduleConflicts, type ScheduleHistoryRow, type SchedulePreview, type ScheduleUpcoming, type ScheduleUpcomingRun } from "../api/cr";
-import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom } from "../components";
+import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom,
+  FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
@@ -94,14 +95,28 @@ const HELP: HelpTopic = { title: "Schedules",
     { name: "Enable and Disable", text: "A disabled schedule keeps its settings but does not run until you enable it again." },
     { name: "Change owner", text: "Gives the selected schedules to another person; their runs then use that person's permissions and vault access." },
     { name: "Export CSV", text: "Saves the schedules shown, with where and when they run and their next and last runs, as a CSV file." },
+    { name: "Filters and Group by", text: "The line above the list names each filter in use: × takes one off, Clear all shows every schedule again. "
+      + "Group by puts the schedules under a heading per status or agent, with a count. The address keeps them, so a link opens the same list." },
   ] };
+
+/** Group by, one line each (Phase 3.1). */
+const SCHEDULE_GROUPS: GroupChoice<Schedule>[] = [
+  { key: "status", label: "Status", value: (s) => s.enabled ? "Enabled" : "Disabled" },
+  { key: "agent", label: "Agent", value: (s) => agentName(s.bot_path) },
+];
 
 export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [list, setList] = useState<Schedule[] | null>(null);
   const [runners, setRunners] = useState<Runner[]>([]);
   const [pools, setPools] = useState<RunnerPool[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState<Record<string, string>>({});
+  // the list in the address (Phase 3.1): #/schedules?q=…&state=on&agent=<path>&group=agent&page=2
+  const filters = useListState({ page: "schedules", keys: ["q", "state", "agent", "group", "page"], text: ["q"] });
+  const f = filters.values;
+  const setF = (patch: Record<string, string>) => filters.set(patch);
+  const [size, setSize] = useRowsPerPage("schedules", 50);
+  const group = groupChoice(SCHEDULE_GROUPS, f.group);
+  const [folded, fold] = useFolded(f.group);
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<null | { kind: "new"; from?: Schedule } | { kind: "edit"; s: Schedule } | { kind: "calendars" } | { kind: "owner" } | { kind: "delete" }>(null);
   const can = (p: string) => user.permissions.includes(p);
@@ -121,7 +136,8 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
     const text = (f.q ?? "").trim().toLowerCase();
     return (list ?? []).filter((s) => (!text || (s.name + " " + s.bot_path + " " + (s.created_by ?? "") + " " + (s.run_as ?? "")).toLowerCase().includes(text))
       && choiceHas(f.state, s.enabled ? "on" : "off") && choiceHas(f.agent, s.bot_path));
-  }, [list, f]);
+  }, [list, f.q, f.state, f.agent]);
+  const page = pageRows(shown, filters.page, size);
   const chosen = (list ?? []).filter((s) => selected.includes(s.id));
   const each = async (what: string, fn: (s: Schedule) => Promise<unknown>) => {
     let done = 0, failed: string | null = null;
@@ -140,7 +156,9 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   };
   const agents = [...new Set((list ?? []).map((s) => s.bot_path))].sort();
 
-  const filtered = Object.values(f).some(Boolean);
+  const STATES = [{ value: "on", label: "Enabled" }, { value: "off", label: "Disabled" }];
+  const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "state", label: "Status", options: STATES },
+    { key: "agent", label: "Agent", text: (v) => choicesOf(v).map(agentName).join(", ") }]);
   const enabled = (list ?? []).filter((s) => s.enabled).length;
   const setState = (s: Schedule, on: boolean) => api.bulkSchedules([s.id], on ? "enable" : "disable")
     .then(() => { onNotice((on ? "Enabled " : "Disabled ") + s.name + "."); load(); }, (e) => setError(message(e)));
@@ -165,17 +183,18 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search schedules" placeholder="Search schedules, agents, owners" value={f.q ?? ""} onChange={(e) => setF({ ...f, q: e.target.value })} /></span>
-          <ChoiceFilter label="Status" value={choicesOf(f.state)} onChange={(v) => setF({ ...f, state: choiceText(v) })} options={[{ value: "on", label: "Enabled" }, { value: "off", label: "Disabled" }]} />
-          {agents.length > 1 && <ChoiceFilter label="Agent" value={choicesOf(f.agent)} onChange={(v) => setF({ ...f, agent: choiceText(v) })} options={agents.map((a) => ({ value: a, label: agentName(a) }))} />}
-          {filtered && <Button kind="plain" onClick={() => setF({})}>Clear filters</Button>}
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search schedules" placeholder="Search schedules, agents, owners" value={f.q ?? ""} onChange={(e) => setF({ q: e.target.value })} /></span>
+          <ChoiceFilter label="Status" value={choicesOf(f.state)} onChange={(v) => setF({ state: choiceText(v) })} options={STATES} />
+          {agents.length > 1 && <ChoiceFilter label="Agent" value={choicesOf(f.agent)} onChange={(v) => setF({ agent: choiceText(v) })} options={agents.map((a) => ({ value: a, label: agentName(a) }))} />}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Schedules list tools">
+          <GroupBy choices={SCHEDULE_GROUPS} value={group?.key ?? ""} onChange={(g) => setF({ group: g })} />
           <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
           <RefreshButton onClick={load} />
         </div>
       </div>
       <div className="cc-list-panel">
+        <FilterSummary table="Schedules list" shown={shown.length} total={list?.length ?? null} noun={["schedule", "schedules"]} chips={chips} onClear={() => filters.reset(["group"])} />
         {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Schedule actions">
           <strong>{chosen.length} selected</strong>
           {manage && <>
@@ -189,12 +208,12 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
         </div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Schedules list">
-            <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((s) => selected.includes(s.id))}
-              onChange={(e) => setSelected(e.target.checked ? shown.map((s) => s.id) : [])} /></th>
+            <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((s) => selected.includes(s.id))}
+              onChange={(e) => setSelected(e.target.checked ? page.map((s) => s.id) : [])} /></th>
               <th scope="col">Status</th><th scope="col">Schedule</th><th scope="col">Agent</th><th scope="col">Runner</th><th scope="col">Repeats</th>
               <th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Owner</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {shown.map((s) => (
+              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 10, row: (s) => (
                 <tr key={s.id} className={selected.includes(s.id) ? "is-selected" : ""} onClick={rowClick(() => setDialog({ kind: "edit", s }))}>
                   <td className="cc-check"><input type="checkbox" aria-label={"Select " + s.name} checked={selected.includes(s.id)}
                     onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /></td>
@@ -207,13 +226,13 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                   <td>{s.created_by}{s.run_as && s.run_as !== s.created_by && <span className="cc-none"> · runs as {s.run_as}</span>}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + s.name} items={rowMenu(s)} /></td>
                 </tr>
-              ))}
+              ) })}
               {list && !shown.length && <tr className="is-static"><td colSpan={10} className="cc-none">{list.length ? "No schedules match." : "No schedules yet. Press Create schedule to run an agent at set times: every day, every week, every N minutes or on a calendar."}</td></tr>}
               {!list && !error && <tr className="is-static"><td colSpan={10} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {list && <div className="cc-list-pager"><span>{shown.length} of {list.length}{filtered ? " matching" : ""}</span></div>}
+        {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
       </div>
 
       {dialog?.kind === "new" && <NewSchedule api={api} from={dialog.from} defaultTz={user.default_time_zone} runners={runners} pools={pools} onClose={() => setDialog(null)} onCreated={(t) => { onNotice(t); setDialog(null); load(); }} />}
