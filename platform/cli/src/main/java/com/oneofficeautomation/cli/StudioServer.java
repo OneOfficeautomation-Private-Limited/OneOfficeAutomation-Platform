@@ -64,6 +64,33 @@ public final class StudioServer {
         ws.seedIfEmpty(examples);
     }
 
+    /** AGENTS.md for coding agents (Phase 1.8): off until a start command allows it (ooa studio without --no-agents-md, ooa server). */
+    private volatile boolean agentsMd;
+
+    /**
+     * Writes AGENTS.md and a short CLAUDE.md into the workspace where they are missing (never over a file that is there,
+     * and nothing is removed later). {@code allowed}: the start command's choice. {@code commandCenter}: One
+     * CommandCenter's studio_agents_md when it is known at start (ooa server, same process); null when Studio is on its
+     * own and not signed in yet, so the answer of its last sign-in counts. Signing in later reads the setting again.
+     */
+    StudioServer agentsMd(boolean allowed, Boolean commandCenter) throws IOException {
+        agentsMd = allowed;
+        if (!allowed) return this;
+        if (commandCenter != null) AgentsMd.remember(workspace, commandCenter);
+        if (commandCenter != null ? commandCenter : AgentsMd.lastKnownOn(workspace)) AgentsMd.write(workspace);
+        return this;
+    }
+
+    /** Just signed in to One CommandCenter: its studio_agents_md (GET auth/me) is kept, and when on the files are written. */
+    private void afterSignIn() {
+        if (!agentsMd || cr == null || !cr.connected()) return;
+        try {
+            if (!(cr.call("GET", "auth/me", null, true).get("studio_agents_md") instanceof Boolean on)) return;   // an older One CommandCenter
+            AgentsMd.remember(workspace, on);
+            if (on) AgentsMd.write(workspace);
+        } catch (OoaException | IOException e) { /* a help for coding assistants, never a reason for a sign-in to fail */ }
+    }
+
     void start() throws IOException {
         HttpServer server;
         try { server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0); }
@@ -124,7 +151,7 @@ public final class StudioServer {
                 case "CR.LOCKED", "CR.NOT_CHECKED_OUT", "CR.DUPLICATE_ID", "CR.CONFLICT" -> 409;
                 case "CR.FORBIDDEN", "TRIGGER.FORBIDDEN" -> 403;
                 case "CR.NOT_FOUND", "STUDIO.NOT_FOUND", "CONNECTOR.NOT_FOUND" -> 404;
-                case "CONNECTOR.EXISTS" -> 409;
+                case "CONNECTOR.EXISTS", "STUDIO.SNIPPET_EXISTS" -> 409;
                 default -> 400;
             };
             sendJson(ex, status, Map.of("error", e.toMap()));
@@ -188,6 +215,11 @@ public final class StudioServer {
             // agents to start from (Create > Start from), shared by both Studios
             try (InputStream in = StudioServer.class.getResourceAsStream("/studio/blueprints.json")) {
                 sendJson(ex, 200, Map.of("blueprints", in == null ? List.of() : json.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8))));
+            }
+        } else if (method.equals("GET") && route.equals("whats-new")) {
+            // Help > What's new (Phase 1.9): what changed in this release, bundled with Studio like the blueprints
+            try (InputStream in = StudioServer.class.getResourceAsStream("/studio/whats-new.json")) {
+                sendJson(ex, 200, Map.of("entries", in == null ? List.of() : json.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8))));
             }
         } else if (method.equals("GET") && route.equals("packages")) {
             sendJson(ex, 200, Map.of("packages", registry.allManifests()));
@@ -291,6 +323,15 @@ public final class StudioServer {
             sendJson(ex, 200, assistantFeedback((Map<String, Object>) body(ex)));
         } else if (method.equals("GET") && route.equals("deps")) {
             sendJson(ex, 200, dependencies(query(ex).getOrDefault("path", "")));
+        } else if (route.equals("snippets")) {
+            // Phase 2.10: the workspace's snippets (.ooa/snippets) and Studio's own
+            if (method.equals("GET")) sendJson(ex, 200, Snippets.list(ws.root, json));
+            else if (method.equals("PUT")) sendJson(ex, 200, Snippets.save(ws.root, json, (Map<String, Object>) body(ex)));
+            else if (method.equals("DELETE")) sendJson(ex, 200, Snippets.delete(ws.root, query(ex).get("name")));
+            else send(ex, 405, "text/plain", "Method not allowed");
+        } else if (method.equals("POST") && route.equals("refactor/rename-io")) {
+            // Phase 2.11: an input or output renamed; the Run agent steps of its callers here are listed, then changed when ticked
+            sendJson(ex, 200, RenameIo.run(ws, json, cr, (Map<String, Object>) body(ex)));
         } else if (method.equals("POST") && route.equals("condition/test")) {
             sendJson(ex, 200, testCondition((Map<String, Object>) body(ex)));
         } else if (method.equals("POST") && route.equals("formula/preview")) {
@@ -337,17 +378,34 @@ public final class StudioServer {
                 // Same server as Control Room: reuse the browser's Control Room sign-in instead of asking again.
                 if (sameServerControlRoom != null && !cr.connected()) {
                     String token = sessionCookie(ex);
-                    if (token != null) try { cr.adopt(sameServerControlRoom, token); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
+                    if (token != null) try { cr.adopt(sameServerControlRoom, token); afterSignIn(); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
                 }
                 Map<String, Object> st = new LinkedHashMap<>(cr.status());
                 st.put("sameServer", sameServerControlRoom != null);
                 sendJson(ex, 200, st);
             }
-            else if (method.equals("POST") && r.equals("connect")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.connect((String) b.get("url"), (String) b.get("username"), (String) b.get("password"), (String) b.get("code"), Boolean.TRUE.equals(b.get("accepted")))); }
+            else if (method.equals("POST") && r.equals("connect")) {
+                Map<String, Object> b = (Map<String, Object>) body(ex);
+                Map<String, Object> st = cr.connect((String) b.get("url"), (String) b.get("username"), (String) b.get("password"), (String) b.get("code"), Boolean.TRUE.equals(b.get("accepted")));
+                afterSignIn();
+                sendJson(ex, 200, st);
+            }
             else if (method.equals("POST") && r.equals("disconnect")) { cr.disconnect(); sendJson(ex, 200, cr.status()); }
+            else if (method.equals("POST") && r.equals("analyze")) {
+                // Phase 2.8 code analysis for the Problems tab: signed in, the folder's policy in One CommandCenter;
+                // otherwise the built-in rules as they come, here, and the answer says so (signed_in false)
+                Map<String, Object> b = (Map<String, Object>) body(ex);
+                if (!(b.get("flow") instanceof Map<?, ?> f)) throw new OoaException("STUDIO.BAD_INPUT", "Send the agent to analyse as flow", "Send {flow, path}.");
+                Map<String, Object> out = new LinkedHashMap<>(cr.connected() ? cr.analyze(b.get("path") instanceof String p ? p : null, (Map<String, Object>) f)
+                        : com.oneofficeautomation.modules.governance.CodeAnalysis.analyzeWithDefaults((Map<String, Object>) f));
+                out.put("signed_in", cr.connected());
+                sendJson(ex, 200, out);
+            }
             else if (method.equals("GET") && r.equals("repo")) { Map<String, Object> out = new LinkedHashMap<>(cr.repo(q.get("q"))); out.put("mapping", cr.mapping()); sendJson(ex, 200, out); }
             else if (method.equals("GET") && r.equals("folders")) sendJson(ex, 200, cr.folders());
             else if (method.equals("GET") && r.equals("versions")) sendJson(ex, 200, cr.versions(q.get("path")));
+            // Phase 2.9: one version's file, read only, for comparing versions step by step
+            else if (method.equals("GET") && r.equals("version")) sendJson(ex, 200, cr.version(q.get("path"), q.get("version")));
             else if (method.equals("POST") && r.equals("checkout")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.checkout((String) b.get("path"), b.get("version"), json)); }
             else if (method.equals("POST") && r.equals("checkin")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.checkin((String) b.get("local"), (String) b.get("path"), (String) b.get("comment"), !Boolean.FALSE.equals(b.get("production")), json)); }
             else if (method.equals("GET") && r.equals("states")) sendJson(ex, 200, cr.states(json));
@@ -371,9 +429,16 @@ public final class StudioServer {
             LiveRun lr = new LiveRun(id);
             Runner.RunOptions opts = new Runner.RunOptions().runId(id).cancel(lr.cancel).pause(lr.pause).maxRunSeconds(3600);
             if (Boolean.TRUE.equals(req.get("debug"))) {
-                List<String> bps = new ArrayList<>();
-                if (req.get("breakpoints") instanceof List<?> l) for (Object o : l) bps.add(String.valueOf(o));
+                // step ids, or {step, enabled, condition, hitCount, log} (Phase 2.5)
+                List<Object> bps = new ArrayList<>();
+                if (req.get("breakpoints") instanceof List<?> l) bps.addAll(l);
                 lr.debugger = new StudioDebugger(bps, Boolean.TRUE.equals(req.get("stopAtStart")), lr.cancel);
+                // the step menu's "Run to here" (Phase 1.6): a one-time breakpoint on that step
+                if (req.get("run_to") instanceof String to) lr.debugger.runTo(to);
+                // Debug settings (Phase 2.7), for debug runs only: slow step, outlined UI targets, break on failure
+                lr.debugger.breakOnFailure(Boolean.TRUE.equals(req.get("break_on_failure")));
+                if (req.get("step_delay_ms") instanceof Number n) opts.stepDelayMs(n.longValue());
+                opts.highlightTargets(Boolean.TRUE.equals(req.get("highlight_targets")));
                 opts.debugger(lr.debugger).maxRunSeconds(86400);
             }
             // Step menu: "Run this step only" (only_step) and "Run from here" (start_at); see Runner.RunOptions.
@@ -447,6 +512,16 @@ public final class StudioServer {
                 default -> { lr.cancel.set(true); lr.pause.set(false); if (lr.debugger != null) lr.debugger.release(); }
             }
             sendJson(ex, 200, Map.of("ok", true));
+        } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/evaluate")) {
+            // Phase 2.6: Evaluate and Watch, read-only at the pause, masked as Debug values are
+            LiveRun lr = live.get(route.split("/")[1]);
+            if (lr == null || lr.debugger == null) throw new OoaException("STUDIO.NOT_FOUND", "Unknown run, or the run is not being debugged", "Start the run with Debug to use the debugger.");
+            Map<String, Object> b = (Map<String, Object>) body(ex);
+            List<String> exprs = new ArrayList<>();
+            if (b.get("expressions") instanceof List<?> l) for (Object o : l) exprs.add(String.valueOf(o));
+            else if (b.get("expression") != null) exprs.add(String.valueOf(b.get("expression")));
+            if (exprs.size() > 50) throw new OoaException("STUDIO.BAD_INPUT", "Up to 50 expressions at a time", "Remove some from the Watch list.");
+            sendJson(ex, 200, Map.of("results", lr.debugger.evaluate(exprs)));
         } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/(debug|breakpoints|variable)")) {
             String[] parts = route.split("/");
             LiveRun lr = live.get(parts[1]);
@@ -454,7 +529,7 @@ public final class StudioServer {
             Map<String, Object> b = (Map<String, Object>) body(ex);
             switch (parts[2]) {
                 case "debug" -> lr.debugger.command(String.valueOf(b.get("command")));
-                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of());
+                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l : b.get("breakpoints") instanceof List<?> l2 ? l2 : List.of());
                 default -> lr.debugger.setVariable(String.valueOf(b.get("name")), b.get("value"));
             }
             sendJson(ex, 200, Map.of("ok", true));

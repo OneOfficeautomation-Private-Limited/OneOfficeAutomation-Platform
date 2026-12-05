@@ -151,7 +151,7 @@ export function FlowDiagram({ flow, packages, selected, onSelect, onInsert, onMo
         <div className="st-fbranches">
           {branch("Then", s.children, s.id + ":then")}
           {(s.elseIf ?? []).map((b, k) => branch("Else if " + conditionText(b.condition, packages), b.children, s.id + ":elseif" + k))}
-          {s.else && branch("Else", s.else, s.id + ":else")}
+          {!!s.else?.length && branch("Else", s.else, s.id + ":else")}
         </div></div>
     );
     if (s.action === "core/switch") return (

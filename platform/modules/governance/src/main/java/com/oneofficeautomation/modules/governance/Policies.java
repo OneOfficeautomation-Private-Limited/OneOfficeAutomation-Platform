@@ -58,7 +58,7 @@ public final class Policies {
         ctx.require(by, "settings.manage", "change policies");
         Map<String, Object> rulesIn = body.get("rules") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         if (DEFAULT_ID.equals(id)) { codeAnalysis.savePolicy(by, rulesIn, ip); return defaultPolicy(); }
-        Map<String, Object> old = id == null ? null : db.one("SELECT kind FROM policies WHERE id = ?", id);
+        Map<String, Object> old = id == null ? null : db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", id);
         if (id != null && old == null) throw notFound("Policy " + id);
         String kind = old != null ? (String) old.get("kind") : String.valueOf(body.get("kind"));
         if (!KINDS.containsKey(kind)) throw new OoaException("CR.BAD_INPUT", "A policy is code (Code analysis) or ai (AI guardrails)");
@@ -84,17 +84,31 @@ public final class Policies {
                 pid, name, kind, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), now(), by.username());
         else db.update("UPDATE policies SET name = ?, description = ?, rules = ?, folders = ?, updated = ?, updated_by = ? WHERE id = ?",
                 name, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), pid);
-        ctx.audit(by.username(), id == null ? "policy.create" : "policy.update", "policy", pid, Map.of("name", name, "kind", kind, "folders", folders), "ok", ip);
+        // the Audit Trail keeps each field as it was and as it is now (was is empty for a new policy)
+        Map<String, Object> changes = new LinkedHashMap<>();
+        wasNow(changes, "name", old == null ? null : old.get("name"), name);
+        wasNow(changes, "kind", old == null ? null : old.get("kind"), kind);
+        wasNow(changes, "folders", old == null ? null : JsonLite.parse((String) old.get("folders")), folders);
+        wasNow(changes, "description", old == null ? null : old.get("description"), description);
+        wasNow(changes, "rules", old == null ? null : JsonLite.parse((String) old.get("rules")), rules);
+        ctx.audit(by.username(), id == null ? "policy.create" : "policy.update", "policy", pid, changes, "ok", ip);
         return get(by, pid);
     }
 
     public void delete(User by, String id, String ip) {
         ctx.require(by, "settings.manage", "change policies");
         if (DEFAULT_ID.equals(id)) throw new OoaException("CR.BAD_INPUT", "The default code analysis policy cannot be deleted", "Change its rules instead.");
-        Map<String, Object> r = db.one("SELECT name, kind FROM policies WHERE id = ?", id);
+        Map<String, Object> r = db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", id);
         if (r == null) throw notFound("Policy " + id);
         db.update("DELETE FROM policies WHERE id = ?", id);
-        ctx.audit(by.username(), "policy.delete", "policy", id, Map.of("name", r.get("name"), "kind", r.get("kind")), "ok", ip);
+        // what was deleted, in full, so the Audit Trail can tell what the folders lost
+        Map<String, Object> gone = new LinkedHashMap<>();
+        gone.put("name", r.get("name"));
+        gone.put("kind", r.get("kind"));
+        gone.put("folders", JsonLite.parse((String) r.get("folders")));
+        gone.put("description", r.get("description"));
+        gone.put("rules", JsonLite.parse((String) r.get("rules")));
+        ctx.audit(by.username(), "policy.delete", "policy", id, gone, "ok", ip);
     }
 
     /** The policy of a kind for a folder: its own, or the nearest folder's above it; null when there is none. */
@@ -224,6 +238,14 @@ public final class Policies {
         m.put("folders", JsonLite.parse((String) r.get("folders")));
         m.put("built_in", false);
         return m;
+    }
+
+    /** Adds {key: {was, now}} to an Audit Trail entry's details. */
+    static void wasNow(Map<String, Object> details, String key, Object was, Object now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("was", was);
+        m.put("now", now);
+        details.put(key, m);
     }
 
     private static int intOr(String v, int dflt) { try { return v == null ? dflt : Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return dflt; } }

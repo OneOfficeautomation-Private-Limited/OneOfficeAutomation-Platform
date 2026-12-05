@@ -2,13 +2,15 @@ import { errorText } from "../api/client";
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { AgentSummary, Builtins, Flow, FlowVariable, PackageManifest, StudioApi } from "../api/client";
-import { Button, Dialog, Field, Icon, Menu, PathRow, Select, TextArea, TextInput, VaultPicker, usePopupPlace, type VaultRef } from "../components";
+import { Button, Dialog, Field, Icon, Menu, PathRow, Select, TextArea, TextInput, VaultPicker, usePersistent, usePopupPlace, type VaultRef } from "../components";
 import { PathBrowse } from "./FieldKinds";
 import { parseLoose, showValue } from "./flowEdit";
 import { plainValue } from "./toolkits";
 import {
   compatible, directionOf, GROUPS, guessType, isInput, isOutput, parseTime, parseTimeSpan, saveVariable, SYS_HELP, TYPE_STYLE, varRef, TYPES, uniqueName, usageCount, type Direction,
 } from "./variables";
+import { renamedIo } from "./variables";
+import { RenameCallers, type OpenTabsHost } from "./RenameCallers";
 
 /**
  * What a new variable starts as, and what to change once it is made (put it in the field that asked): a change to
@@ -30,7 +32,9 @@ export type VarsCtx = { api: StudioApi; flow: Flow; builtins: Builtins; agents: 
   /** Opens the agent a Run agent step runs, with the way back. */
   openChild?: (stepId: string) => void;
   /** Opens a workspace item (an object repository) in a tab. */
-  openPath?: (path: string) => void };
+  openPath?: (path: string) => void;
+  /** Phase 2.11: the open agent's workspace path, and the other agents open in tabs (a renamed input or output updates its callers). */
+  path?: string; tabs?: OpenTabsHost };
 /** Where a capture or a recording happens. */
 /** Where to capture or record: a tab, a new page, or (target desktop) an application window by its title and program. */
 export type WhereChoice = { tab_id?: number; endpoint?: string; tab_title?: string; tab_url?: string; url?: string; browser?: string; target?: "desktop";
@@ -263,8 +267,10 @@ export function VariableDialog({ flow, existing, preset, onSave, onClose }:
           <label className="st-check-line"><input type="checkbox" checked={isInput(v)} onChange={(e) => setUse(e.target.checked, isOutput(v))} /> Use as input: given when the agent starts (by a person, a schedule or a parent agent)</label>
           <label className="st-check-line"><input type="checkbox" checked={isOutput(v)} onChange={(e) => setUse(isInput(v), e.target.checked)} /> Use as output: returned when the agent ends</label>
           {isInput(v) && <label className="st-check-line"><input type="checkbox" checked={!!v.required} onChange={(e) => put({ required: e.target.checked || undefined })} /> Required: the agent cannot start without a value</label>}
-          {isOutput(v) && ["Number", "String", "Boolean"].includes(v.type) && <label className="st-check-line"><input type="checkbox" checked={!!v.kpi}
+          {isOutput(v) && !v.private && ["Number", "String", "Boolean"].includes(v.type) && <label className="st-check-line"><input type="checkbox" checked={!!v.kpi}
             onChange={(e) => put({ kpi: e.target.checked || undefined })} /> Business figure: each successful run records it for One CommandCenter dashboards</label>}
+          {v.type !== "Credential" && <label className="st-check-line"><input type="checkbox" checked={!!v.private}
+            onChange={(e) => put(e.target.checked ? { private: true, kpi: undefined } : { private: undefined })} /> Private: never shown in logs or run history</label>}
         </fieldset>
         {isInput(v) && ["String", "Number"].includes(v.type) && <Field label="Allowed values" hint="Optional: the only values a caller may give, separated by commas.">{(id) =>
           <TextInput id={id} value={allowed} onChange={(e) => setAllowed(e.target.value)} />}</Field>}
@@ -282,9 +288,65 @@ export function VariableDialog({ flow, existing, preset, onSave, onClose }:
   );
 }
 
+/** The table view's columns (Phase 1.7), each sortable. */
+type VarColumn = "name" | "type" | "use" | "required" | "default" | "last" | "uses";
+const USE_WORD: Record<string, string> = { input: "Input", in_out: "In and out", output: "Output", local: "Inside" };
+const DIR_ORDER = GROUPS.map((g) => g.dir as string);
+
+/** Phase 2.12: the lock beside a private variable's name. */
+function PrivateMark() {
+  return <span className="st-var-private" role="img" aria-label="Private" title="Private: never shown in logs or run history"><Icon name="lock" size={12} /></span>;
+}
+
+/**
+ * The variables as a table (Phase 1.7): one row per variable with its name, type, use, required, default, last-run value
+ * and uses; a click on a column's heading sorts by it (again: the other way), a click on a row opens the variable.
+ */
+function VariablesTable({ vars, uses, last, onOpen }: { vars: FlowVariable[]; uses: (v: FlowVariable) => number; last: Map<string, unknown>; onOpen: (v: FlowVariable) => void }) {
+  const [sort, setSort] = usePersistent<{ by: VarColumn; up: boolean }>("variables.sort", { by: "name", up: true });
+  const cell = (v: FlowVariable, by: VarColumn): string | number => by === "name" ? v.name.toLowerCase() : by === "type" ? v.type
+    : by === "use" ? DIR_ORDER.indexOf(v.direction ?? "local") : by === "required" ? (v.required ? 0 : 1)
+    : by === "default" ? (v.default === undefined ? "" : preview(v.default)) : by === "last" ? (last.has(v.name) ? preview(last.get(v.name)) : "") : uses(v);
+  const sorted = [...vars].sort((a, b) => {
+    const x = cell(a, sort.by), y = cell(b, sort.by);
+    const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+    return (sort.up ? d : -d) || a.name.localeCompare(b.name);
+  });
+  const head = (by: VarColumn, label: string) => {
+    const on = sort.by === by;
+    return <th scope="col" aria-sort={on ? (sort.up ? "ascending" : "descending") : "none"}>
+      <button type="button" className="st-var-th" onClick={() => setSort(on ? { by, up: !sort.up } : { by, up: true })} title={"Sort by " + label.toLowerCase()}>
+        {label}{on && <span aria-hidden="true">{sort.up ? " ▲" : " ▼"}</span>}</button></th>;
+  };
+  return (
+    <div className="st-var-table-wrap">
+      <table className="st-table st-var-table" aria-label="Variables">
+        <thead><tr>{head("name", "Name")}{head("type", "Type")}{head("use", "In/out")}{head("required", "Required")}{head("default", "Default")}{head("last", "Last run")}{head("uses", "Uses")}</tr></thead>
+        <tbody>
+          {sorted.map((v) => {
+            const n = uses(v);
+            return <tr key={v.name} onClick={() => onOpen(v)} title={(v.description ? v.description + "\n" : "") + "Click to change"}>
+              <td><button type="button" className="st-link ui-mono" onClick={(e) => { e.stopPropagation(); onOpen(v); }} aria-label={"Change " + varRef(v.name)}>{varRef(v.name)}</button>
+                {v.private && <PrivateMark />}</td>
+              <td>{v.type}</td>
+              <td>{USE_WORD[v.direction ?? "local"]}</td>
+              <td>{v.required ? "Yes" : ""}</td>
+              <td className="st-var-val">{v.default === undefined ? "" : preview(v.default)}</td>
+              <td className="st-var-val">{last.has(v.name) ? preview(last.get(v.name)) : ""}</td>
+              <td className={n ? undefined : "st-uses is-none"}>{n || "unused"}</td>
+            </tr>;
+          })}
+          {!sorted.length && <tr><td colSpan={7} className="st-empty">No matches.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /**
  * The agent's variables, grouped by use (inputs, inputs and outputs, outputs, inside the agent), each with its type,
- * default or last value, and how often it is used; then the platform's System values and the Shared Global values.
+ * default or last value, and how often it is used, or as a sortable table (remembered); then the platform's System
+ * values and the Shared Global values.
  */
 export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
   { flow: Flow; builtins: Builtins; last: Map<string, unknown>; onEdit: (next: Flow) => void; onRefresh: () => void }) {
@@ -292,6 +354,8 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<FlowVariable | null>(null);
   const [asking, setAsking] = useState<FlowVariable | null>(null);   // a variable in use, asked before it is deleted
+  const [renamed, setRenamed] = useState<{ from: string; to: string } | null>(null);   // Phase 2.11: callers to update
+  const [layout, setLayout] = usePersistent<"list" | "table">("variables.view", "list");   // Phase 1.7
   const f = q.trim().toLowerCase();
   const vars = (flow.variables ?? []).filter((v) => !f || v.name.toLowerCase().includes(f) || v.type.toLowerCase().includes(f) || (v.description ?? "").toLowerCase().includes(f));
   // review round 2 (1 Nov 2026): a variable in use is asked about in a bar in the panel, not the browser's own pop-up;
@@ -307,7 +371,7 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
       <li key={v.name} className="st-var-row">
         <button type="button" className="st-var-main" onClick={() => setEditing(v)} title={(v.description ? v.description + "\n" : "") + "Click to change"}>
           <TypeBadge type={v.type} />
-          <span className="st-var-text"><span className="st-var ui-mono">{varRef(v.name)}</span><span className="st-var-meta">{meta}</span></span>
+          <span className="st-var-text"><span className="st-var ui-mono">{varRef(v.name)}{v.private && <PrivateMark />}</span><span className="st-var-meta">{meta}</span></span>
           <span className={"st-uses" + (uses ? "" : " is-none")}>{uses ? uses + (uses === 1 ? " use" : " uses") : "unused"}</span>
         </button>
         <Menu label={varRef(v.name) + " menu"} align="end" items={[
@@ -334,6 +398,10 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
     <div className="st-variables">
       <div className="st-var-bar">
         <TextInput type="search" aria-label="Search variables" placeholder="Search variables" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="st-seg" role="radiogroup" aria-label="Show variables as">
+          {([["list", "List"], ["table", "Table"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={layout === k} className="st-seg-btn"
+            onClick={() => setLayout(k)}>{t}</button>)}
+        </div>
         <Button kind="primary" icon="plus" onClick={() => ctx?.newVariable({})}>New</Button>
       </div>
       {asking && <div className="st-ask" role="alert"><span>${asking.name} is used {usageCount(flow, asking.name)} time{usageCount(flow, asking.name) === 1 ? "" : "s"} in this agent. Delete it anyway?</span>
@@ -341,7 +409,8 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
       {!(flow.variables ?? []).length ? (
         <div className="st-var-empty"><strong>No variables yet</strong>
           <p>Variables hold values while the agent runs. Inputs are given when it starts; outputs are returned at the end.</p></div>
-      ) : GROUPS.map((g) => {
+      ) : layout === "table" ? <VariablesTable vars={vars} uses={(v) => usageCount(flow, v.name)} last={last} onOpen={setEditing} />
+      : GROUPS.map((g) => {
         const list = vars.filter((v) => (v.direction ?? "local") === g.dir);
         if (g.dir === "in_out" && !list.length) return null;
         return (
@@ -355,7 +424,14 @@ export function VariablesPanel({ flow, builtins, last, onEdit, onRefresh }:
       {builtin("System variables", "$sys.", builtins.sys, "Read-only values from the platform at run time, such as today's date or the machine name.")}
       {builtin("Shared Global values", "$global.", builtins.global, "Shared by all agents; managed in One CommandCenter under Shared Global values.")}
       <div className="st-pad"><Button kind="plain" onClick={onRefresh}>Refresh system and shared values</Button></div>
-      {editing && <VariableDialog flow={flow} existing={editing} onClose={() => setEditing(null)} onSave={(next) => { onEdit(next); setEditing(null); }} />}
+      {editing && <VariableDialog flow={flow} existing={editing} onClose={() => setEditing(null)} onSave={(next, name) => {
+        onEdit(next); setEditing(null);
+        // Phase 2.11: a renamed input or output: the agents that run this one are offered the new name too
+        const r = renamedIo(editing, { ...editing, name });
+        if (r && ctx?.path) setRenamed(r);
+      }} />}
+      {renamed && ctx?.path && <RenameCallers api={ctx.api} path={ctx.path} agentId={flow.id} from={renamed.from} to={renamed.to} tabs={ctx.tabs}
+        onClose={() => setRenamed(null)} onDone={(t) => { setRenamed(null); ctx.notice?.(t); }} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, CrUser, FlowVariable, ProductionRequest, RepoAgent, RepoFolder, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
 import type { FlowStep } from "../api/client";
-import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom } from "../components";
+import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow } from "../components";
 import { conditionText, describeAction, plainValue, stepRows, summarize } from "../studio/toolkits";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { AgentAnalysis, ExportAgents, ImportAgents, RepoFiles } from "./RepoTools";
@@ -12,6 +12,7 @@ import { NotifyMeDialog } from "../modules/insights/NotifyMe";
 import { HelpLinks } from "../shell/HelpLinks";
 import { varRef } from "../studio/variables";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { runtimeWarning } from "./runtimeRange";
 
 /**
  * Build > Agent Repository, built as AA's public workspace (checked 31 Oct 2026): a folder tree beside the agents in the
@@ -66,7 +67,8 @@ const HELP_AGENT: HelpTopic = { title: "Agent",
       + "Open all or Close all unfolds or folds blocks." },
     { name: "Inputs and details", text: "Where the agent is, its live and latest versions, who changed it last and your access; then the inputs and "
       + "outputs of the version you pick (the live one first)." },
-    { name: "Versions", text: "Every checked-in version with its comment, author and labels. Tick two and press Compare to see what changed line by line." },
+    { name: "Versions", text: "Every checked-in version with its comment, author and labels. Tick two and press Compare to see which steps were added, removed, "
+      + "moved or changed, and which variables and settings changed; pick a step there to see it in its version. Show as text compares the raw files." },
     { name: "Make live", text: "Makes a version the one that runs; runners, schedules and triggers use it from their next run. "
       + "When approval is on, Ask to make live sends it to someone else to approve." },
     { name: "Label", text: "Puts a name such as UAT on a version. A label is on one version at a time, so it moves from the version that had it." },
@@ -332,7 +334,8 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
   const [runs, setRuns] = useState<Run[]>([]);
   const [versions, setVersions] = useState<RepoVersion[] | null>(null);
   const [picks, setPicks] = useState<number[]>([]);
-  const [diff, setDiff] = useState<null | { a: number; b: number; lines: [string, string][]; added: number; removed: number }>(null);
+  // Phase 2.9: Compare shows the step-level diff; "Show as text" keeps the line diff of the raw file
+  const [diff, setDiff] = useState<null | { a: number; b: number; fa: DiffFlow; fb: DiffFlow; text: boolean }>(null);
   const [ask, setAsk] = useState<null | { kind: "label" | "live" | "move" | "delete"; version?: number }>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -353,7 +356,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
     const [x, y] = [...picks].sort((m, n) => m - n);
     try {
       const [fa, fb] = await Promise.all([api.agentFlow(a.path, x), api.agentFlow(a.path, y)]);
-      setDiff({ a: x, b: y, ...lineDiff(JSON.stringify(fa.flow, null, 2).split("\n"), JSON.stringify(fb.flow, null, 2).split("\n")) });
+      setDiff({ a: x, b: y, fa: fa.flow as DiffFlow, fb: fb.flow as DiffFlow, text: false });
     } catch (e) { fail(e); }
   };
   const confirm = () => {
@@ -442,6 +445,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
             : <ol className="st-step-list cc-agent-list" aria-label="Steps">
               <li aria-hidden="true"><span className="st-marker-row"><span className="st-marker st-start">START</span></span></li>
               {rows.map((r, i) => {
+              if (r.kind === "end") return null;   // no End rows here (stepRows draws them only when asked, Phase 2.2)
               if (r.kind === "section") return <li key={"s" + i}><div className="st-section cc-agent-section" style={{ paddingLeft: 46 + r.depth * 22 }}>{r.label}</div></li>;
               const st = r.step, d = describeAction(st.action ?? "", []), hasParts = !!(st.children || st.else || st.elseIf || st.catch || st.finally || st.cases || st.default || st.states || st.handlers);
               return <li key={st.id} className="st-step-row">
@@ -545,11 +549,23 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
       </>}
       </div>
       {diff && <Dialog open title={"v" + diff.a + " to v" + diff.b + " of " + agentName(a.path)} width={860} onClose={() => setDiff(null)} footer={null}>
-        <p className="st-muted">{diff.added} line(s) added, {diff.removed} removed.</p>
-        <ol className="cc-log" aria-label="Changes">{diff.lines.length ? diff.lines.map(([k, l], i) => <li key={i} className={k === "+" ? "cc-add" : k === "-" ? "cc-del" : undefined}>{k} {l}</li>) : <li>The versions are the same.</li>}</ol>
+        <div className="cc-bar"><span className="ov-fill" />
+          <Button kind="plain" onClick={() => setDiff({ ...diff, text: !diff.text })}>{diff.text ? "Show the steps" : "Show as text"}</Button></div>
+        {diff.text ? <TextDiff a={diff.fa} b={diff.fb} />
+          : <StepDiff a={diff.fa} b={diff.fb} labels={["v" + diff.a, "v" + diff.b]} nameOf={nameOf}
+            onOpenStep={(id, side) => { setShownVersion(String(side === "a" ? diff.a : diff.b)); setPicked(id); setTab("steps"); setDiff(null); }} />}
       </Dialog>}
     </div>
   );
+}
+
+/** The raw files compared line by line ("Show as text"). */
+function TextDiff({ a, b }: { a: DiffFlow; b: DiffFlow }) {
+  const d = useMemo(() => lineDiff(JSON.stringify(a, null, 2).split("\n"), JSON.stringify(b, null, 2).split("\n")), [a, b]);
+  return <>
+    <p className="st-muted">{d.added} line(s) added, {d.removed} removed.</p>
+    <ol className="cc-log" aria-label="Changes">{d.lines.length ? d.lines.map(([k, l], i) => <li key={i} className={k === "+" ? "cc-add" : k === "-" ? "cc-del" : undefined}>{k} {l}</li>) : <li>The versions are the same.</li>}</ol>
+  </>;
 }
 
 /** Line by line changes (longest common subsequence), with three lines of context around each change. */
@@ -581,6 +597,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
   const [opts, setOpts] = useState({ more: false, mode: "unattended", priority: "0", callback: "", window: "default" });
   const [vars, setVars] = useState<FlowVariable[]>([]);
   const [files, setFiles] = useState<string[]>([]);   // pickers (14 Nov 2026): the agent's files, for Browse… on File inputs
+  const [runtime, setRuntime] = useState<string | null>(null);   // the runner versions the agent needs (requires.runtime)
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [bad, setBad] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -589,7 +606,8 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
     Promise.all([api.devices().catch(() => []), api.pools().catch(() => [])]).then(([d, p]) => {
       setRunners(d); setPools(p); const first = d.find((r) => r.enabled && r.status === "online") ?? d.find((r) => r.enabled); setWhere(first ? "d:" + first.id : p[0] ? "p:" + p[0].id : "");
     });
-    api.agentFlow(a.path, "production").then((r) => { setVars((r.flow.variables ?? []).filter((v) => v.direction === "input" || v.direction === "in_out")); setFiles(filesOf(r.flow)); },
+    api.agentFlow(a.path, "production").then((r) => { setVars((r.flow.variables ?? []).filter((v) => v.direction === "input" || v.direction === "in_out")); setFiles(filesOf(r.flow));
+      setRuntime((r.flow as { requires?: { runtime?: string } }).requires?.runtime ?? null); },
       (e) => reportMinor("the agent's inputs", e));
   }, [api, a.path]);
   const run = () => {
@@ -608,6 +626,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
   };
   useEffect(() => { if (where === "users" && people === null) api.defaultRunners().then(setPeople, (e) => { setPeople([]); reportMinor("the run-as users", e); }); }, [where]);   // eslint-disable-line react-hooks/exhaustive-deps
   const missing = missingInputs(vars, values).length > 0 || !!bad;
+  const tooOld = where.startsWith("d:") ? runtimeWarning(runtime, runners.find((r) => r.id === where.slice(2))) : null;
   return (
     <Dialog open title={"Run " + agentName(a.path)} width={620} onClose={onClose} help={<HelpLinks k="dialog:run" label="Run" />} footer={<><Button kind="plain" onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={!where || missing || (where === "users" && !picked.length)} onClick={run}>Run</Button></>}>
@@ -616,6 +635,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
       <Field label="Run on">{(id) => <Select id={id} value={where} onChange={(e) => setWhere(e.target.value)} options={[...runners.filter((r) => r.enabled).map((r) => ({ value: "d:" + r.id, label: r.name + " (" + r.status + ")" })),
         ...pools.map((p) => ({ value: "p:" + p.id, label: "Pool " + p.name + " (least busy runner)" })),
         { value: "users", label: "Run-as users (each on their default runner)" }]} />}</Field>
+      {tooOld && <p className="cc-list-hint cc-sev is-warning" role="status">{tooOld}</p>}
       {where === "users" && <fieldset className="cc-run-as"><legend>Run-as users</legend>
         {people === null ? <p className="st-muted">Loading users…</p> : !people.length ? <p className="st-muted">No run-as users.</p>
           : people.map((p) => <label key={p.username} className="cc-check"><input type="checkbox" disabled={!p.device_id} checked={picked.includes(p.username)}

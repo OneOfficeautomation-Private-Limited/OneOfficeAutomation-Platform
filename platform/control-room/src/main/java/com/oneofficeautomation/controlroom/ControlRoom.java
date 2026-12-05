@@ -668,6 +668,8 @@ public final class ControlRoom {
         m.put("leads_team", count("SELECT COUNT(*) AS n FROM team_members WHERE username = ? AND team_role = 'lead'", u.username()) > 0);
         // Setup > Install and set up in the menu: administrators, unless an administrator switched it off for everyone
         m.put("setup_menu", can(u, "settings.manage") && !"off".equals(String.valueOf(platform.setting("setup_menu"))));
+        // Studio, once signed in, writes AGENTS.md for coding assistants only while this is on (Phase 1.8)
+        m.put("studio_agents_md", platform.intSetting("studio_agents_md") == 1);
         if (mfa.setupNeeded(u)) m.put("mfa_setup_required", true);
         Object note = platform.setting("announcement");
         if (note instanceof String n && !n.isBlank()) m.put("announcement", n);
@@ -1608,7 +1610,8 @@ public final class ControlRoom {
         }
         if ((deviceId == null || deviceId.isBlank()) && poolId != null && !poolId.isBlank()) {
             platform.requirePoolUse(requestedBy, role, poolId);
-            deviceId = platform.pickDevice(poolId);
+            // only a runner whose version meets the agent's requires.runtime
+            deviceId = platform.pickDevice(poolId, runtimeRange((Map<String, Object>) content(path, "production").get("flow")));
             if (deviceId == null) {
                 if (modules != null) modules.noRunner(poolId);   // demand for an auto-scaling pool (G52, runner-management)
                 throw new OoaException("CR.NO_RUNNER", "No runner of the pool is online", "Start a runner of the pool, or pick another pool.", true, null);
@@ -1644,6 +1647,8 @@ public final class ControlRoom {
             if (var == null) throw new OoaException("CR.BAD_INPUT", "The agent has no input named '" + e.getKey() + "'", "Inputs: " + declared.keySet());
             if ("Credential".equals(var.get("type")) && !(e.getValue() instanceof Map<?, ?> m && m.get("$credential") instanceof String))
                 throw new OoaException("CR.BAD_INPUT", "Input '" + e.getKey() + "' is a Credential: give a vault reference {\"$credential\": \"locker/credential/attribute\"}, never the secret itself");
+            // Phase 2.12: a private input is kept encrypted in run history; the runner gets the real value with its job
+            if (Boolean.TRUE.equals(var.get("private")) && e.getValue() != null) { clean.put(e.getKey(), privateInput(path, e.getKey(), e.getValue())); continue; }
             clean.put(e.getKey(), e.getValue());
         }
         String runId = id("run");
@@ -1871,7 +1876,31 @@ public final class ControlRoom {
         return missing;
     }
 
+    /** The runner versions an agent needs (its requires.runtime), or null when it names none. */
+    public static String runtimeRange(Map<String, Object> flow) {
+        return flow != null && flow.get("requires") instanceof Map<?, ?> req && req.get("runtime") instanceof String r && !r.isBlank() ? r.trim() : null;
+    }
+
+    /**
+     * Whether a runner's version meets an agent's requires.runtime (PackageRegistry.satisfies; a build suffix such as
+     * -SNAPSHOT is ignored). A runner whose version is unknown, or a range that cannot be read, does not.
+     */
+    public static boolean runtimeMet(Object runnerVersion, String range) {
+        if (range == null || range.isBlank()) return true;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+\\.\\d+)").matcher(runnerVersion == null ? "" : String.valueOf(runnerVersion).trim());
+        if (!m.find()) return false;
+        try { return com.oneofficeautomation.sdk.PackageRegistry.satisfies(m.group(1), range); }
+        catch (RuntimeException e) { return false; }
+    }
+
     private void requireToolkits(Map<String, Object> d, Map<String, Object> main, Map<String, Object> bundle) {
+        String range = runtimeRange(main);
+        if (!runtimeMet(d.get("agent_version"), range)) {
+            String has = d.get("agent_version") == null || String.valueOf(d.get("agent_version")).isBlank() ? "an unknown version" : String.valueOf(d.get("agent_version"));
+            throw new OoaException("RUN.RUNTIME_MISMATCH", "The agent needs runner version " + range + ", and the runner " + d.get("name") + " has " + has,
+                "Update the runner (Runners > Update), or send the run to a runner that has a version in that range.", false,
+                Map.of("needs", range, "runner_version", String.valueOf(d.get("agent_version"))));
+        }
         Set<String> missing = new TreeSet<>(missingToolkits(d.get("toolkits"), main, bundle));
         missing.removeIf(customToolkits::isCustom);   // custom toolkits go with the run
         if (!missing.isEmpty()) throw new OoaException("RUN.TOOLKIT_MISSING", "The runner " + d.get("name") + " does not have the toolkit(s) " + String.join(", ", missing),
@@ -1915,7 +1944,9 @@ public final class ControlRoom {
             Map<String, Object> files;
             Map<String, Map<String, Object>> moduleParts = new LinkedHashMap<>();
             List<Map<String, Object>> custom;
+            Map<String, Object> jobInputs;
             try {
+                jobInputs = inputsForJob(String.valueOf(run.get("bot_path")), (String) run.get("inputs"));
                 requireToolkits(d, main, bundle);
                 custom = customToolkits.forJob(main, bundle);
                 files = repoFiles.forJob(main, String.valueOf(principal), role);
@@ -1928,7 +1959,7 @@ public final class ControlRoom {
                 continue;
             }
             Map<String, Object> job = new LinkedHashMap<>(Map.of("run_id", run.get("id"), "bot_path", run.get("bot_path"), "version", run.get("version"), "flow", main, "bots", bundle,
-                    "inputs", JsonLite.parse((String) run.get("inputs")), "principal", principal, "global_values", globals));
+                    "inputs", jobInputs, "principal", principal, "global_values", globals));
             job.put("mode", run.get("run_mode") == null ? "unattended" : run.get("run_mode"));
             job.put("model_connections", platform.connectionsForJob(rolesOf(String.valueOf(principal), role)));
             Map<String, Object> saved = new LinkedHashMap<>(mailAccounts.forJob());   // mail accounts, as the Email toolkit's connections (MA-4)
@@ -1944,6 +1975,8 @@ public final class ControlRoom {
                 if (platform.intSetting("ai_log_content") == 1) guardrails.put("log_content", true);
             }
             if (guardrails != null) job.put("guardrails", guardrails);
+            // Settings: the run time limit; runners older than this release ignore it and keep 24 hours
+            job.put("max_run_seconds", platform.intSetting("run_max_hours") * 3600L);
             if (platform.intSetting("runner_error_screenshots") == 0) job.put("error_screenshots", false);   // Settings: no pictures of the screen
             Map<String, Object> window = runWindowForJob(String.valueOf(job.get("mode")), run.get("run_window"));   // the run window on the runner's screen
             if (window != null) job.put("run_window", window);
@@ -2109,9 +2142,19 @@ public final class ControlRoom {
         List<Map<String, Object>> last = db.query("SELECT status FROM runs WHERE source = ? AND status IN ('success', 'failed', 'stopped') ORDER BY created DESC LIMIT " + Math.min(most, 100),
                 "trigger:" + triggerId);
         if (last.size() < most || last.stream().anyMatch(x -> !"failed".equals(x.get("status")))) return;
+        // a grace period (Settings): only when the run of failures began at least that many days ago, by runs.created
+        int grace = platform.intSetting("trigger_failure_grace_days");
+        if (grace > 0) {
+            String source = "trigger:" + triggerId;
+            Map<String, Object> ok = db.one("SELECT MAX(created) AS t FROM runs WHERE source = ? AND status IN ('success', 'stopped')", source);
+            Map<String, Object> first = ok == null || ok.get("t") == null
+                    ? db.one("SELECT MIN(created) AS t FROM runs WHERE source = ? AND status = 'failed'", source)
+                    : db.one("SELECT MIN(created) AS t FROM runs WHERE source = ? AND status = 'failed' AND created > ?", source, Instant.parse(String.valueOf(ok.get("t"))));
+            if (first == null || first.get("t") == null || Instant.parse(String.valueOf(first.get("t"))).isAfter(now().minus(Duration.ofDays(grace)))) return;
+        }
         if (db.update("UPDATE triggers SET enabled = FALSE, last_error = ? WHERE id = ? AND enabled = TRUE",
-                "Switched off after " + most + " failed runs in a row (Settings)", triggerId) > 0)
-            audit.record("system", "trigger.switched_off", "trigger", triggerId, Map.of("failed_runs", most), "ok", null);
+                "Switched off after " + most + " failed runs in a row" + (grace > 0 ? " over at least " + grace + " day" + (grace == 1 ? "" : "s") : "") + " (Settings)", triggerId) > 0)
+            audit.record("system", "trigger.switched_off", "trigger", triggerId, Map.of("failed_runs", most, "grace_days", grace), "ok", null);
     }
 
     /** Settings: work items in progress longer than queue_abandon_hours are marked failed as abandoned (UiPath's abandoned items). */
@@ -2361,6 +2404,44 @@ public final class ControlRoom {
         return m;
     }
 
+    /** Marker of a private input in runs.inputs (Phase 2.12): {"$private": ciphertext}, bound to the agent and the input. */
+    static final String PRIVATE_INPUT = "$private";
+
+    /** A private input as runs.inputs keeps it: encrypted; one already kept so (Run again, a resumed run) stays as it is. */
+    Map<String, Object> privateInput(String path, String name, Object value) {
+        String bound = "run-input:" + path + ":" + name;
+        if (value instanceof Map<?, ?> m && m.size() == 1 && m.get(PRIVATE_INPUT) instanceof String ct) {
+            try { vault.decrypt(ct, bound); } catch (RuntimeException ex) {
+                throw new OoaException("CR.BAD_INPUT", "Input '" + name + "' is private and its kept value cannot be read", "Give the value again.");
+            }
+            return Map.of(PRIVATE_INPUT, ct);
+        }
+        return Map.of(PRIVATE_INPUT, vault.encrypt(JsonLite.write(value), bound));
+    }
+
+    /** The inputs a runner gets: private inputs decrypted (Phase 2.12). */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> inputsForJob(String path, String stored) {
+        Object parsed = stored == null ? null : JsonLite.parse(stored);
+        Map<String, Object> in = parsed instanceof Map<?, ?> m ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
+        for (var e : in.entrySet())
+            if (e.getValue() instanceof Map<?, ?> m && m.size() == 1 && m.get(PRIVATE_INPUT) instanceof String ct)
+                try { e.setValue(JsonLite.parse(vault.decrypt(ct, "run-input:" + path + ":" + e.getKey()))); }
+                catch (RuntimeException ex) { throw new OoaException("CR.BAD_INPUT", "Private input '" + e.getKey() + "' cannot be read", "Start the run again and give the value."); }
+        return in;
+    }
+
+    /** The inputs as people see them (run details): private inputs as ****. */
+    @SuppressWarnings("unchecked")
+    static String inputsShown(String stored) {
+        if (stored == null || !stored.contains(PRIVATE_INPUT)) return stored;
+        Object parsed = JsonLite.parse(stored);
+        if (!(parsed instanceof Map<?, ?> m)) return stored;
+        Map<String, Object> in = new LinkedHashMap<>((Map<String, Object>) m);
+        in.replaceAll((k, v) -> v instanceof Map<?, ?> pm && pm.size() == 1 && pm.containsKey(PRIVATE_INPUT) ? com.oneofficeautomation.sdk.SecureString.MASK : v);
+        return JsonLite.write(in);
+    }
+
     /** Runs the bot again on the same device with the same inputs (the current production version). */
     @SuppressWarnings("unchecked")
     public Map<String, Object> rerun(User by, String runId, String ip) {
@@ -2389,6 +2470,7 @@ public final class ControlRoom {
         List<Object> events = new ArrayList<>();
         for (Map<String, Object> e : db.query("SELECT event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) events.add(JsonLite.parse((String) e.get("event")));
         Map<String, Object> out = new LinkedHashMap<>(r);
+        out.put("inputs", inputsShown((String) r.get("inputs")));
         out.put("events", events);
         out.putAll(runWaits.chain(runId));   // suspended and resumed runs (G36): what it waits for, the runs before and after
         return out;

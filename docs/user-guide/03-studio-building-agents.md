@@ -166,6 +166,9 @@ Variables hold values while the agent runs. Open the **Variables** panel from th
    - **Required: the agent cannot start without a value** (inputs only).
    - **Business figure (KPI)** (Number, String or Boolean outputs): each successful run records it for dashboards in One
      One CommandCenter.
+   - **Private: never shown in logs or run history** (any type but Credential, which is always hidden): the value
+     shows as `****` in the log, the Debug values, Watch and run history. The agent itself still uses the real value.
+     A private variable has a lock beside its name. It cannot also be a business figure.
    - **Default value**: an editor that suits the type.
    - **Allowed values** (String and Number inputs): a comma-separated list; people then pick from it.
    - **Description**: what it holds. People running the agent, and AI agents, read it.
@@ -202,6 +205,10 @@ Lists, dictionaries, records and tables get small editors (**+ Item**, **+ Key**
 
 - Click a variable to edit it. Renaming updates every use in the agent.
 - Each row shows the type, default and how often it is used ("3 uses" or "unused").
+- **List** / **Table** at the top switches the view; Studio remembers your choice. **Table** shows one row per variable
+  with its name, type, **In/out** (Input, Output, In and out, or Inside), **Required**, default, **Last run** value and
+  **Uses**. Click a column heading to sort by it; click it again to sort the other way. Click a row to change the
+  variable. The search box filters both views.
 - **→** inserts `$name` into the field you edited last; **⧉** duplicates; **✕** deletes (Studio warns when it is in use).
 - **System variables** (`$sys.…`) are read-only values from the platform, such as today's date or the machine name.
 - **Shared Global values** (`$global.…`) are shared by all agents. They are managed in One CommandCenter > Shared Global values (or

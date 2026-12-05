@@ -42,6 +42,74 @@ class StudioFilesTest {
     }
 
     @SuppressWarnings("unchecked")
+    /** Phase 1.8: AGENTS.md and CLAUDE.md for coding assistants, written where missing and never over a person's own file. */
+    @Test void agentsMdIsWrittenOnlyWhereMissing() throws Exception {
+        Path root = Files.createTempDirectory("ooa-agents-md");
+        new StudioServer(root, 0, Path.of("/nonexistent"));
+        assertFalse(Files.exists(root.resolve("AGENTS.md")), "nothing without a start command that allows it (tests, embedding)");
+
+        Files.writeString(root.resolve("CLAUDE.md"), "my own notes");
+        new StudioServer(root, 0, Path.of("/nonexistent")).agentsMd(true, null);
+        String agents = Files.readString(root.resolve("AGENTS.md"));
+        for (String must : List.of(".flow.json", "contracts/flow-schema/flow.v1.json", "ooa catalog", "ooa validate", "ooa run -i", "Credential", "Vault"))
+            assertTrue(agents.contains(must), must);
+        assertEquals("my own notes", Files.readString(root.resolve("CLAUDE.md")), "a person's own file is never overwritten");
+        Files.writeString(root.resolve("AGENTS.md"), "edited");
+        new StudioServer(root, 0, Path.of("/nonexistent")).agentsMd(true, null);
+        assertEquals("edited", Files.readString(root.resolve("AGENTS.md")));
+        assertTrue(String.valueOf(new Workspace(root).tree()).contains("AGENTS.md"), "shown in the workspace like any file");
+
+        // --no-agents-md, and One CommandCenter's setting off (known at start with ooa server): nothing written, nothing removed
+        Path other = Files.createTempDirectory("ooa-agents-md-off");
+        new StudioServer(other, 0, Path.of("/nonexistent")).agentsMd(false, null);
+        assertFalse(Files.exists(other.resolve("AGENTS.md")));
+        new StudioServer(other, 0, Path.of("/nonexistent")).agentsMd(true, false);
+        assertFalse(Files.exists(other.resolve("AGENTS.md")) || Files.exists(other.resolve("CLAUDE.md")));
+        // Studio on its own starts before it signs in: the last answer counts
+        new StudioServer(other, 0, Path.of("/nonexistent")).agentsMd(true, null);
+        assertFalse(Files.exists(other.resolve("AGENTS.md")), "switched off at the last sign-in");
+        new StudioServer(other, 0, Path.of("/nonexistent")).agentsMd(true, true);
+        assertTrue(Files.exists(other.resolve("AGENTS.md")) && Files.readString(other.resolve("CLAUDE.md")).contains("AGENTS.md"));
+        new StudioServer(root, 0, Path.of("/nonexistent")).agentsMd(true, false);
+        assertTrue(Files.exists(root.resolve("AGENTS.md")), "switching it off removes nothing");
+    }
+
+    /** Phase 1.8: signing in reads One CommandCenter's studio_agents_md (GET auth/me) and keeps it for the next start. */
+    @SuppressWarnings("unchecked")
+    @Test void agentsMdFollowsTheCommandCenterSettingAtSignIn() throws Exception {
+        Path data = Files.createTempDirectory("ooa-cr-agents-md"), ws = Files.createTempDirectory("ooa-ws-agents-md");
+        var db = com.oneofficeautomation.controlroom.Db.embedded(data);
+        var cr = new com.oneofficeautomation.controlroom.ControlRoom(db, data, com.oneofficeautomation.packages.FirstPartyPackages.registry(), null);
+        String pw = cr.bootstrap();
+        var server = new com.oneofficeautomation.controlroom.ControlRoomServer(cr, "127.0.0.1", 0);
+        server.start();
+        String crUrl = "http://127.0.0.1:" + server.port();
+        try {
+            String admin = (String) StudioControlRoomTest.call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
+            StudioControlRoomTest.call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), admin);
+            assertEquals(true, StudioControlRoomTest.call(crUrl, "GET", "/api/auth/me", null, admin).get("studio_agents_md"), "on by default");
+            assertEquals(200, StudioControlRoomTest.call(crUrl, "PUT", "/api/settings", Map.of("studio_agents_md", 0), admin).get("_status"));
+            assertEquals(false, StudioControlRoomTest.call(crUrl, "GET", "/api/auth/me", null, admin).get("studio_agents_md"));
+
+            int port = StudioControlRoomTest.freePort();
+            new StudioServer(ws, port, Path.of("/nonexistent")).agentsMd(true, null).start();
+            Files.delete(ws.resolve("AGENTS.md"));   // written at start: nothing was known yet
+            Files.delete(ws.resolve("CLAUDE.md"));
+            String studio = "http://127.0.0.1:" + port;
+            Map<String, Object> login = Map.of("url", crUrl, "username", "admin", "password", "Admin-Passw0rd-2026");
+            assertEquals(true, call(studio, "POST", "/api/cr/connect", login).get("connected"));
+            assertFalse(Files.exists(ws.resolve("AGENTS.md")), "switched off in One CommandCenter");
+            assertTrue(Files.readString(ws.resolve(".ooa/agents-md.json")).contains("false"));
+            new StudioServer(ws, 0, Path.of("/nonexistent")).agentsMd(true, null);
+            assertFalse(Files.exists(ws.resolve("AGENTS.md")), "the next start remembers it");
+
+            StudioControlRoomTest.call(crUrl, "PUT", "/api/settings", Map.of("studio_agents_md", 1), admin);
+            assertEquals(true, call(studio, "POST", "/api/cr/connect", login).get("connected"));
+            assertTrue(Files.exists(ws.resolve("AGENTS.md")) && Files.exists(ws.resolve("CLAUDE.md")), "switched on again: written at sign-in");
+            assertEquals(400, StudioControlRoomTest.call(crUrl, "PUT", "/api/settings", Map.of("studio_agents_md", 2), admin).get("_status"), "0 or 1 only");
+        } finally { server.stop(); db.close(); }
+    }
+
     @Test void fileEndpointsAndRunFromHere() throws Exception {
         Path root = Files.createTempDirectory("ooa-files-api");
         int port = StudioControlRoomTest.freePort();

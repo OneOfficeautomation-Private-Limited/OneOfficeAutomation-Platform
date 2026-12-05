@@ -53,6 +53,23 @@ describe("keyboard shortcuts", () => {
     expect(is(key("[", { ctrlKey: true }), "steps.foldAll")).toBe(true);
     expect(is(key("[", { ctrlKey: true }), "steps.fold")).toBe(false);
     expect(is(key("ArrowLeft"), "steps.fold")).toBe(true);
+    // the panel keys (Phase 1.2): Ctrl+B and Ctrl+Alt+B are two keys, and Ctrl+` works with single keys switched off
+    expect(is(key("b", { ctrlKey: true }), "panel.actions")).toBe(true);
+    expect(is(key("b", { ctrlKey: true, altKey: true }), "panel.actions")).toBe(false);
+    expect(is(key("b", { ctrlKey: true, altKey: true }), "panel.details")).toBe(true);
+    expect(is(key("`", { ctrlKey: true }), "panel.output")).toBe(true);
+    expect(is(key("`"), "panel.output")).toBe(false);
+    // Phase 2.1: the step density, Ctrl+Alt+D (not Ctrl+D, Duplicate)
+    expect(is(key("d", { ctrlKey: true, altKey: true }), "view.density")).toBe(true);
+    expect(is(key("d", { ctrlKey: true }), "view.density")).toBe(false);
+    expect(is(key("d", { ctrlKey: true, altKey: true }), "steps.duplicate")).toBe(false);
+    expect(keyOf("view.density")).toBe("Ctrl+Alt+D");
+    // Phase 2.4: the editor's zoom keys
+    expect(is(key("=", { ctrlKey: true }), "view.zoomIn")).toBe(true);
+    expect(is(key("="), "view.zoomIn")).toBe(false);
+    expect(is(key("-", { ctrlKey: true }), "view.zoomOut")).toBe(true);
+    expect(is(key("0", { ctrlKey: true }), "view.zoomReset")).toBe(true);
+    expect(is(key("0", { ctrlKey: true, shiftKey: true }), "view.zoomReset")).toBe(false);
   });
 
   it("lets a person switch single-key shortcuts off, but not keys with Ctrl", () => {
@@ -68,7 +85,7 @@ describe("keyboard shortcuts", () => {
     expect(keyOf("steps.menu")).toBe("Shift+F10");   // the menu key has no label of its own
     expect(withKey("Save", "app.save")).toBe("Save (Ctrl+S or Ctrl+Enter)");
     expect(shortcutsFor("console").map(([a]) => a)).toEqual(["Everywhere", "Lists"]);
-    expect(shortcutsFor("studio").map(([a]) => a)).toEqual(["Everywhere", "Run and debug", "Agent steps", "Agents list"]);
+    expect(shortcutsFor("studio").map(([a]) => a)).toEqual(["Everywhere", "Panels", "Run and debug", "Agent steps", "Agents list"]);
     // never a key the browser keeps for itself
     for (const s of SHORTCUTS) for (const k of s.keys) expect(["Ctrl+W", "Ctrl+T", "Ctrl+N", "Ctrl+Tab", "F1", "Ctrl+L", "Ctrl+P"]).not.toContain(k);
   });

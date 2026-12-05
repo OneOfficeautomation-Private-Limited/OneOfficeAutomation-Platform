@@ -153,8 +153,11 @@ public final class Platform {
         DEFAULTS.put("runner_require_https", 0);        // runners connect only over HTTPS (this computer always may)
         DEFAULTS.put("runs_refuse_offline_runner", 0);  // a run for a runner that is offline is refused instead of waiting
         DEFAULTS.put("trigger_max_failures", 0);        // a trigger is switched off after this many failed runs in a row; 0: never
+        DEFAULTS.put("trigger_failure_grace_days", 0);  // ...only when the first of those failed runs is at least this many days old; 0: no wait
+        DEFAULTS.put("run_max_hours", 24);              // the longest a run may last on a runner (RUN.TIMEOUT after it); older runners keep 24
         DEFAULTS.put("queue_abandon_hours", 0);         // a work item in progress longer than this is marked failed (abandoned); 0: never
         DEFAULTS.put("runner_error_screenshots", 1);    // runners take a picture of the screen when a step fails (a Catch block asks)
+        DEFAULTS.put("studio_agents_md", 1);            // Studio writes AGENTS.md and CLAUDE.md for coding assistants into a workspace that has none (Phase 1.8)
         // the run window on a runner's screen while an agent runs (item 1, 21 Nov 2026)
         DEFAULTS.put("run_window_show", 1);             // shown for runs on a runner with a signed-in desktop (not headless runs)
         DEFAULTS.put("run_window_size", 1);             // 0 small, 1 medium, 2 large
@@ -251,8 +254,11 @@ public final class Platform {
         Map.entry("runner_require_https", new long[] { 0, 1 }),
         Map.entry("runs_refuse_offline_runner", new long[] { 0, 1 }),
         Map.entry("trigger_max_failures", new long[] { 0, 100 }),
+        Map.entry("trigger_failure_grace_days", new long[] { 0, 30 }),
+        Map.entry("run_max_hours", new long[] { 1, 168 }),
         Map.entry("queue_abandon_hours", new long[] { 0, 720 }),
         Map.entry("runner_error_screenshots", new long[] { 0, 1 }),
+        Map.entry("studio_agents_md", new long[] { 0, 1 }),
         Map.entry("run_window_show", new long[] { 0, 1 }),
         Map.entry("run_window_size", new long[] { 0, 2 }),
         Map.entry("run_window_minimised", new long[] { 0, 1 }),
@@ -643,16 +649,23 @@ public final class Platform {
         return best;
     }
 
-    public String pickDevice(String poolId) {
+    public String pickDevice(String poolId) { return pickDevice(poolId, null); }
+
+    /**
+     * The least busy online runner of a pool that takes work; with a runtime range (the agent's requires.runtime), only
+     * runners whose version meets it.
+     */
+    public String pickDevice(String poolId, String runtimeRange) {
         Map<String, Object> p = db.one("SELECT devices FROM device_pools WHERE id = ?", poolId);
         if (p == null) throw notFound("Runner pool");
         String best = null;
         long bestLoad = Long.MAX_VALUE;
         for (String d : csv(p.get("devices"))) {
-            Map<String, Object> dev = db.one("SELECT enabled, last_seen, maintenance, cpu_pct, mem_pct, cpu_max, mem_max FROM devices WHERE id = ?", d);
+            Map<String, Object> dev = db.one("SELECT enabled, last_seen, maintenance, cpu_pct, mem_pct, cpu_max, mem_max, agent_version FROM devices WHERE id = ?", d);
             if (dev == null || !Boolean.TRUE.equals(dev.get("enabled")) || dev.get("last_seen") == null
                     || Instant.parse(String.valueOf(dev.get("last_seen"))).isBefore(now().minus(ONLINE))) continue;
             if (cr.runnerCare.whyNoWork(dev) != null) continue;   // in maintenance, or above its CPU or memory limit
+            if (!ControlRoom.runtimeMet(dev.get("agent_version"), runtimeRange)) continue;   // too old (or new) for the agent
             long load = cr.count("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status IN ('queued', 'running')", d);
             if (load < bestLoad) { best = d; bestLoad = load; }
         }
@@ -661,16 +674,26 @@ public final class Platform {
 
     // ===================== work queues =====================
 
-    /** Saves checked settings in one transaction, with one Audit Trail entry. */
+    /**
+     * Saves checked settings in one transaction, with one Audit Trail entry that keeps each setting's old and new value:
+     * {setting: {was, now}} (a setting never saved before was its default).
+     */
     private void write(User by, Map<String, Object> clean, String ip) {
         db.tx(() -> {
+            Map<String, Object> changes = new LinkedHashMap<>();
             for (var e : clean.entrySet()) {
+                Map<String, Object> old = db.one("SELECT json_value FROM settings WHERE name = ?", e.getKey());
+                Object was = old == null ? DEFAULTS.get(e.getKey()) : JsonLite.parse((String) old.get("json_value"));
+                Map<String, Object> wasNow = new LinkedHashMap<>();
+                wasNow.put("was", was);
+                wasNow.put("now", e.getValue());
+                changes.put(e.getKey(), wasNow);
                 String json = JsonLite.write(e.getValue());
                 if (db.update("UPDATE settings SET json_value = ?, updated = ?, updated_by = ? WHERE name = ?", json, now(), by.username(), e.getKey()) == 0)
                     db.update("INSERT INTO settings (name, json_value, updated, updated_by) VALUES (?,?,?,?)", e.getKey(), json, now(), by.username());
             }
             cached = null;
-            cr.audit.record(by.username(), "settings.update", "settings", null, clean, "ok", ip);
+            cr.audit.record(by.username(), "settings.update", "settings", null, changes, "ok", ip);
             return null;
         });
         cached = null;
@@ -1605,13 +1628,16 @@ public final class Platform {
     public synchronized int dispatch() {
         int started = 0;
         for (Map<String, Object> q : db.query("SELECT * FROM queues WHERE processing = TRUE")) {
+            String range = null; // the runner version the queue's agent needs, read once per queue
+            boolean rangeRead = false;
             for (int guard = 0; guard < 50; guard++) {
                 // new and retry items, and deferred items whose time has come
                 Instant t = now();
                 Map<String, Object> next = db.one("SELECT id, data FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?)) "
                         + "ORDER BY priority DESC, created LIMIT 1", q.get("id"), t);
                 if (next == null) break;
-                String device = pickIdle((String) q.get("pool_id"));
+                if (!rangeRead) { range = runtimeRangeOf((String) q.get("bot_path")); rangeRead = true; }
+                String device = pickIdle((String) q.get("pool_id"), range);
                 if (device == null) break;
                 if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
                         + "AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))", device, now(), next.get("id"), t) != 1) continue;
@@ -1637,9 +1663,16 @@ public final class Platform {
         return started;
     }
 
-    /** An online runner of the pool with no queued or running work. */
-    private String pickIdle(String poolId) {
-        String d = pickDevice(poolId);
+    /** The requires.runtime range of an agent's live version, or null. */
+    @SuppressWarnings("unchecked")
+    private String runtimeRangeOf(String botPath) {
+        try { return ControlRoom.runtimeRange((Map<String, Object>) cr.content(botPath, "production").get("flow")); }
+        catch (OoaException e) { return null; /* no live version: the start says so */ }
+    }
+
+    /** An online runner of the pool with no queued or running work, whose version meets the range. */
+    private String pickIdle(String poolId, String range) {
+        String d = pickDevice(poolId, range);
         if (d == null) return null;
         return cr.count("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status IN ('queued', 'running')", d) == 0 ? d : null;
     }

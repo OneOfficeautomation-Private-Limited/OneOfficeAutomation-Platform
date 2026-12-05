@@ -172,6 +172,20 @@ button.st-marker-row { cursor: pointer; }
 .st-problem-list li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--ui-divider); }
 .st-problem-list li .st-check { margin-left: 0; }
 .st-problem-list li span:nth-child(2) { flex: 1; }
+/* Phase 2.8: severity labels, rule chips (each a link to the rule's help), the filter row and the rules used */
+.st-sev { flex: none; padding: 1px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+.st-sev.is-error { background: var(--ui-error-bg); color: var(--ui-error-text); }
+.st-sev.is-warning { background: #fff6db; color: var(--ui-warning-text); }
+.st-sev.is-info { background: #e8f0fc; color: #1f56b8; }
+.st-rule-chip { flex: none; padding: 0 7px; border: 1px solid var(--ui-border); border-radius: 9px; font: 11px/18px var(--ui-mono, monospace);
+  color: var(--ui-accent-text); text-decoration: none; }
+.st-rule-chip:hover, .st-rule-chip:focus-visible { text-decoration: underline; outline: none; box-shadow: var(--ui-focus); }
+.st-problems-tools { flex-wrap: wrap; }
+.st-problems-source { margin-left: auto; font-size: 12px; color: var(--ui-text-2); }
+.st-problems-filter { flex-wrap: wrap; gap: 6px 8px; padding-top: 0; }
+.st-problems-filter .ui-input { width: auto; min-width: 130px; height: 26px; }
+.st-problems-counts { display: inline-flex; gap: 4px; }
+.st-status-btn.is-warn { color: var(--ui-warning-text); font-weight: 600; }
 .st-more { padding: 0 12px 8px; border-bottom: 1px solid var(--ui-divider); }
 .st-more summary { cursor: pointer; padding: 8px 0; font-weight: 600; color: var(--ui-accent-text); }
 .st-more .st-prop-fields { padding: 4px 0 0; border: 0; }
@@ -239,8 +253,20 @@ button.st-marker-row { cursor: pointer; }
 .st-run-error { margin: 6px 0; color: var(--ui-error-text); }
 .st-values th { width: 35%; font-family: var(--ui-mono); color: var(--ui-variable); font-weight: 600; }
 .st-values td, .st-values th { padding: 6px 12px; height: auto; vertical-align: top; word-break: break-word; }
+/* Phase 2.6: Watch and Evaluate */
+.st-eval-error { color: var(--ui-error-text); }
+.st-eval-result { margin: 0; }
+.st-values td.st-watch-tools { width: 1%; white-space: nowrap; text-align: right; padding: 2px 8px; }
+.st-debug-values .st-row-tight .ui-input, .st-watch .st-row-tight .ui-input { flex: 1; min-width: 0; }
 .st-step.is-running { background: var(--ui-running-bg); box-shadow: inset 4px 0 0 var(--ui-debug); }
 .st-bp { display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: #b91c1c; margin-right: 5px; vertical-align: 1px; }
+/* Phase 2.5: switched off (hollow), with a condition or hit count ("?"), a logpoint (diamond) */
+.st-bp.is-off { background: transparent; box-shadow: inset 0 0 0 1.5px #b91c1c; }
+.st-bp.is-condition { width: 11px; height: 11px; color: #ffffff; font-size: 9px; line-height: 11px; text-align: center; font-weight: 700; vertical-align: 0; }
+.st-bp.is-log { width: 8px; height: 8px; border-radius: 1px; transform: rotate(45deg); }
+.st-bp-table td { padding: 2px 8px; vertical-align: middle; }
+.st-bp-table .ui-input { width: 100%; min-width: 80px; }
+.st-bp-table td.st-bp-hit { width: 90px; }
 /* triggers */
 .st-trigger-list { list-style: none; margin: 0; padding: 0 12px; }
 .st-trigger-list li { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); display: flex; flex-direction: column; gap: 4px; }
@@ -329,6 +355,8 @@ span.st-var-main { cursor: default; }
 button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-var-text { min-width: 0; display: flex; flex-direction: column; }
 .st-var-meta { font-size: 12px; color: var(--ui-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Phase 2.12: the lock beside a private variable */
+.st-var-private { display: inline-flex; vertical-align: -1px; margin-left: 4px; color: var(--ui-text-2); }
 .st-uses { margin-left: auto; flex: none; font-size: 12px; color: var(--ui-text-2); }
 .st-uses.is-none { font-style: italic; }
 .st-var-note { padding: 2px 12px 6px; margin: 0; font-size: 12px; }
@@ -1156,6 +1184,9 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
   background: var(--ui-run); color: #ffffff; font-size: 11px; cursor: pointer; padding: 0; }
 .st-run-more:hover { background: #166338; }
 .st-run-more:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+/* Phase 2.7: Debug settings (▾) joined to Debug, in the Debug colour */
+.st-run-more.st-debug-more { background: var(--ui-debug); color: var(--ui-on-debug); border-left-color: rgba(0, 0, 0, .25); }
+.st-run-more.st-debug-more:hover { background: #f0a51c; }
 /* G1 (AA parity, 21 Nov 2026): a value check's options under it, and "keep checking" under the whole condition */
 .st-cond-ticks { display: flex; flex-wrap: wrap; gap: 2px 14px; flex-basis: 100%; font-size: 12px; }
 .st-cond-ticks .st-check-line { margin: 0; }
@@ -1264,3 +1295,165 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-page > .ov-tabs { flex: none; }
 /* layout fixes 27 Nov, item 6: the Details panel's tabs wrap onto a second row in a narrow panel instead of the last one being cut off */
 .st-right .ui-tabs > .ui-tab-list { flex-wrap: wrap; overflow-x: visible; }
+/* Phase 1.3: the "+" between two step cards, on the line between them; shown on hover of the card below it or on keyboard
+   focus (white on --ui-accent 4.7:1, the accent on white 4.7:1). The place the next action goes, above the action list. */
+.st-step-list > li { position: relative; }
+.st-gap-add { position: absolute; z-index: 3; top: -9px; left: 38px; width: 18px; height: 18px; padding: 0; display: inline-flex;
+  align-items: center; justify-content: center; border: 1px solid var(--ui-accent); border-radius: 50%; background: var(--ui-accent);
+  color: #ffffff; cursor: pointer; opacity: 0; transition: opacity .1s; }
+.st-step-row:hover > .st-gap-add, .st-step-list > li:hover > .st-gap-add, .st-gap-add:hover, .st-gap-add:focus-visible { opacity: 1; }
+.st-gap-add:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.st-add-place { display: flex; align-items: center; gap: 6px; margin: 0 8px 4px; padding: 2px 4px 2px 8px; border-radius: var(--ui-radius);
+  background: var(--ui-selected); color: var(--ui-text); font-size: 12px; flex: none; }
+.st-add-place > span { flex: 1; min-width: 0; }
+.st-add-place .ui-icon-btn { width: 22px; height: 22px; }
+/* Phase 1.4: the star on an action (shown on hover or focus, always when on; --ui-text-2 4.5:1+ on every surface, on in
+   --ui-warning-text), and the toolkit after an action in Favourites and Recent */
+.st-action-row { display: flex; align-items: center; }
+.st-action-row > .st-action { flex: 1; min-width: 0; }
+.st-fav { flex: none; width: 22px; height: 22px; margin-right: 2px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent; color: var(--ui-text-2); cursor: pointer; opacity: 0; }
+.st-action-row:hover > .st-fav, .st-fav:focus-visible, .st-fav.is-on { opacity: 1; }
+.st-fav:hover, .st-fav:focus-visible { border-color: var(--ui-accent); background: var(--ui-bg); }
+.st-fav.is-on { color: var(--ui-warning-text); }
+.st-fav.is-on svg { fill: currentColor; }
+.st-action-kit { color: var(--ui-text-2); }
+/* Phase 1.5: the status bar along the bottom of Studio on its own: white with a line above it (text --ui-text-2, problems
+   --ui-error-text, both checked at 4.5:1+ on --ui-bg and --ui-row-hover); the path is cut with "…" first */
+.st-status { flex: none; display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.st-status-item { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.st-status-path { flex: 0 1 auto; min-width: 0; }
+.st-status-text { overflow: hidden; text-overflow: ellipsis; }
+.st-status-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ui-text-3); flex: none; }
+.st-status-dot.is-on { border-color: var(--ui-ok-text); background: var(--ui-ok-text); }
+.st-status-item.is-unsaved { color: var(--ui-text); font-weight: 600; }
+.st-status-btn { flex: none; height: 20px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent;
+  color: inherit; font: inherit; cursor: pointer; }
+.st-status-btn:hover { background: var(--ui-row-hover); border-color: var(--ui-border); }
+.st-status-btn.is-bad { color: var(--ui-error-text); font-weight: 600; }
+.st-status-end { margin-left: auto; }
+/* Phase 1.6: the Run dock's Timing tab: numbers to the right; a row goes to its step */
+.st-timing th, .st-timing td { padding: 4px 12px; height: auto; }
+.st-timing th:not(:first-child), .st-timing td:not(:first-child) { text-align: right; width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-timing tbody tr { cursor: pointer; }
+/* Phase 1.7: the variables as a table (List / Table in the Variables tab): headings sort, a row opens the variable */
+.st-var-bar .st-seg { align-self: center; }
+.st-var-table-wrap { overflow-x: auto; padding: 0 0 8px; }
+.st-var-table { font-size: 12.5px; }
+.st-var-table th, .st-var-table td { padding: 3px 8px; height: auto; white-space: nowrap; }
+.st-var-table th { padding: 0; }
+.st-var-th { width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ui-text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.st-var-th:hover { background: var(--ui-row-hover); }
+.st-var-table tbody tr { cursor: pointer; }
+.st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* Phase 2.13: in a narrow Details panel the table scrolls sideways inside its box (its width never widens the panel)
+   and the Name column stays in place */
+.st-var-table-wrap { width: 0; min-width: 100%; max-width: 100%; }
+.st-var-table tbody tr { background: var(--ui-bg); }
+.st-var-table tbody tr:hover { background: var(--ui-row-hover); }
+.st-var-table th:first-child, .st-var-table td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: inset -1px 0 0 var(--ui-border); }
+.st-var-table td:first-child { background: inherit; }
+/* Phase 1.9: a folder's README.md above its list, folded from its header; the README switch in the list tools */
+.st-readme { border-bottom: 1px solid var(--ui-border); background: var(--ui-bg); }
+.st-readme-head { display: flex; align-items: center; gap: 6px; min-height: var(--ui-bar-h, 30px); padding: 2px 8px; }
+.st-readme-fold { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; font: inherit; font-weight: 600;
+  color: var(--ui-text); cursor: pointer; border-radius: var(--ui-radius); }
+.st-readme-fold:hover { background: var(--ui-row-hover); }
+.st-readme-fold:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.st-readme-body { max-height: 40vh; overflow: auto; padding: 2px 16px 10px 30px; }
+.st-readme-switch { font-size: 12.5px; color: var(--ui-text); }
+/* Phase 1.9: Help > What's new, and the dot on Help while there are entries not seen yet */
+.st-help-menu { position: relative; }
+.st-news-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 1.5px #ffffff; }
+.st-news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.st-news-item { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); }
+.st-news-item:last-child { border-bottom: 0; }
+.st-news-item p { margin: 2px 0 0; color: var(--ui-text); }
+.st-news-item a { color: var(--ui-accent-text); }
+.st-news-head { display: flex; align-items: center; gap: 8px; }
+.st-news-date { margin-left: auto; color: var(--ui-text-2); font-size: 12px; white-space: nowrap; }
+/* Phase 1.10: skeleton rows while the workspace loads, and the thin bar on a reopened tab until it is ready */
+.st-skel-head { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border-bottom: 1px solid var(--ui-border); }
+.st-skel-tree { flex: 0 0 240px; padding: 8px 0; border-right: 1px solid var(--ui-border); }
+.st-skel-list { flex: 1; min-width: 0; padding: 4px 0; }
+.st-skel-row { display: flex; align-items: center; gap: 24px; height: 32px; padding: 0 12px; border-bottom: 1px solid var(--ui-divider); }
+.st-skel-tree .st-skel-row { border-bottom: 0; height: 28px; }
+.st-skel-bar { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #e3e8ef 0%, #eef2f6 50%, #e3e8ef 100%);
+  background-size: 200% 100%; animation: st-skel 1.4s ease-in-out infinite; }
+@keyframes st-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.st-loading-bar { position: relative; display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 2px 12px 4px; font-size: 12px;
+  color: var(--ui-text); background: var(--ui-running-bg); border-bottom: 1px solid var(--ui-border); overflow: hidden; }
+.st-loading-line { position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--ui-accent); animation: st-loading 1.2s ease-in-out infinite; }
+@keyframes st-loading { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .st-skel-bar, .st-loading-line { animation: none; } .st-loading-line { left: 0; width: 100%; } }
+/* Phase 2.1: Comfortable or Compact steps (More > Step list, Ctrl+Alt+D). Compact: rows 36 -> 28 px, part headings 28 -> 22 px,
+   indent 22 -> 16 px, the step's own tools 28 -> 22 px (still 22 px to click), Flow view boxes by the same ratio (about 0.78).
+   Only sizes change, so every colour pair stays as checked. */
+.st-agent-wrap { --st-indent: 22px; }
+.st-guides { background: repeating-linear-gradient(to right, transparent 0 calc(var(--st-indent, 22px) / 2 - 1px),
+  var(--ui-guide) calc(var(--st-indent, 22px) / 2 - 1px) calc(var(--st-indent, 22px) / 2), transparent calc(var(--st-indent, 22px) / 2) var(--st-indent, 22px)); }
+.st-agent-wrap.is-compact { --ui-step: 28px; --st-indent: 16px; }
+.is-compact .st-section { height: 22px; }
+.is-compact .st-step { gap: 6px; }
+.is-compact .st-step-tools { top: 3px; }
+.is-compact .st-step-tools .ui-icon-btn { width: 22px; height: 22px; }
+.is-compact .st-step-tools .st-run-here, .is-compact .st-step-tools .st-add-here { height: 22px; padding: 0 6px; }
+.is-compact .st-fnode { width: 204px; gap: 6px; padding: 3px 8px; }
+.is-compact .st-fline { height: 17px; }
+.is-compact .st-fbranches { gap: 12px; margin-top: 6px; padding: 6px; }
+.is-compact .st-fframe { gap: 6px; margin-top: 6px; padding: 6px 9px; }
+/* Phase 2.2: a step's inputs as pills (name in --ui-text-2, value in --ui-text, both on --ui-bg, as checked by
+   check-contrast; the pill keeps its white on a hovered or selected row), and the thin End row closing a block (text
+   --ui-text-2 on --ui-bg; 22 px to click). */
+.st-sum-pills { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; }
+.st-sum-pill { flex: 0 1 auto; min-width: 0; max-width: 240px; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
+  border: 1px solid var(--ui-divider); border-radius: 10px; background: var(--ui-bg); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.st-sum-k { flex: none; color: var(--ui-text-2); }
+.st-sum-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ui-text); font-weight: 600; }
+.st-sum-pill.is-out .st-sum-v { font-family: var(--ui-mono); font-weight: 500; }
+.st-sum-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); }
+.st-sum-more { flex: none; font-size: 12px; color: var(--ui-text-2); }
+.is-compact .st-sum-pill { height: 18px; padding: 0 6px; }
+.st-step-end { width: 100%; height: 22px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 4px; border: 0; border-bottom: 1px solid var(--ui-divider);
+  background: var(--ui-bg); color: var(--ui-text-2); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.st-step-end:hover { background: var(--ui-row-hover); color: var(--ui-text); }
+.st-step-end.is-block-selected { background: var(--ui-selected); color: var(--ui-text); }
+.st-step-end-n { width: 30px; flex: none; }
+.st-step-end .st-guides { align-self: stretch; }
+/* Phase 2.3: the selected step's empty required inputs on its card, under its title (the row's own selected colour; labels
+   --ui-text on --ui-selected, checked by check-contrast; fields 24 px high, links 22 px to click). */
+.st-inline-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 3px 12px 5px 74px; background: var(--ui-selected);
+  border-bottom: 1px solid var(--ui-accent); font-size: 12.5px; }
+.st-inline-field { flex: 0 1 300px; min-width: 200px; }
+.st-inline-field .ui-field-beside { grid-template-columns: auto minmax(120px, 1fr); gap: 6px; }
+.st-inline-field .ui-field-label > label, .st-inline-label { color: var(--ui-text); font-size: 12.5px; white-space: nowrap; }
+.st-inline-field .ui-input, .st-inline-field select { height: 24px; font-size: 12.5px; padding: 0 6px; }
+.st-inline-field.is-details { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; }
+.st-inline-fields .st-link { min-height: 22px; }
+/* Phase 2.4: the editor's own zoom (80-150 %) of the List and Flow views, and the overview strip at the right of the List.
+   Marks on --ui-soft, each at least 3:1 (non-text): blocks --ui-field, problems #dc2626 (4.4:1), breakpoints #7f1d1d
+   (9.5:1), the run's step --ui-accent; each mark is 22 px to click through its ::before. */
+.st-step-list, .st-flow { zoom: var(--st-zoom, 1); }
+.st-zoom { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.st-zoom-box.ui-input { width: 70px; height: var(--ui-bar-h); padding: 0 4px; font-size: 12.5px; }
+.st-overview { position: relative; flex: none; width: 10px; background: var(--ui-soft); border-left: 1px solid var(--ui-divider); }
+.st-overview-mark { position: absolute; left: 1px; right: 1px; min-height: 4px; padding: 0; border: 0; border-radius: 2px; cursor: pointer; }
+.st-overview-mark::before { content: ""; position: absolute; inset: -9px -6px; }
+.st-overview-mark.is-block { left: 1px; right: 5px; background: var(--ui-field); }
+.st-overview-mark.is-problem { background: #dc2626; z-index: 1; }
+.st-overview-mark.is-breakpoint { background: #7f1d1d; z-index: 2; }
+/* like the mark on the line: hollow when off, a white dot for a condition or hit count, a diamond for a logpoint */
+.st-overview-mark.is-bp-off { background: transparent; box-shadow: inset 0 0 0 1.5px #7f1d1d; }
+.st-overview-mark.is-bp-condition { background: radial-gradient(circle, #ffffff 0 1.5px, #7f1d1d 2px); }
+.st-overview-mark.is-bp-log { background: transparent; }
+.st-overview-mark.is-bp-log::after { content: ""; position: absolute; inset: 0; background: #7f1d1d; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.st-overview-mark.is-current { background: var(--ui-accent); z-index: 3; }
+.st-overview-mark:hover, .st-overview-mark:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+/* under the block's icon (24 px wide), a corner from its middle to the label */
+.st-step-end-mark { flex: none; align-self: flex-start; width: 13px; height: 11px; margin-left: 11px; border-left: 2px solid var(--ui-guide);
+  border-bottom: 2px solid var(--ui-guide); border-bottom-left-radius: 4px; }
+
+/* Phase 2.10: the Actions panel's Toolkits and Snippets tabs, compact */
+.st-actions-tabs { height: 30px; flex: none; }
+.st-snippets { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }

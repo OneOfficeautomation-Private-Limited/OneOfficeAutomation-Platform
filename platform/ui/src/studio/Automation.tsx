@@ -8,6 +8,7 @@ import type { RepoRequest } from "./ControlRoom";
 import type { StudioView } from "./CommandMenu";
 import { ITEM_TYPES, displayName, typeLabel, type ItemType } from "./itemTypes";
 import { PageIntro } from "../shell/PageIntro";
+import { FolderReadme, readmeOf } from "./FolderReadme";
 
 const VIEW_TITLE: Record<StudioView, [string, (n: WorkspaceNode) => boolean]> = {
   automation: ["Agents", (n) => n.type !== "folder"],
@@ -134,6 +135,9 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
   const [kind, setKindState] = useState(listView.kind);   // Type filter
   const setKind = (k: string) => { listView.kind = k; setKindState(k); };
   const [place, setPlace] = usePersistent<"private" | "public">("automation.place", "private");
+  // Phase 1.9: a folder's README.md above its list; folded, or switched off, as the person last left it
+  const [readmeOn, setReadmeOn] = usePersistent("folder.readme", true);
+  const [readmeFolded, setReadmeFolded] = usePersistent("folder.readme.folded", false);
   // the console's Automation page opens this page on its Private tab (../studio/#private; #private/new: Create > Agent), as AA's one Automation page
   // #public/checkout/<agent path>, #public/clone/<path> and #public/copy/<path>: the console agent page's Edit, Clone and Copy to Private
   useEffect(() => {
@@ -150,6 +154,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
   const [title, keep] = VIEW_TITLE[view];
   const folderNode = find(tree, folder) ?? tree;
   const folderName = folderNode.path ? folderNode.name : ROOT;
+  const readme = readmeOf(folderNode);
   const nodes = useMemo(() => [{ ...folderTree(tree), label: ROOT }], [tree]);
   const q = search.trim().toLowerCase();
   // a search also asks the server, which reads the agents' descriptions, actions and variables
@@ -364,10 +369,14 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
         {!foldersHidden && <Splitter label="Resize the folders panel" axis="x" grow={1} value={foldersWidth} min={180} max={520}
           measure={() => foldersPanel.current?.getBoundingClientRect().width ?? 260} onChange={setFoldersWidth} />}
         <div className="st-items">
+          {readme && readmeOn && !q && <FolderReadme api={api} file={readme} folded={readmeFolded} onFold={setReadmeFolded} onHide={() => setReadmeOn(false)} />}
           <div className="st-items-tools" role="group" aria-label="List tools">
             <span className="st-items-count" aria-live="polite">{listed.length === rows.length ? count(rows.length) : listed.length + " of " + count(rows.length)}</span>
             <ChoiceFilter label="Type" value={choicesOf(kind)} onChange={(v) => setKind(choiceText(v))} options={KINDS.slice(1).map(([value, label]) => ({ value, label }))} />
             <span className="st-items-fill" />
+            {readme && !q && <label className="cc-switch st-readme-switch" title="Show the folder's README.md above its list">
+              <input type="checkbox" role="switch" aria-label="Show the folder README" checked={readmeOn} onChange={(e) => setReadmeOn(e.target.checked)} />
+              <span className="cc-switch-track" aria-hidden="true" />README</label>}
             <Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button>
             <button type="button" className="ui-icon-btn" aria-label="Refresh" title="Refresh" onClick={() => { onChanged(); }}><Icon name="loop" size={15} /></button>
           </div>

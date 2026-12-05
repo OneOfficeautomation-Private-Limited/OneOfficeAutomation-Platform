@@ -152,7 +152,9 @@ const SECTIONS: Section[] = [
       { key: "runner_require_https", label: "Runners connect only over HTTPS", hint: "This computer's own runner always may.", kind: "check" }] },
     { title: "Runs, triggers and work queues", settings: [
       { key: "runs_refuse_offline_runner", label: "Refuse runs for a runner that is offline", hint: "Off: the run waits until the runner is back.", kind: "check" },
+      { key: "run_max_hours", label: "Stop a run after", hint: "The longest a run may last on a runner. 1 to 168.", unit: "hours", kind: "number", min: 1, max: 168 },
       { key: "trigger_max_failures", label: "Switch a trigger off after", hint: "Failed runs in a row. 0 = never.", unit: "failed runs", kind: "number", min: 0, max: 100 },
+      { key: "trigger_failure_grace_days", label: "Only when failing for at least", hint: "Days since the first of those failed runs. 0 = no wait.", unit: "days", kind: "number", min: 0, max: 30 },
       { key: "queue_abandon_hours", label: "Mark work items abandoned after", hint: "In progress this long without an answer. 0 = never.", unit: "hours", kind: "number", min: 0, max: 720 }] },
     { title: "Screens", settings: [
       { key: "runner_screen_pictures", label: "Pictures of a runner's screen", hint: "Administrators may ask for one; each is recorded in the Audit Trail.", kind: "check" },
@@ -180,6 +182,8 @@ const SECTIONS: Section[] = [
       { key: "git_auto_push", label: "Push to Git after every change", hint: "After every check-in, production change and deletion.", kind: "check" }] },
     { title: "Files", settings: [
       { key: "repo_files_folder", label: "Shared folder for repository files", hint: "For several nodes. Empty: the data folder.", kind: "text" }] },
+    { title: "Studio", settings: [
+      { key: "studio_agents_md", label: "AGENTS.md for coding assistants", hint: "Studio writes AGENTS.md and CLAUDE.md into a workspace that has none. It never changes or removes them.", kind: "check" }] },
   ] },
   // S2 (20 Nov 2026), layout A from the design plan: one section, a tab per assistant, each with its own Save
   { id: "mcp", title: "AI assistants", mark: "AI", colour: "#6d28d9", about: "Studio's assistant, One Chat and outside assistants (MCP). You set the company rules here; each person adjusts within them under My account › AI assistants.", groups: [], tabs: [

@@ -517,6 +517,13 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
   name**, **Git access token** (a vault reference) and **Push to Git after every change** (after every check-in,
   production change and deletion); **Sync Git now** pushes at once. One CommandCenter stays the source of truth:
   changes made in Git are overwritten.
+- **AGENTS.md for coding assistants** (Settings > Agents and repository > Studio; on by default): OneAgentStudio writes
+  `AGENTS.md`, and a short `CLAUDE.md` pointing to it, into a builder's workspace that has neither, so AI coding
+  assistants (Claude Code, Copilot, Codex) know where agents live, the flow format, `ooa catalog`, `ooa validate` and
+  `ooa run`, and that secrets stay in the Vault. A file already there is never changed, and switching this off removes
+  nothing. Studio reads the setting when it signs in to One CommandCenter (and at once when it runs inside One
+  CommandCenter, with `ooa server`); on its own it uses the answer of its last sign-in. A builder can also start
+  Studio with `ooa studio --no-agents-md`.
 
 ### Policies: code analysis and AI guardrails
 
@@ -629,12 +636,13 @@ test something (**Send a test e-mail** and the like) use the saved settings, so 
 | **Runner Machines** | Updates and secrets | **Update runners automatically**, **Give runners a new secret every** (days), **Remove temporary runners after** (hours without contact) |
 | | Limits | **Take no new work above this CPU use** and **... memory use** (%) |
 | | Registration and connections | **New runners may register** (off: registration keys stop working until it is on again; runners already registered keep working); **Runners connect only over HTTPS** (set up HTTPS first; this computer's own runner always may) |
-| | Runs, triggers and work queues | **Refuse runs for a runner that is offline** (off: the run waits until the runner is back; runs for a pool still go to any online runner of the pool); **Switch a trigger off after** a number of failed runs in a row (the reason is shown on Triggers; 0 = never); **Mark work items abandoned after** a number of hours in progress (they are marked failed, so they can be retried; 0 = never) |
+| | Runs, triggers and work queues | **Refuse runs for a runner that is offline** (off: the run waits until the runner is back; runs for a pool still go to any online runner of the pool); **Stop a run after** a number of hours (1 to 168, 24 by default; the run fails with `RUN.TIMEOUT`; runners older than this release ignore it and keep 24 hours); **Switch a trigger off after** a number of failed runs in a row (the reason is shown on Triggers; 0 = never), **Only when failing for at least** a number of days (a grace period: the trigger is switched off only when the first of those failed runs was at least that long ago; 0 = no wait, 30 at most); **Mark work items abandoned after** a number of hours in progress (they are marked failed, so they can be retried; 0 = never) |
 | | Screens | **Pictures of a runner's screen** (administrators may ask for one, each recorded in the Audit Trail); **Screenshots when a step fails** (switch it off where screens show private data; the run log then says no picture was taken) |
 | | Run window | The small window a runner shows on its screen while an agent runs: **Show the run window** (never for headless runs), **Size** (Small, Medium, Large), **Start minimised** (as a tab at the screen edge), **Pause and Stop on the window**, and **People may choose for one run** (Run now then offers As in Settings, Hidden, Small, Medium or Large) |
 | **Agents and repository** | Rules | **Approval before production**, **Block programs and scripts in uploads**, **Promote agents only to** (section 10) |
 | | Git copy | Section 10 |
 | | Files | **Shared folder for repository files**, for several nodes (for example `\\fileserver\ooa\repo-files`) |
+| | Studio | **AGENTS.md for coding assistants** (section 10) |
 | **Document Automation** | DocFlow service | **Start with One CommandCenter** (on by default: DocFlow installed on this server starts and stops with One CommandCenter), **DocFlow address** (empty: `http://127.0.0.1:8085`) and **Service token** (a vault reference). See [Document Automation](../DOCUMENT_AUTOMATION.md) |
 | **AI assistants** | Studio assistant | **Model**, **Models people may choose**, **Creativity**, **Longest answer**, **Answer language**, **Company instructions**, **Prompt Skills it may use**, **People may add their own instructions**. Used while Studio is signed in to One CommandCenter. See [AI in agents](13-ai-in-agents.md#9-the-studio-assistant) |
 | | One Chat | **Engine** (**Built in**, or the separate **OneChat service** with its address and service token, and a line showing whether it works with this release), the same, plus **How chat understands requests**, **A different mode for some roles**, **Tools and permissions** (Always, Ask first or Never for reading runs, running agents, and administration look-ups, changes and high-impact changes; administration is Never at first), **Runner or runner pool id** and **Who approves high-impact (R3) requests**. See [One Chat](16-one-chat.md#6-for-administrators-set-one-chat-up). People adjust their model, language and own instructions in **My account › AI assistants** |
@@ -709,6 +717,9 @@ workflow event is recorded and hash-chained.
   `run.start`), **Object type**, **Result** (Succeeded, Failed, Refused, Not found), **From**, **To** and
   **Newest first**/**Oldest first**. Results come 100 per page with the total.
 - **Export CSV** downloads the search (up to 50,000 records); the export itself is recorded.
+- **What changed**: open a record of a settings or policy change to see each changed value, what it was → what it is
+  now. In the list, the **Details** column says how many settings changed. A deleted policy's record keeps the whole
+  policy. Very long details keep every name and shorten long values with "…".
 - **Verify integrity** re-checks the chain: "Chain intact: n records verified" or "TAMPERING DETECTED at record n". It
   also compares with `audit-checkpoints.log` in the data folder (written every hour; copy it to write-once storage),
   so deleting the newest records is found too.

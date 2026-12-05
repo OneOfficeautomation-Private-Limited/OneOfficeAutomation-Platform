@@ -52,6 +52,9 @@ class OoaCliTest {
         assertEquals(List.of("amount=12.5", "name=@Acme"), run.all("input"));
         assertEquals(List.of("a.flow.json", "b.flow.json"), cli.parse("validate", "a.flow.json", "b.flow.json").pos());
         assertEquals("8811", cli.parse("server", "--port", "8720", "--port", "8811").get("port"), "the last one counts");
+        // Phase 1.8: a Studio that writes no AGENTS.md; without the switch the option is absent (Ooa.studio checks containsKey)
+        assertTrue(cli.parse("studio", "--no-agents-md").o().containsKey("no-agents-md"));
+        assertFalse(cli.parse("studio", "--port", "8711").o().containsKey("no-agents-md"));
     }
 
     @Test void wrongCommandLinesAreRefusedBeforeRunning() {

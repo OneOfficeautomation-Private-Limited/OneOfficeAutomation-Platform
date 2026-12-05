@@ -68,7 +68,9 @@ public final class GovernanceModule implements CommandCenterModule {
             if (!m.equals("POST") || !route.isEmpty()) throw ModuleContext.notFound("The route /api/repo/analyze/" + route);
             Map<String, Object> b = ctx.jsonBody(ex);
             @SuppressWarnings("unchecked")
-            Object out = b.get("flow") instanceof Map<?, ?> fm ? analysis.analyzeFlow(u, (Map<String, Object>) fm) : analysis.analyze(u, (String) b.get("path"), b.getOrDefault("version", "latest"));
+            // a flow (from Studio) with the path it checks in at uses that folder's policy (Phase 2.8)
+            Object out = b.get("flow") instanceof Map<?, ?> fm ? analysis.analyzeFlow(u, (Map<String, Object>) fm, b.get("path") instanceof String p ? p : null)
+                    : analysis.analyze(u, (String) b.get("path"), b.getOrDefault("version", "latest"));
             ctx.sendJson(ex, 200, out);
         });
         ctx.route("repo/analysis", (ex, u, m, route, ip) -> {

@@ -66,6 +66,17 @@ public final class FlowValidator {
         Map<String, Object> requiresMap = (Map<String, Object>) flow.getOrDefault("requires", Map.of());
         Map<String, Object> requires = (Map<String, Object>) requiresMap.getOrDefault("packages", Map.of());
         List<Object> caps = (List<Object>) requiresMap.getOrDefault("capabilities", List.of());
+        // the runner versions the agent needs, in the toolkits' range syntax (One CommandCenter enforces it when it hands out the run)
+        Object runtime = requiresMap.get("runtime");
+        if (runtime != null) {
+            boolean readable = runtime instanceof String;   // empty: any runner, as satisfies() reads it
+            if (readable) {
+                try { PackageRegistry.satisfies("0.0.0", (String) runtime); }
+                catch (RuntimeException e) { readable = false; }   // PKG.ERROR, or a number too large
+            }
+            if (!readable) p.add(null, "requires/runtime", "The runner version range '" + runtime + "' cannot be read",
+                    "Write a version such as 0.6.0, or a range: >=0.6.0, ^0.6.0 or ~0.6.0 (* for any).");
+        }
         if ("ApiTask".equals(kind) && caps.contains("desktop"))
             p.add(null, "requires/capabilities", "ApiTask flows cannot require the desktop capability", "Use kind TaskBot for agents that drive a desktop.");
 

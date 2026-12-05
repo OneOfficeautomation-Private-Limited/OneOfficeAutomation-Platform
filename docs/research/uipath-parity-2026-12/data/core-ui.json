@@ -1,0 +1,3308 @@
+[
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Break / Exit Loop",
+  "what": "Leaves the current loop early"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Continue / Skip Current",
+  "what": "Jumps to the next loop iteration"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Do While",
+  "what": "Runs a body, then repeats while a condition holds"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "While",
+  "what": "Repeats a body while a condition holds, checked first"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "For Each",
+  "what": "Loops over the items of any collection"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Parallel",
+  "what": "Runs several branches side by side until done or a condition is met"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Parallel for each",
+  "what": "Processes collection items concurrently"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Repeat Number of Times",
+  "what": "Runs a body a fixed number of times"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Retry Scope",
+  "what": "Re-runs a block until a check passes or retries run out"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Timeout Scope",
+  "what": "Stops a block that runs past a time limit"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Return",
+  "what": "Ends the current workflow early, optionally with outputs"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Should Stop",
+  "what": "Tells whether Orchestrator asked the job to stop"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Workflow Placeholder",
+  "what": "Empty stand-in for logic to be built later"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Comment",
+  "what": "Free-text note placed in the workflow"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Control flow",
+  "activity": "Comment Out / Disabled Activities",
+  "what": "Holds activities that are switched off and skipped"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Variables",
+  "activity": "Multiple Assign",
+  "what": "Sets several variables in one step"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Variables",
+  "activity": "Change Type",
+  "what": "Converts a value to another data type"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Variables",
+  "activity": "Format Value",
+  "what": "Formats a number or date into a text pattern"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Variables",
+  "activity": "Custom Input",
+  "what": "Shows a custom HTML page to collect values"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Variables",
+  "activity": "Notify Global Variable Changed",
+  "what": "Signals that a global variable got a new value"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Append Item to Collection",
+  "what": "Adds an item to a collection"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Build Collection",
+  "what": "Creates a collection from given items"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Exists in Collection",
+  "what": "Checks whether a collection contains an item"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Filter Collection",
+  "what": "Keeps only collection items that match a rule"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Merge Collections",
+  "what": "Combines two collections into one"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Remove from Collection",
+  "what": "Removes an item from a collection"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Create List",
+  "what": "Creates a new list"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Append Item to List",
+  "what": "Adds an item at the end of a list"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Read List Item",
+  "what": "Reads the item at a list position"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Collections",
+  "activity": "Update List Item",
+  "what": "Replaces the item at a list position"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Add Data Column",
+  "what": "Adds a column to a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Add Data Row",
+  "what": "Adds a row to a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Build Data Table",
+  "what": "Designs a data table with columns and starter rows"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Clear Data Table",
+  "what": "Empties all rows from a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Collection to Data Table",
+  "what": "Turns a collection into a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Filter Data Table",
+  "what": "Keeps or removes rows and columns by conditions"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "For Each Row in Data Table",
+  "what": "Loops over each row of a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Generate Data Table from Text",
+  "what": "Parses structured text into a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Get Row Item",
+  "what": "Reads one cell value from a row"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Join Data Tables",
+  "what": "Joins two tables on matching columns (inner/left/full)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Lookup Data Table",
+  "what": "Finds a value in one column and returns a related cell"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Merge Data Table",
+  "what": "Appends one table into another"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Output Data Table",
+  "what": "Writes a data table out as CSV-style text"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Remove Data Column",
+  "what": "Deletes a column from a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Remove Data Row",
+  "what": "Deletes a row from a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Remove Duplicate Rows",
+  "what": "Drops repeated rows from a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Sort Data Table",
+  "what": "Orders table rows by a column"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Data Table",
+  "activity": "Update Row Item",
+  "what": "Writes a value into one cell of a row"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Append Line",
+  "what": "Adds a line of text to the end of a file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Compress Files",
+  "what": "Zips files or folders"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Extract Files",
+  "what": "Unzips an archive"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Copy File",
+  "what": "Copies a file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Copy Folder",
+  "what": "Copies a folder and its contents"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Create File",
+  "what": "Creates a new empty file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Create Folder",
+  "what": "Creates a folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Delete",
+  "what": "Deletes a file or folder by path"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Delete File",
+  "what": "Deletes a file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Delete Folder",
+  "what": "Deletes a folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Download file from URL",
+  "what": "Saves a file from a web address"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "File Exists",
+  "what": "Checks whether a file is present"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Folder Exists",
+  "what": "Checks whether a folder is present"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Path Exists",
+  "what": "Checks whether a file or folder path is present"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "For Each File in Folder",
+  "what": "Loops over files in a folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "For Each Folder in Folder",
+  "what": "Loops over sub-folders of a folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Get File Info",
+  "what": "Returns details about a file (size, dates, name)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Get Folder Info",
+  "what": "Returns details about a folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Move File",
+  "what": "Moves a file to another place"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Move Folder",
+  "what": "Moves a folder to another place"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Rename File",
+  "what": "Gives a file a new name"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Rename Folder",
+  "what": "Gives a folder a new name"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Read Text File",
+  "what": "Reads a text file into a string"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Write Text File",
+  "what": "Writes a string to a text file, replacing content"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "File and Folder",
+  "activity": "Wait for Download",
+  "what": "Waits for a new file to land in the downloads folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Assets and Credentials",
+  "activity": "Get Asset",
+  "what": "Reads an asset value from Orchestrator"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Assets and Credentials",
+  "activity": "Set Asset",
+  "what": "Changes an asset value in Orchestrator"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Assets and Credentials",
+  "activity": "Get Credential / Get Orchestrator Credential",
+  "what": "Reads a username and secure password asset"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Assets and Credentials",
+  "activity": "Set Credential",
+  "what": "Updates a credential asset"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Assets and Credentials",
+  "activity": "Get Secret",
+  "what": "Reads a secret-type asset (added 25.10)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Assets and Credentials",
+  "activity": "Set Secret",
+  "what": "Updates a secret-type asset (added 25.10)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Add Queue Item",
+  "what": "Puts a new item in an Orchestrator queue"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Add Transaction Item",
+  "what": "Adds a queue item and starts processing it at once"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Bulk Add Queue Items",
+  "what": "Uploads many queue items from a data table"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Delete Queue Items",
+  "what": "Removes queue items"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Get Transaction Item",
+  "what": "Takes the next item from a queue to work on"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Get Queue Items",
+  "what": "Lists queue items with filters"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Postpone Transaction Item",
+  "what": "Defers an item to be retried later"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Set Transaction Progress",
+  "what": "Records custom progress on an in-flight item"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Set Transaction Status",
+  "what": "Marks an item as successful or failed"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "Wait Queue Item",
+  "what": "Waits until a queue item is available"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Queues",
+  "activity": "New Item Added to Queue",
+  "what": "Trigger that fires when a queue receives an item"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Jobs and Processes",
+  "activity": "Run Job",
+  "what": "Starts another process or agent and optionally waits (added 25.4, replaces older starters)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Jobs and Processes",
+  "activity": "Start Job",
+  "what": "Starts an Orchestrator process (deprecated in favour of Run Job)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Jobs and Processes",
+  "activity": "Stop Job",
+  "what": "Stops a running Orchestrator job"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Jobs and Processes",
+  "activity": "Get Jobs",
+  "what": "Lists Orchestrator jobs with filters"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Jobs and Processes",
+  "activity": "Get Current Job Info",
+  "what": "Returns details about the job that is running"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Jobs and Processes",
+  "activity": "Run Agent",
+  "what": "Starts an agent from a workflow"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Storage Buckets",
+  "activity": "Delete Storage File",
+  "what": "Deletes a file from a storage bucket"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Storage Buckets",
+  "activity": "Download Storage File",
+  "what": "Downloads a file from a storage bucket"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Storage Buckets",
+  "activity": "List Storage Files",
+  "what": "Lists files in a storage bucket"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Storage Buckets",
+  "activity": "Read Storage Text",
+  "what": "Reads text content from a bucket file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Storage Buckets",
+  "activity": "Upload Storage File",
+  "what": "Uploads a file to a storage bucket"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Storage Buckets",
+  "activity": "Write Storage Text",
+  "what": "Writes text into a bucket file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Other",
+  "activity": "Orchestrator HTTP Request",
+  "what": "Calls an Orchestrator API endpoint as the robot"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Other",
+  "activity": "Raise Alert",
+  "what": "Sends an alert to Orchestrator"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Orchestrator - Other",
+  "activity": "Send Email Notification",
+  "what": "Emails people via the platform notification service (added 25.6)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Dialog",
+  "activity": "Input Dialog",
+  "what": "Asks the user for a value in a pop-up"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Dialog",
+  "activity": "Message Box",
+  "what": "Shows a message pop-up"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Dialog",
+  "activity": "Browse for File",
+  "what": "Lets the user pick a file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Dialog",
+  "activity": "Browse for Folder",
+  "what": "Lets the user pick a folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Environment and System",
+  "activity": "Beep",
+  "what": "Plays the system beep"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Environment and System",
+  "activity": "Get Environment Folder",
+  "what": "Returns the path of a special Windows folder"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Environment and System",
+  "activity": "Get Environment Variable",
+  "what": "Reads an environment variable"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Environment and System",
+  "activity": "Set Environment Variable",
+  "what": "Sets an environment variable"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Environment and System",
+  "activity": "Get Processes",
+  "what": "Lists running processes"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Environment and System",
+  "activity": "Kill Process",
+  "what": "Ends a running process"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Environment and System",
+  "activity": "Get Username and Password",
+  "what": "Reads a stored Windows credential"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Change Case for Text",
+  "what": "Turns text to upper, lower or title case"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Change Text Case",
+  "what": "Converts text between upper and lower case (older form)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Combine Text",
+  "what": "Joins pieces of text with a separator"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Split Text",
+  "what": "Splits text into parts by a separator"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Extract Text",
+  "what": "Pulls a piece of text between markers"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Find and Replace",
+  "what": "Replaces text occurrences"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Find Matching Patterns",
+  "what": "Finds all regex matches in text"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Is Text Matching",
+  "what": "Checks whether text matches a regex"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Replace Matching Patterns",
+  "what": "Replaces regex matches in text"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Modify Text",
+  "what": "Applies several text edits in sequence"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Text",
+  "activity": "Text to Left and Right",
+  "what": "Splits text at the first occurrence of a separator"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Date and Time",
+  "activity": "Add or Subtract from Date",
+  "what": "Shifts a date by an amount of time"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Date and Time",
+  "activity": "Extract Date and Time from Text",
+  "what": "Finds a date or time inside text"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Date and Time",
+  "activity": "Format Date as Text",
+  "what": "Turns a date into text in a chosen format"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Date and Time",
+  "activity": "Modify Date",
+  "what": "Changes a date with a set of rules"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Timer",
+  "activity": "Start Timer",
+  "what": "Starts a stopwatch"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Timer",
+  "activity": "Stop Timer",
+  "what": "Stops a stopwatch"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Timer",
+  "activity": "Reset Timer",
+  "what": "Resets a stopwatch to zero"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Timer",
+  "activity": "Resume Timer",
+  "what": "Continues a paused stopwatch"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Logging",
+  "activity": "Log Message",
+  "what": "Writes a message to the robot log at a level"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Logging",
+  "activity": "Add Log Fields",
+  "what": "Adds custom fields to later log lines"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Logging",
+  "activity": "Remove Log Fields",
+  "what": "Stops adding custom log fields"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Logging",
+  "activity": "Report Status",
+  "what": "Shows a progress note in the robot tray"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Invoke Code",
+  "what": "Runs inline VB.NET or C# code"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Invoke COM Method",
+  "what": "Calls a method on a COM object"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Invoke PowerShell",
+  "what": "Runs a PowerShell command or script"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Invoke Process",
+  "what": "Starts a published process as a child and waits"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Invoke VBScript",
+  "what": "Runs a VBScript file"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Invoke Workflow File",
+  "what": "Calls another workflow file with arguments"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Launch Workflow Interactive",
+  "what": "Starts a workflow that the user interacts with"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Invoke",
+  "activity": "Run Parallel Process",
+  "what": "Starts a process in the background without waiting"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Trigger Scope",
+  "what": "Hosts local triggers and runs actions when they fire"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "File Change Trigger",
+  "what": "Fires when files in a folder change"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "File Change Trigger V3",
+  "what": "Newer file-watcher trigger"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Process Start Trigger",
+  "what": "Fires when a process starts"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Process End Trigger",
+  "what": "Fires when a process ends"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Repeat Trigger",
+  "what": "Fires on a fixed interval"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Time Trigger",
+  "what": "Fires at a set time"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Manual Trigger",
+  "what": "Lets a person start a trigger-based flow by hand"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Global Variable Changed Trigger",
+  "what": "Fires when a global variable changes"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Enable Local Trigger",
+  "what": "Turns a local trigger on"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Disable Local Trigger",
+  "what": "Turns a local trigger off"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Run Local Triggers",
+  "what": "Starts the local triggers in the project"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Triggers",
+  "activity": "Stop Local Triggers",
+  "what": "Stops the running local triggers"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Business Rules",
+  "activity": "Evaluate Business Rule",
+  "what": "Runs a business rule stored in Orchestrator and returns its result"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Process Tracking",
+  "activity": "Process Tracking Scope",
+  "what": "Groups steps so they report as a tracked process (added 25.2)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Process Tracking",
+  "activity": "Set Task Status",
+  "what": "Records the state of a tracked task (added 25.2)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Process Tracking",
+  "activity": "Set Trace Status",
+  "what": "Records the state of a tracked trace (added 25.2)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Process Tracking",
+  "activity": "Track Object",
+  "what": "Records a business object for process tracking (added 25.2)"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Debug and Verification",
+  "activity": "Check True",
+  "what": "Fails if a condition is false"
+ },
+ {
+  "package": "UiPath.System.Activities",
+  "category": "Debug and Verification",
+  "activity": "Check False",
+  "what": "Fails if a condition is true"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Assign / Set Variable Value",
+  "what": "Gives a variable a value"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Delay",
+  "what": "Pauses for a set time"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "If",
+  "what": "Branches on a condition"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Else If",
+  "what": "Chains several conditions in one block"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Sequence / Group",
+  "what": "Runs activities in order"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Switch",
+  "what": "Branches on a value"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Pick",
+  "what": "Waits for the first of several events"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Pick Branch",
+  "what": "One event branch inside Pick"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Flow Decision",
+  "what": "True/false branch in a flowchart"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Flow Switch",
+  "what": "Multi-way branch in a flowchart"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Flowchart",
+  "what": "Container for flowchart-style logic"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Try Catch",
+  "what": "Handles errors with catch and finally blocks"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Throw",
+  "what": "Raises an error"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Rethrow",
+  "what": "Raises the caught error again"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "State Machine",
+  "what": "Container for state-based logic"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "State",
+  "what": "One state in a state machine"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Transition",
+  "what": "Move between two states on a condition"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Final State",
+  "what": "End state of a state machine"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Single Excel Process Scope",
+  "what": "Sequence variant that keeps one Excel process open"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "No Persist Scope",
+  "what": "Block in which the workflow may not be persisted"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Cancellation Scope",
+  "what": "Runs cleanup if the body is cancelled"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Terminate Workflow",
+  "what": "Ends the workflow with a reason"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Invoke Method",
+  "what": "Calls a .NET method on an object or type"
+ },
+ {
+  "package": "Workflow Foundation (built into Studio)",
+  "category": "Workflow Foundation",
+  "activity": "Write Line",
+  "what": "Prints text to the output panel"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Test Data Queues",
+  "activity": "Add Test Data Queue Item",
+  "what": "Adds an item to a test data queue"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Test Data Queues",
+  "activity": "Bulk Add Test Data Queue Items",
+  "what": "Uploads many test data items at once"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Test Data Queues",
+  "activity": "Delete Test Data Queue Items",
+  "what": "Removes test data queue items"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Test Data Queues",
+  "activity": "Get Test Data Queue Item",
+  "what": "Takes one item from a test data queue"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Test Data Queues",
+  "activity": "Get Test Data Queue Items",
+  "what": "Lists items in a test data queue"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Verification",
+  "activity": "Verify Control Attribute",
+  "what": "Checks an attribute of a UI element in a test"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Verification",
+  "activity": "Verify Expression",
+  "what": "Checks that an expression is true"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Verification",
+  "activity": "Verify Expression With Operator",
+  "what": "Compares two values with an operator"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Verification",
+  "activity": "Verify Range",
+  "what": "Checks a value sits inside or outside a range"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Verification",
+  "activity": "Compare Text",
+  "what": "Compares two texts and reports differences"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Verification",
+  "activity": "Compare PDF Documents",
+  "what": "Compares two PDF files and reports differences"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Verification",
+  "activity": "Create Comparison Rule",
+  "what": "Defines what to ignore when comparing texts or PDFs"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Test Results",
+  "activity": "Attach Document",
+  "what": "Attaches a file to the test result"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Synthetic Data",
+  "activity": "Generate Address",
+  "what": "Makes a random realistic address for a country"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Synthetic Data",
+  "activity": "Generate Given Name",
+  "what": "Makes a random first name"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Synthetic Data",
+  "activity": "Generate Last Name",
+  "what": "Makes a random surname"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Synthetic Data",
+  "activity": "Generate Random Date",
+  "what": "Makes a random date in a range"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Synthetic Data",
+  "activity": "Generate Random Number",
+  "what": "Makes a random number in a range"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Synthetic Data",
+  "activity": "Generate Random String",
+  "what": "Makes a random string by rules"
+ },
+ {
+  "package": "UiPath.Testing.Activities",
+  "category": "Synthetic Data",
+  "activity": "Generate Random Value",
+  "what": "Picks a random value from a list"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Show Form",
+  "what": "Opens a designed form and returns entered values"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Close form",
+  "what": "Closes an open form"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Get Form Values",
+  "what": "Reads values from an open form"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Set Form Values",
+  "what": "Updates values in an open form"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Change Form Properties",
+  "what": "Changes size, position or look of an open form"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Run Form Script",
+  "what": "Runs JavaScript inside an open form"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Bring Form to Foreground",
+  "what": "Brings a form window to the front"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (current)",
+  "activity": "Form Event Trigger",
+  "what": "Fires when a form button or field event happens"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (pre 23.4)",
+  "activity": "Create Form",
+  "what": "Designs and shows a form (old experience)"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (pre 23.4)",
+  "activity": "Start Form Activity",
+  "what": "Opens a form that keeps running (old experience)"
+ },
+ {
+  "package": "UiPath.Form.Activities",
+  "category": "Forms (pre 23.4)",
+  "activity": "Trigger Form Button",
+  "what": "Simulates pressing a form button (old experience)"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Jobs and Queues (long-running)",
+  "activity": "Start Job And Get Reference",
+  "what": "Starts a job and keeps a reference to wait on"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Jobs and Queues (long-running)",
+  "activity": "Wait For Job And Resume",
+  "what": "Suspends until a started job ends"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Jobs and Queues (long-running)",
+  "activity": "Add Queue Item And Get Reference",
+  "what": "Adds a queue item and keeps a reference to wait on"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Jobs and Queues (long-running)",
+  "activity": "Wait For Queue Item And Resume",
+  "what": "Suspends until a queue item is processed"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Jobs and Queues (long-running)",
+  "activity": "Resume After Delay",
+  "what": "Suspends the workflow for a time, then resumes"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Create Form Task",
+  "what": "Creates a form task for a person in Action Center"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Wait For Form Task And Resume",
+  "what": "Suspends until a form task is done"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Create External Task",
+  "what": "Creates a task completed in an outside system"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Wait For External Task And Resume",
+  "what": "Suspends until an external task is done"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Create App Task",
+  "what": "Creates a task backed by a UiPath App"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Wait For App Task And Resume",
+  "what": "Suspends until an app task is done"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Assign Tasks",
+  "what": "Assigns tasks to users"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Complete Task",
+  "what": "Completes a task from the workflow"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Forward Task",
+  "what": "Passes a task to another user"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Get Form Tasks",
+  "what": "Lists form tasks with filters"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Get App Tasks",
+  "what": "Lists app tasks with filters"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Get Task Data",
+  "what": "Reads the data of a task"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Add Task Comment",
+  "what": "Adds a comment to a task"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Update Task Labels",
+  "what": "Adds or removes labels on a task"
+ },
+ {
+  "package": "UiPath.Persistence.Activities",
+  "category": "Action Center tasks",
+  "activity": "Configure task timer",
+  "what": "Sets a due-time or SLA timer on a task"
+ },
+ {
+  "package": "UiPath.Credentials.Activities",
+  "category": "Windows Credential Manager",
+  "activity": "Add Credential",
+  "what": "Saves a credential in Windows Credential Manager"
+ },
+ {
+  "package": "UiPath.Credentials.Activities",
+  "category": "Windows Credential Manager",
+  "activity": "Delete Credential",
+  "what": "Removes a stored Windows credential"
+ },
+ {
+  "package": "UiPath.Credentials.Activities",
+  "category": "Windows Credential Manager",
+  "activity": "Get Secure Credential",
+  "what": "Reads a stored Windows credential as a secure password"
+ },
+ {
+  "package": "UiPath.Credentials.Activities",
+  "category": "Windows Credential Manager",
+  "activity": "Request Credential",
+  "what": "Asks the user for a username and password in a dialog"
+ },
+ {
+  "package": "UiPath.Callout.Activities",
+  "category": "Callout",
+  "activity": "Show Callout",
+  "what": "Shows a small guidance pop-up next to a screen element"
+ },
+ {
+  "package": "UiPath.Callout.Activities",
+  "category": "Callout",
+  "activity": "Callout Designer",
+  "what": "Designs and shows a callout (pre 23.4 experience)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Containers and scope",
+  "activity": "Use Application/Browser",
+  "what": "Opens or attaches to an app or browser and scopes the actions inside it"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Containers and scope",
+  "activity": "Element Scope",
+  "what": "Runs inner actions against one found element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Containers and scope",
+  "activity": "Browser Dialog Scope",
+  "what": "Handles alert, confirm or prompt dialogs raised by a web page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Containers and scope",
+  "activity": "Browser File Picker Scope",
+  "what": "Answers a browser file-upload picker with chosen files"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Containers and scope",
+  "activity": "For Each UI Element",
+  "what": "Loops over matching elements on screen, page by page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Click",
+  "what": "Clicks a target element (single, double, right)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Type Into",
+  "what": "Types text into a field, with secure and special-key options"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Hover",
+  "what": "Moves the mouse over an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Check/Uncheck",
+  "what": "Sets a checkbox or radio button state"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Select Item",
+  "what": "Picks an option in a list or dropdown"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Drag and Drop",
+  "what": "Drags one element onto another place"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Keyboard Shortcuts",
+  "what": "Sends key combinations to the target"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Mouse Scroll",
+  "what": "Scrolls inside an element or page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Set Text",
+  "what": "Writes text into a field directly without typing"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Set Focus",
+  "what": "Puts keyboard focus on an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Input actions",
+  "activity": "Highlight",
+  "what": "Draws a box around an element to show it"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Get Text",
+  "what": "Reads text from an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Get Attribute (Generic)",
+  "what": "Reads a property of an element (also macOS)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Get URL",
+  "what": "Reads the current browser address"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Check App State",
+  "what": "Waits for an element to appear or vanish and branches on the result"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Check Element",
+  "what": "Verifies an element's state as a test check"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Find Elements",
+  "what": "Returns all elements matching a target"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Extract Table Data",
+  "what": "Scrapes a table or list pattern into a data table, across pages"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Take Screenshot",
+  "what": "Captures an element, window or screen image"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Save Image",
+  "what": "Saves an image variable to a file (modern form added 25.10)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Output and checks",
+  "activity": "Accessibility Check",
+  "what": "Scans a page for accessibility issues"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Browser",
+  "activity": "Go to URL",
+  "what": "Loads an address in the current browser tab"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Browser",
+  "activity": "Navigate Browser",
+  "what": "Back, forward, refresh, home or close tab"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Browser",
+  "activity": "Inject Js Script",
+  "what": "Runs JavaScript in the web page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Browser",
+  "activity": "Get Browser Data",
+  "what": "Reads cookies and storage from the browser session"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Browser",
+  "activity": "Set Browser Data",
+  "what": "Writes cookies and storage into the browser session"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Browser",
+  "activity": "Set Runtime Browser",
+  "what": "Chooses which browser type to use at run time"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Window and clipboard",
+  "activity": "Window Operation",
+  "what": "Minimise, maximise, restore, close, hide or show a window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Window and clipboard",
+  "activity": "Get Clipboard",
+  "what": "Reads the clipboard text"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Window and clipboard",
+  "activity": "Set Clipboard",
+  "what": "Puts text on the clipboard"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Status and input control",
+  "activity": "Block User Input",
+  "what": "Stops the person from using mouse and keyboard during a run"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Status and input control",
+  "activity": "Unblock User Input",
+  "what": "Gives mouse and keyboard back to the person"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Status and input control",
+  "activity": "Show Status Window",
+  "what": "Shows a small on-screen progress window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Status and input control",
+  "activity": "Show Status Message",
+  "what": "Writes a line into the status window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Status and input control",
+  "activity": "Hide Status Window",
+  "what": "Closes the status window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Runtime settings",
+  "activity": "Set Project Setting",
+  "what": "Overrides a UI Automation project setting at run time (added 25.10)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Runtime settings",
+  "activity": "Set CV Server",
+  "what": "Overrides the Computer Vision server settings at run time (added 25.10)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Triggers",
+  "activity": "Application Event Trigger",
+  "what": "Fires on a native app event such as a window opening"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Triggers",
+  "activity": "Click Event Trigger",
+  "what": "Fires when the person clicks a chosen element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Modern - Triggers",
+  "activity": "Keypress Event Trigger",
+  "what": "Fires when the person presses chosen keys"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Agentic / Semantic (AI)",
+  "activity": "ScreenPlay",
+  "what": "Lets an AI screen agent carry out a natural-language task in the app"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Agentic / Semantic (AI)",
+  "activity": "Close Popup",
+  "what": "Detects and closes unexpected pop-ups, with AI fallback"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Agentic / Semantic (AI)",
+  "activity": "Extract Form Data",
+  "what": "Reads field labels and values from an on-screen form with AI"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Agentic / Semantic (AI)",
+  "activity": "Extract UI Data",
+  "what": "Pulls structured business data from any screen by a schema (preview)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Agentic / Semantic (AI)",
+  "activity": "Fill Form",
+  "what": "Fills an on-screen form from data using AI field matching"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Agentic / Semantic (AI)",
+  "activity": "Update UI Element (former Set Value)",
+  "what": "Sets an element's value using semantic understanding"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Attach Browser",
+  "what": "Scopes actions to an already-open browser"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Attach Window",
+  "what": "Scopes actions to an already-open window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Open Application",
+  "what": "Starts a desktop app and scopes actions to it"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Open Browser",
+  "what": "Opens a browser at an address and scopes actions to it"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Element Scope",
+  "what": "Runs actions against one found element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Anchor Base",
+  "what": "Finds a target relative to a nearby anchor element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Context Aware Anchor",
+  "what": "Anchors a target using surrounding screen context"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Containers",
+  "activity": "Use Foreground",
+  "what": "Brings a window to the front for the actions inside"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Click",
+  "what": "Clicks an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Double Click",
+  "what": "Double-clicks an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Click Image",
+  "what": "Clicks where an image is found"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Double Click Image",
+  "what": "Double-clicks where an image is found"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Click Text",
+  "what": "Clicks on text found by scraping"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Double Click Text",
+  "what": "Double-clicks on text found by scraping"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Click OCR Text",
+  "what": "Clicks on text found by OCR"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Double Click OCR Text",
+  "what": "Double-clicks on text found by OCR"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Hover",
+  "what": "Hovers over an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Hover Image",
+  "what": "Hovers where an image is found"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Hover Text",
+  "what": "Hovers over scraped text"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Hover OCR Text",
+  "what": "Hovers over OCR text"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Type Into",
+  "what": "Types text into an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Type Secure Text",
+  "what": "Types a secure string into an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Send Hotkey",
+  "what": "Sends a key combination"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Check",
+  "what": "Ticks or clears a checkbox"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Select Item",
+  "what": "Picks one option from a list"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Select Multiple Items",
+  "what": "Picks several options from a list"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Set Focus",
+  "what": "Focuses an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Set Text",
+  "what": "Writes text into an element directly"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Set Web Attribute",
+  "what": "Changes an attribute of a web element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Activate",
+  "what": "Brings an element and its window to the front"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Copy Selected Text",
+  "what": "Copies the currently selected text"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Mouse and keyboard",
+  "activity": "Block User Input",
+  "what": "Blocks mouse and keyboard during a run"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Element Exists",
+  "what": "Checks if an element is on screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Find Element",
+  "what": "Waits for an element to appear and returns it"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Wait Element Vanish",
+  "what": "Waits for an element to disappear"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Find Children",
+  "what": "Lists child elements of an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Find Relative Element",
+  "what": "Finds an element by offset from another"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Get Ancestor",
+  "what": "Returns a parent element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Find Image",
+  "what": "Waits for an image to appear"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Find Image Matches",
+  "what": "Returns every place an image is found"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Image Exists",
+  "what": "Checks if an image is on screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Wait Image Vanish",
+  "what": "Waits for an image to disappear"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Find Text Position",
+  "what": "Locates scraped text on screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Find OCR Text Position",
+  "what": "Locates OCR text on screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Text Exists",
+  "what": "Checks if scraped text is on screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "OCR Text Exists",
+  "what": "Checks if OCR text is on screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Wait Attribute",
+  "what": "Waits until an element attribute has a value"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "On Element Appear",
+  "what": "Runs actions when an element appears"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "On Element Vanish",
+  "what": "Runs actions when an element disappears"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "On Image Appear",
+  "what": "Runs actions when an image appears"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "On Image Vanish",
+  "what": "Runs actions when an image disappears"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Find and wait",
+  "activity": "Indicate On Screen",
+  "what": "Lets the person point at an element at run time"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Get Text",
+  "what": "Reads the value of an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Get Full Text",
+  "what": "Reads all text of an element including hidden text"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Get Visible Text",
+  "what": "Reads only visible text of an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Get OCR Text",
+  "what": "Reads text from an element with OCR"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Get Attribute",
+  "what": "Reads an element attribute"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Get Position",
+  "what": "Returns an element's screen rectangle"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Get Password",
+  "what": "Reads a masked password value (design time stored)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Extract Structured Data",
+  "what": "Scrapes repeating data into a data table"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Export UI Tree",
+  "what": "Saves the element tree of an app to a file"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Take Screenshot",
+  "what": "Captures a screenshot of an element or screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Save Image",
+  "what": "Saves an image to a file"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Get data",
+  "activity": "Load Image",
+  "what": "Loads an image from a file"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Navigate To",
+  "what": "Loads an address in the attached browser"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Go Back",
+  "what": "Moves back one page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Go Forward",
+  "what": "Moves forward one page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Go Home",
+  "what": "Opens the browser home page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Refresh Browser",
+  "what": "Reloads the page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Close Tab",
+  "what": "Closes the browser tab"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Inject Js Script",
+  "what": "Runs JavaScript in a page"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Inject .NET Code",
+  "what": "Runs .NET code inside the target app process"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Browser",
+  "activity": "Invoke ActiveX Method",
+  "what": "Calls a method on an ActiveX control"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Get Active Window",
+  "what": "Returns the foreground window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Close Window",
+  "what": "Closes a window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Close Application",
+  "what": "Closes an application"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Hide Window",
+  "what": "Hides a window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Show Window",
+  "what": "Shows a hidden window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Maximize Window",
+  "what": "Maximises a window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Minimize Window",
+  "what": "Minimises a window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Restore Window",
+  "what": "Restores a window size"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Move Window",
+  "what": "Moves or resizes a window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Start Process",
+  "what": "Starts a program with arguments"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Set Clipping Region",
+  "what": "Narrows the search area for later actions"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Window and app",
+  "activity": "Highlight",
+  "what": "Draws a box around an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Clipboard",
+  "activity": "Get From Clipboard",
+  "what": "Reads the clipboard"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Clipboard",
+  "activity": "Set To Clipboard",
+  "what": "Writes text to the clipboard"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - OCR engines",
+  "activity": "Tesseract OCR",
+  "what": "Free OCR engine for reading screen text"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - OCR engines",
+  "activity": "Microsoft OCR",
+  "what": "Windows built-in OCR engine"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - OCR engines",
+  "activity": "Google Cloud Vision OCR",
+  "what": "Cloud OCR engine from Google"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - OCR engines",
+  "activity": "Microsoft Azure Computer Vision OCR",
+  "what": "Cloud OCR engine from Azure"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - OCR engines",
+  "activity": "Microsoft Project Oxford Online OCR",
+  "what": "Older Microsoft cloud OCR engine"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Click Trigger",
+  "what": "Fires when an element is clicked"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Click Image Trigger",
+  "what": "Fires when an image area is clicked"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Hotkey Trigger",
+  "what": "Fires when a key combo is pressed"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Key Press Trigger",
+  "what": "Fires on a key press in an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Mouse Trigger",
+  "what": "Fires on a mouse button press"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "System Trigger",
+  "what": "Fires on any mouse or keyboard event"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Element Attribute Change Trigger",
+  "what": "Fires when an element attribute changes"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Element State Change Trigger",
+  "what": "Fires when an element appears, vanishes or changes state"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Monitor Events",
+  "what": "Listens for several triggers at once (kept for old workflows)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Get Event Info",
+  "what": "Returns details of the fired event (kept for old workflows)"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Get Source Element",
+  "what": "Returns the element that raised the event"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Triggers and events",
+  "activity": "Replay User Event",
+  "what": "Passes a blocked user event on to the app"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Guidance",
+  "activity": "Callout",
+  "what": "Shows a callout pointing at an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Classic - Guidance",
+  "activity": "Tooltip",
+  "what": "Shows a tooltip near an element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Call Transaction",
+  "what": "Opens an SAP transaction code"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Click Picture on Screen",
+  "what": "Clicks an image control on an SAP screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Click Toolbar Button",
+  "what": "Presses an SAP toolbar button"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Expand ALV Hierarchical Table",
+  "what": "Expands rows in an SAP ALV hierarchy"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Expand ALV Tree",
+  "what": "Expands nodes in an SAP ALV tree"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Expand Tree",
+  "what": "Expands nodes in an SAP tree"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Read Status Bar",
+  "what": "Reads the SAP status bar message and type"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "SAP Login",
+  "what": "Logs into an SAP system"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "SAP Logon",
+  "what": "Opens an SAP system connection from SAP Logon"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Select Dates in Calendar",
+  "what": "Picks dates in an SAP calendar control"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Select Menu Item",
+  "what": "Chooses an SAP menu entry"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (modern)",
+  "activity": "Table Cell Scope",
+  "what": "Scopes actions to one SAP table cell"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Call Transaction",
+  "what": "Opens an SAP transaction code"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Click Picture on Screen",
+  "what": "Clicks an image control on an SAP screen"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Click Toolbar Button",
+  "what": "Presses an SAP toolbar button"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Expand ALV Hierarchical Table",
+  "what": "Expands rows in an SAP ALV hierarchy"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Expand ALV Tree",
+  "what": "Expands nodes in an SAP ALV tree"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Expand Tree",
+  "what": "Expands nodes in an SAP tree"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Read Status Bar",
+  "what": "Reads the SAP status bar message and type"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "SAP Login",
+  "what": "Logs into an SAP system"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "SAP Logon",
+  "what": "Opens an SAP system connection"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "SAP Session Attributes Change Trigger",
+  "what": "Fires when SAP session attributes change"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Select Dates in Calendar",
+  "what": "Picks dates in an SAP calendar control"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Select Menu Item",
+  "what": "Chooses an SAP menu entry"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "SAP (classic)",
+  "activity": "Table Cell Scope",
+  "what": "Scopes actions to one SAP table cell"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Screen Scope",
+  "what": "Connects to the CV service and scopes CV actions to a window"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Click",
+  "what": "Clicks an element found by computer vision"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Type Into",
+  "what": "Types into a field found by computer vision"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Hover",
+  "what": "Hovers an element found by computer vision"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Check",
+  "what": "Ticks a checkbox found by computer vision"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Dropdown Select",
+  "what": "Picks a dropdown option found by computer vision"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Get Text",
+  "what": "Reads text from an element found by computer vision"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Extract Table",
+  "what": "Reads a table found by computer vision"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Element Exists",
+  "what": "Checks if a CV element is present"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Highlight",
+  "what": "Highlights a CV-found element"
+ },
+ {
+  "package": "UiPath.UIAutomation.Activities",
+  "category": "Computer Vision (classic CV, former UiPath.ComputerVision.Activities)",
+  "activity": "CV Refresh",
+  "what": "Re-analyses the screen inside a CV scope"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Terminal Session",
+  "what": "Opens a mainframe or terminal connection and scopes actions"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Send Keys",
+  "what": "Types text into the terminal"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Send Keys Secure",
+  "what": "Types a secure string into the terminal"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Send Control Key",
+  "what": "Sends a special key such as Enter or PF keys"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Get Text",
+  "what": "Reads the whole terminal screen"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Get Text at Position",
+  "what": "Reads text at a row and column"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Get Screen Area",
+  "what": "Reads a rectangular block of the screen"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Get Field",
+  "what": "Reads a field by label"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Get Field at Position",
+  "what": "Reads the field at a row and column"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Set Field",
+  "what": "Writes into a field by label"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Set Field at Position",
+  "what": "Writes into the field at a row and column"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Find Text",
+  "what": "Finds where text appears on screen"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Get Color at Position",
+  "what": "Reads the colour at a screen position"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Get Cursor Position",
+  "what": "Returns the cursor row and column"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Move Cursor",
+  "what": "Moves the cursor to a row and column"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Move Cursor to Text",
+  "what": "Moves the cursor to found text"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Wait Field Text",
+  "what": "Waits until a field holds given text"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Wait Screen Ready",
+  "what": "Waits until the terminal is ready for input"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Wait Screen Text",
+  "what": "Waits until text appears on screen"
+ },
+ {
+  "package": "UiPath.Terminal.Activities",
+  "category": "Terminal",
+  "activity": "Wait Text at Position",
+  "what": "Waits until text appears at a position"
+ },
+ {
+  "package": "UiPath.Java.Activities",
+  "category": "Java",
+  "activity": "Java Scope",
+  "what": "Starts a Java runtime and scopes Java calls"
+ },
+ {
+  "package": "UiPath.Java.Activities",
+  "category": "Java",
+  "activity": "Load Jar",
+  "what": "Loads a .jar file into the Java scope"
+ },
+ {
+  "package": "UiPath.Java.Activities",
+  "category": "Java",
+  "activity": "Invoke Java Method",
+  "what": "Calls a static or object Java method"
+ },
+ {
+  "package": "UiPath.Java.Activities",
+  "category": "Java",
+  "activity": "Create Java Object",
+  "what": "Builds a Java object from a class constructor"
+ },
+ {
+  "package": "UiPath.Java.Activities",
+  "category": "Java",
+  "activity": "Get Field",
+  "what": "Reads a field of a Java object or class"
+ },
+ {
+  "package": "UiPath.Java.Activities",
+  "category": "Java",
+  "activity": "Convert Java Object",
+  "what": "Converts a Java object to a .NET value"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Citrix Scope",
+  "what": "Connects to a Citrix Hypervisor server for inner actions"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Get Server List",
+  "what": "Lists hypervisor hosts"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Get Storage Repositories",
+  "what": "Lists storage repositories"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Get VM List",
+  "what": "Lists virtual machines"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Get VM by UUID",
+  "what": "Finds one VM by its id"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Get Template List",
+  "what": "Lists VM templates"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Create VM From Template",
+  "what": "Creates a VM from a template"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Delete VM",
+  "what": "Deletes a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Rename VM",
+  "what": "Renames a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Power On VM",
+  "what": "Starts a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Power Off VM",
+  "what": "Shuts down a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Restart VM",
+  "what": "Restarts a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Suspend VM",
+  "what": "Suspends a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Resume VM",
+  "what": "Resumes a suspended VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Take VM Snapshot",
+  "what": "Takes a VM snapshot"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Get VM Snapshot List",
+  "what": "Lists a VM's snapshots"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Revert VM to Snapshot",
+  "what": "Rolls a VM back to a snapshot"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Delete VM Snapshot",
+  "what": "Deletes one snapshot"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Delete All VM Snapshots",
+  "what": "Deletes all snapshots of a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Add Tag to VM",
+  "what": "Tags a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Remove Tag From VM",
+  "what": "Removes a tag from a VM"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Add VM to Folder",
+  "what": "Puts a VM in a folder"
+ },
+ {
+  "package": "UiPath.Citrix.Activities (Citrix Hypervisor management)",
+  "category": "Citrix VMs",
+  "activity": "Remove VM From Folder",
+  "what": "Takes a VM out of a folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "VMware Scope",
+  "what": "Connects to vCenter or ESXi for inner actions"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Create VM",
+  "what": "Creates a new VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Clone VM",
+  "what": "Copies an existing VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Update VM",
+  "what": "Changes VM settings"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Delete VM",
+  "what": "Deletes a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Get VM",
+  "what": "Finds one VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Get VM List",
+  "what": "Lists VMs"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Get Host",
+  "what": "Finds one host"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Get Host List",
+  "what": "Lists hosts"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Get Datastore",
+  "what": "Finds one datastore"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Get Datastore List",
+  "what": "Lists datastores"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Get Folder",
+  "what": "Finds a VM folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Power On VM",
+  "what": "Starts a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Power Off VM",
+  "what": "Shuts down a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Suspend VM",
+  "what": "Suspends a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Run Program in VM",
+  "what": "Runs a program inside the guest OS"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Configure Robot",
+  "what": "Sets up a UiPath robot inside a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Mount Tools Installer",
+  "what": "Mounts the VMware Tools installer"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Unmount Tools Installer",
+  "what": "Unmounts the VMware Tools installer"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (current, cross-platform)",
+  "activity": "Upgrade Tools",
+  "what": "Upgrades VMware Tools in the guest"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "VMware Scope",
+  "what": "Connects to vCenter or ESXi (classic)"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get Datastore",
+  "what": "Finds one datastore"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get Datastore List",
+  "what": "Lists datastores"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get Host",
+  "what": "Finds one host"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get Host List",
+  "what": "Lists hosts"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get VM",
+  "what": "Finds one VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get VM List",
+  "what": "Lists VMs"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get Template List",
+  "what": "Lists templates"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Create VM From Template",
+  "what": "Creates a VM from a template"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Convert Template to VM",
+  "what": "Turns a template into a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Convert VM to Template",
+  "what": "Turns a VM into a template"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Customize VM",
+  "what": "Applies a guest customisation spec"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Delete VM",
+  "what": "Deletes a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Rename VM",
+  "what": "Renames a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Power On VM",
+  "what": "Starts a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Power Off VM",
+  "what": "Shuts down a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Restart VM",
+  "what": "Restarts a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Suspend VM",
+  "what": "Suspends a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Migrate VM",
+  "what": "Moves a VM to another host or datastore"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Move VM To Folder",
+  "what": "Moves a VM into a folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Run Program in VM",
+  "what": "Runs a program inside the guest OS"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Configure Robot",
+  "what": "Sets up a UiPath robot inside a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Take VM Snapshot",
+  "what": "Takes a VM snapshot"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get VM Snapshot List",
+  "what": "Lists a VM's snapshots"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Revert VM to Snapshot",
+  "what": "Rolls a VM back to a snapshot"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Delete VM Snapshot",
+  "what": "Deletes one snapshot"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Delete All VM Snapshots",
+  "what": "Deletes all snapshots of a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Export OVF Template",
+  "what": "Exports a VM as an OVF package"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Deploy OVF Template",
+  "what": "Deploys a VM from an OVF package"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Assign Tag to VM",
+  "what": "Tags a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Remove Tag From VM",
+  "what": "Removes a tag from a VM"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Assign Tag to Folder",
+  "what": "Tags a folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Remove Tag From Folder",
+  "what": "Removes a tag from a folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Create Folder",
+  "what": "Creates a VM folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Get Folder",
+  "what": "Finds a VM folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Rename Folder",
+  "what": "Renames a VM folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Move Folder",
+  "what": "Moves a VM folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Delete Folder",
+  "what": "Deletes a VM folder"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Mount Tools Installer",
+  "what": "Mounts the VMware Tools installer"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Unmount Tools Installer",
+  "what": "Unmounts the VMware Tools installer"
+ },
+ {
+  "package": "UiPath.VMware.Activities (vSphere management)",
+  "category": "VMware (classic)",
+  "activity": "Upgrade Tools",
+  "what": "Upgrades VMware Tools in the guest"
+ }
+]

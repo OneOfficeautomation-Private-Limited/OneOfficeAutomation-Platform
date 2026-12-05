@@ -1,0 +1,86 @@
+[
+  {
+    "date": "2026-12-03",
+    "title": "Loading without a blank screen",
+    "text": "Placeholder rows show while the workspace loads, with Retry if it fails. Agents you had open come back, read-only until toolkits and checks are ready.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Folder README and What's new",
+    "text": "A README.md in a folder shows above its list of agents. This list, under Help, says what is new.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "AGENTS.md for coding assistants",
+    "text": "Studio writes an AGENTS.md in the workspace, so AI coding assistants know how agents are built and checked.",
+    "doc": "reference/cli"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Variables as a table",
+    "text": "The Variables panel has a Table view: one row per variable, with type, default, last value and uses.",
+    "doc": "user-guide/03-studio-building-agents"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Run to here, and step timings",
+    "text": "Run to here debugs up to the chosen step. The Timing tab lists the slowest steps of the last run.",
+    "doc": "user-guide/04-studio-running-and-debugging"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Status bar",
+    "text": "A thin bar at the bottom shows the One CommandCenter connection, the workspace, unsaved items and problems.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Favourites and Recent actions",
+    "text": "Star the actions you use most. Favourites and the last ten actions you added sit at the top of the Actions panel.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Add a step between two steps",
+    "text": "A small + between step cards adds a step there. Ctrl+Alt+A adds one after the selected step.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Keys for the panels",
+    "text": "Ctrl+B shows or hides Actions, Ctrl+` the Run dock and Ctrl+Alt+B the Details panel.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Command palette",
+    "text": "Press Ctrl+Shift+P to find and run any command or page by typing part of its name.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Run time limit as a setting",
+    "text": "Administrators set how long a run may take before it is stopped (One CommandCenter setting, 1 to 168 hours).",
+    "doc": "user-guide/06-administrators-guide"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Grace period for failing triggers",
+    "text": "A trigger that keeps failing can be given some days before it is switched off.",
+    "doc": "user-guide/06-administrators-guide"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Runner version an agent needs",
+    "text": "An agent can name the runner versions it needs; runs go only to runners that match.",
+    "doc": "functional/03-runs-runners-and-devices"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Audit shows old and new values",
+    "text": "The audit log keeps what a setting or policy was before and after each change.",
+    "doc": "user-guide/06-administrators-guide"
+  }
+]

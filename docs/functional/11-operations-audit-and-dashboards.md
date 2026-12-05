@@ -303,6 +303,13 @@ Audit entries can also be forwarded as they happen, by syslog or HTTPS, to a SIE
   the checkpoints and reports any record edited or deleted, including deleted newest records.
 - **Search**: free text, actor, action (an exact action or a prefix such as `repo.`), object type and id, result, date
   range, newest or oldest first, paging (up to 1,000 per page) with the total.
+- **Old and new values**: a change to settings (`settings.update`) or to a policy (`policy.create`, `policy.update`,
+  `analysis.policy`) records each value as `{name: {was, now}}`. A setting never saved before was its default; a new
+  policy was empty. Deleting a policy (`policy.delete`) records the whole policy: name, kind, folders, description and
+  rules. The record's side panel shows one row per changed value, what it was → what it is now, and the Details column
+  says "N settings changed".
+- **Long details**: details are kept up to 3,900 characters. Longer details keep every name and shorten long values
+  with "…" until they fit; the hash chain covers what is kept, as before.
 - **Export CSV** downloads the search, up to 50,000 records; the export is itself recorded (`audit.export`).
 - **Forwarding**: with a syslog target, every record is also sent to a SIEM (RFC 5424 over UDP or TCP) from a bounded
   queue, so a slow collector never slows One CommandCenter; records that do not fit are counted as dropped. Settings

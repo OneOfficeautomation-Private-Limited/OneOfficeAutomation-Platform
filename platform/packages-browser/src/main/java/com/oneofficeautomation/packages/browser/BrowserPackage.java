@@ -132,7 +132,7 @@ public final class BrowserPackage {
      */
     /** The element from the captured object when given, otherwise from the selector (with its recorded alternatives). */
     static Locator target(ActionContext ctx, String session, Object object, String sel, Map<String, Object> alternatives, double timeoutMs) {
-        if (object != null) return WebObjects.locate(ctx, s(ctx, session), WebObjects.object(object), timeoutMs, false);
+        if (object != null) return outline(ctx, WebObjects.locate(ctx, s(ctx, session), WebObjects.object(object), timeoutMs, false), timeoutMs);
         if (sel == null || sel.isBlank()) throw new ActionException("BROWSER.NO_ELEMENT", "Give the captured object or a selector", "Use Pick or Capture in OneAgentStudio, or type a selector.");
         return element(ctx, session, sel, alternatives, timeoutMs);
     }
@@ -152,7 +152,29 @@ public final class BrowserPackage {
         return n;
     }
 
+    /** The script that outlines an element for two seconds (the Highlight command and debug highlighting). */
+    static final String OUTLINE_JS = "e => { const o = e.style.outline; e.style.outline = '3px solid #a371ed'; setTimeout(() => { e.style.outline = o; }, 2000); }";
+
+    /**
+     * Phase 2.7 debug setting "Highlight UI targets": in a Studio debug run that asked for it, outlines the element
+     * before the step acts on it and waits a moment so it can be seen. Best effort: an element that is not there within
+     * a second is left to the step, which reports it as usual. Otherwise the locator is returned untouched.
+     */
+    static Locator outline(ActionContext ctx, Locator l, double timeoutMs) {
+        if (l == null || !ctx.highlightTargets()) return l;
+        try {
+            l.evaluate(OUTLINE_JS, null, new Locator.EvaluateOptions().setTimeout(Math.max(1, Math.min(timeoutMs, 1000))));
+            Thread.sleep(300);
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        catch (RuntimeException ignored) { }
+        return l;
+    }
+
     static Locator element(ActionContext ctx, String session, String sel, Map<String, Object> alternatives, double timeoutMs) {
+        return outline(ctx, find(ctx, session, sel, alternatives, timeoutMs), timeoutMs);
+    }
+
+    private static Locator find(ActionContext ctx, String session, String sel, Map<String, Object> alternatives, double timeoutMs) {
         Page page = s(ctx, session).page;
         UiGuard.before(ctx);
         InterruptRules rules = InterruptRules.existing(ctx);
@@ -2175,7 +2197,7 @@ public final class BrowserPackage {
                 case "is_checked" -> result = l.isChecked(new Locator.IsCheckedOptions().setTimeout(timeout));
                 case "is_enabled" -> result = l.isEnabled(new Locator.IsEnabledOptions().setTimeout(timeout));
                 case "scroll_into_view" -> l.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(timeout));
-                case "highlight" -> { l.evaluate("e => { const o = e.style.outline; e.style.outline = '3px solid #a371ed'; setTimeout(() => { e.style.outline = o; }, 2000); }"); result = true; }
+                case "highlight" -> { l.evaluate(OUTLINE_JS); result = true; }
                 case "wait_to_appear" -> { l.waitFor(new Locator.WaitForOptions().setTimeout(timeout).setState(WaitForSelectorState.VISIBLE)); result = true; }
                 case "drag_to" -> l.dragTo(bs.page.locator(need.get()), new Locator.DragToOptions().setTimeout(timeout).setForce(force));
                 case "upload_file" -> {

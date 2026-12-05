@@ -143,6 +143,30 @@ final class ControlRoomLink {
 
     Map<String, Object> versions(String path) { return call("GET", "repo/versions?path=" + enc(path), null, true); }
 
+    /** The repository agents that run the agent at this repository path (Phase 2.11: callers listed, never changed). */
+    List<String> calledBy(String repoPath) {
+        List<String> out = new ArrayList<>();
+        if (call("GET", "repo/dependencies?path=" + enc(repoPath), null, true).get("called_by") instanceof List<?> l) for (Object o : l) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /**
+     * One version of an agent in the repository, read only (Phase 2.9, a version compared step by step in Studio): its
+     * file and version number. The version is a number, "latest" or "production"; nothing is written in the workspace.
+     */
+    Map<String, Object> version(String path, String version) {
+        String v = version == null || version.isBlank() ? "latest" : version.strip();
+        if (path == null || path.isBlank()) throw new OoaException("STUDIO.BAD_REQUEST", "Say which agent", "Give the agent's repository path.");
+        if (!v.matches("\\d{1,9}|latest|production"))
+            throw new OoaException("STUDIO.BAD_REQUEST", "Not a version: " + v, "Give a version number, latest or production.");
+        Map<String, Object> got = call("GET", "repo/bot?path=" + enc(path) + "&version=" + v, null, true);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("path", path);
+        out.put("version", got.get("version"));
+        out.put("flow", got.get("flow"));
+        return out;
+    }
+
     /**
      * The vault credentials the signed-in person may use, as folder (locker), credential and attribute: never a value.
      * For a step's Credential field in OneAgentStudio; none when not connected.
@@ -368,8 +392,7 @@ final class ControlRoomLink {
         if (!Files.isRegularFile(p)) throw new OoaException("STUDIO.NOT_FOUND", "Agent not found: " + local, "Reload the workspace (F5); it may have been renamed, moved or deleted.");
         Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(p));
         Map<String, Object> m = mapping();
-        String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride
-                : m.containsKey(local) ? String.valueOf(m.get(local)) : local.startsWith(FOLDER + "/") ? local.substring(FOLDER.length() + 1) : local;
+        String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride : repoPathOf(local, m);
         // an agent with no live version yet gets its first one live, or nothing could run it
         if (!production && !hasLiveVersion(repoPath)) production = true;
         Map<String, Object> r = call("POST", "repo/checkin", Map.of("path", repoPath, "flow", flow, "comment", comment == null ? "" : comment, "production", production), true);
@@ -450,6 +473,22 @@ final class ControlRoomLink {
     }
 
     @SuppressWarnings("unchecked")
+    /** Where a local agent checks in: its mapping, else its workspace path without the repository folder. */
+    private static String repoPathOf(String local, Map<String, Object> m) {
+        return m.containsKey(local) ? String.valueOf(m.get(local)) : local.startsWith(FOLDER + "/") ? local.substring(FOLDER.length() + 1) : local;
+    }
+
+    /**
+     * Phase 2.8: code analysis of a flow in One CommandCenter, under the policy of the folder it checks in at, so the
+     * Problems tab shows what the check-in gate would. Without a local path, the default policy.
+     */
+    Map<String, Object> analyze(String local, Map<String, Object> flow) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("flow", flow);
+        if (local != null && !local.isBlank()) body.put("path", repoPathOf(local, mapping()));
+        return call("POST", "repo/analyze", body, true);
+    }
+
     private Map<String, Object> state(String name) {
         try { Path f = stateFile(name); if (Files.exists(f)) return new LinkedHashMap<>((Map<String, Object>) JsonLite.parse(Files.readString(f))); }
         catch (Exception ignored) { }

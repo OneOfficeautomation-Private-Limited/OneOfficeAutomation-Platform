@@ -400,7 +400,10 @@ public final class RunWaits {
             cr.folders.require(requestedBy, role, path, "run", "run agents");
         }
         String deviceId = (String) w.get("device_id");
-        if (w.get("pool_id") != null) { String picked = cr.platform.pickDevice((String) w.get("pool_id")); if (picked != null) deviceId = picked; }
+        if (w.get("pool_id") != null) {   // a runner of the pool whose version meets the agent's requires.runtime
+            String picked = cr.platform.pickDevice((String) w.get("pool_id"), ControlRoom.runtimeRange((Map<String, Object>) cr.content(path, run.get("version")).get("flow")));
+            if (picked != null) deviceId = picked;
+        }
         Map<String, Object> dev = deviceId == null ? null : db.one("SELECT enabled FROM devices WHERE id = ?", deviceId);
         if (dev == null) throw new OoaException("CR.NOT_FOUND", "The runner of the run is gone", "Wait with a runner pool (the Pool field) so any runner of the pool can carry on.");
         if (!Boolean.TRUE.equals(dev.get("enabled"))) throw new OoaException("CR.DEVICE_DISABLED", "The runner of the run is disabled", "Enable the runner in Run > Runners, or let the run go on on another runner.");

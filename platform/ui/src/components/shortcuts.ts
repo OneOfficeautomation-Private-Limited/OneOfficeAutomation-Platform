@@ -17,9 +17,18 @@ const S = (id: string, keys: string | string[], label: string, area: string, app
 export const SHORTCUTS: Shortcut[] = [
   S("app.search", "Ctrl+K", "Go to the search", "Everywhere", "both", "studio/App.tsx console/TopBar.tsx"),
   S("app.shortcuts", "?", "Show these keyboard shortcuts", "Everywhere", "both", "studio/App.tsx console/ConsoleApp.tsx"),
+  S("app.palette", "Ctrl+Shift+P", "Find and run a command", "Everywhere", "studio", "studio/App.tsx"),
   S("app.save", ["Ctrl+S", "Ctrl+Enter"], "Save the open item", "Everywhere", "studio", "studio/App.tsx"),
   S("app.undo", "Ctrl+Z", "Undo (outside text fields)", "Everywhere", "studio", "studio/App.tsx"),
   S("app.redo", ["Ctrl+Y", "Ctrl+Shift+Z"], "Redo (outside text fields)", "Everywhere", "studio", "studio/App.tsx"),
+
+  S("panel.actions", "Ctrl+B", "Show or hide the Actions panel", "Panels", "studio", "studio/Editor.tsx"),
+  S("panel.details", "Ctrl+Alt+B", "Show or hide the Details panel", "Panels", "studio", "studio/Editor.tsx"),
+  S("panel.output", "Ctrl+`", "Show or hide the Output panel (the run dock)", "Panels", "studio", "studio/Editor.tsx"),
+  S("view.density", "Ctrl+Alt+D", "Switch the step list between comfortable and compact rows", "Panels", "studio", "studio/EditorView.tsx"),
+  S("view.zoomIn", "Ctrl+=", "Zoom in on the steps (in the editor, not the page)", "Panels", "studio", "studio/EditorView.tsx"),
+  S("view.zoomOut", "Ctrl+-", "Zoom out on the steps", "Panels", "studio", "studio/EditorView.tsx"),
+  S("view.zoomReset", "Ctrl+0", "Zoom the steps back to 100%", "Panels", "studio", "studio/EditorView.tsx"),
 
   S("run.debug", "F5", "Debug, or continue from a breakpoint", "Run and debug", "studio", "studio/App.tsx"),
   S("run.run", "Ctrl+F5", "Run without stopping at breakpoints", "Run and debug", "studio", "studio/App.tsx"),
@@ -41,6 +50,7 @@ export const SHORTCUTS: Shortcut[] = [
   S("steps.copy", "Ctrl+C", "Copy", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.cut", "Ctrl+X", "Cut", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.paste", "Ctrl+V", "Paste after the selected step", "Agent steps", "studio", "studio/Editor.tsx"),
+  S("steps.add", "Ctrl+Alt+A", "Add a step after the selected step (pick it in Actions)", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.duplicate", "Ctrl+D", "Duplicate", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.disable", "Ctrl+/", "Switch the steps off or on", "Agent steps", "studio", "studio/Editor.tsx"),
   S("steps.delete", "Del", "Delete", "Agent steps", "studio", "studio/Editor.tsx"),
@@ -80,6 +90,18 @@ export function keyOf(id: string): string {
   const s = byId.get(id);
   if (!s) throw new Error("No shortcut " + id);
   return s.keys.filter((k) => k !== "ContextMenu").join(" or ");
+}
+
+/** A key event for a shortcut's first key, to do what the key does (the command palette runs shortcuts this way). */
+export function keyEventFor(id: string): KeyboardEventInit {
+  const s = byId.get(id);
+  if (!s) throw new Error("No shortcut " + id);
+  const spec = s.keys[0];
+  const parts = spec === "+" ? ["+"] : spec.split("+");
+  const key = parts[parts.length - 1], mods = new Set(parts.slice(0, -1));
+  const name = KEY_NAMES[key] ?? key;
+  return { key: name.length === 1 && mods.has("Shift") && /[a-z]/i.test(name) ? name.toUpperCase() : name,
+    ctrlKey: mods.has("Ctrl"), shiftKey: mods.has("Shift") || (single(key) && key === "?"), altKey: mods.has("Alt"), bubbles: true, cancelable: true };
 }
 
 /** A label with its keys: "Save (Ctrl+S or Ctrl+Enter)". */

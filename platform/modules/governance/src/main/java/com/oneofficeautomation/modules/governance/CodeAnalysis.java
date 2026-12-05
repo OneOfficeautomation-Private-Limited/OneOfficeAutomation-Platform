@@ -44,6 +44,8 @@ public final class CodeAnalysis {
         // every other toolkit is non-business, and one agent may not use business and non-business toolkits together
         rule("connector_groups", false, "error", Map.of("business", List.of(), "blocked", List.of(), "neutral", neutralToolkits()),
                 "Toolkits are grouped as business, non-business (the rest) and blocked; an agent may not mix business and non-business ones");
+        // Phase 2.12: a private variable is masked in logs, but writing it to a log on purpose is still a smell
+        rule("private_to_log", true, "warning", Map.of(), "A private variable is written by a Log step");
     }
     private static String label(Map<String, Object> step) {
         return step.get("args") instanceof Map<?, ?> a && a.get("label") != null ? "'" + a.get("label") + "'" : "a label";
@@ -120,10 +122,16 @@ public final class CodeAnalysis {
     public Map<String, Object> savePolicy(User by, Map<String, Object> p, String ip) {
         ctx.require(by, "settings.manage", "change the code analysis policy");
         Map<String, Object> clean = clean(p);
+        Map<String, Object> before = db.one("SELECT json_value FROM code_policy WHERE id = 1");
+        Map<String, Object> was = before == null ? Map.of() : (Map<String, Object>) JsonLite.parse((String) before.get("json_value"));
         String json = JsonLite.write(clean);
         if (db.update("UPDATE code_policy SET json_value = ?, updated = ?, updated_by = ? WHERE id = 1", json, now(), by.username()) == 0)
             db.update("INSERT INTO code_policy (id, json_value, updated, updated_by) VALUES (1,?,?,?)", json, now(), by.username());
-        ctx.audit(by.username(), "analysis.policy", "policy", null, clean, "ok", ip);
+        // the Audit Trail keeps the rules as they were and as they are now
+        Map<String, Object> changes = new LinkedHashMap<>();
+        Policies.wasNow(changes, "enforce_at_checkin", Boolean.TRUE.equals(was.get("enforce_at_checkin")), clean.get("enforce_at_checkin"));
+        Policies.wasNow(changes, "rules", was.get("rules") == null ? Map.of() : was.get("rules"), clean.get("rules"));
+        ctx.audit(by.username(), "analysis.policy", "policy", null, changes, "ok", ip);
         return policy();
     }
 
@@ -164,9 +172,20 @@ public final class CodeAnalysis {
     /** Checks a flow against the default policy. */
     public List<Map<String, Object>> check(Map<String, Object> flow) { return check(flow, policy()); }
 
+    /**
+     * Phase 2.8: a flow checked against the built-in rules as they come (no saved policy), as Studio does when it is
+     * not signed in to One CommandCenter.
+     */
+    public static Map<String, Object> analyzeWithDefaults(Map<String, Object> flow) {
+        Map<String, Object> rep = report(null, null, check(flow, effective(Map.of())));
+        rep.put("policy", Policies.DEFAULT_NAME);
+        rep.put("defaults", true);
+        return rep;
+    }
+
     /** Checks a flow against a policy (the agent's folder's, from policyFor). */
     @SuppressWarnings("unchecked")
-    public List<Map<String, Object>> check(Map<String, Object> flow, Map<String, Object> policy) {
+    public static List<Map<String, Object>> check(Map<String, Object> flow, Map<String, Object> policy) {
         Map<String, Object> rules = (Map<String, Object>) policy.get("rules");
         List<Violation> out = new ArrayList<>();
         List<Object> top = (List<Object>) flow.getOrDefault("steps", List.of());
@@ -280,6 +299,22 @@ public final class CodeAnalysis {
                         out.add(new Violation("connector_groups", sev, otherStep, "The agent uses " + firstBusiness + " (business, step " + businessStep + ") and "
                                 + firstOther + " (non-business) together; data could pass between them. Move one to another agent, or ask for the toolkit to be grouped"));
                 }
+                case "private_to_log" -> {
+                    List<String> priv = new ArrayList<>();
+                    for (Object v : (List<Object>) flow.getOrDefault("variables", List.of()))
+                        if (v instanceof Map<?, ?> vm && Boolean.TRUE.equals(vm.get("private"))) priv.add(String.valueOf(vm.get("name")));
+                    if (priv.isEmpty()) break;
+                    for (Map<String, Object> s : all) {
+                        String a = String.valueOf(s.get("action"));
+                        if (!a.equals("core/log") && !a.startsWith("ooa.log/")) continue;
+                        String args = JsonLite.write(s.getOrDefault("args", Map.of()));
+                        for (String n : priv)
+                            if (Pattern.compile("\\$\\{?" + Pattern.quote(n) + "(?![A-Za-z0-9_])").matcher(args).find()) {
+                                out.add(new Violation("private_to_log", sev, id(s), "The Log step writes private variable $" + n + "; it shows as **** in the log"));
+                                break;
+                            }
+                    }
+                }
                 default -> { }
             }
         }
@@ -326,11 +361,19 @@ public final class CodeAnalysis {
         return store(path, ((Number) c.get("version")).intValue(), check((Map<String, Object>) c.get("flow"), policyFor(path)), by.username());
     }
 
-    /** Analyses a flow that is not stored (for example from Studio before check-in). */
-    public Map<String, Object> analyzeFlow(User by, Map<String, Object> flow) {
+    /** Analyses a flow that is not stored (for example from Studio before check-in), against the default policy. */
+    public Map<String, Object> analyzeFlow(User by, Map<String, Object> flow) { return analyzeFlow(by, flow, null); }
+
+    /**
+     * As above; with the path the agent is (or will be) checked in at, against its folder's policy (policyFor), as the
+     * check-in gate does (Phase 2.8). The report names the policy used.
+     */
+    public Map<String, Object> analyzeFlow(User by, Map<String, Object> flow, String path) {
         ctx.require(by, "repo.view", "analyse agents");
-        List<Map<String, Object>> v = check(flow);
-        return report(null, null, v);
+        Map<String, Object> policy = path == null || path.isBlank() ? policy() : policyFor(path);
+        Map<String, Object> rep = report(path == null || path.isBlank() ? null : path, null, check(flow, policy));
+        rep.put("policy", policy.getOrDefault("name", Policies.DEFAULT_NAME));
+        return rep;
     }
 
     public Map<String, Object> store(String path, int version, List<Map<String, Object>> violations, String by) {

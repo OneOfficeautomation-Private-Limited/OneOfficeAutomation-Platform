@@ -8,6 +8,8 @@ import { ColumnField, knownColumns, knownSessions, MoreConditions, SessionField 
 import { DatePatternField, DelimiterField, EncodingField, LocaleField, SizeField, TimeZoneField } from "./PickerFields";
 import { addBranch, fieldOrder, findAction, findStep, groupFields, labelsInScope, loopLabelsAround, parseLoose, setArg, setStepPolicy, showValue, type PanelGroup } from "./flowEdit";
 import { CaptureEditor } from "./CaptureEditor";
+import { CodeInput } from "./CodeInput";
+import { codeLanguageOf } from "./codeFields";
 import { ConnectionField, ElementActionSelect, WindowEditor } from "./KindFields";
 import {
   connectionInputs, EACH_KINDS, elementFields, helpText, isElementAction, LOOP_LABELS, loopIsMore, loopMode, outcomeOf, shownWhen, TIMEOUT_FIELDS,
@@ -384,7 +386,7 @@ const choosesExistingFiles = (name: string) =>
 
 const isNumber = (spec?: FieldSpec) => spec?.["x-ooa-type"] === "Number" || spec?.type === "number";
 /** A Number field as typed: a number, a variable, or anything else as a calculation ({expr}), so "$n - 1" needs no JSON. */
-function parseValue(text: string, spec?: FieldSpec): unknown {
+export function parseValue(text: string, spec?: FieldSpec): unknown {
   // as AA: what is typed into a Text or File field is text, so 123 stays "123" (it was saved as a number, and the
   // check then said the field takes text only); only empty means "not set"
   const t = spec?.["x-ooa-type"];
@@ -395,7 +397,7 @@ function parseValue(text: string, spec?: FieldSpec): unknown {
 }
 const showNumber = (v: unknown) => v && typeof v === "object" && typeof (v as { expr?: unknown }).expr === "string" ? (v as { expr: string }).expr : showValue(v);
 
-function InputField({ action, name, label, spec, required, value, onCommit, apply }:
+export function InputField({ action, name, label, spec, required, value, onCommit, apply }:
   { action: string; name: string; label: string; spec: FieldSpec; required: boolean; value: unknown; onCommit: (v: unknown) => void; apply: (text: string, flow: Flow) => Flow }) {
   const fallback = spec.default !== undefined ? "Default: " + showValue(spec.default) : required ? "" : "Not set";
   const info = helpText(spec, required) || undefined;
@@ -404,6 +406,9 @@ function InputField({ action, name, label, spec, required, value, onCommit, appl
   if (spec.type === "boolean" && !spec.enum?.length)
     return <TickField id={tickId} name={name} label={label + (required ? " *" : "")} value={value} defaultValue={spec.default} tone={spec["x-ooa-tone"]}
       info={info} onCommit={onCommit} apply={apply} />;
+  // a script or code input opens in the code editor (Phase 2.10)
+  const code = codeLanguageOf(action, name);
+  if (code) return <CodeInput label={label + (required ? " *" : "")} info={info} language={code} value={value} placeholder={fallback || undefined} onCommit={onCommit} />;
   return (
     <Field label={(name.endsWith("_bytes") ? label.replace(/ \(bytes\)$/, "") : label) + (required ? " *" : "")} layout="beside" info={info}>{(id) => {
       if (spec.enum?.length) {

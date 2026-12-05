@@ -59,6 +59,18 @@
 .ui-dialog-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .ui-dialog-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--ui-border); }
 
+/* Command palette (CommandPalette.tsx; Ctrl+Shift+P): menu-sized rows (12.5 px text, 28 px), the highlighted one on
+   --ui-selected (text 14.3:1, group and keys --ui-text-2 at least 4.5:1 on every surface, tools/check-contrast.mjs) */
+.ui-palette .ui-dialog-body { padding: 12px 14px; gap: 8px; }
+.ui-palette-list { list-style: none; margin: 0; padding: 0; max-height: min(420px, 55vh); overflow-y: auto; font-size: 12.5px; }
+.ui-palette-row { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 0 8px; border-radius: 4px; cursor: pointer; color: var(--ui-text); }
+.ui-palette-row.is-hi { background: var(--ui-selected); }
+.ui-palette-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.ui-palette-group { flex: none; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ui-text-2); }
+.ui-palette .ui-menu-key { padding-left: 6px; }
+.ui-palette-none { margin: 6px 8px; color: var(--ui-text-2); }
+.ui-palette-hint { margin-right: auto; color: var(--ui-text-2); font-size: 12px; }
+
 /* Tree */
 .ui-tree { display: flex; flex-direction: column; gap: 1px; }
 .ui-tree-item { display: flex; align-items: center; gap: 6px; height: 30px; padding-right: 8px; border-radius: var(--ui-radius); cursor: pointer; }
@@ -197,3 +209,58 @@ body.ui-resizing * { cursor: inherit !important; }
 .ui-dialog.is-resizable { resize: both; overflow: hidden; min-width: min(420px, calc(100vw - 16px)); min-height: 280px; max-height: calc(100vh - 32px); }
 .ui-dialog.is-resizable .ui-dialog-body { flex: 1; min-height: 0; }
 .ui-dialog.is-max { top: 16px; width: calc(100vw - 32px) !important; height: calc(100vh - 32px) !important; max-width: none !important; resize: none; }
+
+/* Simple Markdown (Markdown.tsx, Phase 1.9): a folder's README; dark text on white, code on the soft surface */
+.ui-md { color: var(--ui-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.ui-md > :first-child { margin-top: 0; }
+.ui-md > :last-child { margin-bottom: 0; }
+.ui-md p, .ui-md ul, .ui-md ol, .ui-md pre, .ui-md blockquote { margin: 0 0 8px; }
+.ui-md ul, .ui-md ol { padding-left: 20px; }
+.ui-md h3, .ui-md h4, .ui-md h5, .ui-md h6 { margin: 10px 0 4px; font-size: 13.5px; font-weight: 700; color: var(--ui-text); }
+.ui-md h3 { font-size: 14.5px; }
+.ui-md code { font-family: var(--ui-mono); font-size: 12px; padding: 0 3px; border: 1px solid var(--ui-border); border-radius: 4px; background: var(--ui-soft); color: var(--ui-text); }
+.ui-md pre { padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-soft); overflow: auto; }
+.ui-md pre code { padding: 0; border: 0; background: none; }
+.ui-md blockquote { padding-left: 10px; border-left: 3px solid var(--ui-border); color: var(--ui-text-2); }
+.ui-md a { color: var(--ui-accent-text); }
+.ui-md hr { border: 0; border-top: 1px solid var(--ui-border); margin: 10px 0; }
+
+/* Step-level diff (Phase 2.9): two versions compared by step id, as a tree with colour marks */
+.sd { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sd-head { display: flex; align-items: center; gap: 8px; }
+.sd-fill { flex: 1; }
+.sd-only { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sd-legend { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; font-size: 12px; color: var(--ui-text-2); }
+.sd-note { margin-left: auto; }
+.sd-tree { list-style: none; margin: 0; padding: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); max-height: 52vh; overflow: auto; }
+.sd-tree > li { padding: 2px 8px; border-bottom: 1px solid var(--ui-divider); }
+.sd-sec { font-size: 12px; font-weight: 600; color: var(--ui-text-2); }
+.sd-sec.is-removed { text-decoration: line-through; }
+.sd-open { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 22px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.sd-open { cursor: pointer; }
+button.sd-open:hover strong { text-decoration: underline; }
+button.sd-open:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.sd-mark { width: 12px; font-weight: 700; text-align: center; }
+.sd-n { min-width: 22px; color: var(--ui-text-2); font-variant-numeric: tabular-nums; text-align: right; }
+.sd-dim { color: var(--ui-text-2); }
+.sd-tag { font-size: 11.5px; color: var(--ui-text-2); border: 1px solid var(--ui-border); border-radius: 9px; padding: 0 6px; }
+.sd-step.is-added, .sd-k.is-added { color: var(--ui-ok-text); }
+.sd-step.is-added { background: var(--ui-ok-bg); }
+.sd-step.is-removed, .sd-k.is-removed { color: var(--ui-error-text); }
+.sd-step.is-removed { background: var(--ui-error-bg); }
+.sd-step.is-removed strong { text-decoration: line-through; }
+.sd-step.is-changed .sd-mark, .sd-k.is-changed { color: var(--ui-warning-text); }
+.sd-step.is-moved .sd-mark, .sd-k.is-moved { color: var(--ui-accent-text); }
+.sd-k { font-weight: 600; }
+.sd-changes { list-style: none; margin: 2px 0 2px 46px; padding: 0; font-size: 12.5px; color: var(--ui-text); }
+.sd-field { color: var(--ui-text-2); }
+.sd del { color: var(--ui-error-text); background: var(--ui-error-bg); text-decoration: line-through; padding: 0 2px; }
+.sd ins { color: var(--ui-ok-text); background: var(--ui-ok-bg); text-decoration: none; padding: 0 2px; }
+.sd-table td { vertical-align: top; }
+/* Code editor (Phase 2.10): CodeMirror in the theme's colours; a plain text box until it has loaded */
+.ui-code { display: flex; flex-direction: column; min-width: 0; }
+.ui-code-plain { width: 100%; font-family: var(--ui-mono); font-size: 12.5px; line-height: 1.5; resize: vertical; }
+.ui-code-host .cm-editor { min-height: calc(var(--code-lines, 8) * 18.75px + 8px); max-height: calc(var(--code-lines, 8) * 18.75px * 2); }
+.ui-code-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.ui-code-lang { color: var(--ui-text-2); }

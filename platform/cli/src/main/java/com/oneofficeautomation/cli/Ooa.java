@@ -41,7 +41,7 @@ public final class Ooa {
     static int studio(Map<String, String> o) throws Exception {
         Path workspace = Path.of(o.getOrDefault("workspace", Path.of(System.getProperty("user.home"), "OOA Workspace").toString()));
         int port = Integer.parseInt(o.getOrDefault("port", "8710"));
-        new StudioServer(workspace, port, Path.of("../examples/refund")).start();
+        new StudioServer(workspace, port, Path.of("../examples/refund")).agentsMd(!o.containsKey("no-agents-md"), null).start();
         Thread.currentThread().join();
         return 0;
     }
@@ -199,6 +199,8 @@ public final class Ooa {
         String tls = useTls(server, s);
         String localUrl = server.internalUrl();   // with HTTPS: a 127.0.0.1-only listener for this machine's runner and Studio
         var studio = new StudioServer(workspace, port, Path.of("../examples/refund"));
+        // AGENTS.md for coding assistants (Phase 1.8): One CommandCenter is in this process, so its setting is known now
+        studio.agentsMd(true, s.cr().platform.intSetting("studio_agents_md") == 1);
         server.mount("/studio", studio.mountedAt("/studio", localUrl));
         server.start();
         Path agentConfig = o.containsKey("agent-config") ? Path.of(o.get("agent-config")) : localAgentConfig(s.data());

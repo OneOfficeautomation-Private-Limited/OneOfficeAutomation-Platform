@@ -56,6 +56,16 @@ class StudioControlRoomTest {
             assertEquals(true, call(sa, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "alice", "password", "alice-Passw0rd-99"), null).get("connected"));
             assertEquals(true, call(sb, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "bob", "password", "bob-Passw0rd-99"), null).get("connected"));
 
+            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at
+            call(crUrl, "POST", "/api/policies", Map.of("name", "Strict bots", "kind", "code", "folders", List.of("Strict"), "rules", Map.of("rules",
+                    Map.of("forbidden_actions", Map.of("enabled", true, "severity", "error", "params", Map.of("actions", List.of("core/log")))))), admin);
+            Map<String, Object> logFlow = Map.of("kind", "TaskBot", "id", "chk", "name", "Check", "steps", List.of(Map.of("id", "s1", "action", "core/log", "args", Map.of("message", "hi"))));
+            Map<String, Object> strict = call(sa, "POST", "/api/cr/analyze", Map.of("flow", logFlow, "path", "Strict/Check.flow.json"), null);
+            assertEquals("Strict bots", strict.get("policy"), String.valueOf(strict));
+            assertEquals(true, strict.get("signed_in"));
+            assertTrue(String.valueOf(strict.get("violations")).contains("forbidden_actions"));
+            assertEquals("Default code analysis", call(sa, "POST", "/api/cr/analyze", Map.of("flow", logFlow, "path", "Other/Check.flow.json"), null).get("policy"));
+
             Files.createDirectories(wsA.resolve("My Bots"));
             String bot = "{\"kind\":\"TaskBot\",\"id\":\"invoice_bot\",\"name\":\"Invoice bot\",\"description\":\"Processes invoices\",\"variables\":[],\"steps\":[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"v1\"}}]}";
             Files.writeString(wsA.resolve("My Bots/Invoice bot.flow.json"), bot);
@@ -103,6 +113,12 @@ class StudioControlRoomTest {
             assertTrue(Files.readString(wsA.resolve("My Bots/Invoice bot.flow.json")).contains("v2 by bob"), "Alice's unchanged copy becomes Bob's latest version");
             assertEquals(200, call(sa, "POST", "/api/cr/undo-checkout", Map.of("path", "My Bots/Invoice bot.flow.json"), null).get("_status"));
             assertEquals(2, ((List<Object>) call(sa, "GET", "/api/cr/versions?path=My%20Bots/Invoice%20bot.flow.json", null, null).get("versions")).size());
+            // Phase 2.9: one version's file, read only, to compare versions step by step
+            Map<String, Object> one = call(sa, "GET", "/api/cr/version?path=My%20Bots/Invoice%20bot.flow.json&version=1", null, null);
+            assertEquals(1, ((Number) one.get("version")).intValue(), String.valueOf(one));
+            assertTrue(JsonLite.write(one.get("flow")).contains("\"v1\""), "version 1's own steps");
+            assertTrue(JsonLite.write(call(sa, "GET", "/api/cr/version?path=My%20Bots/Invoice%20bot.flow.json", null, null).get("flow")).contains("v2 by bob"), "the latest when no version is given");
+            assertEquals("STUDIO.BAD_REQUEST", ((Map<String, Object>) call(sa, "GET", "/api/cr/version?path=My%20Bots/Invoice%20bot.flow.json&version=1%26x", null, null).get("error")).get("code"));
             // Alice changes her copy without checking it in; checking out again keeps her changes instead of overwriting them
             Path aliceCopy = wsA.resolve("My Bots/Invoice bot.flow.json");
             Files.writeString(aliceCopy, Files.readString(aliceCopy).replace("v2 by bob", "alice's draft"));

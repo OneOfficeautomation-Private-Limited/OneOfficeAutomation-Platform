@@ -59,6 +59,11 @@ the editor; the browser tab then shows the item's name. Close the item to come b
 
 The first time Studio starts with an empty workspace, it copies in the sample agents so you have something to look at.
 
+While the workspace loads you see grey placeholder rows. If it cannot be loaded, the page says why; fix the cause (for
+example, start ONEOFFICEAUTOMATION again) and press **Retry**. The items you had open last time open again. For a
+moment they show a thin **Loading…** bar and cannot be changed; once their toolkits and checks are ready the bar goes
+and you can edit as usual.
+
 ## 3. The Agents page
 
 The home page is **Agents** (**Build > Agents** in the menu on the left). As in One CommandCenter, it has two
@@ -90,6 +95,11 @@ first in its tools, and a **Version** column. Only the actions differ: **Check o
 
 The **i** after the page title explains each part.
 
+**Folder README.** When the folder you open has a `README.md` file, it shows above the list, so the folder can say
+what its agents are for (an agent is one file, not a folder). Click its name to fold it. To turn READMEs off, use the
+**README** switch in the list tools, or the **×** on the README; the switch turns them on again. Studio remembers your
+choice in this browser.
+
 To come back to the home page at any time, click the **house** button in the top bar or the word **Agents** in the
 breadcrumb. If the open item has unsaved changes, Studio asks **Save changes?** with **Save**,
 **Don't save** and **Cancel**.
@@ -105,7 +115,9 @@ these parts:
 │    │ (search, groups,   │  START ─ 1 step ─ 2 step … ─ END                         │ Properties · Variables · │
 │    │  Triggers)         │──────────────────────────────────────────────────────────│ Triggers · Dependencies  │
 │    │                    │  Problems · Run output · Debug values                    │                          │
-└────┴────────────────────┴──────────────────────────────────────────────────────────┴──────────────────────────┘
+├────┴────────────────────┴──────────────────────────────────────────────────────────┴──────────────────────────┤
+│ status bar: One CommandCenter · workspace folder · unsaved · problems · Runs on: this computer                │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 4.1 Top bar
@@ -126,7 +138,9 @@ these parts:
 
 The menu on the far left is One CommandCenter's menu, narrow while an agent is open. Next to it, the **Actions** panel
 lists every action in groups by toolkit, with a count each. Type in **Search actions** and press Enter to add the best
-match after the selected step, or click an action, or drag it to where it goes. The **Triggers** group lists the triggers
+match after the selected step, or click an action, or drag it to where it goes. Point at an action and click its
+**star** to keep it in **Favourites**, at the top of the panel; **Recent** below it lists the last 10 actions you added.
+Studio remembers both for you in this browser. The **Triggers** group lists the triggers
 an agent can have (see [Running and debugging](04-studio-running-and-debugging.md#10-local-triggers)).
 
 **Simple mode** (the **Simple** switch at the top of the Actions panel) is for business users who automate their own
@@ -157,6 +171,9 @@ More on the step list:
 - **Run from here**: the chosen step shows this button; earlier steps are skipped and their values come from the last run.
 - **+ Add step**: under the chosen step (and the one under the pointer); it opens **Actions** with the cursor in its
   search, and the action you pick goes after that step.
+- **+ between two steps**: point at the line between two steps (or Tab to it) and a small **+** shows. Click it, then
+  pick an action: it goes exactly there, at the same level as the step below. Actions says where the next action
+  goes; its **×** (or Esc in the empty search) cancels. **Ctrl+Alt+A** does the same after the selected step.
 - **Duplicate** and **Disable** in the step tools say what they do; the common ones (undo, redo, cut, copy, delete)
   keep their icons, with their name and key on hover.
 - Pointing at an action in **Actions** (or moving to it with the keyboard) shows what it does at the panel's foot.
@@ -186,16 +203,31 @@ On the right, **Details** has four tabs:
 
 ### 4.5 The Run dock
 
-At the bottom, the **Run dock** has three tabs:
+At the bottom, the **Run dock** has four tabs:
 
 | Tab | Shows |
 | --- | --- |
 | **Problems** | What stops the agent from running. **Check now** looks again without saving; click a problem to go to its step. |
 | **Run output** | What happens while the agent runs: each step, its time and the result; while a debug run waits, Continue, Step over, Step into and Step out. |
 | **Debug values** | The variables' values at the step where a debug run is waiting. |
+| **Timing** | How long each step took in the last run, the slowest first; click a step to go to it. |
 
 The **Dock** list moves the dock: **Bottom**, **Right**, **Floating** (drag it by its title bar) or **Mini bar**.
 **Minimise** turns it into the mini bar; **Expand** on the mini bar brings it back.
+
+### 4.6 The status bar
+
+A thin line along the bottom of OneAgentStudio shows, from left to right:
+
+| Item | Shows |
+| --- | --- |
+| **One CommandCenter** | **connected as** your user name, or **not connected**. The Public tab and **Check in** need it. |
+| Workspace folder | The folder on this computer that holds your agents. A long path is cut short; point at it to see all of it. |
+| **Unsaved** | How many open items have changes that are not saved (point at it for their names), or **All saved**. |
+| Problems | For the open agent: **Not checked**, **No problems**, or how many problems the last check found. Click it to open the **Problems** tab, even when the Run dock is minimised. |
+| **Runs on: this computer** | Runs you start in OneAgentStudio always run here, on your computer. |
+
+When OneAgentStudio is shown inside the console, there is no status bar: the console's own top bar takes its place.
 
 ## 5. Create agents, folders and other items
 
@@ -303,30 +335,39 @@ that Studio cannot edit shows a toast with its size and the path agents use to r
 - **Search agents** (box above the Explorer tree): "Search agents by name, description or action". Type two or more
   letters. Results show which parts matched; click one to open it.
 - **Search actions** (top of the Actions panel): type a word such as `pdf`, `email` or `click`. Groups open to show the
-  matches. **Recently used** lists the last actions you added.
+  matches. **Recent** (at the top of the panel when nothing is searched) lists the last 10 actions you added, and
+  **Favourites** the ones you starred.
 - **Enter in the search** adds the best match after the selected step (the same name, then a name starting with the
   words, then the first found). Ctrl+K goes to the workspace search at the top, not to the actions.
+- **Find a command** (Ctrl+Shift+P): a list of every command, with its key. Type a few letters of what you want to do,
+  such as `fold`, `find` or `activity`, then press Enter. It lists the keys that work where you are, the pages of the
+  menu and, while an agent is open, the **⋯** menu of the steps and the **⋮** menu of the selected step. The last five
+  commands you used come first. In Firefox, Ctrl+Shift+P opens a private window instead.
 
 ## 9. Arrange the screen to suit you
 
 - Drag the thin bars between panels to make them wider or narrower. Studio remembers the sizes.
-- **Theme**: One Dark (default), One Light (blue), Ocean teal, Graphite, Sunrise orange.
-- **Density**: Compact (more steps on screen) or Comfortable.
-- **Language**: English, Deutsch, Français, Español, 日本語. Names, ids and messages from the server stay in English.
-- **Expand all** and **Collapse all** in the canvas toolbar open or fold every block. Left and Right arrow keys fold or
-  open the selected block.
+- **Fold a panel away** with the button on its edge, or by key from anywhere in the editor: **Ctrl+B** the Actions
+  panel, **Ctrl+Alt+B** the Details panel (Space also does it while you are in the steps) and **Ctrl+`** the Output
+  panel. Shown again with Ctrl+B, the Actions panel puts the cursor in its search.
+- **The Output panel** sits at the bottom, on the right or floating (the list at its top right); **Minimise** folds it
+  to a bar.
+- **Full screen** (top right of the steps) shows only the steps and Details; Esc brings everything back.
+- **Fold all blocks** and **Unfold all** are in the steps' **⋯** menu (Ctrl+[ and Ctrl+]). Left and Right arrow keys fold
+  or open the selected block.
 
 These choices are kept in your browser.
 
 ## 10. Keyboard shortcuts
 
-Press **?** (or choose **Keyboard shortcuts** in the Display menu) to see every key, grouped by area. In that window you
+Press **?** (or the keyboard button in the top bar) to see every key, grouped by area. In that window you
 can switch off the single-key shortcuts (`[`, `]`, `/` and `?`), for example if you use speech input. Keys work while
 the page has focus; text fields keep their own keys, and keys the browser keeps for itself are never used.
 
 | Keys | Action |
 | --- | --- |
 | Ctrl+K | Go to the search |
+| Ctrl+Shift+P | Find and run a command (the command palette) |
 | Ctrl+S or Ctrl+Enter | Save the open item |
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / Redo (outside text fields) |
 | F5 | Debug; while stopped at a step, continue |
@@ -337,8 +378,10 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | Ctrl+A, Esc | Select every step / clear the selection |
 | Enter | Go to the selected step's settings (Details > Properties) |
 | Space | Show or hide the Details panel |
+| Ctrl+B / Ctrl+Alt+B / Ctrl+` | Show or hide the Actions panel / the Details panel / the Output panel, from anywhere in the editor |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste steps (paste goes after the selection) |
 | Ctrl+D, Ctrl+/, Del | Duplicate, switch off or on, delete the selected steps |
+| Ctrl+Alt+A | Add a step after the selected step (pick it in Actions) |
 | Alt+↑ / Alt+↓ | Move the selected steps up or down |
 | `[` or ← / `]` or → | Fold / unfold the selected block |
 | Ctrl+[ / Ctrl+] | Fold / unfold every block |
@@ -349,6 +392,10 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | Shift+F10 or the menu key | Open the step's menu |
 | F2 or Ctrl+Space | Insert a value (a variable) in a field |
 | F2, Del, Ctrl+C/X/V, Ctrl+A, Esc in the Automation list | Rename, delete, copy, cut, paste, select all, clear the selection |
+
+**Help** (the **?** in the top bar) has the **User guide**, **What's new** and **Keyboard shortcuts**. **What's new**
+lists what changed in this release, newest first, with a **Read more** link to each topic. A dot on **Help** means there
+are entries you have not seen yet; it goes once you open **What's new**.
 
 In One CommandCenter's lists: `/` goes to the list's search, ↓ and ↑ move between rows, Enter opens a row and Shift+F10
 opens its ⋯ menu. **?** or **Help > Keyboard shortcuts** shows them.

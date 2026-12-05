@@ -70,7 +70,7 @@ Validation failures raise `FLOW.INVALID` with the number of problems and the fir
 | `kind` (required) | `TaskBot` (an ordinary agent), `ApiTask` (headless agent; may not require the `desktop` capability nor use a desktop action), `Process` (a workflow), `Form`, or `Agent` (an AI agent definition with an `agent` section instead of `steps`) |
 | `id`, `name` (required) | Agent id (unique in the repository) and display name |
 | `requires.packages` | Toolkit id to version range: `^1.2.0`, `~1.2.0`, `>=1.2.0` or an exact `1.2.0` (`PackageRegistry.satisfies`) |
-| `requires.runtime` | Runner version range |
+| `requires.runtime` | Runner version range, in the same syntax (`>=0.6.0`, `^0.6.0`, `~0.6.0`, `0.6.0`, `*`). The validator refuses a range it cannot read. One CommandCenter enforces it: a pool only picks runners whose version meets it, and a run sent to a named runner that does not fails with `RUN.RUNTIME_MISMATCH` when the runner claims it |
 | `requires.capabilities` | `desktop`, `browser`, `network`, `filesystem`, `ai` |
 | `requires.files` | Repository files the runner receives with the job, placed at the same path in its workspace |
 | `errorHandling.default` | `stop` (default) or `continue` for failures outside any Try block (top level only) |
@@ -103,6 +103,7 @@ Other workspace item types sit beside agents: forms `*.form.json`, workflows `*.
 | `default` | Starting value (deep-copied for each run) |
 | `enum` | Allowed input values (`RUN.INPUT_INVALID` otherwise) |
 | `kpi` | Output recorded as a business KPI after each successful run (see `Dashboards`) |
+| `private` | The value is masked (`****`) in step logs, `variable.set` events, debug views, the value trail, `run.finished` outputs and run history; text of 4+ characters joins the run's secrets. Not allowed with `kpi`. Older runners ignore it |
 
 Rules enforced by the engine (`Runner.Scope`):
 

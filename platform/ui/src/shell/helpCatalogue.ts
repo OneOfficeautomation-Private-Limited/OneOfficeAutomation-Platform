@@ -7,7 +7,7 @@ import { setErrorLinkResolver } from "../components/errorLink";
  *
  * Keys: `page:<page id>` (a console page, as #/<id>), `studio:agents-public`, `studio:agents-private`,
  * `docs:<tab>` (Document Automation), `dialog:<name>`, `setting:<section>`, `item:<kind>` (what Create makes),
- * `command:<toolkit>.<action>` (an agent command) and `error:<CODE>`.
+ * `command:<toolkit>.<action>` (an agent command), `error:<CODE>` and `rule:<id>` (a code analysis rule, Phase 2.8).
  *
  * How an address is made:
  * 1. A link set for the key in OVERRIDES below, or in the server's `<data>/config/help-links.json` (read on each start
@@ -63,6 +63,11 @@ export function helpLinks(key: string): HelpLink {
   const set = { ...OVERRIDES[key], ...config.links[key] };
   const path = helpPath(key);
   return { doc: set.doc ?? config.docsBase + config.version + "/" + path, video: set.video ?? config.videoBase + path };
+}
+
+/** A docs page by its path under the docs address and version ("user-guide/02-studio-basics"); a full address is kept. */
+export function docLink(path: string): string {
+  return /^https?:\/\//i.test(path) ? path : config.docsBase + config.version + "/" + path.replace(/^\/+/, "");
 }
 
 /** The same, for a component: it updates when the server's answer arrives. */

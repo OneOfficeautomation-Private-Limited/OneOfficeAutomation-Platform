@@ -6,7 +6,7 @@ import {
   addBranch, copySteps, moveManyTo, moveSelection, pasteSteps, readClip, removeBranch, sectionKey, setFolded, spotFor, START, topSteps,
   moveCase, setCaseValues,
   addTransition, labelsInScope, moveState, moveTransition, renameState, setStateFinal, setTransition,
-  addOnError, findStep, inHandler, ON_ERROR, removeOnError, setOnError,
+  addOnError, findStep, inHandler, ON_ERROR, removeOnError, setOnError, insertOrAdd,
 } from "./flowEdit";
 import { agentRows, stepRows } from "./toolkits";
 import { replaceInSteps } from "./flowEdit";
@@ -108,6 +108,13 @@ describe("editing an agent", () => {
     expect(moveTo(f, "s1", "s4", "inside")).toBe(f);  // a log is not a block
     expect(insertAt(f, { id: "s9", action: "core/log" }, "s2", "inside").steps[1].children!.map((s) => s.id)).toEqual(["s3", "s9"]);
     expect(insertAt(f, { id: "s9", action: "core/log" }, null, "after").steps.map((s) => s.id)).toEqual(["s1", "s2", "s4", "s9"]);
+    // the "+" between two steps (Phase 1.3): before the lower step, at its depth; a block above it does not take the step
+    expect(insertOrAdd(f, { id: "s9", action: "core/log" }, "s4", "before", ["s2"]).steps.map((s) => s.id)).toEqual(["s1", "s2", "s9", "s4"]);
+    expect(insertOrAdd(f, { id: "s9", action: "core/log" }, "s3", "before", []).steps[1].children!.map((s) => s.id)).toEqual(["s9", "s3"]);
+    // Ctrl+Alt+A on a block: after it, not inside it
+    expect(insertOrAdd(f, { id: "s9", action: "core/log" }, "s2", "after", ["s2"]).steps.map((s) => s.id)).toEqual(["s1", "s2", "s9", "s4"]);
+    // the place is gone: after the selection, as a click in Actions
+    expect(insertOrAdd(f, { id: "s9", action: "core/log" }, "gone", "before", ["s1"]).steps.map((s) => s.id)).toEqual(["s1", "s9", "s2", "s4"]);
   });
 
   it("deletes, switches off and duplicates several steps at once", () => {
@@ -168,7 +175,9 @@ describe("E1 step editing", () => {
     const iff: Flow = { kind: "TaskBot", id: "a", name: "A", steps: [{ id: "i", action: "core/if", children: [], else: [] }] };
     const ei = addBranch(iff, "i", "elseIf");
     expect(ei.part).toBe("elseIf:0");
-    expect(stepRows(ei.flow.steps).flatMap((r) => r.kind === "section" ? [r.label] : [])).toEqual(["Else if (no condition)", "Else"]);
+    // the empty Else is not drawn (Phase 2.2) unless asked for
+    expect(stepRows(ei.flow.steps).flatMap((r) => r.kind === "section" ? [r.label] : [])).toEqual(["Else if (no condition)"]);
+    expect(stepRows(ei.flow.steps, new Set(), 0, [], { showElse: new Set(["i"]) }).flatMap((r) => r.kind === "section" ? [r.label] : [])).toEqual(["Else if (no condition)", "Else"]);
   });
 
   it("keeps folded blocks in the ui section and still counts their lines", () => {

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import { StudioApi } from "../api/client";
 import { App } from "./App";
+import { fitZoom } from "./EditorView";
 import { chooseIn } from "../components/filterTestKit";
 import { choose, valueOf } from "../components/testing";
 
@@ -195,7 +196,7 @@ function fakeServer() {
     try { return new Response(JSON.stringify(handler(init.body ? JSON.parse(init.body as string) : undefined)), { status: 200 }); }
     catch (e: any) { if (e?.api) return new Response(JSON.stringify({ error: e.api }), { status: 400 }); throw e; }
   }) as unknown as typeof fetch;
-  return { api: new StudioApi("/api/", f), routes, created, runs, triggers: () => triggers, savedItems, connections: () => connections, setWindows: (w: unknown[]) => { windows = w; }, setEdited: (e: boolean) => { edited = e; } };
+  return { api: new StudioApi("/api/", f), routes, created, runs, items, tree, triggers: () => triggers, savedItems, connections: () => connections, setWindows: (w: unknown[]) => { windows = w; }, setEdited: (e: boolean) => { edited = e; } };
 }
 
 describe("new Studio", () => {
@@ -431,6 +432,28 @@ describe("new Studio", () => {
     expect(screen.queryByRole("tab", { name: "Variables" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByRole("tab", { name: "Variables" })).toBeTruthy();
+  });
+
+  it("shows and hides the panels with keys from anywhere in the editor: Ctrl+B, Ctrl+Alt+B and Ctrl+` (Phase 1.2)", async () => {
+    render(<App api={fakeServer().api} />);
+    await openIntake();
+    const press = (key: string, more: Record<string, boolean> = {}) => fireEvent.keyDown(document.body, { key, ctrlKey: true, ...more });
+    press("b");
+    expect(screen.queryByLabelText("Search actions")).toBeNull();
+    press("b");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Search actions")));
+    // Ctrl+B in the actions search too (a text field): the panel folds
+    fireEvent.keyDown(screen.getByLabelText("Search actions"), { key: "b", ctrlKey: true });
+    expect(screen.queryByLabelText("Search actions")).toBeNull();
+    press("b", { altKey: true });
+    expect(screen.queryByRole("tab", { name: "Variables" })).toBeNull();
+    press("b", { altKey: true });
+    expect(screen.getByRole("tab", { name: "Variables" })).toBeTruthy();
+    press("`");
+    expect(screen.getByRole("button", { name: "Show output" })).toBeTruthy();
+    press("`");
+    expect(screen.queryByRole("button", { name: "Show output" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /Problems/ })).toBeTruthy();
   });
 
   it("makes a folder from the + next to Folders, inside the chosen folder", async () => {
@@ -923,6 +946,38 @@ describe("new Studio", () => {
     expect(await screen.findByText("Run finished", {}, { timeout: 3000 })).toBeTruthy();
   });
 
+  it("keeps breakpoints and their options in the agent's ui block, and sends them to a debug run (Phase 2.5)", async () => {
+    const { api, runs, created } = fakeServer();
+    render(<App api={api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "F9" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Breakpoints" }));
+    const cond = await screen.findByLabelText(/^Condition of Line \d+/);
+    fireEvent.change(cond, { target: { value: "$count > 1" } });
+    fireEvent.blur(cond);
+    expect(stepButton(steps, "Loop").querySelector(".st-bp.is-condition")).toBeTruthy();
+    await act(async () => { fireEvent.keyDown(window, { key: "s", ctrlKey: true }); await new Promise((r) => setTimeout(r, 20)); });
+    const saved = (created.filter((c: any) => c.saved).pop() as any).saved;
+    expect(saved.ui.breakpoints).toEqual([{ step: "loop", condition: "$count > 1" }]);
+    fireEvent.keyDown(window, { key: "F5" });
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, breakpoints: [{ step: "loop", condition: "$count > 1" }], stopAtStart: false });
+  });
+
+  it("sends the remembered debug settings with a debug run only (Phase 2.7)", async () => {
+    localStorage.setItem("ooa.studio.debug.settings", JSON.stringify({ slowStepMs: 500, highlight: true, breakOnFailure: true }));
+    const { api, runs } = fakeServer();
+    render(<App api={api} />);
+    await openIntake();
+    expect(screen.getByRole("button", { name: "Debug settings: slow step 0.5 s, highlight UI targets, break when a step fails" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "F5" });
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, step_delay_ms: 500, highlight_targets: true, break_on_failure: true });
+  });
+
   it("debugging into an agent it runs opens that agent in its own tab, at its line (item 12)", async () => {
     const { api, routes } = fakeServer();
     let polls = 0;
@@ -965,6 +1020,38 @@ describe("new Studio", () => {
     expect(screen.queryByLabelText("Find in this agent")).toBeNull();
     fireEvent.keyDown(stepButton(steps, "Open workbook"), { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("complementary", { name: /Properties, variables and triggers/ }).contains(document.activeElement)).toBe(true));
+  });
+
+  it("finds and runs any command from the command palette (Ctrl+Shift+P, Phase 1.1)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Commands" });
+    const box = within(dialog).getByRole("combobox", { name: "Find a command" });
+    const labels = () => within(dialog).getAllByRole("option").map((o) => o.querySelector(".ui-palette-label")!.textContent);
+    // the step menu, the More menu, the shortcuts and the menu's pages, each once
+    expect(labels()).toEqual(expect.arrayContaining(["Cut", "Find in this agent", "Save the open item", "Agent Activity", "Show these keyboard shortcuts"]));
+    expect(labels().filter((l) => l === "Move up")).toHaveLength(1);
+    expect(labels().filter((l) => l === "Cut")).toHaveLength(1);
+    fireEvent.change(box, { target: { value: "find in" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Commands" })).toBeNull());
+    expect(await screen.findByLabelText("Find in this agent")).toBeTruthy();
+    // a shortcut runs by its key, on the selected step: Fold every block
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Find a command" }), { target: { value: "fold all" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Find a command" }), { key: "Enter" });
+    expect(await screen.findByRole("button", { name: /^Unfold line/ })).toBeTruthy();
+    // Phase 2.13: the Details panel's tabs are commands too
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Find a command" }), { target: { value: "variab" } });
+    expect(within(screen.getByRole("dialog", { name: "Commands" })).getAllByRole("option")[0].textContent).toContain("Open the Variables tab");
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Find a command" }), { key: "Enter" });
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Variables" }).getAttribute("aria-selected")).toBe("true"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    const labels2 = within(await screen.findByRole("dialog", { name: "Commands" })).getAllByRole("option").map((o) => o.querySelector(".ui-palette-label")!.textContent);
+    expect(labels2).toEqual(expect.arrayContaining(["Open Properties", "Open Triggers", "Open Dependencies"]));
   });
 
   it("lists the triggers beside the actions, as AA's editor: a workspace trigger opens Details, One CommandCenter's its Create trigger", async () => {
@@ -1397,6 +1484,32 @@ describe("new Studio", () => {
     fireEvent.change(search, { target: { value: "close" } });
     key(search, "Enter");
     expect(stepNames(steps)).toEqual(["Open workbook", "Close workbook", "Loop", "Write to log"]);
+  });
+
+  it("adds a step between two steps with the + between them, and after the selected block with Ctrl+Alt+A (Phase 1.3)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    const search = screen.getByLabelText("Search actions");
+    // the + above line 3 (inside the loop): the step goes there, at that depth, though line 1 is selected
+    fireEvent.click(within(steps).getByRole("button", { name: "Add a step before line 3" }));
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    expect(screen.getByText("The next action goes before line 3.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "close" } });
+    key(search, "Enter");
+    expect(stepNames(steps)).toEqual(["Open workbook", "Loop", "Close workbook", "Write to log"]);
+    expect(screen.queryByText(/The next action goes/)).toBeNull();
+    // Ctrl+Alt+A on the Loop: after the block, not inside it
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "a", ctrlKey: true, altKey: true });
+    expect(await screen.findByText("The next action goes after line 2.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "count" } });
+    key(search, "Enter");
+    expect(stepNames(steps)).toEqual(["Open workbook", "Loop", "Close workbook", "Write to log", "Count rows"]);
+    // the + at the end, then Cancel: the action goes after the selection again
+    fireEvent.click(within(steps).getByRole("button", { name: "Add a step at the end" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel: add after the selected step instead" }));
+    expect(screen.queryByText(/The next action goes/)).toBeNull();
   });
 
   it("pastes with Ctrl+V when the browser sends no paste event (Chrome on a step)", async () => {
@@ -2034,5 +2147,392 @@ describe("new Studio", () => {
     where = await screen.findByRole("dialog", { name: "Record in which window?" });
     await act(async () => { fireEvent.click(within(where).getByRole("button", { name: /Google/ })); });
     expect(created).toContainEqual({ record: { endpoint: "http://127.0.0.1:9222", tab_title: "Google", tab_url: "https://www.google.com/", browser: "edge" } });
+  });
+
+  it("has a status bar: One CommandCenter, the workspace, unsaved items, the agent's problems (to the Problems tab) and where runs go (Phase 1.5)", async () => {
+    const { api } = fakeServer();
+    render(<App api={api} />);
+    const bar = await screen.findByRole("contentinfo", { name: "Status bar" });
+    expect(bar.textContent).toContain("One CommandCenter: not connected");
+    await waitFor(() => expect(bar.textContent).toContain("C:/ws"));   // the workspace folder the server reports
+    expect(bar.textContent).toContain("All saved");
+    expect(bar.textContent).toContain("Runs on: this computer");
+    expect(within(bar).queryByRole("button")).toBeNull();   // no agent open: no problem count
+    const steps = await openIntake();
+    expect(within(bar).getByRole("button", { name: "Not checked. Open the Problems tab" })).toBeTruthy();
+    // an unsaved change counts, and names the item on hover
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    fireEvent.keyDown(stepButton(steps, "Open workbook"), { key: "Delete" });
+    expect(within(bar).getByText("1 unsaved").getAttribute("title")).toBe("Unsaved: Invoice intake");
+    // a check finds a problem; with the Output panel folded, the count opens it at the Problems tab
+    fireEvent.click(screen.getByRole("button", { name: "Check now" }));
+    const count = await within(bar).findByRole("button", { name: "1 error. Open the Problems tab" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Run output" }));
+    fireEvent.click(screen.getByRole("button", { name: "Minimise" }));
+    expect(screen.queryByRole("tab", { name: /^Problems/ })).toBeNull();
+    fireEvent.click(count);
+    expect(screen.getByRole("tab", { name: /^Problems/ }).getAttribute("aria-selected")).toBe("true");
+    // signed in: the user is named
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    cleanup();
+    render(<App api={api} />);
+    await waitFor(() => expect(screen.getByRole("contentinfo", { name: "Status bar" }).textContent).toContain("One CommandCenter: connected as ravi"));
+  });
+
+  it("Check now adds code analysis: rule chips, a filter, counts per severity, and errors and warnings apart in the status bar (Phase 2.8)", async () => {
+    const { api, routes, created } = fakeServer();
+    routes["POST cr/analyze"] = (b) => { created.push({ analyzed: b.path }); return { signed_in: false, policy: "Default code analysis", violations: [
+      { rule: "require_description", severity: "warning", step: null, message: "The agent has no description" },
+      { rule: "empty_catch", severity: "warning", step: "loop", message: "A Catch block does nothing" }] }; };
+    render(<App api={api} />);
+    await openIntake();
+    fireEvent.click(screen.getByRole("button", { name: "Check now" }));
+    const bar = screen.getByRole("contentinfo", { name: "Status bar" });
+    expect(await within(bar).findByRole("button", { name: "1 error, 2 warnings. Open the Problems tab" })).toBeTruthy();
+    expect(created).toContainEqual({ analyzed: "Finance/Invoices/Invoice intake.flow.json" });
+    const panel = screen.getByRole("region", { name: "Problems" });
+    expect(within(panel).getByText("Default rules: not signed in")).toBeTruthy();
+    const chip = within(panel).getByRole("link", { name: "empty_catch" });
+    expect(chip.getAttribute("href")).toMatch(/rules\/empty-catch$/);
+    expect(within(panel).getByLabelText("Problems by severity").textContent).toContain("2 warnings");
+    fireEvent.change(within(panel).getByLabelText("Show severity"), { target: { value: "error" } });
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel).getByText(/Choose the workbook to open/)).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText("Show severity"), { target: { value: "all" } });
+    fireEvent.change(within(panel).getByLabelText("Show rule"), { target: { value: "empty_catch" } });
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel).getByRole("button", { name: /^Go to line/ })).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText("Show rule"), { target: { value: "all" } });
+    fireEvent.change(within(panel).getByLabelText("Search problems"), { target: { value: "description" } });
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel).getByText("1 of 3 shown")).toBeTruthy();
+  });
+
+  it("shows no status bar inside the console, which has its own top bar (Phase 1.5)", async () => {
+    render(<App api={fakeServer().api} embedded={{ onPublic: () => {}, onEditing: () => {} }} />);
+    await screen.findByRole("tree", { name: "Folders" });
+    expect(screen.queryByRole("contentinfo", { name: "Status bar" })).toBeNull();
+  });
+
+  it("Run to here debugs with a one-time breakpoint on the step, not kept in the agent's breakpoints (Phase 1.6)", async () => {
+    const { api, runs } = fakeServer();
+    render(<App api={api} />);
+    const steps = await openIntake();
+    fireEvent.contextMenu(stepButton(steps, "Loop"));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Run to here/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Debug Invoice intake" });   // the agent has an input
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Debug" })); });
+    expect(runs[0]).toMatchObject({ debug: true, run_to: "loop", breakpoints: [], stopAtStart: false });
+    expect(await screen.findByText("Stopped at a step", {}, { timeout: 3000 })).toBeTruthy();
+    expect(stepButton(steps, "Loop").querySelector(".st-bp")).toBeNull();   // not one of the agent's breakpoints
+    // a plain Debug afterwards has no Run to here
+    await act(async () => { fireEvent.keyDown(window, { key: "F5" }); });
+    expect(await screen.findByText("Run finished", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "F5" });
+    await act(async () => { fireEvent.click(within(await screen.findByRole("dialog", { name: "Debug Invoice intake" })).getByRole("button", { name: "Debug" })); });
+    expect(runs[runs.length - 1].run_to).toBeUndefined();
+  });
+
+  it("has a Timing tab: each step's runs, total and average, the slowest first; a click goes to the step (Phase 1.6)", async () => {
+    const { api, routes } = fakeServer();
+    let polls = 0;
+    routes["GET runs/run_0123456789abcdef"] = () => ++polls < 2 ? { run_id: "x", state: "running", elapsed_ms: 5, events: [] }
+      : { run_id: "x", state: "success", elapsed_ms: 60, result: { status: "success", outputs: {}, error: null }, events: polls > 2 ? [] : [
+        { seq: 1, type: "step.finished", stepId: "open", data: { durationMs: 4 } },
+        { seq: 2, type: "step.finished", stepId: "log", data: { durationMs: 10 } },
+        { seq: 3, type: "step.finished", stepId: "log", data: { durationMs: 1500 } },
+        { seq: 4, type: "step.finished", stepId: "loop", data: { durationMs: 1520 } },
+        { seq: 5, type: "step.failed", stepId: "open", data: { code: "X" } }] };
+    render(<App api={api} />);
+    const steps = await openIntake();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Timing" }));
+    expect(screen.getByText(/Run or debug the agent/)).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Run output" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Run" }).find((b) => !b.closest("nav"))!);
+    await act(async () => { fireEvent.click(within(await screen.findByRole("dialog", { name: "Run Invoice intake" })).getByRole("button", { name: "Run" })); });
+    expect(await screen.findByText("Finished", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Timing" }));
+    const table = screen.getByRole("table", { name: "Step timings" });
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent));
+    expect(rows).toEqual([
+      ["Line 2 Loop", "1", "1.52 s", "1.52 s"],
+      ["Line 3 Write to log", "2", "1.51 s", "755 ms"],
+      ["Line 1 Open workbook", "1", "4 ms", "4 ms"]]);   // a failed step has no time
+    fireEvent.click(within(table).getByRole("button", { name: "Line 3 Write to log" }));
+    expect(stepButton(steps, "Write to log").classList.contains("is-selected")).toBe(true);
+  });
+
+  it("shows a folder's README.md above its list, folded or switched off as last left (Phase 1.9)", async () => {
+    const { api, items, tree } = fakeServer();
+    const invoices = (tree.children[0] as any).children[0];
+    invoices.children.push({ name: "README.md", path: "Finance/Invoices/README.md", type: "file", modified: "2026-10-28T09:12:00Z" });
+    items["Finance/Invoices/README.md"] = { type: "file", text: "# Invoices\n\nAgents that **read** invoices.\n\n- Intake\n- Check\n\n[Guide](https://example.com/guide) and [bad](javascript:alert(1))" };
+    render(<App api={api} />);
+    await goToFolder("Finance");
+    expect(screen.queryByRole("region", { name: "README of this folder" })).toBeNull();   // Finance has none
+    expect(screen.queryByRole("switch", { name: "Show the folder README" })).toBeNull();
+    await goToFolder("Invoices");
+    const readme = await screen.findByRole("region", { name: "README of this folder" });
+    expect(await within(readme).findByRole("heading", { name: "Invoices" })).toBeTruthy();
+    expect(within(readme).getByText("read").tagName).toBe("STRONG");
+    expect(within(readme).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Intake", "Check"]);
+    expect(within(readme).getByRole("link", { name: "Guide" }).getAttribute("href")).toBe("https://example.com/guide");
+    expect(within(readme).queryByRole("link", { name: "bad" })).toBeNull();   // only http, https and mailto become links
+    // folded from its header, and remembered
+    fireEvent.click(within(readme).getByRole("button", { name: "README.md" }));
+    expect(within(readme).getByRole("button", { name: "README.md" }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(readme).queryByRole("heading", { name: "Invoices" })).toBeNull();
+    expect(localStorage.getItem("ooa.studio.folder.readme.folded")).toBe("true");
+    // switched off, and back on, from the list tools
+    const on = screen.getByRole("switch", { name: "Show the folder README" }) as HTMLInputElement;
+    expect(on.checked).toBe(true);
+    fireEvent.click(on);
+    expect(screen.queryByRole("region", { name: "README of this folder" })).toBeNull();
+    expect(localStorage.getItem("ooa.studio.folder.readme")).toBe("false");
+    fireEvent.click(on);
+    expect(await screen.findByRole("region", { name: "README of this folder" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Turn off folder READMEs" }));
+    expect(on.checked).toBe(false);
+  });
+
+  it("has Help > What's new, newest first, with a dot on Help until it is seen (Phase 1.9)", async () => {
+    const { api, routes } = fakeServer();
+    routes["GET whats-new"] = () => ({ entries: [
+      { date: "2026-11-20", title: "Older thing", text: "Was added before.", doc: "user-guide/02-studio-basics" },
+      { date: "2026-12-03", title: "Command palette", text: "Press Ctrl+Shift+P.", doc: "user-guide/02-studio-basics" }] });
+    localStorage.setItem("ooa.studio.whatsnew.seen", JSON.stringify("2026-11-25"));
+    render(<App api={api} />);
+    const help = await screen.findByRole("button", { name: "Help, What's new has new entries" });
+    expect(help.querySelector(".st-news-dot")).toBeTruthy();
+    fireEvent.keyDown(help, { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /What's new/ }));
+    const d = await screen.findByRole("dialog", { name: "What's new" });
+    const entries = within(d).getAllByRole("listitem");
+    expect(entries.map((e) => e.querySelector("strong")?.textContent)).toEqual(["Command palette", "Older thing"]);
+    expect(within(entries[0]).getByText("New")).toBeTruthy();   // newer than the last date seen
+    expect(within(entries[1]).queryByText("New")).toBeNull();
+    expect(within(entries[0]).getByRole("link", { name: "Read more about Command palette" }).getAttribute("href")).toMatch(/\/user-guide\/02-studio-basics$/);
+    expect(localStorage.getItem("ooa.studio.whatsnew.seen")).toBe(JSON.stringify("2026-12-03"));
+    fireEvent.click(within(d).getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(screen.getByRole("button", { name: "Help" }).querySelector(".st-news-dot")).toBeNull();
+  });
+
+  it("shows skeleton rows while the workspace loads, and the error with Retry when it fails (Phase 1.10)", async () => {
+    const { api, routes } = fakeServer();
+    const tree = routes["GET tree"];
+    let fails = true;
+    routes["GET tree"] = (b) => { if (fails) throw Object.assign(new Error("x"), { api: { code: "WORKSPACE.UNREADABLE", message: "The folder cannot be read" } }); return tree(b); };
+    render(<App api={api} />);
+    const skeleton = screen.getByRole("region", { name: "Loading the workspace" });
+    expect(skeleton.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByText("Loading the workspace…")).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/The workspace could not be loaded\. The folder cannot be read/);
+    expect(screen.queryByRole("region", { name: "Loading the workspace" })).toBeNull();
+    fails = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("tree", { name: "Folders" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("reopens the items left open, read-only with a Loading bar until toolkits and checks are ready (Phase 1.10)", async () => {
+    const first = render(<App api={fakeServer().api} />);
+    await openIntake();
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("ooa.studio.tabs.open")!)).toEqual(["Finance/Invoices/Invoice intake.flow.json"]));
+    first.unmount();
+
+    const { api } = fakeServer();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const packages = api.packages.bind(api);
+    api.packages = async () => { await gate; return packages(); };
+    render(<App api={api} />);
+    expect((await screen.findByRole("tab", { name: "Invoice intake" })).getAttribute("aria-selected")).toBe("true");
+    const steps = await screen.findByRole("region", { name: "Agent steps" });
+    expect((await screen.findByText(/Invoice intake is read-only until its toolkits and checks are ready/)).getAttribute("role")).toBe("status");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    // before the toolkits load, the steps show without their names; a change is refused, as on a clone
+    const cards = () => within(steps).getAllByRole("button").filter((x) => x.classList.contains("st-step"));
+    const before = stepNames(steps);
+    drag(cards()[0], cards()[2]);
+    expect(stepNames(steps)).toEqual(before);
+    expect(screen.getByText(/Invoice intake is still loading/)).toBeTruthy();
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByText(/read-only until its toolkits/)).toBeNull());
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: /1 error\. Open the Problems tab/ })).toBeTruthy();   // its check at start
+    drag(stepButton(steps, "Open workbook"), stepButton(steps, "Write to log"));
+    expect(stepNames(steps)).toEqual(["Loop", "Write to log", "Open workbook"]);
+  });
+
+  it("does not reopen items inside the console, nor items no longer in the workspace (Phase 1.10)", async () => {
+    localStorage.setItem("ooa.studio.tabs.open", JSON.stringify(["Finance/Invoices/Invoice intake.flow.json"]));
+    const embedded = render(<App api={fakeServer().api} embedded={{ onPublic: () => {}, onEditing: () => {} }} />);
+    expect(await screen.findByRole("tree", { name: "Folders" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Invoice intake" })).toBeNull();
+    embedded.unmount();
+    localStorage.setItem("ooa.studio.tabs.open", JSON.stringify(["Finance/Gone.flow.json"]));
+    render(<App api={fakeServer().api} />);
+    expect(await screen.findByRole("tree", { name: "Folders" })).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem("ooa.studio.tabs.open")).toBe("[]"));
+    expect(screen.queryByRole("tablist", { name: "Open items" })).toBeNull();
+  });
+
+  it("switches the step list between Comfortable and Compact from More and Ctrl+Alt+D, remembered per person (Phase 2.1)", async () => {
+    const first = render(<App api={fakeServer().api} />);
+    let steps = await openIntake();
+    const wrap = () => steps.closest(".st-agent-wrap")!;
+    expect(wrap().classList.contains("is-compact")).toBe(false);
+    // the More menu's Step list is in the command palette too
+    fireEvent.click(stepButton(steps, "Loop"));
+    fireEvent.keyDown(stepButton(steps, "Loop"), { key: "P", ctrlKey: true, shiftKey: true });
+    const box = within(await screen.findByRole("dialog", { name: "Commands" })).getByRole("combobox", { name: "Find a command" });
+    fireEvent.change(box, { target: { value: "step list: compact" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(wrap().classList.contains("is-compact")).toBe(true));
+    expect(localStorage.getItem("ooa.studio.editor.density")).toBe('"compact"');
+    // the key switches back and forth, but not while typing in a text field
+    fireEvent.keyDown(document.body, { key: "d", ctrlKey: true, altKey: true });
+    expect(wrap().classList.contains("is-compact")).toBe(false);
+    fireEvent.keyDown(screen.getByLabelText("Search actions"), { key: "d", ctrlKey: true, altKey: true });
+    expect(wrap().classList.contains("is-compact")).toBe(false);
+    fireEvent.keyDown(document.body, { key: "d", ctrlKey: true, altKey: true });
+    expect(wrap().classList.contains("is-compact")).toBe(true);
+    // the indent follows the density through a CSS variable, not a number in the row
+    expect((steps.querySelector(".st-guides") as HTMLElement).style.width).toBe("calc(0 * var(--st-indent))");
+    first.unmount();
+    render(<App api={fakeServer().api} />);
+    steps = await openIntake();
+    expect(wrap().classList.contains("is-compact")).toBe(true);
+  });
+
+  it("shows a step's inputs as pills, closes blocks with an End row, and hides an empty Else until Add Else (Phase 2.2)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    // pills: the input's name, then its value; the text form for screen readers and the tooltip
+    const open = stepButton(steps, "Open workbook");
+    const pill = open.querySelector(".st-sum-pill")!;
+    expect(pill.querySelector(".st-sum-k")!.textContent).toBe("path");
+    expect(pill.querySelector(".st-sum-v")!.textContent).toBe("$workbook");
+    expect(pill.getAttribute("aria-hidden")).toBe("true");
+    expect(open.querySelector(".st-sum-pills")!.getAttribute("title")).toBe("path: $workbook");
+    expect(open.querySelector(".ui-sr")!.textContent).toBe("path: $workbook");
+    // the End row: not a step (no line, not in the step list's order), out of the Tab order; a click selects the block
+    const end = within(steps).getByRole("button", { name: "End Loop: the end of the block on line 2. Selects the block." });
+    expect(end.getAttribute("tabindex")).toBe("-1");
+    expect(stepNames(steps)).toEqual(["Open workbook", "Loop", "Write to log"]);
+    fireEvent.click(end);
+    expect(stepButton(steps, "Loop").getAttribute("aria-pressed")).toBe("true");
+    // a new If keeps an empty Else in the file, but it is not drawn; the If's menu shows it, selected
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    const search = screen.getByLabelText("Search actions");
+    fireEvent.change(search, { target: { value: "if" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(stepNames(steps)).toEqual(["Open workbook", "If", "Loop", "Write to log"]);
+    expect(within(steps).queryByRole("button", { name: "Else" })).toBeNull();
+    expect(within(steps).getByRole("button", { name: /^End If: the end of the block on line 2/ })).toBeTruthy();
+    fireEvent.contextMenu(stepButton(steps, "If"));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Add Else/ }));
+    const elseRow = await within(steps).findByRole("button", { name: "Else" });
+    expect(elseRow.getAttribute("aria-pressed")).toBe("true");
+    // an action picked now goes into the Else, which then stays
+    fireEvent.change(search, { target: { value: "write to log" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(stepNames(steps)).toEqual(["Open workbook", "If", "Write to log", "Loop", "Write to log"]);
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    expect(within(steps).getByRole("button", { name: "Else" })).toBeTruthy();
+  });
+
+  it("edits the selected step's empty required inputs on its card, saved with undo, and sends the rest to Details (Phase 2.3)", async () => {
+    const srv = fakeServer();
+    const packages = srv.routes["GET packages"];
+    srv.routes["GET packages"] = (b) => {
+      const r = packages(b) as any;
+      r.packages.find((p: any) => p.id === "ooa.excel").actions[0].inputs = { required: ["path", "sheet", "password"],
+        properties: { path: { "x-ooa-type": "File" }, sheet: { "x-ooa-type": "String", "x-ooa-label": "Sheet" }, password: { "x-ooa-type": "Credential", "x-ooa-label": "Password" } } };
+      return r;
+    };
+    render(<App api={srv.api} />);
+    const steps = await openIntake();
+    fireEvent.click(stepButton(steps, "Loop"));
+    expect(within(steps).queryByRole("group", { name: /^Required settings/ })).toBeNull();   // only on the selected step
+    fireEvent.click(stepButton(steps, "Open workbook"));
+    const card = within(steps).getByRole("group", { name: "Required settings of line 1" });
+    // path is filled already; Sheet is typed here, Password (a credential) is set in Details
+    const sheet = within(card).getByLabelText("Sheet *");
+    fireEvent.change(sheet, { target: { value: "Data" } });
+    fireEvent.keyDown(sheet, { key: "Enter" });
+    await waitFor(() => expect(within(card).queryByLabelText("Sheet *")).toBeNull());
+    expect(stepButton(steps, "Open workbook").querySelector(".st-sum-pills")!.getAttribute("title")).toBe("path: $workbook · sheet: Data");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(within(steps).getByRole("group", { name: "Required settings of line 1" })).toBeTruthy();
+    expect(within(steps).getByLabelText("Sheet *")).toBeTruthy();
+    fireEvent.click(within(steps).getByRole("button", { name: "Set Password in Details" }));
+    const details = screen.getByRole("complementary", { name: /Properties, variables and triggers/ });
+    await waitFor(() => expect(details.contains(document.activeElement)).toBe(true));
+  });
+
+  it("zooms the steps 80-150 % with the zoom box and Ctrl+= / Ctrl+- / Ctrl+0 in the editor, remembered (Phase 2.4)", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    const wrap = steps.closest(".st-agent-wrap") as HTMLElement;
+    const box = within(steps).getByRole("combobox", { name: "Zoom the steps" }) as HTMLSelectElement;
+    const zoom = () => wrap.style.getPropertyValue("--st-zoom");
+    expect(zoom()).toBe("1");
+    const press = (el: Element, k: string) => fireEvent.keyDown(el, { key: k, ctrlKey: true });
+    press(stepButton(steps, "Loop"), "=");
+    expect(zoom()).toBe("1.1");
+    expect(box.value).toBe("1.1");
+    expect(localStorage.getItem("ooa.studio.editor.zoom")).toBe("1.1");
+    press(stepButton(steps, "Loop"), "-"); press(stepButton(steps, "Loop"), "-");
+    expect(zoom()).toBe("0.9");
+    for (let i = 0; i < 4; i++) press(document.body, "-");   // with nothing focused too; never below 80 %
+    expect(zoom()).toBe("0.8");
+    press(document.body, "0");
+    expect(zoom()).toBe("1");
+    for (let i = 0; i < 9; i++) press(document.body, "=");
+    expect(zoom()).toBe("1.5");
+    // outside the editor (the Actions panel) the key is left to the browser
+    const outside = new KeyboardEvent("keydown", { key: "0", ctrlKey: true, bubbles: true, cancelable: true });
+    screen.getByLabelText("Search actions").dispatchEvent(outside);
+    expect(outside.defaultPrevented).toBe(false);
+    expect(zoom()).toBe("1.5");
+    fireEvent.change(box, { target: { value: "0.8" } });
+    expect(zoom()).toBe("0.8");
+    // Fit is only in the Flow view
+    expect(within(steps).queryByRole("button", { name: "Fit" })).toBeNull();
+    fireEvent.click(within(steps).getByRole("radio", { name: "Flow" }));
+    expect(within(steps).getByRole("button", { name: "Fit" })).toBeTruthy();
+    expect([fitZoom(800, 1000), fitZoom(1000, 800), fitZoom(100, 1000), fitZoom(2000, 500)]).toEqual([0.8, 1.2, 0.8, 1.5]);
+  });
+
+  it("has an overview strip with marks for blocks, problems, breakpoints and the run's step, and keeps that step in view (Phase 2.4)", async () => {
+    const scrolled: Element[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    try {
+      render(<App api={fakeServer().api} />);
+      const steps = await openIntake();
+      const strip = screen.getByRole("navigation", { name: "Overview of the steps" });
+      const marks = () => within(strip).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+      expect(marks()).toEqual(["Block on line 2"]);
+      expect(strip.textContent).toContain("No problems or breakpoints");
+      // a breakpoint, then the problems of a check
+      fireEvent.click(stepButton(steps, "Loop"));
+      fireEvent.keyDown(stepButton(steps, "Loop"), { key: "F9" });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Check now" })); });
+      await waitFor(() => expect(marks()).toEqual(["Problem on line 1", "Block on line 2", "Breakpoint on line 2"]));
+      expect(strip.textContent).toContain("1 problem, 1 breakpoint");
+      // a mark scrolls to its line
+      scrolled.length = 0;
+      fireEvent.click(within(strip).getByRole("button", { name: "Problem on line 1" }));
+      expect(scrolled).toEqual([stepButton(steps, "Open workbook")]);
+      // debugging: the step the run stops at is marked and scrolled into view
+      scrolled.length = 0;
+      fireEvent.keyDown(window, { key: "F5" });
+      await act(async () => { fireEvent.click(within(await screen.findByRole("dialog", { name: "Debug Invoice intake" })).getByRole("button", { name: "Debug" })); });
+      expect(await screen.findByText("Stopped at a step", {}, { timeout: 3000 })).toBeTruthy();
+      await waitFor(() => expect(marks()).toContain("The run is at line 2"));
+      expect(scrolled).toContain(stepButton(steps, "Loop"));
+    } finally { Element.prototype.scrollIntoView = before; }
   });
 });

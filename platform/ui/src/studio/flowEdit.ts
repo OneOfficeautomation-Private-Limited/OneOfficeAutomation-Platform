@@ -199,6 +199,15 @@ export function insertAt(flow: Flow, step: FlowStep, targetId: string | null, wh
 }
 
 /**
+ * Adds a new step at a place chosen beforehand (the "+" between two steps, Ctrl+Alt+A; Phase 1.3); when that place is
+ * gone (the step was deleted, or another agent is open now), after the selection, as a click in Actions does.
+ */
+export function insertOrAdd(flow: Flow, step: FlowStep, targetId: string | null, where: Place, selected: string[]): Flow {
+  const next = insertAt(flow, step, targetId, where);
+  return next !== flow ? next : addStep(flow, selected, step);
+}
+
+/**
  * Moves a step (with what is inside it) to a place, by drag and drop. A step cannot go inside itself or next to a
  * step inside itself; then, or when nothing would change, the flow comes back unchanged.
  */

@@ -485,6 +485,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-au-kv { width: 100%; border-collapse: collapse; font-size: 12.5px; border: 1px solid var(--ui-divider); }
 .cc-au-kv th, .cc-au-kv td { padding: 4px 10px; min-height: 28px; text-align: left; border-bottom: 1px solid var(--ui-divider); vertical-align: top; word-break: break-word; }
 .cc-au-kv th { width: 150px; font-weight: 400; color: var(--ui-text-2); background: var(--ui-tint); }
+.cc-au-changes thead th { width: auto; font-weight: 600; color: var(--ui-text); }
 .cc-au-tl { list-style: none; margin: 0; padding: 0; font-size: 12.5px; border: 1px solid var(--ui-divider); }
 .cc-au-tl li { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; border-bottom: 1px solid var(--ui-divider); }
 .cc-au-tl li:last-child { border-bottom: 0; }

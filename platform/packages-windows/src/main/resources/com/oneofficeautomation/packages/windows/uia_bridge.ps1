@@ -768,6 +768,7 @@ public static class Bridge {
                 return "type";
             }
             case "get_text": return Text(e);
+            case "highlight": Outline(e.Current.BoundingRectangle, Int(req, "ms", 600)); return true;
             case "properties": return Detail(e, true);
             case "focus": e.SetFocus(); return true;
             case "invoke": Pattern<InvokePattern>(e, InvokePattern.Pattern, "invoked").Invoke(); return true;
@@ -1334,6 +1335,23 @@ public static class Bridge {
             ui.Join(3000);
         }
         return events;
+    }
+
+    /** Phase 2.7 "Highlight UI targets": a red frame around the rectangle for a moment (the frame Pick draws). */
+    static void Outline(System.Windows.Rect r, int ms) {
+        if (r.IsEmpty) return;
+        Frame[] frames = new Frame[4];
+        try {
+            int x = (int)r.X, y = (int)r.Y, w = Math.Max(1, (int)r.Width), h = Math.Max(1, (int)r.Height), t = 3;
+            System.Drawing.Rectangle[] sides = {
+                new System.Drawing.Rectangle(x - t, y - t, w + 2 * t, t), new System.Drawing.Rectangle(x - t, y + h, w + 2 * t, t),
+                new System.Drawing.Rectangle(x - t, y, t, h), new System.Drawing.Rectangle(x + w, y, t, h) };
+            for (int i = 0; i < 4; i++) { frames[i] = new Frame(); frames[i].Show(); frames[i].Bounds = sides[i]; }
+            DateTime end = DateTime.UtcNow.AddMilliseconds(Math.Max(0, Math.Min(ms, 3000)));
+            while (DateTime.UtcNow < end) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(30); }
+        } finally {
+            foreach (Frame f in frames) if (f != null) { f.Close(); f.Dispose(); }
+        }
     }
 
     static Dictionary<string, object> Pick(int timeoutMs, bool shot, bool highlight) {

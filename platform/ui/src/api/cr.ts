@@ -223,7 +223,7 @@ export type RepoFolder = { path: string; description?: string | null; agents: nu
 export type RepoVersion = { version: number; comment?: string | null; author?: string; created?: string; labels: string[] };
 export type ProductionRequest = { id: string; path: string; version: number; requested_by: string; requested?: string; comment?: string | null; status: string;
   can_decide?: boolean; decided_by?: string | null; decided?: string | null; note?: string | null };
-export type FlowVariable = { name: string; type?: string; direction?: string; required?: boolean; description?: string; default?: unknown; enum?: unknown[] };
+export type FlowVariable = { name: string; type?: string; direction?: string; required?: boolean; description?: string; default?: unknown; enum?: unknown[]; private?: boolean };
 export type AgentTemplate = { id: string; source: string; name: string; description?: string; category: string; publisher: string; agents: string[]; folder?: string;
   /** Document Automation processes that install with it (as drafts). */
   processes?: string[] };
