@@ -14,6 +14,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const pageOfHash = (hash: string) => hash.replace(/^#\/?/, "").split("?")[0].split("/")[0];
 /** The query part of the address (after ?). */
 export const addressQuery = () => new URLSearchParams(location.hash.split("?")[1] ?? "");
+
+/** The address part of a list link, from its keys (empty values left out): status=failed&period=24h (Phase 3.6). */
+export const listQuery = (keys: Record<string, string | undefined>) =>
+  new URLSearchParams(Object.entries(keys).filter((e): e is [string, string] => !!e[1])).toString();
+/** A link that opens a list already filtered: listHref("activity", { tab: "completed", status: "failed" }) (Phase 3.6). */
+export const listHref = (page: string, keys: Record<string, string | undefined> = {}) => {
+  const q = listQuery(keys);
+  return "#/" + page + (q ? "?" + q : "");
+};
 /** True while the address is on this page (or names no page, as when a page is shown on its own). */
 const onPage = (page: string) => { const id = pageOfHash(location.hash); return id === page || id === ""; };
 const pathFor = (page: string) => { const p = location.hash.split("?")[0]; return p.startsWith("#/") ? p : "#/" + page; };

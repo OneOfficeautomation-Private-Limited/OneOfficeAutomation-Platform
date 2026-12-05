@@ -2,7 +2,7 @@ import "./consoleApi";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Alert, CrApi, CrUser, Dashboard, ModelConnection, Run, Runner, Schedule, WorkQueue } from "../../api/cr";
 import type { AlertRule, Operations } from "./consoleApi";
-import { DateRange, HelpButton, rangeParams, rangeShort, rangeWords, type DateRangeValue, type HelpTopic } from "../../components";
+import { DateRange, HelpButton, listHref, rangeParams, rangeShort, rangeWords, type DateRangeValue, type HelpTopic } from "../../components";
 import { rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
@@ -51,7 +51,7 @@ const errText = (e?: string | null) => { if (!e) return ""; try { return JSON.pa
 const STATUS: Record<string, string> = { queued: "Queued", running: "Running", paused: "Paused", stopping: "Stopping", success: "Completed", failed: "Failed", stopped: "Stopped" };
 const PILL: Record<string, string> = { queued: "pending", running: "active", paused: "pending", stopping: "pending", success: "success", failed: "failed", stopped: "stopped" };
 /** The Agent Activity address for a tab and filters. */
-const activity = (p: Record<string, string>) => "#/activity?" + new URLSearchParams(p).toString();
+const activity = (p: Record<string, string>) => listHref("activity", p);
 /** Why a runner needs attention, or null when it is fine. */
 export function trouble(d: Runner): string | null {
   if (d.status === "disabled") return null;

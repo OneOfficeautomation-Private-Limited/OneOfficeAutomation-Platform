@@ -2333,7 +2333,8 @@ public final class ControlRoom {
 
     /**
      * Runs with filters (filter=active|progress|history|suspended, status, bot, device, user, source, kind, healed, q,
-     * from, to) and paging (offset, limit). Status, bot, device, source and kind take one value or several as a comma
+     * from, to: when the run was asked for, or for filter=history when it ended) and paging (offset, limit). Status, bot,
+     * device, source and kind take one value or several as a comma
      * list (tables and filters, item 2d). filter=progress is Agent Activity's In progress tab: queued and running runs
      * and runs waiting for a person (status value waiting_person, Phase 3.7). Running runs carry their progress: steps
      * finished, total steps and the step running now; suspended runs carry what they wait for (waiting_for: kind, ref),
@@ -2377,8 +2378,11 @@ public final class ControlRoom {
             p.add(like); p.add(like); p.add(like); p.add(like);
         }
         Instant from = instant(q.get("from"), false), to = instant(q.get("to"), true);
-        if (from != null) { where.add("r.created >= ?"); p.add(from); }
-        if (to != null) { where.add("r.created < ?"); p.add(to); }
+        // Phase 3.6 (P3): runs that ended are counted by when they ended, as the Home figures count them; the others by when
+        // they were asked for
+        String at = "history".equals(filter) ? "r.finished" : "r.created";
+        if (from != null) { where.add(at + " >= ?"); p.add(from); }
+        if (to != null) { where.add(at + " < ?"); p.add(to); }
         String w = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
         int limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100))), offset = Math.max(0, intOr(q.get("offset"), 0));
         long total = count("SELECT COUNT(*) AS n FROM runs r" + (kinds.isEmpty() ? "" : " LEFT JOIN devices d ON d.id = r.device_id") + w, p.toArray());
@@ -4003,6 +4007,7 @@ public final class ControlRoom {
         m.put("devices_total", count("SELECT COUNT(*) AS n FROM devices"));
         m.put("running", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'"));
         m.put("queued", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'queued'"));
+        m.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r WHERE " + WAITING_PERSON));   // Phase 3.6: runs a person must act on
         m.put("success_24h", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'success' AND finished > ?", day));
         m.put("failed_24h", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'failed' AND finished > ?", day));
         m.put("schedules", count("SELECT COUNT(*) AS n FROM schedules WHERE enabled = TRUE"));

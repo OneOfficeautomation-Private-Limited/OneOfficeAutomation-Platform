@@ -152,6 +152,8 @@ Suspended. A resumed run keeps the status `suspended` but has no open wait, so i
 
 - `GET /api/runs` takes `filter=progress` (queued and running runs plus runs waiting for a person; `filter=active` keeps
   its old meaning) and the status value `waiting_person`, alone or in the status list.
+- With `filter=history` (runs that ended), `from` and `to` apply to when the run ended, as the Home figures count
+  (Phase 3.6); with the other filters they apply to when it was asked for.
 - Each row whose run has an open wait carries `waiting_for: {kind, ref}`, read for the whole page in one query. For a
   task, `ref` is the task id; the **Waiting for** column links to it in the Task inbox (`#/inbox?task=ID`).
 - The In progress summary line adds "· N waiting for a person".

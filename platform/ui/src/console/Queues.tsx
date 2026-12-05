@@ -105,9 +105,9 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   const [dialog, setDialog] = useState<null | { kind: "edit"; queue: WorkQueue | null } | { kind: "models" } | { kind: "import" }>(null);
   // a queue's own page, in place of the list; #/queues?queue=<id> (Work queue insights) opens it
   const [openId, setOpenId] = useState<string | null>(() => addressQuery().get("queue"));
-  // the list in the address (Phase 3.1): #/queues?q=…&group=folder&page=2, while no queue is open
-  const filters = useListState({ page: "queues", keys: ["q", "group", "page"], text: ["q"], active: !openId });
-  const q = filters.values.q;
+  // the list in the address (Phase 3.1): #/queues?q=…&waiting=1&group=folder&page=2, while no queue is open
+  const filters = useListState({ page: "queues", keys: ["q", "waiting", "group", "page"], text: ["q"], active: !openId });
+  const q = filters.values.q, onlyWaiting = !!filters.values.waiting;
   const [size, setSize] = useRowsPerPage("queues", 50);
   const group = groupChoice(QUEUE_GROUPS, filters.values.group);
   const [folded, fold] = useFolded(filters.values.group);
@@ -122,7 +122,12 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   useEffect(() => { setAddressKeys("queues", { queue: null }); }, []);   // the queue named in the address is open; the address then keeps the list
   useEffect(() => { const t = setInterval(() => { if (!dialog && !openId) load(); }, 10_000); return () => clearInterval(t); }, [load, dialog, openId]);
   const poolName = (id?: string | null) => id ? pools.find((p) => p.id === id)?.name ?? id : "Not chosen";
-  const shown = useMemo(() => (list ?? []).filter((x) => !q.trim() || (x.name + " " + (x.description ?? "") + " " + (x.bot_path ?? "")).toLowerCase().includes(q.trim().toLowerCase())), [list, q]);
+  // Has waiting items (Phase 3.6, the Home figure Work items waiting): queues with new or retry items, most waiting first
+  const shown = useMemo(() => {
+    const hit = (list ?? []).filter((x) => (!q.trim() || (x.name + " " + (x.description ?? "") + " " + (x.bot_path ?? "")).toLowerCase().includes(q.trim().toLowerCase()))
+      && (!onlyWaiting || waiting(x) > 0));
+    return onlyWaiting ? [...hit].sort((a, b) => waiting(b) - waiting(a)) : hit;
+  }, [list, q, onlyWaiting]);
   const pageOf = pageRows(shown, filters.page, size);
 
   const totals = (list ?? []).reduce((t, x) => ({ waiting: t.waiting + waiting(x), failed: t.failed + (x.counts.failed ?? 0), overdue: t.overdue + (x.overdue ?? 0) }), { waiting: 0, failed: 0, overdue: 0 });
@@ -157,6 +162,8 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <span className="cc-list-search"><TextInput type="search" aria-label="Search work queues" placeholder="Search work queues" value={q} onChange={(e) => filters.set({ q: e.target.value })} /></span>
+          <label className={"cc-chip-check" + (onlyWaiting ? " is-on" : "")}>
+            <input type="checkbox" checked={onlyWaiting} onChange={(e) => filters.set({ waiting: e.target.checked ? "1" : "" })} /> Has waiting items</label>
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Work queues list tools">
           <GroupBy choices={QUEUE_GROUPS} value={group?.key ?? ""} onChange={(g) => filters.set({ group: g })} />
@@ -165,7 +172,7 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
       </div>
       <div className="cc-list-panel">
         <FilterSummary table="Work queues list" shown={shown.length} total={list?.length ?? null} noun={["queue", "queues"]}
-          chips={chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }])} onClear={() => filters.reset(["group"])} />
+          chips={chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "waiting", label: "Has waiting items", text: () => "yes" }])} onClear={() => filters.reset(["group"])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Work queues list">
             <thead><tr><th scope="col">Status</th><th scope="col">Queue</th><th scope="col">Agent</th><th scope="col">Runner pool</th><th scope="col">Waiting</th>

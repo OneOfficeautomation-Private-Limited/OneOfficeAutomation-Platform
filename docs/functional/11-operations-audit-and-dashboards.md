@@ -81,10 +81,28 @@ Since Phase 3.1 (December 2026) every list follows one standard, built from shar
 ## 2. Home
 
 Home shows its figures in two strips of equal cells, **Runs · last 24 hours** and **Platform**, red only when
-something is wrong; each figure opens the page behind it. It shows, for the person signed in: agents in the repository, runners online of the total, runs running and queued,
+something is wrong; each figure opens its list already filtered, so the list shows what the figure counts (Phase 3.6,
+table below). It shows, for the person signed in: agents in the repository, runners online of the total, runs running and queued,
 schedules, runs per day (counted in the viewer's time zone), the most-run agents, recent failures, work items waiting,
 open tasks, their recently used agents and recent runs, and hours saved over 30 days (minutes saved per successful run,
 [document 08](08-repository-versions-and-templates.md)).
+
+| Figure | Opens | Counts |
+|---|---|---|
+| Running now | `#/activity?tab=progress&status=running` | runs running |
+| Waiting for a person (only when some) | `#/activity?tab=progress&status=waiting_person` | suspended runs whose open wait is a task |
+| Waiting to start | `#/activity?tab=progress&status=queued` | runs queued |
+| Succeeded, Failed | `#/activity?tab=completed&status=success` (or `failed`) `&period=24h` | runs that **ended** in the last 24 hours |
+| Success rate | `#/activity?tab=completed&period=24h&group=status` | succeeded of succeeded and failed |
+| Runners online | `#/devices?status=online,busy,maintenance` | switched-on runners seen lately, busy or in maintenance too |
+| Agents (Public) | `#/automation` | every item checked in |
+| Active schedules | `#/schedules?state=on` | schedules switched on |
+| Work items waiting | `#/queues?waiting=1` (Has waiting items: queues with new or retry items, most first) | new and retry items |
+| Tasks waiting for you | `#/inbox` | open tasks for you or taken by you |
+
+A figure has no link when the person's role may not open its list. The Completed tab's period counts runs by when they
+ended, as the figures do (`GET /api/runs` with `filter=history`: `from` and `to` apply to `finished`, index
+`runs_finished`, schema 56), so "Failed: 4" opens 4 runs. Insights > Overview builds its run links the same way.
 
 ## 3. Agent Activity: In progress and Scheduled
 

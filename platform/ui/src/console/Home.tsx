@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import type { CrApi, CrUser, Dashboard } from "../api/cr";
-import { HelpButton, IconTile, type HelpTopic, PageError } from "../components";
+import { HelpButton, IconTile, type HelpTopic, PageError, listQuery } from "../components";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 const HELP: HelpTopic = { title: "Status", about: "How your agents are doing at a glance, and a way back to what you were working on. Only what your role may see is shown.",
   items: [
-    { name: "Figures", text: "Running now, waiting, succeeded and failed in the last 24 hours, the success rate, runners online, agents, schedules, work items and hours saved. Click one to open the page behind it." },
+    { name: "Figures", text: "Running now, waiting, succeeded and failed in the last 24 hours, the success rate, runners online, agents, schedules, work items and hours saved. Click one to open its list already filtered, showing the same runs, runners or items it counts." },
     { name: "Runs in the last 7 days", text: "Each day's runs, by how they ended." },
     { name: "Recent failures", text: "The latest runs that failed, with why; click one to open it in Agent Activity." },
     { name: "Most used agents", text: "The agents run most in the last 7 days." },
@@ -35,23 +35,32 @@ export function Home({ api, user, pageHref }: { api: CrApi; user: CrUser; pageHr
     api.dashboard(tz).then(setD, (e) => setError(e instanceof Error ? e.message : String(e)));
   }, [api]);
   const can = (p: string) => user.permissions.includes(p);
-  const link = (page: string, perm?: string) => !perm || can(perm) ? pageHref(page) : undefined;
+  /** A figure opens its list already filtered (Phase 3.6), so the list shows what the figure counts. */
+  const link = (page: string, perm?: string, keys?: Record<string, string>) => {
+    if (perm && !can(perm)) return undefined;
+    const href = pageHref(page), q = keys ? listQuery(keys) : "";
+    return href && q ? href + "?" + q : href;
+  };
 
   // 13 Nov 2026 round 2, item 1 (H1): two labelled strips of equal cells, no icons; red only when something is wrong
   type Figure = { n: string; label: string; href?: string; bad?: boolean };
   const runs: Figure[] = d ? [
-    { n: String(d.running), label: "Running now", href: link("activity", "runs.view") },
-    { n: String(d.queued), label: "Waiting to start", href: link("activity", "runs.view") },
-    { n: String(d.success_24h), label: "Succeeded", href: link("activity", "runs.view") },
-    { n: String(d.failed_24h), label: "Failed", href: link("activity", "runs.view"), bad: d.failed_24h > 0 },
-    { n: d.success_rate_24h == null ? "—" : d.success_rate_24h + "%", label: "Success rate", bad: d.success_rate_24h != null && d.success_rate_24h < 80 },
+    { n: String(d.running), label: "Running now", href: link("activity", "runs.view", { tab: "progress", status: "running" }) },
+    // shown only when some run waits for a person to do a task (Phase 3.6)
+    ...(d.waiting_person ? [{ n: String(d.waiting_person), label: "Waiting for a person", href: link("activity", "runs.view", { tab: "progress", status: "waiting_person" }) }] : []),
+    { n: String(d.queued), label: "Waiting to start", href: link("activity", "runs.view", { tab: "progress", status: "queued" }) },
+    { n: String(d.success_24h), label: "Succeeded", href: link("activity", "runs.view", { tab: "completed", status: "success", period: "24h" }) },
+    { n: String(d.failed_24h), label: "Failed", href: link("activity", "runs.view", { tab: "completed", status: "failed", period: "24h" }), bad: d.failed_24h > 0 },
+    { n: d.success_rate_24h == null ? "—" : d.success_rate_24h + "%", label: "Success rate", href: link("activity", "runs.view", { tab: "completed", period: "24h", group: "status" }),
+      bad: d.success_rate_24h != null && d.success_rate_24h < 80 },
     { n: d.avg_duration_ms_24h ? duration(d.avg_duration_ms_24h) : "—", label: "Average run time" },
   ] : [];
   const platform: Figure[] = d ? [
-    { n: d.devices_online + " / " + d.devices_total, label: "Runners online", href: link("devices", "devices.view"), bad: d.devices_total > 0 && d.devices_online === 0 },
+    // online counts every switched-on runner seen lately, busy or in maintenance too
+    { n: d.devices_online + " / " + d.devices_total, label: "Runners online", href: link("devices", "devices.view", { status: "online,busy,maintenance" }), bad: d.devices_total > 0 && d.devices_online === 0 },
     { n: String(d.bots), label: "Agents (Public)", href: link("automation", "repo.view") },
-    { n: String(d.schedules), label: "Active schedules", href: link("schedules", "schedules.view") },
-    ...(d.queue_items_waiting !== undefined ? [{ n: String(d.queue_items_waiting), label: "Work items waiting", href: link("queues") }] : []),
+    { n: String(d.schedules), label: "Active schedules", href: link("schedules", "schedules.view", { state: "on" }) },
+    ...(d.queue_items_waiting !== undefined ? [{ n: String(d.queue_items_waiting), label: "Work items waiting", href: link("queues", undefined, { waiting: "1" }) }] : []),
     { n: (d.hours_saved_30d ?? 0) + " h", label: "Hours saved (30 days)" },
     { n: String(d.open_tasks ?? 0), label: "Tasks waiting for you", href: link("inbox") },
   ] : [];

@@ -257,6 +257,43 @@ class RunWaitsTest {
         assertFalse(ids.apply(page.apply(Map.of("filter", "progress", "limit", "500"))).contains(person), "stopped: no longer waiting");
     }
 
+    /**
+     * Phase 3.6: each Home figure counts what the list it opens shows: runs waiting for a person, and failed or
+     * succeeded runs by when they ended (a run asked for two days ago that failed an hour ago is in the last 24 hours).
+     */
+    @Test @SuppressWarnings("unchecked")
+    void homeFiguresMatchTheListsTheyOpen() {
+        String person = running();
+        String task = (String) cr.runRequest(dev, person, "create_task", Map.of("title", "Approve INV-10", "assignee", "role:admin")).get("task_id");
+        suspend(person, Map.of("kind", "task", "ref", task));
+        finishSuspended(person);
+        String late = running();
+        cr.finish(dev, late, Map.of("status", "failed", "error", Map.of("code", "X.FAILED", "message", "x")));
+        db.update("UPDATE runs SET created = ?, finished = ? WHERE id = ?", Instant.now().minusSeconds(2 * 86_400), Instant.now().minusSeconds(3600), late);
+        String old = running();
+        cr.finish(dev, old, Map.of("status", "success"));
+        db.update("UPDATE runs SET created = ?, finished = ? WHERE id = ?", Instant.now().minusSeconds(3 * 86_400), Instant.now().minusSeconds(2 * 86_400), old);
+
+        Map<String, Object> d = cr.dashboard(admin, null);
+        String since = Instant.now().minusSeconds(86_400).toString();
+        java.util.function.Function<Map<String, String>, Map<String, Object>> list = q -> cr.runsPage(admin, q);
+        java.util.function.Function<Map<String, Object>, Set<Object>> ids = m -> new HashSet<>(((List<Map<String, Object>>) m.get("runs")).stream().map(r -> r.get("id")).toList());
+        Map<String, Object> failed = list.apply(Map.of("filter", "history", "status", "failed", "from", since, "limit", "500"));
+        assertTrue(ids.apply(failed).contains(late), "ended in the last 24 hours, though asked for before");
+        assertEquals(((Number) d.get("failed_24h")).longValue(), ((Number) failed.get("total")).longValue(), "Failed: the figure and its list");
+        Map<String, Object> succeeded = list.apply(Map.of("filter", "history", "status", "success", "from", since, "limit", "500"));
+        assertFalse(ids.apply(succeeded).contains(old), "ended two days ago");
+        assertEquals(((Number) d.get("success_24h")).longValue(), ((Number) succeeded.get("total")).longValue(), "Succeeded: the figure and its list");
+        Map<String, Object> waiting = list.apply(Map.of("filter", "progress", "status", "waiting_person", "limit", "500"));
+        assertTrue(ids.apply(waiting).contains(person));
+        assertEquals(((Number) d.get("waiting_person")).longValue(), ((Number) waiting.get("total")).longValue(), "Waiting for a person: the figure and its list");
+        // In progress and Suspended still go by when a run was asked for
+        assertFalse(ids.apply(list.apply(Map.of("filter", "suspended", "from", Instant.now().plusSeconds(60).toString(), "limit", "500"))).contains(person));
+        cr.control(admin, person, "stop", null);
+        assertEquals(((Number) cr.dashboard(admin, null).get("waiting_person")).longValue(),
+            ((Number) list.apply(Map.of("filter", "progress", "status", "waiting_person", "limit", "500")).get("total")).longValue());
+    }
+
     @Test void aDatabaseAt36GetsTheWaitsTable() throws Exception {
         try (Db old = SchemaUpgradeTest.fresh()) {
             SchemaUpgradeTest.upTo(old, 36);

@@ -23,7 +23,7 @@ export type ApiKey = { id: string; name: string; created?: string; expires?: str
 export type SignIn = { user?: CrUser; token?: string; mfa_required?: boolean; mfa_token?: string };
 /** The Home page's figures (GET dashboard). */
 export type Dashboard = {
-  running: number; queued: number; success_24h: number; failed_24h: number; success_rate_24h?: number | null; avg_duration_ms_24h?: number | null;
+  running: number; queued: number; waiting_person?: number; success_24h: number; failed_24h: number; success_rate_24h?: number | null; avg_duration_ms_24h?: number | null;
   devices_online: number; devices_total: number; bots: number; schedules: number; queue_items_waiting?: number; hours_saved_30d?: number; open_tasks?: number;
   my_recent_agents?: { path: string; latest_version: number; locked_by?: string | null; updated?: string }[];
   my_recent_runs?: { id: string; bot_path: string; status: string; created?: string; finished?: string }[];

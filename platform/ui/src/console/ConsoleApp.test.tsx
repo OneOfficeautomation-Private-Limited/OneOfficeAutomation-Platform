@@ -2353,6 +2353,24 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "queues/q1/start" }));
   });
 
+  it("opens Work queues from the Home figure with only the queues that have waiting items, most first (Phase 3.6)", async () => {
+    history.replaceState(null, "", "#/queues?waiting=1");
+    const { api } = fakeServer({ signedIn: admin });
+    const base = api.queues.bind(api);
+    api.queues = async () => [...await base(), { id: "q2", name: "Exceptions", max_attempts: 1, processing: false, counts: {} },
+      { id: "q3", name: "Refunds", max_attempts: 1, processing: false, counts: { new: 9 } }];
+    render(<ConsoleApp api={api} />);
+    const table = await screen.findByRole("table", { name: "Work queues list" });
+    await within(table).findByText("Refunds");
+    expect(within(table).queryByText("Exceptions")).toBeNull();   // nothing waiting
+    const names = within(table).getAllByRole("row").map((r) => r.textContent ?? "").filter((t) => /Refunds|Vendor invoices/.test(t));
+    expect(names[0]).toContain("Refunds");   // 9 waiting before 4
+    expect(screen.getByRole("group", { name: "Filters in use" }).textContent).toContain("Has waiting items");
+    fireEvent.click(screen.getByLabelText("Has waiting items"));
+    await within(table).findByText("Exceptions");
+    await waitFor(() => expect(location.hash).toBe("#/queues"));
+  });
+
   it("shows a queue's tags and exception kinds, filters by tag, and unlocks, tags, copies, moves and deletes finished items (G31)", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "queues.work", "queues.manage"] } as typeof admin });
     const base = api.queues.bind(api);

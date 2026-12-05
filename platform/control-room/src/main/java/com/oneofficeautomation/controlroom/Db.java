@@ -935,6 +935,8 @@ public final class Db implements AutoCloseable {
         "CREATE TABLE trigger_firings (id VARCHAR(40) PRIMARY KEY, trigger_id VARCHAR(40) NOT NULL, fired TIMESTAMP NOT NULL, outcome VARCHAR(20) NOT NULL, "
             + "run_id VARCHAR(40), source VARCHAR(60), detail VARCHAR(2000))",
         "CREATE INDEX trigger_firings_trigger ON trigger_firings (trigger_id, fired)",
+        // Phase 3.6: Completed runs are counted by when they ended (as the Home figures are), so the period needs this
+        "CREATE INDEX runs_finished ON runs (finished)",
     };
 
     /** The schema version this release needs. */

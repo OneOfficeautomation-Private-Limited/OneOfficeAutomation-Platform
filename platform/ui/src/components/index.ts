@@ -30,7 +30,7 @@ export { CommandPalette, fromMenu, fuzzyScore, offeredCommands, rankCommands, sh
 export { Markdown } from "./Markdown";
 export { StepDiff, diffFlows, changedOnly, stepChanges, valueText, type DiffFlow, type DiffRow, type FlowDiff } from "./StepDiff";
 export { CodeEditor, CodeField, languageOfFile, LANGUAGE_NAMES, type CodeLanguage } from "./CodeEditor";
-export { useListState, setAddressKeys, addressQuery, pageOfHash, TEXT_WAIT_MS, type ListOptions, type ListState } from "./useListState";
+export { useListState, setAddressKeys, addressQuery, listHref, listQuery, pageOfHash, TEXT_WAIT_MS, type ListOptions, type ListState } from "./useListState";
 export { FilterSummary, chipsOf, periodChip, type ChipDef, type FilterChip } from "./FilterSummary";
 export { Pager, ROWS_PER_PAGE, useRowsPerPage, clampPage, lastPage, pageRows } from "./Pager";
 export { groupRows, groupChoice, NO_VALUE, type GroupChoice, type RowGroup } from "./groupRows";

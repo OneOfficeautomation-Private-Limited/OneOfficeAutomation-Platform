@@ -27,7 +27,9 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 ## 1. Your working day at a glance
 
 1. Open **Monitor > Overview** (Status and Dashboards) for everything that needs attention in one list. Check
-   failed runs, open alerts and runners online.
+   failed runs, open alerts and runners online. Each figure on Status opens its list already filtered: **Failed**
+   opens the runs that failed in the last 24 hours, **Waiting for a person** (shown when some run waits) the runs
+   waiting for a task, and **Work items waiting** the queues that have waiting items, most first.
 2. Open **Run > Agent Activity**: the **In progress** tab shows what runs now and what waits.
 3. Look at **Run > Work queues** for items past their service level (a red "overdue" pill).
 4. Look at **Run > Triggers** for any trigger whose **Status** is **error**.
