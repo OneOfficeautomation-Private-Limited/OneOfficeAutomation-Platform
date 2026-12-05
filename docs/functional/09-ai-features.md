@@ -147,6 +147,17 @@ Outputs: `answer`, `status` (`completed`, `limit_reached`, `stopped`; with outpu
 `outputs` (requested output fields), `trace` (each model turn and tool call) and `tokens`. The action's time limit is
 30 minutes. Tool agents travel with the run like child agents.
 
+Code analysis checks AI agent steps with three rules (Phase 4.6, [document 08](08-repository-versions-and-templates.md),
+section 11):
+
+| Rule | Severity | Finds |
+| --- | --- | --- |
+| `ai_agent_limits` | warning | `max_duration_seconds` 0 or missing; `max_steps` above the threshold (25); `max_tokens_total` above the threshold (200,000); any of the three given as a variable or expression. Missing turns and tokens count as the step's defaults (8 and 60,000). |
+| `ai_agent_sensitive_tools` | warning | A tool on the rule's `tools` list (agent id, path or folder; `mcp:NAME`, `mcp:*`, `a2a:NAME`, `a2a:*`) that the step does not name in `sensitive_tools`; with `open_mcp_servers`, an `mcp_server_url` with no `mcp_tools`; with `need_approvers`, `sensitive_tools` with no `approvers` |
+| `ai_agent_tool_description` | error | A tool agent (`tools`) whose latest version has no description, which fails at run time with `AGENT.TOOL_UNDOCUMENTED`. Analysis without the repository (Studio not signed in) adds one `info` note instead; notes are not counted as warnings. |
+
+`sensitive_tools` accepts `mcp:*` for every tool of the step's own MCP server.
+
 ## 10. Web goal agent
 
 The web goal agent (`ooa.web_agent`) works a web page from a plain-language goal: **Start web agent session** opens a

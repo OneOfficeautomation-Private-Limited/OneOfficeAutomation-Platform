@@ -555,6 +555,18 @@ to the other. So is every step of a blocked toolkit. Toolkits are named by id (A
 ending in `*` covers every toolkit that starts with it. With **Refuse check-ins that have errors**, such agents cannot be
 checked in to the folders the policy is given to.
 
+Three code analysis rules look at AI agent steps (**Run AI agent**). All three are on at first:
+
+| Rule | Severity | What it finds | Settings |
+| --- | --- | --- | --- |
+| **AI agent limits** (`ai_agent_limits`) | Warning | An AI agent step with no time limit (**max_duration_seconds** 0 or empty), more model turns or tokens than the thresholds, or a limit taken from a variable (its value is only known when the agent runs) | **max steps** (25 at first) and **max tokens** (200,000 at first) |
+| **AI agent sensitive tools** (`ai_agent_sensitive_tools`) | Warning | A tool on the rule's list that a step uses without ticking **Needs a person's approval**; a step whose MCP server offers every tool (no **mcp_tools** listed); and a step with tools that need approval but no **approvers** (in an unattended run nobody can say yes, so they are refused, unless the folder's AI guardrails name approvers) | **tools**: agent ids, agent paths, folders (every agent in them), `mcp:NAME` (an outside MCP server, or a tool of the step's own MCP server), `mcp:*` (every MCP tool), `a2a:NAME` and `a2a:*` (outside agents); **open mcp servers** and **need approvers** switch the other two checks on or off |
+| **AI agent tool description** (`ai_agent_tool_description`) | Error | An agent used as a tool whose latest version has no description. The AI agent reads the description to choose its tools, so such a step fails when it runs (`AGENT.TOOL_UNDOCUMENTED`); the rule finds it at check-in instead | None |
+
+OneAgentStudio checks agents with the built-in rules when it is not signed in to One CommandCenter. It has no agent
+repository then, so it cannot read the tool agents: **AI agent tool description** shows a note instead ("Not checked
+here"), and the check-in checks it.
+
 A folder follows its own policy of each kind, or else the nearest folder above it that has one; a folder can have one
 policy of each kind. Folders with no code analysis policy anywhere above them follow **Default code analysis**, which
 cannot be deleted (change its rules to change the default). The page is in the menu for people with `settings.manage`,
