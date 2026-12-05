@@ -130,6 +130,26 @@ class WorkQueueUpgradesTest {
         assertEquals("CR.FORBIDDEN", code(() -> cr.platform.queueTools.transfer(rita, "rita", qid, closed, Map.of(), false, null)));
     }
 
+    /** Phase 3.11: a bulk change needs permission to work queues and, on a queue with members, to be an owner or participant. */
+    @Test void bulkChangeNeedsPermissionAndMembership() {
+        String a = add(Map.of("n", 1));
+        ControlRoom.User vic = user("vic", "viewer");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.platform.changeItems(vic, qid, List.of(a), 1, null, null)), "a viewer may not change items");
+        ControlRoom.User rita = user("rita", "bot_runner");
+        assertEquals(1, cr.platform.changeItems(rita, qid, List.of(a), 3, null, null).get("changed"), "a queue without members follows the roles");
+        cr.platform.setQueueMembers(admin, qid, List.of(Map.of("principal", "user:admin", "role", "owner"), Map.of("principal", "user:rita", "role", "consumer")), null);
+        assertEquals("CR.FORBIDDEN", code(() -> cr.platform.changeItems(rita, qid, List.of(a), 4, null, null)), "a consumer processes items but does not change them");
+        cr.platform.setQueueMembers(admin, qid, List.of(Map.of("principal", "user:admin", "role", "owner"), Map.of("principal", "user:rita", "role", "participant")), null);
+        assertEquals(1, cr.platform.changeItems(rita, qid, List.of(a), 4, null, null).get("changed"), "a participant may");
+        assertEquals(4, ((Number) cr.platform.item(admin, qid, a).get("priority")).intValue());
+        // ids of another queue are not touched
+        String other = (String) cr.platform.saveQueue(admin, null, Map.of("name", "Other"), null).get("id");
+        String b = (String) ((List<?>) cr.platform.addItems(admin, other, List.of(Map.of("n", 2)), null).get("ids")).get(0);
+        assertEquals(0, cr.platform.changeItems(admin, qid, List.of(b), 9, null, null).get("changed"));
+        assertEquals(0, ((Number) cr.platform.item(admin, other, b).get("priority")).intValue());
+        assertTrue(audited("queue.items_change"));
+    }
+
     @Test @SuppressWarnings("unchecked")
     void agentsCommandsWithExceptionKinds() {
         run("run_1", "running");

@@ -460,13 +460,20 @@ refused (the whole list is then not added), left as it is, or given the new data
 - **Unlock** puts ticked items that are stuck in progress back to new, keeping their attempts (also **Unlock** in an
   item's **⋯** menu). An item whose run is still queued or running stays locked: stop the run first.
 - **Tags…** adds or removes tags on the ticked items (**Add tags**, **Remove tags**, separated by commas).
+- **Change…** sets the **Priority** or some **Data fields** of the ticked items at once (up to 1,000). Leave
+  **Priority** empty to keep each item's own. With a work item model, pick a field under **Field** and give its new
+  value (a number, true or false, or a date, by the field's type); without a model, type the field name and its value.
+  An empty value clears the field. Before you save, the dialog says how many items change and how many in progress
+  are skipped, for example "Changes 37 items. 3 in progress are skipped." If one item would break the model, nothing
+  is changed and the message names that item. The reference is changed one item at a time, as it may have to be
+  unique. The audit trail keeps the count, the priorities and the names of the fields, not their values.
 - **Copy to…** and **Move to…** put the ticked items in another queue (**To the queue**) as new items with the same
   data, reference, priority and tags; their attempts start again. Items being worked on stay, and so do items whose
   reference the other queue has already. You need to add items to the other queue (participant or owner when it has
   members).
 - **Delete finished items…** (in the queue's **⋯** menu) deletes **Succeeded and failed**, **Succeeded** or **Failed**
   items, optionally only those **Older than** some hours. Items waiting or in progress are never deleted here.
-- Unlock, tags, copy, move and every delete are recorded in the audit trail, whether a person or an agent did them.
+- Unlock, tags, change, copy, move and every delete are recorded in the audit trail, whether a person or an agent did them.
 - Click an item (or **Open** in its **⋯** menu) to change its data, reference or priority (the form follows the model)
   and press **Save changes**; while it is in progress you can only look at it.
 - **Validate** appears in the **⋯** menu of items **To validate**: the agent was unsure of some fields (marked red with

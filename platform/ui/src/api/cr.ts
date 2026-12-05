@@ -523,6 +523,8 @@ export class CrApi {
   purgeItems(id: string, b: { status: string; older_than_hours?: number; tags?: string[]; force?: boolean }) { return this.call<{ deleted: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/purge", b); }
   /** Copies or moves items to another queue as new items (G31). */
   transferItems(id: string, how: "copy" | "move", toQueue: string, ids: string[]) { return this.call<{ count: number; skipped: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/" + how, { to_queue: toQueue, ids }); }
+  /** Changes the priority and data fields of up to 1000 items; items in progress are skipped (Phase 3.11). A null value clears a field. */
+  changeItems(id: string, ids: string[], b: { priority?: number; set?: Record<string, unknown> }) { return this.call<{ changed: number; skipped: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/change", { ids, ...b }); }
   addItems(id: string, items: unknown[]) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items", { items }); }
   addItemsCsv(id: string, csv: string) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/csv", { csv }); }
   addItemsXlsx(id: string, file: string, sheet: string | null) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/xlsx", { file, sheet }); }

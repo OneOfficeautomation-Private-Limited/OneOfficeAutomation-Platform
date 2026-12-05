@@ -147,8 +147,38 @@ waits in `review` (To validate).
 ## 9. Changing, deleting and exporting items
 
 - **Open** an item to change its data (checked against the model), reference or priority; refused while it is in progress.
-- **Delete** removes items that are not in progress.
+  The priority is a whole number that fits the column (-2147483648 to 2147483647); a decimal or a larger number is
+  refused (`CR.BAD_INPUT`).
 - Items can be filtered by status and searched by reference or data, 1-500 per page.
+
+**Actions on ticked items.** Every one needs `queues.work`; the member place each needs is in section 13.
+
+| Action | What it does | API |
+| --- | --- | --- |
+| Retry | Failed, deferred, new and retry items go back to `new`, attempts reset to 0 | `POST /api/queues/{id}/items/retry` `{ids}` |
+| Defer | Waiting and failed items wait until a time, or until a Retry | `POST /api/queues/{id}/items/defer` `{ids, until?}` |
+| Unlock | Items stuck in progress go back to `new`, attempts kept; an item whose run is still queued or running stays | `POST /api/queues/{id}/items/unlock` `{ids}` → `{unlocked}` |
+| Tags | Adds and removes tags (only labels, so items in progress too) | `POST /api/queues/{id}/items/tag` `{ids, add, remove}` → `{changed}` |
+| Change | Sets the priority and some data fields (below) | `POST /api/queues/{id}/items/change` `{ids, priority?, set?}` → `{changed, skipped}` |
+| Copy, Move | New items in another queue with the same data, reference, priority and tags; attempts start again. Items in progress, and items whose reference the other queue has, stay | `POST /api/queues/{id}/items/copy` or `/move` `{to_queue, ids}` → `{count, skipped}` |
+| Delete | Removes items that are not in progress | `POST /api/queues/{id}/items/delete` `{ids}` |
+| Delete finished items | Removes succeeded and/or failed items, optionally older than some hours (no ticking needed) | `POST /api/queues/{id}/items/purge` `{status, older_than_hours?}` → `{deleted}` |
+
+**Change** (5 Dec 2026):
+- **Priority**: left as it is, or a whole number that fits INT.
+- **Data fields** (`set`): each field given is merged into the item's data; a field not named keeps its value, and a
+  `null` value clears the field. With a work item model, the result is checked against the model as for one item: known
+  fields only, required ones filled, values of the field's type. Without a model, any field names (1-200 characters,
+  at most 100 at a time).
+- The reference is not changed in bulk, because it may have to be unique; `_reference`, `_priority`, `_tags` and
+  `_if_exists` are refused in `set`.
+- Items in progress are skipped and counted in `skipped`. Ids of other queues are left alone.
+- All or nothing: if one item fails the model check, nothing is changed and the error (`CR.BAD_ITEM`) names the item by
+  its reference (or id).
+- Encrypted item data is decrypted, changed and stored encrypted again.
+- At most 1000 items per request (`CR.TOO_LARGE`). The other actions keep no limit, so existing API callers still work.
+- One audit record, `queue.items_change`, keeps the count, the skipped count, the priority (`was`: a count per old
+  value, `now`) and the **names** of the changed fields. Values are never written to the audit, as they can be secret.
 - **Export CSV** downloads the items (optionally by status): reference, priority, status, attempts, dates, then the
   data fields. Cells a spreadsheet would read as a formula (starting with `=`, `+`, `-`, `@`, unless a plain number)
   are prefixed with `'`.
@@ -192,7 +222,8 @@ processing ended longer ago than that, once an hour; the removal is audited as `
 | See and use every queue regardless of members | `queues.all` |
 
 Audited: `queue.save`, `queue.delete`, `queue.start`, `queue.stop`, `queue.add_items`, `queue.items_retry`,
-`queue.items_defer`, `queue.items_delete`, `queue.item_update`, `queue.item_review`, `queue.item_validate`,
+`queue.items_defer`, `queue.items_delete`, `queue.items_unlock`, `queue.items_tag`, `queue.items_change`,
+`queue.items_copy`, `queue.items_move`, `queue.item_update`, `queue.item_review`, `queue.item_validate`,
 `queue.item_reject`, `queue.members`, `queue.model_save`, `queue.model_delete`, `queue.dispatch` (failed starts).
 
 ## Related documents

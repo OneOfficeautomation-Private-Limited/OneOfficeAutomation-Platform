@@ -67,6 +67,8 @@ const HELP_QUEUE: HelpTopic = { title: "Work queue",
       + "first." },
     { name: "Tags…", text: "Adds or removes labels on the ticked items. Type a tag in Filter by tag to see only items with it (several, comma-separated: "
       + "items with all of them). Agents can take only items with given tags." },
+    { name: "Change…", text: "Sets the priority or some data fields of the ticked items at once, up to 1,000 items. With a work item model you pick its "
+      + "fields and every item is checked against it: if one fails, nothing changes. Items being worked on are skipped. The reference is changed one item at a time." },
     { name: "Copy to… and Move to…", text: "Puts the ticked items in another queue as new items with the same data, reference, priority and tags. Items "
       + "being worked on, and items whose reference the other queue has, stay." },
     { name: "Delete finished items…", text: "Deletes succeeded or failed items, optionally only those older than some hours. Needs permission to work "
@@ -234,7 +236,7 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const [sub, setSub] = useState<null | "add" | "members" | "defer" | "delete" | "tags" | "purge" | { move: boolean } | { item: string } | { validate: WorkItem }>(null);
+  const [sub, setSub] = useState<null | "add" | "members" | "defer" | "delete" | "tags" | "change" | "purge" | { move: boolean } | { item: string } | { validate: WorkItem }>(null);
   const load = useCallback(async () => {
     try { const [q, it] = await Promise.all([api.queue(id), api.queueItems(id, status, search.trim(), 200, tag.trim())]); setX(q); setItems(it); setError(null); setSelected((s) => s.filter((k) => it.items.some((i) => i.id === k))); }
     catch (e) { setError(message(e)); }
@@ -307,6 +309,7 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
             <Button kind="secondary" onClick={() => setSub("defer")}>Defer</Button>
             <Button kind="secondary" onClick={() => unlock(selected)}>Unlock</Button>
             <Button kind="secondary" onClick={() => setSub("tags")}>Tags…</Button>
+            <Button kind="secondary" onClick={() => setSub("change")}>Change…</Button>
             <Button kind="secondary" onClick={() => setSub({ move: false })}>Copy to…</Button>
             <Button kind="secondary" onClick={() => setSub({ move: true })}>Move to…</Button>
             <Button kind="danger" onClick={() => setSub("delete")}>Delete</Button>
@@ -367,6 +370,9 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
         <p>Delete {selected.length} item(s)? Items being worked on are kept.</p></Dialog>}
       {sub === "tags" && <TagsDialog count={selected.length} onClose={() => setSub(null)}
         onSave={(add, remove) => act(() => api.tagItems(x.id, selected, add, remove), "Changed the tags of " + selected.length + " item(s).")} />}
+      {sub === "change" && <ChangeItemsDialog count={selected.length} fields={x.model?.fields}
+        inProgress={selected.filter((k) => items?.items.find((i) => i.id === k)?.status === "in_progress").length} onClose={() => setSub(null)}
+        onSave={(b) => api.changeItems(x.id, selected, b).then((r) => { onNotice("Changed " + r.changed + " item(s)." + (r.skipped ? " " + r.skipped + " in progress skipped." : "")); setSelected([]); setSub(null); load(); })} />}
       {sub && typeof sub === "object" && "move" in sub && <TransferDialog api={api} from={x} move={sub.move} count={selected.length} onClose={() => setSub(null)}
         onDone={(to, name) => act(() => api.transferItems(x.id, sub.move ? "move" : "copy", to, selected).then((r) => { onNotice((sub.move ? "Moved " : "Copied ") + r.count + " item(s) to " + name
           + (r.skipped ? "; " + r.skipped + " left out, as " + name + " has their reference" : "") + "."); }), "")} />}
@@ -399,6 +405,75 @@ function TagsDialog({ count, onClose, onSave }: { count: number; onClose: () => 
       <p>Change the tags of {count} item(s). Separate tags with commas.</p>
       <Field label="Add tags">{(id) => <TextInput id={id} value={add} placeholder="urgent, north" onChange={(e) => setAdd(e.target.value)} />}</Field>
       <Field label="Remove tags">{(id) => <TextInput id={id} value={remove} onChange={(e) => setRemove(e.target.value)} />}</Field>
+    </Dialog>
+  );
+}
+
+/** The most items one change takes; One CommandCenter refuses more (Phase 3.11). */
+export const MAX_CHANGE_ITEMS = 1000;
+const INT_MIN = -2147483648, INT_MAX = 2147483647;
+type ItemChange = { priority?: number; set?: Record<string, unknown> };
+
+/**
+ * Change the priority and some data fields of the ticked items (Phase 3.11). With a work item model the fields are the
+ * model's, each with an input of its kind (as in the item's own dialog); without one, a field name and a value. The
+ * reference stays: it may have to be unique. Items in progress are skipped, and the dialog says how many first.
+ */
+export function ChangeItemsDialog({ count, inProgress, fields, onClose, onSave }: { count: number; inProgress: number; fields?: ItemModel["fields"] | null;
+  onClose: () => void; onSave: (b: ItemChange) => Promise<unknown> }) {
+  const [prio, setPrio] = useState("");
+  const [rows, setRows] = useState<{ name: string; value: string }[]>([{ name: "", value: "" }]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const kind = (name: string) => fields?.find((f) => f.name === name);
+  const named = rows.filter((r) => r.name.trim());
+  // with a model, the value of the field's kind; without, a number or true/false is kept as such (no leading zeros: 01234 stays text)
+  const value = (r: { name: string; value: string }): unknown => {
+    const t = r.value;
+    if (t === "") return null;
+    if (fields) { const f = kind(r.name); return f?.type === "number" ? Number(t) : f?.type === "boolean" ? t === "true" : t; }
+    return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(t.trim()) ? Number(t.trim()) : t === "true" ? true : t === "false" ? false : t;
+  };
+  const p = prio.trim();
+  const required = fields ? named.find((r) => r.value === "" && kind(r.name)?.required) : undefined;
+  const problem = count > MAX_CHANGE_ITEMS ? "Choose at most " + MAX_CHANGE_ITEMS + " items at a time."
+    : p && !(/^-?\d+$/.test(p) && Number(p) >= INT_MIN && Number(p) <= INT_MAX) ? "The priority is a whole number."
+    : new Set(named.map((r) => r.name.trim())).size < named.length ? "Name each field once."
+    : required ? "The field " + required.name + " is required: give it a value." : null;
+  const changing = count - inProgress;
+  const set = (i: number, part: Partial<{ name: string; value: string }>) => setRows(rows.map((r, j) => j === i ? { ...r, ...part } : r));
+  const save = () => {
+    const b: ItemChange = {};
+    if (p) b.priority = Number(p);
+    if (named.length) b.set = Object.fromEntries(named.map((r) => [r.name.trim(), value(r)]));
+    setBusy(true); setError(null);
+    onSave(b).catch((e) => { setError(message(e)); setBusy(false); });
+  };
+  const free = (i: number) => (fields ?? []).filter((f) => !rows.some((r, j) => j !== i && r.name === f.name));
+  return (
+    <Dialog open title="Change items" width={620} onClose={onClose} footer={<>
+      <Button kind="plain" onClick={onClose}>Cancel</Button>
+      <Button kind="primary" disabled={busy || !!problem || changing <= 0 || (!p && !named.length)} onClick={save}>Change items</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <p>Changes {changing} item{changing === 1 ? "" : "s"}.{inProgress ? " " + inProgress + " in progress " + (inProgress === 1 ? "is" : "are") + " skipped." : ""}</p>
+      {problem && <p className="cc-error" role="alert">{problem}</p>}
+      <Field label="Priority" hint="Empty: leave as is. Higher numbers are worked first.">{(id) => <TextInput id={id} type="number" step={1} value={prio} placeholder="Leave as is" onChange={(e) => setPrio(e.target.value)} />}</Field>
+      <h3 className="cc-log-title">Data fields</h3>
+      <p className="cc-list-hint">{fields ? "Pick fields of the work item model and give each a value. An empty value clears the field."
+        : "A field name and its value. A number, true or false is kept as such; an empty value removes the field."} The reference is changed one item at a time, as it may have to be unique.</p>
+      <table className="st-table" aria-label="Data fields to change">
+        <thead><tr><th scope="col">Field</th><th scope="col">New value</th><th scope="col"><span className="st-sr">Remove</span></th></tr></thead>
+        <tbody>{rows.map((r, i) => { const f = kind(r.name); return <tr key={i}>
+          <td>{fields ? <Select aria-label={"Field " + (i + 1)} value={r.name} onChange={(e) => set(i, { name: e.target.value, value: "" })}
+            options={[{ value: "", label: "Choose a field" }, ...free(i).map((m) => ({ value: m.name, label: m.name + (m.required ? " *" : "") + " (" + m.type + ")" }))]} />
+            : <TextInput aria-label={"Field " + (i + 1) + " name"} value={r.name} placeholder="status_note" onChange={(e) => set(i, { name: e.target.value })} />}</td>
+          <td>{f?.type === "boolean"
+            ? <Select aria-label={"Field " + (i + 1) + " value"} value={r.value} onChange={(e) => set(i, { value: e.target.value })} options={[{ value: "", label: "(empty)" }, { value: "true", label: "True" }, { value: "false", label: "False" }]} />
+            : <TextInput aria-label={"Field " + (i + 1) + " value"} type={f?.type === "number" ? "number" : f?.type === "date" ? "date" : "text"} value={r.value} disabled={!!fields && !f}
+              onChange={(e) => set(i, { value: e.target.value })} />}</td>
+          <td><Button kind="plain" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</Button></td></tr>; })}</tbody>
+      </table>
+      <Button kind="plain" disabled={!!fields && rows.length >= fields.length} onClick={() => setRows([...rows, { name: "", value: "" }])}>Add field</Button>
     </Dialog>
   );
 }
