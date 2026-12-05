@@ -1324,8 +1324,11 @@ public final class Platform {
         db.tx(() -> {
             List<Object> params = new ArrayList<>(List.of(qid));
             params.addAll(wanted);
-            List<Map<String, Object>> rows = db.query("SELECT id, reference, status, priority" + (set.isEmpty() ? "" : ", data") + " FROM queue_items WHERE queue_id = ? AND id IN ("
-                    + String.join(",", Collections.nCopies(wanted.size(), "?")) + ") ORDER BY created", params.toArray());
+            String where = "queue_id = ? AND id IN (" + String.join(",", Collections.nCopies(wanted.size(), "?")) + ") ORDER BY created";   // placeholders only
+            // the data is read only when data fields change; a priority change does not need it
+            List<Map<String, Object>> rows = set.isEmpty()
+                    ? db.query("SELECT id, reference, status, priority FROM queue_items WHERE " + where, params.toArray())
+                    : db.query("SELECT id, reference, status, priority, data FROM queue_items WHERE " + where, params.toArray());
             for (Map<String, Object> i : rows) {
                 String iid = (String) i.get("id");
                 if ("in_progress".equals(i.get("status"))) { n[1]++; continue; }

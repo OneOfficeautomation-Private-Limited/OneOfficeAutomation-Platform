@@ -2397,17 +2397,24 @@ public final class ControlRoom {
         // what the page's suspended runs wait for, in one query (Phase 3.7); a callback's own id says nothing to people
         List<String> suspended = out.stream().filter(r -> "suspended".equals(r.get("status"))).map(r -> (String) r.get("id")).toList();
         if (!suspended.isEmpty()) {
-            List<Object> wp = new ArrayList<>();
-            Map<String, Map<String, Object>> waits = new HashMap<>();
-            for (Map<String, Object> w2 : db.query("SELECT run_id, kind, ref FROM run_waits WHERE status = 'waiting' AND step_id IS NOT NULL AND " + sqlIn("run_id", suspended, wp), wp.toArray())) {
-                Map<String, Object> wf = new LinkedHashMap<>();
-                wf.put("kind", w2.get("kind"));
-                wf.put("ref", "callback".equals(w2.get("kind")) ? null : w2.get("ref"));
-                waits.put((String) w2.get("run_id"), wf);
-            }
+            Map<String, Map<String, Object>> waits = waitingFor(suspended);
             for (Map<String, Object> r : out) if (waits.containsKey(r.get("id"))) r.put("waiting_for", waits.get(r.get("id")));
         }
         return Map.of("runs", out, "total", total, "offset", offset, "limit", limit);
+    }
+
+    /** What each of these suspended runs waits for (kind and ref), in one query; a callback's own id is left out. */
+    private Map<String, Map<String, Object>> waitingFor(List<String> runIds) {
+        List<Object> wp = new ArrayList<>();
+        String where = sqlIn("run_id", runIds, wp);   // run_id IN (?,?,...): placeholders only
+        Map<String, Map<String, Object>> waits = new HashMap<>();
+        for (Map<String, Object> w : db.query("SELECT run_id, kind, ref FROM run_waits WHERE status = 'waiting' AND step_id IS NOT NULL AND " + where, wp.toArray())) {
+            Map<String, Object> wf = new LinkedHashMap<>();
+            wf.put("kind", w.get("kind"));
+            wf.put("ref", "callback".equals(w.get("kind")) ? null : w.get("ref"));
+            waits.put((String) w.get("run_id"), wf);
+        }
+        return waits;
     }
 
     public static int intOr(String v, int dflt) { try { return v == null ? dflt : Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return dflt; } }
