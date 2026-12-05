@@ -131,7 +131,11 @@ public final class CodeAnalysis {
             if (changed.get(e.getKey()) instanceof Map<?, ?> c) {
                 if (c.get("enabled") instanceof Boolean b) r.put("enabled", b);
                 if (c.get("severity") instanceof String sv) r.put("severity", sv);
-                if (c.get("params") instanceof Map<?, ?> pm) { Map<String, Object> p = new LinkedHashMap<>((Map<String, Object>) r.get("params")); p.putAll((Map<String, Object>) pm); r.put("params", p); }
+                if (c.get("params") instanceof Map<?, ?> pm) {
+                    Map<String, Object> p = new LinkedHashMap<>((Map<String, Object>) r.get("params"));
+                    p.putAll(yesNo(p, (Map<String, Object>) pm));
+                    r.put("params", p);
+                }
             }
             rules.put(e.getKey(), r);
         }
@@ -173,12 +177,20 @@ public final class CodeAnalysis {
             }
             if (r.get("params") instanceof Map<?, ?> pm) {
                 if (pm.get("pattern") instanceof String pat) try { Pattern.compile(pat); } catch (RuntimeException x) { throw new OoaException("CR.BAD_INPUT", "The naming pattern is not a valid regular expression"); }
-                c.put("params", pm);
+                c.put("params", yesNo((Map<String, Object>) RULES.get(e.getKey()).get("params"), (Map<String, Object>) pm));
             }
             rules.put(e.getKey(), c);
         }
         clean.put("rules", rules);
         return clean;
+    }
+
+    /** Phase 4.6d: saved settings with yes/no settings as true or false (the rules editor saved "true" and "false" as text before). */
+    static Map<String, Object> yesNo(Map<String, Object> defaults, Map<String, Object> saved) {
+        Map<String, Object> out = new LinkedHashMap<>(saved);
+        for (var e : saved.entrySet())
+            if (defaults.get(e.getKey()) instanceof Boolean && e.getValue() instanceof String s) out.put(e.getKey(), s.strip().equalsIgnoreCase("true"));
+        return out;
     }
 
     record Violation(String rule, String severity, String stepId, String message) {

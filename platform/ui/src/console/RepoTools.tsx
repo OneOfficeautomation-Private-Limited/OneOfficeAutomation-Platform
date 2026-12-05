@@ -12,7 +12,7 @@ import { when } from "./ListParts";
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.(flow|process|form)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const size = (n: number) => n < 1024 ? n + " B" : n < 1_048_576 ? (n / 1024).toFixed(1) + " KB" : (n / 1_048_576).toFixed(1) + " MB";
-const rule = (id: string) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const rule = (id: string) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/^Ai /, "AI ");
 function save(fileName: string, text: string, type: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -227,11 +227,15 @@ export function ruleText(pol: CodePolicy): Record<string, string> {
   return Object.fromEntries(Object.entries(pol.rules).flatMap(([id, r]) => Object.entries(r.params ?? {}).map(([k, v]) => [id + "." + k, Array.isArray(v) ? v.join(", ") : String(v)])));
 }
 
-/** The policy as it is saved: each rule's use, severity and settings (numbers as numbers, lists split on commas). */
+/**
+ * The policy as it is saved: each rule's use, severity and settings (numbers as numbers, yes/no settings as true or
+ * false, lists split on commas). Phase 4.6d: yes/no settings were saved as the text "true" or "false" before.
+ */
 export function rulesToSave(pol: CodePolicy, text: Record<string, string>) {
   const rules = Object.fromEntries(Object.entries(pol.rules).map(([id, r]) => [id, { enabled: r.enabled, severity: r.severity,
     params: Object.fromEntries(Object.entries(r.params ?? {}).map(([k, old]) => { const t = text[id + "." + k] ?? "";
-      return [k, Array.isArray(old) ? t.split(",").map((x) => x.trim()).filter(Boolean) : typeof old === "number" ? Number(t) : t]; })) }]));
+      return [k, Array.isArray(old) ? t.split(",").map((x) => x.trim()).filter(Boolean) : typeof old === "number" ? Number(t)
+        : typeof old === "boolean" ? t.trim().toLowerCase() === "true" : t]; })) }]));
   return { enforce_at_checkin: pol.enforce_at_checkin, rules };
 }
 
@@ -251,7 +255,10 @@ export function CodeRules({ pol, text, edit, onPol, onText }:
         <td><strong>{rule(id)}</strong><div className="st-muted">{r.description}</div></td>
         <td><Select aria-label={"Severity of " + rule(id)} disabled={!edit} value={r.severity} onChange={(e) => set(id, { severity: e.target.value as "error" | "warning" })}
           options={[{ value: "error", label: "Error" }, { value: "warning", label: "Warning" }]} /></td>
-        <td>{Object.keys(r.params ?? {}).map((k) => <label key={k} className="cc-param">{k.replace(/_/g, " ")}
+        <td>{Object.entries(r.params ?? {}).map(([k, v]) => typeof v === "boolean"
+          ? <label key={k} className="st-check-line cc-param"><input type="checkbox" disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")}
+              checked={(text[id + "." + k] ?? String(v)) === "true"} onChange={(e) => onText({ ...text, [id + "." + k]: String(e.target.checked) })} /> {k.replace(/_/g, " ")}</label>
+          : <label key={k} className="cc-param">{k.replace(/_/g, " ")}
           <TextInput disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")} value={text[id + "." + k] ?? ""} onChange={(e) => onText({ ...text, [id + "." + k]: e.target.value })} /></label>)}</td>
       </tr>)}</tbody>
     </table>

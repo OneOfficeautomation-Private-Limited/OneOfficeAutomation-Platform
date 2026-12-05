@@ -109,6 +109,18 @@ class AiAgentRulesTest {
     }
 
     @SuppressWarnings("unchecked")
+    @Test void yesNoSettingsAreBooleans() {
+        // 4.6d: a policy saved by the rules editor before kept "false" as text; it reads, and is saved again, as false
+        Map<String, Object> old = Map.of("rules", Map.of("ai_agent_sensitive_tools", Map.of("params", Map.of("open_mcp_servers", "false", "tools", List.of("x")))));
+        Map<String, Object> params = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) CodeAnalysis.effective(old).get("rules")).get("ai_agent_sensitive_tools")).get("params");
+        assertEquals(Boolean.FALSE, params.get("open_mcp_servers"));
+        assertEquals(Boolean.TRUE, params.get("need_approvers"));
+        Map<String, Object> clean = CodeAnalysis.clean(Map.of("rules", Map.of("ai_agent_sensitive_tools", Map.of("params", Map.of("need_approvers", "true", "open_mcp_servers", false)))));
+        assertEquals(Map.of("need_approvers", true, "open_mcp_servers", false),
+                ((Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) clean.get("rules")).get("ai_agent_sensitive_tools")).get("params")));
+    }
+
+    @SuppressWarnings("unchecked")
     @Test void toolAgentsWithoutADescriptionAreFoundAtCheckIn() {
         Map<String, Object> bare = RepositoryLifecycleTest.flow("bare_tool");
         bare.put("description", "");
