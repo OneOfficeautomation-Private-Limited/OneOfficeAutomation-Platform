@@ -32,9 +32,10 @@ class TableFiltersTest {
 
     @AfterAll void stop() { db.close(); }
 
+    // an ended run has its end time, as every path that ends a run sets it (the Completed tab's period goes by it, Phase 3.6)
     void run(String id, String bot, String status, String source, String device, Instant created) {
-        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            id, bot, 1, device, status, "admin", source, created, false, false);
+        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, finished, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            id, bot, 1, device, status, "admin", source, created, created.plusSeconds(30), false, false);
     }
 
     @SuppressWarnings("unchecked")

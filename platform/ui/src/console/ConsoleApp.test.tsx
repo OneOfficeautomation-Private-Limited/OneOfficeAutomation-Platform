@@ -537,8 +537,8 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(figures).getByRole("list", { name: "Runs · last 24 hours" })).toBeTruthy();   // round 2 item 1: two labelled strips
     expect(within(figures).getByRole("list", { name: "Platform" })).toBeTruthy();
     expect(within(figures).getByText("93%")).toBeTruthy();
-    expect(within(figures).getByText("Work items waiting").closest("a")!.getAttribute("href")).toBe("#/queues");
-    expect(within(figures).getByText("Succeeded").closest("a")!.getAttribute("href")).toBe("#/activity");
+    expect(within(figures).getByText("Work items waiting").closest("a")!.getAttribute("href")).toBe("#/queues?waiting=1");   // Phase 3.6: lists open filtered
+    expect(within(figures).getByText("Succeeded").closest("a")!.getAttribute("href")).toBe("#/activity?tab=completed&status=success&period=24h");
     expect(within(figures).getByText("Hours saved (30 days)").closest("a")).toBeNull();   // no page for it
     expect(screen.getAllByText("Invoice intake", { selector: "li strong" })).toHaveLength(2);   // an agent and a run
     expect(screen.getByRole("img", { name: "Runs per day for the last 7 days" })).toBeTruthy();
