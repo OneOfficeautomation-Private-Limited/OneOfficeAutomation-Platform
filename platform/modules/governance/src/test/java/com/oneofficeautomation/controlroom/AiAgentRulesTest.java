@@ -107,4 +107,43 @@ class AiAgentRulesTest {
                 Map.of("params", Map.of("tools", List.of("Finance/Payments"), "need_approvers", false))))), null)
                 .stream().noneMatch(v -> "ai_agent_sensitive_tools".equals(v.get("rule"))));
     }
+
+    @SuppressWarnings("unchecked")
+    @Test void toolAgentsWithoutADescriptionAreFoundAtCheckIn() {
+        Map<String, Object> bare = RepositoryLifecycleTest.flow("bare_tool");
+        bare.put("description", "");
+        cr.checkin(admin, "Desk/Bare tool.flow.json", bare, "v1", true, null);
+        cr.checkin(admin, "Desk/Good tool.flow.json", RepositoryLifecycleTest.flow("good_tool"), "v1", true, null);
+        Map<String, Object> rule = (Map<String, Object>) ((Map<String, Object>) ca().policy().get("rules")).get("ai_agent_tool_description");
+        assertEquals(List.of(true, "error"), List.of(rule.get("enabled"), rule.get("severity")));
+        Map<String, Object> ai = agent("""
+            {"id":"s1","action":"ooa.ai_agent/run","args":{"tools":["good_tool","bare_tool","not_checked_in_yet"],"max_duration_seconds":60}},
+            {"id":"s2","action":"ooa.ai_agent/run","args":{"tools":["bare_tool"],"max_duration_seconds":60}}""");
+        List<Map<String, Object>> f = found("ai_agent_tool_description", ai);
+        assertEquals(List.of("s1", "s2"), f.stream().map(v -> v.get("step")).toList(), String.valueOf(f));
+        assertTrue(String.valueOf(f.get(0).get("message")).contains("Desk/Bare tool has no description"), String.valueOf(f));
+        // the latest version counts: once it has a description, the finding goes
+        cr.checkout(admin, "Desk/Bare tool.flow.json", null);
+        cr.checkin(admin, "Desk/Bare tool.flow.json", RepositoryLifecycleTest.flow("bare_tool"), "v2", false, null);
+        assertTrue(found("ai_agent_tool_description", ai).isEmpty());
+        bare.put("description", " ");
+        cr.checkout(admin, "Desk/Bare tool.flow.json", null);
+        cr.checkin(admin, "Desk/Bare tool.flow.json", bare, "v3", false, null);
+
+        // Studio's offline check cannot look: one note, not an error, and it is not counted as a warning
+        Map<String, Object> offline = CodeAnalysis.analyzeWithDefaults(ai);
+        List<Map<String, Object>> notes = ((List<Map<String, Object>>) offline.get("violations")).stream().filter(v -> "ai_agent_tool_description".equals(v.get("rule"))).toList();
+        assertEquals(1, notes.size());
+        assertEquals("info", notes.get(0).get("severity"));
+        assertTrue(String.valueOf(notes.get(0).get("message")).startsWith("Not checked here"));
+        assertEquals(((List<?>) offline.get("violations")).size() - 1, ((Number) offline.get("warnings")).intValue() + ((Number) offline.get("errors")).intValue());
+
+        // a folder policy that refuses errors refuses the check-in of the AI agent
+        cr.modules.service(com.oneofficeautomation.modules.governance.Policies.class).save(admin, null, Map.of("name", "Desk rules", "kind", "code", "folders", List.of("Desk"),
+                "rules", Map.of("enforce_at_checkin", true)), null);
+        Map<String, Object> caller = agent("""
+            {"id":"s1","action":"ooa.ai_agent/run","args":{"tools":["bare_tool"],"max_duration_seconds":60}}""");
+        caller.put("id", "desk_ai");
+        assertEquals("CR.POLICY_VIOLATION", PoliciesTest.code(() -> cr.checkin(admin, "Desk/AI.flow.json", caller, "v1", true, null)));
+    }
 }

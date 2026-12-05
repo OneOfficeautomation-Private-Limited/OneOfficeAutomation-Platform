@@ -53,6 +53,9 @@ public final class CodeAnalysis {
         rule("ai_agent_sensitive_tools", true, "warning", ordered("tools", List.of(), "open_mcp_servers", true, "need_approvers", true),
                 "AI agents ask a person before using a sensitive tool (agent ids, paths or folders, mcp:NAME, mcp:*, a2a:NAME); "
                         + "also MCP servers with every tool offered, and approval with nobody named to ask");
+        // a tool agent with no description fails at run time (AGENT.TOOL_UNDOCUMENTED): found at check-in instead
+        rule("ai_agent_tool_description", true, "error", Map.of(),
+                "Every agent an AI agent uses as a tool has a description (its latest version), which the model reads to choose it");
     }
 
     /** Settings in the order they are shown. */
@@ -390,6 +393,26 @@ public final class CodeAnalysis {
                                     + "unless the folder's AI guardrails name approvers. Name approvers (user:NAME or role:NAME)"));
                     }
                 }
+                case "ai_agent_tool_description" -> {
+                    boolean noted = false;
+                    for (Map<String, Object> s : all) {
+                        if (!AI_AGENT.equals(s.get("action"))) continue;
+                        List<String> tools = csv(args(s).get("tools"));
+                        if (tools.isEmpty()) continue;
+                        if (repo == null) {   // Studio's offline check: say so once, as a note
+                            if (!noted) out.add(new Violation("ai_agent_tool_description", "info", null, "Not checked here: whether each tool agent has a description needs "
+                                    + "One CommandCenter's repository. Sign in to check it now; check-in checks it too"));
+                            noted = true;
+                            continue;
+                        }
+                        for (String tool : tools) {
+                            Map<String, Object> f = repo.latest(tool);
+                            if (f != null && (!(f.get("description") instanceof String d) || d.isBlank()))
+                                out.add(new Violation("ai_agent_tool_description", sev, id(s), "The tool agent " + String.valueOf(repo.pathOf(tool)).replaceAll("\\.flow\\.json$", "")
+                                        + " has no description, so the AI agent cannot use it (AGENT.TOOL_UNDOCUMENTED). Add one under Properties in OneAgentStudio and check it in"));
+                        }
+                    }
+                }
                 default -> { }
             }
         }
@@ -540,9 +563,10 @@ public final class CodeAnalysis {
 
     public static Map<String, Object> report(String path, Integer version, List<Map<String, Object>> v) {
         long errors = v.stream().filter(x -> "error".equals(x.get("severity"))).count();
+        long notes = v.stream().filter(x -> "info".equals(x.get("severity"))).count();   // what an offline check could not look at (4.6)
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("path", path); m.put("version", version);
-        m.put("errors", (int) errors); m.put("warnings", v.size() - (int) errors);
+        m.put("errors", (int) errors); m.put("warnings", v.size() - (int) errors - (int) notes);
         m.put("passed", errors == 0);
         m.put("violations", v);
         return m;
