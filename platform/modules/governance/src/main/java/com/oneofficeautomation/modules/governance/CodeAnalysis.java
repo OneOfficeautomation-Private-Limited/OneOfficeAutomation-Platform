@@ -46,7 +46,20 @@ public final class CodeAnalysis {
                 "Toolkits are grouped as business, non-business (the rest) and blocked; an agent may not mix business and non-business ones");
         // Phase 2.12: a private variable is masked in logs, but writing it to a log on purpose is still a smell
         rule("private_to_log", true, "warning", Map.of(), "A private variable is written by a Log step");
+        // Phase 4.6: AI agent steps that a run can rely on to stop (Q8): a time limit, and turns and tokens within the thresholds
+        rule("ai_agent_limits", true, "warning", ordered("max_steps", 25, "max_tokens", 200_000),
+                "AI agent steps have a time limit, and their model turns and tokens stay within the thresholds (no limit given as a variable)");
     }
+
+    /** Settings in the order they are shown. */
+    private static Map<String, Object> ordered(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i + 1 < kv.length; i += 2) m.put((String) kv[i], kv[i + 1]);
+        return m;
+    }
+
+    /** The action of the AI agent step. */
+    public static final String AI_AGENT = "ooa.ai_agent/run";
     private static String label(Map<String, Object> step) {
         return step.get("args") instanceof Map<?, ?> a && a.get("label") != null ? "'" + a.get("label") + "'" : "a label";
     }
@@ -315,10 +328,50 @@ public final class CodeAnalysis {
                             }
                     }
                 }
+                case "ai_agent_limits" -> {
+                    for (Map<String, Object> s : all) {
+                        if (!AI_AGENT.equals(s.get("action"))) continue;
+                        String why = limits(args(s), num(p.get("max_steps"), 25), num(p.get("max_tokens"), 200_000));
+                        if (why != null) out.add(new Violation("ai_agent_limits", sev, id(s), "The AI agent " + why + ". Give it limits a run cannot pass"));
+                    }
+                }
                 default -> { }
             }
         }
         return out.stream().map(Violation::map).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> args(Map<String, Object> s) { return s.get("args") instanceof Map<?, ?> a ? (Map<String, Object>) a : Map.of(); }
+
+    /** A setting given as a variable or an expression ($x$, ${x}, {"expr": ...}): its value is only known when the agent runs. */
+    static boolean variable(Object v) {
+        if (v instanceof Map<?, ?>) return true;
+        return v instanceof String s && !s.isBlank() && !s.strip().matches("-?\\d+(\\.\\d+)?");
+    }
+
+    /** A number setting, or d when it is not given. */
+    static double number(Object v, double d) {
+        if (v instanceof Number n) return n.doubleValue();
+        if (v instanceof String s && s.strip().matches("-?\\d+(\\.\\d+)?")) return Double.parseDouble(s.strip());
+        return d;
+    }
+
+    /**
+     * Q8: what makes an AI agent step's limits unsafe, or null: no time limit (0 or missing), more model turns or tokens
+     * than the thresholds, or a limit given as a variable. The step's own defaults apply when a limit is missing (8 turns,
+     * 60,000 tokens), as at run time.
+     */
+    static String limits(Map<String, Object> a, int maxSteps, int maxTokens) {
+        List<String> why = new ArrayList<>();
+        Object t = a.get("max_duration_seconds"), st = a.get("max_steps"), tk = a.get("max_tokens_total");
+        if (variable(t)) why.add("takes its time limit from a variable");
+        else if (number(t, 0) <= 0) why.add("has no time limit (max_duration_seconds is 0)");
+        if (variable(st)) why.add("takes its number of model turns from a variable");
+        else if (number(st, 8) > maxSteps) why.add("may take " + (long) number(st, 8) + " model turns (threshold " + maxSteps + ")");
+        if (variable(tk)) why.add("takes its token limit from a variable");
+        else if (number(tk, 60_000) > maxTokens) why.add(String.format(Locale.ROOT, "may use %,d tokens (threshold %,d)", (long) number(tk, 60_000), maxTokens));
+        return why.isEmpty() ? null : String.join("; ", why);
     }
 
     public static String id(Map<String, Object> s) { return s.get("id") == null ? null : String.valueOf(s.get("id")); }
