@@ -18,8 +18,9 @@ items in your workspace, upload files, and work faster with keyboard shortcuts.
 8. [Find agents and actions](#8-find-agents-and-actions)
 9. [Arrange the screen to suit you](#9-arrange-the-screen-to-suit-you)
 10. [Keyboard shortcuts](#10-keyboard-shortcuts)
-11. [If it goes wrong](#11-if-it-goes-wrong)
-12. [Related guides](#related-guides)
+11. [Working with a coding agent](#11-working-with-a-coding-agent)
+12. [If it goes wrong](#12-if-it-goes-wrong)
+13. [Related guides](#related-guides)
 
 ---
 
@@ -400,7 +401,42 @@ are entries you have not seen yet; it goes once you open **What's new**.
 In One CommandCenter's lists: `/` goes to the list's search, ↓ and ↑ move between rows, Enter opens a row and Shift+F10
 opens its ⋯ menu. **?** or **Help > Keyboard shortcuts** shows them.
 
-## 11. If it goes wrong
+## 11. Working with a coding agent
+
+An AI coding agent (a tool that edits files in a folder on your instructions) can build and change agents in your
+workspace, because each agent is a plain `.flow.json` file. Give it the guidance it needs once per workspace:
+
+```
+ooa coding-skills install --dir "C:\Users\you\OOA Workspace"
+```
+
+(On Windows the program is `bin\ooa.bat` in the installation folder. Without `--dir` it uses the current folder.)
+
+It writes:
+
+| What | For | What it says |
+| --- | --- | --- |
+| `.claude/skills/ooa-build-agent/SKILL.md` | Claude Code | How agent files are made: the file format, where agents live, the command list from `ooa catalog`, keeping step ids, credentials through the vault. |
+| `.claude/skills/ooa-check-agent/SKILL.md` | Claude Code | Checking with `ooa validate --json` and `ooa repo analyze --json`, reading the problems and fixing them. |
+| `.claude/skills/ooa-run-agent/SKILL.md` | Claude Code | Running with `ooa run -i NAME=VALUE`, with secrets from `OOA_SECRET_…` environment variables. |
+| `.claude/skills/ooa-check-in/SKILL.md` | Claude Code | Checking in with `ooa repo checkin`, with an API key from the environment. |
+| A marked block in `AGENTS.md` | Other coding agents that read `AGENTS.md` | The same guidance. |
+| `.ooa/flow.v1.json` | All | The flow schema of your installation, for checks without a network. |
+
+- `--for claude` writes only the Claude Code skills, `--for codex` only the `AGENTS.md` block; the default is both.
+- In `AGENTS.md` only the text between the marks `<!-- ooa-coding-skills:begin … -->` and `<!-- ooa-coding-skills:end -->`
+  belongs to the command. Your own text before and after it is kept. A workspace without `AGENTS.md` gets one.
+- Run it again after an update: it replaces only the files and the block it wrote, and lists each file as created,
+  updated or unchanged. A second run in a row changes nothing.
+- The guidance holds no keys or passwords. For check-in and code analysis the coding agent needs One CommandCenter's
+  address in `OOA_URL` and a **Repository-only** API key in `OOA_API_KEY`, set by you (see
+  [Publishing: from a pipeline](15-publishing-to-command-center.md#12-from-a-pipeline)). The guidance tells it to check
+  in, or make a version live, only when you ask.
+
+Look at what the coding agent changed before you check it in: open the agent in Studio, or compare it with the
+repository's version (**Versions** on the **Public** tab).
+
+## 12. If it goes wrong
 
 | What you see | What to do |
 | --- | --- |
