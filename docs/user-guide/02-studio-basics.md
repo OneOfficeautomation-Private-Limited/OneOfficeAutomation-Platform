@@ -201,9 +201,9 @@ On the right, **Details** has four tabs:
 | **Triggers** | Triggers that start the agent on this computer while the workspace runs. |
 | **Dependencies** | What the agent needs and who uses it: **Child agents and agent tools**, **Scripts**, **Prompt Skills**, **Files** and **Used by**. |
 
-### 4.5 The Run dock
+### 4.5 The Output panel
 
-At the bottom, the **Run dock** has four tabs:
+At the bottom, the **Output panel** has four tabs:
 
 | Tab | Shows |
 | --- | --- |
@@ -224,7 +224,7 @@ A thin line along the bottom of OneAgentStudio shows, from left to right:
 | **One CommandCenter** | **connected as** your user name, or **not connected**. The Public tab and **Check in** need it. |
 | Workspace folder | The folder on this computer that holds your agents. A long path is cut short; point at it to see all of it. |
 | **Unsaved** | How many open items have changes that are not saved (point at it for their names), or **All saved**. |
-| Problems | For the open agent: **Not checked**, **No problems**, or how many problems the last check found. Click it to open the **Problems** tab, even when the Run dock is minimised. |
+| Problems | For the open agent: **Not checked**, **No problems**, or how many problems the last check found. Click it to open the **Problems** tab, even when the Output panel is minimised. |
 | **Runs on: this computer** | Runs you start in OneAgentStudio always run here, on your computer. |
 
 When OneAgentStudio is shown inside the console, there is no status bar: the console's own top bar takes its place.
