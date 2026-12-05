@@ -167,6 +167,9 @@ final class FullCommands {
             .param("FROM", "aa or uipath.", "1").param("SOURCE", "A bot file, or a folder of them.", "1")
             .param("OUT", "The folder for the agents and migration-report.json.", "1");
 
+        // Phase 4.1: the agent repository from a build pipeline or a coding agent, with an API key from the environment
+        RepoCommand.add(c);
+
         c.command("check", "Check whether this computer is ready for One CommandCenter.", a -> CheckCommand.run(a.o()))
             .opt("--data", "DIR", DATA).number("--port", "N", "The port it will use (default 8720).");
 

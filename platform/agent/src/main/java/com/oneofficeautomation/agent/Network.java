@@ -28,8 +28,9 @@ import java.util.*;
  * <li>Certificates: the JDK's authorities, on Windows also the Windows certificate store (so a company CA rolled out by
  * Group Policy is trusted), plus {@code ca}, a certificate file given with {@code --ca}.</li>
  * </ul>
+ * Public since Phase 4.1: {@code ooa repo} reaches One CommandCenter with the same {@code --ca} and {@code --proxy}.
  */
-record Network(Path ca, String proxy, String proxyUser, String proxyPassword) {
+public record Network(Path ca, String proxy, String proxyUser, String proxyPassword) {
     static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
 
     static {
@@ -40,7 +41,7 @@ record Network(Path ca, String proxy, String proxyUser, String proxyPassword) {
 
     static final Network DEFAULT = new Network(null, "system", null, null);
 
-    Network {
+    public Network {
         proxy = proxy == null || proxy.isBlank() ? "system" : proxy.strip();
         if (!proxy.equals("system") && !proxy.equals("none") && !proxy.equals("windows") && !proxy.matches("(windows:)?https?://[A-Za-z0-9.\\-\\[\\]:]+:\\d{1,5}/?"))
             throw new OoaException("AGENT.BAD_PROXY", "The proxy is system, none, windows or http://host:port, not " + proxy, "Set the proxy to system, none, windows (Windows sign-in to the proxy) or http://host:port.");
@@ -60,7 +61,7 @@ record Network(Path ca, String proxy, String proxyUser, String proxyPassword) {
     }
 
     /** Sets the proxy, the proxy sign-in and the trusted certificates on a client for this One CommandCenter address. */
-    void apply(HttpClient.Builder b, String baseUrl) {
+    public void apply(HttpClient.Builder b, String baseUrl) {
         b.sslContext(trust(ca));
         URI target = URI.create(baseUrl);
         boolean local = target.getHost() != null && (target.getHost().equals("localhost") || target.getHost().startsWith("127.") || target.getHost().equals("[::1]"));
@@ -78,7 +79,7 @@ record Network(Path ca, String proxy, String proxyUser, String proxyPassword) {
     }
 
     /** Whether requests go through Windows' web stack (WinHttp) for a proxy that wants Windows sign-in. */
-    boolean viaWindows() { return proxy.equals("windows") || proxy.startsWith("windows:"); }
+    public boolean viaWindows() { return proxy.equals("windows") || proxy.startsWith("windows:"); }
 
     /** The proxy password: decrypted (dpapi:), from its own file (file:) or from an environment variable (env:). */
     static char[] password(String stored) {
