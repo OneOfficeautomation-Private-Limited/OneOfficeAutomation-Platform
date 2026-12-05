@@ -158,6 +158,11 @@ export type ScheduleHistoryRow = { at: string; what: string; run_id?: string; st
 export type Trigger = { id: string; name: string; kind: string; bot_path: string; device_id?: string | null; run_as?: string | null; created_by?: string; enabled: boolean;
   status?: string | null; evaluated_on?: "runner" | "server" | null; windows_only?: boolean; fire_count?: number; last_fired?: string | null; last_error?: string | null;
   folder?: string | null; pattern?: string | null; config?: Record<string, unknown> | null };
+/** Phase 3.9: one time a trigger fired: the run it started (with that run's status, end and duration) or why it could not start (detail). */
+export type TriggerFiring = { id: string; fired: string; outcome: "started" | "failed"; run_id?: string | null; source?: string | null; detail?: string | null;
+  run_status?: string | null; run_finished?: string | null; duration_ms?: number | null };
+/** A trigger's history page: total for the filter; started and failed over the days the history is kept (0 = always). */
+export type TriggerHistory = { firings: TriggerFiring[]; total: number; started: number; failed: number; days: number };
 /** A work queue: items an agent works one by one on a runner pool, with a service level and attempts per item. */
 export type WorkQueue = { id: string; name: string; description?: string | null; bot_path?: string | null; pool_id?: string | null; sla_minutes?: number | null; max_attempts: number;
   model_id?: string | null; processing: boolean; run_as?: string | null; counts: Record<string, number>; overdue?: number; encrypt_data?: boolean | null;
@@ -496,6 +501,8 @@ export class CrApi {
   triggerMsSignInStart() { return this.call<MsSignInStart>("POST", "triggers/ms-signin"); }
   triggerMsSignInPoll(id: string) { return this.call<MsSignInState>("GET", "triggers/ms-signin/" + encodeURIComponent(id)); }
   async deleteTrigger(id: string) { await this.call("DELETE", "triggers/" + encodeURIComponent(id)); }
+  /** Phase 3.9: the trigger's firings, newest first (limit, offset, outcome started or failed). */
+  triggerHistory(id: string, params: Record<string, string>) { return this.call<TriggerHistory>("GET", "triggers/" + encodeURIComponent(id) + "/history?" + new URLSearchParams(params).toString()); }
   // ---- Work queues: queues, their items, item models (AA's work item templates), members ----
   async queues() { return (await this.call<{ queues?: WorkQueue[] }>("GET", "queues")).queues ?? []; }
   queue(id: string) { return this.call<WorkQueue & { members: { principal: string; member_role: string }[]; model?: ItemModel | null }>("GET", "queues/" + encodeURIComponent(id)); }

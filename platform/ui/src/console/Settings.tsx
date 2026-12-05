@@ -291,7 +291,8 @@ const SECTIONS: Section[] = [
       { key: "ai_enabled", label: "AI in agents", hint: "Off: every AI step fails with AI.DISABLED.", kind: "check" },
       { key: "ai_log_content", label: "Keep AI prompts and answers", hint: "Off: only the model, tokens and time are kept. On: also the prompt and answer, masked.", kind: "check" },
       { key: "work_item_retention_days", label: "Keep finished work-queue items for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
-      { key: "runner_usage_retention_days", label: "Keep runners' CPU and memory history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 }] },
+      { key: "runner_usage_retention_days", label: "Keep runners' CPU and memory history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
+      { key: "trigger_history_retention_days", label: "Keep trigger history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 }] },
     { title: "Backups", settings: [
       { key: "backup_hours", label: "Back up every", hint: "0 = never.", unit: "hours", kind: "number", min: 0, max: 168 },
       { key: "backup_keep_days", label: "Keep backups for", hint: "1 to 3650.", unit: "days", kind: "number", min: 1, max: 3650 },

@@ -109,10 +109,16 @@ class SchemaUpgradeTest {
             db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, cancel_requested, pause_requested) "
                 + "VALUES ('r_old', 'A/B.flow.json', 1, 'd1', 'success', 'jane', 'manual', CURRENT_TIMESTAMP, FALSE, FALSE)");
             assertFalse(has(db, "SELECT healed_steps FROM runs WHERE 1 = 0"));
+            assertFalse(has(db, "SELECT id FROM trigger_firings WHERE 1 = 0"));
             db.migrate();
             assertEquals(56, db.schemaVersion());
             assertNull(db.one("SELECT healed_steps FROM runs WHERE id = 'r_old'").get("healed_steps"), "old runs show nothing");
             assertTrue(Db.script("sqlserver").contains(Db.ddl("ALTER TABLE runs ADD COLUMN healed_steps INT", true)));
+            // Phase 3.9: each trigger's firings, read newest first by trigger
+            db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, run_id, source, detail) VALUES ('tfr_1', 'trg_1', CURRENT_TIMESTAMP, 'started', 'r_old', 'trigger:trg_1', NULL)");
+            assertEquals("started", db.one("SELECT outcome FROM trigger_firings WHERE trigger_id = 'trg_1'").get("outcome"));
+            assertTrue(Db.tables().contains("trigger_firings"), "backed up and moved with the rest");
+            assertTrue(Db.script("sqlserver").contains("CREATE INDEX trigger_firings_trigger ON trigger_firings (trigger_id, fired)"));
         }
     }
 

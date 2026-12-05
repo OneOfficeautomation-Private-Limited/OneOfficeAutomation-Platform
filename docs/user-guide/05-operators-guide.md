@@ -385,6 +385,19 @@ Columns: **Trigger**, **Kind** ("Checked by One CommandCenter" or "Watched on th
 **paused** or **error**). Row buttons: **Check now** (server triggers: check at once instead of waiting),
 **Pause**/**Resume**, **Edit** (name, owner, run-as user) and **Delete**.
 
+### A trigger's history
+
+Open a trigger and choose the **History** tab, or click its **Times fired** or **Last problem** in the list. Each time
+the trigger fired is one line, newest first: **Time**, **Outcome** (**Started**, or **Failed** when the agent could not
+start), **Run** (click it to open the run in Agent Activity), **Run status**, **Duration** and **Problem** (why it could
+not start; hover for the whole text). Above the list, **Outcome** shows only started or only failed firings, and a line
+says "Started N · Failed N in the last 90 days". The list shows 50 at a time; **‹** and **›** move between pages.
+
+Every kind of trigger is kept, mail rules and webhooks included. What the event carried (a file name, an email, a
+webhook body) is not kept; the run keeps the inputs it was given. Calls refused before they reach the agent, such as a
+webhook with a wrong secret, are only in the Audit Trail. The history is kept 90 days unless an administrator changes
+**Keep trigger history for** in Settings, and it is deleted with the trigger.
+
 > **Tip.** The universal poller only remembers the items present at its first check; it fires for items that appear
 > after that.
 

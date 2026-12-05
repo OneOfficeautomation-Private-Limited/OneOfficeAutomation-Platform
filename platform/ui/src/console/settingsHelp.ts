@@ -178,6 +178,7 @@ export const SETTING_HELP: Record<string, string> = {
   ai_call_retention_days: "Records of calls to AI models (for AI governance) are removed after this many days. 0 keeps them always.",
   work_item_retention_days: "Finished work-queue items are removed after this many days. Items still waiting or being worked on stay. 0 keeps them always.",
   runner_usage_retention_days: "Each runner's CPU and memory, kept every 5 minutes for the Runners tab of Operations, are removed after this many days (default 90). 0 keeps them always.",
+  trigger_history_retention_days: "Each time a trigger fires, its History tab keeps when, whether the agent started and why not. These records are removed after this many days (default 90); the runs keep their own retention. 0 keeps them always.",
   backup_hours: "One CommandCenter backs up its data this often. 0 makes no automatic backups; Back up now below still works.",
   backup_keep_days: "Backups older than this are removed, so the backup folder does not fill up.",
   backup_folder: "Where backups are written. Use a folder on another disk or a network share, so a disk failure does not take the backups too. Empty uses the data folder's backups folder.",
