@@ -1051,8 +1051,10 @@ public final class Runner {
                 Map<String, Object> d = data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000);
                 d.putAll(e.toMap());
                 emit("step.failed", sid, d);
-                // Phase 2.7 break on failure: the debugger hears of it first, then Catch or continue-on-error takes over
-                if (debugger != null) {
+                // Phase 2.7 break on failure: the debugger hears of it first, then Catch or continue-on-error takes over.
+                // Only once, on the step where the error started: not again on each block it leaves, nor on the step
+                // that ran a child agent (the child shares this debugger and was stopped on its own failing step).
+                if (debugger != null && sid.equals(e.stepId()) && !e.details().containsKey("childRunId")) {
                     Map<String, Object> err = new LinkedHashMap<>();
                     for (var en : e.toMap().entrySet()) err.put(en.getKey(), masked(en.getValue()));
                     debugger.stepFailed(frame(step), err);
