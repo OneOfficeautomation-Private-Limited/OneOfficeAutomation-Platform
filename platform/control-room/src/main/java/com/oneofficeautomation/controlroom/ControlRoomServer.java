@@ -912,6 +912,11 @@ public final class ControlRoomServer {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.platform.queueTools.transfer(u, u.username(), seg[1], String.valueOf(b.get("to_queue")), b, seg[3].equals("move"), ip));
                 }
+                // Phase 3.11: priority and data fields of several items at once
+                else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items") && seg[3].equals("change")) {
+                    Map<String, Object> b = map(body(ex));
+                    sendJson(ex, 200, cr.platform.changeItems(u, seg[1], b.get("ids") instanceof List<?> l ? (List<Object>) l : null, b.get("priority"), b.get("set"), ip));
+                }
                 else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items")) {
                     Map<String, Object> b = map(body(ex));
                     cr.platform.updateItems(u, seg[1], (List<Object>) b.get("ids"), seg[3], ControlRoom.instantOr(b.get("until")), ip);

@@ -1224,6 +1224,7 @@ public final class Platform {
         Map<String, Object> i = db.one("SELECT i.status, i.unique_ref, q.model_id FROM queue_items i JOIN queues q ON q.id = i.queue_id WHERE i.id = ? AND i.queue_id = ?", itemId, qid);
         if (i == null) throw notFound("Work item");
         if ("in_progress".equals(i.get("status"))) throw new OoaException("CR.CONFLICT", "The item is being worked on", "Change it after its run ends.");
+        Integer priority = priorityOf(changes.get("priority"));   // checked before anything is written
         if (changes.get("data") instanceof Map<?, ?> d) {
             Map<String, Object> data = new LinkedHashMap<>((Map<String, Object>) d);
             List<Map<String, Object>> fields = modelFields((String) i.get("model_id"));
@@ -1238,8 +1239,99 @@ public final class Platform {
             db.update("UPDATE queue_items SET unique_ref = ? WHERE id = ?", ref, itemId);
         }
         if (changes.containsKey("reference")) db.update("UPDATE queue_items SET reference = ?, updated = ? WHERE id = ?", changes.get("reference") == null ? null : String.valueOf(changes.get("reference")), now(), itemId);
-        if (changes.get("priority") instanceof Number n) db.update("UPDATE queue_items SET priority = ?, updated = ? WHERE id = ?", n.intValue(), now(), itemId);
+        if (priority != null) db.update("UPDATE queue_items SET priority = ?, updated = ? WHERE id = ?", priority, now(), itemId);
         cr.audit.record(by.username(), "queue.item_update", "work_item", itemId, Map.of("queue", qid, "fields", new ArrayList<>(changes.keySet())), "ok", ip);
+    }
+
+    /**
+     * A priority as the column keeps it: a whole number that fits INT, or null when none was given. Anything else is
+     * refused, where a decimal or a too-large number used to be cut quietly.
+     */
+    static Integer priorityOf(Object v) {
+        if (v == null) return null;
+        try {
+            java.math.BigDecimal d = v instanceof java.math.BigDecimal b ? b : new java.math.BigDecimal(String.valueOf(v).trim());
+            return d.stripTrailingZeros().intValueExact();
+        } catch (NumberFormatException | ArithmeticException e) {
+            throw new OoaException("CR.BAD_INPUT", "The priority must be a whole number from " + Integer.MIN_VALUE + " to " + Integer.MAX_VALUE + ", not '" + v + "'",
+                    "Give a whole number, such as 0, 5 or 10.");
+        }
+    }
+
+    /** The most items one bulk change takes (P11, 5 Dec 2026). The older bulk actions keep no limit, so API callers do not break. */
+    public static final int MAX_CHANGE_ITEMS = 1000;
+
+    /** Keys that are not data: they name the reference, priority, tags and duplicate rule when items are added. */
+    static final Set<String> ITEM_KEYS = Set.of("_reference", "_priority", "_tags", "_if_exists");
+
+    /**
+     * Changes the priority and some data fields of several items at once (Phase 3.11), as updateItem does for one:
+     * items being worked on are skipped and counted; set is merged into each item's data (a null value clears the
+     * field), checked against the queue's model and stored sealed again. All or nothing: when one item fails the
+     * model check nothing changes, and the error names that item. The reference is not changed in bulk, as it may have
+     * to be unique. One audit record keeps the count, the priorities before (a count per value) and after, and only
+     * the names of the changed fields, never their values. Returns {changed, skipped}.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> changeItems(User by, String qid, List<Object> ids, Object priorityValue, Object setValue, String ip) {
+        cr.require(by, "queues.work", "change work items");
+        requireQueue(by, qid, "add", "change work items in this queue");
+        if (ids == null || ids.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Choose at least one item");
+        List<String> wanted = ids.stream().map(String::valueOf).distinct().toList();
+        if (wanted.size() > MAX_CHANGE_ITEMS) throw new OoaException("CR.TOO_LARGE", "Change at most " + MAX_CHANGE_ITEMS + " items at a time",
+                "Change the items in parts of at most " + MAX_CHANGE_ITEMS + ".");
+        Integer priority = priorityOf(priorityValue);
+        if (setValue != null && !(setValue instanceof Map<?, ?>)) throw new OoaException("CR.BAD_INPUT", "set is an object of field names and values");
+        Map<String, Object> set = new LinkedHashMap<>();
+        if (setValue instanceof Map<?, ?> sm) for (var e : sm.entrySet()) {
+            String k = String.valueOf(e.getKey());
+            if (k.isBlank() || k.length() > 200) throw new OoaException("CR.BAD_INPUT", "Field names have 1 to 200 characters");
+            if (ITEM_KEYS.contains(k)) throw new OoaException("CR.BAD_INPUT", "'" + k + "' is not a data field",
+                    "The reference is changed one item at a time; use priority for the priority and Tags for tags.");
+            set.put(k, e.getValue());
+        }
+        if (set.size() > 100) throw new OoaException("CR.TOO_LARGE", "Change at most 100 fields at a time", "Change fewer fields at once.");
+        if (priority == null && set.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Give a priority or at least one data field to change");
+        Map<String, Object> queue = db.one("SELECT model_id FROM queues WHERE id = ?", qid);
+        List<Map<String, Object>> fields = modelFields((String) queue.get("model_id"));
+        boolean encrypt = queueTools.encrypted(qid);
+        Map<String, Integer> priorityWas = new TreeMap<>(Comparator.comparingInt(Integer::parseInt));   // the priorities before, lowest first
+        int[] n = new int[2];   // changed, skipped
+        db.tx(() -> {
+            List<Object> params = new ArrayList<>(List.of(qid));
+            params.addAll(wanted);
+            List<Map<String, Object>> rows = db.query("SELECT id, reference, status, priority" + (set.isEmpty() ? "" : ", data") + " FROM queue_items WHERE queue_id = ? AND id IN ("
+                    + String.join(",", Collections.nCopies(wanted.size(), "?")) + ") ORDER BY created", params.toArray());
+            for (Map<String, Object> i : rows) {
+                String iid = (String) i.get("id");
+                if ("in_progress".equals(i.get("status"))) { n[1]++; continue; }
+                String sealed = null;
+                if (!set.isEmpty()) {
+                    Object parsed = JsonLite.parse(queueTools.open(iid, i.get("data")));
+                    Map<String, Object> data = parsed instanceof Map<?, ?> pm ? new LinkedHashMap<>((Map<String, Object>) pm) : new LinkedHashMap<>();
+                    for (var e : set.entrySet()) { if (e.getValue() == null) data.remove(e.getKey()); else data.put(e.getKey(), e.getValue()); }
+                    if (fields != null) data = checkItem(fields, data, "Item " + (i.get("reference") == null ? iid : i.get("reference")));
+                    sealed = queueTools.seal(encrypt, iid, JsonLite.write(data));
+                }
+                // the status is checked again here: a runner may have taken the item since it was read
+                int done = sealed == null
+                        ? db.update("UPDATE queue_items SET priority = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", priority, now(), iid)
+                        : priority == null
+                        ? db.update("UPDATE queue_items SET data = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", sealed, now(), iid)
+                        : db.update("UPDATE queue_items SET data = ?, priority = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", sealed, priority, now(), iid);
+                if (done == 0) { n[1]++; continue; }
+                n[0]++;
+                if (priority != null) priorityWas.merge(String.valueOf(((Number) i.get("priority")).intValue()), 1, Integer::sum);
+            }
+            return null;
+        });
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("count", n[0]);
+        if (n[1] > 0) detail.put("skipped", n[1]);
+        if (priority != null) { Map<String, Object> wasNow = new LinkedHashMap<>(); wasNow.put("was", priorityWas); wasNow.put("now", priority); detail.put("priority", wasNow); }
+        if (!set.isEmpty()) detail.put("fields", new ArrayList<>(set.keySet()));   // names only: values can be secret
+        cr.audit.record(by.username(), "queue.items_change", "queue", qid, detail, "ok", ip);
+        return Map.of("changed", n[0], "skipped", n[1]);
     }
 
     /** Deletes items that are not being worked on; returns how many went. */
