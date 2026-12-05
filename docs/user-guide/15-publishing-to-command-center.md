@@ -16,8 +16,9 @@ in workflows; and team leads who approve what goes live.
 9. [Files the agent needs](#9-files-the-agent-needs)
 10. [Run what you published](#10-run-what-you-published)
 11. [Templates](#11-templates)
-12. [If it goes wrong](#12-if-it-goes-wrong)
-13. [Related guides](#related-guides)
+12. [From a pipeline](#12-from-a-pipeline)
+13. [If it goes wrong](#13-if-it-goes-wrong)
+14. [Related guides](#related-guides)
 
 ---
 
@@ -218,7 +219,50 @@ catalogue file** (in **Manage ▾**). On the SaaS service, **Share as template�
 For a quick start inside Studio, **Create ▾ > Agent** offers smaller patterns in its **Start from** list (blueprints)
 that are built into Studio itself (see [Studio basics](02-studio-basics.md)).
 
-## 12. If it goes wrong
+## 12. From a pipeline
+
+A build pipeline, or a coding agent working in a folder of agent files, can use the agent repository without Studio,
+with the `ooa` program (`bin\ooa.bat` on Windows) and an API key.
+
+**1. Make a Repository-only key.** In One CommandCenter, open the menu under your name, choose **My account**, then
+**Your API keys**. Give the key a name, choose **Scope: Repository only (build pipelines)**, and **Create key**. Copy
+it at once and keep it in the pipeline's secret store. A Repository-only key can list, read, check out and check in
+agents, run code analysis and make a version live, with your role's and folders' permissions, and nothing else: every
+other request is refused with `CR.FORBIDDEN` "This API key may only use the repository".
+
+**2. Give the key and the address to the pipeline.** The key is read only from an environment variable, never from a
+file or the command line: `OOA_API_KEY`, or another one named with `--key-env NAME`. The address comes from `--url` or
+`OOA_URL`. Use `--ca FILE` for a company certificate and `--proxy` for a proxy, as for a runner.
+
+**3. Use the commands.**
+
+| Command | What it does |
+| --- | --- |
+| `ooa repo list [--folder F] [--search TEXT]` | The agents you may see, with their latest and live versions and who has them checked out. |
+| `ooa repo versions PATH` | An agent's versions, newest first, with labels, author and comment. |
+| `ooa repo get PATH [--version latest\|production\|N\|LABEL] [--out FILE]` | One version of the agent file, without checking it out. |
+| `ooa repo checkout PATH [--out FILE]` | Checks the agent out (locked for you) and writes the file. |
+| `ooa repo checkin FILE --path PATH --comment TEXT [--live]` | Checks the file in as a new version. When nobody has the agent checked out, it checks it out and in again in one go; when someone else has it, it is refused. A new agent's first version is live; with `--live` a later one is too (a go-live request when approval before production is on). |
+| `ooa repo undo-checkout PATH` | Gives a check-out back without checking anything in. |
+| `ooa repo analyze FILE\|PATH [--version V] [--path PATH]` | Runs the folder's code-analysis rules on a file (with `--path`, the rules of the folder it will be checked in at) or on a stored version. |
+| `ooa repo promote PATH --version N --comment TEXT` | Makes a version the live one; with approval before production on, it becomes a go-live request someone else decides. Moving agents to another server stays in **Manage > Lifecycle**. |
+
+Every command takes `--json` to print its result as JSON. The exit code says how it went: **0** done; **1** problems
+found (code-analysis errors, a file that does not validate) or a command line that cannot work (for example no key in
+the environment); **2** refused or failed (no permission, checked out by someone else, server not reachable).
+
+A typical pipeline step:
+
+```
+ooa validate --json "Finance/Invoice intake.flow.json"
+ooa repo analyze "Finance/Invoice intake.flow.json" --path "Finance/Invoice intake.flow.json"
+ooa repo checkin "Finance/Invoice intake.flow.json" --path "Finance/Invoice intake.flow.json" --comment "Build 214: reads the new invoice layout"
+```
+
+Check-ins from a pipeline are recorded like Studio's, under the key owner's name, in the version history and the audit
+trail.
+
+## 13. If it goes wrong
 
 | What you see | Cause and fix |
 | --- | --- |

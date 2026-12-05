@@ -98,6 +98,14 @@ complete it.
 
 - `ooak_` followed by 30 random bytes; shown once; stored as SHA-256; optional expiry up to 730 days; revocable.
 - Exchange for a session with `POST /api/auth/token`.
+- **Scope** (`api_keys.scope`, schema 57): `all` (empty in keys made before) is everything the owner may do; `repo`
+  (Repository only, for build pipelines and `ooa repo`) reaches `/api/repo` and its sub-routes (agents, versions,
+  check-out and check-in, code analysis, go-live) and `/api/auth/me`, still within the owner's role and folder
+  permissions. `ControlRoomServer.user` refuses any other route for such a key with `CR.FORBIDDEN` "This API key may only
+  use the repository", before the route runs, and `POST /api/auth/token` does not exchange it for a session (a session
+  would reach everything). The key's scope is chosen in My account > Your API keys, shown in its list, and recorded in
+  the `apikey.create` audit entry. The command line reads a key only from an environment variable (`OOA_API_KEY` or
+  `--key-env NAME`), never from a file or an argument, so it stays out of shell history and process lists.
 - Rate limits per address apply to unauthenticated routes: 60 per minute for sign-in and registration groups, 1,200 per
   minute for webhooks, API task calls and MCP (`RateLimiter`).
 

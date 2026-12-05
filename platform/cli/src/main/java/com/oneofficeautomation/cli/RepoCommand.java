@@ -80,7 +80,7 @@ final class RepoCommand {
     }
 
     private static OoaCli.Cmd common(OoaCli.Cmd c) {
-        return c.opt("--url", "URL", "One CommandCenter's address, such as https://commandcenter:8720 (default: the OOA_URL environment variable).")
+        return c.opt("--url", "URL", "One CommandCenter's address (default: the OOA_URL environment variable).")
             .opt("--key-env", "VAR", "The environment variable holding the API key (default OOA_API_KEY). The key is never given on the command line.")
             .opt("--ca", "FILE", "A certificate to trust for One CommandCenter (its own, or the company's CA).")
             .opt("--proxy", "PROXY", "system (default), none, or http://host:port.")
