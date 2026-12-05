@@ -147,7 +147,9 @@ New items go into the selected folder (or the folder of the selected file). Clos
   Flow view also has **Fit** (the widest zoom step at which the diagram fits the width, 80 % at the least). Kept per
   person in this browser (`editor.zoom`). A 10 px **overview strip** along the right of the List marks blocks (grey),
   problems (red), breakpoints (dark red) and the step a run is at (blue) by line; a mark scrolls to its line, each is
-  a named button (22 px to click) and the strip has a text summary. While debugging, the step the run stops at is
+  a named button (22 px to click) and the strip has a text summary. A breakpoint's mark looks like its line mark
+  (`lookOf`): hollow when off, a white dot for a condition or hit count, a diamond for a logpoint; its name says which
+  ("Breakpoint on line 2, switched off") and the summary counts the switched-off ones. While debugging, the step the run stops at is
   scrolled into view in the List and the Flow view.
 - Drag and drop: library actions are inserted and steps moved; a card takes drops on its top half (before) and bottom
   half (after, or into an open block); the canvas scrolls near its edges.
@@ -165,6 +167,15 @@ in the browser (`actions.favourites`, `actions.recent`), as the other Studio pre
 preferences. An action no longer installed is left out of both. **Search actions** at the top of the panel is the Quick add: type, Down and Up move through the results, and
 Enter adds the highlighted one (or the best match) after the selected step. It has no key of its own: Ctrl+K goes to the
 workspace search in the top bar, as in the console.
+
+**Snippets** (Phase 2.10): a tab of the Actions panel beside the toolkits (`ui/src/studio/Snippets.tsx`). **Save as
+snippet…** in the step menu keeps the selected steps, with the variables they use, under a name (up to 60 letters,
+digits, spaces, `_` or `-`) and a description. Snippets are files in the workspace (`.ooa/snippets/*.json`, so a team
+sharing the workspace folder shares them; at most 1 MB each), through `GET`, `PUT` and `DELETE snippets`
+(`STUDIO.SNIPPET_EXISTS` unless replacing). Four ship with Studio (`studio/snippets.json`): Try and log the error, Loop
+over Excel rows, Try again with a wait, and Send a mail on failure. A click inserts one after the selected step as a
+paste: new step ids, and missing variables are added. The tab has a search, groups **In this workspace** and **Built
+in**, and deletes a workspace snippet after asking.
 
 **Command palette** (Ctrl+Shift+P, since 3 Dec 2026): one search over every command, in
 `ui/src/components/CommandPalette.tsx`. It lists the shortcuts that work where the person is (from
@@ -189,6 +200,12 @@ Ctrl+Shift+P for a private window, so there the palette does not open by key.
   the table has one row per variable (name, type, in/out, required, default, last-run value, uses), sorts by any column
   (`variables.sort`), and a click on a row opens the same editor dialog. There is no editing in the table itself.
 - Renaming a variable updates every `$name`, `${name}`, output and loop or catch name that uses it.
+- Renaming an input or output (Phase 2.11) also looks for the agents in the workspace whose **Run agent** steps give or
+  take the old name (`POST refactor/rename-io` without `apply`). The dialog **Update the agents that use $old?** lists
+  each agent with the line and the key (`inputs` or `output_map`, old → new); a key the step already has under the new
+  name is left alone. **Change n agents** rewrites the ticked ones (`apply` and `only`), one file at a time; an agent open
+  in a tab is changed in the tab and left unsaved. Agents only in One CommandCenter are listed as "not changed" with
+  their folder.
 - System variables (`$sys`) and shared values (`$global`) are listed for insertion.
 - A {x} button on text fields opens Insert a value (a preview, your variables of fitting types first, system values with what each holds, shared values); F2, Ctrl+Space or typing `$` does the same. Variables are written `$name$` as in AA; the runner also reads the earlier `$name` and `${name}`, and saving an agent rewrites them as `$name$`.
 - A click on a step opens its Properties in Details; a second click on the same step folds Details (AA's editor). Each step has its command's Docs and Video beside its menu and in it.
@@ -206,6 +223,10 @@ For the selected step, in this order:
    shown as a sentence, with **Test**), the Loop panel (kind of loop first: N times, For each, While; then only its
    fields), Assign variable (Text or value, or Calculation), list and table editors, command lines, window choice
    (browser, application or variable; title match wildcard, contains, equals or regex; picked from open windows).
+   Code inputs (Phase 2.10, `studio/codeFields.ts`: the Scripts actions' `script`, Run C# and Run VB.NET `code`, Run
+   Python agent `code`) open in a code editor (`components/CodeEditor.tsx`, CodeMirror 6 loaded only when one opens):
+   colours for the language, line numbers, bracket matching, folding, search (Ctrl+F), Tab to indent and Esc to leave,
+   and **Open larger** for a big editor over the page.
 3. **Connection** — on connector steps, a saved connection replaces the address and sign-in inputs.
 4. **Outputs** — the variables that receive the results, listing only variables of a fitting type (a suggested new
    variable for actions that return something).
@@ -253,7 +274,7 @@ of the applications the agent brings forward. The Run dock can be minimised; its
 
 ## 12. Debugging and breakpoints
 
-- **Toggle breakpoint**: F9, the step menu, or a click on the step number. Breakpoints are kept in the agent file
+- **Breakpoint** (or **Remove breakpoint**): F9, the step menu, or a click on the step number. Breakpoints are kept in the agent file
   (`ui.breakpoints`, designer data the runner ignores; Phase 2.5) and can be changed while a run is going. Undo and Redo
   leave them as they are.
 - **Breakpoint options** (Phase 2.5): a breakpoint is a step id or `{step, enabled, condition, hitCount, log}` (one
@@ -275,7 +296,9 @@ of the applications the agent brings forward. The Run dock can be minimised; its
   the control for 0.6 s (`uia_bridge.ps1` `highlight`). Other toolkits ignore it. **Break when a step fails**:
   `Runner.Debugger.stepFailed` is called after `step.failed` and before Catch or continue on error; the run stops with
   the reason "step failed: CODE message" and the masked error in the debug state. Continue or a step command lets the
-  normal handling go on.
+  normal handling go on. It is called once per error, on the step whose id the error carries: not again on the blocks
+  the error leaves, nor on a Run agent step whose child agent (sharing the debugger) already stopped on its own failing
+  step (the error's `childRunId` detail).
 - When stopped ("At breakpoint" or "Paused"): **Continue** (F5), **Step over** (F10), **Step into** (F11, into blocks
   and child agents), **Step out** (Shift+F11), **Stop**. The **Call stack** shows the agents running, outermost first.
 - **Debug values** tab: the current agent's variables at the pause. **Change** on a row edits the value (text as typed
@@ -370,7 +393,12 @@ listed. They work only while Studio runs ([document 04](04-schedules-and-trigger
   token stays in the Studio process, never in the browser.
 - The section lists the repository (searchable) with each agent's state; **Check out** copies the latest version into the
   workspace and opens it ("Checked out vN into My Workspace"); **Versions** lists versions with author, time, comment
-  and which is live; **Undo check-out** (for the person who has it) releases the lock and keeps the private copy.
+  and which is live, and compares them (Phase 2.9): tick two and **Compare**, or, with a private copy, **Compare with my
+  copy** (the ticked version or the latest against the copy as open in the editor, unsaved changes included). Versions
+  are read through `GET cr/version`. The comparison (`components/StepDiff.tsx`, shared with the console's Versions tab,
+  which keeps **Show as text** for the file's lines) matches steps by id: added, removed, moved and changed, each changed
+  input old → new, then the variables (added, removed, changed) and agent settings; the `ui` block is left out. **Changes
+  only** hides unchanged steps; with a private copy a changed step opens in it; **Undo check-out** (for the person who has it) releases the lock and keeps the private copy.
 - **Agent check-in** saves the open agent and opens a dialog with **What changed** (shown in the version history) and
   the tick **Make this the live version**, off by default. Off: a new version only; the live version is unchanged.
   On: the new version becomes the live production version (or, with approval before production, a request: "sent for
@@ -385,7 +413,8 @@ listed. They work only while Studio runs ([document 04](04-schedules-and-trigger
 Forms (fields and their types), workflows (a diagram editor since 26 Nov 2026: step list, diagram, settings, Start and
 data, Who does what, Problems, Test run; see [06](06-workflows-and-human-tasks.md)), document
 intelligence (fields to extract), Prompt Skills (instructions, prompt, inputs, answer type, temperature), scripts and
-text files open in their own editors in the centre area, with Save and, for scripts, Run.
+text files open in their own editors in the centre area, with Save and, for scripts, Run. Script and text files use the
+code editor of section 8 (colours for Python, PowerShell, JavaScript, VBScript, C#, VB.NET, SQL and JSON by file type).
 
 ## 21. Preferences and keyboard
 

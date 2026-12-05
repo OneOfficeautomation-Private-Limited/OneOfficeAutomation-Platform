@@ -16,7 +16,8 @@ fails, and fix it quickly.
 9. [Run from here, Run this step only and Run to here](#9-run-from-here-run-this-step-only-and-run-to-here)
 10. [Local triggers](#10-local-triggers)
 11. [If it goes wrong](#11-if-it-goes-wrong)
-12. [Related guides](#related-guides)
+12. [Fix what you found: compare, code, snippets and renamed inputs](#12-fix-what-you-found-compare-code-snippets-and-renamed-inputs)
+13. [Related guides](#related-guides)
 
 ---
 
@@ -175,9 +176,9 @@ A **breakpoint** stops the run just before a step, so you can look at the variab
 
 - click a step's **line number** (it gets a breakpoint mark), or
 - select the step and press **F9**, or
-- choose **Toggle breakpoint** in the step menu.
+- choose **Breakpoint** in the step menu (**Remove breakpoint** when it has one).
 
-The toast says "Breakpoint set on s4" or "Breakpoint cleared". Breakpoints are saved with the agent.
+The mark appears on the line number at once. Breakpoints are saved with the agent.
 
 **Breakpoint options**: choose **Edit breakpoint…** in the step menu, or open the **Breakpoints** tab of the Output
 panel, which lists every breakpoint:
@@ -208,7 +209,9 @@ panel, which lists every breakpoint:
 You can add or clear breakpoints while debugging; the run picks up the change.
 
 **Find your way in a long agent:** the thin strip at the right of the step list marks each breakpoint (dark red),
-each problem (red), each block (grey) and the step the run is at (blue). Click a mark to go to that line. To zoom the
+each problem (red), each block (grey) and the step the run is at (blue). A breakpoint looks like its mark on the line:
+hollow when switched off, with a white dot when it has a condition or a hit count, a diamond for a log message. Point
+at a mark to read what it is; click it to go to that line. To zoom the
 steps, use the zoom box in the steps toolbar or press **Ctrl+=**, **Ctrl+-** and **Ctrl+0** while you work in the
 steps; in the Flow view, **Fit** makes the diagram fit the width.
 
@@ -219,7 +222,8 @@ steps; in the Flow view, **Fit** makes the diagram fit the width.
   outlined for a moment, so you can see which one the step found.
 - **Break when a step fails**: the run stops at the step that failed, before Catch or "continue on error" deals with
   it. The debugger panel says "step failed" with the error code and message. Look at the values, then press
-  **Continue**: the error is handled as usual.
+  **Continue**: the error is handled as usual. The run stops once for each error, at the step where it happened: not
+  again at the If, Loop or Try around it, and, for an error inside a child agent, at the child's step only.
 
 The ▾ button's name lists the settings that are on.
 
@@ -330,6 +334,45 @@ if it is not, the toast says so. Triggers for production belong in One CommandCe
 | "Unknown or expired run" | Studio forgets finished runs after ten minutes, or the server was restarted. Run again. |
 | Run from here gives unexpected values | They come from the last run; use **Run from here with default values**, or run the whole agent once. |
 | The debugger does not stop at a breakpoint | The step is disabled, or not reached (inside an If branch that is not taken). Check the line number has the breakpoint mark. |
+
+## 12. Fix what you found: compare, code, snippets and renamed inputs
+
+These tools help once a run has shown you what is wrong.
+
+**Compare versions.** When an agent that used to work now fails, look at what changed. In the **Public** tab, open
+the agent's **⋮** menu and choose **Versions**:
+
+- tick two versions and click **Compare**, or
+- with a private copy, tick one version (or none, for the latest) and click **Compare with my copy**: your copy as it
+  is in the editor, unsaved changes included.
+
+The comparison goes step by step: steps **added**, **removed**, **moved** and **changed**, each changed setting with its
+old and new value, then the variables and agent settings that changed. **Changes only** hides the steps that stayed the
+same. With a private copy, click a changed step to open it in your copy. One CommandCenter's **Versions** tab has the
+same **Compare**; **Show as text** there shows the file's lines instead.
+
+**Code fields.** The code of the **Scripts** actions (Python, PowerShell, JavaScript, VBScript), **Run C# code**,
+**Run VB.NET code** and **Run Python agent** is typed in a code editor, with colours for its language, line numbers,
+bracket matching and folding. **Ctrl+F** searches, **Tab** indents and **Esc** leaves the editor. **Open larger** opens
+a big editor over the page. Script files you open from the workspace use the same editor, which also colours SQL and
+JSON.
+
+**Snippets.** Steps you use again and again, such as a tested Try with logging, can be kept as a snippet:
+
+1. Select the steps, then choose **Save as snippet…** in the step menu.
+2. Give it a **Name** (letters, digits, spaces, `_` and `-`) and a **Description**, shown when you point at it.
+3. Insert it from the **Snippets** tab of the **Actions** panel: a click adds its steps after the selected step. They
+   get new ids, and variables they use that the agent does not have yet are added.
+
+The tab lists **In this workspace** (kept in the workspace folder, `.ooa/snippets`, so people who share the folder
+share them; **×** deletes one, after asking) and **Built in**: Try and log the error, Loop over Excel rows, Try again with a wait,
+and Send a mail on failure.
+
+**Renamed inputs and outputs.** When you rename an input or output variable of an agent that other agents run with
+**Run agent**, Studio asks **Update the agents that use $old?** It lists each agent in the workspace that gives or
+takes the old name, with the line and the change. Tick the ones to change and click **Change n agents**, or **Leave
+them**. An agent open in a tab is changed there and not saved. Agents found only in One CommandCenter are listed but
+not changed: check them out and change their Run agent steps, or they keep giving the old name.
 
 ## Related guides
 
