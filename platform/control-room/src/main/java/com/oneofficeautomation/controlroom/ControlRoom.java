@@ -2019,13 +2019,17 @@ public final class ControlRoom {
         db.tx(() -> {
             fresh.clear();
             int healed = 0;
+            // the numbers already kept in this batch's range, read once (a runner may send a batch again)
+            long low = Long.MAX_VALUE, high = Long.MIN_VALUE;
+            for (Object o : events) if (o instanceof Map<?, ?> m && m.get("seq") instanceof Number n) { low = Math.min(low, n.longValue()); high = Math.max(high, n.longValue()); }
+            Set<Long> kept = new HashSet<>();
+            if (low <= high) for (Map<String, Object> k : db.query("SELECT seq FROM run_events WHERE run_id = ? AND seq >= ? AND seq <= ?", runId, low, high)) kept.add(((Number) k.get("seq")).longValue());
             for (Object o : events) {
                 Map<String, Object> e = (Map<String, Object>) o;
                 Object seq = e.get("seq");
                 if (!(seq instanceof Number)) continue;
-                if (db.one("SELECT seq FROM run_events WHERE run_id = ? AND seq = ?", runId, ((Number) seq).longValue()) != null) continue;
-                String json = JsonLite.write(e);
-                db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", runId, ((Number) seq).longValue(), json.length() > 19000 ? json.substring(0, 19000) : json);
+                if (!kept.add(((Number) seq).longValue())) continue;
+                db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", runId, ((Number) seq).longValue(), fittedEvent(e, EVENT_MAX));
                 fresh.add(e);
                 if ("step.healed".equals(e.get("type"))) healed++;
             }
@@ -2036,6 +2040,49 @@ public final class ControlRoom {
         // run log streaming (G38): the new entries as one run.log event, when a subscription takes them
         if (!fresh.isEmpty() && this.events.wanted("run.log"))
             this.events.emit("run.log", Map.of("run_id", runId, "bot_path", String.valueOf(r.get("bot_path")), "runner_id", String.valueOf(d.get("id")), "lines", fresh));
+    }
+
+    /** The longest event the run_events column takes, with room to spare (it holds 20,000 characters). */
+    static final int EVENT_MAX = 19000;
+
+    /**
+     * An event as it is stored: its JSON, with long texts and lists shortened until it fits the column, so it is always
+     * valid JSON (Phase 4 G-b; cutting the JSON itself made the event unreadable). When even short values do not fit,
+     * only what places the event is kept (run, number, type, time, step) and its data says it was cut.
+     */
+    static String fittedEvent(Map<String, Object> e, int max) {
+        String json = JsonLite.write(e);
+        for (int limit : new int[] { 4000, 1000, 200, 40 }) {
+            if (json.length() <= max) return json;
+            json = JsonLite.write(shortened(e, limit));
+        }
+        if (json.length() <= max) return json;
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (String k : List.of("runId", "seq", "type", "ts", "stepId")) if (e.containsKey(k)) m.put(k, e.get(k));
+        m.put("data", Map.of("cut", true));
+        return JsonLite.write(m);
+    }
+
+    /** A value with each text longer than limit cut (saying how much was left out), and long lists cut the same way. */
+    static Object shortened(Object v, int limit) {
+        if (v instanceof String s) {
+            if (s.length() <= limit) return s;
+            int end = Character.isHighSurrogate(s.charAt(limit - 1)) ? limit - 1 : limit;
+            return s.substring(0, end) + "... (" + (s.length() - end) + " more characters)";
+        }
+        if (v instanceof Map<?, ?> m) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> en : m.entrySet()) out.put(String.valueOf(en.getKey()), en.getKey().equals("seq") ? en.getValue() : shortened(en.getValue(), limit));
+            return out;
+        }
+        if (v instanceof List<?> l) {
+            int keep = Math.max(3, limit / 20);
+            List<Object> out = new ArrayList<>();
+            for (int i = 0; i < Math.min(keep, l.size()); i++) out.add(shortened(l.get(i), limit));
+            if (l.size() > keep) out.add("... (" + (l.size() - keep) + " more)");
+            return out;
+        }
+        return v;
     }
 
     @SuppressWarnings("unchecked")
@@ -2455,7 +2502,10 @@ public final class ControlRoom {
         catch (RuntimeException e) { throw new OoaException("CR.BAD_INPUT", "Not a date: " + v, "Use YYYY-MM-DD."); }
     }
 
-    /** Steps finished, total steps (top-level bot) and the step running now, from the run's live events. */
+    /**
+     * Steps finished, total steps (top-level bot) and the step running now, from the run's live events. Only the agent's
+     * own steps count: child agents and AI agent tool runs (events with another run id, Phase 4 G-b) are its steps' work.
+     */
     @SuppressWarnings("unchecked")
     Map<String, Object> progress(String runId) {
         int total = 0, finished = 0;
@@ -2463,6 +2513,7 @@ public final class ControlRoom {
         for (Map<String, Object> row : db.query("SELECT event FROM run_events WHERE run_id = ? ORDER BY seq", runId)) {
             Map<String, Object> e;
             try { e = (Map<String, Object>) JsonLite.parse((String) row.get("event")); } catch (RuntimeException bad) { continue; }
+            if (e.get("runId") != null && !runId.equals(e.get("runId"))) continue;
             Map<String, Object> d = e.get("data") instanceof Map ? (Map<String, Object>) e.get("data") : Map.of();
             String type = String.valueOf(e.get("type"));
             if (type.equals("run.started") && total == 0 && d.get("totalSteps") instanceof Number n && (!(d.get("depth") instanceof Number dp) || dp.intValue() == 0)) total = n.intValue();
@@ -2541,7 +2592,10 @@ public final class ControlRoom {
         Map<String, Object> r = db.one("SELECT r.*, d.name AS device_name FROM runs r LEFT JOIN devices d ON d.id = r.device_id WHERE r.id = ?", runId);
         if (r == null) throw notFound("Run");
         List<Object> events = new ArrayList<>();
-        for (Map<String, Object> e : db.query("SELECT event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) events.add(JsonLite.parse((String) e.get("event")));
+        for (Map<String, Object> e : db.query("SELECT seq, event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) {
+            // Phase 4 G-b: an event that cannot be read (one cut by an older release) is left out, not the whole run view
+            try { events.add(JsonLite.parse((String) e.get("event"))); } catch (RuntimeException unreadable) { /* skipped */ }
+        }
         Map<String, Object> out = new LinkedHashMap<>(r);
         out.put("inputs", inputsShown((String) r.get("inputs")));
         out.put("events", events);

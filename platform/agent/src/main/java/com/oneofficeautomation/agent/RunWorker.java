@@ -162,10 +162,19 @@ public final class RunWorker {
         // shown (Settings > Runs, or the person's choice in Run now); it reads the same events that go to One CommandCenter
         RunWindow.Options window = RunWindow.available() ? RunWindow.Options.from(job.get("run_window")) : null;
         EventSink.ListSink windowEvents = window == null ? null : new EventSink.ListSink();
-        EventSink sink = e -> { send(Map.of("type", "event", "event", e.toMap())); if (windowEvents != null) windowEvents.emit(e); };
+        // Phase 4 G-b: one numbering for the whole job, child agents and AI agent tool runs included
+        EventSink sink = EventSink.oneNumbering(e -> { send(Map.of("type", "event", "event", e.toMap())); if (windowEvents != null) windowEvents.emit(e); });
         String principal = String.valueOf(job.getOrDefault("principal", "agent"));
         Runner[] holder = new Runner[1];
-        BotInvoker invoker = (automationId, in2) -> holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().cancel(cancel).pause(pause));
+        BotInvoker invoker = new BotInvoker() {
+            public RunResult invoke(String automationId, Map<String, Object> in2) {
+                return holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().cancel(cancel).pause(pause));
+            }
+            // Phase 4 G-b: an AI agent's tool run has a run id of its own under the run's, and names the run and step that started it
+            public RunResult invoke(String automationId, Map<String, Object> in2, SubRun sub) {
+                return holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().runId(sub.id()).parent(sub.parentRunId(), sub.parentStep()).cancel(cancel).pause(pause));
+            }
+        };
         holder[0] = Runner.builder(registry).sink(sink).workDir(workspace).service("repository", repo).service("vault", vault)
                 .service("global_values", (java.util.function.Supplier<Object>) () -> globals).service("bot_invoker", invoker)
                 // saved connections (address and vault references per connector) from One CommandCenter; secrets resolve through the vault above

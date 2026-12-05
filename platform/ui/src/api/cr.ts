@@ -75,8 +75,11 @@ export type Run = { id: string; bot_path: string; version?: number; device_id?: 
 /** One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. */
 export type AiCall = { ts: string; purpose?: string; provider?: string; model?: string; connection?: string; input_tokens?: number; output_tokens?: number;
   latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null };
-/** One event a run reported (step started, finished or failed, a log line, a variable set). */
-export type RunEvent = { seq: number; type: string; ts?: number | string; stepId?: string; data?: Record<string, unknown> };
+/**
+ * One event a run reported (step started, finished or failed, a log line, a variable set). runId is the run that emitted
+ * it: the run itself, or a child agent or an AI agent's tool run inside it (Phase 4 G-b), whose step ids may repeat the run's.
+ */
+export type RunEvent = { seq: number; type: string; ts?: number | string; stepId?: string; runId?: string; data?: Record<string, unknown> };
 /** A page an optional module adds (Document Automation, for one): where its own pages are. */
 export type ConsolePlugin = { id: string; name: string; description: string; path: string };
 /** A machine running the OneRunner (AA: a device), as GET devices gives it. */

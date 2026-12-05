@@ -86,6 +86,8 @@ public final class Runner {
         r.maxJumps = opts.maxJumps;
         r.stepDelayMs = opts.stepDelayMs;
         r.highlightTargets = opts.highlightTargets;
+        r.parentRunId = opts.parentRunId;
+        r.parentStep = opts.parentStep;
         return r.execute(inputs == null ? Map.of() : inputs, true);
     }
 
@@ -174,6 +176,12 @@ public final class Runner {
         public RunOptions resume(String stepId, Map<String, Object> values, Map<String, Object> answer) {
             startAt(stepId); carryOver = values == null ? Map.of() : values; resumeAnswer = answer == null ? Map.of() : answer; return this;
         }
+        String parentRunId, parentStep;
+        /**
+         * Phase 4 G-b: this run is a tool run of another run's step (an AI agent's tool): its run.started names them, so
+         * One CommandCenter places it in that run's trace.
+         */
+        public RunOptions parent(String runId, String stepId) { parentRunId = runId; parentStep = stepId; return this; }
         public RunOptions debugger(Debugger d) { debugger = d; return this; }
         public RunOptions pause(AtomicBoolean p) { pause = p; return this; }
         public RunOptions runId(String id) { runId = id; return this; }
@@ -360,6 +368,10 @@ public final class Runner {
         ValueTrail trail;
         Run parent;
         String parentStep;
+        /** The run that started this one when it is a tool run (Phase 4 G-b; a child agent has parent instead). */
+        String parentRunId;
+        /** Tool runs this run's steps started (AI agent tools), for their run ids. */
+        final AtomicInteger toolRuns = new AtomicInteger();
         volatile int nesting;
         final List<ExecutorService> workers = new CopyOnWriteArrayList<>();
         /** Go to: the jumps allowed and made in this run. */
@@ -629,8 +641,12 @@ public final class Runner {
                     startPath = Set.copyOf(path.subList(0, path.size() - 1));
                 }
                 List<String> carried = startAt != null && carryOver != null ? applyCarryOver(inputs) : List.of();
-                emit("run.started", null, data("automation", aid, "kind", flow.get("kind"), "planHash", planHash, "depth", depth,
-                        "totalSteps", Steps.walkFlow(flow).size() - Steps.walk(Steps.onErrorSteps(flow)).size(), "startAt", startAt, "onlyStep", onlyStep));
+                Map<String, Object> started = data("automation", aid, "kind", flow.get("kind"), "planHash", planHash, "depth", depth,
+                        "totalSteps", Steps.walkFlow(flow).size() - Steps.walk(Steps.onErrorSteps(flow)).size(), "startAt", startAt, "onlyStep", onlyStep);
+                // Phase 4 G-b: a child agent or a tool run says which run and step started it, so its events are placed under that step
+                String calledFrom = parent != null ? parent.runId : parentRunId;
+                if (calledFrom != null) { started.put("parentRunId", calledFrom); started.put("parentStep", parentStep); }
+                emit("run.started", null, started);
                 if (startAt != null) log("info", (onlyStep ? "Running only step " : "Running from step ") + startAt
                         + (startIn == null ? "" : " in subflow " + startIn + " (the run ends with the subflow)") + "; earlier steps are skipped", null);
                 if (!carried.isEmpty()) {
@@ -2126,8 +2142,24 @@ public final class Runner {
         }
 
         ActionContext ctx(String stepId) {
-            return new ActionContext(runId, stepId, tenantId, workDir, sessions, stepServices(), cancel, () -> List.copyOf(secrets),
+            Map<String, Object> svc = stepServices();
+            // Phase 4 G-b: an agent the step runs as a tool (AI agent tools) is a tool run of this run and step, with its own run id
+            if (stepId != null && svc.get("bot_invoker") instanceof BotInvoker host) {
+                svc = new HashMap<>(svc);
+                svc.put("bot_invoker", toolInvoker(host, stepId));
+            }
+            return new ActionContext(runId, stepId, tenantId, workDir, sessions, svc, cancel, () -> List.copyOf(secrets),
                     (lvl, msg) -> emit("log", stepId, logData(lvl, msg))).onHealed(by -> { if (stepId != null) healedSteps.put(stepId, by); });
+        }
+
+        /** The host's bot invoker for one step: each agent it runs gets the run id <run>.<step>.tool-N and knows this run and step. */
+        BotInvoker toolInvoker(BotInvoker host, String stepId) {
+            return new BotInvoker() {
+                public RunResult invoke(String automationId, Map<String, Object> inputs) {
+                    return host.invoke(automationId, inputs, new SubRun(runId + "." + stepId + ".tool-" + toolRuns.incrementAndGet(), runId, stepId));
+                }
+                public RunResult invoke(String automationId, Map<String, Object> inputs, SubRun sub) { return host.invoke(automationId, inputs, sub); }
+            };
         }
 
         /** Phase 3.7: steps whose element a fallback locator found (self-healing), with the strategy; reported once the step ends. */
