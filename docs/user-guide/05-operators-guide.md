@@ -43,10 +43,20 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 
 ### The In progress tab
 
-Every queued and running run, one line each; the list refreshes every 5 seconds. Columns: **Status** (**Queued**,
-**Running**, **Paused**, **Stopping**), **Agent** (with its version), **Folder**, **Current step** (**Step n of m: action
-name**, or "Waiting for the runner"), **Runner**, **Started by**, **Run as user** (whose account it runs as; under
+Every queued and running run, and every run waiting for a person, one line each; the list refreshes every 5 seconds.
+Columns: **Status** (**Queued**, **Running**, **Paused**, **Stopping**, **Waiting for a person**), **Agent** (with its
+version), **Folder**, **Current step** (**Step n of m: action name**, or "Waiting for the runner"), **Waiting for**,
+**Runner**, **Runner kind** (under **Columns**), **Started by**, **Run as user** (whose account it runs as; under
 **Columns**), **Trigger** (for example **Schedule**), **Queue time** and **Start time**.
+
+A long-running agent that waits for a task in the Task inbox (an approval or a form) cannot carry on until someone does
+it, so it shows here as **Waiting for a person** as well as on the **Suspended** tab. **Waiting for** names the task;
+click it to open the task in the Task inbox. The line above the list adds "· N waiting for a person", and **Status** has
+a **Waiting for a person** choice. Its **⋯** menu has **Stop**, which stops the run and cancels its wait. Runs waiting for
+a time, a work item, another run or a callback carry on by themselves and show only on **Suspended**.
+
+**Runner kind** is **Attended**, **Unattended**, **Headless** or **Serverless**: Serverless for a serverless runner,
+otherwise the run's mode (Unattended when none was chosen).
 
 With `runs.stop`, tick runs and use these buttons above the list (a run's **⋯** menu also has **Stop**):
 
@@ -85,9 +95,12 @@ disabled, its runner removed or disabled, no licence) ends **Failed** with `LONG
 ### The Completed tab
 
 Runs that ended (completed, failed, stopped) in the chosen period, 25 per page, as one list with the newest first.
-Columns: **Status**, **Agent**, **Runner**, **Started by**, **Trigger**, **Start time**, **End time**, **Duration** and
-**Error message** (the error code and message, cut short to the room left; hover for the whole text). **Columns** adds
-**Folder**, **Run as user** and **Steps** (they start hidden so a run fits on one line at 1366 px). Every tab shows how
+Columns: **Status**, **Agent**, **Runner**, **Started by**, **Trigger**, **Start time**, **End time**, **Duration**,
+**Healed** and **Error message** (the error code and message, cut short to the room left; hover for the whole text).
+**Columns** adds **Folder**, **Runner kind**, **Run as user** and **Steps** (they start hidden so a run fits on one line
+at 1366 px). **Healed** shows how many steps found their screen element by a fallback locator instead of the captured
+one, for example "2 steps": the run went on, but update the captured objects of that agent before the fallback stops
+working too. Runs from runners older than this release show nothing there. Every tab shows how
 many runs it holds. Tick
 runs and press **Run again**, or choose **Run again** in a run's **⋯** menu.
 
@@ -98,10 +111,11 @@ Filters (above the table):
 - **Status**: Completed, Failed, Stopped;
 - **Agent**;
 - **More filters** opens a second row: **Runner**, **Trigger** (Run now, Schedule, Trigger, Work queue, API, Run
-  again, AI assistant (MCP)), **Started by (user name)** and, for Chosen dates, **From** and **To** (whole days in
-  your time zone). The row stays open while one of them is set;
-- **Clear filters**, **Columns**, and **Export CSV** (every run that matches the filters; with runs ticked, **Export
-  selected**).
+  again, AI assistant (MCP)), **Runner kind** (also on In progress), **Healed steps only**, **Started by (user name)**
+  and, for Chosen dates, **From** and **To** (whole days in your time zone). The row stays open while one of them is
+  set;
+- **Clear filters**, **Columns**, and **Export CSV** (every run that matches the filters, with every column of the tab,
+  shown or not; with runs ticked, **Export selected**).
 
 > **Tip.** On **Schedules**, click a schedule's **Last run** to open that run here.
 
@@ -114,10 +128,11 @@ top bar's search) to open its details beside the list:
    now.
 2. When the run failed: a red box with the **error code**, the message, **At step** *id*, whether running it again may
    help, **Fix:** a suggested fix, and **Every run that failed this way**.
-3. **Agent** (with version), **Runner**, **Started by** (and how), **Queued**, **Started**, **Ended**, **Steps run** and
-   **Run id**.
+3. **Agent** (with version), **Runner**, **Started by** (and how), **Queued**, **Started**, **Ended**, **Steps run**,
+   **Healed** (when steps healed) and **Run id**.
 4. Tabs:
-   - **Steps**: a timeline of each step with its duration, retries and error.
+   - **Steps**: a timeline of each step with its duration, retries and error. A step that found its screen element by
+     a fallback locator says "healed: found by its ..." and the locator kind; the **Log** has a **Healed** line for it.
    - **Log**: every event with its time from the start. Filter with **Everything**, **Errors and retries**, **Log
      messages**, **Variables set**.
    - **Variables**: the last value of each variable. Credentials always show as `****`.

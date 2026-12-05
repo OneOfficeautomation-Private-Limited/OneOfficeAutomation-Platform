@@ -102,6 +102,20 @@ class SchemaUpgradeTest {
         }
     }
 
+    /** Version 56 (Phase 3): runs count their healed steps; runs from before keep none. */
+    @Test void aDatabaseAt55GetsVersion56() throws Exception {
+        try (Db db = fresh()) {
+            upTo(db, 55);
+            db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, cancel_requested, pause_requested) "
+                + "VALUES ('r_old', 'A/B.flow.json', 1, 'd1', 'success', 'jane', 'manual', CURRENT_TIMESTAMP, FALSE, FALSE)");
+            assertFalse(has(db, "SELECT healed_steps FROM runs WHERE 1 = 0"));
+            db.migrate();
+            assertEquals(56, db.schemaVersion());
+            assertNull(db.one("SELECT healed_steps FROM runs WHERE id = 'r_old'").get("healed_steps"), "old runs show nothing");
+            assertTrue(Db.script("sqlserver").contains(Db.ddl("ALTER TABLE runs ADD COLUMN healed_steps INT", true)));
+        }
+    }
+
     @Test void theUniqueIndexIsFilteredOnSqlServerOnly() {
         String ddl = "CREATE UNIQUE INDEX queue_items_unique_ref ON queue_items (queue_id, unique_ref) WHERE unique_ref IS NOT NULL";
         assertEquals("CREATE UNIQUE INDEX queue_items_unique_ref ON queue_items (queue_id, unique_ref)", Db.ddl(ddl, false));

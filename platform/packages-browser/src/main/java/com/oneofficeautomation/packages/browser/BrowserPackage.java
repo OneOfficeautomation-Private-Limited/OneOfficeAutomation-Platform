@@ -70,7 +70,7 @@ public final class BrowserPackage {
         if (value != null) a.put("value", value instanceof SecureString ss ? ss.reveal() : value instanceof List<?> ? value : Values.text(value));
         a.put("timeout_ms", BigDecimal.valueOf((long) timeoutMs));
         Map<String, Object> r = (Map<String, Object>) onTab(t, "element", a, timeoutMs);
-        if (r != null && r.get("healed_by") instanceof String h && !h.isBlank()) ctx.warn("Captured object found by its " + h + " (self-healing)");
+        if (r != null && r.get("healed_by") instanceof String h && !h.isBlank()) ctx.healed(h);
         return r == null ? null : r.get("result");
     }
 
@@ -183,7 +183,7 @@ public final class BrowserPackage {
         List<SelfHealing.Candidate> chain = SelfHealing.chain(new SelfHealing.Candidate("selector", sel), alternatives, SelfHealing::webSelector);
         try {
             return ObjectRecorder.note(ctx, SelfHealing.locate(chain, c -> { Locator l = s(ctx, session).page.locator(c.query()); return l.count() > 0 ? Optional.of(l.first()) : Optional.empty(); },
-                    (long) timeoutMs, SelfHealing.SYSTEM, 250, () -> UiGuard.before(ctx), ctx::warn, ctx::checkCancelled).element(), sel, timeoutMs);
+                    (long) timeoutMs, SelfHealing.SYSTEM, 250, () -> UiGuard.before(ctx), ctx).element(), sel, timeoutMs);
         } catch (ActionException e) {
             if (noAlt && "UI.ELEMENT_NOT_FOUND".equals(e.code()))
                 throw new ActionException("BROWSER.TIMEOUT", "No element matches " + sel + " within " + (long) timeoutMs + " ms", "Check the selector matches an element on the page, or raise timeout_ms.", true);

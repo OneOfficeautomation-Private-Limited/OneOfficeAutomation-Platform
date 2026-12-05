@@ -1038,18 +1038,21 @@ public final class Runner {
                 if (pid.equals("core")) execCore(step, aid); else execLeaf(step, pid, aid);
                 stepsExecuted.incrementAndGet();
             } catch (BreakSignal | ContinueSignal | StopSignal | GotoSignal | ExitSubflowSignal sig) {
+                reportHealed(sid);
                 emit("step.finished", sid, data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000));
                 throw sig;
             } catch (OoaException e) {
-                if ("RUN.CANCELLED".equals(e.code())) throw e;
+                if ("RUN.CANCELLED".equals(e.code())) { healedSteps.remove(sid); throw e; }
                 if (RunSuspension.CODE.equals(e.code())) {   // the run is suspended here (G36): no continue-on-error
                     e.atStep(sid);
+                    reportHealed(sid);
                     emit("step.finished", sid, data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000, "suspended", true));
                     throw e;
                 }
                 e.atStep(sid);
                 Map<String, Object> d = data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000);
                 d.putAll(e.toMap());
+                reportHealed(sid);   // the element was found by a fallback even if the step then failed: the captured object is out of date
                 emit("step.failed", sid, d);
                 // Phase 2.7 break on failure: the debugger hears of it first, then Catch or continue-on-error takes over.
                 // Only once, on the step where the error started: not again on each block it leaves, nor on the step
@@ -1066,6 +1069,7 @@ public final class Runner {
                 }
                 throw e;
             }
+            reportHealed(sid);
             emit("step.finished", sid, data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000));
         }
 
@@ -2123,7 +2127,16 @@ public final class Runner {
 
         ActionContext ctx(String stepId) {
             return new ActionContext(runId, stepId, tenantId, workDir, sessions, stepServices(), cancel, () -> List.copyOf(secrets),
-                    (lvl, msg) -> emit("log", stepId, logData(lvl, msg)));
+                    (lvl, msg) -> emit("log", stepId, logData(lvl, msg))).onHealed(by -> { if (stepId != null) healedSteps.put(stepId, by); });
+        }
+
+        /** Phase 3.7: steps whose element a fallback locator found (self-healing), with the strategy; reported once the step ends. */
+        final Map<String, String> healedSteps = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** Emits step.healed {by} when the step healed (before its step.finished or step.failed); older servers ignore it. */
+        void reportHealed(String sid) {
+            String by = healedSteps.remove(sid);
+            if (by != null) emit("step.healed", sid, data("by", by));
         }
 
         /** Key under which prepareArgs hands the files chosen by name rules to invoke (never an input name). */

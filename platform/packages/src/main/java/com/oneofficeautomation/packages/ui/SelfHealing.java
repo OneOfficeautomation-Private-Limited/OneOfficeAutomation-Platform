@@ -1,5 +1,6 @@
 package com.oneofficeautomation.packages.ui;
 
+import com.oneofficeautomation.sdk.ActionContext;
 import com.oneofficeautomation.sdk.ActionException;
 import com.oneofficeautomation.sdk.OoaException;
 
@@ -95,8 +96,7 @@ public final class SelfHealing {
                 }
                 if (e.isPresent()) {
                     boolean healed = c != chain.get(0);
-                    if (healed && log != null)
-                        log.accept("Self-healing: the primary locator '" + chain.get(0).query() + "' found nothing; found the element by " + c.strategy() + " (" + c.query() + "). Update the locator.");
+                    if (healed && log != null) log.accept(healedMessage(chain, c));
                     return new Found<>(e.get(), c, healed);
                 }
             }
@@ -112,6 +112,22 @@ public final class SelfHealing {
         for (Candidate c : chain) tried.add(c.strategy() + " " + c.query());
         throw new ActionException("UI.ELEMENT_NOT_FOUND", "No element found within " + timeoutMs + " ms; tried " + tried + (errors.isEmpty() ? "" : "; errors: " + errors),
                 "Check the page or window shows the element, capture it again, or raise the timeout.", true);
+    }
+
+    /** The warning line written when a fallback, not the primary locator, found the element. */
+    public static String healedMessage(List<Candidate> chain, Candidate by) {
+        return "Self-healing: the primary locator '" + chain.get(0).query() + "' found nothing; found the element by " + by.strategy() + " (" + by.query() + "). Update the locator.";
+    }
+
+    /**
+     * As {@link #locate(List, Resolver, long, Timer, long, Runnable, Consumer, Runnable)} for a step: a stop of the run
+     * ends the search, and a heal is reported to the step ({@link ActionContext#healed(String, String)}: the warning
+     * line, and the step marked as healed on the run).
+     */
+    public static <E> Found<E> locate(List<Candidate> chain, Resolver<E> resolver, long timeoutMs, Timer timer, long pollMs, Runnable onMiss, ActionContext ctx) {
+        Found<E> f = locate(chain, resolver, timeoutMs, timer, pollMs, onMiss, null, ctx::checkCancelled);
+        if (f.healed()) ctx.healed(f.by().strategy(), healedMessage(chain, f.by()));
+        return f;
     }
 
     /** Escapes a value for use inside double quotes in a selector. */

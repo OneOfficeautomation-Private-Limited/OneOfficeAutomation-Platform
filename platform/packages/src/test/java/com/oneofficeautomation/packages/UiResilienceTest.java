@@ -59,6 +59,29 @@ class UiResilienceTest {
         assertTrue(logs.get(0).contains("class_index") && logs.get(0).contains("#renamed"), logs.get(0));
     }
 
+    /** Phase 3.7: for a step, a heal reaches the step's context with its strategy (the run counts it); a primary match reports nothing. */
+    @Test void aHealIsReportedToTheStep() {
+        List<String> logs = new ArrayList<>(), told = new ArrayList<>();
+        ActionContext ctx = new ActionContext("run1", "s1", "t", Path.of("."), new HashMap<>(), Map.of(), new AtomicBoolean(), List::of, (l, m) -> logs.add(l + ": " + m)).onHealed(told::add);
+        List<SelfHealing.Candidate> chain = SelfHealing.chain(new SelfHealing.Candidate("selector", "#renamed"), ALT, SelfHealing::webSelector);
+        SelfHealing.Found<String> f = SelfHealing.locate(chain, c -> c.strategy().equals("name") ? Optional.of("el") : Optional.empty(), 1000, new FakeTimer(), 100, null, ctx);
+        assertTrue(f.healed());
+        assertEquals("name", ctx.healedBy());
+        assertEquals(List.of("name"), told);
+        assertEquals(List.of("warning: " + SelfHealing.healedMessage(chain, f.by())), logs, "today's warning line, once");
+
+        ActionContext plain = new ActionContext("run1", "s2", "t", Path.of("."), new HashMap<>(), Map.of(), new AtomicBoolean(), List::of, (l, m) -> logs.add(m));
+        SelfHealing.locate(chain, c -> Optional.of("el"), 1000, new FakeTimer(), 100, null, plain);
+        assertNull(plain.healedBy(), "found by the primary locator: not healed");
+        AtomicBoolean stop = new AtomicBoolean(true);
+        ActionContext stopped = new ActionContext("run1", "s3", "t", Path.of("."), new HashMap<>(), Map.of(), stop, List::of, (l, m) -> { });
+        assertEquals("RUN.CANCELLED", assertThrows(OoaException.class, () -> SelfHealing.locate(chain, c -> Optional.empty(), 60_000, new FakeTimer(), 100, null, stopped)).code(),
+            "a stopped run ends the search");
+        ctx.healed("id");
+        assertEquals("id", ctx.healedBy());
+        assertTrue(logs.contains("warning: Captured object found by its id (self-healing)"), "the extension's line: " + logs);
+    }
+
     @Test void waitsUntilAnElementAppearsAndRunsTheMissHandlerOnce() {
         FakeTimer timer = new FakeTimer();
         AtomicInteger misses = new AtomicInteger();

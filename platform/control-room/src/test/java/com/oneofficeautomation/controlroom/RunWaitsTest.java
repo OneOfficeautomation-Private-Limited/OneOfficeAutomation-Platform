@@ -219,6 +219,44 @@ class RunWaitsTest {
         assertEquals(1, ((Number) db.one("SELECT COUNT(*) AS n FROM audit WHERE action = 'run.wait_cancel' AND object_id = ?", run).get("n")).intValue());
     }
 
+    /** Phase 3.7: a run waiting for a task shows in In progress as waiting for a person; others waiting stay only in Suspended. */
+    @Test @SuppressWarnings("unchecked")
+    void runsWaitingForAPersonShowInProgressWithWhatTheyWaitFor() {
+        String person = running();
+        String task = (String) cr.runRequest(dev, person, "create_task", Map.of("title", "Approve INV-9", "assignee", "role:admin")).get("task_id");
+        suspend(person, Map.of("kind", "task", "ref", task));
+        finishSuspended(person);
+        String timed = running();
+        suspend(timed, Map.of("kind", "time", "ref", "3600"));
+        finishSuspended(timed);
+        java.util.function.Function<Map<String, String>, List<Map<String, Object>>> page = q -> (List<Map<String, Object>>) cr.runsPage(admin, q).get("runs");
+        java.util.function.Function<List<Map<String, Object>>, Set<Object>> ids = l -> new HashSet<>(l.stream().map(r -> r.get("id")).toList());
+
+        Set<Object> progress = ids.apply(page.apply(Map.of("filter", "progress", "limit", "500")));
+        assertTrue(progress.contains(person), "a run waiting for a person is in progress");
+        assertFalse(progress.contains(timed), "a run waiting for a time goes on by itself: Suspended only");
+        assertFalse(ids.apply(page.apply(Map.of("filter", "active", "limit", "500"))).contains(person), "filter=active keeps its meaning");
+        Map<String, Object> only = cr.runsPage(admin, Map.of("filter", "progress", "status", "waiting_person", "limit", "500"));
+        assertTrue(ids.apply((List<Map<String, Object>>) only.get("runs")).contains(person));
+        assertFalse(ids.apply((List<Map<String, Object>>) only.get("runs")).contains(timed));
+        assertEquals(((List<?>) only.get("runs")).size(), ((Number) only.get("total")).intValue(), "the count uses the same rule");
+        assertTrue(ids.apply(page.apply(Map.of("filter", "progress", "status", "running,waiting_person", "limit", "500"))).contains(person), "with other statuses too");
+
+        // every suspended run on the page carries what it waits for, read for the page at once
+        List<Map<String, Object>> suspended = page.apply(Map.of("filter", "suspended", "limit", "500"));
+        Map<String, Object> p = suspended.stream().filter(r -> person.equals(r.get("id"))).findFirst().orElseThrow();
+        assertEquals(Map.of("kind", "task", "ref", task), p.get("waiting_for"));
+        Map<String, Object> t = suspended.stream().filter(r -> timed.equals(r.get("id"))).findFirst().orElseThrow();
+        assertEquals("time", ((Map<String, Object>) t.get("waiting_for")).get("kind"));
+        for (Map<String, Object> r : suspended)   // a run whose wait is over (resumed as a new run) keeps its status and waits for nothing
+            assertEquals(db.one("SELECT id FROM run_waits WHERE run_id = ? AND status = 'waiting' AND step_id IS NOT NULL", r.get("id")) != null, r.get("waiting_for") != null, String.valueOf(r));
+        assertNull(page.apply(Map.of("filter", "progress", "status", "running", "limit", "500")).stream().filter(r -> "running".equals(r.get("status"))).findFirst()
+            .map(r -> r.get("waiting_for")).orElse(null), "running runs carry no wait");
+        cr.control(admin, person, "stop", null);
+        cr.control(admin, timed, "stop", null);
+        assertFalse(ids.apply(page.apply(Map.of("filter", "progress", "limit", "500"))).contains(person), "stopped: no longer waiting");
+    }
+
     @Test void aDatabaseAt36GetsTheWaitsTable() throws Exception {
         try (Db old = SchemaUpgradeTest.fresh()) {
             SchemaUpgradeTest.upTo(old, 36);

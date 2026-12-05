@@ -440,7 +440,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "runs") {
       const q = new URLSearchParams(url.split("?")[1]);
       calls.push({ method: "GET", route: "runs?" + q.toString() });
-      const list = runs.filter((r) => (q.get("filter") === "active" ? ["queued", "running"] : ["success", "failed", "stopped"]).includes(r.status)
+      const list = runs.filter((r) => (["active", "progress"].includes(q.get("filter") ?? "") ? ["queued", "running"] : ["success", "failed", "stopped"]).includes(r.status)
         && (!q.get("status") || q.get("status")!.split(",").includes(r.status)));
       return ok({ runs: list.slice(0, Number(q.get("limit") ?? 100)), total: list.length });
     }
@@ -709,7 +709,7 @@ describe("rebuilt One CommandCenter console", () => {
     const done = await screen.findByRole("table", { name: "Completed runs" });
     expect(await within(done).findByText("EXCEL.NOT_FOUND: No such file")).toBeTruthy();   // why it ended, in the list
     expect(within(done).getAllByRole("row").some((r) => r.classList.contains("cc-au-day"))).toBe(false);   // one plain list, no date rows (round 2 item 6)
-    expect(within(done).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["", "Status", "Agent", "Runner", "Started by", "Trigger", "Start time", "End time", "Duration", "Error message", "Actions"]);
+    expect(within(done).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["", "Status", "Agent", "Runner", "Started by", "Trigger", "Start time", "End time", "Duration", "Healed", "Error message", "Actions"]);
     // one line per run at 1366 px: the agent with its version and a row menu; Folder and Ended start under Columns
     expect(within(done).queryByRole("columnheader", { name: "Folder" })).toBeNull();
     expect(within(done).getByRole("columnheader", { name: "Error message" })).toBeTruthy();
@@ -737,6 +737,52 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Export CSV" })); });
     expect(made).toEqual(["csv"]);
     expect(await screen.findByText("Exported 1 run.")).toBeTruthy();
+  });
+
+  it("shows runs waiting for a person in progress with their task, healed steps on completed runs, and the runner kind under Columns (Phase 3.7)", async () => {
+    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.stop", "runs.start"] } as typeof admin });
+    const waiting = { id: "r7", bot_path: "Finance/Approve.flow.json", version: 2, device_id: "d1", device_name: "Runner A", status: "suspended", requested_by: "admin", source: "manual",
+      created: "2026-10-30T08:02:00Z", started: "2026-10-30T08:02:05Z", waiting_for: { kind: "task" as const, ref: "task_7" } };
+    const plainRuns = api.runs.bind(api);
+    api.runs = async (p: Record<string, string>) => {
+      const r = await plainRuns(p);
+      const statuses = p.status ? p.status.split(",") : [];
+      if (p.filter === "progress" && (!statuses.length || statuses.includes("waiting_person")))
+        return { runs: [...r.runs.filter((x) => !statuses.length || statuses.includes(x.status)), waiting], total: r.total + 1 };
+      return { ...r, runs: r.runs.map((x) => x.id === "r4" ? { ...x, healed_steps: 2 } : x) };
+    };
+    render(<ConsoleApp api={api} />);
+    await go("Agent Activity");
+    const live = await screen.findByRole("table", { name: "Runs in progress" });
+    expect(await within(live).findByText("Waiting for a person")).toBeTruthy();
+    const task = within(live).getByRole("link", { name: "Task task_7 to be done" });
+    expect(task.getAttribute("href")).toBe("#/inbox?task=task_7");   // the task, in the Task inbox
+    expect(within(live).getAllByRole("columnheader").map((h) => h.textContent)).toContain("Waiting for");
+    expect(within(live).queryByRole("columnheader", { name: "Runner kind" })).toBeNull();   // under Columns
+    expect(await screen.findByText(/· 1 waiting for a person/)).toBeTruthy();
+    expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress"))).toBe(true);
+    chooseIn("Status", "Waiting for a person");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress") && c.route.includes("status=waiting_person"))).toBe(true));
+    fireEvent.keyDown(within(screen.getByRole("table", { name: "Runs in progress" })).getAllByRole("button", { name: /^Actions for the run of / }).at(-1)!, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Stop" })).toBeTruthy();   // it has not ended: stop, not run again
+    expect(within(menu).queryByRole("menuitem", { name: "Run again" })).toBeNull();
+    fireEvent.keyDown(menu, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Completed/ }));
+    const done = await screen.findByRole("table", { name: "Completed runs" });
+    const healed = await within(done).findByText("2 steps");
+    expect(healed.getAttribute("title")).toBe("Found by a fallback locator; update the captured objects");
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Columns" })).getByLabelText("Runner kind"));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(within(screen.getByRole("table", { name: "Completed runs" })).getByRole("columnheader", { name: "Runner kind" })).toBeTruthy();
+    expect(within(screen.getByRole("table", { name: "Completed runs" })).getAllByText("Unattended").length).toBeGreaterThan(0);   // no mode: Unattended
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+    chooseIn("Runner kind", "Serverless");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("kind=serverless"))).toBe(true));
+    fireEvent.click(screen.getByLabelText("Healed steps only"));
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=history") && c.route.includes("healed=1"))).toBe(true));
   });
 
   it("opens Scheduled from the summary: each schedule's next run, soonest first; selected ones turned off or run now", async () => {
