@@ -2018,6 +2018,7 @@ public final class ControlRoom {
         List<Object> fresh = new ArrayList<>();   // the entries not stored before (a runner may send a batch again)
         db.tx(() -> {
             fresh.clear();
+            int healed = 0;
             for (Object o : events) {
                 Map<String, Object> e = (Map<String, Object>) o;
                 Object seq = e.get("seq");
@@ -2026,7 +2027,10 @@ public final class ControlRoom {
                 String json = JsonLite.write(e);
                 db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", runId, ((Number) seq).longValue(), json.length() > 19000 ? json.substring(0, 19000) : json);
                 fresh.add(e);
+                if ("step.healed".equals(e.get("type"))) healed++;
             }
+            // Phase 3.7: steps a fallback locator found (self-healing), counted once, as the events above are stored once
+            if (healed > 0) db.update("UPDATE runs SET healed_steps = COALESCE(healed_steps, 0) + ? WHERE id = ?", healed, runId);
             return null;
         });
         // run log streaming (G38): the new entries as one run.log event, when a subscription takes them
@@ -2311,14 +2315,29 @@ public final class ControlRoom {
         require(by, "runs.view", "view runs");
         String where = "active".equals(filter) ? "WHERE r.status IN ('queued', 'running')" : "history".equals(filter) ? "WHERE r.status IN ('success', 'failed', 'stopped')"
                 : "suspended".equals(filter) ? "WHERE r.status = 'suspended'" : "";
-        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
-                "r.error, r.pause_requested, r.cancel_requested, r.steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id " + where + " ORDER BY r.created DESC LIMIT " + Math.max(1, Math.min(500, limit)));
+        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
+                "r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id " + where + " ORDER BY r.created DESC LIMIT " + Math.max(1, Math.min(500, limit)));
     }
 
     /**
-     * Runs with filters (filter=active|history, status, bot, device, user, source, q, from, to) and paging (offset, limit).
-     * Status, bot, device and source take one value or several as a comma list (tables and filters, item 2d).
-     * Running runs carry their progress: steps finished, total steps and the step running now.
+     * Phase 3.7: a run waiting for a person is a suspended run whose open wait is a Task inbox task. Runs waiting for a
+     * time, a work item, another run or a callback go on by themselves, so they are only "suspended".
+     */
+    static final String WAITING_PERSON = "(r.status = 'suspended' AND EXISTS (SELECT 1 FROM run_waits w WHERE w.run_id = r.id AND w.status = 'waiting' AND w.kind = 'task'))";
+    /** Phase 3.7 runner kinds: Serverless from the runner's type; the others from the run's mode (empty: unattended). */
+    static final Map<String, String> RUNNER_KINDS = Map.of(
+        "serverless", "d.device_type = 'serverless'",
+        "attended", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND r.run_mode = 'attended'",
+        "headless", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND r.run_mode = 'headless'",
+        "unattended", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND (r.run_mode IS NULL OR r.run_mode NOT IN ('attended', 'headless'))");
+
+    /**
+     * Runs with filters (filter=active|progress|history|suspended, status, bot, device, user, source, kind, healed, q,
+     * from, to) and paging (offset, limit). Status, bot, device, source and kind take one value or several as a comma
+     * list (tables and filters, item 2d). filter=progress is Agent Activity's In progress tab: queued and running runs
+     * and runs waiting for a person (status value waiting_person, Phase 3.7). Running runs carry their progress: steps
+     * finished, total steps and the step running now; suspended runs carry what they wait for (waiting_for: kind, ref),
+     * read for the whole page at once.
      */
     public Map<String, Object> runsPage(User by, Map<String, String> q) {
         require(by, "runs.view", "view runs");
@@ -2326,10 +2345,19 @@ public final class ControlRoom {
         List<Object> p = new ArrayList<>();
         String filter = q.getOrDefault("filter", "all");
         if ("active".equals(filter)) where.add("r.status IN ('queued', 'running')");
+        else if ("progress".equals(filter)) where.add("(r.status IN ('queued', 'running') OR " + WAITING_PERSON + ")");
         else if ("history".equals(filter)) where.add("r.status IN ('success', 'failed', 'stopped')");
         else if ("suspended".equals(filter)) where.add("r.status = 'suspended'");
-        List<String> statuses = listParam(q.get("status")).stream().filter(Set.of("queued", "running", "success", "failed", "stopped", "suspended")::contains).toList();
-        if (!statuses.isEmpty()) where.add(sqlIn("r.status", statuses, p));
+        List<String> statuses = listParam(q.get("status")).stream().filter(Set.of("queued", "running", "success", "failed", "stopped", "suspended", "waiting_person")::contains).toList();
+        if (!statuses.isEmpty()) {
+            List<String> plain = statuses.stream().filter(s -> !s.equals("waiting_person")).toList(), any = new ArrayList<>();
+            if (!plain.isEmpty()) any.add(sqlIn("r.status", plain, p));
+            if (statuses.contains("waiting_person")) any.add(WAITING_PERSON);
+            where.add("(" + String.join(" OR ", any) + ")");
+        }
+        List<String> kinds = listParam(q.get("kind")).stream().filter(RUNNER_KINDS::containsKey).toList();
+        if (!kinds.isEmpty()) where.add("(" + String.join(" OR ", kinds.stream().map(k -> "(" + RUNNER_KINDS.get(k) + ")").toList()) + ")");
+        if ("1".equals(q.get("healed")) || "true".equals(q.get("healed"))) where.add("r.healed_steps > 0");
         for (String[] f : new String[][] {{"bot", "r.bot_path"}, {"device", "r.device_id"}}) {
             List<String> v = listParam(q.get(f[0]));
             if (!v.isEmpty()) where.add(sqlIn(f[1], v, p));
@@ -2353,14 +2381,27 @@ public final class ControlRoom {
         if (to != null) { where.add("r.created < ?"); p.add(to); }
         String w = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
         int limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100))), offset = Math.max(0, intOr(q.get("offset"), 0));
-        long total = count("SELECT COUNT(*) AS n FROM runs r" + w, p.toArray());
+        long total = count("SELECT COUNT(*) AS n FROM runs r" + (kinds.isEmpty() ? "" : " LEFT JOIN devices d ON d.id = r.device_id") + w, p.toArray());
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
-                "r.duration_ms, r.error, r.pause_requested, r.cancel_requested, r.steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id" + w +
+        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
+                "r.duration_ms, r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id" + w +
                 " ORDER BY r.created DESC LIMIT " + limit + " OFFSET " + offset, p.toArray())) {
             Map<String, Object> m = new LinkedHashMap<>(r);
             if ("running".equals(r.get("status"))) m.put("progress", progress((String) r.get("id")));
             out.add(m);
+        }
+        // what the page's suspended runs wait for, in one query (Phase 3.7); a callback's own id says nothing to people
+        List<String> suspended = out.stream().filter(r -> "suspended".equals(r.get("status"))).map(r -> (String) r.get("id")).toList();
+        if (!suspended.isEmpty()) {
+            List<Object> wp = new ArrayList<>();
+            Map<String, Map<String, Object>> waits = new HashMap<>();
+            for (Map<String, Object> w2 : db.query("SELECT run_id, kind, ref FROM run_waits WHERE status = 'waiting' AND step_id IS NOT NULL AND " + sqlIn("run_id", suspended, wp), wp.toArray())) {
+                Map<String, Object> wf = new LinkedHashMap<>();
+                wf.put("kind", w2.get("kind"));
+                wf.put("ref", "callback".equals(w2.get("kind")) ? null : w2.get("ref"));
+                waits.put((String) w2.get("run_id"), wf);
+            }
+            for (Map<String, Object> r : out) if (waits.containsKey(r.get("id"))) r.put("waiting_for", waits.get(r.get("id")));
         }
         return Map.of("runs", out, "total", total, "offset", offset, "limit", limit);
     }

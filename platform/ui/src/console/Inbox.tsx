@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CrApi, CrUser, HumanTask, TaskFormField } from "../api/cr";
 import { Button, ChoiceFilter, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
@@ -72,6 +72,15 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   }, [api, tab, all]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const t = setInterval(() => { if (!open) load(); }, 30_000); return () => clearInterval(t); }, [load, open]);
+  // #/inbox?task=<id> (a run waiting for a person, in Agent Activity): that task opens once the list has it
+  const linkedTask = useRef(new URLSearchParams(location.hash.split("?")[1] ?? "").get("task"));
+  useEffect(() => {
+    const id = linkedTask.current;
+    if (!id || !tasks) return;
+    linkedTask.current = null;
+    const t = tasks.find((x) => x.id === id);
+    if (t) setOpen(t);
+  }, [tasks]);
 
   const shown = useMemo(() => {
     const text = (f.q ?? "").trim().toLowerCase();

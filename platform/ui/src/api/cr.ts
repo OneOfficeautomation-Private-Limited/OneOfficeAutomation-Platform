@@ -69,7 +69,9 @@ export type CrError = { code: string; message: string; hint?: string; suggestedF
 export type Run = { id: string; bot_path: string; version?: number; device_id?: string; device_name?: string | null; status: string;
   requested_by?: string; run_as?: string | null; run_mode?: string; source?: string; created?: string; started?: string | null; finished?: string | null;
   duration_ms?: number | null; error?: string | null; pause_requested?: boolean; cancel_requested?: boolean; steps?: number | null;
-  progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null };
+  progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null;
+  /** Phase 3.7: the runner's type (serverless for serverless runs), steps found by a fallback locator, and what a suspended run waits for. */
+  device_type?: string | null; healed_steps?: number | null; waiting_for?: { kind: RunWait["kind"]; ref?: string | null } | null };
 /** One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. */
 export type AiCall = { ts: string; purpose?: string; provider?: string; model?: string; connection?: string; input_tokens?: number; output_tokens?: number;
   latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null };
@@ -315,7 +317,8 @@ export class CrApi {
   async studio() { return !!(await this.call<{ studio?: string }>("GET", "health")).studio; }
   /** The optional modules installed, each filling a page of the menu. */
   async plugins() { return (await this.call<{ plugins?: ConsolePlugin[] }>("GET", "plugins")).plugins ?? []; }
-  /** Runs: filter=active (queued, running) or history (finished), with status, bot, device, user, source, q, from, to, limit, offset. */
+  /** Runs: filter=active (queued, running), progress (those and runs waiting for a person) or history (finished), with status (also waiting_person),
+   * bot, device, user, source, kind (attended, unattended, headless, serverless), healed=1, q, from, to, limit, offset. */
   runs(params: Record<string, string>) { return this.call<{ runs: Run[]; total: number }>("GET", "runs?" + new URLSearchParams(params).toString()); }
   /** One run with its events (only those after event number `after`, to follow a run as it goes). */
   run(id: string, after = 0) { return this.call<Run & { events: RunEvent[] }>("GET", "runs/" + encodeURIComponent(id) + (after ? "?after=" + after : "")); }
