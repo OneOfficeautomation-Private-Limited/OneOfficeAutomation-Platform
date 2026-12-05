@@ -16,8 +16,8 @@ Branch `claude/followups-b1-b4`, from master after the Phase 3 merge. One commit
 
 | # | Question | Taken |
 |---|---|---|
-| F1 | Which runs count towards switching off a failing trigger? | The runs the trigger **started**, of every kind, found through the trigger's history (`trigger_firings`, Phase 3.9). A firing whose run could not start is not a failed run and does not count, as today. |
-| F2 | Runs started before this release | They have no history rows, so counting starts with the first run after the upgrade. |
+| F1 | Which runs count towards switching off a failing trigger? | The runs the trigger **started**, of every kind: by the run's source (`trigger:`, `webhook:`, `file:` carry the trigger id) **or** by the trigger's history (`trigger_firings`, Phase 3.9), which also holds the runs a mail rule started for it. A firing whose run could not start is not a failed run and does not count, as today. |
+| F2 | Runs started before this release | Trigger, webhook and file runs count by their source, so older runs count too. Older mail-rule runs have no history rows, so for a mail-rule trigger counting starts with the first run after the upgrade. |
 | F3 | History kept for less time than the grace period | Counting uses only the history that is kept. Settings says so next to `trigger_failure_grace_days`. |
 | F4 | Which audit entry stays for a failed Document Automation trigger start? | The platform's own `trigger.fire` entry, which every trigger kind writes. The trigger's History tab shows the document event too. The module's "denied" entry (owner not allowed) stays, because the platform does not write one. |
 
@@ -29,8 +29,8 @@ failed runs (`CR/ControlRoom.java:2079`, `:2143-2165`). Webhook (`webhook:<id>`)
 
 - a. When a run ends as failed, find its trigger from the source: `trigger:`, `webhook:` and `file:` carry the
   trigger id; for `mail-rule:` the trigger is the rule's target (`mail_rules`, kind `trigger`).
-- b. `switchOffFailingTrigger` counts the trigger's last N ended runs through
-  `trigger_firings JOIN runs` (by trigger id, index `trigger_firings_trigger`), so every kind counts the same way.
+- b. `switchOffFailingTrigger` counts the trigger's last N ended runs: runs whose source names the trigger, or whose id
+  is in the trigger's history (`trigger_firings`, index `trigger_firings_trigger`), so every kind counts the same way.
   The grace-period dates (`trigger_failure_grace_days`) come from the same rows.
 - c. The switch-off message, audit entry (`trigger.switched_off`) and settings stay as they are.
 - d. Settings help for `trigger_max_failures`: "every kind of trigger"; F3 note for the grace period.
