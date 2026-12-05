@@ -180,6 +180,25 @@ public final class ActionContext {
         return services != null && Boolean.TRUE.equals(services.get(HIGHLIGHT_TARGETS_SERVICE));
     }
 
+    /** Phase 4.7: the service key under which the runner takes the run events a command adds (see {@link #event}). */
+    public static final String RUN_EVENTS_SERVICE = "run.events";
+
+    /** The run events a command may add: guardrail (what an AI guardrail found or did, with no text from the content). */
+    public static final java.util.Set<String> COMMAND_EVENTS = java.util.Set.of("guardrail");
+
+    /** Takes a run event a command adds: its type, the step it belongs to and its data. Offered by the runner. */
+    public interface RunEvents { void emit(String type, String stepId, Map<String, Object> data); }
+
+    /**
+     * Adds an event to the run beside the runner's own (step.started, log ...), under this step: only the types in
+     * {@link #COMMAND_EVENTS}. Outside a run, or with an older runner, it does nothing.
+     */
+    public void event(String type, Map<String, Object> data) {
+        if (!COMMAND_EVENTS.contains(type)) throw new IllegalArgumentException("Not an event a command may add: " + type);
+        Object s = services == null ? null : services.get(RUN_EVENTS_SERVICE);
+        if (s instanceof RunEvents r) r.emit(type, stepId, data == null ? Map.of() : data);
+    }
+
     /** The service key under which the runner offers the running agent's name. */
     public static final String AGENT_NAME_SERVICE = "agent.name";
 

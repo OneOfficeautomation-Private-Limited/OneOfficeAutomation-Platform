@@ -2009,6 +2009,8 @@ public final class Runner {
                 // the agent's name: dialogs use it as their window title when the step gives none
                 m.putIfAbsent(ActionContext.AGENT_NAME_SERVICE, String.valueOf(flow.getOrDefault("name", "")));
                 if (highlightTargets) m.put(ActionContext.HIGHLIGHT_TARGETS_SERVICE, Boolean.TRUE);
+                // Phase 4.7: events a command adds to the run (guardrail), under its step
+                m.putIfAbsent(ActionContext.RUN_EVENTS_SERVICE, (ActionContext.RunEvents) (type, sid, d) -> { if (ActionContext.COMMAND_EVENTS.contains(type)) emit(type, sid, new LinkedHashMap<>(d)); });
                 stepServices = java.util.Collections.unmodifiableMap(m);
             }
             return stepServices;
