@@ -169,6 +169,8 @@ final class FullCommands {
 
         // Phase 4.1: the agent repository from a build pipeline or a coding agent, with an API key from the environment
         RepoCommand.add(c);
+        // Phase 4.2: guidance for AI coding agents that build agents in a workspace folder
+        CodingSkills.add(c);
 
         c.command("check", "Check whether this computer is ready for One CommandCenter.", a -> CheckCommand.run(a.o()))
             .opt("--data", "DIR", DATA).number("--port", "N", "The port it will use (default 8720).");
