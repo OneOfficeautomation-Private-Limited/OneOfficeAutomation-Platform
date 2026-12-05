@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedOnly, diffFlows, type DiffFlow, type DiffRow } from "./StepDiff";
+import { changedOnly, diffFlows, diffSummary, type DiffFlow, type DiffRow } from "./StepDiff";
 
 const step = (id: string, action = "core/log", args: Record<string, unknown> = {}, more: Record<string, unknown> = {}) => ({ id, action, args, ...more });
 const flow = (steps: DiffFlow["steps"], more: Partial<DiffFlow> = {}): DiffFlow => ({ kind: "agent", id: "a1", name: "Invoices", steps, ...more });
@@ -58,6 +58,9 @@ describe("diffFlows (Phase 2.9)", () => {
       { name: "total", status: "changed", changes: [{ field: "direction", label: "Direction", before: undefined, after: "output" }] },
       { name: "vendor", status: "added", changes: [] }, { name: "gone", status: "removed", changes: [] }]);
     expect(diffFlows(flow([step("s1")], { ui: { x: 1 } }), flow([step("s1")])).settings).toEqual([]);
+    // the summary says what happened to each variable, not "changed" for all
+    expect(diffSummary(d)).toBe("Steps: no change · Variables: 1 added, 1 removed, 1 changed · Settings: 1 changed");
+    expect(diffSummary(diffFlows(a, a))).toBe("No differences in steps, variables or settings.");
   });
 
   it("compares the error handler and subflows as their own lists", () => {

@@ -250,6 +250,16 @@ export function valueText(v: unknown, max = 120): string {
   return t.length > max ? t.slice(0, max - 1) + "…" : t;
 }
 
+/** The one-line summary above the diff: steps, variables and settings, each by what happened to them. */
+export function diffSummary(d: FlowDiff): string {
+  const words = (pairs: [number, string][]) => pairs.filter(([k]) => k).map(([k, w]) => k + " " + w).join(", ");
+  const { added, removed, moved, changed } = d.counts;
+  const steps = words([[added, "added"], [removed, "removed"], [moved, "moved"], [changed, "changed"]]);
+  const vars = words((["added", "removed", "changed"] as const).map((s) => [d.variables.filter((v) => v.status === s).length, s]));
+  if (!steps && !vars && !d.settings.length) return "No differences in steps, variables or settings.";
+  return (steps ? "Steps: " + steps : "Steps: no change") + (vars ? " · Variables: " + vars : "") + (d.settings.length ? " · Settings: " + d.settings.length + " changed" : "");
+}
+
 const MARK: Record<string, [string, string]> = { added: ["+", "Added"], removed: ["−", "Removed"], moved: ["↕", "Moved"], changed: ["~", "Changed"], same: ["", "Same"] };
 
 /**
@@ -270,14 +280,10 @@ export function StepDiff({ a, b, nameOf, onOpenStep, openable, labels = ["Before
   const d = useMemo(() => diffFlows(a, b), [a, b]);
   const [only, setOnly] = useState(true);
   const rows = only ? changedOnly(d.rows) : d.rows;
-  const { added, removed, moved, changed } = d.counts;
-  const none = !added && !removed && !moved && !changed && !d.variables.length && !d.settings.length;
-  const parts = [[added, "added"], [removed, "removed"], [moved, "moved"], [changed, "changed"]].filter(([k]) => k).map(([k, w]) => k + " " + w);
   return (
     <div className="sd">
       <div className="sd-head">
-        <span className="sd-sum" role="status">{none ? "No differences in steps, variables or settings." : (parts.length ? "Steps: " + parts.join(", ") : "Steps: no change")
-          + (d.variables.length ? " · Variables: " + d.variables.length + " changed" : "") + (d.settings.length ? " · Settings: " + d.settings.length + " changed" : "")}</span>
+        <span className="sd-sum" role="status">{diffSummary(d)}</span>
         <span className="sd-fill" />
         <label className="sd-only"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Changes only</label>
       </div>
