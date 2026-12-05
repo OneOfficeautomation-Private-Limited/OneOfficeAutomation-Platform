@@ -414,6 +414,7 @@ All in Manage > Settings; 0 keeps everything. Applied at most once an hour by th
 | `ai_call_retention_days` | AI call records |
 | `work_item_retention_days` | Succeeded and failed work items |
 | `runner_usage_retention_days` | Runners' CPU and memory history (default 90 days) |
+| `trigger_history_retention_days` | Each trigger's firings, shown on its History tab (default 90 days) |
 | `audit_retention_days` | Audit records (at least 90 days when set); they are first moved to compressed files in `audit-archive`, and a record of the cut keeps the chain verifiable |
 
 Queued and running runs are never removed; work items keep their results. **Remove now** applies given run and log

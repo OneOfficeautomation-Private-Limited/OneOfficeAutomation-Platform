@@ -112,6 +112,7 @@ public final class Platform {
         DEFAULTS.put("ai_default_connection", "");   // the gateway's default connection (Model names); empty: the first by name
         DEFAULTS.put("work_item_retention_days", 0);
         DEFAULTS.put("runner_usage_retention_days", 90);   // runners' CPU and memory history (29 Nov 2026); 0 = always
+        DEFAULTS.put("trigger_history_retention_days", 90);   // each trigger's firings (Phase 3.9); 0 = always
         DEFAULTS.put("backup_keep_days", 7);
         DEFAULTS.put("backup_folder", "");
         DEFAULTS.put("template_catalog_url", "");
@@ -238,6 +239,7 @@ public final class Platform {
         Map.entry("ai_model_retire_warn_days", new long[] { 0, 365 }),
         Map.entry("work_item_retention_days", new long[] { 0, 36500 }),
         Map.entry("runner_usage_retention_days", new long[] { 0, 36500 }),
+        Map.entry("trigger_history_retention_days", new long[] { 0, 36500 }),
         Map.entry("backup_keep_days", new long[] { 1, 3650 }),
         Map.entry("runner_secret_days", new long[] { 0, 365 }),
         Map.entry("mail_smtp_port", new long[] { 1, 65535 }),
@@ -1533,6 +1535,8 @@ public final class Platform {
         if (itemDays > 0) { int n = db.update("DELETE FROM queue_items WHERE status IN ('success', 'failed') AND finished < ?", now().minus(Duration.ofDays(itemDays))); if (n > 0) cr.audit.record("system", "queue.items_purged", "queue", null, Map.of("removed", n, "days", itemDays), "ok", null); }
         int usageDays = intSetting("runner_usage_retention_days");
         if (usageDays > 0) db.update("DELETE FROM runner_samples WHERE ts < ?", now().minus(Duration.ofDays(usageDays)));
+        int triggerDays = intSetting("trigger_history_retention_days");
+        if (triggerDays > 0) db.update("DELETE FROM trigger_firings WHERE fired < ?", now().minus(Duration.ofDays(triggerDays)));
         int auditDays = intSetting("audit_retention_days");
         if (auditDays > 0) cr.audit.purgeOlderThan(auditDays);
     }

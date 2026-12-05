@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, Runner, Trigger } from "../api/cr";
+import type { CrApi, CrUser, Runner, Trigger, TriggerHistory } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, MicrosoftSignInDialog, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, reportMinor, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { ADVANCED_FIELDS, DOCUMENT_KINDS, KINDS, TRIGGER_GROUPS as GROUPS, type F } from "../shell/triggerKinds";
@@ -56,7 +56,10 @@ const HELP: HelpTopic = { title: "Triggers",
       + "X-OOA-Secret header." },
     { name: "Listens on and Health", text: "Show only triggers watched on a runner or by One CommandCenter, and only those listening, paused or with an "
       + "error." },
-    { name: "Last problem", text: "The latest error the trigger met, for example a mailbox it could not open. Hover to read it in full." },
+    { name: "Last problem", text: "The latest error the trigger met, for example a mailbox it could not open. Hover to read it in full; click it to open the trigger's History." },
+    { name: "Times fired", text: "How often the trigger started its agent. Click it to open the trigger's History." },
+    { name: "History", text: "Each time the trigger fired, newest first: whether the agent started, its run (click to open it), the run's status and "
+      + "duration, or why it could not start. Kept for the days set in Settings (90 at first). The event's own data is not kept; the run keeps its inputs." },
     { name: "Open", text: "Shows the trigger's event and settings; you can change its name, owner and run-as person, pause it or delete it. "
       + "To change the event or its settings, create a new trigger and delete this one." },
     { name: "On Document Automation", text: "Document processed, needs review, review approved or rejected, delivery failed, review overdue: Document "
@@ -73,7 +76,7 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const [f, setF] = useState<Record<string, string>>({});
   // OneAgentStudio's command list opens #/triggers?new=<event>&bot=<agent>: Create trigger, for that agent and event
   // a click trigger from OneAgentStudio also brings the captured element's settings (window, process, element_name, ...)
-  const [dialog, setDialog] = useState<null | { kind: "new"; event?: string; bot?: string; preset?: Record<string, string> } | { kind: "edit"; t: Trigger } | { kind: "hook"; url: string; secret: string }>(() => {
+  const [dialog, setDialog] = useState<null | { kind: "new"; event?: string; bot?: string; preset?: Record<string, string> } | { kind: "edit"; t: Trigger; tab?: EditTab } | { kind: "hook"; url: string; secret: string }>(() => {
     const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
     const ev = q.get("new");
     if (!ev || !KINDS[ev]) return null;
@@ -144,9 +147,11 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
                   <td>{t.evaluated_on === "server" ? "One CommandCenter" : runnerName(t.device_id) + (t.windows_only ? " (Windows)" : "")}</td>
                   <td><span className="cc-aico" aria-hidden="true">A</span>{agentName(t.bot_path)}</td>
                   <td className="cc-clip cc-trig-details ui-mono" title={details(t)}>{details(t)}</td>
-                  <td className="cc-num">{t.fire_count ?? 0}</td>
+                  <td className="cc-num"><button type="button" className="st-link" aria-label={"History of " + t.name + ": fired " + (t.fire_count ?? 0) + " times"}
+                    onClick={() => setDialog({ kind: "edit", t, tab: "history" })}>{t.fire_count ?? 0}</button></td>
                   <td>{t.last_fired ? when(t.last_fired) : <span className="cc-none">Never</span>}</td>
-                  <td>{t.last_error ? <span className="cc-err cc-clip cc-trig-problem" title={t.last_error}>{t.last_error}</span> : <span className="cc-none">–</span>}</td>
+                  <td>{t.last_error ? <button type="button" className="st-link cc-err cc-clip cc-trig-problem" title={t.last_error}
+                    onClick={() => setDialog({ kind: "edit", t, tab: "history" })}>{t.last_error}</button> : <span className="cc-none">–</span>}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.name} items={rowMenu(t)} /></td>
                 </tr>
               ))}
@@ -159,7 +164,7 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       </div>
       {dialog?.kind === "new" && <NewTrigger api={api} runners={runners} event={dialog.event} agent={dialog.bot} preset={dialog.preset} onClose={() => setDialog(null)}
         onCreated={(t, hook) => { onNotice(t); load(); setDialog(hook ? { kind: "hook", ...hook } : null); }} />}
-      {dialog?.kind === "edit" && <EditTrigger key={dialog.t.id} api={api} t={dialog.t} manage={manage} where={dialog.t.evaluated_on === "server" ? "One CommandCenter" : runnerName(dialog.t.device_id)}
+      {dialog?.kind === "edit" && <EditTrigger key={dialog.t.id} api={api} t={dialog.t} tab={dialog.tab} manage={manage} where={dialog.t.evaluated_on === "server" ? "One CommandCenter" : runnerName(dialog.t.device_id)}
         onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
       {dialog?.kind === "hook" && (
         <Dialog open title="Webhook created" width={560} onClose={() => setDialog(null)} footer={<Button kind="primary" onClick={() => setDialog(null)}>Done</Button>}>
@@ -259,8 +264,15 @@ function NewTrigger({ api, runners, event, agent, preset, onClose, onCreated }: 
   );
 }
 
-/** A trigger: its event and settings shown, and what can change in place (name, owner, run-as), pause and delete. */
-function EditTrigger({ api, t, manage, where, onClose, onSaved }: { api: CrApi; t: Trigger; manage: boolean; where: string; onClose: () => void; onSaved: (t: string) => void }) {
+type EditTab = "details" | "history";
+
+/**
+ * A trigger in two tabs: Details (its event and settings shown, and what can change in place: name, owner, run-as;
+ * pause and delete) and History (Phase 3.9: each time it fired).
+ */
+function EditTrigger({ api, t, tab: firstTab, manage, where, onClose, onSaved }: { api: CrApi; t: Trigger; tab?: EditTab; manage: boolean; where: string; onClose: () => void;
+  onSaved: (t: string) => void }) {
+  const [tab, setTab] = useState<EditTab>(firstTab ?? "details");
   const [v, setV] = useState({ name: t.name, owner: t.created_by ?? "", runAs: t.run_as ?? "" });
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -271,14 +283,20 @@ function EditTrigger({ api, t, manage, where, onClose, onSaved }: { api: CrApi; 
   };
   const c = Object.entries(t.config ?? {}).filter(([k]) => !/secret|password|token/i.test(k) || k.endsWith("_ref"));
   return (
-    <Dialog open title={"Trigger " + t.name} width={640} onClose={onClose} help={<HelpLinks k="dialog:trigger" label="Triggers" />} footer={manage ? <>
+    <Dialog open title={"Trigger " + t.name} width={720} onClose={onClose} help={<HelpLinks k="dialog:trigger" label="Triggers" />} footer={manage ? <>
       <Button kind="danger" onClick={() => setConfirm(true)}>Delete</Button>
       <Button kind="secondary" onClick={() => api.pauseTrigger(t.id, t.enabled).then(() => onSaved((t.enabled ? "Paused " : "Resumed ") + t.name + "."), (e) => setError(message(e)))}>{t.enabled ? "Pause" : "Resume"}</Button>
-      <span className="st-bar-fill" /><Button kind="primary" onClick={save}>Save changes</Button></> : null}>
+      <span className="st-bar-fill" />{tab === "details" && <Button kind="primary" onClick={save}>Save changes</Button>}</> : null}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {confirm && <div className="st-alert" role="alert"><span>Delete the trigger {t.name}?</span>
         <Button kind="danger" onClick={() => api.deleteTrigger(t.id).then(() => onSaved("Deleted " + t.name + "."), (e) => setError(message(e)))}>Delete</Button>
         <Button kind="plain" onClick={() => setConfirm(false)}>Cancel</Button></div>}
+      <div className="ov-tabs cc-list-tabs cc-run-tabs" role="tablist" aria-label="About this trigger">
+        {([["details", "Details"], ["history", "History"]] as const).map(([k, l]) =>
+          <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {tab === "history" && <History api={api} id={t.id} />}
+      {tab === "details" && <>
       <dl className="cc-facts">
         <dt>Event</dt><dd>{kindName(t.kind)}</dd>
         <dt>Listens on</dt><dd>{where}</dd>
@@ -294,6 +312,70 @@ function EditTrigger({ api, t, manage, where, onClose, onSaved }: { api: CrApi; 
         <Field label="Owner (it fires with the owner's permissions)">{(id) => <TextInput id={id} value={v.owner} disabled={!manage} onChange={(e) => setV({ ...v, owner: e.target.value })} />}</Field>
         <Field label="Run as (empty: the owner)">{(id) => <TextInput id={id} value={v.runAs} disabled={!manage} onChange={(e) => setV({ ...v, runAs: e.target.value })} />}</Field>
       </div>
+      </>}
     </Dialog>
   );
+}
+
+const HISTORY_PAGE = 50;
+const RUN_STATUS: Record<string, string> = { queued: "Queued", running: "Running", success: "Completed", failed: "Failed", stopped: "Stopped", suspended: "Suspended" };
+const RUN_PILL: Record<string, string> = { queued: "pending", running: "active", success: "success", failed: "failed", stopped: "stopped", suspended: "pending" };
+function duration(ms?: number | null) {
+  if (ms == null) return "";
+  const s = Math.round(ms / 1000);
+  return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min";
+}
+
+/** "1–50 of 120 ‹ ›": a small offset pager for the History tab (to give way to the shared pager of Phase 3.1). */
+function OffsetPager({ offset, size, total, onChange, label }: { offset: number; size: number; total: number; onChange: (offset: number) => void; label: string }) {
+  return <div className="cc-list-pager" role="group" aria-label={label}>
+    <span>{total ? (offset + 1) + "–" + Math.min(offset + size, total) + " of " + total : "0 of 0"}</span>
+    <span className="ov-fill" />
+    <button type="button" className="cc-list-icon" aria-label="Previous page" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - size))}>‹</button>
+    <button type="button" className="cc-list-icon" aria-label="Next page" disabled={offset + size >= total} onClick={() => onChange(offset + size)}>›</button>
+  </div>;
+}
+
+/** A trigger's history (Phase 3.9): each time it fired, newest first, with its run or why it could not start. */
+function History({ api, id }: { api: CrApi; id: string }) {
+  const [outcome, setOutcome] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [data, setData] = useState<TriggerHistory | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const p: Record<string, string> = { limit: String(HISTORY_PAGE), offset: String(offset) };
+    if (outcome) p.outcome = outcome;
+    api.triggerHistory(id, p).then((d) => { setData(d); setError(null); }, (e) => setError(message(e)));
+  }, [api, id, outcome, offset]);
+  return <div role="tabpanel" aria-label="History">
+    {error && <p className="st-alert" role="alert">{error}</p>}
+    <div className="cc-list-tools cc-pane-tools">
+      <div className="cc-list-filters" role="group" aria-label="History filters">
+        <span className={"cc-chip" + (outcome ? " is-on" : "")}><Select aria-label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setOffset(0); }}
+          options={[{ value: "", label: "Outcome: Any" }, { value: "started", label: "Outcome: Started" }, { value: "failed", label: "Outcome: Failed" }]} /></span>
+      </div>
+      {data && <span className="cc-list-count">Started {data.started} · Failed {data.failed} {data.days ? "in the last " + data.days + " days" : "in all"}</span>}
+    </div>
+    <div className="cc-list-panel">
+      <div className="cc-list-scroll">
+        <table className="cc-list-table" aria-label="Trigger history">
+          <thead><tr><th scope="col">Time</th><th scope="col">Outcome</th><th scope="col">Run</th><th scope="col">Run status</th><th scope="col">Duration</th><th scope="col">Problem</th></tr></thead>
+          <tbody>
+            {data?.firings.map((r) => <tr key={r.id} className="is-static">
+              <td>{when(r.fired)}</td>
+              <td><span className={"cc-pill is-" + (r.outcome === "started" ? "success" : "failed")}><span className="cc-pill-dot" />{r.outcome === "started" ? "Started" : "Failed"}</span></td>
+              <td>{r.run_id ? <a className="st-link ui-mono" href={"#/activity?run=" + encodeURIComponent(r.run_id)}>{r.run_id}</a> : <span className="cc-none">–</span>}</td>
+              <td>{r.run_status ? <span className={"cc-pill is-" + (RUN_PILL[r.run_status] ?? "pending")}><span className="cc-pill-dot" />{RUN_STATUS[r.run_status] ?? r.run_status}</span>
+                : <span className="cc-none">{r.run_id ? "Removed" : "–"}</span>}</td>
+              <td>{duration(r.duration_ms)}</td>
+              <td>{r.detail ? <span className="cc-err cc-clip cc-trig-problem" title={r.detail}>{r.detail}</span> : <span className="cc-none">–</span>}</td>
+            </tr>)}
+            {data && !data.firings.length && <tr className="is-static"><td colSpan={6} className="cc-none">{outcome ? "No firings match." : "The trigger has not fired yet."}</td></tr>}
+            {!data && !error && <tr className="is-static"><td colSpan={6} className="cc-none" role="status">Loading…</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {data && <OffsetPager label="History pages" offset={offset} size={HISTORY_PAGE} total={data.total} onChange={setOffset} />}
+    </div>
+  </div>;
 }

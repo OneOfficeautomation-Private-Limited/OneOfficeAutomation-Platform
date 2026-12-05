@@ -3237,6 +3237,7 @@ public final class ControlRoom {
     public void deleteTrigger(User by, String tid, String ip) {
         require(by, "triggers.manage", "manage triggers");
         if (db.update("DELETE FROM triggers WHERE id = ?", tid) == 0) throw notFound("Trigger");
+        db.update("DELETE FROM trigger_firings WHERE trigger_id = ?", tid);   // its history goes with it (Phase 3.9)
         mailRouter.forgetTarget("trigger", tid);   // its mail rule, if it was a New email (any mail account) trigger
         audit.record(by.username(), "trigger.delete", "trigger", tid, null, "ok", ip);
     }
@@ -3262,12 +3263,58 @@ public final class ControlRoom {
             Map<String, Object> r = startRun((String) t.get("created_by"), creator == null ? "viewer" : (String) creator.get("role"), (String) t.get("bot_path"), (String) t.get("device_id"), null,
                     in, source, ip, 0, null, (String) t.get("run_as"), null);
             db.update("UPDATE triggers SET last_fired = ?, fire_count = COALESCE(fire_count, 0) + 1, last_error = NULL WHERE id = ?", now(), t.get("id"));
+            recordFiring(t, "started", (String) r.get("run_id"), source, null);
             return r;
         } catch (OoaException e) {
             String msg = e.getMessage() == null ? e.code() : e.getMessage();
             db.update("UPDATE triggers SET last_error = ? WHERE id = ?", msg.length() > 1900 ? msg.substring(0, 1900) : msg, t.get("id"));
+            recordFiring(t, "failed", null, source, msg);
+            audit.record("trigger", "trigger.fire", "trigger", (String) t.get("id"), Map.of("source", String.valueOf(source), "error", msg), "failed", ip);
             throw e;
         }
+    }
+
+    /** One row of a trigger's history (Phase 3.9): when it fired and whether the run started; the event data is not kept. */
+    private void recordFiring(Map<String, Object> t, String outcome, String runId, String source, String detail) {
+        db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, run_id, source, detail) VALUES (?,?,?,?,?,?,?)", id("tfr"), t.get("id"), now(), outcome, runId,
+                source == null ? null : source.length() > 60 ? source.substring(0, 60) : source, detail == null ? null : detail.length() > 2000 ? detail.substring(0, 2000) : detail);
+    }
+
+    /**
+     * A trigger's history (Phase 3.9), newest first: when it fired, whether its run started (with the run's status, end
+     * and duration) or why it could not start. Counts cover the days the history is kept (trigger_history_retention_days).
+     */
+    public Map<String, Object> triggerHistory(User by, String tid, Map<String, String> q) {
+        require(by, "triggers.view", "view triggers");
+        Map<String, Object> t = db.one("SELECT id, bot_path FROM triggers WHERE id = ?", tid);
+        if (t == null) throw notFound("Trigger");
+        folders.require(by, String.valueOf(t.get("bot_path")), "view", "see this trigger's history");
+        int limit = Math.max(1, Math.min(200, intOr(q.get("limit"), 50))), offset = Math.max(0, intOr(q.get("offset"), 0));
+        String outcome = q.get("outcome");
+        if (outcome != null && !outcome.isBlank() && !List.of("started", "failed").contains(outcome))
+            throw new OoaException("CR.BAD_INPUT", "Outcome is started or failed", "Leave it out for every firing.");
+        boolean byOutcome = outcome != null && !outcome.isBlank();
+        List<Object> args = new ArrayList<>(List.of(tid));
+        if (byOutcome) args.add(outcome);
+        String where = "f.trigger_id = ?" + (byOutcome ? " AND f.outcome = ?" : "");
+        long total = count("SELECT COUNT(*) AS n FROM trigger_firings f WHERE " + where, args.toArray());
+        List<Object> page = new ArrayList<>(args);
+        page.add(limit); page.add(offset);
+        // the run's status, end and duration joined (a run removed by its own retention leaves them empty)
+        List<Map<String, Object>> rows = db.query("SELECT f.id, f.fired, f.outcome, f.run_id, f.source, f.detail, r.status AS run_status, r.finished AS run_finished, r.duration_ms "
+                + "FROM trigger_firings f LEFT JOIN runs r ON r.id = f.run_id WHERE " + where + " ORDER BY f.fired DESC, f.id DESC LIMIT ? OFFSET ?", page.toArray());
+        // started and failed in the days kept (0 = kept always: every firing), in one query
+        int days = platform.intSetting("trigger_history_retention_days");
+        Instant since = days > 0 ? now().minus(Duration.ofDays(days)) : Instant.EPOCH;
+        Map<String, Object> n = db.one("SELECT SUM(CASE WHEN outcome = 'started' THEN 1 ELSE 0 END) AS started, SUM(CASE WHEN outcome = 'failed' THEN 1 ELSE 0 END) AS failed "
+                + "FROM trigger_firings WHERE trigger_id = ? AND fired >= ?", tid, since);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("firings", rows);
+        out.put("total", total);
+        out.put("started", n == null || n.get("started") == null ? 0L : ((Number) n.get("started")).longValue());
+        out.put("failed", n == null || n.get("failed") == null ? 0L : ((Number) n.get("failed")).longValue());
+        out.put("days", days);
+        return out;
     }
 
     public Map<String, Object> webhook(String tid, String secret, Object payload, String ip) {

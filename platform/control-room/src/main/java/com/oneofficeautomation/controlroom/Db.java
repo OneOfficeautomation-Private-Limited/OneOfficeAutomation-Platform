@@ -927,9 +927,14 @@ public final class Db implements AutoCloseable {
     /**
      * Version 56 (Phase 3.7, 5 Dec 2026): how many steps of a run found their element by a fallback locator
      * (self-healing), counted from the runner's step.healed events; null for runs from before, or from older runners.
+     * Phase 3.9: one row each time a trigger fires (outcome started with its run, or failed with the error), kept
+     * trigger_history_retention_days (default 90); event data is not kept, as it can hold personal data.
      */
     private static final String[] SCHEMA_V56 = {
         "ALTER TABLE runs ADD COLUMN healed_steps INT",
+        "CREATE TABLE trigger_firings (id VARCHAR(40) PRIMARY KEY, trigger_id VARCHAR(40) NOT NULL, fired TIMESTAMP NOT NULL, outcome VARCHAR(20) NOT NULL, "
+            + "run_id VARCHAR(40), source VARCHAR(60), detail VARCHAR(2000))",
+        "CREATE INDEX trigger_firings_trigger ON trigger_firings (trigger_id, fired)",
     };
 
     /** The schema version this release needs. */

@@ -303,7 +303,29 @@ n failed runs in a row"). The setting `trigger_failure_grace_days` (0-30, defaul
 is paused only when the first of those failed runs started at least that many days ago. A trigger that fails often but
 only for a short time, for example while a system it reads is down for a day, keeps running. The time is the
 `created` time of the first failed run after the last run that did not fail. Both settings are under Settings > Runner
-Machines > Runs, triggers and work queues. The pause is in the Audit Trail (`trigger.switched_off`).
+Machines > Runs, triggers and work queues. The pause is in the Audit Trail (`trigger.switched_off`). Only runs whose
+source is `trigger:` count here, so webhook, file and mail-rule triggers are never switched off; their History
+(below) shows each failed start.
+
+### 11.1 Trigger history (Phase 3.9)
+
+Every time a trigger fires, One CommandCenter keeps one row in `trigger_firings`: the time, the outcome (`started`
+with the run id, or `failed` with the error text), and the source (for example `webhook:ID`, `file:ID`, `trigger:ID`
+or `mail-rule:RULE-ID`). Every kind passes through the same start, so webhooks, runner triggers, polled triggers,
+mail rules and module triggers (Document Automation) are all kept. The event's own data is not kept, as it can hold
+personal data; the run keeps its inputs. Calls refused before the start (an unknown webhook or a wrong secret) are in
+the Audit Trail only, so bad calls cannot fill the table. A failed start is also audited as `trigger.fire` with result
+`failed`.
+
+- `GET /api/triggers/{id}/history?limit&offset&outcome` returns `firings` (newest first, at most 200 a page, 50 by
+  default) with the run's status, end time and duration joined, `total` for the filter, and `started`, `failed` and
+  `days` for the summary. It needs `triggers.view` and view access to the agent's folder.
+- The trigger dialog has two tabs, **Details** and **History**. History lists time, outcome, run (a link to it in Agent
+  Activity), run status, duration and problem, with an outcome filter, pages of 50 and the line "Started N · Failed N in
+  the last 90 days". In the list, **Times fired** and **Last problem** open the History tab.
+- Rows are removed after `trigger_history_retention_days` (default 90, 0-36500, 0 = kept always) with the other
+  history, once an hour; deleting a trigger deletes its history; a tenant move carries it with `--with-history`. A run
+  removed by its own retention leaves its row with an empty run status.
 
 ## 12. Studio's local triggers
 
@@ -319,13 +341,14 @@ recent activity.
 | See schedules and calendars | `schedules.view` |
 | Create, change, enable, disable, delete schedules and calendars; hand over | `schedules.manage` |
 | See triggers | `triggers.view` |
+| See a trigger's history | `triggers.view` and view access to its agent's folder |
 | Create, change, pause, resume, delete triggers | `triggers.manage` |
 
 Audited actions include `schedule.create`, `schedule.update`, `schedule.enable`, `schedule.disable`,
 `schedule.bulk_*`, `schedule.delete`, `schedule.fire`, `schedule.skip_holiday`, `schedule.timing`,
 `schedule.run_skip`, `schedule.run_move`, `schedule.run_undo`, `calendar.save`, `calendar.delete`,
 `trigger.create`, `trigger.update`, `trigger.enable`, `trigger.disable`, `trigger.delete`, `trigger.fire` (denied
-webhooks), and every credential read by a trigger. A runner used by a schedule or trigger cannot be removed, and an
+webhooks, and starts that failed), and every credential read by a trigger. A runner used by a schedule or trigger cannot be removed, and an
 agent used by one cannot be deleted.
 
 ## Related documents

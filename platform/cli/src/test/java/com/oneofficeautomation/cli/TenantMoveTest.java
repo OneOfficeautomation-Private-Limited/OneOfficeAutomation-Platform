@@ -264,6 +264,29 @@ class TenantMoveTest {
         assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins"), tables);
     }
 
+    /** Phase 3.9: a trigger's history is run history, so it moves only with --with-history. */
+    @Test @SuppressWarnings("unchecked")
+    void triggerHistoryMovesOnlyWithTheRunHistory() throws Exception {
+        OnPrem p = onPrem();
+        try {
+            p.cr().db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, source) VALUES ('tfr_1', 'trg_1', ?, 'failed', 'trigger:trg_1')", Instant.now());
+            Map<String, Object> without = (Map<String, Object>) manifest(export(p, false)).get("tables");
+            assertFalse(without.containsKey("trigger_firings"), String.valueOf(without.keySet()));
+            Map<String, Object> with = (Map<String, Object>) manifest(export(p, true)).get("tables");
+            assertEquals(1, ((Number) with.get("trigger_firings")).intValue(), String.valueOf(with));
+        } finally { p.cr().db.close(); }
+    }
+
+    /** The manifest inside a move file. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> manifest(Path file) throws IOException {
+        try (var zin = new java.util.zip.ZipInputStream(TenantMove.decrypt(Files.newInputStream(file), PASS.toCharArray()))) {
+            for (var e = zin.getNextEntry(); e != null; e = zin.getNextEntry())
+                if (e.getName().equals("manifest.json")) return (Map<String, Object>) JsonLite.parse(new String(zin.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        throw new AssertionError("no manifest in " + file);
+    }
+
     /** The move file with its manifest changed (for the version test). */
     @SuppressWarnings("unchecked")
     static Path rewriteManifest(Path file, java.util.function.Consumer<Map<String, Object>> change) throws IOException {
