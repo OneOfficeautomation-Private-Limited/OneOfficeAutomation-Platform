@@ -387,6 +387,11 @@ public final class Runner {
             @Override protected Watch initialValue() { return new Watch(); }
             @Override protected Watch childValue(Watch parent) { return parent.copy(); }
         };
+        /**
+         * Phase 4.11: the step this thread is inside (a block, a loop, a parallel branch, a subflow call), told in each
+         * step.started, so the run's trace nests exactly even when parallel branches interleave. Branches start inside it.
+         */
+        final InheritableThreadLocal<String> enclosing = new InheritableThreadLocal<>();
 
         @SuppressWarnings("unchecked")
         Run(Map<String, Object> flow, String runId, AtomicBoolean cancel, Double maxRunSeconds, int depth) {
@@ -1047,11 +1052,18 @@ public final class Runner {
             if (debugger != null) { debugger.beforeStep(frame(step)); check(); }
             String sid = String.valueOf(step.get("id")), act = String.valueOf(step.get("action"));
             if (trail != null && depth == 0 && !trail.atStep.containsKey(sid)) trail.atStep.put(sid, snapshot());
-            emit("step.started", sid, data("action", act));
+            // Phase 4.11: where the step sits: the step it is inside, and the sub-run (child agent or tool run) it belongs to
+            String outer = enclosing.get();
+            Map<String, Object> started = data("action", act);
+            if (outer != null) started.put("parent", outer);
+            if (parent != null || parentRunId != null) started.put("subRun", runId);
+            emit("step.started", sid, started);
             long t0 = System.nanoTime();
             try {
                 String pid = act.substring(0, act.indexOf('/')), aid = act.substring(act.indexOf('/') + 1);
-                if (pid.equals("core")) execCore(step, aid); else execLeaf(step, pid, aid);
+                enclosing.set(sid);
+                try { if (pid.equals("core")) execCore(step, aid); else execLeaf(step, pid, aid); }
+                finally { enclosing.set(outer); }
                 stepsExecuted.incrementAndGet();
             } catch (BreakSignal | ContinueSignal | StopSignal | GotoSignal | ExitSubflowSignal sig) {
                 reportHealed(sid);
@@ -2319,7 +2331,8 @@ public final class Runner {
                 throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
             // the step's Watch for interruptions goes with it, so a UI toolkit's check on the worker sees the same scopes
             Watch caller = watch.get().copy();
-            Future<Object> f = ex.submit(() -> { watch.set(caller); try { return fn.call(); } finally { watch.remove(); } });
+            String inside = enclosing.get();   // and the step it is in, as the worker thread was made for an earlier step
+            Future<Object> f = ex.submit(() -> { watch.set(caller); enclosing.set(inside); try { return fn.call(); } finally { watch.remove(); enclosing.remove(); } });
             try {
                 // the step's own timeout, the run's time limit and Stop all end a running step (a long Databricks wait used to
                 // run far past the run limit, and Stop waited for the step to finish)

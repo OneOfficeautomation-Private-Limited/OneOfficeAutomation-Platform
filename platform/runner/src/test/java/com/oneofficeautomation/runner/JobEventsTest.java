@@ -90,6 +90,34 @@ class JobEventsTest {
         assertEquals(3, events.stream().filter(e -> e.type().equals("run.started")).count(), "the run, the child and the tool run");
     }
 
+    /** Phase 4.11a: step.started says which step it is inside and which sub-run it belongs to, so the trace nests exactly. */
+    @Test void stepStartedSaysWhereItSits() {
+        EventSink.ListSink got = new EventSink.ListSink();
+        RunResult r = jobRunner(EventSink.oneNumbering(got)).run(flow(PARENT), Map.of(), new Runner.RunOptions().runId("run_job3"));
+        assertEquals("success", r.status(), String.valueOf(r.error()));
+        Map<String, Map<String, Object>> started = new HashMap<>();
+        for (RunEvent e : got.events())
+            if (e.type().equals("step.started")) started.put(e.runId() + "|" + e.stepId(), e.data());
+        // the run's own steps: top-level ones sit nowhere, branch steps sit in the parallel step, b2a in b2; no sub-run
+        assertNull(started.get("run_job3|s1").get("parent"));
+        assertNull(started.get("run_job3|s1").get("subRun"));
+        assertEquals("s4", started.get("run_job3|b1").get("parent"));
+        assertEquals("s4", started.get("run_job3|b2").get("parent"));
+        assertEquals("b2", started.get("run_job3|b2a").get("parent"));
+        assertNull(started.get("run_job3|s5").get("parent"), "the step after the parallel block sits nowhere again");
+        // the child agent's steps belong to its sub-run, and sit at its top (its run.started names the calling step)
+        Map<String, Object> child = started.get("run_job3.s2|s1");
+        assertEquals("run_job3.s2", child.get("subRun"));
+        assertNull(child.get("parent"));
+        // the tool run's step too, though the tool step runs on the action worker thread
+        String toolKey = started.keySet().stream().filter(k -> k.startsWith("run_job3.s3.tool-")).findFirst().orElseThrow();
+        assertEquals(toolKey.substring(0, toolKey.indexOf('|')), started.get(toolKey).get("subRun"));
+        assertNull(started.get(toolKey).get("parent"));
+        RunEvent toolStart = got.events().stream().filter(e -> e.type().equals("run.started") && e.runId().startsWith("run_job3.s3.tool-")).findFirst().orElseThrow();
+        assertEquals("run_job3", toolStart.data().get("parentRunId"));
+        assertEquals("s3", toolStart.data().get("parentStep"));
+    }
+
     @Test void withoutOneNumberingEachRunCountsFromOne() {
         EventSink.ListSink got = new EventSink.ListSink();
         jobRunner(got).run(flow(PARENT), Map.of(), new Runner.RunOptions().runId("run_job2"));
