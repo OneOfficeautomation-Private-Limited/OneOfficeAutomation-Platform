@@ -49,6 +49,29 @@ describe("column tools on every table", () => {
     expect(document.querySelector(".cc-col-filtered")).toBeNull();
   });
 
+  it("a list with the summary line shows its column filters in that line; a group header shows while a row under it does", async () => {
+    document.body.innerHTML = `<div class="cc-fsum is-empty" data-for="Runs"><span class="cc-fsum-cols"></span></div>
+      <table class="cc-list-table" aria-label="Runs"><thead><tr><th>Status</th><th>Agent</th></tr></thead>
+      <tbody><tr class="cc-group-row is-static"><td colspan="2"><button aria-expanded="true">Agent: Sort</button></td></tr>
+      <tr><td>Failed</td><td>Sort</td></tr><tr><td>Completed</td><td>Sort</td></tr>
+      <tr class="cc-group-row is-static"><td colspan="2"><button aria-expanded="true">Agent: Collect</button></td></tr>
+      <tr><td>Completed</td><td>Collect</td></tr>
+      <tr class="cc-group-row is-static"><td colspan="2"><button aria-expanded="false">Agent: Mail</button></td></tr></tbody></table>`;
+    stop = enableTableTools(document);
+    await frame();
+    funnel("Status").click();
+    const boxes = [...pop("Status").querySelectorAll<HTMLInputElement>('[aria-label="Values of Status"] input')];
+    boxes[0].click();   // untick Completed
+    button(pop("Status"), "Apply").click();
+    expect(hidden()).toEqual([false, false, true, true, true, false]);   // Collect's header goes; a folded group's header stays
+    const note = document.querySelector(".cc-fsum .cc-fsum-cols .cc-col-filtered.is-inline")!;
+    expect(note.textContent).toContain("Filtered by Status: 1 row shown.");
+    expect(document.querySelectorAll(".cc-col-filtered")).toHaveLength(1);   // not also above the table
+    button(note as HTMLElement, "Clear column filters").click();
+    expect(hidden().every((h) => !h)).toBe(true);
+    expect(document.querySelector(".cc-col-filtered")).toBeNull();
+  });
+
   it("a small read-only list (cc-no-filter) gets no funnels", async () => {
     table(["Field", "Kind"], [["Title", "Text"], ["Date", "Date"], ["Total", "Number"]], "df-table cc-no-filter");
     stop = enableTableTools(document);
