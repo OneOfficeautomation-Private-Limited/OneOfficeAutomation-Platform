@@ -52,6 +52,9 @@ public final class ChatModel {
     /** As above, with another model name on the same connection (S6: OneChat's mode, such as ooa-flow-assistant-smart); null keeps the connection's. */
     Map<String, Object> call(User u, String connection, String modelName, List<Map<String, Object>> messages, List<Map<String, Object>> tools, String purpose,
                              double temperature, int maxTokens, boolean maskPii, int timeoutSeconds, String recordedAs) {
+        // Phase 4 G-c: Settings > AI "switched off" stops One Chat and the Studio assistant too, as it stops agents and the gateway
+        if (ctx.intSetting("ai_enabled") != 1)
+            throw new OoaException("AI.DISABLED", "AI is switched off in One CommandCenter", "Ask an administrator to switch it on (Manage > Settings > AI).");
         Map<String, Object> connections = ctx.modelConnectionsFor(ctx.rolesOf(u.username(), u.role()));
         @SuppressWarnings("unchecked") List<Map<String, Object>> list = (List<Map<String, Object>>) connections.get("connections");
         if (list.isEmpty()) throw new OoaException("AI.NO_CONNECTION", "No One Model Connection is available to you", "An administrator adds one in One Model Connections, or allows your role on one.");
@@ -71,6 +74,10 @@ public final class ChatModel {
         Map<String, Object> services = new HashMap<>();
         services.put("model_connections", (Supplier<Object>) () -> Map.of("default", name, "connections", List.of(chosen)));
         services.put("vault", vault);
+        // the install's own guardrail settings, as the gateway gives its calls (Settings > AI: keep prompts in AI governance)
+        Map<String, Object> guard = new HashMap<>();
+        if (this.ctx.intSetting("ai_log_content") == 1) guard.put("log_content", true);
+        services.put("ai_guardrails", (Supplier<Object>) () -> guard);
         ActionContext ctx = new ActionContext(null, "chat", null, work, new HashMap<>(), services, new AtomicBoolean(), List::of, null);
         try {
             return AiBridge.call(ctx, new AiBridge.Settings(name, null, modelName, null, null, temperature, maxTokens, maskPii, null, null, timeoutSeconds), messages, tools, purpose);

@@ -108,6 +108,18 @@ class LlmChatTest {
         assertEquals(before + 1, requests.size(), "one the deterministic mode cannot place goes to the model");
     }
 
+    /** Phase 4 G-c: with AI switched off in Settings, One Chat asks no model and says why. */
+    @Test void aiSwitchedOffAsksNoModel() {
+        cr.platform.updateSettings(admin, Map.of("ai_enabled", 0), null);
+        int before = requests.size();
+        try {
+            Map<String, Object> r = chat.message(admin, null, "post the acme invoices", null);
+            assertEquals("not_understood", r.get("kind"), String.valueOf(r));
+            assertTrue(String.valueOf(r.get("reply")).contains("switched off"), String.valueOf(r));
+            assertEquals(before, requests.size(), "no call reached the model");
+        } finally { cr.platform.updateSettings(admin, Map.of("ai_enabled", 1), null); }
+    }
+
     @Test void anUnknownConnectionIsReportedNotHidden() {
         cr.platform.updateSettings(admin, Map.of("chat_connection", "missing"), null);
         try {
