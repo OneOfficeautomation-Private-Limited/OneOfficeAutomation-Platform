@@ -193,7 +193,7 @@
       "id": "governance",
       "name": "Governance",
       "layer": 3,
-      "description": "Code analysis, folder policies (code rules and AI guardrails) and production approval. (Approval channels, how the Task inbox delivers tasks by e-mail, Teams and phone, are the kernel's.)",
+      "description": "Code analysis, folder policies (code rules and AI guardrails), production approval and the AI agents overview. (Approval channels, how the Task inbox delivers tasks by e-mail, Teams and phone, are the kernel's.)",
       "paths": [
         "platform/modules/governance/**",
         "platform/ui/src/modules/governance/**"
