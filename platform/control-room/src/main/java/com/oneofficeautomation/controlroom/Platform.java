@@ -218,6 +218,10 @@ public final class Platform {
         // event subscriptions (gap G38): receivers at plain http:// addresses, and at private or local addresses
         DEFAULTS.put("events_allow_http", 0);
         DEFAULTS.put("events_allow_private", 0);
+        // trace export to an OpenTelemetry collector (Phase 4.11): off; set on Manage > Event subscriptions (events.manage)
+        DEFAULTS.put("otlp_enabled", 0);
+        DEFAULTS.put("otlp_url", "");
+        DEFAULTS.put("otlp_headers", "");   // [{"name": "...", "ref": "vault folder/credential/attribute"}]
     }
 
     static final List<String> ENVIRONMENT_COLOURS = List.of("blue", "green", "amber", "red", "grey");
@@ -288,6 +292,7 @@ public final class Platform {
         Map.entry("agents_write_credentials", new long[] { 0, 1 }),
         Map.entry("events_allow_http", new long[] { 0, 1 }),
         Map.entry("events_allow_private", new long[] { 0, 1 }),
+        Map.entry("otlp_enabled", new long[] { 0, 1 }),
         Map.entry("notify_run_failed", new long[] { 0, 1 }),
         Map.entry("notify_task_assigned", new long[] { 0, 1 }),
         Map.entry("task_action_links", new long[] { 0, 1 }),
@@ -365,6 +370,8 @@ public final class Platform {
         for (var e : changes.entrySet()) {
             String k = e.getKey();
             if (!DEFAULTS.containsKey(k)) throw new OoaException("CR.BAD_INPUT", "Unknown setting '" + k + "'", "Settings: " + DEFAULTS.keySet());
+            // Phase 4.11: trace export is set where its address and vault references are checked
+            if (k.startsWith("otlp_")) throw new OoaException("CR.BAD_INPUT", "Trace export is set on Manage > Event subscriptions", "Open Manage > Event subscriptions > Trace export.");
             Object v = e.getValue();
             if (DEFAULTS.get(k) instanceof Number) {
                 long n;
@@ -722,6 +729,9 @@ public final class Platform {
         });
         cached = null;
     }
+
+    /** Trace export's settings (Phase 4.11), checked by TraceExport (events.manage), saved with one Audit Trail entry. */
+    void saveTraceExport(User by, Map<String, Object> clean, String ip) { write(by, clean, ip); }
 
     /** The AI gateway's default connection (Model names, connections.manage): a connection's name, or empty for the first by name. */
     void saveAiDefaultConnection(User by, String name, String ip) {

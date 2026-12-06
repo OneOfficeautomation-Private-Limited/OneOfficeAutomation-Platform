@@ -1204,7 +1204,11 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "event-subscriptions" -> {   // Manage > Event subscriptions (G38)
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.events.list(u));
+                // Phase 4.11: trace export (OTLP), before the subscription routes, as "otlp" is not a subscription id
+                if (m.equals("GET") && route.equals("event-subscriptions/otlp")) sendJson(ex, 200, cr.events.traces.view(u));
+                else if (m.equals("PUT") && route.equals("event-subscriptions/otlp")) sendJson(ex, 200, cr.events.traces.save(u, map(body(ex)), ip));
+                else if (m.equals("POST") && route.equals("event-subscriptions/otlp/test")) sendJson(ex, 200, cr.events.traces.test(u, ip));
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.events.list(u));
                 else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.events.save(u, null, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 2) sendJson(ex, 200, cr.events.save(u, seg[1], map(body(ex)), ip));
                 else if (m.equals("PATCH") && seg.length == 2) { cr.events.setEnabled(u, seg[1], Boolean.TRUE.equals(map(body(ex)).get("enabled")), ip); sendJson(ex, 200, Map.of("ok", true)); }

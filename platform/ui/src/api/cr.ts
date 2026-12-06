@@ -206,6 +206,12 @@ export type EventSubscription = { id: string; name: string; url: string; events:
   has_secret: boolean; last_status?: string | null; last_error?: string | null; last_delivery?: string | null; failures: number; created?: string; created_by?: string;
   this_node?: { delivered: number; failed: number; dropped: number } };
 export type EventSubscriptionList = { subscriptions: EventSubscription[]; types: string[]; allow_http: boolean; allow_private: boolean; metrics_token: boolean; node?: string };
+/**
+ * Trace export to an OpenTelemetry collector (Phase 4.11): on or off, the address, headers whose values are vault
+ * references (never the values), and how sending goes on this node.
+ */
+export type TraceExportSettings = { enabled?: boolean; url?: string; headers?: { name: string; ref: string }[];
+  this_node?: { sent: number; failed: number; dropped: number; waiting: number; last_status?: string | null; last_error?: string | null; last_at?: string | null } };
 /** An environment lock a run holds (Run > Environment locks); expired: its lease ran out, so another run may take it. */
 /** A suspended run's wait (long-running agents, G36): what it waits for, until when, and the run that carried on. */
 export type RunWait = { id: string; run_id: string; bot_path: string; version?: number; step_id?: string | null; kind: "time" | "task" | "queue_item" | "callback" | "job";
@@ -615,6 +621,10 @@ export class CrApi {
   async setEventSubscriptionEnabled(id: string, enabled: boolean) { await this.call("PATCH", "event-subscriptions/" + encodeURIComponent(id), { enabled }); }
   async deleteEventSubscription(id: string) { await this.call("DELETE", "event-subscriptions/" + encodeURIComponent(id)); }
   testEventSubscription(id: string) { return this.call<{ ok: boolean; status?: number; error?: string; event_id: string }>("POST", "event-subscriptions/" + encodeURIComponent(id) + "/test"); }
+  /** Phase 4.11: trace export (OTLP) as set, and how sending goes on this node. */
+  traceExport() { return this.call<TraceExportSettings>("GET", "event-subscriptions/otlp"); }
+  saveTraceExport(b: { enabled?: boolean; url?: string; headers?: { name: string; ref: string }[] }) { return this.call<TraceExportSettings>("PUT", "event-subscriptions/otlp", b); }
+  testTraceExport() { return this.call<{ ok: boolean; status?: number; error?: string }>("POST", "event-subscriptions/otlp/test"); }
   makeMetricsToken() { return this.call<{ token: string }>("POST", "metrics-token"); }
   async deleteMetricsToken() { await this.call("DELETE", "metrics-token"); }
   // ---- Environment locks: named locks one run holds at a time; administrators give one back ----
