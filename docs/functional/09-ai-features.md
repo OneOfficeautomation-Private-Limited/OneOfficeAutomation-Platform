@@ -42,6 +42,10 @@ choose by name in the Prompt Skill, AI agent, generative AI, knowledge and web g
 | Tokens a month, calls a minute, calls a run | 0 = no limit (section 2) |
 | PII analyzer address | Optional Microsoft Presidio analyzer, `https://` (or `http://` on this computer only) |
 | Content check | `none` or `moderation` (OpenAI, Azure OpenAI and OpenAI-compatible only) |
+| Data region (`data_region`) | Where the provider keeps the data: an open list (the form suggests places and takes any other name, letters of any language, up to 60). Checked against the folder's allowed data regions (section 1.1) |
+| Provider region (`region`) | The provider's own name for its region (Amazon connections sign calls with it); separate from the data region |
+| Retires on (`retires_on`) | The date the provider stops the model; the list marks it Retiring ahead of the date |
+| Fallback connection (`fallback`) | Another connection's name, or empty (section 1.1) |
 
 Provider notes: Amazon Bedrock takes the model or inference profile id, the endpoint
 `https://bedrock-runtime.REGION.amazonaws.com` and the key `ACCESS_KEY_ID:SECRET` in one credential. Google Vertex AI
@@ -50,6 +54,43 @@ service-account JSON key (exchanged for an access token) or an access token.
 
 The list shows each connection's provider, model (with a Fine-tuned tag), roles, endpoint, tokens used this month
 against its budget, key reference and last change.
+
+### 1.1 Fallback connection, retirement and data regions (Phase 4.8)
+
+Each connection may name **one fallback**. When a model call through it cannot be completed for a reason worth trying
+elsewhere, the call is made again through the fallback, and through the fallback's own fallback, at most three in a row:
+
+| Moves to the fallback | Stays (the error is the step's) |
+| --- | --- |
+| `AI.TIMEOUT`, `AI.UNREACHABLE`, `AI.SERVER_ERROR` (5xx), `AI.RATE_LIMITED`, `AI.AUTH_FAILED`, `AI.FORBIDDEN`, `AI.NOT_FOUND` (an unknown model), `AI.BUDGET_REACHED`, `AI.CALL_LIMIT`, `AI.NO_KEY`, `VAULT.NOT_FOUND` | Any other: a request the provider refuses (400), a flagged answer, toxic language, prompt injection, a model not allowed |
+
+The AI gateway uses the same list for a model alias's fallbacks. A call also starts on the fallback when the connection
+is past its **Retires on** date (from that date on), over its budget, or outside the folder's allowed data regions.
+A retired connection with no fallback it may use keeps working (nothing stops on the date by surprise).
+
+A fallback must pass the same checks as the connection, or it is skipped: it must be allowed for the run's roles (a
+fallback the run's user may not use is not sent to the run), allowed by the folder's AI guardrails (models allowed and
+data regions), and not over its budget. A retired fallback is used only when nothing after it can be. Each move is a
+warning line in the run log ("Model connection 'a' failed (AI.TIMEOUT): using its fallback 'b'"), each skipped fallback
+too, and the AI call (section 6) names the connection that answered. Within one step, once the fallback has answered it
+stays in use: an AI agent step does not go back to the failing connection on its next turn. The chain never goes round
+(a connection already tried ends it).
+
+Saving a connection refuses a fallback that is the connection itself, does not exist, would make a loop, would make a
+chain of more than three fallbacks, or may not be used by every role that may use the connection (also when the
+fallback's own roles are narrowed later). Deleting a connection that others name as their fallback is refused with
+their names (`CR.CONFLICT`); the list shows who falls back to whom.
+
+**Data regions.** An AI guardrails policy may list **allowed data regions** (`data_regions`, an open list of names,
+compared without regard to case). A call through a connection whose data region is not on the list, or that has no
+data region, goes to its fallback in an allowed region; without one the step stops with `AI.REGION_NOT_ALLOWED`, and
+nothing is sent. A model typed on the action (no connection) has no data region, so it stops too. With no list every
+region is allowed.
+
+Embeddings (knowledge indexes) and direct endpoint calls (Amazon SageMaker endpoint, Hugging Face task) do not move to
+another model, which would give other vectors or need another request body: when their connection must move they stop
+with the reason (a retired one keeps working). One Chat and the Studio assistant get the fallbacks of their connection
+that the person may use, and move the same way.
 
 ## 2. Budgets and call limits
 
@@ -74,7 +115,8 @@ against its budget, key reference and last change.
   (`mask_kinds`; all by default). Each AI guardrails policy has **What it stopped**: over 7 days to a year, the steps it
   stopped (a model not allowed, an answer flagged; with links to the runs) and the personal data masked by kind
   (`GET /api/policies/{id}/stopped?days=`). Since Phase 4.7 it also counts steps stopped for toxic language
-  (`AI.TOXIC_PROMPT`, `AI.TOXIC_ANSWER`), prompt injection (`AI.PROMPT_INJECTION`) and tool rules (`AI.TOOL_BLOCKED`).
+  (`AI.TOXIC_PROMPT`, `AI.TOXIC_ANSWER`), prompt injection (`AI.PROMPT_INJECTION`) and tool rules (`AI.TOOL_BLOCKED`),
+  and since Phase 4.8 steps stopped for a data region not allowed (`AI.REGION_NOT_ALLOWED`, section 1.1).
 
 ### 3.1 Prompt injection, tool rules and approvers (Phase 4.7)
 
@@ -119,7 +161,7 @@ only, and shows the answer and the time. The tester must be a consumer of the ke
 ## 5. How connections reach a run
 
 When a runner claims a run, it receives the connections the run's user may use (by role), with keys as vault references
-only, plus their limits, analyzer address and content check. The first allowed connection is the default. Keys are
+only, plus their limits, analyzer address, content check, fallback, data region and retirement date. The first allowed connection is the default. Keys are
 fetched just in time as the run's user. Studio test runs use Studio's own Model Connections (Studio top bar).
 
 ## 6. AI calls of a run and AI governance

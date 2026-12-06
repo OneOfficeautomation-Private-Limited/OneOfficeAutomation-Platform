@@ -603,6 +603,11 @@ who make and change policies.
      first rule that matches decides, a tool no rule matches is allowed), and name **Approvers** (`user:NAME`,
      `role:NAME`) for steps that name none. A tool is an agent id, an agent path, a folder (end it with `/`),
      `mcp:NAME` or `a2a:NAME` (an outside tool), `mcp:*` or `a2a:*`, `knowledge`, `form`, or `*` for every tool.
+
+     Under **Allowed data regions**, tick the regions where the folder's AI steps may send data: the list shows the
+     data regions your model connections name (with the connections in each); type any other in **Other data region**
+     and press **Add region**. None ticked: any region. A step whose connection keeps data elsewhere, or names no data
+     region, moves to the connection's fallback in an allowed region, or stops with `AI.REGION_NOT_ALLOWED`.
 3. On the **Folders** tab, choose a folder and press **Add folder** for each folder the policy applies to. Folders below
    them follow it too.
 4. Press **Create policy** (or **Save changes** later). It is used from the next check-in, analysis or run; every
@@ -613,7 +618,7 @@ Pick a period (the last 7, 30 or 90 days, or the last year). It shows:
 
 - **Steps stopped**, with a list of each one: when, the agent, why (**A model not allowed**, **An answer flagged as
   harmful**, **Toxic language in a prompt** or **in an answer**, **Prompt injection**, **A tool blocked by a tool
-  rule**) and a link to the run;
+  rule**, **A data region not allowed**) and a link to the run;
 - **AI calls with personal data masked** and **Pieces of personal data masked**, with a table of how many of each kind
   (e-mail addresses, phone numbers, card numbers, bank accounts, social security numbers, IP addresses, names, places).
 
@@ -793,7 +798,18 @@ node. The figures and a scrape example are in
    provider's moderation endpoint (`AI.CONTENT_FLAGGED` when an answer is flagged).
 3. **Budget and limits**: **Tokens a month**, **Calls a minute** (more calls wait) and **Calls a run** (more fail with
    `AI.CALL_LIMIT`). When the month's tokens are used, steps fail with `AI.BUDGET_REACHED`.
-4. **Test connection** sends one tiny request with the key from the vault (audited). **Save connection**.
+4. **Where the data goes and what if it fails**: **Data region** (where the provider keeps the data: choose one of the
+   suggestions, or **Other…** and type its name; any language), **Provider region** (the provider's own name for its
+   region, which Amazon connections use to sign calls), **Retires on** and **Fallback connection** (one of the other
+   connections). A run, One Chat and the Studio assistant use the fallback when the connection fails for a reason worth
+   retrying elsewhere (no answer in time, provider errors, too many requests, a refused key, an unknown model, the budget
+   or call limit used up), from its **Retires on** date on, and when the folder's AI guardrails do not allow its data
+   region. A fallback can have its own, at most three in a row; it must be allowed for the run's roles and by the
+   folder's AI guardrails, or it is skipped. Each move is a line in the run log, and the AI calls name the connection
+   that answered. Once an AI agent step has moved, it stays on the fallback to its end. A retired connection with no
+   fallback keeps working. Saving refuses a loop, a chain longer than three, and a fallback that some of the
+   connection's roles may not use; deleting a connection that others fall back to is refused with their names.
+5. **Test connection** sends one tiny request with the key from the vault (audited). **Save connection**.
 
 **Build > Prompt Skills**: reviewed prompt templates. People with `skills.all` can mark a skill as a **Template** and
 change anyone's skills.
@@ -851,6 +867,7 @@ in production. Blue Prism processes are not converted yet.
 | Runners are refused with `CR.HTTPS_REQUIRED` | **Runners connect only over HTTPS** is on: point the runners at the `https://` address ([07 Runner guide](07-runner-guide.md)) |
 | Promotion is refused with `CR.TARGET_NOT_ALLOWED` | The target is not in **Promote agents only to**; add it there if it is right |
 | An AI step stops with `AI.MODEL_NOT_ALLOWED` | The folder's AI guardrails policy does not allow that model connection. Tick it in the policy, or change the step |
+| An AI step stops with `AI.REGION_NOT_ALLOWED` | The connection's data region (or a connection with none) is not among the policy's **Allowed data regions**. Give the connection a fallback in an allowed region, or allow its region in the policy |
 | An upload is refused as too large | Raise **Largest upload (MB)** |
 | Moving to a new server | Copy the data (or point at the same database), keep the same vault key, then run `ooa agent move --url ...` on each runner ([07](07-runner-guide.md)) |
 
