@@ -24,8 +24,12 @@ public final class Policies {
     public static final Map<String, String> KINDS = Map.of("code", "Code analysis", "ai", "AI guardrails");
     /** Personal data an AI guardrails policy may mask: names and places, contact details, payment, government ids, network addresses. */
     public static final List<String> MASK_KINDS = List.of("names", "contacts", "payment", "government", "network");
-    /** The error codes an AI guardrails policy stops a step with. */
-    public static final Set<String> STOPS = Set.of("AI.MODEL_NOT_ALLOWED", "AI.CONTENT_FLAGGED");
+    /**
+     * The error codes an AI guardrails policy stops a step with: a model not allowed, an answer flagged, toxic language
+     * in a prompt or an answer, prompt injection and a tool rule that blocks (Phase 4.7).
+     */
+    public static final Set<String> STOPS = Set.of("AI.MODEL_NOT_ALLOWED", "AI.CONTENT_FLAGGED", "AI.TOXIC_PROMPT", "AI.TOXIC_ANSWER", "AI.PROMPT_INJECTION", "AI.TOOL_BLOCKED",
+            "AI.REGION_NOT_ALLOWED");
 
     private final ModuleContext ctx;
     private final Db db;
@@ -160,7 +164,72 @@ public final class Policies {
         if (tox.get("terms") instanceof List<?> l) for (Object o : l) { String t = String.valueOf(o).strip(); if (!t.isEmpty() && !terms.contains(t)) terms.add(t); }
         if (terms.size() > 500) throw new OoaException("CR.BAD_INPUT", "At most 500 blocked terms");
         g.put("toxicity", Map.of("action", action, "level", level, "terms", terms));
+        // Phase 4.7 (Q10): the offline prompt-injection check of AI agent steps: off, log (a guardrail line) or block (the step stops)
+        String injection = in.get("injection") == null ? "off" : String.valueOf(in.get("injection"));
+        if (!Set.of("off", "log", "block").contains(injection)) throw new OoaException("CR.BAD_INPUT", "The prompt-injection check is off, log or block");
+        g.put("injection", injection);
+        // Q11: tool-call rules, the first that matches a tool decides; "ask" goes to the step's approvers, else these
+        g.put("tool_rules", cleanToolRules(in.get("tool_rules")));
+        g.put("approvers", cleanApprovers(in.get("approvers")));
+        g.put("data_regions", cleanRegions(in.get("data_regions")));
         return g;
+    }
+
+    /**
+     * 4.8 (Q14): the data regions where the folder's AI steps may send data (empty: any), as written on model
+     * connections; an open list, so any place name in any language is accepted, at most 50.
+     */
+    static List<String> cleanRegions(Object in) {
+        List<String> out = new ArrayList<>();
+        if (in instanceof List<?> l) for (Object o : l) {
+            String r = String.valueOf(o).strip();
+            if (r.isEmpty()) continue;
+            if (!r.matches("^[\\p{L}\\p{N} ._()/,'&-]{1,60}$"))
+                throw new OoaException("CR.BAD_INPUT", "'" + (r.length() > 60 ? r.substring(0, 60) : r) + "' is not a data region name", "Use letters, digits, spaces and . , ( ) / ' & - (at most 60).");
+            if (out.stream().noneMatch(r::equalsIgnoreCase)) out.add(r);
+        }
+        if (out.size() > 50) throw new OoaException("CR.BAD_INPUT", "At most 50 data regions");
+        return out;
+    }
+
+    /** What a tool rule may do with a call: allow it, log it, block it (the step stops) or ask a person first. */
+    public static final List<String> TOOL_ACTIONS = List.of("allow", "log", "block", "ask");
+
+    /**
+     * Q11: tool rules as saved: [{tool, action}], at most 200. A tool is an agent id, an agent path or folder,
+     * mcp:NAME, mcp:*, a2a:NAME, a2a:*, knowledge, form, or * for every tool.
+     */
+    static List<Map<String, Object>> cleanToolRules(Object v) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (!(v instanceof List<?> l)) return out;
+        for (Object o : l) {
+            if (!(o instanceof Map<?, ?> r)) continue;
+            String tool = r.get("tool") == null ? "" : String.valueOf(r.get("tool")).strip();
+            String action = r.get("action") == null ? "" : String.valueOf(r.get("action")).strip();
+            if (tool.isEmpty() && action.isEmpty()) continue;   // an empty row of the editor
+            if (tool.isEmpty() || tool.length() > 300) throw new OoaException("CR.BAD_INPUT", "Each tool rule names a tool (up to 300 characters)",
+                    "Name an agent id, path or folder, mcp:NAME, a2a:NAME, knowledge, form, or * for every tool.");
+            if (!TOOL_ACTIONS.contains(action)) throw new OoaException("CR.BAD_INPUT", "A tool rule's action is allow, log, block or ask, not '" + action + "'");
+            if ((tool.startsWith("mcp:") || tool.startsWith("a2a:")) && tool.length() == 4) throw new OoaException("CR.BAD_INPUT", "Name the tool after " + tool + " (or * for all of them)");
+            out.add(new LinkedHashMap<>(Map.of("tool", tool, "action", action)));
+        }
+        if (out.size() > 200) throw new OoaException("CR.BAD_INPUT", "At most 200 tool rules");
+        return out;
+    }
+
+    /** Approvers as saved: user:NAME and role:NAME, separated by commas (empty: none). */
+    static String cleanApprovers(Object v) {
+        String s = v == null ? "" : String.valueOf(v).strip();
+        if (s.isEmpty()) return "";
+        List<String> parts = new ArrayList<>();
+        for (String p : s.split(",")) {
+            String t = p.strip();
+            if (t.isEmpty()) continue;
+            if (!t.matches("^(user|role):[^,\\s][^,]{0,99}$")) throw new OoaException("CR.BAD_INPUT", "Approvers are user:NAME or role:NAME, separated by commas, not '" + t + "'",
+                    "For example role:supervisor, user:maria.");
+            parts.add(t);
+        }
+        return String.join(", ", parts);
     }
 
     /**
@@ -213,7 +282,38 @@ public final class Policies {
         if (p == null) return null;
         Map<String, Object> g = new LinkedHashMap<>((Map<String, Object>) p.get("rules"));
         g.put("name", p.get("name"));
+        if (g.get("tool_rules") instanceof List<?> l && !l.isEmpty()) g.put("tool_rules", withAgents((List<Map<String, Object>>) l));
         return g;
+    }
+
+    /**
+     * Q11: tool rules as a run receives them. A runner knows tool agents by id only, so a rule that names an agent path or
+     * a folder gets the ids of the agents it covers (agents), looked up when the run starts.
+     */
+    List<Map<String, Object>> withAgents(List<Map<String, Object>> rules) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : rules) {
+            Map<String, Object> m = new LinkedHashMap<>(r);
+            String tool = String.valueOf(r.get("tool"));
+            if (agentPathOrFolder(tool)) {
+                String t = tool.replaceAll("/+$", "");
+                List<String> ids = new ArrayList<>();
+                for (Map<String, Object> b : db.query("SELECT bot_id, path FROM bots WHERE deleted_at IS NULL AND (path = ? OR path = ? OR path LIKE ?)",
+                        t, t + ".flow.json", t + "/%")) {   // a _ or % in the name may match more; the check below keeps only real ones
+                    String path = String.valueOf(b.get("path"));
+                    if ((path.equals(t) || path.equals(t + ".flow.json") || path.startsWith(t + "/")) && b.get("bot_id") != null && !ids.contains(String.valueOf(b.get("bot_id"))))
+                        ids.add(String.valueOf(b.get("bot_id")));
+                }
+                m.put("agents", ids);
+            }
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** Whether a tool rule names agents by path or folder (rather than an id, an outside tool, knowledge, form or *). */
+    static boolean agentPathOrFolder(String tool) {
+        return !(tool.startsWith("mcp:") || tool.startsWith("a2a:") || Set.of("knowledge", "form", "*").contains(tool)) && (tool.contains("/") || tool.endsWith(".flow.json"));
     }
 
     private Map<String, Object> defaultPolicy() {

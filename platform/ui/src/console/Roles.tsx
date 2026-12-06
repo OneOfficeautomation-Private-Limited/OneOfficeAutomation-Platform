@@ -66,6 +66,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "skills.manage": { area: "AI", kind: "change", label: "Manage own prompt skills" },
   "skills.all": { area: "AI", kind: "admin", label: "Every prompt skill" },
   "connections.manage": { area: "AI", kind: "admin", label: "Manage model connections" },
+  "outside_tools.manage": { area: "AI", kind: "admin", label: "Manage outside tools (MCP servers, A2A agents)" },
   "toolkits.manage": { area: "Administration", kind: "admin", label: "Manage agent toolkits" },
   "teams.manage": { area: "Administration", kind: "admin", label: "Manage teams" },
   "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles" },

@@ -160,10 +160,14 @@ toolkits it uses.
 | Long fixed delays |
 | Too many steps |
 | Deep nesting |
+| AI agent limits: no time limit, more turns or tokens than the thresholds, or a limit from a variable (Phase 4.6) |
+| AI agent sensitive tools: listed tools not marked as needing approval, MCP servers with every tool offered, approval with no approvers |
+| AI agent tool description: a tool agent whose latest version has no description (an error; it needs the repository, so Studio's offline check skips it with a note) |
 
 - Every check-in is analysed and the report is kept with that version.
 - With **Refuse check-ins that have errors**, a check-in with error findings is refused (`CR.POLICY_VIOLATION`, with the findings).
 - An agent's **Code analysis** shows its report and can analyse again; a report for every agent can be downloaded.
+- Yes/no rule settings are saved as `true` or `false` (text values saved before are read as such).
 - Changing the policy needs `settings.manage`; analysing needs `repo.view`.
 - API: `POST /api/repo/analyze` with `{path, version}` (or `{flow}` for an agent not checked in yet),
   `GET /api/repo/analysis?path=&version=` (the stored report), `GET /api/repo/analysis/report` (every agent, CSV), and

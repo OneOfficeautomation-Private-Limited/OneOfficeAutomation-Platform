@@ -61,9 +61,19 @@ public final class ChatModel {
         String name = connection == null || connection.isBlank() ? String.valueOf(connections.get("default")) : connection;
         Map<String, Object> chosen = list.stream().filter(c -> name.equals(c.get("name"))).findFirst()
                 .orElseThrow(() -> new OoaException("AI.NO_CONNECTION", "The model connection " + name + " is not available to you", "Ask an administrator to allow your role on it."));
-        // only this connection's key may be read, and only for this call
+        // 4.8e: the connection's fallbacks the person may use come with it, so One Chat and the Studio assistant move to
+        // them as agents do (the model client follows the chain; one the person's roles do not allow ends it)
+        List<Map<String, Object>> offered = new ArrayList<>(List.of(chosen));
+        Map<String, Object> at = chosen;
+        for (int i = 0; i < AiBridge.FALLBACK_STEPS && at.get("fallback") instanceof String f && offered.stream().noneMatch(c -> f.equals(c.get("name"))); i++) {
+            Map<String, Object> next = list.stream().filter(c -> f.equals(c.get("name"))).findFirst().orElse(null);
+            if (next == null) break;
+            offered.add(next);
+            at = next;
+        }
+        // only these connections' keys may be read, and only for this call
         Set<String> keyRefs = new HashSet<>();
-        if (chosen.get("api_key") instanceof Map<?, ?> k && k.get("$credential") instanceof String ref) keyRefs.add(ref);
+        for (Map<String, Object> c : offered) if (c.get("api_key") instanceof Map<?, ?> k && k.get("$credential") instanceof String ref) keyRefs.add(ref);
         CredentialVault vault = (ref, principal) -> {
             if (!keyRefs.contains(ref)) throw new OoaException("AI.KEY_REFUSED", "Only the model connection's own key can be read here", "Nothing to do; only the model connection reads its own key.");
             return new SecureString(ctx.systemCredential(ref), ref, false);
@@ -72,7 +82,7 @@ public final class ChatModel {
         try { work = Files.createDirectories(dataDir.resolve("chat-ai")).resolve(id("call")); Files.createDirectories(work); }
         catch (IOException e) { throw new OoaException("AI.WORKDIR", "Cannot prepare the AI call: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there."); }
         Map<String, Object> services = new HashMap<>();
-        services.put("model_connections", (Supplier<Object>) () -> Map.of("default", name, "connections", List.of(chosen)));
+        services.put("model_connections", (Supplier<Object>) () -> Map.of("default", name, "connections", offered));
         services.put("vault", vault);
         // the install's own guardrail settings, as the gateway gives its calls (Settings > AI: keep prompts in AI governance)
         Map<String, Object> guard = new HashMap<>();

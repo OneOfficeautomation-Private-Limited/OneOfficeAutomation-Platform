@@ -253,9 +253,27 @@ final class LlmClient {
     /**
      * messages: [{role: system|user|assistant|tool, content, tool_calls?, tool_call_id?, name?}] (neutral format).
      * tools: [{name, description, input_schema}].
+     * 4.8 (Q12-Q14): a connection past its retirement date, over its budget or outside the folder's data regions starts
+     * on its fallback, and a call that fails for a reason worth retrying elsewhere (AiBridge.FALL_BACK) is made again on
+     * the next fallback; each switch is a log line, the governance record names the connection that answered, and the
+     * rest of the step stays on the fallback.
      */
-    @SuppressWarnings("unchecked")
     static Reply chat(ActionContext ctx, Config cfg, List<Map<String, Object>> messages, List<Map<String, Object>> tools, boolean jsonMode, String purpose) {
+        ModelConnections.Route route = new ModelConnections.Route(ctx, cfg);
+        Config use = route.first();
+        while (true) {
+            try { return chatOnce(ctx, use, messages, tools, jsonMode, purpose); }
+            catch (ActionException e) {
+                Config next = route.after(use, e);
+                if (next == null) throw e;
+                use = next;
+            }
+        }
+    }
+
+    /** One call through one connection. */
+    @SuppressWarnings("unchecked")
+    private static Reply chatOnce(ActionContext ctx, Config cfg, List<Map<String, Object>> messages, List<Map<String, Object>> tools, boolean jsonMode, String purpose) {
         ModelConnections.beforeCall(ctx, cfg);
         Toxicity.Setting toxic = Toxicity.policy(ctx);
         if (toxic != null) for (int i = messages.size() - 1; i >= 0; i--)  // the latest prompt, before it reaches the model

@@ -146,6 +146,30 @@ everyone it does not name. Role permissions still apply on top: folder access ne
 - **Production approval**: a version goes live only after someone else with `repo.approve` approves it, when
   `production_approval` is on.
 
+### 3.4 Outside tools and tool agents (Phase 4.9)
+
+- **Registry** (`outside_tools`, integration module): MCP servers and A2A agents that AI agents may use, each kept for a
+  folder. Seeing an entry needs View on that folder; changing, testing or deleting it needs `outside_tools.manage`
+  (administrators only by default) and Manage on the folder (both folders when it moves). Every change and test is
+  audited (`outside_tool.*`).
+- **Addresses**: `https://` anywhere; `http://` only when every address the host name resolves to is loopback,
+  private (10/8, 172.16/12, 192.168/16), link-local or IPv6 unique-local; no user information in the address. The same
+  rule is in the runner's MCP client (`McpClient`, also for the AI agent step's own `mcp_server_url`) and A2A client
+  (`A2aClient`), so a token is never sent in clear text over a public network. Redirects are not followed.
+- **Tokens** are vault references only. Test connection reads one on the server for that test, when the tester
+  consumes its vault folder; the host passes `checkHost` (the outbound host rules and, for a SaaS tenant, `NetGuard`).
+  In a run the runner reads it through the normal credential path (section 5), so the run's user must consume the
+  vault folder, and the read is audited as `credential.read`.
+- **Run scoping**: a running agent asks for an entry by name (run request `outside_tool`); One CommandCenter answers
+  only for a running run on that runner, when the agent's path is in the entry's folder or below it (a folder beside it
+  with a longer name does not count) and the entry is switched on. Outside text (tool descriptions, agent cards, tool
+  results) goes through the prompt-injection check, and tool rules name these tools `mcp:NAME` and `a2a:NAME`.
+- **One CommandCenter's own MCP endpoint** lists and runs only agents the signed-in person may run (Run on the agent's
+  folder), for both `tools/list` and `tools/call` (4.9f).
+- **Tool agents bundled into a run**: when a runner claims a run, tool agents of its AI agent steps come along only
+  from folders the run's user (the run-as user when set) may run; otherwise the run fails with `CR.FORBIDDEN` naming the
+  agent and the folder (4.9f). Child agents of Run agent steps are bundled as before.
+
 ## 4. The vault
 
 ### 4.1 Key hierarchy

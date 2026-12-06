@@ -375,7 +375,7 @@ final class ControlRoomLink {
             Map<String, Object> args = step.get("args") instanceof Map ? (Map<String, Object>) step.get("args") : Map.of();
             if ("core/run_bot".equals(step.get("action")) && args.get("automation") instanceof String a) ids.add(a);
             if ("ooa.ai_agent/run".equals(step.get("action")))
-                for (String k : List.of("tools", "sensitive_tools")) if (args.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String s) ids.add(s);
+                for (String k : List.of("tools", "sensitive_tools")) if (args.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String s && !s.startsWith("mcp:") && !s.startsWith("a2a:")) ids.add(s);   // mcp:NAME, a2a:NAME are outside tools (4.9d)
         }
         return ids;
     }

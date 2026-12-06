@@ -40,15 +40,19 @@ class PolicyStoppedTest {
         run("r1", "Finance/Pay.flow.json", "{\"code\":\"AI.MODEL_NOT_ALLOWED\",\"message\":\"not allowed\"}", t);
         run("r2", "Finance/Pay.flow.json", "{\"code\":\"EXCEL.NOT_FOUND\",\"message\":\"no file\"}", t.plusSeconds(1));
         run("r3", "Sales/Quote.flow.json", "{\"code\":\"AI.CONTENT_FLAGGED\",\"message\":\"flagged\"}", t.plusSeconds(2));   // another folder
+        // Phase 4.7e: toxicity, prompt injection and tool rules count too
+        run("r4", "Finance/Pay.flow.json", "{\"code\":\"AI.TOXIC_ANSWER\",\"message\":\"toxic\"}", t.minusSeconds(10));
+        run("r5", "Finance/Pay.flow.json", "{\"code\":\"AI.PROMPT_INJECTION\",\"message\":\"injection\"}", t.minusSeconds(20));
+        run("r6", "Finance/Pay.flow.json", "{\"code\":\"AI.TOOL_BLOCKED\",\"message\":\"blocked\"}", t.minusSeconds(30));
         db.update("INSERT INTO ai_calls (id, run_id, bot_path, ts, masked) VALUES (?,?,?,?,?)", "c1", "r1", "Finance/Pay.flow.json", t, "{\"EMAIL\":2,\"CREDIT_CARD\":1}");
         db.update("INSERT INTO ai_calls (id, run_id, bot_path, ts, masked) VALUES (?,?,?,?,?)", "c2", "r3", "Sales/Quote.flow.json", t, "{\"EMAIL\":5}");
         Map<String, Object> s = cr.modules.service(Policies.class).stopped(admin, id, Map.of("days", "30"));
-        assertEquals(1, s.get("stopped_total"));
+        assertEquals(4, s.get("stopped_total"));
         assertEquals("AI.MODEL_NOT_ALLOWED", ((List<Map<String, Object>>) s.get("stopped")).get(0).get("code"));
         assertEquals(Map.of("CREDIT_CARD", 1L, "EMAIL", 2L), s.get("masked"));
         assertEquals(1L, s.get("calls_masked"));
         // a chosen period (tables and filters, item 2b): from and to instead of days
-        assertEquals(1, cr.modules.service(Policies.class).stopped(admin, id, Map.of("from", t.minusSeconds(60).toString(), "to", t.plusSeconds(60).toString())).get("stopped_total"));
+        assertEquals(4, cr.modules.service(Policies.class).stopped(admin, id, Map.of("from", t.minusSeconds(60).toString(), "to", t.plusSeconds(60).toString())).get("stopped_total"));
         assertEquals(0, cr.modules.service(Policies.class).stopped(admin, id, Map.of("from", t.plusSeconds(60).toString())).get("stopped_total"), "after the stop");
         assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> cr.modules.service(Policies.class).stopped(admin, id,
             Map.of("from", t.toString(), "to", t.minusSeconds(60).toString()))).code());

@@ -2049,9 +2049,14 @@ public final class Platform {
 
     public List<Map<String, Object>> modelConnections(User by) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> c : db.query("SELECT name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
-                + "region, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by FROM model_connections ORDER BY name")) {
+        List<Map<String, Object>> rows = db.query("SELECT name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
+                + "region, data_region, fallback, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by FROM model_connections ORDER BY name");
+        // 4.8: the connections that name each one as their fallback (deleting it is refused while there are any)
+        Map<String, List<String>> fallbackOf = new HashMap<>();
+        for (Map<String, Object> c : rows) if (c.get("fallback") instanceof String f && !f.isBlank()) fallbackOf.computeIfAbsent(f, k -> new ArrayList<>()).add((String) c.get("name"));
+        for (Map<String, Object> c : rows) {
             Map<String, Object> m = new LinkedHashMap<>(c);
+            m.put("fallback_of", fallbackOf.getOrDefault((String) c.get("name"), List.of()));
             // the model catalogue (RTE-3, 4.0): a model the provider retires soon is flagged
             m.put("retiring", cr.aiGateway.retiring((String) c.get("retires_on")));
             m.put("local", AiGateway.local((String) c.get("provider"), (String) c.get("base_url")));
@@ -2100,15 +2105,65 @@ public final class Platform {
         if (currency != null && !currency.matches("^[A-Z]{3}$")) throw new OoaException("CR.BAD_INPUT", "The currency is a three-letter code, such as USD or INR");
         String retires = c.get("retires_on") == null ? null : blankToNull(String.valueOf(c.get("retires_on")).trim());
         if (retires != null) try { java.time.LocalDate.parse(retires); } catch (RuntimeException x) { throw new OoaException("CR.BAD_INPUT", "The retirement date is a date such as 2027-06-30"); }
+        // 4.8 (Q12, Q14): one fallback connection, and where the provider keeps the data (an open list: any name, up to 60 characters)
+        String dataRegion = c.get("data_region") == null ? null : blankToNull(String.valueOf(c.get("data_region")).strip());
+        if (dataRegion != null && !dataRegion.matches("^[\\p{L}\\p{N} ._()/,'&-]{1,60}$"))
+            throw new OoaException("CR.BAD_INPUT", "The data region uses letters, digits, spaces and . _ ( ) / , ' & - (up to 60)", "For example European Union, India or On premises.");
+        String fallback = c.get("fallback") == null ? null : blankToNull(String.valueOf(c.get("fallback")).strip());
+        checkFallbacks(name, fallback, roles);
         if (db.update("UPDATE model_connections SET provider = ?, model = ?, base_url = ?, key_ref = ?, description = ?, allowed_roles = ?, model_type = ?, monthly_tokens = ?, calls_per_minute = ?, calls_per_run = ?, pii_analyzer_url = ?, content_check = ?, "
-                        + "region = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
+                        + "region = ?, data_region = ?, fallback = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
                 provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
-                region, priceIn, priceOut, currency, retires, now(), by.username(), name) == 0)
+                region, dataRegion, fallback, priceIn, priceOut, currency, retires, now(), by.username(), name) == 0)
             db.update("INSERT INTO model_connections (name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
-                            + "region, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + "region, data_region, fallback, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     name, provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
-                    region, priceIn, priceOut, currency, retires, now(), by.username());
-        cr.audit.record(by.username(), "connection.save", "connection", name, Map.of("provider", provider, "allowed_roles", roles), "ok", ip);
+                    region, dataRegion, fallback, priceIn, priceOut, currency, retires, now(), by.username());
+        Map<String, Object> details = new LinkedHashMap<>(Map.of("provider", provider, "allowed_roles", roles));
+        if (fallback != null) details.put("fallback", fallback);
+        if (dataRegion != null) details.put("data_region", dataRegion);
+        cr.audit.record(by.username(), "connection.save", "connection", name, details, "ok", ip);
+    }
+
+    /** How many fallbacks a chain may have (Q12): the runner follows no more. */
+    static final int FALLBACK_STEPS = 3;
+
+    /**
+     * 4.8 (Q12): the fallbacks as they would be once connection {@code name} is saved with this fallback and these roles.
+     * The fallback is another existing connection; a chain through this connection has at most 3 fallbacks and never
+     * goes round in a loop; and a fallback may be used by every role that may use the connection that names it (its own
+     * fallback, and the connections that name this one), so a run never switches to a connection its roles may not use.
+     */
+    private void checkFallbacks(String name, String fallback, List<String> roles) {
+        Map<String, String> next = new LinkedHashMap<>();
+        Map<String, List<String>> rolesOf = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT name, fallback, allowed_roles FROM model_connections")) {
+            next.put((String) r.get("name"), blankToNull((String) r.get("fallback")));
+            rolesOf.put((String) r.get("name"), csv(r.get("allowed_roles")));
+        }
+        next.put(name, fallback);
+        rolesOf.put(name, roles);
+        if (fallback != null && fallback.equals(name)) throw new OoaException("CR.BAD_INPUT", "A connection cannot be its own fallback", "Choose another connection, or none.");
+        if (fallback != null && !rolesOf.containsKey(fallback)) throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + fallback + "'", "Choose one of the saved connections.");
+        for (String start : next.keySet()) {
+            List<String> path = new ArrayList<>(List.of(start));
+            for (String at = next.get(start); at != null; at = next.get(at)) {
+                boolean loop = path.contains(at);
+                path.add(at);
+                if (!path.contains(name)) { if (loop || path.size() > FALLBACK_STEPS + 1) break; continue; }   // not changed by this save
+                if (loop) throw new OoaException("CR.BAD_INPUT", "These fallbacks would go round in a loop: " + String.join(" > ", path), "Choose a fallback that does not lead back to this connection.");
+                if (path.size() > FALLBACK_STEPS + 1)
+                    throw new OoaException("CR.BAD_INPUT", "A chain of fallbacks has at most " + FALLBACK_STEPS + " connections after the first: " + String.join(" > ", path), "Choose a fallback with a shorter chain.");
+            }
+        }
+        for (var e : next.entrySet()) {
+            String from = e.getKey(), to = e.getValue();
+            if (to == null || !rolesOf.containsKey(to) || !(from.equals(name) || to.equals(name))) continue;
+            List<String> toRoles = rolesOf.get(to), fromRoles = rolesOf.get(from);
+            if (toRoles.isEmpty() || (!fromRoles.isEmpty() && toRoles.containsAll(fromRoles))) continue;
+            throw new OoaException("CR.BAD_INPUT", "The fallback '" + to + "' may not be used by every role that may use '" + from + "' (" + (fromRoles.isEmpty() ? "every role" : String.join(", ", fromRoles)) + ")",
+                    "Allow the same roles on '" + to + "', or choose another fallback.");
+        }
     }
 
     /**
@@ -2128,6 +2183,11 @@ public final class Platform {
 
     public void deleteModelConnection(User by, String name, String ip) {
         cr.require(by, "connections.manage", "manage model connections");
+        // 4.8: a connection others fall back to stays until they name another
+        List<String> users = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT name FROM model_connections WHERE fallback = ? ORDER BY name", name)) users.add((String) r.get("name"));
+        if (!users.isEmpty()) throw new OoaException("CR.CONFLICT", "The model connection '" + name + "' is the fallback of " + String.join(", ", users),
+                "Choose another fallback for " + (users.size() == 1 ? "it" : "them") + " first.");
         if (db.update("DELETE FROM model_connections WHERE name = ?", name) == 0) throw notFound("Model connection");
         cr.audit.record(by.username(), "connection.delete", "connection", name, null, "ok", ip);
     }
@@ -2180,6 +2240,11 @@ public final class Platform {
             if (c.get("calls_per_run") instanceof Number n && n.intValue() > 0) m.put("calls_per_run", n.intValue());
             if (c.get("pii_analyzer_url") instanceof String pa && !pa.isBlank()) m.put("pii_analyzer_url", pa);
             if ("moderation".equals(c.get("content_check"))) m.put("content_check", "moderation");
+            // 4.8 (Q12-Q14): the runner switches to the fallback on errors worth retrying elsewhere and after the retirement
+            // date, and keeps to the folder's allowed data regions; a fallback the run's roles may not use is not in this list
+            if (c.get("fallback") instanceof String f && !f.isBlank()) m.put("fallback", f);
+            if (c.get("data_region") instanceof String dr && !dr.isBlank()) m.put("data_region", dr);
+            if (c.get("retires_on") instanceof String ro && !ro.isBlank()) m.put("retires_on", ro);
             list.add(m);
         }
         Map<String, Object> out = new LinkedHashMap<>();

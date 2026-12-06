@@ -46,6 +46,7 @@ export const PAGE_INTROS: Record<string, string> = {
   "page:chat": "Ask in plain words, and start agents from the conversation.",
   "page:connections": "The AI models agents may use, their keys and their cost.",
   "page:aliases": "The model names services ask for, and the connections behind them.",
+  "page:outside-tools": "MCP servers and A2A agents outside OOA that AI agents in a folder may use.",
   "page:skills": "Reusable, tested prompts that agents call by name.",
   "page:knowledge": "Documents that AI steps search to answer from your own content.",
   "page:governance": "A record of every AI call: who, which model, and what was masked.",
