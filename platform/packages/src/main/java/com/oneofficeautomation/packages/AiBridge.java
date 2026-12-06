@@ -17,6 +17,8 @@ public final class AiBridge {
      */
     public static final Set<String> FALL_BACK = Set.of("AI.TIMEOUT", "AI.UNREACHABLE", "AI.SERVER_ERROR", "AI.RATE_LIMITED", "AI.AUTH_FAILED",
             "AI.FORBIDDEN", "AI.NOT_FOUND", "AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.NO_KEY", "VAULT.NOT_FOUND");
+    /** A connection's fallbacks are followed at most this many in a row (One CommandCenter refuses longer chains when saving). */
+    public static final int FALLBACK_STEPS = 3;
 
     /** Connection settings an action passes through; values set on the action win over the named connection. */
     public record Settings(String connection, String provider, String model, Object apiKey, String baseUrl, double temperature, int maxTokens, boolean maskPii,

@@ -143,7 +143,7 @@ final class ModelConnections {
     /** Errors after which a call moves to the connection's fallback: the provider, its key or its budget, not the request (the AI gateway's list). */
     static final Set<String> FALL_BACK = AiBridge.FALL_BACK;
     /** At most this many fallbacks after the first connection (One CommandCenter refuses longer chains when they are saved). */
-    static final int FALLBACK_STEPS = 3;
+    static final int FALLBACK_STEPS = AiBridge.FALLBACK_STEPS;
     static final String RETIRED = "retired", REGION = "region", BUDGET = "budget", MODEL = "model";
 
     /** Why a connection moves to its fallback before its first call; error: what stops the step without one (null: it keeps working). */

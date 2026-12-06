@@ -128,4 +128,21 @@ class LlmChatTest {
             assertTrue(String.valueOf(r.get("reply")).contains("not available"), String.valueOf(r));
         } finally { cr.platform.updateSettings(admin, Map.of("chat_connection", "local"), null); }
     }
+
+    /** 4.8e: One Chat moves to the connection's fallback as agents do, and AI governance names the one that answered. */
+    @Test void aFailingConnectionMovesToItsFallback() {
+        model.createContext("/down/v1/chat/completions", ex -> { ex.sendResponseHeaders(503, -1); ex.close(); });
+        cr.platform.saveModelConnection(admin, Map.of("name", "down", "provider", "openai_compatible", "model", "down-model",
+                "base_url", "http://127.0.0.1:" + model.getAddress().getPort() + "/down/v1", "fallback", "local"), null);
+        cr.platform.updateSettings(admin, Map.of("chat_connection", "down"), null);
+        try {
+            int before = requests.size();
+            Map<String, Object> r = chat.message(admin, null, "can you post some invoices", null);
+            assertEquals("question", r.get("kind"), String.valueOf(r));
+            assertEquals(before + 1, requests.size(), "the fallback answered");
+            Map<String, Object> ai = db.one("SELECT connection, model FROM ai_calls WHERE requested_by = ? ORDER BY ts DESC LIMIT ?", "admin", 1);
+            assertEquals("local", ai.get("connection"));
+            assertEquals("stub-model", ai.get("model"));
+        } finally { cr.platform.updateSettings(admin, Map.of("chat_connection", "local"), null); }
+    }
 }
