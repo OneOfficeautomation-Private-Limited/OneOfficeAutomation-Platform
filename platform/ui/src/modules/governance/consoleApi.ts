@@ -8,9 +8,12 @@ import type { CodePolicy } from "../../api/cr";
 /** A policy under Manage > Policies (1 Nov 2026): code analysis rules or AI guardrails, given to folders; "default" is the default code analysis. */
 export type Policy = { id: string; name: string; kind: "code" | "ai"; description?: string; rules: CodePolicy & Record<string, unknown>; folders: string[]; built_in: boolean;
   updated?: string; updated_by?: string };
-export type AiGovernance = { totals?: { calls?: number; input_tokens?: number; output_tokens?: number; masked_calls?: number; tool_calls?: number; avg_latency_ms?: number | null };
-  by_model?: { provider: string; model?: string; calls: number; input_tokens: number; output_tokens: number }[]; by_agent?: { bot_path: string; calls: number; tokens: number }[];
-  recent?: { ts: string; bot_path: string; requested_by?: string; purpose?: string; provider?: string; model?: string; input_tokens?: number; output_tokens?: number; masked?: string; tool_calls?: string; prompt_sha256?: string; run_id?: string }[] };
+/** AI calls over a period. Phase 4.11: cost per currency (from each connection's prices) in the totals, per model and per agent, and on each recent call. */
+export type AiGovernance = { totals?: { calls?: number; input_tokens?: number; output_tokens?: number; masked_calls?: number; tool_calls?: number; avg_latency_ms?: number | null; cost?: Record<string, number> };
+  by_model?: { provider: string; model?: string; calls: number; input_tokens: number; output_tokens: number; cost?: Record<string, number> }[];
+  by_agent?: { bot_path: string; calls: number; tokens: number; cost?: Record<string, number> }[];
+  recent?: { ts: string; bot_path: string; requested_by?: string; purpose?: string; provider?: string; model?: string; input_tokens?: number; output_tokens?: number; masked?: string; tool_calls?: string; prompt_sha256?: string; run_id?: string;
+    connection?: string; cost?: number; currency?: string }[] };
 
 declare module "../../api/cr" {
   interface CrApi {

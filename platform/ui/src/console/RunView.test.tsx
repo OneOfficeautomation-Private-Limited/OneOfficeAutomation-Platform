@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CrApi, CrUser, RunEvent } from "../api/cr";
+import type { AiCall, CrApi, CrUser, RunEvent, RunTraceData } from "../api/cr";
 import { RunView } from "./Activity";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -21,10 +21,26 @@ const EVENTS: RunEvent[] = [
   ev(12, "run.finished", "r1", undefined, { status: "success" }),
 ];
 
-function fakeApi(events: RunEvent[]) {
+/** The trace One CommandCenter builds for EVENTS (Phase 4.11): the child agent under s2, an AI call on its failing step. */
+const TRACE: RunTraceData = {
+  run: { id: "r1", bot_path: "Finance/Parent.flow.json", status: "success", duration_ms: 10000 },
+  spans: [
+    { id: "0", parent: null, depth: 0, kind: "run", run: "r1", name: "Finance/Parent.flow.json", start: 1001000, end: 1012000, duration_ms: 11000, status: "success" },
+    { id: "1", parent: "0", depth: 1, kind: "step", run: "r1", step: "s1", name: "core/log", start: 1002000, end: 1003000, duration_ms: 1000, status: "success" },
+    { id: "2", parent: "0", depth: 1, kind: "step", run: "r1", step: "s2", name: "core/run_bot", start: 1004000, end: 1011000, duration_ms: 7000, status: "success" },
+    { id: "3", parent: "2", depth: 2, kind: "run", run: "r1.s2", name: "child", start: 1005000, end: 1010000, duration_ms: 5000, status: "failed" },
+    { id: "4", parent: "3", depth: 3, kind: "step", run: "r1.s2", step: "s2", name: "core/log", start: 1008000, end: 1009000, duration_ms: 1000, status: "failed", code: "LOG.BAD",
+      ai: { calls: 1, input_tokens: 100, output_tokens: 20, cost: { EUR: 0.08 } } },
+  ],
+  totals: { spans: 5, steps: 3, failed_steps: 1, sub_runs: 1, ai_calls: 1, input_tokens: 100, output_tokens: 20, cost: { EUR: 0.08 }, duration_ms: 10000 },
+  truncated: false,
+};
+
+function fakeApi(events: RunEvent[], calls: AiCall[] = []) {
   const api = {
     run: async () => ({ id: "r1", bot_path: "Finance/Parent.flow.json", status: "success", started: "2026-12-06T08:00:00Z", finished: "2026-12-06T08:00:10Z", duration_ms: 10000, events }),
-    runAiCalls: async () => [],
+    runAiCalls: async () => calls,
+    runTrace: async () => TRACE,
   };
   return api as unknown as CrApi;
 }
@@ -40,5 +56,38 @@ describe("the run view", () => {
     expect(within(steps).getByText("LOG.BAD: bad")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Steps (4)" })).toBeTruthy();
     expect(screen.getByText(/^2 of 2 steps/)).toBeTruthy();   // the child's steps are its step's work
+  });
+
+  it("shows the trace as nested spans with AI tokens and cost, and a span's step opens in Steps", async () => {
+    render(<RunView api={fakeApi(EVENTS)} user={user} id="r1" names={{ "core/log": "Log", "core/set": "Set", "core/run_bot": "Run agent" }} onClose={() => {}} onOpen={() => {}}
+      onNotice={() => {}} onChanged={() => {}} newer={null} older={null} onSearch={() => {}} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Trace" }));
+    const table = await screen.findByRole("table", { name: "Trace" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(6);   // the header and five spans
+    expect(within(table).getByText("Child agent: child")).toBeTruthy();
+    expect(within(rows[5]).getByText(/Failed LOG\.BAD/)).toBeTruthy();
+    expect(within(rows[5]).getByText("120")).toBeTruthy();   // 100 + 20 tokens
+    expect(within(rows[5]).getByText("EUR 0.08")).toBeTruthy();
+    expect(screen.getByText(/1 AI call · 100 \+ 20 tokens \(120\) · cost EUR 0\.08/)).toBeTruthy();
+    // the child agent's failing step opens in Steps, marked there (not the run's own s2)
+    fireEvent.click(within(rows[5]).getByRole("button", { name: /s2/ }));
+    expect(screen.getByRole("tab", { name: "Steps (4)" }).getAttribute("aria-selected")).toBe("true");
+    const marked = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem").filter((li) => li.getAttribute("aria-current") === "step");
+    expect(marked).toHaveLength(1);
+    expect(within(marked[0]).getByText("Child agent")).toBeTruthy();
+    expect(within(marked[0]).getByText("LOG.BAD: bad")).toBeTruthy();
+  });
+
+  it("gives each AI call its cost", async () => {
+    const calls: AiCall[] = [{ ts: "2026-12-06T08:00:02Z", purpose: "ai_agent", model: "model-a", connection: "priced", input_tokens: 100, output_tokens: 20, cost: 0.08, currency: "EUR" },
+      { ts: "2026-12-06T08:00:03Z", purpose: "ai_agent", model: "model-b", connection: "free", input_tokens: 5, output_tokens: 5 }];
+    render(<RunView api={fakeApi(EVENTS, calls)} user={user} id="r1" names={{}} onClose={() => {}} onOpen={() => {}}
+      onNotice={() => {}} onChanged={() => {}} newer={null} older={null} onSearch={() => {}} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "AI calls (2)" }));
+    const table = screen.getByRole("table", { name: "AI calls" });
+    expect(within(table).getByRole("columnheader", { name: "Cost" })).toBeTruthy();
+    expect(within(table).getByText("EUR 0.08")).toBeTruthy();
+    expect(within(table).getAllByText("—").length).toBeGreaterThan(0);   // no prices, no cost
   });
 });

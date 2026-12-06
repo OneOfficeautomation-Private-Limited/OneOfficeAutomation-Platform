@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AiCall, CrApi, CrUser, Run, RunEvent, Schedule } from "../api/cr";
+import type { AiCall, CrApi, CrUser, Run, RunEvent, RunTraceData, Schedule } from "../api/cr";
 import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
-import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView } from "./ListParts";
+import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView, costText } from "./ListParts";
 /** A run's time, short enough for the list at 1366 px: "13 Nov, 08:49" (the year only when it is not this year); in full on hover. */
 function when(t?: string | null) {
   if (!t) return "";
@@ -18,6 +18,7 @@ import { PageIntro } from "../shell/PageIntro";
 import "../modules/insights/consoleApi";
 import { errorLink } from "../components/errorLink";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { TraceWaterfall, subRunLabel } from "./RunTrace";
 
 /**
  * Run > Agent Activity, built as AA's Activity (In progress, Scheduled, Historical), with UiPath Jobs' job details
@@ -537,7 +538,7 @@ function Upcoming({ api, user, agents, onNotice, onStarted }: { api: CrApi; user
   </>;
 }
 
-type RunTab = "steps" | "log" | "vars" | "io" | "ai";
+type RunTab = "steps" | "trace" | "log" | "vars" | "io" | "ai";
 type Step = { id: string; action?: unknown; status: "running" | "done" | "failed"; ms?: number; retries: number; error?: string; depth?: number;
   /** Phase 3.7: how a fallback locator found its element (self-healing). */
   healed?: string;
@@ -545,8 +546,6 @@ type Step = { id: string; action?: unknown; status: "running" | "done" | "failed
   run?: string; key: string };
 /** A step's key in the run view: its sub-run and its id, as the same step id may come in the run and in a child agent. */
 export const stepKey = (run: string | undefined, stepId: string, top: string) => (run && run !== top ? run + "|" : "") + stepId;
-/** What a sub-run is, from its id: an AI agent's tool run (….tool-N) or a child agent. */
-const subRunLabel = (run: string) => /\.tool-[^.]+$/.test(run) ? "AI agent tool" : "Child agent";
 const seconds = (t?: number | string) => typeof t === "number" ? t : t ? Date.parse(t) / 1000 : 0;
 
 /**
@@ -559,6 +558,11 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   const [run, setRun] = useState<Run | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [ai, setAi] = useState<AiCall[] | null>(null);
+  const [trace, setTrace] = useState<RunTraceData | null>(null);
+  const [traceError, setTraceError] = useState<string | null>(null);
+  /** The step a click on a trace span opened in Steps (its key). */
+  const [focus, setFocus] = useState<string | null>(null);
+  const focusRef = useRef<HTMLLIElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = usePersistent<RunTab>("activity.runTab", "steps");
   const [show, setShow] = useState("all");
@@ -566,7 +570,7 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   const after = useRef(0);
   const can = (p: string) => user.permissions.includes(p);
 
-  useEffect(() => { after.current = 0; setEvents([]); setRun(null); setAi(null); }, [id]);
+  useEffect(() => { after.current = 0; setEvents([]); setRun(null); setAi(null); setTrace(null); setFocus(null); }, [id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
@@ -645,9 +649,19 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   const err = parseError(run?.error);
   const elapsed = run ? run.duration_ms ?? (run.started ? Date.now() - Date.parse(run.started) : null) : null;
   const shown = lines.filter((l) => show === "all" || l.kind === show);
-  const tabs: [RunTab, string][] = [["steps", "Steps (" + x.steps.length + ")"], ["log", "Log (" + events.length + ")"], ["vars", "Variables (" + x.vars.size + ")"], ["io", "Inputs and outputs"],
+  const tabs: [RunTab, string][] = [["steps", "Steps (" + x.steps.length + ")"], ["trace", "Trace"], ["log", "Log (" + events.length + ")"], ["vars", "Variables (" + x.vars.size + ")"], ["io", "Inputs and outputs"],
     ...(ai?.length ? [["ai", "AI calls (" + ai.length + ")"] as [RunTab, string]] : [])];
   const open = tabs.some(([t]) => t === tab) ? tab : "steps";
+  // Phase 4.11: the trace is built by One CommandCenter from the run's events when the tab is opened, and again when the run ends
+  useEffect(() => {
+    if (open !== "trace" || !run) return;
+    let stop = false;
+    api.runTrace(id).then((t) => { if (!stop) { setTrace(t); setTraceError(null); } }, (e) => { if (!stop) setTraceError(message(e)); });
+    return () => { stop = true; };
+  }, [api, id, open, active, nonce, !!run]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // a span opened in Steps: shown and marked there
+  useEffect(() => { if (open === "steps" && focus) focusRef.current?.scrollIntoView?.({ block: "nearest" }); }, [open, focus]);
+  const openStep = (sub: string, step: string) => { setFocus(stepKey(sub, step, id)); setTab("steps"); };
 
   const errStep = err?.stepId ? x.steps.find((st) => st.id === err.stepId && !st.run) : undefined;
   const retry = (run?.error ? (() => { try { return (JSON.parse(run.error) as { retryable?: boolean }).retryable; } catch { return undefined; } })() : undefined);
@@ -698,16 +712,23 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
           {tabs.map(([t, l]) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={open === t} onClick={() => setTab(t)}>{l}</button>)}
         </div>
         {open === "steps" && (x.steps.length ? <ol className="cc-run-steps" aria-label="Steps">
-          {x.steps.map((s) => <li key={s.key} className={"is-" + s.status} style={{ paddingLeft: 10 + 22 * (s.depth ?? 0) }}>
+          {x.steps.map((s) => <li key={s.key} ref={focus === s.key ? focusRef : undefined} className={"is-" + s.status + (focus === s.key ? " is-focus" : "")}
+            aria-current={focus === s.key ? "step" : undefined} style={{ paddingLeft: 10 + 22 * (s.depth ?? 0) }}>
             <span className={"cc-run-ic is-" + s.status} role="img" aria-label={s.status === "done" ? "Done" : s.status === "failed" ? "Failed" : "Running"}>{s.status === "done" ? "✓" : s.status === "failed" ? "!" : "…"}</span>
             <span className="ui-mono cc-none">{s.id}</span>
-            {s.run && <span className="cc-tag" title={"Run " + s.run}>{subRunLabel(s.run)}</span>}
-            <span className="cc-run-step">{actionLabel(names, s.action)}{s.retries ? <span className="cc-none"> · retried {s.retries}×</span> : null}
+            <span className="cc-run-step">{s.run && <><span className="cc-tag" title={"Run " + s.run}>{subRunLabel(s.run)}</span> </>}
+              {actionLabel(names, s.action)}{s.retries ? <span className="cc-none"> · retried {s.retries}×</span> : null}
               {s.healed ? <span className="cc-none" title={HEALED_TIP}> · healed: found by its {s.healed}</span> : null}
               {s.error && <span className="cc-run-err">{s.error}</span>}</span>
             <span className="cc-num cc-none">{s.status === "running" ? "" : duration(s.ms)}</span>
           </li>)}
         </ol> : <p className="cc-none">{active ? "Waiting for the runner to start the agent…" : "No steps were recorded."}</p>)}
+        {open === "trace" && (traceError ? <PageError text={traceError} />
+          : !trace ? <p className="cc-none" role="status">Loading the trace…</p>
+          : <>
+            {active && <p className="cc-none">The trace so far; it is read again when the run ends.</p>}
+            <TraceWaterfall trace={trace} label={(a) => actionLabel(names, a)} duration={duration} onStep={openStep} />
+          </>)}
         {open === "log" && <>
           <div className="cc-bar cc-bar-tight"><Select aria-label="Show in the log" value={show} onChange={(e) => setShow(e.target.value)}
             options={[{ value: "all", label: "Everything" }, { value: "errors", label: "Errors and retries" }, { value: "logs", label: "Log messages" }, { value: "vars", label: "Variables set" }]} /></div>
@@ -724,9 +745,10 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
           <div><h3 className="cc-log-title">Outputs</h3><pre className="cc-log" aria-label="Outputs">{run.outputs ? json(run.outputs) : active ? "Available when the run ends." : "{}"}</pre></div>
         </div>}
         {open === "ai" && ai && <table className="st-table" aria-label="AI calls">
-          <thead><tr>{["When", "Purpose", "Model", "Tokens in + out", "Time", "Masked", "Tools"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+          <thead><tr>{["When", "Purpose", "Model", "Tokens in + out", "Cost", "Time", "Masked", "Tools"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>{ai.map((c, i) => <tr key={i}><td>+{((Date.parse(c.ts) - Date.parse(run.started ?? c.ts)) / 1000).toFixed(1)}s</td><td>{c.purpose ?? ""}</td>
             <td>{(c.model ?? "") + (c.connection ? " (" + c.connection + ")" : "")}</td><td>{(c.input_tokens ?? 0) + " + " + (c.output_tokens ?? 0)}</td>
+            <td>{c.cost != null ? costText({ [c.currency ?? ""]: c.cost }) : "—"}</td>
             <td>{c.latency_ms ? duration(c.latency_ms) : ""}</td><td>{c.masked ? Object.entries(c.masked).map(([k, n]) => k + " " + n).join(", ") : ""}</td>
             <td>{(c.tool_calls ?? []).join(", ")}</td></tr>)}</tbody>
         </table>}

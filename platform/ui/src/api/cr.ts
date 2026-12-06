@@ -72,9 +72,25 @@ export type Run = { id: string; bot_path: string; version?: number; device_id?: 
   progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null;
   /** Phase 3.7: the runner's type (serverless for serverless runs), steps found by a fallback locator, and what a suspended run waits for. */
   device_type?: string | null; healed_steps?: number | null; waiting_for?: { kind: RunWait["kind"]; ref?: string | null } | null };
-/** One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. */
+/**
+ * One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. Phase 4.11:
+ * its cost (from the connection's prices, in the connection's currency), the step and the sub-run it came from.
+ */
 export type AiCall = { ts: string; purpose?: string; provider?: string; model?: string; connection?: string; input_tokens?: number; output_tokens?: number;
-  latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null };
+  latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null; cost?: number; currency?: string; step_id?: string | null; sub_run_id?: string | null };
+/** Amounts per currency ("" when the connection names none); amounts in different currencies are never added together. */
+export type Costs = Record<string, number>;
+/**
+ * One span of a run's trace (Phase 4.11): the run itself, a child agent or an AI agent's tool run ("run"), or one pass of
+ * a step ("step"), nested by parent. Times are in milliseconds since 1970. ai: the step's own AI calls.
+ */
+export type TraceSpan = { id: string; parent: string | null; depth: number; kind: "run" | "step"; run: string; step?: string; name: string;
+  start: number | null; end: number | null; duration_ms: number | null; status: string | null; code?: string; retries?: number; healed?: string;
+  ai?: { calls: number; input_tokens: number; output_tokens: number; cost: Costs }; ai_calls?: AiCall[] };
+/** A run's trace, built from its events: spans in the order they started, totals, and whether it was cut (very long runs). */
+export type RunTraceData = { run: { id: string; bot_path: string; status: string; error_code?: string; duration_ms?: number | null }; spans: TraceSpan[];
+  totals: { spans: number; steps: number; failed_steps: number; sub_runs: number; ai_calls: number; input_tokens: number; output_tokens: number; cost: Costs; duration_ms: number | null };
+  truncated: boolean };
 /**
  * One event a run reported (step started, finished or failed, a log line, a variable set). runId is the run that emitted
  * it: the run itself, or a child agent or an AI agent's tool run inside it (Phase 4 G-b), whose step ids may repeat the run's.
@@ -341,6 +357,8 @@ export class CrApi {
   run(id: string, after = 0) { return this.call<Run & { events: RunEvent[] }>("GET", "runs/" + encodeURIComponent(id) + (after ? "?after=" + after : "")); }
   /** The model calls a run made (recorded when it ends; prompts are never kept). */
   async runAiCalls(id: string) { return (await this.call<{ calls?: AiCall[] }>("GET", "runs/" + encodeURIComponent(id) + "/ai-calls")).calls ?? []; }
+  /** Phase 4.11: the run's trace: nested spans with times, status, and each step's AI calls, tokens and cost. */
+  runTrace(id: string) { return this.call<RunTraceData>("GET", "runs/" + encodeURIComponent(id) + "/trace"); }
   /** Readable names of the commands, e.g. "ooa.excel/open" to "Open workbook", for run logs. */
   async actionNames() { return (await this.call<{ actions?: Record<string, string> }>("GET", "catalog")).actions ?? {}; }
   /** Pause, resume or stop a run (stop ends a queued run at once, a running one after its current step). */

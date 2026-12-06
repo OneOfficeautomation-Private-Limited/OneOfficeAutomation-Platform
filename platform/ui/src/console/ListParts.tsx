@@ -36,6 +36,11 @@ export function RowMenu({ label, items }: { label: string; items: MenuItem[] }) 
  */
 /** A time in a list, short so rows stay on one line at 1366 px (the same in the Private workspace's lists). */
 export { listTime as when } from "../studio/columns";
+/** An amount of money: at least 2 decimals, up to 6 for the small amounts single AI calls cost. */
+export const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: n !== 0 && Math.abs(n) < 0.01 ? 6 : 4 });
+/** Amounts per currency, as "EUR 0.58 + INR 12.00"; amounts in different currencies are never added together. */
+export const costText = (cost: Record<string, number> | null | undefined, none = "—") =>
+  Object.entries(cost ?? {}).map(([cur, n]) => (cur ? cur + " " : "") + money(n)).join(" + ") || none;
 export const rowClick = (open: () => void) => (e: { target: EventTarget; currentTarget: EventTarget }) => {
   const t = e.target as HTMLElement;
   if ((e.currentTarget as Node).contains(t) && !t.closest("input, button, a, select")) open();
