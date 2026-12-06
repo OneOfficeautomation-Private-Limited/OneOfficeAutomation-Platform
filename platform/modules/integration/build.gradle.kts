@@ -10,6 +10,8 @@ dependencies {
     implementation("org.eclipse.jgit:org.eclipse.jgit:6.10.0.202406032230-r")
     // the MCP server builds tool schemas from agents with the conversation library's BotTools
     implementation(project(":conversation"))
+    // 4.9: outside tools use the runner's MCP client and the outside-tools address rule to test an entry
+    implementation(project(":packages"))
     testImplementation(kernelTestKit)
     testImplementation("org.eclipse.jgit:org.eclipse.jgit:6.10.0.202406032230-r")
     testImplementation(project(":packages"))
