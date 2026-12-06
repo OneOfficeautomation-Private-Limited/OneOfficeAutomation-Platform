@@ -115,7 +115,8 @@ class TriggerApiTest {
         Map<String, Object> email = listed(ids.get("email"));
         assertEquals("server", email.get("evaluated_on"));
         assertEquals(0, ((Number) email.get("fire_count")).intValue());
-        assertEquals("active", email.get("status"));
+        // switched on; the server's poller may already have tried the made-up mailbox (first tick 7 s after start)
+        assertTrue(List.of("active", "error").contains(email.get("status")), String.valueOf(email.get("status")));
         @SuppressWarnings("unchecked") Map<String, Object> cfg = (Map<String, Object>) email.get("config");
         assertEquals(993, ((Number) cfg.get("port")).intValue(), "SSL default port");
         assertEquals("mail/imap/password", cfg.get("password_ref"));
