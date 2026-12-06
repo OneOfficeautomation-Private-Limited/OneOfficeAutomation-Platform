@@ -14,8 +14,10 @@ import java.util.*;
 /**
  * A client for an MCP server over Streamable HTTP (gap G44): initialize, list its tools, call one. Answers come as JSON
  * or as server-sent events; both are read. One session per client; the server's Mcp-Session-Id is sent back on each call.
+ * The address follows the outside-tools rule (4.9, Q15): https://, or http:// only on this computer or a private network.
+ * Public so One CommandCenter's registry of outside tools can test a server with it.
  */
-final class McpClient {
+public final class McpClient {
     static final String PROTOCOL = "2025-06-18";
     private final URI url;
     private final Map<String, String> headers;
@@ -24,16 +26,16 @@ final class McpClient {
     private String session;
     private int nextId = 1;
 
-    McpClient(String url, String bearer, Duration timeout) {
-        if (url == null || !url.strip().matches("(?i)https?://[^\\s]+")) throw new ActionException("MCP.BAD_URL", "The MCP server address starts with https:// (or http:// on this computer's network)", "Give the MCP server's address starting with https://.");
-        this.url = URI.create(url.strip());
+    public McpClient(String url, String bearer, Duration timeout) {
+        if (url == null || !url.strip().matches("(?i)https?://[^\\s]+")) throw new ActionException("MCP.BAD_URL", "The MCP server address starts with https:// (or http:// on this computer or a private network)", "Give the MCP server's address starting with https://.");
+        this.url = OutsideAddress.check(url, "The MCP server");
         this.headers = bearer == null || bearer.isBlank() ? Map.of() : Map.of("Authorization", "Bearer " + bearer);
         this.timeout = timeout;
     }
 
     /** Opens the session: initialize, then the initialized notice. Returns the server's name and version. */
     @SuppressWarnings("unchecked")
-    Map<String, Object> initialize() {
+    public Map<String, Object> initialize() {
         Map<String, Object> r = request("initialize", Map.of("protocolVersion", PROTOCOL, "capabilities", Map.of(),
                 "clientInfo", Map.of("name", "OneOfficeAutomation", "version", "1.0")));
         notice("notifications/initialized");
@@ -42,7 +44,7 @@ final class McpClient {
 
     /** Every tool the server offers (following its pages): name, description, inputSchema. */
     @SuppressWarnings("unchecked")
-    List<Map<String, Object>> tools() {
+    public List<Map<String, Object>> tools() {
         List<Map<String, Object>> out = new ArrayList<>();
         String cursor = null;
         for (int page = 0; page < 20; page++) {
@@ -56,7 +58,7 @@ final class McpClient {
 
     /** Calls a tool; returns {text, content, structured, is_error}. */
     @SuppressWarnings("unchecked")
-    Map<String, Object> call(String tool, Map<String, Object> args) {
+    public Map<String, Object> call(String tool, Map<String, Object> args) {
         Map<String, Object> r = request("tools/call", Map.of("name", tool, "arguments", args == null ? Map.of() : args));
         StringBuilder text = new StringBuilder();
         if (r.get("content") instanceof List<?> l) for (Object c : l)
