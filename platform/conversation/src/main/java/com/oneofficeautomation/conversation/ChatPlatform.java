@@ -27,6 +27,9 @@ public interface ChatPlatform {
     /** The person's latest runs, newest first: [{run_id, agent, status}]. */
     List<Map<String, Object>> recentRuns(Person p, int limit);
 
+    /** The person's latest failed runs, newest first: [{run_id, agent, code, finished}] (Phase 4.12). Default: none. */
+    default List<Map<String, Object>> failedRuns(Person p, int limit) { return List.of(); }
+
     /** Puts an approval request for a high-impact agent in front of the approvers; returns its id. */
     String requestApproval(Person p, ApprovalRequest request);
 

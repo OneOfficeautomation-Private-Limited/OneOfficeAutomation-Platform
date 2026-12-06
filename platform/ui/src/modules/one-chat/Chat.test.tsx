@@ -20,10 +20,16 @@ function server(replies: Reply[], history: unknown[] = [], chats: unknown[] = []
     }
     if (url === "/api/chat") return new Response(JSON.stringify({ chats }), { status: 200 });
     if (url.startsWith("/api/chat/")) return new Response(JSON.stringify({ session_id: "s1", messages: history }), { status: 200 });
+    if (url.startsWith("/api/runs/") && url.endsWith("/explain") && init.method === "POST") return new Response(JSON.stringify(explained(decodeURIComponent(url.split("/")[3]))), { status: 200 });
     return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
   }) as typeof fetch;
   return { api: new CrApi("/api/", f), calls };
 }
+
+/** Phase 4.12: what POST /api/runs/{id}/explain answers in these tests. */
+const explained = (runId: string) => ({ run_id: runId, bot_path: "Finance/Post invoices.flow.json", status: "failed", log_lines_sent: 3,
+  plain: { code: "RUN.TIMEOUT", message: "Run exceeded its maximum duration", meaning: "Run exceeded its maximum duration", fix: "Raise the run time limit.", in_catalogue: true },
+  ai: { text: "The portal was slow for " + runId + ".", ai_written: true, language: "en" } });
 
 function show(api: CrApi, opts: { onOpenRuns?: () => void; pollMs?: number } = {}) {
   render(<HelpProvider><Chat api={api} onOpenRuns={opts.onOpenRuns ?? (() => {})} pollMs={opts.pollMs ?? 10000} /></HelpProvider>);
@@ -137,6 +143,32 @@ describe("One Chat page", () => {
     const asked = s.calls.length;
     await act(() => new Promise((r) => setTimeout(r, 80)));
     expect(s.calls.length).toBe(asked);
+  });
+
+  it("a failed run's message has Why did it fail?, answered under it with the AI-written part marked (Phase 4.12)", async () => {
+    const history = [{ role: "user", text: "go" }, { role: "assistant", text: "Started.", kind: "started", run_id: "r1" },
+      { role: "assistant", text: "Post invoices (run r1) failed.", kind: "run_failed", run_id: "r1", actions: [{ kind: "explain", run_id: "r1", label: "Why did it fail?" }] }];
+    const s = server([], history, [{ id: "s1", title: "go", last_used: "2026-12-06T09:00:00Z", messages: 3 }]);
+    show(s.api);
+    fireEvent.click(screen.getByRole("button", { name: "Your chats" }));
+    fireEvent.click(await screen.findByRole("button", { name: "go" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Why did it fail?" }));
+    const answer = await screen.findByRole("region", { name: "Why it failed" });
+    expect(within(answer).getByText("Raise the run time limit.")).toBeTruthy();
+    expect(within(within(answer).getByRole("group", { name: "AI-written explanation" })).getByText("The portal was slow for r1.")).toBeTruthy();
+    expect(s.calls.find((c) => c.url === "/api/runs/r1/explain")?.method).toBe("POST");
+    expect(screen.getAllByRole("button", { name: "Open Agent Runs" })).toHaveLength(2);   // on the started and the failed message
+  });
+
+  it("my failed runs gives one Why did it fail? button per run (Phase 4.12)", async () => {
+    const s = server([{ body: { session_id: "s1", reply: "Your latest failed runs (ask why one failed with its button):\n- run_9 | Pay | RUN.TIMEOUT\n- run_8 | Aging | AGENT.HTTP_404",
+      kind: "answer", actions: [{ kind: "explain", run_id: "run_9", label: "Why did it fail?" }, { kind: "explain", run_id: "run_8", label: "Why did it fail?" }] } }]);
+    show(s.api);
+    type("why did my run fail");
+    fireEvent.click(await screen.findByRole("button", { name: "Why did it fail? (run_8)" }));
+    expect(await screen.findByText("The portal was slow for run_8.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Why did it fail? (run_9)" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open Agent Runs" })).toBeNull();
   });
 
   it("hears a finished run on the stream at once, without waiting to ask (S5c)", async () => {

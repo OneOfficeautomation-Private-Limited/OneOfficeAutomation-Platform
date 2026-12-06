@@ -130,6 +130,15 @@ class RunExplainTest {
         assertEquals("CR.NOT_FOUND", assertThrows(OoaException.class, () -> explain.explain(admin, "run_none", null)).code());
     }
 
+    /** One Chat's "my failed runs" (built-in engine): the host lists the person's own failed runs with their codes. */
+    @Test void theHostListsAPersonsFailedRunsWithTheirCodes() throws Exception {
+        String id = failedRun();
+        com.oneofficeautomation.modules.chat.Chat chat = new com.oneofficeautomation.modules.chat.Chat(cr.modules.contextFor("one-chat"), Files.createTempDirectory("ooa-chat"));
+        List<Map<String, Object>> mine = chat.failedRuns(new com.oneofficeautomation.conversation.ChatPlatform.Person("admin", "admin", null), 100);
+        assertTrue(mine.stream().anyMatch(r -> id.equals(r.get("run_id")) && "RUN.TIMEOUT".equals(r.get("code")) && "Fin/Pay.flow.json".equals(r.get("agent"))), String.valueOf(mine));
+        assertTrue(chat.failedRuns(new com.oneofficeautomation.conversation.ChatPlatform.Person("bob", "bot_creator", null), 5).isEmpty(), "only the person's own runs");
+    }
+
     @SuppressWarnings("unchecked")
     @Test void theRunsRouteHandsItToTheModule() throws Exception {
         String id = failedRun();

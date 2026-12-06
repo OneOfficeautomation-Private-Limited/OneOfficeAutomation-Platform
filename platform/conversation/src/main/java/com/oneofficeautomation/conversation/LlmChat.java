@@ -40,7 +40,7 @@ final class LlmChat implements ChatEngine {
         Map<String, ChatBot> byTool = new LinkedHashMap<>();
         List<Map<String, Object>> tools = new ArrayList<>();
         for (ChatBot b : bots) {
-            String name = b.path().equals(Conversation.MY_RUNS) ? "my_runs" : BotTools.toolName(b.path());
+            String name = b.path().equals(Conversation.MY_RUNS) ? "my_runs" : b.path().equals(Conversation.MY_FAILED_RUNS) ? "my_failed_runs" : BotTools.toolName(b.path());
             byTool.put(name, b);
             tools.add(Map.of("name", name, "description", describe(b), "input_schema", BotTools.schema(b.inputs())));
         }

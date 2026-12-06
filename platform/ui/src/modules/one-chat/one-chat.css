@@ -9,7 +9,9 @@
   color: var(--ui-text); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
 .cc-chat-msg.is-user { align-self: flex-end; background: var(--ui-selected); border-color: var(--ui-accent); }
 .cc-chat-msg.is-busy { min-width: 40px; text-align: center; }
-.cc-chat-actions { display: flex; gap: 8px; margin-top: 8px; white-space: normal; }
+.cc-chat-actions { display: flex; gap: 8px; margin-top: 8px; white-space: normal; flex-wrap: wrap; }
+/* Phase 4.12: a "Why did it fail?" answer under its message */
+.cc-chat-why { margin-top: 8px; max-width: 640px; white-space: normal; }
 .cc-chat-form { display: flex; gap: 8px; }
 @media (max-width: 640px) {
 .cc-chat { height: calc(100vh - 170px); }

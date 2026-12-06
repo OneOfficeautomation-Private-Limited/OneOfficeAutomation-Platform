@@ -117,6 +117,46 @@ class ConversationTest {
         assertEquals(3, h.size(), "an update for another person's chat is ignored");
     }
 
+    // ---- "Why did this fail?" (Phase 4.12) ----
+
+    @Test @SuppressWarnings("unchecked")
+    void aFailedRunsMessageOffersWhyItFailedInTheChatLanguage() {
+        Map<String, Object> r = chat.message(ANNA, null, "show payables aging");
+        String sid = (String) r.get("session_id"), runId = (String) r.get("run_id");
+        chat.runFinished(sid, "anna", runId, "AP aging report", "failed", Map.of(), Map.of("code", "RUN.TIMEOUT", "message", "Run exceeded its maximum duration"));
+        Map<String, Object> last = chat.history("anna", sid).get(chat.history("anna", sid).size() - 1);
+        assertEquals("run_failed", last.get("kind"));
+        assertEquals(List.of(Map.of("kind", "explain", "run_id", runId, "label", "Why did it fail?")), last.get("actions"));
+        // a stopped or successful run has no such action
+        chat.runFinished(sid, "anna", runId, "AP aging report", "stopped", Map.of(), null);
+        assertNull(chat.history("anna", sid).get(chat.history("anna", sid).size() - 1).get("actions"));
+        // in German, the button's label is German too
+        Map<String, Object> de = chat.message(ANNA, null, "show payables aging", "de");
+        chat.runFinished((String) de.get("session_id"), "anna", (String) de.get("run_id"), "AP aging report", "failed", Map.of(), null);
+        List<Map<String, Object>> h = chat.history("anna", (String) de.get("session_id"));
+        assertEquals("Warum ist er fehlgeschlagen?", ((List<Map<String, Object>>) h.get(h.size() - 1).get("actions")).get(0).get("label"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void myFailedRunsListsThemWithTheirCodesAndAWhyButtonEach() {
+        assertEquals("None of your recent runs failed.", chat.message(ANNA, null, "why did my run fail").get("reply"));
+        host.failed.add(Map.of("run_id", "run_9", "agent", "Finance/Process invoices.flow.json", "code", "RUN.TIMEOUT"));
+        host.failed.add(Map.of("run_id", "run_8", "agent", "Finance/Aging report.flow.json", "code", "AGENT.HTTP_404"));
+        Map<String, Object> r = chat.message(ANNA, null, "show my failed runs");
+        assertEquals("answer", r.get("kind"), String.valueOf(r));
+        assertTrue(String.valueOf(r.get("reply")).contains("- run_9 | Finance/Process invoices | RUN.TIMEOUT"), String.valueOf(r.get("reply")));
+        List<Map<String, Object>> actions = (List<Map<String, Object>>) r.get("actions");
+        assertEquals(List.of("run_9", "run_8"), actions.stream().map(a -> a.get("run_id")).toList());
+        assertTrue(actions.stream().allMatch(a -> "explain".equals(a.get("kind"))));
+        // kept with the chat, so a reloaded chat shows the buttons too
+        List<Map<String, Object>> h = chat.history("anna", (String) r.get("session_id"));
+        assertEquals(2, ((List<?>) h.get(h.size() - 1).get("actions")).size());
+        assertTrue(host.runs.isEmpty(), "reading runs starts nothing");
+        // the read group set to Never hides it like "my runs"
+        host.rules.put("read", "never");
+        assertNotEquals("answer", chat.message(ANNA, null, "show my failed runs").get("kind"));
+    }
+
     @Test void r3RunsOnlyAfterApproval() {
         String sid = (String) chat.message(ANNA, null, "start the payment run").get("session_id");
         Map<String, Object> asked = chat.message(ANNA, sid, "yes");
@@ -326,6 +366,10 @@ class ConversationTest {
         }
 
         @Override public List<Map<String, Object>> recentRuns(Person p, int limit) { return List.of(); }
+
+        /** Phase 4.12: the person's failed runs, newest first. */
+        final List<Map<String, Object>> failed = new ArrayList<>();
+        @Override public List<Map<String, Object>> failedRuns(Person p, int limit) { return failed.stream().limit(limit).toList(); }
 
         @Override public String requestApproval(Person p, ApprovalRequest r) {
             String id = newId("task");
