@@ -120,6 +120,36 @@ describe("the run view", () => {
     expect(within(ai).getByText(/last 2 log lines \(personal data masked\)/)).toBeTruthy();
   });
 
+  it("an AI agent step's answer and the AI-written explanation take thumbs (Phase 4.13)", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const events: RunEvent[] = [
+      ev(1, "run.started", "r4", undefined, { automation: "reply", totalSteps: 1, depth: 0 }),
+      ev(2, "step.started", "r4", "s2", { action: "ooa.ai_agent/run" }),
+      ev(3, "variable.set", "r4", "s2", { name: "answer", value: "Refund approved" }),
+      ev(4, "step.failed", "r4", "s2", { action: "ooa.ai_agent/run", code: "AI.CALL_LIMIT", message: "too many" }),
+      ev(5, "run.finished", "r4", undefined, { status: "failed" }),
+    ];
+    const api = {
+      run: async () => ({ id: "r4", bot_path: "Fin/Reply.flow.json", status: "failed", duration_ms: 10, error: JSON.stringify({ code: "AI.CALL_LIMIT", message: "too many", stepId: "s2" }), events }),
+      runAiCalls: async () => [],
+      explainRun: async (id: string) => ({ run_id: id, bot_path: "Fin/Reply.flow.json", status: "failed", log_lines_sent: 0,
+        plain: { code: "AI.CALL_LIMIT", message: "too many", meaning: "Too many AI calls", fix: "Raise the limit.", in_catalogue: true },
+        ai: { text: "It looped on the order lookup.", ai_written: true, language: "en", connection: "priced" } }),
+      aiFeedback: async (b: Record<string, unknown>) => { sent.push(b); return { id: "fb_1", kind: b.kind, rating: b.rating, changed: false }; },
+    } as unknown as CrApi;
+    render(<RunView api={api} user={user} id="r4" names={{ "ooa.ai_agent/run": "Run AI agent" }} onClose={() => {}} onOpen={() => {}}
+      onNotice={() => {}} onChanged={() => {}} newer={null} older={null} onSearch={() => {}} />);
+    const steps = await screen.findByRole("list", { name: "Steps" });
+    fireEvent.click(within(steps).getByRole("button", { name: "Not helpful" }));
+    await screen.findByText("Noted.");
+    expect(sent[0]).toMatchObject({ kind: "agent_step", rating: -1, run_id: "r4", step_id: "s2", ref: "agent_step:r4:s2", answer: "answer = Refund approved" });
+    fireEvent.click(screen.getByRole("button", { name: "Why did this fail?" }));
+    const ai = await screen.findByRole("group", { name: "AI-written explanation" });
+    fireEvent.click(within(ai).getByRole("button", { name: "Helpful" }));
+    await within(ai).findByText("Noted.");
+    expect(sent[1]).toMatchObject({ kind: "run_explain", rating: 1, run_id: "r4", ref: "run_explain:r4", connection: "priced", answer: "It looped on the order lookup." });
+  });
+
   it("says why there is no AI-written part when AI is off", async () => {
     const failed = {
       run: async () => ({ id: "r3", bot_path: "Finance/Pay.flow.json", status: "failed", duration_ms: 10, error: JSON.stringify({ code: "X.UNKNOWN", message: "Odd" }), events: [] }),

@@ -375,6 +375,10 @@ export class StudioApi {
   assistantFeedback(request: string, verdict: "inserted" | "discarded", p: Proposal) {
     return this.call<{ sent: boolean; reason?: string }>("POST", "assistant/feedback", { request, verdict, variables: p.variables ?? [], steps: p.steps ?? [] });
   }
+  /** Phase 4.13: thumbs up or down on the assistant's suggestion; One CommandCenter keeps it while Studio is signed in. */
+  aiFeedback(b: { rating: 1 | -1; comment?: string; ref: string; question?: string; answer?: string }) {
+    return this.call<{ sent: boolean; reason?: string }>("POST", "ai/feedback", b);
+  }
   async agents() { return (await this.call<{ agents: AgentSummary[] }>("GET", "agents")).agents; }
   modelConnections() { return this.call<ModelConnections>("GET", "model-connections"); }
   saveModelConnections(c: ModelConnections) { return this.call<ModelConnections>("PUT", "model-connections", c); }

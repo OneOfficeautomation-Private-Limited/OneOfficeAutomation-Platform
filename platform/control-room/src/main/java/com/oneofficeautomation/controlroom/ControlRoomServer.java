@@ -716,6 +716,8 @@ public final class ControlRoomServer {
                 else if (m.equals("PUT") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.saveDefault(u, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) sendJson(ex, 200, cr.aiGateway.saveAlias(u, seg[3], map(body(ex)), ip));
                 else if (m.equals("DELETE") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) { cr.aiGateway.deleteAlias(u, seg[3], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                // Phase 4.13: thumbs up or down on an AI answer, with an optional comment
+                else if (m.equals("POST") && route.equals("ai/feedback")) sendJson(ex, 200, new AiFeedback(cr).save(u, map(body(ex)), ip));
                 else notFound(ex);
             }
             // help links (13 Nov 2026 round 3, item 6): where the Docs and Video links point, and links changed after

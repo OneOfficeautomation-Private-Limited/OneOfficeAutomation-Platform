@@ -95,6 +95,9 @@ export type RunExplanation = { run_id: string; bot_path: string; status: string;
   plain: { code: string; message: string; meaning: string; fix: string; catalogue_fix?: string; in_catalogue: boolean; retryable?: boolean;
     step?: { id: string; action?: string }; child?: { run_id: string; step_id?: string } };
   ai: { text: string; ai_written: true; connection?: string | null; language: string } | null; ai_note?: string; log_lines_sent: number };
+/** Phase 4.13: feedback on an AI answer; question and answer are kept as a snapshot with personal data masked. */
+export type AiFeedbackInput = { kind: "chat" | "run_explain" | "studio_assistant" | "agent_step"; rating: 1 | -1; comment?: string; ref: string;
+  run_id?: string; step_id?: string; connection?: string; question?: string; answer?: string };
 /** A run's trace, built from its events: spans in the order they started, totals, and whether it was cut (very long runs). */
 export type RunTraceData = { run: { id: string; bot_path: string; status: string; error_code?: string; duration_ms?: number | null }; spans: TraceSpan[];
   totals: { spans: number; steps: number; failed_steps: number; sub_runs: number; ai_calls: number; input_tokens: number; output_tokens: number; cost: Costs; duration_ms: number | null };
@@ -373,6 +376,8 @@ export class CrApi {
   async runAiCalls(id: string) { return (await this.call<{ calls?: AiCall[] }>("GET", "runs/" + encodeURIComponent(id) + "/ai-calls")).calls ?? []; }
   /** Phase 4.11: the run's trace: nested spans with times, status, and each step's AI calls, tokens and cost. */
   runTrace(id: string) { return this.call<RunTraceData>("GET", "runs/" + encodeURIComponent(id) + "/trace"); }
+  /** Phase 4.13: thumbs up (1) or down (-1) on an AI answer, with an optional comment; the same kind and ref again changes it. */
+  aiFeedback(b: AiFeedbackInput) { return this.call<{ id: string; kind: string; rating: number; changed: boolean }>("POST", "ai/feedback", b); }
   /** Phase 4.12: why a run failed (lang: en, de, fr, es or ja; left out: the person's assistant language). */
   explainRun(id: string, lang?: string) { return this.call<RunExplanation>("POST", "runs/" + encodeURIComponent(id) + "/explain", lang ? { lang } : {}); }
   /** Readable names of the commands, e.g. "ooa.excel/open" to "Open workbook", for run logs. */

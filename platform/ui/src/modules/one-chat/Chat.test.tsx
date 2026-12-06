@@ -21,6 +21,7 @@ function server(replies: Reply[], history: unknown[] = [], chats: unknown[] = []
     if (url === "/api/chat") return new Response(JSON.stringify({ chats }), { status: 200 });
     if (url.startsWith("/api/chat/")) return new Response(JSON.stringify({ session_id: "s1", messages: history }), { status: 200 });
     if (url.startsWith("/api/runs/") && url.endsWith("/explain") && init.method === "POST") return new Response(JSON.stringify(explained(decodeURIComponent(url.split("/")[3]))), { status: 200 });
+    if (url === "/api/ai/feedback" && init.method === "POST") return new Response(JSON.stringify({ id: "fb_1", kind: body.kind, rating: body.rating, changed: false }), { status: 200 });
     return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
   }) as typeof fetch;
   return { api: new CrApi("/api/", f), calls };
@@ -169,6 +170,16 @@ describe("One Chat page", () => {
     expect(await screen.findByText("The portal was slow for run_8.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Why did it fail? (run_9)" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open Agent Runs" })).toBeNull();
+  });
+
+  it("an answer takes thumbs, kept with the question that asked (Phase 4.13)", async () => {
+    const s = server([{ body: { session_id: "s1", reply: "You have no runs yet.", kind: "answer" } }]);
+    show(s.api);
+    type("what are my runs?");
+    await screen.findByText("You have no runs yet.");
+    fireEvent.click(screen.getByRole("button", { name: "Helpful" }));
+    await screen.findByText("Noted.");
+    expect(s.calls.find((c) => c.url === "/api/ai/feedback")?.body).toMatchObject({ kind: "chat", rating: 1, ref: "chat:s1:1", question: "what are my runs?", answer: "You have no runs yet." });
   });
 
   it("hears a finished run on the stream at once, without waiting to ask (S5c)", async () => {

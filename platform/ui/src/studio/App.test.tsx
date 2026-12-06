@@ -148,6 +148,8 @@ function fakeServer() {
   let locked: string | null = null;
   const apiError = (message: string) => Object.assign(new Error(message), { api: { code: "STUDIO.CR", message } });
   routes["GET cr/status"] = () => cr;
+  // Phase 4.13: thumbs on the assistant's suggestion, passed to One CommandCenter
+  routes["POST ai/feedback"] = (b) => { created.push({ feedback: b.rating, question: b.question, ref: String(b.ref).startsWith("studio:") }); return { sent: true, id: "fb_1" }; };
   routes["POST cr/connect"] = (b) => { if (b.password !== "letmein") throw apiError("Wrong user name or password");
     created.push({ connect: b.url, user: b.username }); cr = { connected: true, url: b.url, user: { username: b.username } }; return cr; };
   routes["POST cr/disconnect"] = () => (cr = { connected: false, url: cr.url, user: null });
@@ -1877,6 +1879,9 @@ describe("new Studio", () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Generate steps" })); });
     expect(created).toContainEqual(expect.objectContaining({ assistant: "Greet someone" }));
     expect(within(dialog).getByText("Logs a greeting.")).toBeTruthy();
+    // Phase 4.13: the suggestion takes thumbs, kept by One CommandCenter
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Not helpful" })); });
+    expect(created).toContainEqual({ feedback: -1, question: "Greet someone", ref: true });
   });
 
   it("offers Auto, Fast, Smart and Ultra for a OneChat model and sends the mode chosen (S6, design A)", async () => {

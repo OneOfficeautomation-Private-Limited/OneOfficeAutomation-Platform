@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AiCall, CrApi, CrUser, Run, RunEvent, RunTraceData, Schedule } from "../api/cr";
-import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
+import { AiFeedback, Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView, costText } from "./ListParts";
 /** A run's time, short enough for the list at 1366 px: "13 Nov, 08:49" (the year only when it is not this year); in full on hover. */
@@ -544,7 +544,11 @@ type Step = { id: string; action?: unknown; status: "running" | "done" | "failed
   /** Phase 3.7: how a fallback locator found its element (self-healing). */
   healed?: string;
   /** Phase 4 G-b: the sub-run (a child agent or an AI agent's tool run) the step belongs to; absent for the run's own steps. */
-  run?: string; key: string };
+  run?: string; key: string;
+  /** Phase 4.13: the variables the step set (name = value, as the log shows them), kept with feedback on an AI agent step's answer. */
+  output?: string };
+/** Phase 4.13: an AI agent step, whose answer people rate in the run view. */
+const AI_AGENT = "ooa.ai_agent/run";
 /** A step's key in the run view: its sub-run and its id, as the same step id may come in the run and in a child agent. */
 export const stepKey = (run: string | undefined, stepId: string, top: string) => (run && run !== top ? run + "|" : "") + stepId;
 const seconds = (t?: number | string) => typeof t === "number" ? t : t ? Date.parse(t) / 1000 : 0;
@@ -616,6 +620,11 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
         steps.set(key, s);
       }
       if (e.type === "variable.set" && own) vars.set(String(d.name), String(d.value));
+      // Phase 4.13: what a step set, as its output
+      if (e.type === "variable.set" && e.stepId) {
+        const s = steps.get(stepKey(e.runId, e.stepId, id));
+        if (s) s.output = ((s.output ? s.output + "\n" : "") + d.name + " = " + d.value).slice(0, 2000);
+      }
     }
     return { steps: [...steps.values()], vars, total, finished, current: current as Step | null, t0: seconds(events[0]?.ts) };
   }, [events, id]);
@@ -694,7 +703,9 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
           {err.code && <span>{!active && <><Button kind="secondary" disabled={why.busy} onClick={why.ask}>{why.busy ? "Asking…" : "Why did this fail?"}</Button> </>}
             <Button kind="secondary" onClick={() => onSearch(err.code!)}>Every run that failed this way</Button>
             {errorLink(err.code) && <> <a className="ui-learn-more" href={errorLink(err.code)} target="_blank" rel="noopener noreferrer">Learn more</a></>}</span>}
-          <WhyFailedAnswer answer={why.answer} error={why.error} label={(a) => actionLabel(names, a)} />
+          <WhyFailedAnswer answer={why.answer} error={why.error} label={(a) => actionLabel(names, a)}
+            feedback={(a) => <AiFeedback send={(rating, comment) => api.aiFeedback({ kind: "run_explain", rating, comment, ref: "run_explain:" + id, run_id: id,
+              connection: a.ai?.connection ?? undefined, question: "Why did this run fail? " + a.plain.code + ": " + a.plain.message, answer: a.ai?.text })} />} />
         </div>}
         <p className="cc-run-state"><span className="cc-none">{run.status === "queued" ? "Waiting for " + (run.device_name ?? run.device_id ?? "a runner")
             : active ? "Running for " + duration(elapsed) : (run.status === "success" ? "Finished in " : "Ended after ") + duration(elapsed)}</span></p>
@@ -724,6 +735,8 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
             <span className="cc-run-step">{s.run && <><span className="cc-tag" title={"Run " + s.run}>{subRunLabel(s.run)}</span> </>}
               {actionLabel(names, s.action)}{s.retries ? <span className="cc-none"> · retried {s.retries}×</span> : null}
               {s.healed ? <span className="cc-none" title={HEALED_TIP}> · healed: found by its {s.healed}</span> : null}
+              {s.action === AI_AGENT && s.status !== "running" && <AiFeedback compact send={(rating, comment) => api.aiFeedback({ kind: "agent_step", rating, comment,
+                ref: "agent_step:" + id + ":" + s.key, run_id: id, step_id: s.id, answer: s.output })} />}
               {s.error && <span className="cc-run-err">{s.error}</span>}</span>
             <span className="cc-num cc-none">{s.status === "running" ? "" : duration(s.ms)}</span>
           </li>)}
