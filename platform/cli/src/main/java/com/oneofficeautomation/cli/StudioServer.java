@@ -409,6 +409,7 @@ public final class StudioServer {
             }
             else if (method.equals("GET") && r.equals("repo")) { Map<String, Object> out = new LinkedHashMap<>(cr.repo(q.get("q"))); out.put("mapping", cr.mapping()); sendJson(ex, 200, out); }
             else if (method.equals("GET") && r.equals("folders")) sendJson(ex, 200, cr.folders());
+            else if (method.equals("GET") && r.equals("outside-tools")) sendJson(ex, 200, cr.outsideTools());
             else if (method.equals("GET") && r.equals("versions")) sendJson(ex, 200, cr.versions(q.get("path")));
             // Phase 2.9: one version's file, read only, for comparing versions step by step
             else if (method.equals("GET") && r.equals("version")) sendJson(ex, 200, cr.version(q.get("path"), q.get("version")));
