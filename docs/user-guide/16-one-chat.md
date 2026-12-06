@@ -24,7 +24,8 @@ invoices for Acme", or ask "what are my runs?".
 
 - The run starts **as you**, with your permissions. You only reach agents your role may run.
 - Anything that changes data shows you a summary first and waits for your **yes**.
-- The chat tells you when the run finishes, with its results, or why it failed.
+- The chat tells you when the run finishes, with its results, or why it failed. A failed run's message has a **Why
+  did it fail?** button (section 2).
 - Every run started from chat shows in **Agent Runs** (source **chat**) and in the **One Audit Trail**, like any
   other run.
 
@@ -50,6 +51,13 @@ Dates can be written as "today", "yesterday", "tomorrow" (or the same word in yo
 groupings and words ("1,12,000", "5 lakh", "2 crore", "10k"). "cancel" (or "stop") drops the current request while
 you are being asked for values. A yes counts once: answering yes again does not start a second run, and a summary that waits more than
 10 minutes expires.
+
+**Why did it fail?** When a run you started from chat fails, its message has this button. Ask "why did my run fail?"
+(or "my failed runs") for your five latest failed runs, each with its error code and its own button. The answer
+opens under the message: what the error code means and what to do, from the error catalogue, and, when AI is switched
+on and you have a model, a short explanation marked **AI-written**, made from the error and the run's last log lines
+with personal data masked. The same answer is in the run's details in Agent Activity. "My failed runs" belongs to
+**Read runs and tasks**, like "what are my runs?".
 
 **New chat** starts a fresh conversation. Your chats are kept when the Command Center restarts, for as long as your
 administrator set (8 hours unused, unless changed). **Your chats** lists the ones still kept, newest first; click one
@@ -188,7 +196,7 @@ person's own Task inbox, at most 30 an hour.
 
 | Tool group | Default | What it covers |
 | --- | --- | --- |
-| **Read runs and tasks** | Always | "What are my runs?" |
+| **Read runs and tasks** | Always | "What are my runs?", "Why did my run fail?" |
 | **Run agents** | Always | Agents the person may run, with each agent's risk rules |
 | **Administration: look up** | Never | People, runners, failed runs, schedules, work queues |
 | **Administration: changes** | Never | Disable or enable a person, pause or resume a schedule, stop a run, switch a runner off or on |

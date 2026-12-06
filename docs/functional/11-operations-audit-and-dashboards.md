@@ -150,6 +150,23 @@ the agent's folder) answers `{run, spans, totals, truncated}`; each span has `id
 1970), `duration_ms`, `status`, `code`, and `ai` (`calls`, `input_tokens`, `output_tokens`, `cost` per currency) with
 `ai_calls`.
 
+**Why did this fail?** A failed run's error box has this button. The answer opens under it in two parts. The plain
+part, for everyone who may see the run, comes from the error catalogue ([error codes](../reference/error-codes.md)):
+what the code means, what to do (the error's own suggested fix first, then the catalogue's when it differs), the
+failing step and its action, and a child agent's run when the error came from one. The AI-written part is added when
+AI is switched on and the person has an allowed model (their One Chat model, in their assistant language): a short
+explanation of at most about 120 words, under its own heading and marked **AI-written**. The model is sent the error
+code and message, the step and its action, the child agent's run, the catalogue's words and the run's last 20 log
+lines (each cut at 300 characters), with personal data masked by the same patterns as other model calls; never
+variable values, inputs or outputs. The call is kept in AI governance with purpose `run_explain` under **Run
+explanation**. With AI off or no model allowed, a line says so and the plain part stands alone. One Chat offers the
+same button on a failed run's message, and "why did my run fail?" lists the person's latest failed runs with one
+button each ([user guide 16](../user-guide/16-one-chat.md)).
+
+| API | Does |
+| --- | --- |
+| `POST /api/runs/{id}/explain` (`runs.view` and View on the agent's folder) | Body `{lang?}` (`en`, `de`, `fr`, `es` or `ja`; left out: the person's assistant language). Answers `{run_id, bot_path, status, plain: {code, message, meaning, fix, catalogue_fix?, in_catalogue, retryable?, step?: {id, action?}, child?: {run_id, step_id?}}, ai: {text, ai_written, connection, language} or null, ai_note?, log_lines_sent}`. A run with no error: `CR.BAD_INPUT` |
+
 ## 5. Operational Insights: Overview and Operations
 
 **Overview** (`analytics.view`, in the new console) shows on one screen how things stand, for the last 24 hours or 7
