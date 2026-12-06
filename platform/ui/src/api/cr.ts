@@ -218,6 +218,8 @@ export type ModelConnection = { name: string; provider: string; model?: string |
   pii_analyzer_url?: string | null; content_check?: string | null; updated?: string; updated_by?: string;
   /** The model catalogue (1 Dec 2026): where the provider keeps the data, prices per 1,000 tokens, the provider's retirement date (YYYY-MM-DD). */
   region?: string | null; price_in_per_1k?: number | null; price_out_per_1k?: number | null; currency?: string | null; retires_on?: string | null;
+  /** 4.8: where the provider keeps the data (Q14), the one fallback connection (Q12), and the connections that name this one as theirs (from the server). */
+  data_region?: string | null; fallback?: string | null; fallback_of?: string[];
   /** Worked out by the server: retiring within the warning time; a model on this computer or network. */
   retiring?: boolean; local?: boolean };
 /** A model name (alias) of the AI gateway: the name services ask for, its connection and fallbacks, and this month's use. */

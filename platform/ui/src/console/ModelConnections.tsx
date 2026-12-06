@@ -26,6 +26,9 @@ const HELP: Record<string, string> = {
   azure_openai: "Model: the deployment name. Endpoint: your resource, for example https://myresource.openai.azure.com.",
   huggingface: "Model id on the Hugging Face router, or leave the endpoint set to your own TGI server.",
 };
+/** 4.8 (Q14): data regions offered first, as places rather than any provider's names; Other takes any name. */
+export const DATA_REGIONS = ["European Union", "European Economic Area", "United Kingdom", "Switzerland", "United States", "Canada", "Brazil", "India",
+  "Singapore", "Japan", "Australia", "United Arab Emirates", "Saudi Arabia", "South Africa", "On premises"];
 /** Currencies offered first; any other three-letter code can be typed. */
 const CURRENCIES = ["USD", "EUR", "GBP", "INR", "JPY", "AUD", "CAD", "CHF", "SGD", "AED", "SAR", "CNY"];
 const OTHER = "other";
@@ -41,7 +44,13 @@ const PAGE_HELP: HelpTopic = { title: "Model Connections", about: "Named connect
       + "service, with the region you gave for where it keeps and processes the data." },
     { name: "Price per million tokens", text: "What the provider charges for a million tokens sent in and a million tokens answered, in the "
       + "connection's currency, as providers publish it. Each call's cost is worked out from it (Monitor > AI governance)." },
-    { name: "Retires", text: "The date the provider stops the model. It is marked Retiring ahead of the date (Settings: warn before a model retires)." },
+    { name: "Retires", text: "The date the provider stops the model. It is marked Retiring ahead of the date (Settings: warn before a model retires). "
+      + "After the date, runs use the connection's fallback when it has one; without one it keeps working." },
+    { name: "Fallback connection", text: "Another connection runs use when this one fails for a reason worth retrying elsewhere (no answer in time, provider errors, "
+      + "too many requests, a refused key, an unknown model, the budget or call limit used up), after its retirement date, or when the folder does not allow its data region. "
+      + "A fallback can have its own, up to three in a row; the run's roles and the folder's AI guardrails must allow it." },
+    { name: "Data region", text: "Where the provider keeps the data, such as European Union or India. A folder's AI guardrails policy can allow only some data regions; "
+      + "a connection outside them goes to its fallback in an allowed region, or the step stops." },
     { name: "Tokens this month", text: "Tokens used in and out this month, against the monthly budget when one is set. "
       + "When it is used up, AI steps fail until the next month or a higher budget." },
     { name: "Privacy", text: "Masks personal data when a Microsoft Presidio analyzer is set, so the model never sees names, places and ids; "
@@ -108,7 +117,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
   }, [api]);
   useEffect(() => { load(); }, [load]);
   const shown = useMemo(() => (list ?? []).filter((c) => (!provider || c.provider === provider) && (!runs || (runs === "local") === !!c.local) && (!retiringOnly || c.retiring)
-    && (!q.trim() || (c.name + " " + (c.model ?? "") + " " + (c.description ?? "") + " " + (c.region ?? "")).toLowerCase().includes(q.trim().toLowerCase()))), [list, q, provider, runs, retiringOnly]);
+    && (!q.trim() || (c.name + " " + (c.model ?? "") + " " + (c.description ?? "") + " " + (c.region ?? "") + " " + (c.data_region ?? "")).toLowerCase().includes(q.trim().toLowerCase()))), [list, q, provider, runs, retiringOnly]);
   const retiring = (list ?? []).filter((c) => c.retiring);
   const usedBy = (name: string) => aliases.filter((a) => a.connection === name || a.fallbacks.includes(name))
     .map((a) => (a.connection === name ? "the first choice of " : "a fallback of ") + a.alias);
@@ -160,7 +169,8 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
       <div className="cc-list-right" role="toolbar" aria-label="List tools"><Button kind="plain" onClick={() => setChoosing(true)}>Columns</Button><RefreshButton onClick={load} /></div>
       </div>
       <div className="cc-list-panel">
-        {ask && <div className="cc-list-bulk" role="alert"><span>Delete the model connection {ask.name}? AI steps that use it fail until another is chosen.</span>
+        {ask && <div className="cc-list-bulk" role="alert"><span>Delete the model connection {ask.name}? AI steps that use it fail until another is chosen.
+          {ask.fallback_of?.length ? " It is the fallback of " + ask.fallback_of.join(", ") + ": choose another for them first." : ""}</span>
           <Button kind="danger" onClick={() => del(ask)}>Delete</Button><Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
         <div className="cc-list-scroll">
         <table className="cc-list-table" aria-label="Model connections list">
@@ -175,7 +185,8 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
               <tr key={c.name} onClick={rowClick(() => { if (manage) setDialog({ c }); })} className={manage ? undefined : "is-static"}>
                 <td className="cc-clip" title={c.description || undefined}>{c.name}</td>
                 {show("model") && <td>{c.model ?? ""} <span className="cc-mc-dim">· {providerName(c.provider)}</span>{c.model_type === "fine_tuned" && <span className="cc-tag">fine-tuned</span>}</td>}
-                {show("runs") && <td><span className={"cc-pill" + (c.local ? " is-success" : "")}>{c.local ? "Local" : "Cloud"}</span> {c.region ?? (c.local ? "this network" : "")}</td>}
+                {show("runs") && <td><span className={"cc-pill" + (c.local ? " is-success" : "")}>{c.local ? "Local" : "Cloud"}</span> {c.data_region ?? c.region ?? (c.local ? "this network" : "")}
+                  {c.fallback && <span className="cc-mc-dim"> · falls back to {c.fallback}</span>}</td>}
                 {show("price") && <td className={priceText(c) === "Not set" ? "cc-mc-dim" : undefined}>{priceText(c)}</td>}
                 {show("retires") && <td>{c.retires_on ? <>{c.retiring && <span className="cc-pill is-pending">Retiring</span>} {day(c.retires_on)}</> : <span className="cc-mc-dim">No date</span>}</td>}
                 {show("tokens") && <td>{(c.tokens_this_month ?? 0).toLocaleString()}{c.monthly_tokens ? " of " + c.monthly_tokens.toLocaleString() : ""}
@@ -205,7 +216,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
           </div>
         </Dialog>
       )}
-      {dialog && <ConnectionForm key={dialog.c?.name ?? "new"} api={api} c={dialog.c} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
+      {dialog && <ConnectionForm key={dialog.c?.name ?? "new"} api={api} c={dialog.c} others={(list ?? []).filter((x) => x.name !== dialog.c?.name)} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
     </section>
   );
 }
@@ -214,13 +225,15 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
 const priceField = (p: number | null | undefined) => { const m = perMillion(p); return m == null ? "" : String(m); };
 
 /** A model connection in sections: model, where it runs and what it costs, key and access, privacy and safety, budget; tested before saving. */
-function ConnectionForm({ api, c, onClose, onSaved }: { api: CrApi; c: ModelConnection | null; onClose: () => void; onSaved: (t: string) => void }) {
+function ConnectionForm({ api, c, others, onClose, onSaved }: { api: CrApi; c: ModelConnection | null; others: ModelConnection[]; onClose: () => void; onSaved: (t: string) => void }) {
   const knownCurrency = !c?.currency || CURRENCIES.includes(c.currency);
+  const knownRegion = !c?.data_region || DATA_REGIONS.includes(c.data_region);
   const [v, setV] = useState({ name: c?.name ?? "", provider: c?.provider ?? "openai", type: c?.model_type ?? "standard", model: c?.model ?? "", base: c?.base_url ?? "", key: c?.key_ref ?? "",
     description: c?.description ?? "", roles: (c?.allowed_roles ?? []).join(", "), monthly: c?.monthly_tokens ? String(c.monthly_tokens) : "", perMinute: c?.calls_per_minute ? String(c.calls_per_minute) : "",
     perRun: c?.calls_per_run ? String(c.calls_per_run) : "", analyzer: c?.pii_analyzer_url ?? "", check: c?.content_check === "moderation" ? "moderation" : "none",
     region: c?.region ?? "", currency: knownCurrency ? (c?.currency ?? "USD") : OTHER, otherCurrency: knownCurrency ? "" : c?.currency ?? "",
-    priceIn: priceField(c?.price_in_per_1k), priceOut: priceField(c?.price_out_per_1k), retires: c?.retires_on ?? "" });
+    priceIn: priceField(c?.price_in_per_1k), priceOut: priceField(c?.price_out_per_1k), retires: c?.retires_on ?? "",
+    dataRegion: knownRegion ? (c?.data_region ?? "") : OTHER, otherRegion: knownRegion ? "" : c?.data_region ?? "", fallback: c?.fallback ?? "" });
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [preset, setPreset] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -233,7 +246,7 @@ function ConnectionForm({ api, c, onClose, onSaved }: { api: CrApi; c: ModelConn
     allowed_roles: v.roles.split(",").map((x) => x.trim()).filter(Boolean), monthly_tokens: Number(v.monthly || 0), calls_per_minute: Number(v.perMinute || 0), calls_per_run: Number(v.perRun || 0),
     pii_analyzer_url: v.analyzer.trim() || null, content_check: v.check, region: v.region.trim() || null,
     currency: (v.currency === OTHER ? v.otherCurrency.trim().toUpperCase() : v.currency) || null, price_in_per_1k: per1k(v.priceIn), price_out_per_1k: per1k(v.priceOut),
-    retires_on: v.retires || null });
+    retires_on: v.retires || null, data_region: (v.dataRegion === OTHER ? v.otherRegion.trim() : v.dataRegion) || null, fallback: v.fallback || null });
   return (
     <Dialog open title={c ? "Model connection " + c.name : "Create model connection"} width={760} onClose={onClose} footer={<>
       {c && <Button kind="danger" onClick={() => setConfirm(true)}>Delete</Button>}
@@ -244,7 +257,8 @@ function ConnectionForm({ api, c, onClose, onSaved }: { api: CrApi; c: ModelConn
         {c ? "Save changes" : "Create connection"}</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {test && <p className={test.ok ? "st-notice" : "st-alert"} role="status">{test.text}</p>}
-      {confirm && <div className="st-alert" role="alert"><span>Delete {c!.name}? AI steps that use it fail until another is chosen.</span>
+      {confirm && <div className="st-alert" role="alert"><span>Delete {c!.name}? AI steps that use it fail until another is chosen.
+        {c!.fallback_of?.length ? " It is the fallback of " + c!.fallback_of.join(", ") + ": choose another for them first." : ""}</span>
         <Button kind="danger" onClick={() => api.deleteModelConnection(c!.name).then(() => onSaved("Deleted the model connection " + c!.name + "."), (e) => setError(message(e)))}>Delete</Button>
         <Button kind="plain" onClick={() => setConfirm(false)}>Cancel</Button></div>}
       <h3 className="cc-log-title">Model</h3>
@@ -266,14 +280,21 @@ function ConnectionForm({ api, c, onClose, onSaved }: { api: CrApi; c: ModelConn
       <p className="cc-mc-runs"><span>Runs</span><span className={"cc-pill" + (local ? " is-success" : "")}>{local ? "Local" : "Cloud"}</span>
         <span className="cc-mc-dim">worked out from the provider and endpoint: an OpenAI-compatible model on this computer or your network counts as Local</span></p>
       <div className="cc-grid2">
-        <Field label="Region: where the provider keeps and processes the data">{(id) => <TextInput id={id} value={v.region} placeholder="West Europe, eu-central-1, on premises" onChange={set("region")} />}</Field>
+        <Field label="Data region: where the provider keeps the data">{(id) => <Select id={id} value={v.dataRegion} onChange={set("dataRegion")}
+          options={[{ value: "", label: "Not set" }, ...DATA_REGIONS.map((x) => ({ value: x, label: x })), { value: OTHER, label: "Other…" }]} />}</Field>
+        {v.dataRegion === OTHER && <Field label="Data region name">{(id) => <TextInput id={id} value={v.otherRegion} maxLength={60} placeholder="Region Ile-de-France" onChange={set("otherRegion")} />}</Field>}
+        <Field label="Provider region: the provider's own name for it">{(id) => <TextInput id={id} value={v.region} placeholder="West Europe, eu-central-1" onChange={set("region")} />}</Field>
         <Field label="Currency of the prices">{(id) => <Select id={id} value={v.currency} onChange={set("currency")}
           options={[...CURRENCIES.map((x) => ({ value: x, label: x })), { value: OTHER, label: "Other…" }]} />}</Field>
         {v.currency === OTHER && <Field label="Currency code (three letters)">{(id) => <TextInput id={id} value={v.otherCurrency} maxLength={3} placeholder="ZAR" onChange={set("otherCurrency")} />}</Field>}
         <Field label="Price per million tokens in">{(id) => <TextInput id={id} type="number" min={0} step="any" value={v.priceIn} placeholder="not set" onChange={set("priceIn")} />}</Field>
         <Field label="Price per million tokens out">{(id) => <TextInput id={id} type="number" min={0} step="any" value={v.priceOut} placeholder="not set" onChange={set("priceOut")} />}</Field>
         <Field label="Retires on: the date the provider stops the model (empty: none announced)">{(id) => <TextInput id={id} type="date" value={v.retires} onChange={set("retires")} />}</Field>
+        <Field label="Fallback connection">{(id) => <Select id={id} value={v.fallback} onChange={set("fallback")}
+          options={[{ value: "", label: "None" }, ...others.map((o) => ({ value: o.name, label: o.name + (o.data_region ? " (" + o.data_region + ")" : "") }))]} />}</Field>
       </div>
+      <p className="st-muted">Runs use the fallback when this connection fails for a reason worth retrying elsewhere, after its retirement date (without a fallback it keeps
+        working), or when the folder's AI guardrails do not allow its data region. Once an AI agent step moves to the fallback, it stays on it for the rest of the step.</p>
       <p className="st-muted">Each call's cost is tokens in × price in + tokens out × price out. Without prices, calls are still recorded, without a cost.
         A model is marked Retiring ahead of its date (Settings: warn before a model retires), and the model names that use it show it too.</p>
       <h3 className="cc-log-title">Key and access</h3>

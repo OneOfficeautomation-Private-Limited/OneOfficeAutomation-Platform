@@ -75,14 +75,23 @@ describe("Model Connections: the model catalogue (1 Dec 2026)", () => {
     render(<HelpProvider><ModelConnections api={api} user={admin} onNotice={() => {}} /></HelpProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Create connection" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "new-one" } });
-    fireEvent.change(screen.getByLabelText("Region: where the provider keeps and processes the data"), { target: { value: "West Europe" } });
+    fireEvent.change(screen.getByLabelText("Provider region: the provider's own name for it"), { target: { value: "West Europe" } });
+    // 4.8: the data region from the suggestions or Other, and a fallback among the other connections
+    // more than twelve choices: the searchable list, picked like a person does
+    fireEvent.focus(screen.getByLabelText("Data region: where the provider keeps the data"));
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Other…" }));
+    fireEvent.change(screen.getByLabelText("Data region name"), { target: { value: "Gulf Cooperation Council" } });
+    const fb = screen.getByLabelText("Fallback connection") as HTMLSelectElement;
+    expect([...fb.options].map((o) => o.value)).toEqual(["", "claude-docs", "gemini-flash", "local-qwen"]);
+    fireEvent.change(fb, { target: { value: "local-qwen" } });
     fireEvent.change(screen.getByLabelText("Price per million tokens in"), { target: { value: "0.40" } });
     fireEvent.change(screen.getByLabelText("Price per million tokens out"), { target: { value: "1.60" } });
     fireEvent.change(screen.getByLabelText(/^Retires on/), { target: { value: "2027-06-30" } });
     fireEvent.click(screen.getByRole("button", { name: "Create connection" }));
     await screen.findByRole("table", { name: "Model connections list" });
     const put = calls.find((c) => c.method === "PUT" && c.url === "/api/connections/new-one")!;
-    expect(put.body).toMatchObject({ region: "West Europe", currency: "USD", price_in_per_1k: "0.0004", price_out_per_1k: "0.0016", retires_on: "2027-06-30" });
+    expect(put.body).toMatchObject({ region: "West Europe", currency: "USD", price_in_per_1k: "0.0004", price_out_per_1k: "0.0016", retires_on: "2027-06-30",
+      data_region: "Gulf Cooperation Council", fallback: "local-qwen" });
   });
 });
 
