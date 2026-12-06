@@ -4,6 +4,9 @@ import { costText } from "./ListParts";
 /** What a sub-run is, from its id: an AI agent's tool run (….tool-N) or a child agent. */
 export const subRunLabel = (run: string) => /\.tool-[^.]+$/.test(run) ? "AI agent tool" : "Child agent";
 
+/** An error code that may break after its dots and underscores (BROWSER. / NOT_FOUND), so a narrow Step column wraps it in readable pieces. */
+const codeBreaks = (code: string) => code.split(/(?<=[._])/).flatMap((part, i) => i ? [<wbr key={i} />, part] : [part]);
+
 const STATUS: Record<string, string> = { success: "Done", failed: "Failed", running: "Running", stopped: "Did not finish" };
 
 /**
@@ -38,12 +41,12 @@ export function TraceWaterfall({ trace, label, duration, onStep }: { trace: RunT
       <tbody>{trace.spans.map((s) => {
         const status = s.status ?? "running", at = place(s);
         return <tr key={s.id} className={"is-" + status}>
-          <td className="cc-trace-name" style={{ paddingLeft: 8 + 14 * s.depth }}>
+          <td className="cc-trace-name is-wrap" style={{ paddingLeft: 8 + 14 * s.depth }}>
             {s.kind === "run"
               ? <strong>{s.depth === 0 ? "Run" : subRunLabel(s.run)}: {s.depth === 0 ? s.name.replace(/^.*\//, "").replace(/\.flow\.json$/, "") : s.name}</strong>
               : <button type="button" className="cc-link" title="Open this step in Steps" onClick={() => onStep(s.run, s.step!)}>
                   <span className="ui-mono">{s.step}</span> {label(s.name)}</button>}
-            {status !== "success" && <span className={"cc-trace-state is-" + status}> · {STATUS[status] ?? status}{s.code ? " " + s.code : ""}</span>}
+            {status !== "success" && <span className={"cc-trace-state is-" + status}> · {STATUS[status] ?? status}{s.code ? <> {codeBreaks(s.code)}</> : null}</span>}
             {s.retries ? <span className="cc-none"> · retried {s.retries}×</span> : null}
           </td>
           <td className="cc-trace-lane"><div>{at && <span className={"cc-trace-bar is-" + status} style={at} title={STATUS[status] ?? status} />}</div></td>
