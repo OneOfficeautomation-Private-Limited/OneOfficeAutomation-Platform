@@ -127,6 +127,15 @@ final class AiAgentGuard {
         }
     }
 
+    /**
+     * 4.7f: text shown to the people who approve a tool call (the Task inbox, the dialog at the runner), with personal
+     * data masked when the AI guardrails policy masks it, the kinds it masks, as a model would get it.
+     */
+    static String forPeople(ActionContext ctx, String text) {
+        if (text == null || !Boolean.TRUE.equals(ModelConnections.guardrails(ctx).get("mask"))) return text;
+        return LlmClient.mask(text, new HashMap<>(), new HashMap<>(), ModelConnections.maskKinds(ctx));
+    }
+
     private static void strings(Object v, StringBuilder b) {
         if (v instanceof String s) b.append(s).append('\n');
         else if (v instanceof Map<?, ?> m) for (Object o : m.values()) strings(o, b);

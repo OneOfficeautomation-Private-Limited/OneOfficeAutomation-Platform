@@ -48,13 +48,16 @@ class AiAgentGuardTest {
     }
 
     /** A model that calls the given MCP tools one per turn, then answers. */
-    static ConnectorsTest.Fake model(String... tools) throws Exception {
+    static ConnectorsTest.Fake model(String... tools) throws Exception { return modelWith(Map.of("number", "C-7"), tools); }
+
+    /** The same, giving each tool these arguments. */
+    static ConnectorsTest.Fake modelWith(Map<String, Object> args, String... tools) throws Exception {
         ConnectorsTest.Fake llm = new ConnectorsTest.Fake();
         int[] turn = {0};
         llm.on("POST /v1/chat/completions", c -> {
             int i = turn[0]++;
             if (i < tools.length) return ConnectorsTest.ok("{\"choices\":[{\"message\":{\"content\":null,\"tool_calls\":[{\"id\":\"c" + i + "\",\"type\":\"function\",\"function\":{\"name\":\"mcp_"
-                    + tools[i] + "\",\"arguments\":\"{\\\"number\\\":\\\"C-7\\\"}\"}}]}}]}");
+                    + tools[i] + "\",\"arguments\":" + JsonLite.write(JsonLite.write(args)) + "}}]}}]}");
             return ConnectorsTest.ok("{\"choices\":[{\"message\":{\"content\":\"Done.\"}}]}");
         });
         return llm;
@@ -144,6 +147,32 @@ class AiAgentGuardTest {
             agent(ctx(Map.of("tool_rules", List.of(rule("mcp:*", "ask"))), Map.of("command_center", cc)), "Check customer C-7", llm.url(), null, s.url() + "/mcp");
             assertTrue(asked.isEmpty());
             assertFalse(seen.contains("tools/call lookup_customer"));
+        }
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void approvalTasksShowTheInputsMaskedWhenThePolicyMasks() throws Exception {
+        System.setProperty("ooa.runMode", "unattended");
+        System.setProperty("ooa.approval.pollMillis", "10");
+        List<Map<String, Object>> asked = new ArrayList<>();
+        Function<Map<String, Object>, Map<String, Object>> cc = req -> {
+            asked.add(req);
+            return "create_task".equals(req.get("call")) ? Map.of("task_id", "t1") : Map.of("status", "completed", "outcome", "approved");
+        };
+        Map<String, Object> args = Map.of("number", "C-7", "email", "maria.rossi@example.com");
+        for (boolean mask : new boolean[]{true, false}) {
+            asked.clear();
+            Map<String, Object> g = Map.of("mask", mask, "tool_rules", List.of(rule("mcp:lookup_customer", "ask")), "approvers", "role:supervisor");
+            try (ConnectorsTest.Fake s = mcp(new ArrayList<>(), "ok", "Find a customer by number."); ConnectorsTest.Fake llm = modelWith(args, "lookup_customer")) {
+                agent(ctx(g, Map.of("command_center", cc)), "Check customer C-7", llm.url(), null, s.url() + "/mcp");
+            }
+            Map<String, Object> task = (Map<String, Object>) asked.get(0).get("args");
+            Map<String, Object> data = (Map<String, Object>) task.get("data");
+            assertEquals("C-7", data.get("number"));
+            if (mask) {
+                assertFalse(String.valueOf(task.get("description")).contains("maria.rossi@example.com"), String.valueOf(task));
+                assertFalse(String.valueOf(data.get("email")).contains("maria.rossi@example.com"), "masked as a model would get it: " + data);
+            } else assertEquals("maria.rossi@example.com", data.get("email"), "no masking: the approvers see it as it is");
         }
     }
 

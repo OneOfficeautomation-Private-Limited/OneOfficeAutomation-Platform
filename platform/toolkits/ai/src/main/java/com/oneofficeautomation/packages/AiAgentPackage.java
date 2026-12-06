@@ -188,9 +188,11 @@ public final class AiAgentPackage {
         if (cc == null) { ctx.warn("No One CommandCenter to ask for approval of " + what); return false; }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("tool", what);
-        for (var e : args.entrySet()) if (!(e.getValue() instanceof Map) && !(e.getValue() instanceof List)) data.put(e.getKey(), e.getValue());
+        // 4.7f: the inputs as the approvers see them, with personal data masked when the AI guardrails policy masks it
+        for (var e : args.entrySet()) if (!(e.getValue() instanceof Map) && !(e.getValue() instanceof List))
+            data.put(e.getKey(), e.getValue() instanceof String s ? AiAgentGuard.forPeople(ctx, s) : e.getValue());
         Map<String, Object> created = cc.apply(Map.of("call", "create_task", "args", Map.of("kind", "approval", "title", "AI agent: allow " + what + "?",
-                "description", "An AI agent wants to use " + what + " with: " + JsonLite.write(args), "assignee", extras.approvers().strip(), "data", data)));
+                "description", "An AI agent wants to use " + what + " with: " + AiAgentGuard.forPeople(ctx, JsonLite.write(args)), "assignee", extras.approvers().strip(), "data", data)));
         String task = String.valueOf(created.get("task_id"));
         trace.add(Out.of("type", "approval", "tool", what, "status", "asked", "task_id", task));
         long until = System.nanoTime() + Math.max(30, extras.approvalTimeout()) * 1_000_000_000L;
@@ -232,7 +234,7 @@ public final class AiAgentPackage {
         final boolean[] ok = {false};
         try {
             javax.swing.SwingUtilities.invokeAndWait(() -> {
-                JOptionPane pane = new JOptionPane("The AI agent wants to run the sensitive agent '" + t.botId() + "' with:\n" + JsonLite.write(args)
+                JOptionPane pane = new JOptionPane("The AI agent wants to run the sensitive agent '" + t.botId() + "' with:\n" + AiAgentGuard.forPeople(ctx, JsonLite.write(args))
                         + "\n\nAllow it? (No answer within " + timeout + " seconds means no.)", JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
                 javax.swing.JDialog dialog = pane.createDialog("ONEOFFICEAUTOMATION: approval needed");
                 dialog.setAlwaysOnTop(true);
