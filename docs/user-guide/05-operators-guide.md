@@ -181,6 +181,9 @@ top bar's search) to open its details beside the list:
 4. Tabs:
    - **Steps**: a timeline of each step with its duration, retries and error. A step that found its screen element by
      a fallback locator says "healed: found by its ..." and the locator kind; the **Log** has a **Healed** line for it.
+     A finished **Run AI agent** step has **Helpful** and **Not helpful** buttons, so you can say whether the AI did a
+     good job; the values the step set are kept with your choice, personal data masked. The same buttons sit under the
+     AI-written part of **Why did this fail?**.
    - **Log**: every event with its time from the start. Filter with **Everything**, **Errors and retries**, **Log
      messages**, **Variables set**.
    - **Variables**: the last value of each variable. Credentials always show as `****`.

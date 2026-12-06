@@ -59,6 +59,11 @@ on and you have a model, a short explanation marked **AI-written**, made from th
 with personal data masked. The same answer is in the run's details in Agent Activity. "My failed runs" belongs to
 **Read runs and tasks**, like "what are my runs?".
 
+**Helpful or not.** Under each answer of the assistant and under a "Why did it fail?" answer, **Helpful** (thumbs up)
+and **Not helpful** (thumbs down) tell your administrators whether it helped; a box then takes an optional comment.
+Your question and the answer are kept with it, personal data masked. Administrators see the figures under **Monitor >
+AI agents** ([Administrator's guide, section 15](06-administrators-guide.md#15-ai-model-connections-prompt-skills-and-ai-governance)).
+
 **New chat** starts a fresh conversation. Your chats are kept when the Command Center restarts, for as long as your
 administrator set (8 hours unused, unless changed). **Your chats** lists the ones still kept, newest first; click one
 to carry on with it.
