@@ -1,6 +1,6 @@
 import { errorText } from "../api/client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Flow, FsEntry, FsListing, OpenWindow, StudioApi, VaultCredentialRef } from "../api/client";
+import type { Flow, FsEntry, FsListing, OpenWindow, OutsideToolEntry, StudioApi, VaultCredentialRef } from "../api/client";
 import { BrowseButton, Button, Icon, IconButton, PathRow, PickerDialog, Select, TextInput, type BrowseSource } from "../components";
 import { showValue } from "./flowEdit";
 import { RepoFileBrowser, withRepoFile } from "./RepoFiles";
@@ -310,6 +310,37 @@ export function ModelConnectionField({ id, name, value, onCommit, apply }: Field
   return <Select id={id} value={text === "default" ? "" : text} onChange={(e) => onCommit(e.target.value === "" ? undefined : e.target.value)}
     options={[{ value: "", label: conns === null ? "Reading the model connections…" : conns.default ? "Default (" + conns.default + ")" : "No default: choose one or set up here" },
       ...known.map((n) => ({ value: n, label: n }))]} />;
+}
+
+/**
+ * An AI agent step's Outside tools, ticked from One CommandCenter's registry (the ones the person may see, with their
+ * kind and folder). A name that is not in it can still be added (Other name), and a variable holding the list still works.
+ */
+export function OutsideToolsField({ id, name, value, onCommit, apply }: FieldProps) {
+  const vars = useVars();
+  const [reg, setReg] = useState<OutsideToolEntry[] | null>(null);
+  const [other, setOther] = useState("");
+  useEffect(() => { if (vars) vars.api.crOutsideTools().then(setReg, () => setReg([])); }, [vars]);
+  if (value !== undefined && !Array.isArray(value))
+    return <CommitInput id={id} initial={showValue(value)} want="List" nameHint={name} onCommit={(t) => onCommit(t === "" ? undefined : t)} apply={apply} />;
+  const chosen = ((value ?? []) as unknown[]).map(String);
+  const set = (names: string[]) => onCommit(names.length ? names : undefined);
+  const listed = reg ?? [];
+  const rows = [...listed.map((t) => ({ name: t.name, note: (t.kind === "a2a" ? "A2A agent" : "MCP server") + (t.folder ? " · " + t.folder : "") + (t.enabled ? "" : " · off") })),
+    ...chosen.filter((n) => !listed.some((t) => t.name === n)).map((n) => ({ name: n, note: "not in the registry" }))];
+  const add = () => { const n = other.trim(); if (n && !chosen.includes(n)) set([...chosen, n]); setOther(""); };
+  return <div className="st-source" id={id} role="group" aria-label="Outside tools">
+    {reg === null ? <p className="st-muted">Reading One CommandCenter's outside tools…</p>
+      : !listed.length && <p className="st-muted">No outside tools to pick: sign in to One CommandCenter, or add a name.</p>}
+    {rows.map((t) => <label key={t.name} className="st-row-tight">
+      <input type="checkbox" checked={chosen.includes(t.name)} onChange={(e) => set(e.target.checked ? [...chosen, t.name] : chosen.filter((x) => x !== t.name))} />
+      <span className="ui-mono">{t.name}</span> <span className="st-muted">{t.note}</span></label>)}
+    <div className="st-row-tight">
+      <TextInput aria-label="Other outside tool name" placeholder="Other name" value={other} onChange={(e) => setOther(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+      <Button kind="secondary" onClick={add} disabled={!other.trim()}>Add</Button>
+    </div>
+  </div>;
 }
 
 /** The fallbacks a window lookup understands (WindowPackage.WINDOW_ORDER), in the order they are tried. */

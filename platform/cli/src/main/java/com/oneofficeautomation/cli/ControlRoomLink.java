@@ -133,6 +133,21 @@ final class ControlRoomLink {
     /** The repository's folders, empty ones too (the Public tab's tree and count, as the console's). */
     Map<String, Object> folders() { return call("GET", "repo/folders", null, true); }
 
+    /**
+     * The outside tools (MCP servers and A2A agents) the person may see, for the AI agent step's Outside tools picker:
+     * name, kind, folder, description and whether it is on, nothing about how to reach it.
+     */
+    Map<String, Object> outsideTools() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (call("GET", "outside-tools", null, true).get("tools") instanceof List<?> l)
+            for (Object o : l) if (o instanceof Map<?, ?> m) {
+                Map<String, Object> t = new LinkedHashMap<>();
+                for (String k : List.of("name", "kind", "folder", "description", "enabled")) t.put(k, m.get(k));
+                out.add(t);
+            }
+        return Map.of("tools", out);
+    }
+
     /** Whether the agent at this repository path has a live (production) version already. */
     boolean hasLiveVersion(String repoPath) {
         if (!(repo(repoPath).get("bots") instanceof List<?> bots)) return false;

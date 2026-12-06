@@ -8,8 +8,8 @@ items in your workspace, upload files, and work faster with keyboard shortcuts.
 
 ## Contents
 
-1. [What OneAgentStudio is](#1-what-one-agent-studio-is)
-2. [Open OneAgentStudio](#2-open-one-agent-studio)
+1. [What OneAgentStudio is](#1-what-oneagentstudio-is)
+2. [Open OneAgentStudio](#2-open-oneagentstudio)
 3. [The Agents page](#3-the-agents-page)
 4. [The screen when an agent is open](#4-the-screen-when-an-agent-is-open)
 5. [Create agents, folders and other items](#5-create-agents-folders-and-other-items)

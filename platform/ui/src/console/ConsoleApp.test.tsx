@@ -1160,7 +1160,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.keyDown(within(table).getByRole("button", { name: "Actions for Vendor invoices" }), { key: "Enter" });
     await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Open the queue" })); });
     expect(await screen.findByRole("dialog", { name: "Work queue Vendor invoices" })).toBeTruthy();
-    expect(location.hash).toBe("#/queues");
+    expect(location.hash).toBe("#/queues?queue=q1");   // the open queue stays in the address
     location.hash = "";
   });
 

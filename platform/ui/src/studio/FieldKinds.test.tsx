@@ -190,3 +190,24 @@ describe("fields by kind (items 3 to 9)", () => {
     expect(onArg).toHaveBeenCalledWith("window", "Invoices - Notepad");
   });
 });
+
+describe("an AI agent step's Outside tools", () => {
+  const AI: PackageManifest = { id: "ooa.ai_agent", name: "AI agent", version: "1", actions: [{ id: "run", name: "Run AI agent", inputs: { properties: {
+    outside_tools: { type: "array", "x-ooa-type": "List", "x-ooa-label": "Outside tools" } } } }] } as unknown as PackageManifest;
+
+  it("ticks names from One CommandCenter's registry and adds one that is not in it", async () => {
+    const onArg = vi.fn();
+    const fake = { crOutsideTools: vi.fn(async () => [{ name: "tickets", kind: "mcp", folder: "Service", enabled: true }, { name: "quotes", kind: "a2a", folder: null, enabled: false }]) } as unknown as StudioApi;
+    const ctx: VarsCtx = { api: fake, flow: { kind: "TaskBot", id: "a", name: "A", variables: [], steps: [] } as unknown as Flow, builtins: { sys: {}, global: {} }, agents: [], edit: vi.fn(), newVariable: vi.fn() };
+    render(<VarsContext.Provider value={ctx}><StepForm step={{ id: "s1", action: "ooa.ai_agent/run", args: { outside_tools: ["crm"] } }} packages={[AI]} onArg={onArg} onNote={() => {}} /></VarsContext.Provider>);
+    const group = await screen.findByRole("group", { name: "Outside tools" });
+    expect(await within(group).findByText("MCP server · Service")).toBeTruthy();
+    expect(within(group).getByText("A2A agent · off")).toBeTruthy();
+    expect(within(group).getByText("not in the registry")).toBeTruthy();   // crm, kept from the step
+    fireEvent.click(within(group).getByRole("checkbox", { name: /tickets/ }));
+    expect(onArg).toHaveBeenLastCalledWith("outside_tools", ["crm", "tickets"]);
+    fireEvent.change(within(group).getByLabelText("Other outside tool name"), { target: { value: "billing" } });
+    fireEvent.click(within(group).getByRole("button", { name: "Add" }));
+    expect(onArg).toHaveBeenLastCalledWith("outside_tools", ["crm", "billing"]);
+  });
+});

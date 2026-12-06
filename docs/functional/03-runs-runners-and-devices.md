@@ -283,13 +283,13 @@ whose addresses you trust.
 | Maintenance | Connected, but takes no new work (Runners > Maintenance, `devices.manage`); see below |
 | Busy | Online, but above its CPU or memory limit, so it takes no new work until its use falls |
 
-**Maintenance** (as UiPath's maintenance mode; AA and Blue Prism have only disabling and retiring): choose whether the
+**Maintenance**: choose whether the
 runs going on now **finish** (`drain`) or are **stopped** after their current step (`stop`). Runs already queued for
 the runner wait until maintenance ends; pools send new runs to their other runners. Unlike a disabled runner, it stays
 connected, so its logs and screen can still be asked for. Starting and ending it are audited
 (`device.maintenance`, `device.maintenance_end`).
 
-**CPU and memory limits** (as AA's threshold settings): each runner reports its CPU and memory use (an average of about
+**CPU and memory limits**: each runner reports its CPU and memory use (an average of about
 the last 30 seconds) with its heartbeat. Above its limit it takes no new work and pools pass it by. The limits are
 Settings `runner_cpu_max` and `runner_mem_max` (%, 0: none, the default), or the runner's own (Update runners).
 

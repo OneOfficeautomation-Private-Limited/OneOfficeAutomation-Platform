@@ -100,7 +100,7 @@ New items go into the selected folder (or the folder of the selected file). Clos
 | Tab | Contents |
 | --- | --- |
 | Canvas | The steps as cards (section 5) |
-| Properties, no step selected | The agent's own **Agent id** (unique in the repository: `CR.DUPLICATE_ID` otherwise; Run agent steps find the agent by it) and **Description** (read by AI agents), as AA's bot properties; since 2 Nov 2026 |
+| Properties, no step selected | The agent's own **Agent id** (unique in the repository: `CR.DUPLICATE_ID` otherwise; Run agent steps find the agent by it) and **Description** (read by AI agents); since 2 Nov 2026 |
 | Dependencies | The agents it calls and the toolkits it uses |
 | JSON | The agent document; **Apply JSON** replaces the agent with edited JSON (it must be a JSON object), **Format** tidies it |
 
@@ -207,8 +207,8 @@ Ctrl+Shift+P for a private window, so there the palette does not open by key.
   in a tab is changed in the tab and left unsaved. Agents only in One CommandCenter are listed as "not changed" with
   their folder.
 - System variables (`$sys`) and shared values (`$global`) are listed for insertion.
-- A {x} button on text fields opens Insert a value (a preview, your variables of fitting types first, system values with what each holds, shared values); F2, Ctrl+Space or typing `$` does the same. Variables are written `$name$` as in AA; the runner also reads the earlier `$name` and `${name}`, and saving an agent rewrites them as `$name$`.
-- A click on a step opens its Properties in Details; a second click on the same step folds Details (AA's editor). Each step has its command's Docs and Video beside its menu and in it.
+- A {x} button on text fields opens Insert a value (a preview, your variables of fitting types first, system values with what each holds, shared values); F2, Ctrl+Space or typing `$` does the same. Variables are written `$name$`; the runner also reads the earlier `$name` and `${name}`, and saving an agent rewrites them as `$name$`.
+- A click on a step opens its Properties in Details; a second click on the same step folds Details. Each step has its command's Docs and Video beside its menu and in it.
 - Run Agent: This agent, Agent in the workspace (Find an agent: Browse by folder or Search) or Variable; inputs ticked when given; Quick map shows what it maps (Ready to map, New variable needed, Already set, Same name and another type) before Apply.
 
 ## 8. Step settings panel
@@ -375,8 +375,8 @@ ids, selected for review), and **Explain this agent**.
 
 ## 18. Local triggers
 
-Since 2 Nov 2026 the editor's command list (the Actions panel) has a **Triggers** group, as AA's editor lists triggers
-beside actions: the workspace's own triggers (schedule, file, webhook) open Details > Triggers with that kind chosen;
+Since 2 Nov 2026 the editor's command list (the Actions panel) has a **Triggers** group
+beside the actions: the workspace's own triggers (schedule, file, webhook) open Details > Triggers with that kind chosen;
 One CommandCenter's triggers (on the runner: files, folders, windows, processes, services, hotkey; checked by One
 CommandCenter: e-mail, Outlook, ServiceNow, universal poller, webhook) open its **Create trigger** for this agent in a
 new tab (`next/#/triggers?new=<event>&bot=<agent>`), for the agent once it is checked in. Both lists come from one list
@@ -422,8 +422,8 @@ Theme, light or dark only (top bar); a full-screen button at the top right of th
 visibility, and the Run window position are remembered in the browser. Keys: every shortcut is in one list
 (`ui/src/components/shortcuts.ts`) that feeds the key handlers, menus, tooltips, the **Keyboard shortcuts** window (`?`,
 or the keyboard button in the top bar) and the command palette (Ctrl+Shift+P, section 6), and a test fails if a key is
-shown without a handler. Run and debug follow UiPath (F5, Ctrl+F5,
-Shift+F5, F10 or F6, F11, Shift+F11); the step list follows AA's editor (Enter, Space, `[` `]`, Ctrl+`[` `]`, Shift+F9,
+shown without a handler. Run and debug use the usual keys (F5, Ctrl+F5,
+Shift+F5, F10 or F6, F11, Shift+F11); the step list uses the usual editor keys (Enter, Space, `[` `]`, Ctrl+`[` `]`, Shift+F9,
 Ctrl+Shift+F, Ctrl+Shift+R). Single-character keys can be switched off per person (WCAG 2.1.4); no key the browser keeps
 for itself is used. See the user guide, Studio basics, section 10.
 
@@ -431,17 +431,17 @@ Also since 2 Nov 2026: **Ctrl+H** Find and replace changes text in the steps' se
 or the selected steps and those inside them; Match case; the count shows before Replace all; Ctrl+Z undoes it), never ids
 or actions. **F2** renames the selected step (its *Shown on the step*). **Create**'s dialog picks the folder itself
 (Change lists every folder of the workspace; it used to close the dialog). The **Automation** page has **Public** (left)
-and **Private** (right) tabs in both apps, as AA's one Automation page: in One CommandCenter, Private opens the
+and **Private** (right) tabs in both apps, on one page: in One CommandCenter, Private opens the
 builder's workspace for people who build agents (`repo.checkin`) and is shown switched off for others; Studio's menu is
 the console's, so administrators and developers see one layout and differ only in what they may open.
 
-Since 2 Nov 2026 there is one One CommandCenter, as AA has one Control Room: the menu has no OneAgentStudio page, and
+Since 2 Nov 2026 there is one One CommandCenter: the menu has no OneAgentStudio page, and
 the Private workspace's pages say **One CommandCenter** in the top bar and the browser tab. Only the editor (the dev
 canvas, an agent or other item open) says **OneAgentStudio**, with the item's name in the tab. One CommandCenter's
 Automation offers **Create > New agent** (`../studio/#private/new`, which opens Create > Agent on the Private tab) and,
 on an agent's page, **Edit** (the Public tab, to check it out), both only for people who may check in.
 
-Also since 2 Nov 2026: both apps' **Public** tabs show one list with AA's columns (Type, Latest, Live, Checked out, Last
+Also since 2 Nov 2026: both apps' **Public** tabs show one list with the same columns (Type, Latest, Live, Checked out, Last
 modified; Platform, Label, Code analysis, Size and Modified by under **Columns**, one choice for both, kept in this
 browser as `automation.public.columns.hidden`). **Copy** gives a copied agent its own id, as **Duplicate** does (from
 its new name, or the old id with `_copy` when the name stayed the same in another folder).

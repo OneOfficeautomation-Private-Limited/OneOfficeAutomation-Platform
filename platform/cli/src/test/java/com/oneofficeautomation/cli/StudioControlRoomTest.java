@@ -252,6 +252,35 @@ class StudioControlRoomTest {
         } finally { server.stop(); model.stop(0); }
     }
 
+    /** The AI agent step's Outside tools picker reads the registry through Studio: names, kinds and folders, no addresses. */
+    @SuppressWarnings("unchecked")
+    @Test void studioListsTheOutsideToolsThePersonMaySee() throws Exception {
+        Path data = Files.createTempDirectory("ooa-cr-outside"), ws = Files.createTempDirectory("ooa-ws-outside");
+        ControlRoom cr = new ControlRoom(Db.embedded(data), data, FirstPartyPackages.registry(), null);
+        String pw = cr.bootstrap();
+        ControlRoomServer server = new ControlRoomServer(cr, "127.0.0.1", 0);
+        server.start();
+        String crUrl = "http://127.0.0.1:" + server.port();
+        int port = freePort();
+        new StudioServer(ws, port, Path.of("/nonexistent")).start();
+        String studio = "http://127.0.0.1:" + port;
+        try {
+            String t0 = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
+            call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), t0);
+            String admin = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", "Admin-Passw0rd-2026"), null).get("token");
+            Map<String, Object> saved = call(crUrl, "POST", "/api/outside-tools", Map.of("name", "tickets", "kind", "mcp", "url", "https://tickets.example.com/mcp",
+                    "folder", "Service", "tools", List.of("find_ticket"), "description", "The service desk"), admin);
+            assertEquals(200, saved.get("_status"), String.valueOf(saved));
+            assertEquals(true, call(studio, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "admin", "password", "Admin-Passw0rd-2026"), null).get("connected"));
+            List<Map<String, Object>> tools = (List<Map<String, Object>>) call(studio, "GET", "/api/cr/outside-tools", null, null).get("tools");
+            assertEquals(1, tools.size(), String.valueOf(tools));
+            assertEquals("tickets", tools.get(0).get("name"));
+            assertEquals("mcp", tools.get(0).get("kind"));
+            assertEquals("Service", tools.get(0).get("folder"));
+            assertFalse(tools.get(0).containsKey("url"), "the picker gets no address");
+        } finally { server.stop(); }
+    }
+
     @SuppressWarnings("unchecked")
     static String stateOf(String studio, String local) throws Exception {
         Map<String, Object> st = (Map<String, Object>) ((Map<String, Object>) call(studio, "GET", "/api/cr/states", null, null).get("states")).get(local);

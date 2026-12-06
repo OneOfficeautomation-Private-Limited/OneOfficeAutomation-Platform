@@ -179,7 +179,7 @@ against each connection's budget (80% or more is marked). Each figure and error 
 matching filter (Agent Activity takes `tab`, `status`, `period`, `q` and `bot` in its address). Cards a viewer may not
 see are left out; the screen refreshes every 30 seconds.
 
-Since 1 Nov 2026 the menu follows AA's split of its dashboards into operations and business: **Overview · Alerts ·
+Since 1 Nov 2026 the menu splits the dashboards into operations and business: **Overview · Alerts ·
 Operations · Business**. Operations has the tabs **Agents**, **Runners**, **Work queues** and **Audit**, and **AI usage**
 opens AI governance; Business has **Agents**, **Value** and **Dashboards**. The tab is in the address
 (`#/operations?tab=runners`), and the old pages' addresses (`#/capacity`, `#/queueinsights`, `#/value`, `#/dashboards`)
@@ -188,7 +188,7 @@ open their tab.
 **Operations > Agents** (`analytics.view`) shows how agents ran over a period (24 hours to a year), for all
 agents or one agent, runner or way of starting, counting only agents the viewer may see:
 
-- in AA's order: runs, succeeded (with the success rate), in progress or waiting, failed and stopped, then the average
+- in this order: runs, succeeded (with the success rate), in progress or waiting, failed and stopped, then the average
   run time and the time within which 95% of runs finish, compared with the period just before (as long as this one);
 - the distribution of run times, and runs by week split by how they ended;
 - when runs start: a weekday-by-hour heatmap in the viewer's time zone, with hours that had failed runs outlined;
@@ -207,14 +207,14 @@ and average.
 | `GET /api/analytics/variables?path=` | One agent's variable profile |
 | `GET /api/analytics/export?report=` | One list as CSV: `most_run`, `longest`, `most_failed`, `by_runner`, `by_day`, `by_source` or `run_history` |
 
-**Operations > Audit** (`audit.view`), as AA's Audit dashboard: for a period, the audit entries, the people who acted
+**Operations > Audit** (`audit.view`): for a period, the audit entries, the people who acted
 (sign-in attempts with unknown names count), sign-ins and failed sign-ins, actions not done (failed or denied) and the
 busiest day; entries by activity, by who (a runner once, whoever it acted for) and by result, and per day; and the
 latest 20 that failed or were denied. Bars set filters (who, activity, result); rows and figures open the Audit Trail
 with the same filters (it reads `actor`, `area`, `result`, `object_id` and `range` from its address).
 `GET /api/analytics/audit?days=&actor=&kind=&result=&tz=`.
 
-**Operations > Runners** adds AA's Devices dashboard figures to Runner capacity: runners online and offline now,
+**Operations > Runners** adds device figures to Runner capacity: runners online and offline now,
 schedules switched on and the next one, each runner's succeeded and failed runs, last run and most common error, and
 the most common errors on runners.
 
@@ -316,12 +316,12 @@ are shown only to people who may see it. Overview shows the open alerts.
 
 ## 6. Business figures (KPIs) and dashboards
 
-**Business > Agents** (`analytics.view`), as AA's Business dashboards: every agent whose runs returned values (outputs)
+**Business > Agents** (`analytics.view`): every agent whose runs returned values (outputs)
 in the period, KPI-marked ones first. Each agent has a page of its own:
 
 - **Dashboard**, made from its values: runs with outputs, the total of each number value, the first one per day, how
   its runs ended, and each run's values (the latest 20);
-- **Data profile**, as AA's: for each value its kind (number, text, yes/no, list, record or mixed), the runs that
+- **Data profile**: for each value its kind (number, text, yes/no, list, record or mixed), the runs that
   returned it, the smallest, largest, average and total, the number of different values and the ten most common;
 - **Compare**: the agent against another agent, or against itself in the period before.
 
@@ -329,7 +329,7 @@ in the period, KPI-marked ones first. Each agent has a page of its own:
 the agent's outputs. `GET /api/analytics/business-agents?days=`; the profile is `GET /api/analytics/variables?path=`
 (now with `kind`, `sum`, `distinct`, `by_day` and the latest runs' values in `recent`).
 
-**Business > Value** adds UiPath's Business ROI: *This year*; a yearly goal in hours or money with the share reached
+**Business > Value** adds the business return on investment: *This year*; a yearly goal in hours or money with the share reached
 and where this pace ends by 31 December; each agent's own cost of an hour and the runs a month expected (estimated
 against actual hours a month); and **By work queue**: a queue item done counts its queue's minutes saved and cost of an
 hour, when set, instead of its agent's, so nothing is counted twice. Savings and the goal need `insights.admin`

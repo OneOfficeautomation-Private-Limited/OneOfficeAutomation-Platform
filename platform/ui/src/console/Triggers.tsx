@@ -156,7 +156,7 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Triggers list">
             <thead><tr><th scope="col">Status</th><th scope="col">Trigger</th><th scope="col">Event</th><th scope="col">Listens on</th><th scope="col">Agent</th>
-              <th scope="col">Details</th><th scope="col" className="cc-num">Times fired</th><th scope="col">Last fired</th><th scope="col">Last problem</th>
+              <th scope="col" className="cc-fill">Details</th><th scope="col" className="cc-num">Times fired</th><th scope="col">Last fired</th><th scope="col">Last problem</th>
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
               {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 10, row: (t) => (
@@ -166,7 +166,7 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
                   <td>{kindName(t.kind)}</td>
                   <td>{t.evaluated_on === "server" ? "One CommandCenter" : runnerName(t.device_id) + (t.windows_only ? " (Windows)" : "")}</td>
                   <td><span className="cc-aico" aria-hidden="true">A</span>{agentName(t.bot_path)}</td>
-                  <td className="cc-clip cc-trig-details ui-mono" title={details(t)}>{details(t)}</td>
+                  <td className="cc-clip cc-fill ui-mono" title={details(t)}>{details(t)}</td>
                   <td className="cc-num"><button type="button" className="st-link" aria-label={"History of " + t.name + ": fired " + (t.fire_count ?? 0) + " times"}
                     onClick={() => setDialog({ kind: "edit", t, tab: "history" })}>{t.fire_count ?? 0}</button></td>
                   <td>{t.last_fired ? when(t.last_fired) : <span className="cc-none">Never</span>}</td>

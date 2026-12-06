@@ -1,5 +1,8 @@
 # Handover: UiPath parity work (state on 3 Dec 2026, late evening)
 
+> **Replaced on 6 Dec 2026 by [docs/HANDOVER.md](../../HANDOVER.md).** Phases 0-4 are merged. The pending items
+> below are out of date: use the new page for what is open. This page is kept for its notes on Phase 2.
+
 This document is for the next developer. It says what is done, what is left, and how to carry on.
 
 - Branch: `claude/uipath-vendor-upgrades-7a35b8`, pushed to GitHub. No pull request is open yet, and nothing is merged into `master`.

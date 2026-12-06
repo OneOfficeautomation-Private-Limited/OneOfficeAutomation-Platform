@@ -17,7 +17,7 @@ import {
 } from "./stepKinds";
 import { AssignmentsEditor, AssignValue, CommitInput, FORMULA_HELP, FormulaValue, OutputChooser, RunAgentFields, TextSource } from "./ValueSources";
 import { useVars } from "./VariablesPanel";
-import { BoolField, CollectionField, TickField, CredentialField, DateField, FileField, isFolderField, PrinterField, MODEL_STEPS, ModelConnectionField, WindowAlternativesField, WindowField, isWindowTitle } from "./FieldKinds";
+import { BoolField, CollectionField, TickField, CredentialField, DateField, FileField, isFolderField, PrinterField, MODEL_STEPS, ModelConnectionField, OutsideToolsField, WindowAlternativesField, WindowField, isWindowTitle } from "./FieldKinds";
 import { pickerFor } from "./Pickers";
 import { hasReadState, readState, readStateArgs, READ_STATES, type ReadState } from "./mailFields";
 
@@ -431,6 +431,7 @@ export function InputField({ action, name, label, spec, required, value, onCommi
       if (spec.type === "boolean") return <BoolField {...kind} />;
       if (ooaType === "DateTime") return <DateField {...kind} />;
       if (name === "alternatives" && action.startsWith("ooa.window/") && ooaType === "Dictionary") return <WindowAlternativesField {...kind} />;
+      if (name === "outside_tools" && action === "ooa.ai_agent/run" && ooaType === "List") return <OutsideToolsField {...kind} />;
       if (ooaType === "List" || ooaType === "Dictionary" || ooaType === "Table") return <CollectionField {...kind} type={ooaType} />;
       if (ooaType === "Credential") return <CredentialField {...kind} />;
       if (ooaType === "File") return <FileField {...kind} folder={isFolderField(action, name)} rules={choosesExistingFiles(name)} />;

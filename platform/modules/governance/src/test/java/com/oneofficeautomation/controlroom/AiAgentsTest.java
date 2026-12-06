@@ -34,7 +34,7 @@ class AiAgentsTest {
                 "currency", "EUR", "price_in_per_1k", 0.01, "price_out_per_1k", 0.02), null);
         cr.checkin(admin, REPLY, flow("reply", "Reply to customers",
                 "[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"start\"}},"
-                + "{\"id\":\"s2\",\"action\":\"ooa.ai_agent/run\",\"args\":{\"goal\":\"Answer the e-mail\",\"connection\":\"priced\",\"tools\":[\"lookup_order\",\"refund\"],"
+                + "{\"id\":\"s2\",\"action\":\"ooa.ai_agent/run\",\"args\":{\"goal\":\"Answer the e-mail\",\"connection\":\"priced\",\"tools\":[\"lookup_order\",\"refund\"],\"outside_tools\":[\"crm\"],"
                 + "\"sensitive_tools\":[\"refund\"],\"max_steps\":12,\"max_tokens_total\":40000}},"
                 + "{\"id\":\"b1\",\"action\":\"core/if\",\"args\":{\"condition\":\"true\"},\"children\":[{\"id\":\"s3\",\"action\":\"ooa.ai_agent/run\",\"args\":{\"goal\":\"Summarise\"}}]}]"), "v1", true, null);
         cr.checkin(admin, PLAIN, flow("plain", "No AI", "[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"hi\"}}]"), "v1", true, null);
@@ -52,7 +52,7 @@ class AiAgentsTest {
         List<Map<String, Object>> steps = db.query("SELECT step_id, connection, tools, sensitive_tools, max_steps, max_tokens_total FROM ai_agent_steps WHERE path = ? ORDER BY step_id", REPLY);
         assertEquals(List.of("s2", "s3"), steps.stream().map(s -> s.get("step_id")).toList(), "the AI agent steps, also inside a block");
         assertEquals("priced", steps.get(0).get("connection"));
-        assertEquals(2, ((Number) steps.get(0).get("tools")).intValue());
+        assertEquals(3, ((Number) steps.get(0).get("tools")).intValue(), "two toolkit tools and one outside tool");
         assertEquals(1, ((Number) steps.get(0).get("sensitive_tools")).intValue());
         assertEquals(12, ((Number) steps.get(0).get("max_steps")).intValue());
         assertEquals(0, ((Number) db.one("SELECT ai_steps FROM ai_agent_versions WHERE path = ?", PLAIN).get("ai_steps")).intValue(), "looked at, with no AI agent step");
@@ -101,7 +101,7 @@ class AiAgentsTest {
         assertEquals(0.667, s2.get("success_rate"));
         assertEquals(Map.of("EUR", 0.85), s2.get("cost"));
         assertEquals(Map.of("up", 2L, "down", 1L), s2.get("feedback"));
-        assertEquals(2, ((Number) s2.get("tools")).intValue());
+        assertEquals(3, ((Number) s2.get("tools")).intValue());
         List<Map<String, Object>> comments = (List<Map<String, Object>>) d.get("comments");
         assertEquals(1, comments.size());
         assertEquals("Promised a refund it may not give", comments.get(0).get("comment"));

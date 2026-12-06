@@ -138,8 +138,7 @@ Parts separated by `;`, stored the tidy way (for example `days=1,15,last;every=3
 | `start=2026-11` | The month counting starts from (default: the month the schedule is made; stored when `every` is more than 1) |
 | `missing=skip` or `missing=last` | A day the month does not have (31 in April) is skipped (default), or runs on the month's last day |
 
-Skipping a missing day is what UiPath's (Quartz) triggers and Blue Prism's Scheduler do by default; Blue Prism also
-offers the last day, which is `missing=last`. A `fifth` weekday is skipped in months with only four.
+Skipping a missing day is the default; the month's last day instead is `missing=last`. A `fifth` weekday is skipped in months with only four.
 
 ### Cron expressions
 

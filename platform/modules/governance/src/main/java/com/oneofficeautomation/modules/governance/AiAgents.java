@@ -50,7 +50,7 @@ public final class AiAgents {
             Map<String, Object> a = s.get("args") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             ctx.db().update("INSERT INTO ai_agent_steps (path, version, step_id, connection, provider, model, tools, sensitive_tools, max_steps, max_tokens_total, max_duration_seconds) "
                             + "VALUES (?,?,?,?,?,?,?,?,?,?,?)", path, version, cut(s.get("id"), 200), cut(a.get("connection"), 60), cut(a.get("provider"), 40), cut(a.get("model"), 120),
-                    count(a.get("tools")), count(a.get("sensitive_tools")), num(a.get("max_steps")), num(a.get("max_tokens_total")), num(a.get("max_duration_seconds")));
+                    count(a.get("tools")) + count(a.get("outside_tools")), count(a.get("sensitive_tools")), num(a.get("max_steps")), num(a.get("max_tokens_total")), num(a.get("max_duration_seconds")));
         }
         ctx.db().update("DELETE FROM ai_agent_versions WHERE path = ? AND version = ?", path, version);
         ctx.db().update("INSERT INTO ai_agent_versions (path, version, ai_steps, indexed) VALUES (?,?,?,?)", path, version, steps.size(), Instant.now());

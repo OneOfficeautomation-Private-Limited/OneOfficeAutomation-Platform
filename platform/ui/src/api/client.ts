@@ -208,6 +208,8 @@ export type Proposal = { steps?: FlowStep[]; variables?: FlowVariable[]; notes?:
  */
 export type ModelConnection = { name: string; provider: string; model?: string; base_url?: string; api_key_env?: string; api_key?: { $credential: string }; description?: string };
 export type ModelConnections = { default: string; connections: ModelConnection[] };
+/** An outside tool (MCP server or A2A agent) in One CommandCenter's registry, as Studio's picker gets it: no address. */
+export type OutsideToolEntry = { name: string; kind: string; folder: string | null; description?: string | null; enabled: boolean };
 
 /** One CommandCenter link: signed in or not, and when Studio and One CommandCenter run together, the browser's own sign-in. */
 export type CrStatus = { connected: boolean; url?: string | null; user?: { username: string } | null; sameServer?: boolean };
@@ -417,6 +419,11 @@ export class StudioApi {
   crDisconnect() { return this.call<CrStatus>("POST", "cr/disconnect"); }
   /** The repository's agents (matching q), and which workspace file is the private copy of which repository agent. */
   /** The repository's folders, empty ones too; an older One CommandCenter without them gives none. */
+  /** The outside tools in One CommandCenter the person may see, for the AI agent step's picker; none when not signed in. */
+  async crOutsideTools(): Promise<OutsideToolEntry[]> {
+    const r = await this.call<{ tools?: OutsideToolEntry[] }>("GET", "cr/outside-tools").catch(() => ({ tools: [] as OutsideToolEntry[] }));
+    return r.tools ?? [];
+  }
   async crFolders(): Promise<string[]> {
     const r = await this.call<{ folders?: { path: string }[] }>("GET", "cr/folders").catch(() => ({ folders: [] as { path: string }[] }));
     return (r.folders ?? []).map((f) => f.path).filter(Boolean);
