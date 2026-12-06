@@ -97,7 +97,7 @@ export const MENU_GROUPS: MenuGroup[] = [
   { id: "g-operations", label: "Operations", icon: "sliders", section: "monitor", pages: ["operations", "runner-status"] },
   { id: "g-business", label: "Business", icon: "target", section: "monitor", pages: ["business"] },
   { id: "g-alerts", label: "Alerts", icon: "bell", section: "monitor", pages: ["alerts", "alert-rules"] },
-  { id: "g-ai-usage", label: "AI governance", icon: "stars", section: "monitor", pages: ["governance"] },
+  { id: "g-ai-usage", label: "AI governance", icon: "stars", section: "monitor", pages: ["governance", "ai-agents"] },
 ];
 /** The group a page is in, or undefined. */
 export const groupOf = (page: string) => MENU_GROUPS.find((g) => g.pages.includes(page));
