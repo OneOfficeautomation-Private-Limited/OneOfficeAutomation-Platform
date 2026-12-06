@@ -28,7 +28,8 @@ public final class Policies {
      * The error codes an AI guardrails policy stops a step with: a model not allowed, an answer flagged, toxic language
      * in a prompt or an answer, prompt injection and a tool rule that blocks (Phase 4.7).
      */
-    public static final Set<String> STOPS = Set.of("AI.MODEL_NOT_ALLOWED", "AI.CONTENT_FLAGGED", "AI.TOXIC_PROMPT", "AI.TOXIC_ANSWER", "AI.PROMPT_INJECTION", "AI.TOOL_BLOCKED");
+    public static final Set<String> STOPS = Set.of("AI.MODEL_NOT_ALLOWED", "AI.CONTENT_FLAGGED", "AI.TOXIC_PROMPT", "AI.TOXIC_ANSWER", "AI.PROMPT_INJECTION", "AI.TOOL_BLOCKED",
+            "AI.REGION_NOT_ALLOWED");
 
     private final ModuleContext ctx;
     private final Db db;
@@ -170,7 +171,25 @@ public final class Policies {
         // Q11: tool-call rules, the first that matches a tool decides; "ask" goes to the step's approvers, else these
         g.put("tool_rules", cleanToolRules(in.get("tool_rules")));
         g.put("approvers", cleanApprovers(in.get("approvers")));
+        g.put("data_regions", cleanRegions(in.get("data_regions")));
         return g;
+    }
+
+    /**
+     * 4.8 (Q14): the data regions where the folder's AI steps may send data (empty: any), as written on model
+     * connections; an open list, so any place name in any language is accepted, at most 50.
+     */
+    static List<String> cleanRegions(Object in) {
+        List<String> out = new ArrayList<>();
+        if (in instanceof List<?> l) for (Object o : l) {
+            String r = String.valueOf(o).strip();
+            if (r.isEmpty()) continue;
+            if (!r.matches("^[\\p{L}\\p{N} ._()/,'&-]{1,60}$"))
+                throw new OoaException("CR.BAD_INPUT", "'" + (r.length() > 60 ? r.substring(0, 60) : r) + "' is not a data region name", "Use letters, digits, spaces and . , ( ) / ' & - (at most 60).");
+            if (out.stream().noneMatch(r::equalsIgnoreCase)) out.add(r);
+        }
+        if (out.size() > 50) throw new OoaException("CR.BAD_INPUT", "At most 50 data regions");
+        return out;
     }
 
     /** What a tool rule may do with a call: allow it, log it, block it (the step stops) or ask a person first. */

@@ -21,7 +21,7 @@ type Toxicity = { action: "off" | "log" | "block"; level: "low" | "medium" | "hi
 /** Phase 4.7 (Q11): a tool-call rule; the first that matches a tool decides, no match allows it. */
 type ToolRule = { tool: string; action: "allow" | "log" | "block" | "ask" };
 type Guardrails = { mask: boolean; mask_kinds?: string[]; models: string[]; content: "off" | "log" | "block"; toxicity?: Toxicity;
-  injection?: "off" | "log" | "block"; tool_rules?: ToolRule[]; approvers?: string };
+  injection?: "off" | "log" | "block"; tool_rules?: ToolRule[]; approvers?: string; data_regions?: string[] };
 const TOOL_ACTIONS: Record<ToolRule["action"], string> = { allow: "Allow", log: "Allow and log", ask: "Ask a person first", block: "Block (the step stops)" };
 const TOXICITY_LEVELS: Record<Toxicity["level"], string> = { high: "High: threats, self-harm and hate", medium: "Medium: also insults and explicit content", low: "Low: also swearing" };
 /** The kinds of personal data a policy can mask (LlmClient.MASK_KINDS). */
@@ -57,6 +57,8 @@ const HELP_POLICY: HelpTopic = {
     { name: "Prompt injection", text: "AI guardrails: checks what reaches an AI agent (its goal and instructions, outside tools' descriptions, every tool result) for text that tries to take it over. Log only notes it in the run; Block stops the step. It runs on the runner, without any outside service." },
     { name: "Tool rules", text: "AI guardrails: what an AI agent may do with each tool: allow, allow and log, ask a person first, or block. The first rule that matches a tool decides; a tool no rule matches is allowed." },
     { name: "Approvers", text: "AI guardrails: who is asked when a tool rule says Ask a person first, or a tool needs approval, and the AI agent step names nobody (user:NAME or role:NAME)." },
+    { name: "Allowed data regions", text: "AI guardrails: the data regions (where the provider keeps the data, set on each model connection) the folder's AI steps may use. "
+      + "A connection outside them, or with no data region, goes to its fallback in an allowed region, or the step stops. None ticked: any data region." },
     { name: "Folders", text: "Add the folders the policy applies to; sub-folders follow it too. A folder can have one policy of each kind." },
     { name: "Save changes", text: "Saves the policy. It is used from the next check-in or analysis; every change is recorded in the Audit Trail." },
   ] };
@@ -69,7 +71,8 @@ const summary = (p: Policy) => {
     return [g.mask ? (g.mask_kinds && g.mask_kinds.length < MASK_KINDS.length ? "masks " + g.mask_kinds.length + " kinds of personal data" : "masks personal data") : "no masking", g.models?.length ? g.models.length + " model" + (g.models.length === 1 ? "" : "s") + " allowed" : "any model",
       g.content === "block" ? "blocks harmful answers" : g.content === "log" ? "logs harmful answers" : "no content check",
       ...(g.injection === "block" ? ["blocks prompt injection"] : g.injection === "log" ? ["logs prompt injection"] : []),
-      ...(g.tool_rules?.length ? [g.tool_rules.length + " tool rule" + (g.tool_rules.length === 1 ? "" : "s")] : [])].join(" · ");
+      ...(g.tool_rules?.length ? [g.tool_rules.length + " tool rule" + (g.tool_rules.length === 1 ? "" : "s")] : []),
+      ...(g.data_regions?.length ? ["data in " + g.data_regions.join(", ")] : [])].join(" · ");
   }
   const on = Object.values(p.rules.rules ?? {}).filter((r) => r.enabled).length, all = Object.keys(p.rules.rules ?? {}).length;
   return on + " of " + all + " rules on · " + (p.rules.enforce_at_checkin ? "errors stop check-in" : "findings shown only");
@@ -214,6 +217,7 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
             {!models.length && <p className="cc-none">No model connections yet.</p>}
             <p className="cc-list-hint">{guard.models.length ? "Any other model stops the step with a clear message." : "None ticked: any model."}</p>
           </fieldset>
+          <DataRegions chosen={guard.data_regions ?? []} models={models} edit={edit} onChange={(data_regions) => setGuard({ ...guard, data_regions })} />
           <label className="cc-role-field">Content check<Select disabled={!edit} value={guard.content} onChange={(e) => setGuard({ ...guard, content: e.target.value as Guardrails["content"] })}
             options={Object.entries(CONTENT).map(([value, label]) => ({ value, label }))} /></label>
           <p className="cc-list-hint">Checks answers for harmful content with the provider's moderation service: Log only notes it in the run log, Block stops the step.</p>
@@ -259,6 +263,31 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
   );
 }
 
+/**
+ * 4.8 (Q14): the data regions a folder's AI steps may use: those the model connections name, any already chosen, and any
+ * other typed (an open list; names are compared without regard to case).
+ */
+function DataRegions({ chosen, models, edit, onChange }: { chosen: string[]; models: ModelConnection[]; edit: boolean; onChange: (r: string[]) => void }) {
+  const [other, setOther] = useState("");
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const named = [...new Set(models.map((m) => m.data_region).filter((r): r is string => !!r))];
+  const all = [...named, ...chosen.filter((c) => !named.some((n) => same(n, c)))];
+  const add = () => { const r = other.trim(); if (r && !chosen.some((c) => same(c, r))) onChange([...chosen, r]); setOther(""); };
+  return <fieldset className="cc-guard-models"><legend>Allowed data regions</legend>
+    {all.map((r) => { const used = models.filter((m) => m.data_region && same(m.data_region, r)).map((m) => m.name);
+      return <label key={r} className="st-check-line"><input type="checkbox" disabled={!edit} checked={chosen.some((c) => same(c, r))}
+        onChange={(e) => onChange(e.target.checked ? [...chosen, r] : chosen.filter((c) => !same(c, r)))} /> {r} <span className="cc-none">({used.length ? used.join(", ") : "no model connection yet"})</span></label>; })}
+    {!all.length && <p className="cc-none">No model connection names a data region yet.</p>}
+    {edit && <div className="cc-inline">
+      <TextInput aria-label="Other data region" value={other} maxLength={60} placeholder="Other region" onChange={(e) => setOther(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+      <Button kind="secondary" disabled={!other.trim()} onClick={add}>Add region</Button>
+    </div>}
+    <p className="cc-list-hint">{chosen.length ? "A call to a model connection outside these regions, or with no data region, goes to its fallback in one of them, or the step stops."
+      : "None ticked: any data region."}</p>
+  </fieldset>;
+}
+
 /** Q11: the tool rules of an AI guardrails policy, in order; the first that matches a tool decides. */
 function ToolRules({ rules, edit, onChange }: { rules: ToolRule[]; edit: boolean; onChange: (r: ToolRule[]) => void }) {
   const set = (i: number, r: Partial<ToolRule>) => onChange(rules.map((x, j) => j === i ? { ...x, ...r } : x));
@@ -285,10 +314,10 @@ function ToolRules({ rules, edit, onChange }: { rules: ToolRule[]; edit: boolean
   </fieldset>;
 }
 
-/** Why an AI guardrails policy stopped a step, by the error code (Phase 4.7 adds toxicity, prompt injection and tool rules). */
+/** Why an AI guardrails policy stopped a step, by the error code (Phase 4.7 adds toxicity, prompt injection and tool rules; 4.8 data regions). */
 const STOP_WHY: Record<string, string> = { "AI.MODEL_NOT_ALLOWED": "A model not allowed", "AI.CONTENT_FLAGGED": "An answer flagged as harmful",
   "AI.TOXIC_PROMPT": "Toxic language in a prompt", "AI.TOXIC_ANSWER": "Toxic language in an answer", "AI.PROMPT_INJECTION": "Prompt injection",
-  "AI.TOOL_BLOCKED": "A tool blocked by a tool rule" };
+  "AI.TOOL_BLOCKED": "A tool blocked by a tool rule", "AI.REGION_NOT_ALLOWED": "A data region not allowed" };
 
 /** An AI guardrails policy's What it stopped: the steps it stopped and the personal data it masked, over a period. */
 function Stopped({ api, policy }: { api: CrApi; policy: Policy }) {

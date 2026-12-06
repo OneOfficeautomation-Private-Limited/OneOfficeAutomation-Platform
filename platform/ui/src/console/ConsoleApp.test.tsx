@@ -1970,6 +1970,11 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(within(guard).getByRole("button", { name: "Move rule 2 up" }));
     expect((within(guard).getByLabelText("Tool of rule 1") as HTMLInputElement).value).toBe("mcp:*");
     fireEvent.change(within(guard).getByLabelText(/^Approvers/), { target: { value: "role:supervisor" } });
+    // 4.8d: allowed data regions, an open list (any other region can be added)
+    expect(within(guard).getByText("None ticked: any data region.")).toBeTruthy();
+    fireEvent.change(within(guard).getByLabelText("Other data region"), { target: { value: " Gulf Cooperation Council " } });
+    fireEvent.click(within(guard).getByRole("button", { name: "Add region" }));
+    expect((within(guard).getByRole("checkbox", { name: /Gulf Cooperation Council/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(guard).getByRole("tab", { name: "Folders (0)" }));
     expect([...(within(guard).getByLabelText("Folder to add") as HTMLSelectElement).options].map((o) => o.value)).toEqual(["", "HR"]);
     fireEvent.change(within(guard).getByLabelText("Folder to add"), { target: { value: "HR" } });
@@ -1977,7 +1982,7 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(within(guard).getByRole("button", { name: "Create policy" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "policies", body: expect.objectContaining({ name: "HR AI", kind: "ai", folders: ["HR"],
       rules: { mask: true, models: ["company-gpt"], content: "log", injection: "block",
-        tool_rules: [{ tool: "mcp:*", action: "block" }, { tool: "Finance/Payments/", action: "ask" }], approvers: "role:supervisor" } }) }));
+        tool_rules: [{ tool: "mcp:*", action: "block" }, { tool: "Finance/Payments/", action: "ask" }], approvers: "role:supervisor", data_regions: ["Gulf Cooperation Council"] } }) }));
     // deleting asks first; the default cannot be deleted
     const list2 = await screen.findByRole("table", { name: "Policies list" });
     fireEvent.keyDown(within(list2).getByRole("button", { name: "Actions for Default code analysis" }), { key: "Enter" });

@@ -81,4 +81,16 @@ class AiGuardrailToolRulesTest {
         assertEquals("block", g.get("injection"));
         assertEquals("role:supervisor, user:maria", g.get("approvers"));
     }
+
+    /** 4.8d (Q14): allowed data regions are an open list of names, tidied, and reach the run. */
+    @Test @SuppressWarnings("unchecked")
+    void allowedDataRegionsAreAnOpenListThatReachesTheRun() {
+        assertEquals(List.of(), ((Map<String, Object>) save("No regions", Map.of()).get("rules")).get("data_regions"));
+        Map<String, Object> made = cr.modules.service(Policies.class).save(admin, null, Map.of("name", "EU data", "kind", "ai", "folders", List.of("Europe"),
+                "rules", Map.of("data_regions", List.of(" European Union ", "european union", "", "Gulf Cooperation Council"))), null);
+        assertEquals(List.of("European Union", "Gulf Cooperation Council"), ((Map<String, Object>) made.get("rules")).get("data_regions"));
+        assertEquals("CR.BAD_INPUT", code(() -> save("Bad region", Map.of("data_regions", List.of("<script>")))));
+        cr.checkin(admin, "Europe/Invoices.flow.json", RepositoryLifecycleTest.flow("inv-eu"), "v1", true, null);
+        assertEquals(List.of("European Union", "Gulf Cooperation Council"), cr.modules.service(Policies.class).guardrailsFor("Europe/Invoices.flow.json").get("data_regions"));
+    }
 }
