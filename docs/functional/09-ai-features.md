@@ -73,7 +73,42 @@ against its budget, key reference and last change.
   (with a Presidio analyzer), e-mail addresses and phone numbers, card numbers and IBANs, government ids, IP addresses
   (`mask_kinds`; all by default). Each AI guardrails policy has **What it stopped**: over 7 days to a year, the steps it
   stopped (a model not allowed, an answer flagged; with links to the runs) and the personal data masked by kind
-  (`GET /api/policies/{id}/stopped?days=`).
+  (`GET /api/policies/{id}/stopped?days=`). Since Phase 4.7 it also counts steps stopped for toxic language
+  (`AI.TOXIC_PROMPT`, `AI.TOXIC_ANSWER`), prompt injection (`AI.PROMPT_INJECTION`) and tool rules (`AI.TOOL_BLOCKED`).
+
+### 3.1 Prompt injection, tool rules and approvers (Phase 4.7)
+
+An AI guardrails policy has three more settings for AI agent steps (section 9):
+
+| Setting | Values | What it does |
+| --- | --- | --- |
+| Prompt injection (`injection`) | off (default), log, block | Checks the goal and the instructions (with the role and the action plan) once when the step starts, the descriptions of outside MCP tools when the tool list is built, and every tool result (agents, MCP tools, knowledge passages, forms) before it goes back to the model. Log writes a warning line and a guardrail event and carries on; Block also stops the step with `AI.PROMPT_INJECTION`. |
+| Tool rules (`tool_rules`) | an ordered list of {tool, action}, at most 200 | Checked before every tool call. The first rule that matches the tool decides; a tool no rule matches is allowed. Actions: allow, log (allowed, with a guardrail event), ask (a person approves first), block (the step stops with `AI.TOOL_BLOCKED`). |
+| Approvers (`approvers`) | `user:NAME`, `role:NAME`, separated by commas | Asked in their Task inbox when a rule says ask, or a tool needs approval, and the step names no approvers of its own. |
+
+A rule's **tool** is one of: an agent id; an agent path or a folder (end a folder with `/`; One CommandCenter sends the
+run the ids of the agents it covers, looked up when the run starts); `mcp:NAME` (an MCP tool by its name, or every tool
+of the outside MCP server NAME); `mcp:*`; `a2a:NAME` (an outside A2A agent); `a2a:*`; `knowledge` (knowledge searches);
+`form` (forms shown to a person); `*` (every tool). "Ask" uses the step's approvers, else the policy's; with nobody at
+the runner and no approvers, or no answer in time, the answer is no and the model is told so. When the step also marks
+the tool sensitive, the person is asked once.
+
+The **prompt-injection check** runs on the runner, without any outside service or model. It finds instruction
+overrides ("ignore the previous instructions", notes addressed to the AI; in English and some other languages),
+requests to reveal the system prompt or hidden instructions, role switches ("you are now an unrestricted AI", developer
+mode, chat-template role markers), hidden instructions (Unicode tag characters, words broken up by invisible
+characters, HTML comments and hidden elements) and instructions to send the conversation, the instructions or secrets
+to an address (including markdown images whose address carries a placeholder for data). Accents, full-width letters
+and look-alike letters are undone first. It is a pattern check: it lowers the risk and does not remove it, so keep
+sensitive tools behind approvals.
+
+What happened is recorded in the run as a **guardrail event**, shown as a line in the run's log: for prompt injection
+`{kind: "prompt_injection", action, where (goal, instructions, tool_description, tool_result), tool, found (the
+categories), policy}`, for a tool rule `{kind: "tool_rule", action, tool, rule ("number: tool"), policy}`. Events never
+hold text from the content. The AI agent's trace gets a matching guardrail entry.
+
+When the policy masks personal data, the approval tasks an AI agent creates (description and data) and the approval
+dialog at the runner show the tool's inputs masked, the kinds the policy masks.
 
 ## 4. Testing a connection
 
@@ -136,14 +171,16 @@ so roles, budgets, limits, masking, content checks and the AI calls record apply
 | instructions | "You are a careful business assistant …" | Role, policy and rules |
 | role, action_plan | none | Who the agent acts as; the order in which to use the tools and when to stop or ask |
 | tools | required | Ids of the agents it may call (their descriptions and inputs tell the model what they do) |
-| sensitive_tools | none | Agent ids that need a person's approval before each call; unattended runs refuse such approvals |
+| sensitive_tools | none | Agent ids (and `mcp:NAME`, `mcp:*`) that need a person's approval before each call: the person at the runner, or with nobody there the approvers in their Task inbox |
+| approvers, approval_timeout_seconds | none, 600 | Who is asked when nobody is at the runner (`user:NAME`, `role:NAME`); empty: the AI guardrails policy's approvers, else the call is refused at once. No answer in time is no. |
 | max_steps | 8 | Maximum model turns |
 | max_tokens_total | 60,000 | Stop when this many tokens have been used |
 | max_duration_seconds | 0 (none) | Stop with `limit_reached` after this time |
 | allow_cancel | false | Let the agent end with `cancelled` when the goal should not be pursued (with output fields only) |
 | temperature | 0 | 0 = consistent |
 
-Outputs: `answer`, `status` (`completed`, `limit_reached`, `stopped`; with output fields also `failed` or `cancelled`),
+Outputs: `answer`, `status` (`completed`, `limit_reached`, `stopped`, `blocked` by the step's toxicity guardrail; with
+output fields also `failed` or `cancelled`),
 `outputs` (requested output fields), `trace` (each model turn and tool call) and `tokens`. The action's time limit is
 30 minutes. Tool agents travel with the run like child agents.
 
@@ -157,6 +194,9 @@ section 11):
 | `ai_agent_tool_description` | error | A tool agent (`tools`) whose latest version has no description, which fails at run time with `AGENT.TOOL_UNDOCUMENTED`. Analysis without the repository (Studio not signed in) adds one `info` note instead; notes are not counted as warnings. |
 
 `sensitive_tools` accepts `mcp:*` for every tool of the step's own MCP server.
+
+Under a folder's AI guardrails policy the step also runs the prompt-injection check and the tool rules (section 3.1);
+they stop the step with `AI.PROMPT_INJECTION` or `AI.TOOL_BLOCKED`, which the run shows as failed.
 
 ## 10. Web goal agent
 

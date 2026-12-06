@@ -532,7 +532,7 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
 | Kind | What it sets | When it applies |
 | --- | --- | --- |
 | **Code analysis policy** | The rules agents are checked against (each used or not, an **Error** or a **Warning**, some with a setting such as the most steps an agent may have), and **Refuse check-ins that have errors** | At every check-in and analysis |
-| **AI guardrails policy** | **Mask personal data before it reaches a model**, **Models agents may use**, and a **Content check** on answers | At every AI step, when the agent runs |
+| **AI guardrails policy** | **Mask personal data before it reaches a model**, **Models agents may use**, a **Content check** on answers, the **Toxicity check**, and for AI agents the **Prompt injection** check, **Tool rules** and **Approvers** | At every AI step, when the agent runs |
 
 Two code analysis rules keep screen work in one place. Both are off until an administrator ticks them:
 
@@ -595,6 +595,14 @@ who make and change policies.
      (none ticked: any model; a step that asks for another model stops with a clear message), and choose the **Content
      check**: **Off**, **Log only** (a harmful answer is noted in the run log) or **Block** (the step stops). The content
      check uses the model provider's moderation service (OpenAI and Azure OpenAI).
+
+     For AI agent steps, choose the **Prompt injection** check (**Off**, **Log only**, **Block**: it looks at the goal,
+     the instructions, outside tools' descriptions and every tool result for text that tries to take the agent over,
+     on the runner, with no outside service), add **Tool rules** with **Add rule** (a tool, and what to do: **Allow**,
+     **Allow and log**, **Ask a person first** or **Block (the step stops)**; **Up** and **Down** set the order, the
+     first rule that matches decides, a tool no rule matches is allowed), and name **Approvers** (`user:NAME`,
+     `role:NAME`) for steps that name none. A tool is an agent id, an agent path, a folder (end it with `/`),
+     `mcp:NAME` or `a2a:NAME` (an outside tool), `mcp:*` or `a2a:*`, `knowledge`, `form`, or `*` for every tool.
 3. On the **Folders** tab, choose a folder and press **Add folder** for each folder the policy applies to. Folders below
    them follow it too.
 4. Press **Create policy** (or **Save changes** later). It is used from the next check-in, analysis or run; every
@@ -603,8 +611,9 @@ who make and change policies.
 **See what an AI guardrails policy did.** Open a saved AI guardrails policy and choose its **What it stopped** tab.
 Pick a period (the last 7, 30 or 90 days, or the last year). It shows:
 
-- **Steps stopped**, with a list of each one: when, the agent, why (**A model not allowed** or **An answer flagged as
-  harmful**) and a link to the run;
+- **Steps stopped**, with a list of each one: when, the agent, why (**A model not allowed**, **An answer flagged as
+  harmful**, **Toxic language in a prompt** or **in an answer**, **Prompt injection**, **A tool blocked by a tool
+  rule**) and a link to the run;
 - **AI calls with personal data masked** and **Pieces of personal data masked**, with a table of how many of each kind
   (e-mail addresses, phone numbers, card numbers, bank accounts, social security numbers, IP addresses, names, places).
 

@@ -128,13 +128,15 @@ which tools to call, in which order, with which inputs, until the goal is reache
      **Role**, **Action plan** (the order to use the tools and when to stop, in plain words), **Output fields** (values
      it must return, name to description), **Allow cancel**, **Max steps** (8), **Max tokens total** (60000),
      **Max duration seconds**, **Temperature**, **Hide personal data**.
-3. Outputs: **answer**, **status** (`completed`, `limit_reached` or `stopped`; with output fields also `failed` or
-   `cancelled`), **outputs**, **trace** (each model turn and tool call, for review) and **tokens**.
+3. Outputs: **answer**, **status** (`completed`, `limit_reached`, `stopped`, or `blocked` by the step's toxicity
+   guardrail; with output fields also `failed` or `cancelled`), **outputs**, **trace** (each model turn and tool call,
+   for review) and **tokens**.
 
 Check the tool agents in to One CommandCenter too.
 
 **Approvals when nobody is at the runner.** In an unattended run, a sensitive tool is refused at once, unless you name
-**approvers** (`user:NAME` or `role:NAME`, separated by commas). Then the request goes to their Task inbox: the AI agent
+**approvers** (`user:NAME` or `role:NAME`, separated by commas) or the folder's AI guardrails policy names them (see
+below). Then the request goes to their Task inbox: the AI agent
 names the tool and its arguments, and waits up to **approval_timeout_seconds** (at most 1700). Approved, the tool runs.
 Rejected or unanswered, the agent is told no and does not try again. A comment the approver writes is kept in the
 run's log. When approval links are on (Administrator's guide), approvers can also answer from e-mail, Teams or their
@@ -150,6 +152,22 @@ limits which ones (empty: all), and naming a tool as `mcp:NAME` in **sensitive_t
 sensitive agent. The **MCP tools** toolkit lists a server's tools (**List MCP tools**) and calls one directly (**Call
 MCP tool**), outside an AI agent. One CommandCenter also offers your agents to outside assistants as an MCP server, the
 other direction.
+
+**What the folder's AI guardrails policy adds.** An administrator can give your folder an AI guardrails policy (Manage >
+Policies) that the AI agent follows when it runs in One CommandCenter:
+
+- **Prompt injection**: the goal and instructions, the descriptions of outside tools and every tool result are checked
+  for text that tries to take the agent over, such as "ignore the previous instructions", a request for its
+  instructions, or hidden text. *Log only* notes it in the run's log and the agent carries on; *Block* stops the step
+  with `AI.PROMPT_INJECTION`. The check runs on the runner, without any outside service.
+- **Tool rules**: for each tool (an agent, a folder of agents, `mcp:NAME`, `a2a:NAME`, `knowledge`, `form` or `*`),
+  allow it, allow and log it, ask a person first, or block it (the step stops with `AI.TOOL_BLOCKED`). The first rule
+  that matches decides; a tool no rule matches is allowed.
+- **Approvers**: asked when a rule says to ask a person, or a sensitive tool needs approval, and your step names nobody.
+  When the policy masks personal data, the approval task shows the tool's inputs masked.
+
+Each time a rule acts or the check finds something, the run's log gets an "AI guardrail" line saying what and where,
+never the text itself. Policies decide this per folder, so the same agent can be stricter in Finance than elsewhere.
 
 ## 6. The web goal agent
 
@@ -382,6 +400,8 @@ training** on (off by default), Studio tells it whether the builder inserted or 
 | `AI.CONTENT_FLAGGED` | The provider's content check flagged the answer. Review the input. |
 | Extract fields returns empty values | The text is empty (a scanned PDF needs OCR) or the field descriptions are vague. |
 | The AI agent stops with `limit_reached` | Raise **Max steps** or **Max tokens total**, or give a clearer **Action plan**. |
+| `AI.PROMPT_INJECTION` | A goal, instruction, tool description or tool result looked like an attempt to take the agent over; the run's log says where. Check where the text came from; if it is safe, ask your administrator to set the check to Log only. |
+| `AI.TOOL_BLOCKED` | A tool rule of the folder's AI guardrails policy blocks a tool the agent tried to use. Take the tool out of the step, or ask your administrator about the rule. |
 | The web goal agent wanders to other sites | Set **Allowed sites**. |
 
 ## Knowledge bases kept in One CommandCenter

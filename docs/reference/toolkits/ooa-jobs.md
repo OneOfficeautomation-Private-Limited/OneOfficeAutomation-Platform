@@ -82,7 +82,7 @@ Stop another run: a queued run is removed, a running one stops at its next step.
 
 `ooa.jobs/raise_alert` (action)
 
-Raise an alert in Operational Insights > Alerts. It goes to the people, e-mail addresses and webhook of the alert rules of kind Raised by an agent (for every agent or this one); with no such rule it is only listed there. It stays open until someone acknowledges it. A run raises at most 20 alerts, and the same subject once.
+Raise an alert in Monitor > Alerts. It goes to the people, e-mail addresses and webhook of the alert rules of kind Raised by an agent (for every agent or this one); with no such rule it is only listed there. It stays open until someone acknowledges it. A run raises at most 20 alerts, and the same subject once.
 
 **Settings**
 
