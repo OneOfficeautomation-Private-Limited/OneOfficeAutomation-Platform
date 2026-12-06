@@ -116,6 +116,7 @@ public final class Platform {
         DEFAULTS.put("password_history", 0);
         DEFAULTS.put("password_max_days", 0);
         DEFAULTS.put("ai_call_retention_days", 0);
+        DEFAULTS.put("ai_feedback_retention_days", 365);   // Phase 4.13: thumbs and comments on AI answers, a year unless changed
         DEFAULTS.put("ai_enabled", 1);       // item 4n: AI on; an administrator can switch it off for every agent
         DEFAULTS.put("ai_log_content", 0);   // item 4n: only metadata is logged unless an administrator turns this on
         // the AI gateway (/api/ai/v1, 4.0): the organisation's instructions added to every call through it (AGT-5),
@@ -255,6 +256,7 @@ public final class Platform {
         Map.entry("password_history", new long[] { 0, 24 }),
         Map.entry("password_max_days", new long[] { 0, 3650 }),
         Map.entry("ai_call_retention_days", new long[] { 0, 36500 }),
+        Map.entry("ai_feedback_retention_days", new long[] { 0, 36500 }),
         Map.entry("ai_enabled", new long[] { 0, 1 }),
         Map.entry("ai_log_content", new long[] { 0, 1 }),
         Map.entry("ai_gateway_mask_pii", new long[] { 0, 1 }),
@@ -1740,6 +1742,9 @@ public final class Platform {
         if (triggerDays > 0) db.update("DELETE FROM trigger_firings WHERE fired < ?", now().minus(Duration.ofDays(triggerDays)));
         int auditDays = intSetting("audit_retention_days");
         if (auditDays > 0) cr.audit.purgeOlderThan(auditDays);
+        // Phase 4.13: feedback on AI answers (with its masked snapshots)
+        int feedbackDays = intSetting("ai_feedback_retention_days");
+        if (feedbackDays > 0) { int n = db.update("DELETE FROM ai_feedback WHERE ts < ?", now().minus(Duration.ofDays(feedbackDays))); if (n > 0) cr.audit.record("system", "ai.feedback_purged", "ai", null, Map.of("removed", n, "days", feedbackDays), "ok", null); }
     }
 
     /**

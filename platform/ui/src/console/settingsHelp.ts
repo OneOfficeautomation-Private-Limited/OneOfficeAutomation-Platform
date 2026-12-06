@@ -179,6 +179,7 @@ export const SETTING_HELP: Record<string, string> = {
   ai_enabled: "On at first. Switched off, every AI step (generative AI, AI agents, document and knowledge AI) fails with AI.DISABLED, whatever its connection.",
   ai_log_content: "Off at first: AI governance keeps which model was asked, by which agent, the tokens and the time, and a hash of the prompt, never the text. On: the prompt and the answer are kept too (with personal data masked as the provider saw it), shown in the run's AI calls to people who may read the audit trail, and removed with the call records.",
   ai_call_retention_days: "Records of calls to AI models (for AI governance) are removed after this many days. 0 keeps them always.",
+  ai_feedback_retention_days: "People's thumbs up or down and comments on AI answers, with the masked question and answer kept beside them (Monitor > AI agents), are removed after this many days. 365 at first; 0 keeps them always.",
   work_item_retention_days: "Finished work-queue items are removed after this many days. Items still waiting or being worked on stay. 0 keeps them always.",
   runner_usage_retention_days: "Each runner's CPU and memory, kept every 5 minutes for the Runners tab of Operations, are removed after this many days (default 90). 0 keeps them always.",
   trigger_history_retention_days: "Each time a trigger fires, its History tab keeps when, whether the agent started and why not. These records are removed after this many days (default 90); the runs keep their own retention. 0 keeps them always.",

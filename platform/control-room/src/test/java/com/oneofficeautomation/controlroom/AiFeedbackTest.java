@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Feedback on AI answers (Phase 4.13): kept with a snapshot of the question and the answer, personal data masked and
  * cut; the same answer rated again by the same person changes the one record; a run's answers need View on the run and
- * take the agent from the run; audited without the texts.
+ * take the agent from the run; audited without the texts; purged after ai_feedback_retention_days.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AiFeedbackTest {
@@ -77,6 +77,21 @@ class AiFeedbackTest {
         finally { cr.folders.setPermissions(admin, "Fin", List.of(), null); }
         // a chat answer needs no run
         assertEquals("chat", f.save(bob, Map.of("kind", "chat", "rating", 1, "ref", "chat:s1:3", "question", "what are my runs", "answer", "You have no runs yet."), null).get("kind"));
+    }
+
+    @Test void oldFeedbackIsPurgedWithTheOtherHistory() throws Exception {
+        assertEquals(365, ((Number) cr.platform.setting("ai_feedback_retention_days")).intValue(), "kept a year unless changed");
+        db.update("INSERT INTO ai_feedback (id, ts, username, kind, rating) VALUES (?,?,?,?,?)", "fb_old", Instant.now().minus(Duration.ofDays(400)), "bob", "chat", 1);
+        db.update("INSERT INTO ai_feedback (id, ts, username, kind, rating) VALUES (?,?,?,?,?)", "fb_new", Instant.now().minus(Duration.ofDays(10)), "bob", "chat", 1);
+        java.lang.reflect.Field last = Platform.class.getDeclaredField("lastPurge");
+        last.setAccessible(true);
+        last.set(cr.platform, Instant.EPOCH);
+        cr.platform.purgeIfDue();
+        assertNull(db.one("SELECT id FROM ai_feedback WHERE id = ?", "fb_old"));
+        assertNotNull(db.one("SELECT id FROM ai_feedback WHERE id = ?", "fb_new"));
+        assertNotNull(db.one("SELECT seq FROM audit WHERE action = ?", "ai.feedback_purged"));
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> cr.platform.updateSettings(admin, Map.of("ai_feedback_retention_days", -1), null)).code());
+        assertTrue(TenantMove.HISTORY.contains("ai_feedback"), "moved with the run history in tenant moves");
     }
 
     @SuppressWarnings("unchecked")
