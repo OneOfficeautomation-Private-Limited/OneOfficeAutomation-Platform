@@ -90,4 +90,50 @@ describe("the run view", () => {
     expect(within(table).getByText("EUR 0.08")).toBeTruthy();
     expect(within(table).getAllByText("—").length).toBeGreaterThan(0);   // no prices, no cost
   });
+
+  it("answers Why did this fail? with the catalogue's part and the AI-written part (Phase 4.12)", async () => {
+    const asked: string[] = [];
+    const failed = {
+      run: async () => ({ id: "r2", bot_path: "Finance/Pay.flow.json", status: "failed", started: "2026-12-06T08:00:00Z", finished: "2026-12-06T08:00:10Z", duration_ms: 10000,
+        error: JSON.stringify({ code: "RUN.TIMEOUT", message: "Run exceeded its maximum duration", stepId: "s2" }), events: [] }),
+      runAiCalls: async () => [],
+      explainRun: async (id: string) => {
+        asked.push(id);
+        return { run_id: id, bot_path: "Finance/Pay.flow.json", status: "failed", log_lines_sent: 2,
+          plain: { code: "RUN.TIMEOUT", message: "Run exceeded its maximum duration", meaning: "Run exceeded its maximum duration", fix: "Raise the run time limit.",
+            catalogue_fix: "Split the agent.", in_catalogue: true, step: { id: "s2", action: "ooa.browser/wait_for" } },
+          ai: { text: "The portal did not answer in time.", ai_written: true, language: "en" } };
+      },
+    } as unknown as CrApi;
+    render(<RunView api={failed} user={user} id="r2" names={{ "ooa.browser/wait_for": "Wait for" }} onClose={() => {}} onOpen={() => {}}
+      onNotice={() => {}} onChanged={() => {}} newer={null} older={null} onSearch={() => {}} />);
+    const box = await screen.findByRole("note", { name: "Why it ended" });
+    fireEvent.click(within(box).getByRole("button", { name: "Why did this fail?" }));
+    const answer = await within(box).findByRole("region", { name: "Why it failed" });
+    expect(asked).toEqual(["r2"]);
+    expect(within(answer).getByText("Raise the run time limit.")).toBeTruthy();
+    expect(within(answer).getByText("Split the agent.")).toBeTruthy();
+    expect(within(answer).getByText(/Wait for/)).toBeTruthy();
+    const ai = within(answer).getByRole("group", { name: "AI-written explanation" });
+    expect(within(ai).getByText("The portal did not answer in time.")).toBeTruthy();
+    expect(within(ai).getByText("AI-written")).toBeTruthy();
+    expect(within(ai).getByText(/last 2 log lines \(personal data masked\)/)).toBeTruthy();
+  });
+
+  it("says why there is no AI-written part when AI is off", async () => {
+    const failed = {
+      run: async () => ({ id: "r3", bot_path: "Finance/Pay.flow.json", status: "failed", duration_ms: 10, error: JSON.stringify({ code: "X.UNKNOWN", message: "Odd" }), events: [] }),
+      runAiCalls: async () => [],
+      explainRun: async (id: string) => ({ run_id: id, bot_path: "Finance/Pay.flow.json", status: "failed", log_lines_sent: 0, ai: null,
+        ai_note: "AI is switched off in One CommandCenter, so only the catalogue's answer is given.",
+        plain: { code: "X.UNKNOWN", message: "Odd", meaning: "Odd", fix: "Check the step.", in_catalogue: false } }),
+    } as unknown as CrApi;
+    render(<RunView api={failed} user={user} id="r3" names={{}} onClose={() => {}} onOpen={() => {}}
+      onNotice={() => {}} onChanged={() => {}} newer={null} older={null} onSearch={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Why did this fail?" }));
+    const answer = await screen.findByRole("region", { name: "Why it failed" });
+    expect(within(answer).getByText(/not in the error catalogue/)).toBeTruthy();
+    expect(within(answer).getByText(/AI is switched off/)).toBeTruthy();
+    expect(within(answer).queryByRole("group", { name: "AI-written explanation" })).toBeNull();
+  });
 });

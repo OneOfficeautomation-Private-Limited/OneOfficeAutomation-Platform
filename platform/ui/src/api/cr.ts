@@ -87,6 +87,14 @@ export type Costs = Record<string, number>;
 export type TraceSpan = { id: string; parent: string | null; depth: number; kind: "run" | "step"; run: string; step?: string; name: string;
   start: number | null; end: number | null; duration_ms: number | null; status: string | null; code?: string; retries?: number; healed?: string;
   ai?: { calls: number; input_tokens: number; output_tokens: number; cost: Costs }; ai_calls?: AiCall[] };
+/**
+ * "Why did this fail?" (Phase 4.12): the plain answer from the error catalogue, always; and a short explanation from the
+ * person's allowed model, marked as AI-written, when AI is on (otherwise ai is null and ai_note says why).
+ */
+export type RunExplanation = { run_id: string; bot_path: string; status: string;
+  plain: { code: string; message: string; meaning: string; fix: string; catalogue_fix?: string; in_catalogue: boolean; retryable?: boolean;
+    step?: { id: string; action?: string }; child?: { run_id: string; step_id?: string } };
+  ai: { text: string; ai_written: true; connection?: string | null; language: string } | null; ai_note?: string; log_lines_sent: number };
 /** A run's trace, built from its events: spans in the order they started, totals, and whether it was cut (very long runs). */
 export type RunTraceData = { run: { id: string; bot_path: string; status: string; error_code?: string; duration_ms?: number | null }; spans: TraceSpan[];
   totals: { spans: number; steps: number; failed_steps: number; sub_runs: number; ai_calls: number; input_tokens: number; output_tokens: number; cost: Costs; duration_ms: number | null };
@@ -365,6 +373,8 @@ export class CrApi {
   async runAiCalls(id: string) { return (await this.call<{ calls?: AiCall[] }>("GET", "runs/" + encodeURIComponent(id) + "/ai-calls")).calls ?? []; }
   /** Phase 4.11: the run's trace: nested spans with times, status, and each step's AI calls, tokens and cost. */
   runTrace(id: string) { return this.call<RunTraceData>("GET", "runs/" + encodeURIComponent(id) + "/trace"); }
+  /** Phase 4.12: why a run failed (lang: en, de, fr, es or ja; left out: the person's assistant language). */
+  explainRun(id: string, lang?: string) { return this.call<RunExplanation>("POST", "runs/" + encodeURIComponent(id) + "/explain", lang ? { lang } : {}); }
   /** Readable names of the commands, e.g. "ooa.excel/open" to "Open workbook", for run logs. */
   async actionNames() { return (await this.call<{ actions?: Record<string, string> }>("GET", "catalog")).actions ?? {}; }
   /** Pause, resume or stop a run (stop ends a queued run at once, a running one after its current step). */

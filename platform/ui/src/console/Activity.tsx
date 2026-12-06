@@ -19,6 +19,7 @@ import "../modules/insights/consoleApi";
 import { errorLink } from "../components/errorLink";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { TraceWaterfall, subRunLabel } from "./RunTrace";
+import { WhyFailedAnswer, useWhyFailed } from "./WhyFailed";
 
 /**
  * Run > Agent Activity, built as AA's Activity (In progress, Scheduled, Historical), with UiPath Jobs' job details
@@ -662,6 +663,8 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   // a span opened in Steps: shown and marked there
   useEffect(() => { if (open === "steps" && focus) focusRef.current?.scrollIntoView?.({ block: "nearest" }); }, [open, focus]);
   const openStep = (sub: string, step: string) => { setFocus(stepKey(sub, step, id)); setTab("steps"); };
+  // Phase 4.12: "Why did this fail?"
+  const why = useWhyFailed(api, id);
 
   const errStep = err?.stepId ? x.steps.find((st) => st.id === err.stepId && !st.run) : undefined;
   const retry = (run?.error ? (() => { try { return (JSON.parse(run.error) as { retryable?: boolean }).retryable; } catch { return undefined; } })() : undefined);
@@ -688,8 +691,10 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
           {err.stepId && <div className="cc-run-at">At step <strong>{err.stepId}{errStep ? " · " + actionLabel(names, errStep.action) : ""}</strong>.
             {retry === false ? " Not retryable: the same input fails again until the agent changes." : retry ? " Retryable: running it again may work." : ""}</div>}
           {err.suggestedFix && <div>Fix: {err.suggestedFix}</div>}
-          {err.code && <span><Button kind="secondary" onClick={() => onSearch(err.code!)}>Every run that failed this way</Button>
+          {err.code && <span>{!active && <><Button kind="secondary" disabled={why.busy} onClick={why.ask}>{why.busy ? "Asking…" : "Why did this fail?"}</Button> </>}
+            <Button kind="secondary" onClick={() => onSearch(err.code!)}>Every run that failed this way</Button>
             {errorLink(err.code) && <> <a className="ui-learn-more" href={errorLink(err.code)} target="_blank" rel="noopener noreferrer">Learn more</a></>}</span>}
+          <WhyFailedAnswer answer={why.answer} error={why.error} label={(a) => actionLabel(names, a)} />
         </div>}
         <p className="cc-run-state"><span className="cc-none">{run.status === "queued" ? "Waiting for " + (run.device_name ?? run.device_id ?? "a runner")
             : active ? "Running for " + duration(elapsed) : (run.status === "success" ? "Finished in " : "Ended after ") + duration(elapsed)}</span></p>
