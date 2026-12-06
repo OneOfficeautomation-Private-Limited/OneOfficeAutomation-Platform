@@ -73,11 +73,41 @@ export type Run = { id: string; bot_path: string; version?: number; device_id?: 
   progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null;
   /** Phase 3.7: the runner's type (serverless for serverless runs), steps found by a fallback locator, and what a suspended run waits for. */
   device_type?: string | null; healed_steps?: number | null; waiting_for?: { kind: RunWait["kind"]; ref?: string | null } | null };
-/** One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. */
+/**
+ * One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. Phase 4.11:
+ * its cost (from the connection's prices, in the connection's currency), the step and the sub-run it came from.
+ */
 export type AiCall = { ts: string; purpose?: string; provider?: string; model?: string; connection?: string; input_tokens?: number; output_tokens?: number;
-  latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null };
-/** One event a run reported (step started, finished or failed, a log line, a variable set). */
-export type RunEvent = { seq: number; type: string; ts?: number | string; stepId?: string; data?: Record<string, unknown> };
+  latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null; cost?: number; currency?: string; step_id?: string | null; sub_run_id?: string | null };
+/** Amounts per currency ("" when the connection names none); amounts in different currencies are never added together. */
+export type Costs = Record<string, number>;
+/**
+ * One span of a run's trace (Phase 4.11): the run itself, a child agent or an AI agent's tool run ("run"), or one pass of
+ * a step ("step"), nested by parent. Times are in milliseconds since 1970. ai: the step's own AI calls.
+ */
+export type TraceSpan = { id: string; parent: string | null; depth: number; kind: "run" | "step"; run: string; step?: string; name: string;
+  start: number | null; end: number | null; duration_ms: number | null; status: string | null; code?: string; retries?: number; healed?: string;
+  ai?: { calls: number; input_tokens: number; output_tokens: number; cost: Costs }; ai_calls?: AiCall[] };
+/**
+ * "Why did this fail?" (Phase 4.12): the plain answer from the error catalogue, always; and a short explanation from the
+ * person's allowed model, marked as AI-written, when AI is on (otherwise ai is null and ai_note says why).
+ */
+export type RunExplanation = { run_id: string; bot_path: string; status: string;
+  plain: { code: string; message: string; meaning: string; fix: string; catalogue_fix?: string; in_catalogue: boolean; retryable?: boolean;
+    step?: { id: string; action?: string }; child?: { run_id: string; step_id?: string } };
+  ai: { text: string; ai_written: true; connection?: string | null; language: string } | null; ai_note?: string; log_lines_sent: number };
+/** Phase 4.13: feedback on an AI answer; question and answer are kept as a snapshot with personal data masked. */
+export type AiFeedbackInput = { kind: "chat" | "run_explain" | "studio_assistant" | "agent_step"; rating: 1 | -1; comment?: string; ref: string;
+  run_id?: string; step_id?: string; connection?: string; question?: string; answer?: string };
+/** A run's trace, built from its events: spans in the order they started, totals, and whether it was cut (very long runs). */
+export type RunTraceData = { run: { id: string; bot_path: string; status: string; error_code?: string; duration_ms?: number | null }; spans: TraceSpan[];
+  totals: { spans: number; steps: number; failed_steps: number; sub_runs: number; ai_calls: number; input_tokens: number; output_tokens: number; cost: Costs; duration_ms: number | null };
+  truncated: boolean };
+/**
+ * One event a run reported (step started, finished or failed, a log line, a variable set). runId is the run that emitted
+ * it: the run itself, or a child agent or an AI agent's tool run inside it (Phase 4 G-b), whose step ids may repeat the run's.
+ */
+export type RunEvent = { seq: number; type: string; ts?: number | string; stepId?: string; runId?: string; data?: Record<string, unknown> };
 /** A page an optional module adds (Document Automation, for one): where its own pages are. */
 export type ConsolePlugin = { id: string; name: string; description: string; path: string };
 /** A machine running the OneRunner (AA: a device), as GET devices gives it. */
@@ -188,6 +218,12 @@ export type EventSubscription = { id: string; name: string; url: string; events:
   has_secret: boolean; last_status?: string | null; last_error?: string | null; last_delivery?: string | null; failures: number; created?: string; created_by?: string;
   this_node?: { delivered: number; failed: number; dropped: number } };
 export type EventSubscriptionList = { subscriptions: EventSubscription[]; types: string[]; allow_http: boolean; allow_private: boolean; metrics_token: boolean; node?: string };
+/**
+ * Trace export to an OpenTelemetry collector (Phase 4.11): on or off, the address, headers whose values are vault
+ * references (never the values), and how sending goes on this node.
+ */
+export type TraceExportSettings = { enabled?: boolean; url?: string; headers?: { name: string; ref: string }[];
+  this_node?: { sent: number; failed: number; dropped: number; waiting: number; last_status?: string | null; last_error?: string | null; last_at?: string | null } };
 /** An environment lock a run holds (Run > Environment locks); expired: its lease ran out, so another run may take it. */
 /** A suspended run's wait (long-running agents, G36): what it waits for, until when, and the run that carried on. */
 export type RunWait = { id: string; run_id: string; bot_path: string; version?: number; step_id?: string | null; kind: "time" | "task" | "queue_item" | "callback" | "job";
@@ -339,6 +375,12 @@ export class CrApi {
   run(id: string, after = 0) { return this.call<Run & { events: RunEvent[] }>("GET", "runs/" + encodeURIComponent(id) + (after ? "?after=" + after : "")); }
   /** The model calls a run made (recorded when it ends; prompts are never kept). */
   async runAiCalls(id: string) { return (await this.call<{ calls?: AiCall[] }>("GET", "runs/" + encodeURIComponent(id) + "/ai-calls")).calls ?? []; }
+  /** Phase 4.11: the run's trace: nested spans with times, status, and each step's AI calls, tokens and cost. */
+  runTrace(id: string) { return this.call<RunTraceData>("GET", "runs/" + encodeURIComponent(id) + "/trace"); }
+  /** Phase 4.13: thumbs up (1) or down (-1) on an AI answer, with an optional comment; the same kind and ref again changes it. */
+  aiFeedback(b: AiFeedbackInput) { return this.call<{ id: string; kind: string; rating: number; changed: boolean }>("POST", "ai/feedback", b); }
+  /** Phase 4.12: why a run failed (lang: en, de, fr, es or ja; left out: the person's assistant language). */
+  explainRun(id: string, lang?: string) { return this.call<RunExplanation>("POST", "runs/" + encodeURIComponent(id) + "/explain", lang ? { lang } : {}); }
   /** Readable names of the commands, e.g. "ooa.excel/open" to "Open workbook", for run logs. */
   async actionNames() { return (await this.call<{ actions?: Record<string, string> }>("GET", "catalog")).actions ?? {}; }
   /** Pause, resume or stop a run (stop ends a queued run at once, a running one after its current step). */
@@ -595,6 +637,10 @@ export class CrApi {
   async setEventSubscriptionEnabled(id: string, enabled: boolean) { await this.call("PATCH", "event-subscriptions/" + encodeURIComponent(id), { enabled }); }
   async deleteEventSubscription(id: string) { await this.call("DELETE", "event-subscriptions/" + encodeURIComponent(id)); }
   testEventSubscription(id: string) { return this.call<{ ok: boolean; status?: number; error?: string; event_id: string }>("POST", "event-subscriptions/" + encodeURIComponent(id) + "/test"); }
+  /** Phase 4.11: trace export (OTLP) as set, and how sending goes on this node. */
+  traceExport() { return this.call<TraceExportSettings>("GET", "event-subscriptions/otlp"); }
+  saveTraceExport(b: { enabled?: boolean; url?: string; headers?: { name: string; ref: string }[] }) { return this.call<TraceExportSettings>("PUT", "event-subscriptions/otlp", b); }
+  testTraceExport() { return this.call<{ ok: boolean; status?: number; error?: string }>("POST", "event-subscriptions/otlp/test"); }
   makeMetricsToken() { return this.call<{ token: string }>("POST", "metrics-token"); }
   async deleteMetricsToken() { await this.call("DELETE", "metrics-token"); }
   // ---- Environment locks: named locks one run holds at a time; administrators give one back ----

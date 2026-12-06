@@ -116,6 +116,7 @@ public final class Platform {
         DEFAULTS.put("password_history", 0);
         DEFAULTS.put("password_max_days", 0);
         DEFAULTS.put("ai_call_retention_days", 0);
+        DEFAULTS.put("ai_feedback_retention_days", 365);   // Phase 4.13: thumbs and comments on AI answers, a year unless changed
         DEFAULTS.put("ai_enabled", 1);       // item 4n: AI on; an administrator can switch it off for every agent
         DEFAULTS.put("ai_log_content", 0);   // item 4n: only metadata is logged unless an administrator turns this on
         // the AI gateway (/api/ai/v1, 4.0): the organisation's instructions added to every call through it (AGT-5),
@@ -218,6 +219,10 @@ public final class Platform {
         // event subscriptions (gap G38): receivers at plain http:// addresses, and at private or local addresses
         DEFAULTS.put("events_allow_http", 0);
         DEFAULTS.put("events_allow_private", 0);
+        // trace export to an OpenTelemetry collector (Phase 4.11): off; set on Manage > Event subscriptions (events.manage)
+        DEFAULTS.put("otlp_enabled", 0);
+        DEFAULTS.put("otlp_url", "");
+        DEFAULTS.put("otlp_headers", "");   // [{"name": "...", "ref": "vault folder/credential/attribute"}]
     }
 
     static final List<String> ENVIRONMENT_COLOURS = List.of("blue", "green", "amber", "red", "grey");
@@ -251,6 +256,7 @@ public final class Platform {
         Map.entry("password_history", new long[] { 0, 24 }),
         Map.entry("password_max_days", new long[] { 0, 3650 }),
         Map.entry("ai_call_retention_days", new long[] { 0, 36500 }),
+        Map.entry("ai_feedback_retention_days", new long[] { 0, 36500 }),
         Map.entry("ai_enabled", new long[] { 0, 1 }),
         Map.entry("ai_log_content", new long[] { 0, 1 }),
         Map.entry("ai_gateway_mask_pii", new long[] { 0, 1 }),
@@ -288,6 +294,7 @@ public final class Platform {
         Map.entry("agents_write_credentials", new long[] { 0, 1 }),
         Map.entry("events_allow_http", new long[] { 0, 1 }),
         Map.entry("events_allow_private", new long[] { 0, 1 }),
+        Map.entry("otlp_enabled", new long[] { 0, 1 }),
         Map.entry("notify_run_failed", new long[] { 0, 1 }),
         Map.entry("notify_task_assigned", new long[] { 0, 1 }),
         Map.entry("task_action_links", new long[] { 0, 1 }),
@@ -365,6 +372,8 @@ public final class Platform {
         for (var e : changes.entrySet()) {
             String k = e.getKey();
             if (!DEFAULTS.containsKey(k)) throw new OoaException("CR.BAD_INPUT", "Unknown setting '" + k + "'", "Settings: " + DEFAULTS.keySet());
+            // Phase 4.11: trace export is set where its address and vault references are checked
+            if (k.startsWith("otlp_")) throw new OoaException("CR.BAD_INPUT", "Trace export is set on Manage > Event subscriptions", "Open Manage > Event subscriptions > Trace export.");
             Object v = e.getValue();
             if (DEFAULTS.get(k) instanceof Number) {
                 long n;
@@ -757,6 +766,9 @@ public final class Platform {
         cached = null;
     }
 
+    /** Trace export's settings (Phase 4.11), checked by TraceExport (events.manage), saved with one Audit Trail entry. */
+    void saveTraceExport(User by, Map<String, Object> clean, String ip) { write(by, clean, ip); }
+
     /** The AI gateway's default connection (Model names, connections.manage): a connection's name, or empty for the first by name. */
     void saveAiDefaultConnection(User by, String name, String ip) {
         cr.require(by, "connections.manage", "choose the default model connection");
@@ -823,6 +835,8 @@ public final class Platform {
 
     /** Stores the AI calls a run reported (model, tokens, masking, tool calls and a hash of the prompt; never the prompt itself). */
     void recordAiCalls(Map<String, Object> run, List<?> calls) {
+        String runId = String.valueOf(run.get("id"));
+        Map<String, Map<String, Object>> prices = null;   // the connections' prices, read once for the run's calls
         for (Object o : calls) {
             if (!(o instanceof Map<?, ?> c)) continue;
             Instant ts;
@@ -837,15 +851,45 @@ public final class Platform {
                     java.nio.file.Files.writeString(dir.resolve(callId + ".json"), JsonLite.write(content), java.nio.charset.StandardCharsets.UTF_8);
                 } catch (java.io.IOException ignored) { /* the record itself is still kept */ }
             }
-            // the AI gateway (4.0) adds the calling service, the document and process, pages and cost
+            // Phase 4.11c (Q18): the cost is worked out here from the connection's prices, which runners never get; a
+            // figure a runner sends is not taken
+            String connection = cut(c.get("connection"), 60);
+            Double cost = null;
+            if (connection != null) {
+                if (prices == null) {
+                    prices = new HashMap<>();
+                    for (Map<String, Object> p : db.query("SELECT name, price_in_per_1k, price_out_per_1k FROM model_connections")) prices.put(String.valueOf(p.get("name")), p);
+                }
+                Map<String, Object> p = prices.get(connection);
+                if (p != null) cost = AiGateway.cost(p, c.get("input_tokens"), c.get("output_tokens"));
+            }
+            // the step the call came from, and the sub-run (a child agent or an AI agent's tool run) when it is not the run itself
+            String subRun = c.get("run_id") instanceof String rid && !rid.isBlank() && !rid.equals(runId) ? cut(rid, 200) : null;
             db.update("INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, connection, " +
-                            "caller, document_id, process_id, pages, cost, alias) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
+                            "caller, document_id, process_id, pages, cost, alias, step_id, sub_run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
                     cut(c.get("purpose"), 80), cut(c.get("provider"), 40), cut(c.get("model"), 200), num(c.get("input_tokens")), num(c.get("output_tokens")),
                     c.get("latency_ms") instanceof Number n ? n.longValue() : null,
                     masked == null ? null : cut(masked instanceof String ms ? ms : JsonLite.write(masked), 1000), tools == null ? null : cut(JsonLite.write(tools), 2000), cut(c.get("prompt_sha256"), 64),
-                    cut(c.get("connection"), 60), cut(c.get("caller"), 60), cut(c.get("document_id"), 80), cut(c.get("process_id"), 80), num(c.get("pages")),
-                    c.get("cost") instanceof Number cost ? java.math.BigDecimal.valueOf(cost.doubleValue()) : null, cut(c.get("alias"), 60));
+                    connection, cut(c.get("caller"), 60), cut(c.get("document_id"), 80), cut(c.get("process_id"), 80), num(c.get("pages")),
+                    cost == null ? null : java.math.BigDecimal.valueOf(cost), cut(c.get("alias"), 60), cut(c.get("step_id"), 200), subRun);
         }
+    }
+
+    /** Phase 4.11c: each model connection's currency (the one its prices are in); "" when it names none. */
+    Map<String, String> connectionCurrencies() {
+        Map<String, String> m = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT name, currency FROM model_connections"))
+            m.put(String.valueOf(r.get("name")), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
+        return m;
+    }
+
+    /** Adds an amount to a row's cost per currency (amounts in different currencies are never added together). */
+    @SuppressWarnings("unchecked")
+    private static void addCost(Map<String, Object> row, Map<String, String> currencies, Object connection, Object amount) {
+        Map<String, Double> c = (Map<String, Double>) row.computeIfAbsent("cost", k -> new LinkedHashMap<String, Double>());
+        if (!(amount instanceof Number n)) return;
+        String cur = connection == null ? "" : currencies.getOrDefault(String.valueOf(connection), "");
+        c.merge(cur, n.doubleValue(), (a, b) -> Math.round((a + b) * 1_000_000) / 1_000_000.0);
     }
 
     private static String cut(Object v, int max) { if (v == null) return null; String s = String.valueOf(v); return s.length() > max ? s.substring(0, max) : s; }
@@ -859,10 +903,18 @@ public final class Platform {
         cr.folders.require(by, (String) r.get("bot_path"), "view", "view this agent's runs");
         List<Map<String, Object>> out = new ArrayList<>();
         boolean seeContent = cr.can(by, "audit.view");
-        for (Map<String, Object> c : db.query("SELECT id, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls FROM ai_calls WHERE run_id = ? ORDER BY ts", runId)) {
+        Map<String, String> currencies = null;
+        for (Map<String, Object> c : db.query("SELECT id, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls, cost, step_id, sub_run_id "
+                + "FROM ai_calls WHERE run_id = ? ORDER BY ts", runId)) {
             Map<String, Object> m = new LinkedHashMap<>(c);
             java.nio.file.Path f = cr.dataDir.resolve("ai-content").resolve(c.get("id") + ".json");
             m.remove("id");
+            // Phase 4.11c: the cost, in the connection's currency
+            if (c.get("cost") instanceof Number cost) {
+                if (currencies == null) currencies = connectionCurrencies();
+                m.put("cost", cost.doubleValue());
+                m.put("currency", c.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(c.get("connection")), ""));
+            }
             // the prompt and answer (full logging, item 4n) only for people who may read the audit trail
             if (seeContent && java.nio.file.Files.isRegularFile(f)) try { m.put("content", JsonLite.parse(java.nio.file.Files.readString(f))); } catch (Exception ignored) { }
             for (String k : List.of("masked", "tool_calls")) if (c.get(k) instanceof String sv && !sv.isBlank()) { try { m.put(k, JsonLite.parse(sv)); } catch (RuntimeException ignored) { } }
@@ -885,13 +937,47 @@ public final class Platform {
         Map<String, Object> t = db.one("SELECT COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms, " +
                 "SUM(CASE WHEN masked IS NOT NULL AND masked <> '[]' AND masked <> '' THEN 1 ELSE 0 END) AS masked_calls, " +
                 "SUM(CASE WHEN tool_calls IS NOT NULL AND tool_calls <> '[]' THEN 1 ELSE 0 END) AS tool_calls FROM ai_calls WHERE ts >= ? AND ts < ?", since, until);
-        m.put("totals", t);
-        m.put("by_model", db.query("SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms " +
-                "FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY provider, model ORDER BY calls DESC", since, until));
-        m.put("by_agent", db.query("SELECT bot_path, COUNT(*) AS calls, SUM(input_tokens) + SUM(output_tokens) AS tokens FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY bot_path ORDER BY calls DESC LIMIT 20", since, until));
+        // Phase 4.11c: cost per currency (each connection's prices are in its own currency), in the totals, per model and per agent
+        Map<String, String> currencies = connectionCurrencies();
+        Map<String, Object> totals = new LinkedHashMap<>(t);
+        totals.put("cost", new LinkedHashMap<String, Double>());
+        List<Map<String, Object>> byModel = new ArrayList<>(), byAgent = new ArrayList<>();
+        Map<String, Map<String, Object>> modelRows = new HashMap<>(), agentRows = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms " +
+                "FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY provider, model ORDER BY calls DESC", since, until)) {
+            Map<String, Object> row = new LinkedHashMap<>(r);
+            row.put("cost", new LinkedHashMap<String, Double>());
+            byModel.add(row);
+            modelRows.put(r.get("provider") + "\u0000" + r.get("model"), row);
+        }
+        for (Map<String, Object> r : db.query("SELECT bot_path, COUNT(*) AS calls, SUM(input_tokens) + SUM(output_tokens) AS tokens FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY bot_path ORDER BY calls DESC LIMIT 20", since, until)) {
+            Map<String, Object> row = new LinkedHashMap<>(r);
+            row.put("cost", new LinkedHashMap<String, Double>());
+            byAgent.add(row);
+            agentRows.put(String.valueOf(r.get("bot_path")), row);
+        }
+        for (Map<String, Object> r : db.query("SELECT provider, model, bot_path, connection, SUM(cost) AS c FROM ai_calls WHERE ts >= ? AND ts < ? AND cost IS NOT NULL " +
+                "GROUP BY provider, model, bot_path, connection", since, until)) {
+            addCost(totals, currencies, r.get("connection"), r.get("c"));
+            Map<String, Object> mr = modelRows.get(r.get("provider") + "\u0000" + r.get("model")), ar = agentRows.get(String.valueOf(r.get("bot_path")));
+            if (mr != null) addCost(mr, currencies, r.get("connection"), r.get("c"));
+            if (ar != null) addCost(ar, currencies, r.get("connection"), r.get("c"));
+        }
+        m.put("totals", totals);
+        m.put("by_model", byModel);
+        m.put("by_agent", byAgent);
         m.put("by_user", db.query("SELECT requested_by, COUNT(*) AS calls FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY requested_by ORDER BY calls DESC LIMIT 20", since, until));
-        m.put("recent", db.query("SELECT id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256 " +
-                "FROM ai_calls WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT 200", since, until));
+        List<Map<String, Object>> recent = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id, run_id, bot_path, requested_by, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, cost, step_id " +
+                "FROM ai_calls WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT 200", since, until)) {
+            Map<String, Object> row = new LinkedHashMap<>(r);
+            if (r.get("cost") instanceof Number cost) {
+                row.put("cost", cost.doubleValue());
+                row.put("currency", r.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(r.get("connection")), ""));
+            }
+            recent.add(row);
+        }
+        m.put("recent", recent);
         m.put("days", days);
         m.put("from", since.toString());
         m.put("to", until.toString());
@@ -1690,6 +1776,9 @@ public final class Platform {
         if (triggerDays > 0) db.update("DELETE FROM trigger_firings WHERE fired < ?", now().minus(Duration.ofDays(triggerDays)));
         int auditDays = intSetting("audit_retention_days");
         if (auditDays > 0) cr.audit.purgeOlderThan(auditDays);
+        // Phase 4.13: feedback on AI answers (with its masked snapshots)
+        int feedbackDays = intSetting("ai_feedback_retention_days");
+        if (feedbackDays > 0) { int n = db.update("DELETE FROM ai_feedback WHERE ts < ?", now().minus(Duration.ofDays(feedbackDays))); if (n > 0) cr.audit.record("system", "ai.feedback_purged", "ai", null, Map.of("removed", n, "days", feedbackDays), "ok", null); }
     }
 
     /**

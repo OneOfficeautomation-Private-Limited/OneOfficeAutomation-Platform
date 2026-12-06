@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi } from "../../api/cr";
 import type { AiGovernance } from "./consoleApi";
 import { Button, DateRange, HelpButton, TextInput, rangeParams, usePersistent, type DateRangeValue, type HelpTopic, PageError } from "../../components";
-import { RefreshButton, rowClick } from "../../console/ListParts";
+import { RefreshButton, costText, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
@@ -47,15 +47,16 @@ export function Governance({ api, onNotice }: { api: CrApi; onNotice: (t: string
   const recent = useMemo(() => (g?.recent ?? []).filter((c) => (!agent || c.bot_path === agent)
     && (!q.trim() || (c.bot_path + " " + (c.requested_by ?? "") + " " + (c.purpose ?? "") + " " + (c.model ?? "")).toLowerCase().includes(q.trim().toLowerCase()))), [g, q, agent]);
   const exportCsv = () => {
-    const text = [["Time", "Agent", "User", "Purpose", "Provider", "Model", "Tokens in", "Tokens out", "Masked", "Tools used", "Prompt fingerprint", "Run id"],
-      ...recent.map((c) => [c.ts, c.bot_path, c.requested_by ?? "", c.purpose ?? "", c.provider ?? "", c.model ?? "", String(c.input_tokens ?? 0), String(c.output_tokens ?? 0), list(c.masked), list(c.tool_calls), c.prompt_sha256 ?? "", c.run_id ?? ""])]
+    const text = [["Time", "Agent", "User", "Purpose", "Provider", "Model", "Tokens in", "Tokens out", "Cost", "Currency", "Masked", "Tools used", "Prompt fingerprint", "Run id"],
+      ...recent.map((c) => [c.ts, c.bot_path, c.requested_by ?? "", c.purpose ?? "", c.provider ?? "", c.model ?? "", String(c.input_tokens ?? 0), String(c.output_tokens ?? 0),
+        c.cost != null ? String(c.cost) : "", c.currency ?? "", list(c.masked), list(c.tool_calls), c.prompt_sha256 ?? "", c.run_id ?? ""])]
       .map((l) => l.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
     a.download = "ai-calls.csv"; document.body.appendChild(a); a.click(); a.remove();
     onNotice("Exported " + recent.length + " AI call(s).");
   };
-  const figures: [string, string][] = [[n(t.calls), "AI calls"], [n((t.input_tokens ?? 0) + (t.output_tokens ?? 0)), "Tokens"], [n(t.masked_calls), "Calls with personal data masked"],
+  const figures: [string, string][] = [[n(t.calls), "AI calls"], [n((t.input_tokens ?? 0) + (t.output_tokens ?? 0)), "Tokens"], [costText(t.cost), "Cost (from the connections' prices)"], [n(t.masked_calls), "Calls with personal data masked"],
     [n(t.tool_calls), "Calls where the AI used tools"], [t.avg_latency_ms ? (Number(t.avg_latency_ms) / 1000).toFixed(1) + " s" : "—", "Average answer time"]];
   const tabs: [Tab, string, number][] = g ? [["recent", "Recent calls", (g.recent ?? []).length], ["agents", "By agent", (g.by_agent ?? []).length], ["models", "By model", (g.by_model ?? []).length]] : [];
   return (
@@ -86,29 +87,30 @@ export function Governance({ api, onNotice }: { api: CrApi; onNotice: (t: string
           </div>
           <div className="cc-list-scroll">
             {tab === "recent" && <table className="cc-list-table" aria-label="Recent AI calls">
-              <thead><tr><th scope="col">Event time</th><th scope="col">Agent</th><th scope="col">User</th><th scope="col">Purpose</th><th scope="col">Model</th><th scope="col" className="cc-num">Tokens</th><th scope="col">Masked</th><th scope="col">Tools used</th><th scope="col">Fingerprint</th></tr></thead>
+              <thead><tr><th scope="col">Event time</th><th scope="col">Agent</th><th scope="col">User</th><th scope="col">Purpose</th><th scope="col">Model</th><th scope="col" className="cc-num">Tokens</th><th scope="col" className="cc-num">Cost</th><th scope="col">Masked</th><th scope="col">Tools used</th><th scope="col">Fingerprint</th></tr></thead>
               <tbody>
                 {recent.map((c, i) => <tr key={i} className={c.run_id ? undefined : "is-static"} title={c.run_id ? "Open the run that made this call" : undefined}
                   onClick={rowClick(() => { if (c.run_id) location.hash = "#/activity?run=" + encodeURIComponent(c.run_id); })}>
                   <td>{new Date(c.ts).toLocaleString()}</td><td><span className="cc-aico" aria-hidden="true">A</span>{agentName(c.bot_path)}</td><td>{c.requested_by ?? ""}</td>
                   <td className="cc-clip" title={c.purpose ?? undefined}>{c.purpose ?? ""}</td>
                   <td className="cc-clip">{(c.provider ?? "") + "/" + (c.model ?? "")}</td><td className="cc-num">{n((c.input_tokens ?? 0) + (c.output_tokens ?? 0))}</td>
+                  <td className="cc-num">{c.cost != null ? costText({ [c.currency ?? ""]: c.cost }) : "—"}</td>
                   <td className="cc-clip" title={list(c.masked) || undefined}>{list(c.masked) || "—"}</td><td className="ui-mono cc-clip" title={list(c.tool_calls) || undefined}>{list(c.tool_calls) || "—"}</td>
                   <td className="ui-mono" title={c.prompt_sha256}>{(c.prompt_sha256 ?? "").slice(0, 12)}</td></tr>)}
-                {!recent.length && <tr className="is-static"><td colSpan={9} className="cc-none">No AI calls {agent ? "by " + agentName(agent) + " " : ""}in this period.</td></tr>}
+                {!recent.length && <tr className="is-static"><td colSpan={10} className="cc-none">No AI calls {agent ? "by " + agentName(agent) + " " : ""}in this period.</td></tr>}
               </tbody>
             </table>}
             {tab === "agents" && <table className="cc-list-table" aria-label="By agent">
-              <thead><tr><th scope="col">Agent</th><th scope="col" className="cc-num">Calls</th><th scope="col" className="cc-num">Tokens</th></tr></thead>
+              <thead><tr><th scope="col">Agent</th><th scope="col" className="cc-num">Calls</th><th scope="col" className="cc-num">Tokens</th><th scope="col" className="cc-num">Cost</th></tr></thead>
               <tbody>{(g.by_agent ?? []).map((x) => <tr key={x.bot_path} title="Show this agent's calls" onClick={rowClick(() => { setAgent(x.bot_path); setTab("recent"); })}>
-                <td><span className="cc-aico" aria-hidden="true">A</span>{agentName(x.bot_path)}</td><td className="cc-num">{n(x.calls)}</td><td className="cc-num">{n(x.tokens)}</td></tr>)}
-                {!(g.by_agent ?? []).length && <tr className="is-static"><td colSpan={3} className="cc-none">No calls.</td></tr>}</tbody>
+                <td><span className="cc-aico" aria-hidden="true">A</span>{agentName(x.bot_path)}</td><td className="cc-num">{n(x.calls)}</td><td className="cc-num">{n(x.tokens)}</td><td className="cc-num">{costText(x.cost)}</td></tr>)}
+                {!(g.by_agent ?? []).length && <tr className="is-static"><td colSpan={4} className="cc-none">No calls.</td></tr>}</tbody>
             </table>}
             {tab === "models" && <table className="cc-list-table" aria-label="By model">
-              <thead><tr><th scope="col">Provider</th><th scope="col">Model</th><th scope="col" className="cc-num">Calls</th><th scope="col" className="cc-num">Tokens in</th><th scope="col" className="cc-num">Tokens out</th></tr></thead>
+              <thead><tr><th scope="col">Provider</th><th scope="col">Model</th><th scope="col" className="cc-num">Calls</th><th scope="col" className="cc-num">Tokens in</th><th scope="col" className="cc-num">Tokens out</th><th scope="col" className="cc-num">Cost</th></tr></thead>
               <tbody>{(g.by_model ?? []).map((x) => <tr key={x.provider + x.model} className="is-static"><td>{x.provider}</td><td>{x.model ?? ""}</td><td className="cc-num">{n(x.calls)}</td>
-                <td className="cc-num">{n(x.input_tokens)}</td><td className="cc-num">{n(x.output_tokens)}</td></tr>)}
-                {!(g.by_model ?? []).length && <tr className="is-static"><td colSpan={5} className="cc-none">No calls.</td></tr>}</tbody>
+                <td className="cc-num">{n(x.input_tokens)}</td><td className="cc-num">{n(x.output_tokens)}</td><td className="cc-num">{costText(x.cost)}</td></tr>)}
+                {!(g.by_model ?? []).length && <tr className="is-static"><td colSpan={6} className="cc-none">No calls.</td></tr>}</tbody>
             </table>}
           </div>
         </div>

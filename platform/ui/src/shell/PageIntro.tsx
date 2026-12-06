@@ -49,6 +49,7 @@ export const PAGE_INTROS: Record<string, string> = {
   "page:skills": "Reusable, tested prompts that agents call by name.",
   "page:knowledge": "Documents that AI steps search to answer from your own content.",
   "page:governance": "A record of every AI call: who, which model, and what was masked.",
+  "page:ai-agents": "Each live AI agent: its runs, AI calls, cost and what people said about its answers.",
   "page:docautomation": "Every document process: how it is set up and what is happening.",
   "docs:overview": "Every document process: how it is set up and what is happening.",
   "docs:inbox": "Documents waiting for review, and the ones already handled.",

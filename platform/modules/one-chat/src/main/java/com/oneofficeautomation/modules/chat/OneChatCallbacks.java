@@ -44,6 +44,7 @@ final class OneChatCallbacks {
     private final ChatModel model;
     private final OneChatService service;
     private final PersonTokens tokens;
+    private final RunExplain explain;
 
     OneChatCallbacks(ModuleContext ctx, Chat chat, ChatModel model, OneChatService service, PersonTokens tokens) {
         this.ctx = ctx;
@@ -52,6 +53,7 @@ final class OneChatCallbacks {
         this.model = model;
         this.service = service;
         this.tokens = tokens;
+        this.explain = new RunExplain(ctx, model, settings);
     }
 
     /** One callback; route is what follows /api/onechat-callback/. Always answers (true). */
@@ -125,7 +127,18 @@ final class OneChatCallbacks {
             switch (key) {
                 case "model": return model(u, p.area(), ctx.jsonBody(ex));
                 case "audit": return audit(p, ctx.jsonBody(ex));
-                case "runs": if (r.equals("runs")) return startRun(p, cp, ctx.jsonBody(ex)); break;
+                case "runs":
+                    if (r.equals("runs")) return startRun(p, cp, ctx.jsonBody(ex));
+                    // Phase 4.12: why one of the person's runs failed (the same answer as POST /api/runs/{id}/explain)
+                    if (r.endsWith("/explain") && r.chars().filter(c -> c == '/').count() == 2) {
+                        allowed(cp, "read");
+                        if (!chat.canViewRuns(cp)) throw denied("see runs");
+                        String id = r.substring("runs/".length(), r.length() - "/explain".length());
+                        run(u, id);   // only the person's own runs, as GET runs/{id}
+                        Map<String, Object> b = ctx.jsonBody(ex);
+                        return explain.explain(u, id, b.get("lang") instanceof String l ? l : null);
+                    }
+                    break;
                 case "admin/actions": return adminAction(p, cp, ctx.jsonBody(ex));
                 case "notices": return notice(u, ctx.jsonBody(ex));
                 case "studio/check": return check(ctx.jsonBody(ex));

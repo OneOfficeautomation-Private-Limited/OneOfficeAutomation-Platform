@@ -309,7 +309,9 @@ The **Assistant** button in the top bar opens **Agent assistant** with two tabs:
 - **Build from a description**: describe the job ("Read invoices.csv, and for every row with amount above 1000 send an
   email to approvals@company.com with the invoice number"), choose a **Model Connection** and click
   **Generate steps**. Review the proposed steps and click **Insert into the agent**. They go where the canvas hint says;
-  new variables come with them. Problems to fix are listed. Always review before running.
+  new variables come with them. Problems to fix are listed. Always review before running. When Studio is signed in to
+  One CommandCenter, **Helpful** and **Not helpful** under the suggestion tell your administrators whether it was
+  useful (with an optional comment; the description and the suggestion are kept with it, personal data masked).
 - **Explain this agent**: the agent in plain words (what it needs, what it returns, each step). **Copy** puts it on the
   clipboard, handy for documentation or a hand-over. **Word (.docx)** downloads a design document for the agent:
   its purpose, inputs, outputs and variables, the toolkits it uses, its steps in plain words (main steps, each subflow,

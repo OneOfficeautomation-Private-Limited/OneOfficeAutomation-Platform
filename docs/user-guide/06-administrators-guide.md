@@ -652,7 +652,7 @@ test something (**Send a test e-mail** and the like) use the saved settings, so 
 | | Approvals outside the Task inbox | **Approve and reject from e-mail, Teams and phone** (off at first; needs the **Public address**): each person a task is given to gets their own Approve and Reject links, signed by One CommandCenter. A link opens a page that asks to confirm, so a mail scanner that opens links decides nothing, and the task is decided as that person with the inbox's own checks (`task.link_used` in Audit Trail). **Links work for** (1 to 720 hours, 72 at first). **Teams channel webhook**: a vault reference to the address of a Teams Workflows webhook ("Post to a channel when a webhook request is received"), which must be https://; each new form or approval posts an Adaptive Card there, with Approve and Reject when the task is for one person. **Push server for phones**: an ntfy server (ntfy.sh, or one on your own network) and its token, when it needs one; people turn phone notifications on themselves under their account menu. **Send a test Teams card** checks the channel |
 | | Proxy | **Proxy for outgoing connections** and **Reach these directly**, for One CommandCenter's own connections (single sign-on, Git, AI, external vaults). Runners have their own proxy (`ooa agent network`) |
 | | SIEM | **Syslog target** (`host:port`) and **Syslog protocol** (UDP or TCP); **HTTPS collector** (an address that takes every audit entry as JSON, such as Splunk's HTTP Event Collector, Microsoft Sentinel, Elastic or QRadar), **Collector token** (a vault reference) and **Collector sign-in** (**Bearer token** or **Splunk HTTP Event Collector**). **Send a test syslog message** and **Send a test SIEM entry** check them |
-| **Data retention and backups** | Keep history | **Keep step logs for**, **Keep runs for**, **Keep audit entries for** (at least 90 days, older ones archived to `audit-archive`), **Keep AI call records for**, **Keep finished work-queue items for**, **Keep runners' CPU and memory history for** (90 days at first), **Keep trigger history for** (each time a trigger fired, shown on its History tab; 90 days at first) (0 = always); **Remove old runs now…** asks first, and uses the saved numbers |
+| **Data retention and backups** | Keep history | **Keep step logs for**, **Keep runs for**, **Keep audit entries for** (at least 90 days, older ones archived to `audit-archive`), **Keep AI call records for**, **Keep feedback on AI answers for** (365 days at first), **Keep finished work-queue items for**, **Keep runners' CPU and memory history for** (90 days at first), **Keep trigger history for** (each time a trigger fired, shown on its History tab; 90 days at first) (0 = always); **Remove old runs now…** asks first, and uses the saved numbers |
 | | Backups | **Back up every** (hours, 0 = never), **Keep backups for** (7 days by default), **Backup folder**; **Back up now**. One zip holds every table, the repository files and the configuration, never the vault key |
 | **This One CommandCenter** | | The database (engine, server, name, account, encryption, schema version, size; changed with `ooa db`) and the nodes, with the one that leads background work. Every node needs the same `OOA_MASTER_KEY` |
 
@@ -781,6 +781,17 @@ change anyone's skills.
 with personal data masked, calls where the AI used tools, average answer time, **By model**, **By agent** and **Recent
 AI calls** with the prompt's fingerprint (SHA-256). Prompts are never stored. **Operations > AI usage** opens the same
 page.
+
+**Monitor > AI agents** (needs `audit.view`, next to AI governance) lists each live agent that has **Run AI agent**
+steps: its folder, steps, model connections, runs and success rate, AI calls, tokens, cost, how many people found its
+answers helpful or not, the last run and code analysis findings, over 7, 30, 90 days or a year. Click an agent for the
+same figures per AI agent step and the latest feedback comments. Use it to spot an agent that fails often, costs more
+than expected or gets many **Not helpful** marks, then open its runs (Trace tab) or its code analysis.
+
+People give that feedback with **Helpful** or **Not helpful** under AI answers: in One Chat, under "Why did this fail?",
+on an AI agent step in a run's details, and in the Studio assistant. One CommandCenter keeps the question and
+the answer beside it with personal data masked, for 365 days unless you change **Keep feedback on AI answers for**
+(Settings > Keep history).
 
 To set masking, the models allowed and a content check for all the agents of a folder, use an **AI guardrails**
 policy (section 10). It wins over a connection's own content check.

@@ -60,6 +60,8 @@ public final class EventSubscriptions {
     private volatile List<Sub> subs;
     private volatile long subsAt;
     private volatile Thread dispatcher;
+    /** Trace export (Phase 4.11): each finished run's trace to an OpenTelemetry collector, set on the same page. */
+    public final TraceExport traces;
     /** The runners seen online at the leader's last look (null until its first look, which only takes note). */
     private Set<String> online;
 
@@ -72,6 +74,7 @@ public final class EventSubscriptions {
         this.db = cr.db;
         senders = new ScheduledThreadPoolExecutor(4, r -> { Thread t = new Thread(r, "ooa-events-send"); t.setDaemon(true); return t; });
         senders.setRemoveOnCancelPolicy(true);
+        traces = new TraceExport(cr);
     }
 
     // ===================== events in =====================
@@ -108,6 +111,7 @@ public final class EventSubscriptions {
             case "run.pause" -> emit("run.paused", Map.of("run_id", id, "by", String.valueOf(entry.get("actor"))));
             case "run.resume" -> emit("run.resumed", Map.of("run_id", id, "by", String.valueOf(entry.get("actor"))));
             case "run.finish", "run.lost" -> {
+                traces.runEnded(id);   // Phase 4.11: its trace to the OpenTelemetry collector, when trace export is on
                 String status = action.equals("run.lost") ? "failed" : statusOf(entry.get("details"));
                 Map<String, Object> d = new LinkedHashMap<>(Map.of("run_id", id, "status", status));
                 if (action.equals("run.lost")) d.put("error_code", "AGENT.LOST");

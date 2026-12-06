@@ -424,6 +424,13 @@ class OneChatServiceTest {
 
         assertEquals(200, as("jane", "chat", "GET", "runs?limit=5", null).statusCode());
         assertEquals(404, as("jane", "chat", "GET", "runs/run_nope", null).statusCode());
+        // Phase 4.12: why one of the person's runs failed; another person's run is not found
+        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, finished, cancel_requested, pause_requested, error) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "run_jane_failed", ChatTest.AGING, 1, device, "failed", "jane", "chat", Instant.now(), Instant.now(), false, false,
+                JsonLite.write(Map.of("code", "RUN.TIMEOUT", "message", "Run exceeded its maximum duration")));
+        Map<String, Object> why = json(as("jane", "chat", "POST", "runs/run_jane_failed/explain", Map.of("lang", "en")));
+        assertEquals("RUN.TIMEOUT", ((Map<String, Object>) why.get("plain")).get("code"));
+        assertEquals(404, as("val", "chat", "POST", "runs/run_jane_failed/explain", Map.of()).statusCode(), "only the person's own runs");
         cr.platform.updateSettings(admin, Map.of("chat_tool_read", "never"), null);
         assertEquals(403, as("jane", "chat", "GET", "runs", null).statusCode());
         cr.platform.updateSettings(admin, Map.of("chat_tool_read", "always"), null);

@@ -5,7 +5,8 @@
 The AI capabilities of ONEOFFICEAUTOMATION and the controls around them: Model Connections (providers, roles,
 budgets and limits, personal-data masking, content check, connection test), AI governance, the AI calls of a run,
 Prompt Skills, the generative AI, AI agent and web goal agent actions, Knowledge Q&A, document extraction with
-confidence, the Studio assistant, and AI assistants connecting over the Model Context Protocol (MCP).
+confidence, the Studio assistant, AI assistants connecting over the Model Context Protocol (MCP), the AI agents
+overview and people's feedback on AI answers.
 
 ## Contents
 
@@ -23,7 +24,8 @@ confidence, the Studio assistant, and AI assistants connecting over the Model Co
 12. Document intelligence and confidence
 13. The Studio assistant
 14. AI assistants over MCP
-15. Retention, permissions and audit
+15. AI agents overview and feedback on answers
+16. Retention, permissions and audit
 
 ## 1. Model Connections
 
@@ -93,11 +95,17 @@ Every model call made by a run is reported with the run's result and kept:
 
 | Recorded | Not recorded |
 | --- | --- |
-| Time, agent, person, purpose, provider, model, connection, input and output tokens, answer time, what was masked, the tools the AI asked for, a SHA-256 fingerprint of the prompt | The prompt and the answer |
+| Time, agent, person, purpose, provider, model, connection, input and output tokens, answer time, what was masked, the tools the AI asked for, a SHA-256 fingerprint of the prompt, the step and the sub-run (child agent or AI agent tool run) it came from, and its cost | The prompt and the answer |
 
-- A run's details have an **AI calls** tab listing its calls in order. A run reports at most 500 calls.
+- **Cost.** One CommandCenter works out each call's cost when it stores the run's calls, from the connection's prices
+  per 1,000 input and output tokens, in the connection's currency. Runners never get the prices, and a figure a runner
+  sends is not taken. A connection without prices gives no cost. Amounts in different currencies are shown side by
+  side, never added together.
+- A run's details have an **AI calls** tab listing its calls in order, with their cost, and a **Trace** tab placing each
+  call under its step ([document 11](11-operations-audit-and-dashboards.md)). A run reports at most 500 calls.
 - **AI governance** (Monitor > AI governance, `audit.view`) lists every AI call over a chosen period, with totals by model,
-  agent and person, masking and tool use, and the latest calls with their fingerprints.
+  agent and person, cost per currency (in the figures, per agent, per model and on each call), masking and tool use,
+  and the latest calls with their fingerprints.
 
 ## 7. Prompt Skills
 
@@ -195,14 +203,54 @@ only when the name is free; inserted steps get fresh ids and stay selected for r
 | Runner, wait | The runner given in `mcp_runner`; each call waits up to `mcp_timeout_seconds` (10-3600, default 120) |
 | Runs | Normal runs with source `mcp` at priority 5, as that user and with their permissions, in Agent Activity and the audit trail |
 
-## 15. Retention, permissions and audit
+## 15. AI agents overview and feedback on answers
+
+**Monitor > AI agents** (in the AI governance group, `audit.view`) lists each agent whose live production version has
+at least one enabled **Run AI agent** step, among the agents the person may see. The figures cover 7, 30 (the default),
+90 days or a year:
+
+| Column | Meaning |
+| --- | --- |
+| Agent, folder, version | The live production version |
+| AI steps, connections | Its AI agent steps and the model connections they use |
+| Runs, success rate | Runs of the agent started in the period; the success rate counts runs that ended (succeeded out of succeeded and failed) |
+| AI calls, tokens, cost | From the AI call records of those runs (section 6); cost per currency, never added across currencies |
+| Feedback | Thumbs up and down given on the agent's runs (AI agent steps and "Why did this fail?" answers) |
+| Last run, findings | The latest run, and the code analysis errors and warnings of the live version |
+
+Clicking an agent opens a panel with the same figures for each AI agent step (its connection, model, number of tools
+and limits; the runs with AI calls from that step; failed runs that stopped at that step; tokens, cost and feedback)
+and the latest 20 feedback comments. The page never opens agent files: the AI agent steps of each version are indexed
+at check-in, and versions made live without one are indexed once at start and then every hour by the leading node.
+No evaluation scores are worked out.
+
+**Feedback on AI answers.** People can say whether an AI answer helped with **Helpful** or **Not helpful** (thumbs up
+or down) and an optional comment of up to 1,000 characters:
+
+| Where | What it is about |
+| --- | --- |
+| One Chat | Each answer of the assistant, and a "Why did this fail?" answer |
+| A run's details | The AI-written part of "Why did this fail?", and each finished AI agent step (Steps tab; the values the step set are kept as the answer) |
+| Studio assistant | A suggestion from **Build from a description**, when Studio is signed in to One CommandCenter |
+
+The thumbs is kept at once and a comment is added to it; giving another thumbs for the same answer changes the first
+one. Beside it, One CommandCenter keeps a snapshot of the question and the answer (each cut at 2,000 characters) with
+personal data masked by the same patterns as model calls. For an answer about a run, the person must be allowed to see
+the run, and the agent is taken from the run. Feedback is audited as `ai.feedback` without the texts. API:
+`POST /api/ai/feedback` with `kind` (`chat`, `run_explain`, `studio_assistant`, `agent_step`), `rating` (1 or -1, or
+`up` / `down`), `ref`, and as needed `run_id`, `step_id`, `connection`, `question`, `answer` and `comment`.
+
+## 16. Retention, permissions and audit
 
 - `ai_call_retention_days` (Settings, 0 keeps them) removes older AI call records once an hour (`ai.calls_purged`).
+- `ai_feedback_retention_days` (Settings, 365 at first, 0 keeps it) removes older feedback on AI answers with its
+  snapshots once an hour (`ai.feedback_purged`). Feedback moves with the run history when a tenant is moved.
 
 | Action | Permission |
 | --- | --- |
 | Manage and test model connections | `connections.manage` |
-| See AI governance | `audit.view` |
+| See AI governance and Monitor > AI agents | `audit.view` |
+| Give feedback on an AI answer | Any signed-in person; for an answer about a run, `runs.view` and access to the run's folder |
 | See and run Prompt Skills | `skills.view` |
 | Create and change own Prompt Skills | `skills.manage` |
 | Change anyone's Prompt Skills | `skills.all` |

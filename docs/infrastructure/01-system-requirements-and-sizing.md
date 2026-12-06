@@ -178,7 +178,7 @@ space on the data folder's volume.
 Retention settings that keep the database small (Administration > Settings): `run_retention_days`,
 `run_log_retention_days`, `ai_call_retention_days`, `work_item_retention_days` (0 keeps everything),
 `runner_usage_retention_days` (runners' CPU and memory every 5 minutes; default 90 days), `trigger_history_retention_days`
-(each trigger's firings; default 90 days), and
+(each trigger's firings; default 90 days), `ai_feedback_retention_days` (feedback on AI answers; default 365 days), and
 `audit_retention_days` (0, or at least 90).
 
 ## 10. Memory settings of the Java process

@@ -2,13 +2,17 @@
 Writes docs/reference/error-codes.md: every error code the platform raises, what it means and what to do, read from the
 code (error batch E9, 13 Nov 2026). Run from the repository root:  python -I docs/research/tools/make-error-catalogue.py
 CommandFixesTest fails when a code in the code is missing from the page, so new codes come with a fresh page.
+
+Phase 4.12 (6 Dec 2026): it also writes the same catalogue, compact, as a resource of the one-chat module
+(error-catalogue.json: {code: [what it means, what to do]}), which "Why did this fail?" reads at run time.
 """
-import os, re, sys
+import json, os, re, sys
 from collections import defaultdict
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')
 PLATFORM = os.path.join(ROOT, 'platform')
 OUT = os.path.join(ROOT, 'docs', 'reference', 'error-codes.md')
+RESOURCE = os.path.join(PLATFORM, 'modules', 'one-chat', 'src', 'main', 'resources', 'com', 'oneofficeautomation', 'modules', 'chat', 'error-catalogue.json')
 NEW = re.compile(r'new (ActionException|OoaException)\(')
 CONST = re.compile(r'(?:static\s+)?final\s+String\s+(\w+)\s*=\s*"([^"]*)"\s*;')
 
@@ -113,6 +117,11 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(out))
     print(len(codes), 'codes ->', os.path.relpath(OUT, ROOT))
+    # the compact form for "Why did this fail?": the first message and the first fix of each code
+    compact = {code: [codes[code]['messages'][0] if codes[code]['messages'] else '', codes[code]['fixes'][0] if codes[code]['fixes'] else ''] for code in sorted(codes)}
+    os.makedirs(os.path.dirname(RESOURCE), exist_ok=True)
+    open(RESOURCE, 'w', encoding='utf-8', newline='\n').write(json.dumps(compact, ensure_ascii=False, separators=(',', ':'), sort_keys=True) + '\n')
+    print(len(compact), 'codes ->', os.path.relpath(RESOURCE, ROOT))
 
 if __name__ == '__main__':
     main()

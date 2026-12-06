@@ -325,6 +325,8 @@ public final class StudioServer {
             sendJson(ex, 200, describeChangeInfo());
         } else if (method.equals("POST") && route.equals("assistant/describe-change")) {
             sendJson(ex, 200, describeChange((Map<String, Object>) body(ex)));
+        } else if (method.equals("POST") && route.equals("ai/feedback")) {
+            sendJson(ex, 200, aiFeedback((Map<String, Object>) body(ex)));
         } else if (method.equals("GET") && route.equals("deps")) {
             sendJson(ex, 200, dependencies(query(ex).getOrDefault("path", "")));
         } else if (route.equals("snippets")) {
@@ -994,6 +996,15 @@ public final class StudioServer {
     Map<String, Object> assistantFeedback(Map<String, Object> req) {
         if (cr == null || !cr.connected()) return Map.of("sent", false, "reason", "not_signed_in");
         try { return cr.call("POST", "assistants/studio/feedback", req, true, java.time.Duration.ofSeconds(20)); }
+        catch (OoaException e) { return Map.of("sent", false, "reason", e.getMessage()); }
+    }
+
+    /** Phase 4.13: thumbs up or down on the assistant's suggestion, kept by One CommandCenter while Studio is signed in to it. */
+    Map<String, Object> aiFeedback(Map<String, Object> req) {
+        if (cr == null || !cr.connected()) return Map.of("sent", false, "reason", "not_signed_in");
+        Map<String, Object> b = new LinkedHashMap<>(req);
+        b.put("kind", "studio_assistant");
+        try { Map<String, Object> r = new LinkedHashMap<>(cr.call("POST", "ai/feedback", b, true, java.time.Duration.ofSeconds(20))); r.put("sent", true); return r; }
         catch (OoaException e) { return Map.of("sent", false, "reason", e.getMessage()); }
     }
 

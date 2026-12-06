@@ -1,8 +1,9 @@
 import "./consoleApi";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CrApi } from "../../api/cr";
+import type { CrApi, RunExplanation } from "../../api/cr";
 import type { ChatMessage, ChatSummary } from "./consoleApi";
-import { Button, HelpButton, TextInput, type HelpTopic } from "../../components";
+import { WhyFailedAnswer } from "../../console/WhyFailed";
+import { AiFeedback, Button, HelpButton, TextInput, type HelpTopic } from "../../components";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
@@ -21,6 +22,8 @@ const HELP: HelpTopic = { title: "One Chat", about: "Ask for an agent by its nam
     { name: "Your yes", text: "Before running anything that changes data, the chat asks; answer Yes, run it or No." },
     { name: "Approvals", text: "Agents marked R3 also need someone else's approval in the Task inbox; never your own." },
     { name: "Afterwards", text: "The chat says when a run it started finishes or fails. New chat starts over." },
+    { name: "Why did it fail?", text: "A failed run's message has this button; ask \"why did my run fail?\" for your latest failed runs. The answer comes from the error catalogue, with a short AI-written explanation when AI is on." },
+    { name: "Helpful or not", text: "The thumbs under an answer tell your administrators whether it helped; add a comment if you like. Your question and the answer are kept with it, personal data masked." },
     { name: "Settings", text: "Administrators choose how the chat understands requests (rules only, AI model, or both) under Settings." },
   ] };
 
@@ -87,7 +90,7 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
       const r = await api.chat(session, t, lang());
       setSession(r.session_id);
       setMessages((m) => [...m, { role: "assistant", text: r.reply, kind: r.kind, run_id: r.run_id, task_id: r.task_id, confirmation: r.confirmation,
-        rows: r.rows, columns: r.columns, page: r.page, notice: r.notice }]);
+        rows: r.rows, columns: r.columns, page: r.page, notice: r.notice, actions: r.actions }]);
     } catch (e) {
       if (code(e) === "CR.NOT_FOUND") setSession(null);   // the chat expired on the server: the next message starts a new one
       setMessages((m) => [...m, { role: "assistant", text: message(e), kind: "error" }]);
@@ -135,6 +138,20 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
     try { const all = await api.chatHistory(id); setSession(id); setMessages(all); }
     catch (e) { setMessages((m) => [...m, { role: "assistant", text: message(e), kind: "error" }]); }
   };
+  // Phase 4.12: "Why did it fail?" answers, by run, shown under the message that offered the button
+  const [why, setWhy] = useState<Record<string, { busy?: boolean; answer?: RunExplanation; error?: string }>>({});
+  const explain = (runId: string) => {
+    if (why[runId]?.busy) return;
+    setWhy((w) => ({ ...w, [runId]: { busy: true } }));
+    api.explainRun(runId, lang().slice(0, 2).toLowerCase()).then((answer) => setWhy((w) => ({ ...w, [runId]: { answer } })),
+      (e) => setWhy((w) => ({ ...w, [runId]: { error: message(e) } })));
+  };
+  // Phase 4.13: thumbs on the chat's answers, kept with the question that asked
+  const rateAnswer = (i: number) => (rating: 1 | -1, comment?: string) => {
+    let question: string | undefined;
+    for (let j = i - 1; j >= 0; j--) if (messages[j].role === "user") { question = messages[j].text; break; }
+    return api.aiFeedback({ kind: "chat", rating, comment, ref: "chat:" + (session ?? "new") + ":" + i, question, answer: messages[i].text });
+  };
   const last = messages[messages.length - 1];
   const submit = (e: React.FormEvent) => { e.preventDefault(); const t = text; setText(""); send(t); };
   return (
@@ -163,6 +180,7 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
                 : m.kind === "awaiting_approval" ? <div className="cc-chat-card is-approval" role="group" aria-label="Waiting for approval">
                     <span className="cc-chat-text" data-no-i18n="">{m.text}</span><span className="cc-chat-pill is-wait">Waiting for approval</span></div>
                 : <span className="cc-chat-text" data-no-i18n="">{m.text}</span>}
+              {m.role === "assistant" && session && ["answer", "question", "not_understood"].includes(m.kind ?? "") && <AiFeedback compact send={rateAnswer(i)} />}
               {m === last && m.kind === "confirm" && !m.confirmation && !busy && (
                 <div className="cc-chat-actions">
                   <Button kind="primary" onClick={() => send("yes")}>Yes, run it</Button>
@@ -170,8 +188,16 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
                 </div>)}
               {!!m.rows?.length && <ToolTable rows={m.rows} columns={m.columns} />}
               {m.page && m.role === "assistant" && m.kind !== "confirm" && <a className="cc-link cc-chat-page-link" href={m.page}>Open the page</a>}
-              {m.run_id && (m.kind === "started" || String(m.kind ?? "").startsWith("run_")) && (
-                <div className="cc-chat-actions"><Button onClick={onOpenRuns}>Open Agent Runs</Button></div>)}
+              {(m.run_id && (m.kind === "started" || String(m.kind ?? "").startsWith("run_")) || !!m.actions?.length) && (
+                <div className="cc-chat-actions">
+                  {m.actions?.filter((a) => a.kind === "explain").map((a) => <Button key={a.run_id} disabled={why[a.run_id]?.busy} onClick={() => explain(a.run_id)}
+                    aria-label={(m.actions!.length > 1 ? a.label + " (" + a.run_id + ")" : a.label)}>{m.actions!.length > 1 ? a.label + " " + a.run_id : a.label}</Button>)}
+                  {m.run_id && (m.kind === "started" || String(m.kind ?? "").startsWith("run_")) && <Button onClick={onOpenRuns}>Open Agent Runs</Button>}
+                </div>)}
+              {m.actions?.filter((a) => a.kind === "explain" && (why[a.run_id]?.answer || why[a.run_id]?.error)).map((a) => <div key={a.run_id} className="cc-chat-why">
+                <WhyFailedAnswer answer={why[a.run_id]?.answer ?? null} error={why[a.run_id]?.error ?? null} label={(x) => x}
+                  feedback={(ans) => <AiFeedback send={(rating, comment) => api.aiFeedback({ kind: "run_explain", rating, comment, ref: "run_explain:" + a.run_id, run_id: a.run_id,
+                    connection: ans.ai?.connection ?? undefined, question: "Why did this run fail? " + ans.plain.code + ": " + ans.plain.message, answer: ans.ai?.text })} />} /></div>)}
             </div>))}
           {busy && <div className="cc-chat-msg is-assistant is-busy" aria-label="Waiting for the reply">…</div>}
         </div>

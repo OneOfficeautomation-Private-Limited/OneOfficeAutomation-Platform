@@ -94,6 +94,12 @@ public final class Messages {
         put("no_runs", "You have no runs yet.", "Sie haben noch keine Läufe.", "Vous n'avez encore aucune exécution.", "Todavía no tiene ejecuciones.",
                 "まだ実行はありません。");
         put("recent_runs", "Your recent runs:", "Ihre letzten Läufe:", "Vos exécutions récentes :", "Sus ejecuciones recientes:", "最近の実行:");
+        put("failed_runs", "Your latest failed runs (ask why one failed with its button):", "Ihre letzten fehlgeschlagenen Läufe (fragen Sie mit der Schaltfläche, warum einer fehlschlug):",
+                "Vos dernières exécutions en échec (demandez pourquoi l'une a échoué avec son bouton) :", "Sus últimas ejecuciones fallidas (pregunte por qué falló una con su botón):",
+                "最近失敗した実行 (ボタンで失敗の理由を確認できます):");
+        put("no_failed_runs", "None of your recent runs failed.", "Keiner Ihrer letzten Läufe ist fehlgeschlagen.", "Aucune de vos exécutions récentes n'a échoué.",
+                "Ninguna de sus ejecuciones recientes ha fallado.", "最近の実行で失敗したものはありません。");
+        put("why_failed_button", "Why did it fail?", "Warum ist er fehlgeschlagen?", "Pourquoi a-t-elle échoué ?", "¿Por qué falló?", "失敗した理由");
         put("not_understood", "Sorry, I didn't understand that. Ask for an agent by its name, or ask \"what are my runs?\".",
                 "Das habe ich leider nicht verstanden. Fragen Sie nach einem Agenten über seinen Namen oder fragen Sie „what are my runs?“.",
                 "Désolé, je n'ai pas compris. Demandez un agent par son nom, ou demandez « what are my runs? ».",

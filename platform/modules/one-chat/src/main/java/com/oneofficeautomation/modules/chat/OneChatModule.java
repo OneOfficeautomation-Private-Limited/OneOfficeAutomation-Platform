@@ -162,6 +162,14 @@ public final class OneChatModule implements CommandCenterModule {
             ctx.sendJson(ex, 200, v);
         });
 
+        // Phase 4.12: "Why did this fail?" (POST /api/runs/{id}/explain, which the kernel hands to this route with the run id)
+        RunExplain explain = new RunExplain(ctx, models, chat.settings());
+        ctx.route("run-explain", (ex, u, m, route, ip) -> {
+            if (!m.equals("POST") || route.isEmpty() || route.contains("/")) throw ModuleContext.notFound("The route /api/runs/" + route + "/explain");
+            Map<String, Object> b = ctx.jsonBody(ex);
+            ctx.sendJson(ex, 200, explain.explain(u, route, b.get("lang") instanceof String l ? l : null));
+        });
+
         // the AI assistants' settings (S2): Settings > AI assistants, My account > AI assistants, Studio's assistant
         AssistantSettings.define(ctx);
         StudioAssistant studio = new StudioAssistant(chat.settings(), models, service, modelCheck);
