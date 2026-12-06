@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 const ROW: AiAgentRow = { path: "Fin/Reply.flow.json", name: "Reply to customers", folder: "Fin", version: 3, steps: ["s2", "s3"], connections: ["priced", ""],
   runs: 4, succeeded: 3, failed: 1, success_rate: 0.75, ai_calls: 4, input_tokens: 165, output_tokens: 35, cost: { EUR: 0.9 },
   feedback: { up: 2, down: 1 }, last_run: { id: "r4", status: "failed", created: "2026-12-04T10:00:00Z" }, findings: { errors: 0, warnings: 2 } };
-const DETAIL: AiAgentDetail = { ...ROW, days: 30, step_details: [
+const DETAIL: AiAgentDetail = { ...ROW, findings: { errors: 1, warnings: 1 }, days: 30, step_details: [
   { step_id: "s2", connection: "priced", provider: "openai_compatible", model: "m1", tools: 2, sensitive_tools: 1, max_steps: 12, max_tokens_total: 40000, max_duration_seconds: null,
     runs: 3, failed: 1, success_rate: 0.667, ai_calls: 3, input_tokens: 160, output_tokens: 30, cost: { EUR: 0.85 }, feedback: { up: 2, down: 1 } }],
   comments: [{ ts: "2026-12-04T10:01:00Z", username: "asha", kind: "agent_step", rating: -1, comment: "Promised a refund it may not give", step_id: "s2", run_id: "r4" }] };
@@ -50,7 +50,8 @@ describe("Monitor > AI agents (Phase 4.13)", () => {
     const panel = await screen.findByRole("dialog", { name: "AI agent Reply to customers" });
     const steps = await within(panel).findByRole("table", { name: "AI agent steps" });
     const s2 = within(steps).getAllByRole("row")[1];
-    expect(within(s2).getByText("2 (1 need approval)")).toBeTruthy();
+    expect(within(s2).getByText("2 (1 needs approval)")).toBeTruthy();
+    expect(within(panel).getByText("1 error, 1 warning")).toBeTruthy();
     expect(within(s2).getByText("12 model turns, 40,000 tokens")).toBeTruthy();
     expect(within(s2).getByText("67%")).toBeTruthy();
     expect(within(panel).getByText("Promised a refund it may not give")).toBeTruthy();

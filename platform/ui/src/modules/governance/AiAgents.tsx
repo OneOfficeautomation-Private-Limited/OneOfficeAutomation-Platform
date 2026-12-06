@@ -14,6 +14,8 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
  * per AI agent step and the latest feedback comments. The list pattern of AI governance; no new design.
  */
 const n = (v?: number | null) => Number(v ?? 0).toLocaleString();
+const count = (v: number, one: string) => n(v) + " " + one + (v === 1 ? "" : "s");
+const findingsText = (f: { errors: number; warnings: number }) => count(f.errors, "error") + ", " + count(f.warnings, "warning");
 const rate = (v: number | null) => v == null ? "—" : Math.round(v * 100) + "%";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const connections = (c: string[]) => c.map((x) => x || "Default model").join(", ") || "—";
@@ -74,7 +76,7 @@ export function AiAgentsPage({ api }: { api: CrApi }) {
                 <td><span aria-label={r.feedback.up + " up, " + r.feedback.down + " down"}>{"+" + r.feedback.up + " / −" + r.feedback.down}</span></td>
                 <td>{r.last_run ? <a className="cc-link" href={"#/activity?run=" + encodeURIComponent(r.last_run.id)} onClick={(e) => e.stopPropagation()}>
                   {(STATUS[r.last_run.status] ?? r.last_run.status) + ", " + new Date(r.last_run.created).toLocaleDateString()}</a> : "—"}</td>
-                <td>{r.findings ? (r.findings.errors + r.findings.warnings ? r.findings.errors + " errors, " + r.findings.warnings + " warnings" : "None") : "—"}</td>
+                <td>{r.findings ? (r.findings.errors + r.findings.warnings ? findingsText(r.findings) : "None") : "—"}</td>
               </tr>)}
               {!rows.length && <tr className="is-static"><td colSpan={12} className="cc-none">No live agent has AI agent steps, or none in folders you may see.</td></tr>}
             </tbody>
@@ -100,7 +102,7 @@ function AiAgentPanel({ api, path, days, onClose }: { api: CrApi; path: string; 
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
   }, [onClose]);
-  const limits = (s: AiAgentDetail["step_details"][number]) => [s.max_steps != null ? s.max_steps + " model turns" : "", s.max_tokens_total != null ? n(s.max_tokens_total) + " tokens" : "",
+  const limits = (s: AiAgentDetail["step_details"][number]) => [s.max_steps != null ? count(s.max_steps, "model turn") : "", s.max_tokens_total != null ? n(s.max_tokens_total) + " tokens" : "",
     s.max_duration_seconds ? s.max_duration_seconds + " s" : ""].filter(Boolean).join(", ") || "Defaults";
   return (
     <aside className="cc-run-panel" role="dialog" aria-modal="false" aria-label={"AI agent " + (d?.name ?? path)}>
@@ -119,7 +121,7 @@ function AiAgentPanel({ api, path, days, onClose }: { api: CrApi; path: string; 
             <dt>Runs</dt><dd>{n(d.runs)} ({rate(d.success_rate)} succeeded)</dd>
             <dt>AI calls</dt><dd>{n(d.ai_calls)} · {n(d.input_tokens + d.output_tokens)} tokens · {costText(d.cost)}</dd>
             <dt>Feedback</dt><dd>{d.feedback.up} up, {d.feedback.down} down</dd>
-            <dt>Findings</dt><dd>{d.findings ? d.findings.errors + " errors, " + d.findings.warnings + " warnings" : "Not analysed"}</dd>
+            <dt>Findings</dt><dd>{d.findings ? findingsText(d.findings) : "Not analysed"}</dd>
           </dl>
           <h3 className="cc-aiagent-h">AI agent steps</h3>
           <table className="cc-list-table cc-aiagent-steps" aria-label="AI agent steps">
@@ -128,7 +130,7 @@ function AiAgentPanel({ api, path, days, onClose }: { api: CrApi; path: string; 
             <tbody>{d.step_details.map((s) => <tr key={s.step_id} className="is-static">
               <td className="ui-mono">{s.step_id}</td>
               <td className="cc-clip" title={[s.connection, s.provider, s.model].filter(Boolean).join(" · ") || undefined}>{s.connection || s.model || "Default model"}</td>
-              <td>{s.tools}{s.sensitive_tools ? " (" + s.sensitive_tools + " need approval)" : ""}</td><td>{limits(s)}</td>
+              <td>{s.tools}{s.sensitive_tools ? " (" + s.sensitive_tools + (s.sensitive_tools === 1 ? " needs" : " need") + " approval)" : ""}</td><td>{limits(s)}</td>
               <td className="cc-num">{n(s.runs)}</td><td className="cc-num">{rate(s.success_rate)}</td><td className="cc-num">{n(s.ai_calls)}</td>
               <td className="cc-num">{n(s.input_tokens + s.output_tokens)}</td><td className="cc-num">{costText(s.cost)}</td><td>{"+" + s.feedback.up + " / −" + s.feedback.down}</td>
             </tr>)}</tbody>
