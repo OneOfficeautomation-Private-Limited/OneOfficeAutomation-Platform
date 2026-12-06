@@ -141,4 +141,10 @@ class OutsideToolsTest {
         for (String action : List.of("outside_tool.create", "outside_tool.disable", "outside_tool.enable", "outside_tool.test", "outside_tool.delete"))
             assertFalse(db.query("SELECT seq FROM audit WHERE action = ?", action).isEmpty(), action);
     }
+
+    @Test void outsideToolsAreNotTakenForToolAgents() {   // 4.9d: mcp:NAME and a2a:NAME in sensitive_tools are not agents to bundle
+        Map<String, Object> flow = Map.of("steps", List.of(Map.of("id", "s1", "action", "ooa.ai_agent/run",
+                "args", Map.of("tools", List.of("refund_order"), "sensitive_tools", List.of("refund_order", "mcp:crm", "a2a:quotes"), "outside_tools", List.of("crm", "quotes")))));
+        assertEquals(List.of("refund_order"), ControlRoom.childBotIds(flow));
+    }
 }

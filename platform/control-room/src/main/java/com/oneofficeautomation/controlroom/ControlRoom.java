@@ -1248,7 +1248,10 @@ public final class ControlRoom {
         audit.record(by.username(), "repo.unlabel", "bot", path, Map.of("label", label), "ok", ip);
     }
 
-    /** Agent ids an agent calls: Run Agent steps and the tools of AI agent steps. */
+    /**
+     * Agent ids an agent calls: Run Agent steps and the tools of AI agent steps. Outside tools named in sensitive_tools
+     * (mcp:NAME, a2a:NAME; Phase 4.9d) are not agents and are left out.
+     */
     @SuppressWarnings("unchecked")
     public static List<String> childBotIds(Map<String, Object> flow) {
         List<String> ids = new ArrayList<>();
@@ -1257,7 +1260,8 @@ public final class ControlRoom {
             if ("core/run_bot".equals(s.get("action")) && a.get("automation") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("core/run_bot".equals(s.get("action")) && a.get("bot") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("ooa.ai_agent/run".equals(s.get("action")))
-                for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String xs && !ids.contains(xs)) ids.add(xs);
+                for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l)
+                    if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:") && !ids.contains(xs)) ids.add(xs);
         }
         return ids;
     }

@@ -1129,7 +1129,7 @@ public final class StudioServer {
             Map<String, Object> args = step.get("args") instanceof Map ? (Map<String, Object>) step.get("args") : Map.of();
             List<String> botIds = new ArrayList<>();
             if (action.equals("core/run_bot") && args.get("automation") instanceof String a) botIds.add(a);
-            if (action.equals("ooa.ai_agent/run")) for (String k : List.of("tools", "sensitive_tools")) if (args.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String xs) botIds.add(xs);
+            if (action.equals("ooa.ai_agent/run")) for (String k : List.of("tools", "sensitive_tools")) if (args.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:")) botIds.add(xs);   // not outside tools (4.9d)
             for (String id : botIds) if (seen.add("bot:" + id)) bots.add(dep(id, botsById.get(id), step));
             if (action.equals("ooa.ai_skills/run") && args.get("skill") instanceof String sk && !sk.startsWith("$") && seen.add("skill:" + sk)) {
                 String path = Workspace.SKILLS_FOLDER + "/" + sk + ".json";
