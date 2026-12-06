@@ -93,11 +93,17 @@ Every model call made by a run is reported with the run's result and kept:
 
 | Recorded | Not recorded |
 | --- | --- |
-| Time, agent, person, purpose, provider, model, connection, input and output tokens, answer time, what was masked, the tools the AI asked for, a SHA-256 fingerprint of the prompt | The prompt and the answer |
+| Time, agent, person, purpose, provider, model, connection, input and output tokens, answer time, what was masked, the tools the AI asked for, a SHA-256 fingerprint of the prompt, the step and the sub-run (child agent or AI agent tool run) it came from, and its cost | The prompt and the answer |
 
-- A run's details have an **AI calls** tab listing its calls in order. A run reports at most 500 calls.
+- **Cost.** One CommandCenter works out each call's cost when it stores the run's calls, from the connection's prices
+  per 1,000 input and output tokens, in the connection's currency. Runners never get the prices, and a figure a runner
+  sends is not taken. A connection without prices gives no cost. Amounts in different currencies are shown side by
+  side, never added together.
+- A run's details have an **AI calls** tab listing its calls in order, with their cost, and a **Trace** tab placing each
+  call under its step ([document 11](11-operations-audit-and-dashboards.md)). A run reports at most 500 calls.
 - **AI governance** (Monitor > AI governance, `audit.view`) lists every AI call over a chosen period, with totals by model,
-  agent and person, masking and tool use, and the latest calls with their fingerprints.
+  agent and person, cost per currency (in the figures, per agent, per model and on each call), masking and tool use,
+  and the latest calls with their fingerprints.
 
 ## 7. Prompt Skills
 

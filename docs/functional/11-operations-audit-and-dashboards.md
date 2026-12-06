@@ -134,8 +134,21 @@ Paging (up to 500 per page) and CSV export. **Rerun** runs the live version agai
 
 Run details (a link: `#/activity?run=<id>`) follow a running run live, and show the error with the failed step and a suggested fix; a step-by-step timeline with durations; the full
 log (filter, **Download log**); the last value of each variable (credentials masked); inputs and outputs; and the
-**AI calls** tab ([document 09](09-ai-features.md)). Log events larger than about 19,000 characters are cut; up to 2,000
-events are returned per request.
+**AI calls** tab ([document 09](09-ai-features.md)) with each call's cost. Log events larger than about 19,000
+characters are shortened (long values cut, so the event stays readable); up to 2,000 events are returned per request.
+The steps of child agents and of an AI agent's tool runs are listed too, marked **Child agent** or **AI agent tool**;
+only the run's own steps count towards its progress.
+
+**Trace** (the run's trace, built from its events when the tab is opened; no separate store): a waterfall of the run's
+spans, nested as they ran: each step pass, child agents and AI agent tool runs under the step that started them, and
+parallel branches inside their parallel step. Each span shows its place in time, its time, its status and error code,
+and the AI tokens and cost of its step's calls; totals (steps, failures, AI calls, tokens, cost per currency) are above.
+A step's name opens that step in the **Steps** tab. A trace shows no values: action names, step ids, times, statuses
+and AI figures only. Very long runs show their first 20,000 events. `GET /api/runs/{id}/trace` (`runs.view` and View on
+the agent's folder) answers `{run, spans, totals, truncated}`; each span has `id`, `parent`, `depth`, `kind` (`run` or
+`step`), `run` (the sub-run's id), `step`, `name` (the action, or the agent), `start` and `end` (milliseconds since
+1970), `duration_ms`, `status`, `code`, and `ai` (`calls`, `input_tokens`, `output_tokens`, `cost` per currency) with
+`ai_calls`.
 
 ## 5. Operational Insights: Overview and Operations
 
@@ -456,9 +469,36 @@ list applies. Every series has a `node` label (and `tenant` in the SaaS service)
 
 The text is made at most once every 5 seconds per node, with a handful of counting queries on indexed columns, so
 scraping every 15 to 60 seconds costs little. The figures read from the database are the same on every node: in
-queries, take `max by` the other labels across nodes. For OpenTelemetry, point the OpenTelemetry Collector's
-`prometheus` receiver at `/metrics` (with the bearer token) and export from the Collector over OTLP; One CommandCenter
-has no OTLP exporter of its own, which would need new libraries.
+queries, take `max by` the other labels across nodes. For OpenTelemetry metrics, point the OpenTelemetry Collector's
+`prometheus` receiver at `/metrics` (with the bearer token) and export from the Collector over OTLP.
+
+**Trace export (OpenTelemetry).** One CommandCenter can send each finished run's trace to an OpenTelemetry collector,
+as one OTLP/HTTP JSON request (`POST <address>/v1/traces`; `/v1/traces` is added to an address with no path). Off by
+default; set on Manage > Event subscriptions > **Set up trace export**: on or off, the collector's address, and up to
+10 headers whose values are vault references (`vault folder/credential/attribute`, a folder the person may use), read
+when sending and never shown. **Send a test trace** sends one span now.
+
+| In the trace | Sent as |
+| --- | --- |
+| The run, its child agents and AI agent tool runs | Spans (internal), named after the agent; `ooa.run.id`, `ooa.agent`, `ooa.status`; the run's span also `ooa.agent.version`, `ooa.run.source` |
+| Each step pass | A span named after the action, under its parent; `ooa.step.id`, `ooa.action`, `ooa.status`, `ooa.error.code` and `error.type` when it failed, `ooa.step.retries` |
+| Each AI call | A client span `chat <model>` under its step, with OpenTelemetry's GenAI names: `gen_ai.operation.name`, `gen_ai.provider.name` (and `gen_ai.system`), `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; plus `ooa.ai.purpose`, `ooa.ai.connection`, `ooa.ai.cost`, `ooa.ai.currency` |
+| Status | OK for success, ERROR (with the error code only) for failed |
+| Resource | `service.name` `one-commandcenter`, `service.instance.id` (the node), `ooa.tenant` in the SaaS service |
+
+The trace id is the first 16 bytes of SHA-256 of the run id, so the same run always has the same trace id. No variable
+values, inputs, outputs, prompts, answers, error messages or people's names are sent. Sending runs in the background
+from the node where the run ended, a few seconds after its end, behind a queue of up to 500 runs (more are dropped
+and counted). A send with no answer, or answered 408, 429 or 5xx, is tried again after 5 s, 30 s, 2 minutes and then
+every 10 minutes until an hour after the first try; other answers end it. The address follows the event
+subscriptions' rules (above) and is checked again before every try; redirects are not followed. The settings
+(`otlp_enabled`, `otlp_url`, `otlp_headers`) are saved here only, not in Manage > Settings.
+
+| API (`events.manage`) | Does |
+| --- | --- |
+| `GET /api/event-subscriptions/otlp` | `{enabled, url, headers: [{name, ref}], this_node: {sent, failed, dropped, waiting, last_status, last_error, last_at}}` |
+| `PUT /api/event-subscriptions/otlp` | Saves `enabled`, `url`, `headers` (audited as `settings.update`) |
+| `POST /api/event-subscriptions/otlp/test` | Sends a test trace now: `{ok, status, error}` (audited as `events.otlp_test`) |
 
 ## 8. Retention
 
