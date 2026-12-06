@@ -93,7 +93,7 @@ Permissions marked "admin only" belong to administrators unless a custom role gr
 | `lockers.manage` (admin only) | Administer every vault folder; vault key status and rotation |
 | `analytics.view` | Overview, Operations, dashboards, alerts, Home figures |
 | `alerts.manage` (admin only) | Make, change, test and delete alert rules |
-| `insights.design` (admin only) | Make, change, share, copy and e-mail dashboards (AA's Insight designer) |
+| `insights.design` (admin only) | Make, change, share, copy and e-mail dashboards |
 | `insights.admin` (admin only) | Savings per agent and work queue, and the yearly goal (Business > Value) |
 | `apitasks.manage` | Manage Agent APIs |
 | `skills.view` | See and use Prompt Skills |
@@ -207,8 +207,8 @@ administrator.
 
 ### Active Directory or LDAP
 
-Since 1 Nov 2026 people can sign in on the normal sign-in page with their directory user name and password, as with
-AA's Control Room on premises (Settings > Single sign-on > Active Directory or LDAP). Passwords stay in the directory.
+Since 1 Nov 2026 people can sign in on the normal sign-in page with their directory user name and password
+(Settings > Single sign-on > Active Directory or LDAP). Passwords stay in the directory.
 
 - A read-only **service account** (`ldap_bind_dn`, its password from the vault in `ldap_bind_password_ref`) finds the
   person under `ldap_base_dn` with `ldap_user_filter` (`{0}` is what they typed; by default the Windows account name or
@@ -229,8 +229,7 @@ AA's Control Room on premises (Settings > Single sign-on > Active Directory or L
 ### SCIM provisioning
 
 Identity providers (Microsoft Entra ID, Okta and others) can create, change and switch off people, and push groups,
-through SCIM 2.0 at `<public address>/scim/v2` (Settings > Single sign-on > SCIM provisioning), as UiPath's SCIM
-user sync does, with groups as well.
+through SCIM 2.0 at `<public address>/scim/v2` (Settings > Single sign-on > SCIM provisioning).
 
 - A token per identity provider is made in Settings and shown once; only its hash is kept. Tokens show when they were
   last used and can be revoked. The IP allow list applies.
