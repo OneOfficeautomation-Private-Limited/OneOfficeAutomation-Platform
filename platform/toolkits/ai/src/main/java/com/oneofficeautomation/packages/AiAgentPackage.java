@@ -291,7 +291,8 @@ public final class AiAgentPackage {
                     description = "From which level the guardrail acts: high only threats, self-harm and hate; medium also insults and explicit content; low also swearing.") String toxicityLevel,
             @Input(name = "blocked_terms", type = OoaType.LIST, required = false, description = "Your own words or phrases the guardrail treats as high, e.g. competitor names or internal code names.") List<Object> blockedTerms,
             @Input(name = "approvers", type = OoaType.STRING, required = false, example = "role:supervisor",
-                    description = "When nobody is at the runner, a sensitive tool's approval goes to the Task inbox of these people (user:NAME or role:NAME, separated by commas). Empty: denied at once.") String approvers,
+                    description = "When nobody is at the runner, a sensitive tool's approval goes to the Task inbox of these people (user:NAME or role:NAME, separated by commas). "
+                            + "Empty: the approvers of the folder's AI guardrails policy, else denied at once.") String approvers,
             @Input(name = "approval_timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "600", min = 30, max = 1700,
                     description = "How long to wait for an answer in the Task inbox; no answer means no.") int approvalTimeout,
             @Input(name = "knowledge_indexes", type = OoaType.LIST, required = false, example = "[\"Knowledge/policies.kidx\"]",
@@ -368,6 +369,12 @@ public final class AiAgentPackage {
         Extras(String approvers, int approvalTimeout, List<Object> knowledge, String mcpUrl, String mcpToken, List<Object> mcpTools) {
             this(approvers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, null, Map.of());
         }
+
+        /** 4.7: the AI guardrails policy's approvers when the step names none (Q11). */
+        Extras orApprovers(String policyApprovers) {
+            if ((approvers != null && !approvers.isBlank()) || policyApprovers == null || policyApprovers.isBlank()) return this;
+            return new Extras(policyApprovers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, workspace, credentials);
+        }
     }
     static final String KNOWLEDGE_TOOL = "search_knowledge";
 
@@ -402,6 +409,11 @@ public final class AiAgentPackage {
             extra.append("When finished, reply with one JSON object and no tool calls, with keys \"status\" (one of ").append(String.join(", ", states))
                  .append("), \"answer\" (a short summary), and \"outputs\" holding exactly these keys: ").append(JsonLite.write(outputFields)).append(". Use null for values you could not find.\n");
         }
+        // 4.7: the folder's AI guardrails policy: the prompt-injection check, tool rules and its approvers
+        AiAgentGuard guard = AiAgentGuard.of(ctx);
+        extras = extras.orApprovers(guard.approvers());
+        List<Object> trace0 = new ArrayList<>();
+        guard.checkStart(ctx, goal, (role == null ? "" : role + "\n") + (instructions == null ? "" : instructions) + (plan == null ? "" : "\n" + plan), trace0);
         AutomationRepository repo = ctx.service("repository", AutomationRepository.class);
         BotInvoker invoker = ctx.service("bot_invoker", BotInvoker.class);
         Set<String> sensitive = new HashSet<>();
@@ -437,6 +449,7 @@ public final class AiAgentPackage {
                 String local = ("mcp_" + n.replaceAll("[^A-Za-z0-9_-]", "_"));
                 if (local.length() > 64) local = local.substring(0, 64);
                 if (tools.containsKey(local) || forms.containsKey(local)) throw new ActionException("AGENT.BAD_OPTION", "Two tools are both named " + local, "Give one of the two tools another name; the agent tells them apart by name.");
+                guard.checkDescription(ctx, AiAgentGuard.ToolRef.mcp(n, null), mt.getOrDefault("description", "") + "\n" + JsonLite.write(mt.getOrDefault("inputSchema", Map.of())), trace0);
                 mcpTools.put(local, mt);
             }
             if (!allowed.isEmpty() && mcpTools.size() < allowed.size()) ctx.warn("The MCP server does not offer every tool named in mcp_tools");
@@ -454,7 +467,6 @@ public final class AiAgentPackage {
             toolSpecs.add(Map.of("name", e.getKey(), "description", String.valueOf(e.getValue().getOrDefault("description", "")) + (sens ? " (Needs human approval; may be denied.)" : ""),
                     "input_schema", e.getValue().get("inputSchema") instanceof Map<?, ?> sch ? sch : Map.of("type", "object")));
         }
-        List<Object> trace0 = new ArrayList<>();
         if (toxic != null && toxic.on()) {
             Toxicity.Rating g = Toxicity.check(ctx, toxic, goal, "goal", "AGENT.TOXIC", true);
             if (g != null && g.atLeast(toxic.level())) {
@@ -502,11 +514,17 @@ public final class AiAgentPackage {
                 Tool t = tools.get(tc.name());
                 FormTool ft = forms.get(tc.name());
                 String content;
-                if (t == null && ft == null && tc.name().equals(KNOWLEDGE_TOOL) && !indexes.isEmpty()) content = searchKnowledge(ctx, indexes, tc.args(), trace);
+                // 4.7: the tool rules before every call: block stops the step, ask waits for a person's answer
+                AiAgentGuard.ToolRef ref = toolRef(tc.name(), t, ft, mcpTools.get(tc.name()), !indexes.isEmpty());
+                boolean ask = ref != null && guard.beforeCall(ctx, ref, trace);
+                boolean approved = ask && approve(ctx, ref.label(), tc.args(), extras, trace);
+                if (ask) trace.add(Map.of("type", "approval", "tool", ref.label(), "status", approved ? "approved" : "denied"));
+                if (ask && !approved) content = JsonLite.write(Map.of("status", "denied", "error", "A person did not approve this action. Do not retry; explain the outcome."));
+                else if (t == null && ft == null && tc.name().equals(KNOWLEDGE_TOOL) && !indexes.isEmpty()) content = searchKnowledge(ctx, indexes, tc.args(), trace);
                 else if (t == null && ft == null && mcpTools.containsKey(tc.name())) {
                     Map<String, Object> mt = mcpTools.get(tc.name());
                     String server = String.valueOf(mt.get("name"));
-                    if (sensitiveMcp(sensitive, server) && !approve(ctx, "mcp:" + server, tc.args(), extras, trace)) {
+                    if (!ask && sensitiveMcp(sensitive, server) && !approve(ctx, "mcp:" + server, tc.args(), extras, trace)) {
                         content = JsonLite.write(Map.of("status", "denied", "error", "A person did not approve this action. Do not retry; explain the outcome."));
                         trace.add(Map.of("type", "approval", "tool", "mcp:" + server, "status", "denied"));
                     } else {
@@ -527,12 +545,12 @@ public final class AiAgentPackage {
                 } else if (toolInputs(t, tc.args(), workspace, credentials, refused) == null) {
                     content = JsonLite.write(Map.of("status", "rejected", "error", refused[0]));
                     trace.add(Map.of("type", "guardrail", "message", "path outside the workspace folder for " + t.botId()));
-                } else if (t.sensitive() && !approve(ctx, t.botId(), tc.args(), extras, trace)) {
+                } else if (!ask && t.sensitive() && !approve(ctx, t.botId(), tc.args(), extras, trace)) {
                     content = JsonLite.write(Map.of("status", "denied", "error", "A person did not approve this action. Do not retry; explain the outcome."));
                     trace.add(Map.of("type", "approval", "tool", t.botId(), "status", "denied"));
                     ctx.warn("Sensitive agent " + t.botId() + " was not approved");
                 } else {
-                    if (t.sensitive()) trace.add(Map.of("type", "approval", "tool", t.botId(), "status", "approved"));
+                    if (!ask && t.sensitive()) trace.add(Map.of("type", "approval", "tool", t.botId(), "status", "approved"));
                     RunResult res = invoker.invoke(t.botId(), toolInputs(t, tc.args(), workspace, credentials, refused));
                     Map<String, Object> payload = res.ok() ? Out.of("status", "success", "outputs", Values.toJsonable(res.outputs()))
                             : Out.of("status", res.status(), "error", Values.toJsonable(res.error()));
@@ -540,10 +558,20 @@ public final class AiAgentPackage {
                     trace.add(Out.of("type", "tool", "tool", t.botId(), "arguments", tc.args(), "status", res.status(), "run_id", res.runId()));
                 }
                 if (content.length() > 8000) content = content.substring(0, 8000) + "...(truncated)";
+                if (ref != null && (approved || !ask)) guard.checkResult(ctx, ref, content, trace);   // 4.7: what goes back to the model
                 messages.add(Map.of("role", "tool", "tool_call_id", tc.id(), "name", tc.name(), "content", content));
             }
         }
         return result("limit_reached", "Stopped after " + maxSteps + " steps without a final answer.", trace, tokens);
+    }
+
+    /** 4.7: the tool a call is for, as the tool rules see it; null for a tool the step does not have. */
+    static AiAgentGuard.ToolRef toolRef(String name, Tool t, FormTool ft, Map<String, Object> mcpTool, boolean knowledge) {
+        if (t != null) return AiAgentGuard.ToolRef.agent(t.botId());
+        if (ft != null) return AiAgentGuard.ToolRef.FORM;
+        if (knowledge && name.equals(KNOWLEDGE_TOOL)) return AiAgentGuard.ToolRef.KNOWLEDGE;
+        if (mcpTool != null) return AiAgentGuard.ToolRef.mcp(String.valueOf(mcpTool.get("name")), null);
+        return null;
     }
 
     /** Shows a form to the person and reports what happened to the model; unattended runners have nobody to ask. */

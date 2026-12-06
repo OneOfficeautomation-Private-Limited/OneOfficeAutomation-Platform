@@ -207,7 +207,7 @@ public final class PromptInjection {
         if (tool != null) e.put("tool", tool);
         e.put("found", r.found());
         Object policy = ModelConnections.guardrails(ctx).get("name");
-        if (policy != null) e.put("rule", String.valueOf(policy));
+        if (policy != null) e.put("policy", String.valueOf(policy));
         ctx.event("guardrail", e);
         if (action.equals("block"))
             throw new ActionException("AI.PROMPT_INJECTION", "The AI agent was stopped: the " + from + " looks like an attempt to take it over (" + String.join(", ", r.found()) + ")",

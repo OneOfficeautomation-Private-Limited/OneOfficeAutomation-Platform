@@ -71,6 +71,14 @@ function parseError(e?: string | null): RunError | null {
 }
 function errorText(e?: string | null) { const o = parseError(e); return o ? (o.code ? o.code + ": " : "") + (o.message ?? "") : ""; }
 const actionLabel = (names: Names, a?: unknown) => a == null ? "" : names[String(a)] ?? String(a);
+/** Phase 4.7: a guardrail event as a log line: what an AI guardrail found or did (the event holds no content). */
+const GUARD_ACTIONS: Record<string, string> = { log: "logged", block: "the step stops", ask: "a person is asked first" };
+export function guardrailLine(d: Record<string, unknown>): string {
+  const what = d.kind === "prompt_injection" ? "prompt injection in the " + String(d.where ?? "text").replace("_", " ") + (d.tool ? " of " + d.tool : "")
+      + (Array.isArray(d.found) && d.found.length ? " (" + d.found.map((f) => String(f).replace(/_/g, " ")).join(", ") + ")" : "")
+    : "tool rule " + String(d.rule ?? "") + " for " + String(d.tool ?? "");
+  return "AI guardrail: " + what + ": " + (GUARD_ACTIONS[String(d.action)] ?? String(d.action ?? ""));
+}
 const json = (v: unknown) => { if (typeof v === "string") { try { v = JSON.parse(v); } catch { return v as string; } } return JSON.stringify(v ?? {}, null, 2); };
 
 const progressCols = (names: Names): Col[] => [
@@ -614,13 +622,14 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
       : e.type === "step.retry" ? "Retry " + d.attempt + " after " + d.code
       : e.type === "step.healed" ? "Healed: found by its " + d.by + " (update the captured object)"
       : e.type === "log" ? String(d.message ?? "") + logFields(d.fields)
+      : e.type === "guardrail" ? guardrailLine(d)
       : e.type === "variable.set" ? d.name + " = " + d.value
       : e.type === "run.started" ? "Run started" + (d.automation ? " " + d.automation : "")
       : e.type === "run.finished" ? "Run " + d.status + (d.durationMs != null ? " (" + duration(Number(d.durationMs)) + ")" : "")
       : e.type === "error_handler.started" ? "Error handler (On error) started for " + d.code
       : e.type === "error_handler.finished" ? "Error handler (On error) " + (d.status === "failed" ? "failed; the run keeps the original error" : "finished")
       : e.type;
-    const kind = e.type === "step.failed" || e.type === "step.retry" || e.type.startsWith("error_handler.") ? "errors" : e.type === "log" ? "logs" : e.type === "variable.set" ? "vars" : "other";
+    const kind = e.type === "step.failed" || e.type === "step.retry" || e.type.startsWith("error_handler.") ? "errors" : e.type === "log" || e.type === "guardrail" ? "logs" : e.type === "variable.set" ? "vars" : "other";
     return { seq: e.seq, t: e.ts != null ? "+" + (seconds(e.ts) - x.t0).toFixed(2) + "s" : "", step: e.stepId ?? "", text, kind };
   }), [events, names, x.t0]);
 
