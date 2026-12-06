@@ -24,8 +24,11 @@ public final class Policies {
     public static final Map<String, String> KINDS = Map.of("code", "Code analysis", "ai", "AI guardrails");
     /** Personal data an AI guardrails policy may mask: names and places, contact details, payment, government ids, network addresses. */
     public static final List<String> MASK_KINDS = List.of("names", "contacts", "payment", "government", "network");
-    /** The error codes an AI guardrails policy stops a step with. */
-    public static final Set<String> STOPS = Set.of("AI.MODEL_NOT_ALLOWED", "AI.CONTENT_FLAGGED");
+    /**
+     * The error codes an AI guardrails policy stops a step with: a model not allowed, an answer flagged, toxic language
+     * in a prompt or an answer, prompt injection and a tool rule that blocks (Phase 4.7).
+     */
+    public static final Set<String> STOPS = Set.of("AI.MODEL_NOT_ALLOWED", "AI.CONTENT_FLAGGED", "AI.TOXIC_PROMPT", "AI.TOXIC_ANSWER", "AI.PROMPT_INJECTION", "AI.TOOL_BLOCKED");
 
     private final ModuleContext ctx;
     private final Db db;

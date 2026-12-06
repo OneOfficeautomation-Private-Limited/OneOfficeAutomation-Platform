@@ -285,6 +285,11 @@ function ToolRules({ rules, edit, onChange }: { rules: ToolRule[]; edit: boolean
   </fieldset>;
 }
 
+/** Why an AI guardrails policy stopped a step, by the error code (Phase 4.7 adds toxicity, prompt injection and tool rules). */
+const STOP_WHY: Record<string, string> = { "AI.MODEL_NOT_ALLOWED": "A model not allowed", "AI.CONTENT_FLAGGED": "An answer flagged as harmful",
+  "AI.TOXIC_PROMPT": "Toxic language in a prompt", "AI.TOXIC_ANSWER": "Toxic language in an answer", "AI.PROMPT_INJECTION": "Prompt injection",
+  "AI.TOOL_BLOCKED": "A tool blocked by a tool rule" };
+
 /** An AI guardrails policy's What it stopped: the steps it stopped and the personal data it masked, over a period. */
 function Stopped({ api, policy }: { api: CrApi; policy: Policy }) {
   const [range, setRange] = useState<DateRangeValue>({ key: "30d" });
@@ -308,7 +313,7 @@ function Stopped({ api, policy }: { api: CrApi; policy: Policy }) {
         <tbody>{masked.map(([k, v]) => <tr key={k}><td>{ENTITY[k] ?? k}</td><td>{v}</td></tr>)}</tbody></table>}
       <table className="st-table" aria-label="Steps stopped"><thead><tr><th scope="col">Event time</th><th scope="col">Agent</th><th scope="col">Why</th><th scope="col">Run</th></tr></thead>
         <tbody>{s.stopped.map((x) => <tr key={x.run_id}><td>{new Date(x.created).toLocaleString()}</td><td>{x.agent.replace(/\.(flow|process)\.json$/, "")}</td>
-          <td title={x.message}>{x.code === "AI.MODEL_NOT_ALLOWED" ? "A model not allowed" : "An answer flagged as harmful"}</td>
+          <td title={x.message}>{STOP_WHY[x.code] ?? x.code}</td>
           <td><a href={"#/activity?run=" + encodeURIComponent(x.run_id)}>{x.run_id.slice(0, 12)}…</a></td></tr>)}
           {!s.stopped.length && <tr><td colSpan={4} className="cc-none">Nothing stopped in the period.</td></tr>}</tbody></table>
     </>}
