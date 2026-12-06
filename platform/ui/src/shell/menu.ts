@@ -89,7 +89,7 @@ export const MENU_GROUPS: MenuGroup[] = [
   { id: "g-chat", label: "One Chat", icon: "chat", section: "run", pages: ["chat"] },
   { id: "g-people", label: "People", icon: "people", section: "manage", pages: ["users", "roles", "teams"] },
   { id: "g-security", label: "Security", icon: "shield", section: "manage", pages: ["credentials", "policies", "audit"] },
-  { id: "g-connections", label: "Connections", icon: "globe", section: "manage", pages: ["savedconn", "connections", "aliases"] },
+  { id: "g-connections", label: "Connections", icon: "globe", section: "manage", pages: ["savedconn", "connections", "aliases", "outside-tools"] },
   { id: "g-data", label: "Shared data", icon: "db", section: "manage", pages: ["globals", "data"] },
   { id: "g-toolkits", label: "Agent ToolKits", icon: "sliders", section: "manage", pages: ["toolkits"] },
   { id: "g-platform", label: "Platform", icon: "gear", section: "manage", pages: ["settings", "licenses", "templates", "events"] },

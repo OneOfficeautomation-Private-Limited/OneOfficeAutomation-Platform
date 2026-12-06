@@ -15,7 +15,7 @@ describe("the UI module registry", () => {
       "setup: setup",
       "build: automation docautomation apps skills knowledge ideas",
       "run: activity workflows schedules triggers apitasks upcoming queues inbox devices locks chat",
-      "manage: users roles teams credentials policies audit savedconn connections aliases globals data toolkits settings licenses templates events",
+      "manage: users roles teams credentials policies audit savedconn connections aliases outside-tools globals data toolkits settings licenses templates events",
       "monitor: status insights operations runner-status business alerts alert-rules governance",
     ]);
   });

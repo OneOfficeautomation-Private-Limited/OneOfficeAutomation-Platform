@@ -98,7 +98,7 @@ describe("Model Connections: the model catalogue (1 Dec 2026)", () => {
 describe("Model names (1 Dec 2026)", () => {
   it("is a page of Connections in the Manage menu, for people who manage connections", () => {
     expect(MENU_SECTIONS.find((s) => s.id === "manage")!.pages).toContainEqual({ id: "aliases", label: "Model names", perm: "connections.manage" });
-    expect(MENU_GROUPS.find((g) => g.id === "g-connections")!.pages).toEqual(["savedconn", "connections", "aliases"]);
+    expect(MENU_GROUPS.find((g) => g.id === "g-connections")!.pages).toEqual(["savedconn", "connections", "aliases", "outside-tools"]);
   });
 
   it("lists each name's chain, where it runs, who asked and this month's calls, and opens one beside the list", async () => {
