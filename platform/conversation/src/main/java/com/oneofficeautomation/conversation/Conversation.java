@@ -28,6 +28,8 @@ import java.util.stream.Collectors;
 public final class Conversation {
     /** The built-in "my runs" action, offered like an agent. */
     public static final String MY_RUNS = "chat:my_runs";
+    /** The built-in "my failed runs" action (Phase 4.12): the person's latest failed runs, each with a "Why did it fail?" button. */
+    public static final String MY_FAILED_RUNS = "chat:my_failed_runs";
     /** Administration tools' paths start with this (S3). */
     public static final String TOOL_PREFIX = "admin:";
     /** The chat_mode setting: deterministic (no model, the default), llm, or hybrid (deterministic first, the model when unsure). */
@@ -42,6 +44,11 @@ public final class Conversation {
     private static final ChatBot MY_RUNS_BOT = new ChatBot(MY_RUNS, "My runs", "The person's recent agent runs and their status.", "R0",
             List.of("what are my runs", "show my recent runs", "status of my runs", "did my run finish", "what did I run today", "my jobs"),
             List.of(), List.of(), List.of(), Map.of());
+    private static final ChatBot MY_FAILED_RUNS_BOT = new ChatBot(MY_FAILED_RUNS, "My failed runs", "The person's latest failed runs, with the error of each and a way to ask why it failed.", "R0",
+            List.of("why did my run fail", "my failed runs", "which of my runs failed", "show my failed runs", "what went wrong with my run", "why did it fail"),
+            List.of(), List.of(), List.of(), Map.of());
+    /** The read-only built-in actions, in the "read" tool group. */
+    static boolean builtInRead(String path) { return MY_RUNS.equals(path) || MY_FAILED_RUNS.equals(path); }
 
     private final ChatPlatform platform;
     private final Clock clock;
@@ -101,8 +108,9 @@ public final class Conversation {
             Map<String, Object> said = new LinkedHashMap<>(Map.of("role", "assistant", "text", out.get("reply"), "kind", out.get("kind"), "at", clock.instant().toString()));
             if (out.get("run_id") != null) said.put("run_id", out.get("run_id"));
             if (out.get("task_id") != null) said.put("task_id", out.get("task_id"));
-            // the card's details (S3): what a confirmation is about, and a tool's small table, so a reloaded chat shows them too
-            for (String k : List.of("confirmation", "columns", "page")) if (out.get(k) != null) said.put(k, out.get(k));
+            // the card's details (S3): what a confirmation is about, and a tool's small table, so a reloaded chat shows them too;
+            // Phase 4.12: a failed run's "Why did it fail?" actions
+            for (String k : List.of("confirmation", "columns", "page", "actions")) if (out.get(k) != null) said.put(k, out.get(k));
             if (out.get("rows") instanceof List<?> rows) said.put("rows", new ArrayList<>(rows.subList(0, Math.min(20, rows.size()))));
             s.history.add(said);
             platform.saveSession(s.id, s.username, s.toMap());
@@ -211,7 +219,7 @@ public final class Conversation {
                 yield m;
             }
             case Handoff h when h.reason().startsWith("the model") -> reply("not_understood", Messages.t(lang, "model_failed", h.reason().substring(10)));
-            case Handoff h -> reply("not_understood", bots.stream().filter(b -> !b.path().equals(MY_RUNS)).findFirst()
+            case Handoff h -> reply("not_understood", bots.stream().filter(b -> !builtInRead(b.path())).findFirst()
                     .map(b -> Messages.t(lang, "not_understood_example", b.name())).orElse(Messages.t(lang, "not_understood")));
             case Proposal pr -> propose(p, s, catalog, pr);
         };
@@ -231,7 +239,7 @@ public final class Conversation {
         if (ADMIN_GROUPS.stream().anyMatch(g -> !"never".equals(platform.policy(p, g))))
             for (Tool tool : platform.adminTools(p))
                 if (ADMIN_GROUPS.contains(tool.group()) && !"never".equals(platform.policy(p, tool.group()))) { out.add(tool.bot()); tools.put(tool.bot().path(), tool); }
-        if (platform.canViewRuns(p) && !"never".equals(platform.policy(p, "read"))) out.add(MY_RUNS_BOT);
+        if (platform.canViewRuns(p) && !"never".equals(platform.policy(p, "read"))) { out.add(MY_RUNS_BOT); out.add(MY_FAILED_RUNS_BOT); }
         return new Catalog(out, tools);
     }
 
@@ -239,7 +247,7 @@ public final class Conversation {
 
     /** The tool group a catalogue entry belongs to. */
     private static String groupOf(ChatBot bot, Catalog c) {
-        if (bot.path().equals(MY_RUNS)) return "read";
+        if (builtInRead(bot.path())) return "read";
         Tool tool = c.tools().get(bot.path());
         return tool != null ? tool.group() : "agents";
     }
@@ -255,6 +263,7 @@ public final class Conversation {
         boolean ask = bot.needsConfirmation() || rule.startsWith("ask");
         if (!ask) {
             if (bot.path().equals(MY_RUNS)) return myRuns(p, lang);
+            if (bot.path().equals(MY_FAILED_RUNS)) return myFailedRuns(p, lang);
             if (tool != null) return useTool(p, lang, tool, pr.inputs(), null);
             return start(p, s.id, lang, bot, pr.inputs(), null);
         }
@@ -274,7 +283,7 @@ public final class Conversation {
         card.put("expires", pending.expires().toString());
         card.put("risk", bot.risk());
         card.put("name", bot.name());
-        card.put("kind", tool != null ? "tool" : bot.path().equals(MY_RUNS) ? "read" : "agent");
+        card.put("kind", tool != null ? "tool" : builtInRead(bot.path()) ? "read" : "agent");
         if (why != null) card.put("reason", why);
         if (tool != null && tool.undo() != null) card.put("undo", tool.undo());
         m.put("confirmation", card);
@@ -289,6 +298,7 @@ public final class Conversation {
         if (!stillAllowed) return reply("refused", Messages.t(s.lang, "no_longer", pending.bot().name()));
         if (pending.bot().needsApproval()) return requestApproval(p, s, pending);
         if (pending.bot().path().equals(MY_RUNS)) return myRuns(p, s.lang);
+        if (pending.bot().path().equals(MY_FAILED_RUNS)) return myFailedRuns(p, s.lang);
         Tool tool = c.tools().get(pending.bot().path());
         if (tool != null) return useTool(p, s.lang, tool, pending.inputs(), pending);
         return start(p, s.id, s.lang, pending.bot(), pending.inputs(), pending);
@@ -407,7 +417,8 @@ public final class Conversation {
 
     /**
      * The host calls this once a run this chat started has ended. Adds a message to the chat (if it is still kept), in
-     * the chat's language: the results on success (the first few outputs), the reason and the suggested fix on failure.
+     * the chat's language: the results on success (the first few outputs), the reason and the suggested fix on failure,
+     * with a "Why did it fail?" action (Phase 4.12; the console asks POST /api/runs/{id}/explain).
      *
      * @param name   the agent's display name
      * @param status success, failed or stopped
@@ -427,7 +438,9 @@ public final class Conversation {
                         : Messages.t(lang, "run_failed_reason", name, runId, error.get("message")
                                 + (error.get("suggestedFix") != null ? " " + error.get("suggestedFix") : ""));
             };
-            s.history.add(new LinkedHashMap<>(Map.of("role", "assistant", "text", text, "kind", "run_" + status, "run_id", runId, "at", clock.instant().toString())));
+            Map<String, Object> m = new LinkedHashMap<>(Map.of("role", "assistant", "text", text, "kind", "run_" + status, "run_id", runId, "at", clock.instant().toString()));
+            if (!"success".equals(status) && !"stopped".equals(status)) m.put("actions", List.of(explainAction(lang, runId)));
+            s.history.add(m);
             platform.saveSession(s.id, s.username, s.toMap());
         }
     }
@@ -445,6 +458,28 @@ public final class Conversation {
                 .collect(Collectors.joining("\n")));
         m.put("runs", runs);
         return m;
+    }
+
+    /** Phase 4.12: the person's latest failed runs with each one's error code, and a "Why did it fail?" action per run. */
+    private Map<String, Object> myFailedRuns(Person p, String lang) {
+        List<Map<String, Object>> runs = platform.failedRuns(p, 5);
+        if (runs.isEmpty()) return reply("answer", Messages.t(lang, "no_failed_runs"));
+        Map<String, Object> m = reply("answer", Messages.t(lang, "failed_runs") + "\n" + runs.stream()
+                .map(r -> "- " + r.get("run_id") + " | " + String.valueOf(r.get("agent")).replaceAll("\\.flow\\.json$", "")
+                        + (r.get("code") == null ? "" : " | " + r.get("code")))
+                .collect(Collectors.joining("\n")));
+        m.put("runs", runs);
+        m.put("actions", runs.stream().map(r -> explainAction(lang, String.valueOf(r.get("run_id")))).toList());
+        return m;
+    }
+
+    /** A "Why did it fail?" action for one run: the console shows the button and asks POST /api/runs/{id}/explain. */
+    private static Map<String, Object> explainAction(String lang, String runId) {
+        Map<String, Object> a = new LinkedHashMap<>();
+        a.put("kind", "explain");
+        a.put("run_id", runId);
+        a.put("label", Messages.t(lang, "why_failed_button"));
+        return a;
     }
 
     /** The component's own words for what will run, so the person confirms what actually runs. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedOnly, diffFlows, diffSummary, type DiffFlow, type DiffRow } from "./StepDiff";
+import { changedOnly, changeOutline, diffFlows, diffSummary, firstOutline, type DiffFlow, type DiffRow } from "./StepDiff";
 
 const step = (id: string, action = "core/log", args: Record<string, unknown> = {}, more: Record<string, unknown> = {}) => ({ id, action, args, ...more });
 const flow = (steps: DiffFlow["steps"], more: Partial<DiffFlow> = {}): DiffFlow => ({ kind: "agent", id: "a1", name: "Invoices", steps, ...more });
@@ -77,5 +77,38 @@ describe("diffFlows (Phase 2.9)", () => {
     const b = flow([step("s1"), step("if", "core/if", {}, { children: [step("s2"), step("s3", "core/log", { message: "b" })] })]);
     expect(changedOnly(diffFlows(a, b).rows).map((r) => r.key)).toEqual(["b:if", "b:s3"]);
     expect(changedOnly(diffFlows(a, a).rows)).toEqual([]);
+  });
+});
+
+describe("change outline for Suggest (Phase 4.4)", () => {
+  const nameOf = (action: string) => ({ "core/log": "Log message", "core/if": "If", "ooa.email/send": "Send email" } as Record<string, string>)[action] ?? action;
+
+  it("says what changed by names, commands and field names, never values", () => {
+    const a = flow([step("s1", "ooa.email/send", { to: "old@example.com", subject: "Invoice 4711" }), step("s2", "core/log", { message: "secret-a" }),
+      step("s3", "core/log", { message: "kept" })], { description: "Old text", variables: [{ name: "total", type: "Number", direction: "local", default: 12 }] });
+    const b = flow([step("s3", "core/log", { message: "kept" }), step("s1", "ooa.email/send", { to: "new@example.com", subject: "Invoice 4711" }, { note: "private note" }),
+      step("if", "core/if", { condition: { op: "eq", left: "$total", right: 99 } }, { children: [step("s4", "core/log", { message: "secret-b" })] })],
+      { description: "New text", variables: [{ name: "total", type: "Number", direction: "local", default: 13 }, { name: "vendor", type: "String", direction: "input" }] });
+    const o = changeOutline(diffFlows(a, b), nameOf);
+    expect(o.steps).toEqual([
+      { change: "changed", name: "Send email", action: "ooa.email/send", fields: ["to", "Note"] },
+      { change: "removed", name: "Log message", action: "core/log" },   // where it was, as the diff shows it
+      { change: "added", name: "If", action: "core/if" },
+      { change: "added", name: "Log message", action: "core/log" }]);
+    expect(o.variables).toEqual([{ change: "changed", name: "total", fields: ["Default"] }, { change: "added", name: "vendor" }]);
+    expect(o.settings).toEqual(["Description"]);
+    const text = JSON.stringify(o);
+    for (const value of ["old@example.com", "new@example.com", "4711", "secret-a", "secret-b", "private note", "99", "12", "13", "Old text", "New text"])
+      expect(text).not.toContain(value);
+  });
+
+  it("lists a new agent's steps in order, with what is inside blocks, and its variables by name", () => {
+    const f = flow([step("s1", "ooa.email/send", { to: "x@example.com" }), step("if", "core/if", {}, { children: [step("s2", "core/log", { message: "hi" })] })],
+      { variables: [{ name: "total", type: "Number", direction: "output", default: 5 }], subflows: [{ name: "Tidy", steps: [step("u1")] }] });
+    const o = firstOutline(f, nameOf);
+    expect(o.steps.map((s) => s.name)).toEqual(["Send email", "If", "Log message", "Log message"]);
+    expect(o.steps.every((s) => s.change === "added")).toBe(true);
+    expect(o.variables).toEqual([{ change: "added", name: "total" }]);
+    expect(JSON.stringify(o)).not.toContain("x@example.com");
   });
 });

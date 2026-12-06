@@ -137,14 +137,21 @@ public final class ServerlessRuns {
             };
             CredentialVault vault = (ref, principal) -> new SecureString(cr.credentialForRun(d, runId, ref), ref, false);
             Map<String, Object> globals = (Map<String, Object>) job.getOrDefault("global_values", Map.of());
-            EventSink sink = e -> {
+            // Phase 4 G-b: one numbering for the whole job, child agents and AI agent tool runs included
+            EventSink sink = EventSink.oneNumbering(e -> {
                 synchronized (events) {
                     events.add(e.toMap());
                     if (events.size() >= 25) { cr.appendEvents(d, runId, new ArrayList<>(events)); events.clear(); }
                 }
-            };
+            });
             Runner[] holder = new Runner[1];
-            BotInvoker invoker = (automationId, in2) -> holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().cancel(cancel));
+            BotInvoker invoker = new BotInvoker() {
+                public RunResult invoke(String automationId, Map<String, Object> in2) { return holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().cancel(cancel)); }
+                // Phase 4 G-b: an AI agent's tool run has a run id of its own under the run's, and names the run and step that started it
+                public RunResult invoke(String automationId, Map<String, Object> in2, SubRun sub) {
+                    return holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().runId(sub.id()).parent(sub.parentRunId(), sub.parentStep()).cancel(cancel));
+                }
+            };
             holder[0] = Runner.builder(registry).sink(sink).workDir(ws).service("repository", repo).service("vault", vault)
                 .service("global_values", (java.util.function.Supplier<Object>) () -> globals).service("bot_invoker", invoker)
                 .service("connections", (java.util.function.Supplier<Object>) () -> job.getOrDefault("connections", Map.of()))

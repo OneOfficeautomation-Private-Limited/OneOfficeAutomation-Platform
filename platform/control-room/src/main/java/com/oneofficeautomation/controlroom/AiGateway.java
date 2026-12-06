@@ -41,8 +41,7 @@ public final class AiGateway {
     public record Caller(String name, String purpose, String recordedAs, Supplier<String> token) {}
 
     /** Errors after which the next connection of an alias is tried: the provider, its key or its budget, not the request. */
-    static final Set<String> FALL_BACK = Set.of("AI.TIMEOUT", "AI.UNREACHABLE", "AI.SERVER_ERROR", "AI.RATE_LIMITED", "AI.AUTH_FAILED",
-            "AI.FORBIDDEN", "AI.NOT_FOUND", "AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.NO_KEY", "VAULT.NOT_FOUND");
+    static final Set<String> FALL_BACK = AiBridge.FALL_BACK;   // the same list a connection's own fallback uses (4.8)
     static final String ALIAS = "^[a-z0-9][a-z0-9._-]{0,59}$";
     static final String GUARDRAIL_HEADING = "Organisation instructions (always follow these):\n";
 

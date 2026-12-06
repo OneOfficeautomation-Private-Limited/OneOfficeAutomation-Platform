@@ -123,6 +123,24 @@ public final class Chat implements ChatPlatform {
                 .map(r -> Map.<String, Object>of("run_id", r.get("id"), "agent", r.get("bot_path"), "status", r.get("status"))).toList();
     }
 
+    /** Phase 4.12: the person's latest failed runs, newest first, with the error code of each (for "my failed runs"). */
+    @Override
+    public List<Map<String, Object>> failedRuns(Person p, int limit) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : ctx.db().query("SELECT id, bot_path, error, finished FROM runs WHERE requested_by = ? AND status = ? ORDER BY created DESC LIMIT ?", p.username(), "failed", limit)) {
+            String code = null;
+            try { if (r.get("error") instanceof String s && JsonLite.parse(s) instanceof Map<?, ?> e && e.get("code") != null) code = String.valueOf(e.get("code")); }
+            catch (RuntimeException ignored) { /* an unreadable error: no code */ }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("run_id", r.get("id"));
+            row.put("agent", r.get("bot_path"));
+            row.put("code", code);
+            row.put("finished", r.get("finished") == null ? null : String.valueOf(r.get("finished")));
+            out.add(row);
+        }
+        return out;
+    }
+
     /** An approval task in the Task inbox for the chat_approvers (default role:admin); never decided by the person who asked. */
     @Override
     public String requestApproval(Person p, ApprovalRequest r) { return requestApproval(p, r, "chat"); }

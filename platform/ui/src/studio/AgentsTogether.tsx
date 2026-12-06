@@ -2,7 +2,7 @@ import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Dependencies, Dependency, Flow, FlowStep, ModelConnections, PackageManifest, Proposal, StudioApi } from "../api/client";
 import { errorText } from "../api/client";
-import { Button, Dialog, Field, IconTile, Select, TextArea } from "../components";
+import { AiFeedback, Button, Dialog, Field, IconTile, Select, TextArea } from "../components";
 import { innerLists, ON_ERROR, type Place } from "./flowEdit";
 import { caseText, conditionText, describeAction, plainValue, startState, stateText, summarize, transitionText, handlerText } from "./toolkits";
 import { isInput, isOutput, varRef } from "./variables";
@@ -209,6 +209,8 @@ export function AssistantDialog({ api, flow, packages, initial = "build", onInse
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  /** Phase 4.13: which suggestion the thumbs are about (one per Generate). */
+  const [proposalRef, setProposalRef] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   // signed in to One CommandCenter: its Studio assistant settings answer, and no connection of Studio's is needed
@@ -225,7 +227,7 @@ export function AssistantDialog({ api, flow, packages, initial = "build", onInse
   const generate = async () => {
     if (!prompt.trim()) { setError("Describe what the agent should do."); return; }
     setBusy(true); setError(null); setProposal(null);
-    try { setProposal(await api.assistantBuild(prompt, connection, flow, oneChat ? mode : undefined)); }
+    try { setProposal(await api.assistantBuild(prompt, connection, flow, oneChat ? mode : undefined)); setProposalRef("studio:" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8)); }
     catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   };
@@ -271,6 +273,9 @@ export function AssistantDialog({ api, flow, packages, initial = "build", onInse
           <ol className="st-proposal">{flat(proposal.steps).map((s, i) => { const info = describeAction(s.action, packages);
             return <li key={i}><IconTile name={info.mark.icon} color={info.mark.color} size={20} /><strong>{info.name}</strong><span className="st-muted">{summarize(s, packages)}</span></li>; })}</ol>
           {!!proposal.problems?.length && <p className="st-alert">{proposal.problems.length} problem{proposal.problems.length > 1 ? "s" : ""} to fix after inserting: {proposal.problems.slice(0, 3).map((p) => p.message).join("; ")}</p>}
+          {/* Phase 4.13: thumbs on the suggestion, kept by One CommandCenter (only while Studio is signed in to it) */}
+          {viaCc && <AiFeedback label="Was this suggestion helpful?" send={(rating, comment) => Promise.resolve(api.aiFeedback({ rating, comment, ref: proposalRef, question: prompt,
+            answer: [proposal.notes ?? "", ...flat(proposal.steps).map((s) => s.action)].filter(Boolean).join("\n") })).then((r) => { if (!r?.sent) throw new Error(r?.reason ?? "Not sent"); })} />}
         </>}
       </div>}
       {printing && <DesignDocPrint blocks={designDocument(flow, packages)} onDone={() => setPrinting(false)} />}

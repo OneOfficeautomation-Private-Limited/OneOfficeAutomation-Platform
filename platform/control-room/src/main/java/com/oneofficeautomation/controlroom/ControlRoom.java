@@ -459,11 +459,17 @@ public final class ControlRoom {
 
     /**
      * Exchanges an API key for a session token (8 hours, extended while used), so systems that sign in once and then
-     * send a token can use the key. The key itself keeps working as a Bearer token.
+     * send a token can use the key. The key itself keeps working as a Bearer token. A Repository-only key (Phase 4.1) is
+     * not exchanged: a session token would reach everything its owner may do.
      */
     public Map<String, Object> tokenFromApiKey(String apiKey, String ip) {
-        User u = apiKey == null || !apiKey.startsWith("ooak_") ? null : platform.apiKeyUser(apiKey);
-        if (u == null) { audit.record("api key", "auth.token", "user", null, null, "failed", ip); throw new OoaException("CR.LOGIN_FAILED", "Unknown, expired or revoked API key", "Make a new API key in Manage > Settings > API access and use it in place of the old one."); }
+        Platform.ApiKeyUse key = apiKey == null || !apiKey.startsWith("ooak_") ? null : platform.apiKey(apiKey);
+        User u = key == null ? null : key.user();
+        if (u == null) { audit.record("api key", "auth.token", "user", null, null, "failed", ip); throw new OoaException("CR.LOGIN_FAILED", "Unknown, expired or revoked API key", "Make a new API key in My account > Your API keys (the menu under your name) and use it in place of the old one."); }
+        if (key.repositoryOnly()) {
+            audit.record(u.username(), "auth.token", "user", u.username(), Map.of("via", "api key", "scope", key.scope()), "failed", ip);
+            throw new OoaException("CR.FORBIDDEN", "This API key may only use the repository", "Send it as a Bearer token to the /api/repo routes (ooa repo does this); a Repository-only key is not exchanged for a session token.");
+        }
         Map<String, Object> r = db.one("SELECT * FROM users WHERE username = ?", u.username());
         audit.record(u.username(), "auth.token", "user", u.username(), Map.of("via", "api key"), "ok", ip);
         return newSession(r, ip);
@@ -482,8 +488,8 @@ public final class ControlRoom {
     /** Whether a token is valid now, for whom and until when, without extending it. */
     public Map<String, Object> verifyToken(String token) {
         if (token != null && token.startsWith("ooak_")) {
-            User u = platform.apiKeyUser(token);
-            return u == null ? Map.of("valid", false) : Map.of("valid", true, "username", u.username(), "kind", "api_key");
+            Platform.ApiKeyUse k = platform.apiKey(token);
+            return k == null ? Map.of("valid", false) : Map.of("valid", true, "username", k.user().username(), "kind", "api_key", "scope", k.scope());
         }
         Map<String, Object> r = token == null || token.isBlank() ? null
                 : db.one("SELECT u.username, u.enabled, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?", Security.sha256(token));
@@ -589,7 +595,7 @@ public final class ControlRoom {
         if (audience.isEmpty()) throw new OoaException("CR.UNAUTHENTICATED", "MCP sign-in with OAuth is not set up", "An administrator sets the MCP audience in Settings > AI assistants.");
         Map<String, Object> claims;
         try { claims = sso.verify(jwt, audience, null); }
-        catch (OoaException e) { audit.record("mcp", "auth.mcp_oauth", "user", null, e.getMessage(), "failed", ip); throw new OoaException("CR.UNAUTHENTICATED", "The access token was refused: " + e.getMessage(), "Get a new access token (Manage > Settings > API access) and use it in place of the old one."); }
+        catch (OoaException e) { audit.record("mcp", "auth.mcp_oauth", "user", null, e.getMessage(), "failed", ip); throw new OoaException("CR.UNAUTHENTICATED", "The access token was refused: " + e.getMessage(), "Get a new access token from your identity provider and use it in place of the old one."); }
         String scope = String.valueOf(platform.setting("mcp_oauth_scope")).trim();
         if (!scope.isEmpty()) {
             String granted = claims.get("scp") instanceof String sc ? sc : claims.get("scope") instanceof String sc2 ? sc2 : "";
@@ -1248,7 +1254,10 @@ public final class ControlRoom {
         audit.record(by.username(), "repo.unlabel", "bot", path, Map.of("label", label), "ok", ip);
     }
 
-    /** Agent ids an agent calls: Run Agent steps and the tools of AI agent steps. */
+    /**
+     * Agent ids an agent calls: Run Agent steps and the tools of AI agent steps. Outside tools named in sensitive_tools
+     * (mcp:NAME, a2a:NAME; Phase 4.9d) are not agents and are left out.
+     */
     @SuppressWarnings("unchecked")
     public static List<String> childBotIds(Map<String, Object> flow) {
         List<String> ids = new ArrayList<>();
@@ -1257,7 +1266,8 @@ public final class ControlRoom {
             if ("core/run_bot".equals(s.get("action")) && a.get("automation") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("core/run_bot".equals(s.get("action")) && a.get("bot") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("ooa.ai_agent/run".equals(s.get("action")))
-                for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String xs && !ids.contains(xs)) ids.add(xs);
+                for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l)
+                    if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:") && !ids.contains(xs)) ids.add(xs);
         }
         return ids;
     }
@@ -1926,7 +1936,15 @@ public final class ControlRoom {
             }
             Map<String, Object> main = (Map<String, Object>) content((String) run.get("bot_path"), run.get("version")).get("flow");
             Map<String, Object> bundle = new LinkedHashMap<>();
-            collect(main, bundle, 0);
+            // 4.9f: tool agents of AI agent steps come along only from folders the run's user may run
+            Object runUser = run.get("run_as") != null ? run.get("run_as") : run.get("requested_by");
+            Map<String, Object> runUserRow = runUser == null ? null : db.one("SELECT username, role FROM users WHERE username = ?", runUser);
+            try { collect(main, bundle, 0, runUserRow == null ? null : (String) runUserRow.get("username"), runUserRow == null ? null : (String) runUserRow.get("role")); }
+            catch (OoaException refused) {
+                db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ?", now(), JsonLite.write(refused.toMap()), run.get("id"));
+                audit.record("agent:" + d.get("name"), "run.finish", "run", (String) run.get("id"), Map.of("status", "failed", "code", refused.code()), "failed", null);
+                continue;
+            }
             Map<String, Object> globals = new LinkedHashMap<>();
             for (Map<String, Object> g : db.query("SELECT name, json_value FROM global_values")) globals.put((String) g.get("name"), JsonLite.parse((String) g.get("json_value")));
             // a run-as user's runs use that user's identity (credentials, audit of the agent's own actions)
@@ -1990,19 +2008,44 @@ public final class ControlRoom {
     }
 
     /** Adds production versions of child bots (Run bot) and AI agent tools, transitively. */
+    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth) { collect(flow, bundle, depth, null, null); }
+
+    /**
+     * The same for a run of this user (4.9f): a tool agent of an AI agent step in a folder the user may not run is
+     * refused (CR.FORBIDDEN, with the agent and the folder). No user (a run by no known person): not checked, as before.
+     */
     @SuppressWarnings("unchecked")
-    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth) {
+    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth, String username, String role) {
         if (depth > 10 || bundle.size() > 100) return;
+        Set<String> toolAgents = username == null ? Set.of() : new HashSet<>(toolBotIds(flow));
         for (String botId : childBotIds(flow)) {
             if (bundle.containsKey(botId)) continue;
             Map<String, Object> b = db.one("SELECT path FROM bots WHERE bot_id = ? AND deleted_at IS NULL", botId);
             if (b == null) continue;  // the Runner reports a clear error if the bot is really needed
-            try {
-                Map<String, Object> child = (Map<String, Object>) content((String) b.get("path"), "production").get("flow");
-                bundle.put(botId, child);
-                collect(child, bundle, depth + 1);
-            } catch (OoaException ignored) { }
+            String path = (String) b.get("path");
+            if (toolAgents.contains(botId) && !Folders.atLeast(folders.access(username, role, path), "run")) {
+                String f = Folders.folderOf(path);
+                throw new OoaException("CR.FORBIDDEN", "The run's user " + username + " may not run " + path.replaceAll("\\.flow\\.json$", "") + ", a tool agent of an AI agent step (folder '" + (f.isEmpty() ? "(root)" : f) + "')",
+                        "Ask someone who manages the folder's permissions for Run access for the run's user, or take the agent out of the AI agent step's tools.");
+            }
+            Map<String, Object> child;
+            try { child = (Map<String, Object>) content(path, "production").get("flow"); }
+            catch (OoaException ignored) { continue; }
+            bundle.put(botId, child);
+            collect(child, bundle, depth + 1, username, role);
         }
+    }
+
+    /** The tool agents (ids) of a flow's AI agent steps, without outside tools (mcp:NAME, a2a:NAME). */
+    @SuppressWarnings("unchecked")
+    static List<String> toolBotIds(Map<String, Object> flow) {
+        List<String> ids = new ArrayList<>();
+        for (Map<String, Object> s : com.oneofficeautomation.runner.Steps.walkFlow(flow)) {
+            if (!"ooa.ai_agent/run".equals(s.get("action")) || !(s.get("args") instanceof Map<?, ?> a)) continue;
+            for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l)
+                if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:") && !ids.contains(xs)) ids.add(xs);
+        }
+        return ids;
     }
 
     public Map<String, Object> runOnDevice(Map<String, Object> d, String runId) {
@@ -2019,13 +2062,17 @@ public final class ControlRoom {
         db.tx(() -> {
             fresh.clear();
             int healed = 0;
+            // the numbers already kept in this batch's range, read once (a runner may send a batch again)
+            long low = Long.MAX_VALUE, high = Long.MIN_VALUE;
+            for (Object o : events) if (o instanceof Map<?, ?> m && m.get("seq") instanceof Number n) { low = Math.min(low, n.longValue()); high = Math.max(high, n.longValue()); }
+            Set<Long> kept = new HashSet<>();
+            if (low <= high) for (Map<String, Object> k : db.query("SELECT seq FROM run_events WHERE run_id = ? AND seq >= ? AND seq <= ?", runId, low, high)) kept.add(((Number) k.get("seq")).longValue());
             for (Object o : events) {
                 Map<String, Object> e = (Map<String, Object>) o;
                 Object seq = e.get("seq");
                 if (!(seq instanceof Number)) continue;
-                if (db.one("SELECT seq FROM run_events WHERE run_id = ? AND seq = ?", runId, ((Number) seq).longValue()) != null) continue;
-                String json = JsonLite.write(e);
-                db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", runId, ((Number) seq).longValue(), json.length() > 19000 ? json.substring(0, 19000) : json);
+                if (!kept.add(((Number) seq).longValue())) continue;
+                db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", runId, ((Number) seq).longValue(), fittedEvent(e, EVENT_MAX));
                 fresh.add(e);
                 if ("step.healed".equals(e.get("type"))) healed++;
             }
@@ -2036,6 +2083,49 @@ public final class ControlRoom {
         // run log streaming (G38): the new entries as one run.log event, when a subscription takes them
         if (!fresh.isEmpty() && this.events.wanted("run.log"))
             this.events.emit("run.log", Map.of("run_id", runId, "bot_path", String.valueOf(r.get("bot_path")), "runner_id", String.valueOf(d.get("id")), "lines", fresh));
+    }
+
+    /** The longest event the run_events column takes, with room to spare (it holds 20,000 characters). */
+    static final int EVENT_MAX = 19000;
+
+    /**
+     * An event as it is stored: its JSON, with long texts and lists shortened until it fits the column, so it is always
+     * valid JSON (Phase 4 G-b; cutting the JSON itself made the event unreadable). When even short values do not fit,
+     * only what places the event is kept (run, number, type, time, step) and its data says it was cut.
+     */
+    static String fittedEvent(Map<String, Object> e, int max) {
+        String json = JsonLite.write(e);
+        for (int limit : new int[] { 4000, 1000, 200, 40 }) {
+            if (json.length() <= max) return json;
+            json = JsonLite.write(shortened(e, limit));
+        }
+        if (json.length() <= max) return json;
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (String k : List.of("runId", "seq", "type", "ts", "stepId")) if (e.containsKey(k)) m.put(k, e.get(k));
+        m.put("data", Map.of("cut", true));
+        return JsonLite.write(m);
+    }
+
+    /** A value with each text longer than limit cut (saying how much was left out), and long lists cut the same way. */
+    static Object shortened(Object v, int limit) {
+        if (v instanceof String s) {
+            if (s.length() <= limit) return s;
+            int end = Character.isHighSurrogate(s.charAt(limit - 1)) ? limit - 1 : limit;
+            return s.substring(0, end) + "... (" + (s.length() - end) + " more characters)";
+        }
+        if (v instanceof Map<?, ?> m) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> en : m.entrySet()) out.put(String.valueOf(en.getKey()), en.getKey().equals("seq") ? en.getValue() : shortened(en.getValue(), limit));
+            return out;
+        }
+        if (v instanceof List<?> l) {
+            int keep = Math.max(3, limit / 20);
+            List<Object> out = new ArrayList<>();
+            for (int i = 0; i < Math.min(keep, l.size()); i++) out.add(shortened(l.get(i), limit));
+            if (l.size() > keep) out.add("... (" + (l.size() - keep) + " more)");
+            return out;
+        }
+        return v;
     }
 
     @SuppressWarnings("unchecked")
@@ -2455,7 +2545,10 @@ public final class ControlRoom {
         catch (RuntimeException e) { throw new OoaException("CR.BAD_INPUT", "Not a date: " + v, "Use YYYY-MM-DD."); }
     }
 
-    /** Steps finished, total steps (top-level bot) and the step running now, from the run's live events. */
+    /**
+     * Steps finished, total steps (top-level bot) and the step running now, from the run's live events. Only the agent's
+     * own steps count: child agents and AI agent tool runs (events with another run id, Phase 4 G-b) are its steps' work.
+     */
     @SuppressWarnings("unchecked")
     Map<String, Object> progress(String runId) {
         int total = 0, finished = 0;
@@ -2463,6 +2556,7 @@ public final class ControlRoom {
         for (Map<String, Object> row : db.query("SELECT event FROM run_events WHERE run_id = ? ORDER BY seq", runId)) {
             Map<String, Object> e;
             try { e = (Map<String, Object>) JsonLite.parse((String) row.get("event")); } catch (RuntimeException bad) { continue; }
+            if (e.get("runId") != null && !runId.equals(e.get("runId"))) continue;
             Map<String, Object> d = e.get("data") instanceof Map ? (Map<String, Object>) e.get("data") : Map.of();
             String type = String.valueOf(e.get("type"));
             if (type.equals("run.started") && total == 0 && d.get("totalSteps") instanceof Number n && (!(d.get("depth") instanceof Number dp) || dp.intValue() == 0)) total = n.intValue();
@@ -2541,7 +2635,10 @@ public final class ControlRoom {
         Map<String, Object> r = db.one("SELECT r.*, d.name AS device_name FROM runs r LEFT JOIN devices d ON d.id = r.device_id WHERE r.id = ?", runId);
         if (r == null) throw notFound("Run");
         List<Object> events = new ArrayList<>();
-        for (Map<String, Object> e : db.query("SELECT event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) events.add(JsonLite.parse((String) e.get("event")));
+        for (Map<String, Object> e : db.query("SELECT seq, event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) {
+            // Phase 4 G-b: an event that cannot be read (one cut by an older release) is left out, not the whole run view
+            try { events.add(JsonLite.parse((String) e.get("event"))); } catch (RuntimeException unreadable) { /* skipped */ }
+        }
         Map<String, Object> out = new LinkedHashMap<>(r);
         out.put("inputs", inputsShown((String) r.get("inputs")));
         out.put("events", events);

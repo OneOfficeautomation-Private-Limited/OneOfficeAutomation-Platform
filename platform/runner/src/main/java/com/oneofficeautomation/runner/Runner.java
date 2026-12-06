@@ -86,6 +86,8 @@ public final class Runner {
         r.maxJumps = opts.maxJumps;
         r.stepDelayMs = opts.stepDelayMs;
         r.highlightTargets = opts.highlightTargets;
+        r.parentRunId = opts.parentRunId;
+        r.parentStep = opts.parentStep;
         return r.execute(inputs == null ? Map.of() : inputs, true);
     }
 
@@ -174,6 +176,12 @@ public final class Runner {
         public RunOptions resume(String stepId, Map<String, Object> values, Map<String, Object> answer) {
             startAt(stepId); carryOver = values == null ? Map.of() : values; resumeAnswer = answer == null ? Map.of() : answer; return this;
         }
+        String parentRunId, parentStep;
+        /**
+         * Phase 4 G-b: this run is a tool run of another run's step (an AI agent's tool): its run.started names them, so
+         * One CommandCenter places it in that run's trace.
+         */
+        public RunOptions parent(String runId, String stepId) { parentRunId = runId; parentStep = stepId; return this; }
         public RunOptions debugger(Debugger d) { debugger = d; return this; }
         public RunOptions pause(AtomicBoolean p) { pause = p; return this; }
         public RunOptions runId(String id) { runId = id; return this; }
@@ -360,6 +368,10 @@ public final class Runner {
         ValueTrail trail;
         Run parent;
         String parentStep;
+        /** The run that started this one when it is a tool run (Phase 4 G-b; a child agent has parent instead). */
+        String parentRunId;
+        /** Tool runs this run's steps started (AI agent tools), for their run ids. */
+        final AtomicInteger toolRuns = new AtomicInteger();
         volatile int nesting;
         final List<ExecutorService> workers = new CopyOnWriteArrayList<>();
         /** Go to: the jumps allowed and made in this run. */
@@ -375,6 +387,11 @@ public final class Runner {
             @Override protected Watch initialValue() { return new Watch(); }
             @Override protected Watch childValue(Watch parent) { return parent.copy(); }
         };
+        /**
+         * Phase 4.11: the step this thread is inside (a block, a loop, a parallel branch, a subflow call), told in each
+         * step.started, so the run's trace nests exactly even when parallel branches interleave. Branches start inside it.
+         */
+        final InheritableThreadLocal<String> enclosing = new InheritableThreadLocal<>();
 
         @SuppressWarnings("unchecked")
         Run(Map<String, Object> flow, String runId, AtomicBoolean cancel, Double maxRunSeconds, int depth) {
@@ -629,8 +646,12 @@ public final class Runner {
                     startPath = Set.copyOf(path.subList(0, path.size() - 1));
                 }
                 List<String> carried = startAt != null && carryOver != null ? applyCarryOver(inputs) : List.of();
-                emit("run.started", null, data("automation", aid, "kind", flow.get("kind"), "planHash", planHash, "depth", depth,
-                        "totalSteps", Steps.walkFlow(flow).size() - Steps.walk(Steps.onErrorSteps(flow)).size(), "startAt", startAt, "onlyStep", onlyStep));
+                Map<String, Object> started = data("automation", aid, "kind", flow.get("kind"), "planHash", planHash, "depth", depth,
+                        "totalSteps", Steps.walkFlow(flow).size() - Steps.walk(Steps.onErrorSteps(flow)).size(), "startAt", startAt, "onlyStep", onlyStep);
+                // Phase 4 G-b: a child agent or a tool run says which run and step started it, so its events are placed under that step
+                String calledFrom = parent != null ? parent.runId : parentRunId;
+                if (calledFrom != null) { started.put("parentRunId", calledFrom); started.put("parentStep", parentStep); }
+                emit("run.started", null, started);
                 if (startAt != null) log("info", (onlyStep ? "Running only step " : "Running from step ") + startAt
                         + (startIn == null ? "" : " in subflow " + startIn + " (the run ends with the subflow)") + "; earlier steps are skipped", null);
                 if (!carried.isEmpty()) {
@@ -1031,11 +1052,18 @@ public final class Runner {
             if (debugger != null) { debugger.beforeStep(frame(step)); check(); }
             String sid = String.valueOf(step.get("id")), act = String.valueOf(step.get("action"));
             if (trail != null && depth == 0 && !trail.atStep.containsKey(sid)) trail.atStep.put(sid, snapshot());
-            emit("step.started", sid, data("action", act));
+            // Phase 4.11: where the step sits: the step it is inside, and the sub-run (child agent or tool run) it belongs to
+            String outer = enclosing.get();
+            Map<String, Object> started = data("action", act);
+            if (outer != null) started.put("parent", outer);
+            if (parent != null || parentRunId != null) started.put("subRun", runId);
+            emit("step.started", sid, started);
             long t0 = System.nanoTime();
             try {
                 String pid = act.substring(0, act.indexOf('/')), aid = act.substring(act.indexOf('/') + 1);
-                if (pid.equals("core")) execCore(step, aid); else execLeaf(step, pid, aid);
+                enclosing.set(sid);
+                try { if (pid.equals("core")) execCore(step, aid); else execLeaf(step, pid, aid); }
+                finally { enclosing.set(outer); }
                 stepsExecuted.incrementAndGet();
             } catch (BreakSignal | ContinueSignal | StopSignal | GotoSignal | ExitSubflowSignal sig) {
                 reportHealed(sid);
@@ -2009,6 +2037,8 @@ public final class Runner {
                 // the agent's name: dialogs use it as their window title when the step gives none
                 m.putIfAbsent(ActionContext.AGENT_NAME_SERVICE, String.valueOf(flow.getOrDefault("name", "")));
                 if (highlightTargets) m.put(ActionContext.HIGHLIGHT_TARGETS_SERVICE, Boolean.TRUE);
+                // Phase 4.7: events a command adds to the run (guardrail), under its step
+                m.putIfAbsent(ActionContext.RUN_EVENTS_SERVICE, (ActionContext.RunEvents) (type, sid, d) -> { if (ActionContext.COMMAND_EVENTS.contains(type)) emit(type, sid, new LinkedHashMap<>(d)); });
                 stepServices = java.util.Collections.unmodifiableMap(m);
             }
             return stepServices;
@@ -2126,8 +2156,24 @@ public final class Runner {
         }
 
         ActionContext ctx(String stepId) {
-            return new ActionContext(runId, stepId, tenantId, workDir, sessions, stepServices(), cancel, () -> List.copyOf(secrets),
+            Map<String, Object> svc = stepServices();
+            // Phase 4 G-b: an agent the step runs as a tool (AI agent tools) is a tool run of this run and step, with its own run id
+            if (stepId != null && svc.get("bot_invoker") instanceof BotInvoker host) {
+                svc = new HashMap<>(svc);
+                svc.put("bot_invoker", toolInvoker(host, stepId));
+            }
+            return new ActionContext(runId, stepId, tenantId, workDir, sessions, svc, cancel, () -> List.copyOf(secrets),
                     (lvl, msg) -> emit("log", stepId, logData(lvl, msg))).onHealed(by -> { if (stepId != null) healedSteps.put(stepId, by); });
+        }
+
+        /** The host's bot invoker for one step: each agent it runs gets the run id <run>.<step>.tool-N and knows this run and step. */
+        BotInvoker toolInvoker(BotInvoker host, String stepId) {
+            return new BotInvoker() {
+                public RunResult invoke(String automationId, Map<String, Object> inputs) {
+                    return host.invoke(automationId, inputs, new SubRun(runId + "." + stepId + ".tool-" + toolRuns.incrementAndGet(), runId, stepId));
+                }
+                public RunResult invoke(String automationId, Map<String, Object> inputs, SubRun sub) { return host.invoke(automationId, inputs, sub); }
+            };
         }
 
         /** Phase 3.7: steps whose element a fallback locator found (self-healing), with the strategy; reported once the step ends. */
@@ -2287,7 +2333,8 @@ public final class Runner {
                 throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
             // the step's Watch for interruptions goes with it, so a UI toolkit's check on the worker sees the same scopes
             Watch caller = watch.get().copy();
-            Future<Object> f = ex.submit(() -> { watch.set(caller); try { return fn.call(); } finally { watch.remove(); } });
+            String inside = enclosing.get();   // and the step it is in, as the worker thread was made for an earlier step
+            Future<Object> f = ex.submit(() -> { watch.set(caller); enclosing.set(inside); try { return fn.call(); } finally { watch.remove(); enclosing.remove(); } });
             try {
                 // the step's own timeout, the run's time limit and Stop all end a running step (a long Databricks wait used to
                 // run far past the run limit, and Stop waited for the step to finish)

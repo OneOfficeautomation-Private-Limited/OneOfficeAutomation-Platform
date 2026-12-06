@@ -366,15 +366,23 @@ A condition (used by `core/if`, `elseIf`, `while` loops and `wait_until`) may be
 
 ## 11. Run lifecycle, events and result
 
-Each event is a `RunEvent(runId, seq, type, ts, stepId, data)`; `seq` increases by one per event in the run.
+Each event is a `RunEvent(runId, seq, type, ts, stepId, data)`. `runId` is the run that emitted it: the run itself, or a
+sub-run inside it: a child agent (`<run>.<step>`, `<run>.<step>.<n>` for a loop of them), an AI agent's tool run
+(`<run>.<step>.tool-<n>`, started through the `bot_invoker` service with `BotInvoker.SubRun`) or an interrupt handler
+(`<run>.handler-<id>`). Within one run `seq` increases by one per event; a runner sends the whole job's events (the
+run and its sub-runs) through `EventSink.oneNumbering`, so they share one numbering and One CommandCenter, which keeps
+one event per run and number, keeps them all. An event longer than its column is stored with its long values
+shortened, so it stays valid JSON; an unreadable stored event is skipped when read.
 
 | Event | Data |
 | --- | --- |
-| `run.started` | `automation`, `kind`, `planHash`, `depth`, `totalSteps`, `startAt`, `onlyStep` |
-| `step.started` | `action` |
+| `run.started` | `automation`, `kind`, `planHash`, `depth`, `totalSteps`, `startAt`, `onlyStep`; for a sub-run `parentRunId` and `parentStep` (the run and step that started it) |
+| `step.started` | `action`; `parent`: the step it sits in (a block, loop, parallel branch or subflow call; absent at the top of its run); `subRun`: the run's id when the run is a sub-run |
 | `step.finished` | `action`, `durationMs` |
 | `step.failed` | `action`, `durationMs`, `code`, `message`, `suggestedFix`, … |
 | `step.retry` | `attempt`, `code`, `delayMs` |
+| `step.healed` | `by` (the fallback locator that found the element; before the step's `step.finished` or `step.failed`) |
+| `interrupt.handled` | `handler`, `beforeStep`, `times` (an interrupt handler ran) |
 | `variable.set` | `name`, `value` (safe text form; `edited` or `carried` when set by the debugger or carry-over) |
 | `log` | `level`, `message` (secrets replaced by `****`) |
 | `run.paused`, `run.resumed` | Optional `message` and `byAgent` for `core/pause` |
@@ -384,6 +392,12 @@ Each event is a `RunEvent(runId, seq, type, ts, stepId, data)`; `seq` increases 
 
 `EventSink` implementations: an in-memory list (tests, Studio), a console printer (`ooa run`), and the run worker's
 JSON-line stream to the runner, which posts batches to One CommandCenter (`run_events`).
+
+A run's trace (console run view, Trace tab; trace export over OTLP) is built from these events when it is read, with
+no spans table (`controlroom/runs/RunTrace`): `run.started` of a sub-run places it under its `parentStep`,
+`step.started` under its `parent` (events from older runners, which have no `parent`, under the innermost step of
+their run still open), and each AI call under the step pass of its `step_id` and `sub_run_id` (kept on `ai_calls`,
+with the cost One CommandCenter works out from the connection's prices).
 
 The `RunResult` holds `runId`, `automationId`, `status` (`success`, `failed`, `stopped`), `outputs` (all `output` and
 `in_out` variables), `error`, `durationMs`, `planHash` and `stepsExecuted`. At the end of a top-level run every

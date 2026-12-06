@@ -15,9 +15,10 @@ final class CoreCommands {
         c.command("catalog", "Print the action catalog other programs read, such as OneChat (JSON Lines with a checksum).",
                 a -> Ooa.catalog(a.get("out")))
             .opt("--out", "FILE", "Write it to this file instead (docs/reference/action-catalog.jsonl in the repository).");
-        c.command("validate", "Check automation files against the flow schema and the toolkits' commands.",
-                a -> Ooa.validate(a.pos().toArray(String[]::new)))
-            .param("FLOW", "Automation files (*.flow.json).", "1..*");
+        c.command("validate", "Check automation files against the flow schema and the toolkits' commands; exit code 1 when one has problems.",
+                a -> Ooa.validate(a.pos().toArray(String[]::new), a.has("json")))
+            .param("FLOW", "Automation files (*.flow.json).", "1..*")
+            .flag("--json", "Print the problems as JSON, for scripts and coding agents.");
         c.command("run", "Run an automation file on this computer and print its result.", a -> Ooa.run(a.pos(0), a.all("input")))
             .param("FLOW", "The automation file.", "1")
             .repeat("-i,--input", "NAME=VALUE", "An input value (JSON, or else text); give it once per input.");

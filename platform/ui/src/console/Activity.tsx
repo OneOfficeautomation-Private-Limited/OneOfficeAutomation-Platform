@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AiCall, CrApi, CrUser, Run, RunEvent, Schedule } from "../api/cr";
-import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
+import type { AiCall, CrApi, CrUser, Run, RunEvent, RunTraceData, Schedule } from "../api/cr";
+import { AiFeedback, Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
-import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView } from "./ListParts";
+import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView, costText } from "./ListParts";
 /** A run's time, short enough for the list at 1366 px: "13 Nov, 08:49" (the year only when it is not this year); in full on hover. */
 function when(t?: string | null) {
   if (!t) return "";
@@ -18,6 +18,8 @@ import { PageIntro } from "../shell/PageIntro";
 import "../modules/insights/consoleApi";
 import { errorLink } from "../components/errorLink";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { TraceWaterfall, subRunLabel } from "./RunTrace";
+import { WhyFailedAnswer, useWhyFailed } from "./WhyFailed";
 
 /**
  * Run > Agent Activity, built as AA's Activity (In progress, Scheduled, Historical), with UiPath Jobs' job details
@@ -71,6 +73,14 @@ function parseError(e?: string | null): RunError | null {
 }
 function errorText(e?: string | null) { const o = parseError(e); return o ? (o.code ? o.code + ": " : "") + (o.message ?? "") : ""; }
 const actionLabel = (names: Names, a?: unknown) => a == null ? "" : names[String(a)] ?? String(a);
+/** Phase 4.7: a guardrail event as a log line: what an AI guardrail found or did (the event holds no content). */
+const GUARD_ACTIONS: Record<string, string> = { log: "logged", block: "the step stops", ask: "a person is asked first" };
+export function guardrailLine(d: Record<string, unknown>): string {
+  const what = d.kind === "prompt_injection" ? "prompt injection in the " + String(d.where ?? "text").replace("_", " ") + (d.tool ? " of " + d.tool : "")
+      + (Array.isArray(d.found) && d.found.length ? " (" + d.found.map((f) => String(f).replace(/_/g, " ")).join(", ") + ")" : "")
+    : "tool rule " + String(d.rule ?? "") + " for " + String(d.tool ?? "");
+  return "AI guardrail: " + what + ": " + (GUARD_ACTIONS[String(d.action)] ?? String(d.action ?? ""));
+}
 const json = (v: unknown) => { if (typeof v === "string") { try { v = JSON.parse(v); } catch { return v as string; } } return JSON.stringify(v ?? {}, null, 2); };
 
 const progressCols = (names: Names): Col[] => [
@@ -537,10 +547,18 @@ function Upcoming({ api, user, agents, onNotice, onStarted }: { api: CrApi; user
   </>;
 }
 
-type RunTab = "steps" | "log" | "vars" | "io" | "ai";
+type RunTab = "steps" | "trace" | "log" | "vars" | "io" | "ai";
 type Step = { id: string; action?: unknown; status: "running" | "done" | "failed"; ms?: number; retries: number; error?: string; depth?: number;
   /** Phase 3.7: how a fallback locator found its element (self-healing). */
-  healed?: string };
+  healed?: string;
+  /** Phase 4 G-b: the sub-run (a child agent or an AI agent's tool run) the step belongs to; absent for the run's own steps. */
+  run?: string; key: string;
+  /** Phase 4.13: the variables the step set (name = value, as the log shows them), kept with feedback on an AI agent step's answer. */
+  output?: string };
+/** Phase 4.13: an AI agent step, whose answer people rate in the run view. */
+const AI_AGENT = "ooa.ai_agent/run";
+/** A step's key in the run view: its sub-run and its id, as the same step id may come in the run and in a child agent. */
+export const stepKey = (run: string | undefined, stepId: string, top: string) => (run && run !== top ? run + "|" : "") + stepId;
 const seconds = (t?: number | string) => typeof t === "number" ? t : t ? Date.parse(t) / 1000 : 0;
 
 /**
@@ -548,11 +566,16 @@ const seconds = (t?: number | string) => typeof t === "number" ? t : t ? Date.pa
  * fix to try), then its steps, log, variables, inputs and outputs and AI calls. While the run goes on, new events are
  * read every 2 seconds and added (only those after the last one seen).
  */
-function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, newer, older, onSearch }: { api: CrApi; user: CrUser; id: string; names: Names; onClose: () => void;
+export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, newer, older, onSearch }: { api: CrApi; user: CrUser; id: string; names: Names; onClose: () => void;
   onOpen: (id: string) => void; onNotice: (t: string) => void; onChanged: () => void; newer: string | null; older: string | null; onSearch: (q: string) => void }) {
   const [run, setRun] = useState<Run | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [ai, setAi] = useState<AiCall[] | null>(null);
+  const [trace, setTrace] = useState<RunTraceData | null>(null);
+  const [traceError, setTraceError] = useState<string | null>(null);
+  /** The step a click on a trace span opened in Steps (its key). */
+  const [focus, setFocus] = useState<string | null>(null);
+  const focusRef = useRef<HTMLLIElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = usePersistent<RunTab>("activity.runTab", "steps");
   const [show, setShow] = useState("all");
@@ -560,7 +583,7 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
   const after = useRef(0);
   const can = (p: string) => user.permissions.includes(p);
 
-  useEffect(() => { after.current = 0; setEvents([]); setRun(null); setAi(null); }, [id]);
+  useEffect(() => { after.current = 0; setEvents([]); setRun(null); setAi(null); setTrace(null); setFocus(null); }, [id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
@@ -589,22 +612,30 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
     const open: string[] = [];
     for (const e of events) {
       const d = (e.data ?? {}) as Record<string, unknown>;
-      if (e.type === "run.started" && !total && typeof d.totalSteps === "number" && !d.depth) total = d.totalSteps;
+      // Phase 4 G-b: events of child agents and AI agent tool runs come too; only the run's own steps count towards its progress
+      const own = !e.runId || e.runId === id;
+      if (e.type === "run.started" && !total && typeof d.totalSteps === "number" && !d.depth && own) total = d.totalSteps;
       if (e.stepId && e.type.startsWith("step.")) {
-        const s = steps.get(e.stepId) ?? { id: e.stepId, action: d.action, status: "running", retries: 0 };
+        const key = stepKey(e.runId, e.stepId, id);
+        const s = steps.get(key) ?? { id: e.stepId, key, action: d.action, status: "running", retries: 0, ...(own ? {} : { run: e.runId }) };
         if (d.action) s.action = d.action;
-        if (e.type === "step.started") { s.status = "running"; current = s; if (s.depth === undefined) s.depth = open.length; if (!open.includes(s.id)) open.push(s.id); }
-        if (e.type === "step.finished" || e.type === "step.failed") { const at = open.lastIndexOf(e.stepId); if (at >= 0) open.splice(at, 1); }
-        if (e.type === "step.finished") { s.status = "done"; s.ms = Number(d.durationMs ?? 0); finished++; }
+        if (e.type === "step.started") { s.status = "running"; current = s; if (s.depth === undefined) s.depth = open.length; if (!open.includes(key)) open.push(key); }
+        if (e.type === "step.finished" || e.type === "step.failed") { const at = open.lastIndexOf(key); if (at >= 0) open.splice(at, 1); }
+        if (e.type === "step.finished") { s.status = "done"; s.ms = Number(d.durationMs ?? 0); if (own) finished++; }
         if (e.type === "step.failed") { s.status = "failed"; s.error = (d.code ? d.code + ": " : "") + String(d.message ?? ""); }
         if (e.type === "step.retry") s.retries++;
         if (e.type === "step.healed") s.healed = String(d.by ?? "fallback");
-        steps.set(e.stepId, s);
+        steps.set(key, s);
       }
-      if (e.type === "variable.set") vars.set(String(d.name), String(d.value));
+      if (e.type === "variable.set" && own) vars.set(String(d.name), String(d.value));
+      // Phase 4.13: what a step set, as its output
+      if (e.type === "variable.set" && e.stepId) {
+        const s = steps.get(stepKey(e.runId, e.stepId, id));
+        if (s) s.output = ((s.output ? s.output + "\n" : "") + d.name + " = " + d.value).slice(0, 2000);
+      }
     }
     return { steps: [...steps.values()], vars, total, finished, current: current as Step | null, t0: seconds(events[0]?.ts) };
-  }, [events]);
+  }, [events, id]);
   const lines = useMemo(() => events.map((e) => {
     const d = (e.data ?? {}) as Record<string, unknown>;
     const a = actionLabel(names, d.action);
@@ -614,13 +645,14 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
       : e.type === "step.retry" ? "Retry " + d.attempt + " after " + d.code
       : e.type === "step.healed" ? "Healed: found by its " + d.by + " (update the captured object)"
       : e.type === "log" ? String(d.message ?? "") + logFields(d.fields)
+      : e.type === "guardrail" ? guardrailLine(d)
       : e.type === "variable.set" ? d.name + " = " + d.value
       : e.type === "run.started" ? "Run started" + (d.automation ? " " + d.automation : "")
       : e.type === "run.finished" ? "Run " + d.status + (d.durationMs != null ? " (" + duration(Number(d.durationMs)) + ")" : "")
       : e.type === "error_handler.started" ? "Error handler (On error) started for " + d.code
       : e.type === "error_handler.finished" ? "Error handler (On error) " + (d.status === "failed" ? "failed; the run keeps the original error" : "finished")
       : e.type;
-    const kind = e.type === "step.failed" || e.type === "step.retry" || e.type.startsWith("error_handler.") ? "errors" : e.type === "log" ? "logs" : e.type === "variable.set" ? "vars" : "other";
+    const kind = e.type === "step.failed" || e.type === "step.retry" || e.type.startsWith("error_handler.") ? "errors" : e.type === "log" || e.type === "guardrail" ? "logs" : e.type === "variable.set" ? "vars" : "other";
     return { seq: e.seq, t: e.ts != null ? "+" + (seconds(e.ts) - x.t0).toFixed(2) + "s" : "", step: e.stepId ?? "", text, kind };
   }), [events, names, x.t0]);
 
@@ -636,11 +668,23 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
   const err = parseError(run?.error);
   const elapsed = run ? run.duration_ms ?? (run.started ? Date.now() - Date.parse(run.started) : null) : null;
   const shown = lines.filter((l) => show === "all" || l.kind === show);
-  const tabs: [RunTab, string][] = [["steps", "Steps (" + x.steps.length + ")"], ["log", "Log (" + events.length + ")"], ["vars", "Variables (" + x.vars.size + ")"], ["io", "Inputs and outputs"],
+  const tabs: [RunTab, string][] = [["steps", "Steps (" + x.steps.length + ")"], ["trace", "Trace"], ["log", "Log (" + events.length + ")"], ["vars", "Variables (" + x.vars.size + ")"], ["io", "Inputs and outputs"],
     ...(ai?.length ? [["ai", "AI calls (" + ai.length + ")"] as [RunTab, string]] : [])];
   const open = tabs.some(([t]) => t === tab) ? tab : "steps";
+  // Phase 4.11: the trace is built by One CommandCenter from the run's events when the tab is opened, and again when the run ends
+  useEffect(() => {
+    if (open !== "trace" || !run) return;
+    let stop = false;
+    api.runTrace(id).then((t) => { if (!stop) { setTrace(t); setTraceError(null); } }, (e) => { if (!stop) setTraceError(message(e)); });
+    return () => { stop = true; };
+  }, [api, id, open, active, nonce, !!run]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // a span opened in Steps: shown and marked there
+  useEffect(() => { if (open === "steps" && focus) focusRef.current?.scrollIntoView?.({ block: "nearest" }); }, [open, focus]);
+  const openStep = (sub: string, step: string) => { setFocus(stepKey(sub, step, id)); setTab("steps"); };
+  // Phase 4.12: "Why did this fail?"
+  const why = useWhyFailed(api, id);
 
-  const errStep = err?.stepId ? x.steps.find((st) => st.id === err.stepId) : undefined;
+  const errStep = err?.stepId ? x.steps.find((st) => st.id === err.stepId && !st.run) : undefined;
   const retry = (run?.error ? (() => { try { return (JSON.parse(run.error) as { retryable?: boolean }).retryable; } catch { return undefined; } })() : undefined);
   const title = run ? "Run of " + name(run.bot_path) : "Run";
 
@@ -665,8 +709,12 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
           {err.stepId && <div className="cc-run-at">At step <strong>{err.stepId}{errStep ? " · " + actionLabel(names, errStep.action) : ""}</strong>.
             {retry === false ? " Not retryable: the same input fails again until the agent changes." : retry ? " Retryable: running it again may work." : ""}</div>}
           {err.suggestedFix && <div>Fix: {err.suggestedFix}</div>}
-          {err.code && <span><Button kind="secondary" onClick={() => onSearch(err.code!)}>Every run that failed this way</Button>
+          {err.code && <span>{!active && <><Button kind="secondary" disabled={why.busy} onClick={why.ask}>{why.busy ? "Asking…" : "Why did this fail?"}</Button> </>}
+            <Button kind="secondary" onClick={() => onSearch(err.code!)}>Every run that failed this way</Button>
             {errorLink(err.code) && <> <a className="ui-learn-more" href={errorLink(err.code)} target="_blank" rel="noopener noreferrer">Learn more</a></>}</span>}
+          <WhyFailedAnswer answer={why.answer} error={why.error} label={(a) => actionLabel(names, a)}
+            feedback={(a) => <AiFeedback send={(rating, comment) => api.aiFeedback({ kind: "run_explain", rating, comment, ref: "run_explain:" + id, run_id: id,
+              connection: a.ai?.connection ?? undefined, question: "Why did this run fail? " + a.plain.code + ": " + a.plain.message, answer: a.ai?.text })} />} />
         </div>}
         <p className="cc-run-state"><span className="cc-none">{run.status === "queued" ? "Waiting for " + (run.device_name ?? run.device_id ?? "a runner")
             : active ? "Running for " + duration(elapsed) : (run.status === "success" ? "Finished in " : "Ended after ") + duration(elapsed)}</span></p>
@@ -689,15 +737,25 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
           {tabs.map(([t, l]) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={open === t} onClick={() => setTab(t)}>{l}</button>)}
         </div>
         {open === "steps" && (x.steps.length ? <ol className="cc-run-steps" aria-label="Steps">
-          {x.steps.map((s) => <li key={s.id} className={"is-" + s.status} style={{ paddingLeft: 10 + 22 * (s.depth ?? 0) }}>
+          {x.steps.map((s) => <li key={s.key} ref={focus === s.key ? focusRef : undefined} className={"is-" + s.status + (focus === s.key ? " is-focus" : "")}
+            aria-current={focus === s.key ? "step" : undefined} style={{ paddingLeft: 10 + 22 * (s.depth ?? 0) }}>
             <span className={"cc-run-ic is-" + s.status} role="img" aria-label={s.status === "done" ? "Done" : s.status === "failed" ? "Failed" : "Running"}>{s.status === "done" ? "✓" : s.status === "failed" ? "!" : "…"}</span>
             <span className="ui-mono cc-none">{s.id}</span>
-            <span className="cc-run-step">{actionLabel(names, s.action)}{s.retries ? <span className="cc-none"> · retried {s.retries}×</span> : null}
+            <span className="cc-run-step">{s.run && <><span className="cc-tag" title={"Run " + s.run}>{subRunLabel(s.run)}</span> </>}
+              {actionLabel(names, s.action)}{s.retries ? <span className="cc-none"> · retried {s.retries}×</span> : null}
               {s.healed ? <span className="cc-none" title={HEALED_TIP}> · healed: found by its {s.healed}</span> : null}
+              {s.action === AI_AGENT && s.status !== "running" && <AiFeedback compact send={(rating, comment) => api.aiFeedback({ kind: "agent_step", rating, comment,
+                ref: "agent_step:" + id + ":" + s.key, run_id: id, step_id: s.id, answer: s.output })} />}
               {s.error && <span className="cc-run-err">{s.error}</span>}</span>
             <span className="cc-num cc-none">{s.status === "running" ? "" : duration(s.ms)}</span>
           </li>)}
         </ol> : <p className="cc-none">{active ? "Waiting for the runner to start the agent…" : "No steps were recorded."}</p>)}
+        {open === "trace" && (traceError ? <PageError text={traceError} />
+          : !trace ? <p className="cc-none" role="status">Loading the trace…</p>
+          : <>
+            {active && <p className="cc-none">The trace so far; it is read again when the run ends.</p>}
+            <TraceWaterfall trace={trace} label={(a) => actionLabel(names, a)} duration={duration} onStep={openStep} />
+          </>)}
         {open === "log" && <>
           <div className="cc-bar cc-bar-tight"><Select aria-label="Show in the log" value={show} onChange={(e) => setShow(e.target.value)}
             options={[{ value: "all", label: "Everything" }, { value: "errors", label: "Errors and retries" }, { value: "logs", label: "Log messages" }, { value: "vars", label: "Variables set" }]} /></div>
@@ -714,9 +772,10 @@ function RunView({ api, user, id, names, onClose, onOpen, onNotice, onChanged, n
           <div><h3 className="cc-log-title">Outputs</h3><pre className="cc-log" aria-label="Outputs">{run.outputs ? json(run.outputs) : active ? "Available when the run ends." : "{}"}</pre></div>
         </div>}
         {open === "ai" && ai && <table className="st-table" aria-label="AI calls">
-          <thead><tr>{["When", "Purpose", "Model", "Tokens in + out", "Time", "Masked", "Tools"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+          <thead><tr>{["When", "Purpose", "Model", "Tokens in + out", "Cost", "Time", "Masked", "Tools"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>{ai.map((c, i) => <tr key={i}><td>+{((Date.parse(c.ts) - Date.parse(run.started ?? c.ts)) / 1000).toFixed(1)}s</td><td>{c.purpose ?? ""}</td>
             <td>{(c.model ?? "") + (c.connection ? " (" + c.connection + ")" : "")}</td><td>{(c.input_tokens ?? 0) + " + " + (c.output_tokens ?? 0)}</td>
+            <td>{c.cost != null ? costText({ [c.currency ?? ""]: c.cost }) : "—"}</td>
             <td>{c.latency_ms ? duration(c.latency_ms) : ""}</td><td>{c.masked ? Object.entries(c.masked).map(([k, n]) => k + " " + n).join(", ") : ""}</td>
             <td>{(c.tool_calls ?? []).join(", ")}</td></tr>)}</tbody>
         </table>}

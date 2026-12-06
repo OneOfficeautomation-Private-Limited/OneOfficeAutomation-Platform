@@ -86,6 +86,8 @@ export const ICONS = {
   mouse: "M7 4h10v16H7zM12 4v6M7 10h10",
   image: "M3 5h18v14H3zM8 9.5a1.5 1.5 0 1 0 0 .1zM21 15l-5-5-9 9",
   stars: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z",
+  thumbup: "M7 11v10H3V11zM7 11l4-8a2 2 0 0 1 3 2l-1 5h6a2 2 0 0 1 2 2.3l-1.3 7A2 2 0 0 1 17.7 21H7",
+  thumbdown: "M7 13V3H3v10zM7 13l4 8a2 2 0 0 0 3-2l-1-5h6a2 2 0 0 0 2-2.3l-1.3-7A2 2 0 0 0 17.7 3H7",
 } as const;
 
 export type IconName = keyof typeof ICONS;

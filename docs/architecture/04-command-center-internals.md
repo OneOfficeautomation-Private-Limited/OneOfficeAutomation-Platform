@@ -282,7 +282,7 @@ sequenceDiagram
 | continuous | `ServerlessRuns` pool (4 threads) | every node |
 
 `reap()` covers the housekeeping: retention purges (`run_retention_days`, `run_log_retention_days`,
-`ai_call_retention_days`, `work_item_retention_days`, `runner_usage_retention_days`, `trigger_history_retention_days`), failing lost runs, disabling inactive users
+`ai_call_retention_days`, `ai_feedback_retention_days`, `work_item_retention_days`, `runner_usage_retention_days`, `trigger_history_retention_days`), failing lost runs, disabling inactive users
 (`inactive_user_days`), removing temporary runners that are offline (`temporary_runner_hours`), hourly audit
 checkpoints, scheduled backups (`backup_hours`, `backup_keep_days`) and licence reminder mail.
 

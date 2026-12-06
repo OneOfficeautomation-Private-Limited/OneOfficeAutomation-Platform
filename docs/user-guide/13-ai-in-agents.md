@@ -128,13 +128,15 @@ which tools to call, in which order, with which inputs, until the goal is reache
      **Role**, **Action plan** (the order to use the tools and when to stop, in plain words), **Output fields** (values
      it must return, name to description), **Allow cancel**, **Max steps** (8), **Max tokens total** (60000),
      **Max duration seconds**, **Temperature**, **Hide personal data**.
-3. Outputs: **answer**, **status** (`completed`, `limit_reached` or `stopped`; with output fields also `failed` or
-   `cancelled`), **outputs**, **trace** (each model turn and tool call, for review) and **tokens**.
+3. Outputs: **answer**, **status** (`completed`, `limit_reached`, `stopped`, or `blocked` by the step's toxicity
+   guardrail; with output fields also `failed` or `cancelled`), **outputs**, **trace** (each model turn and tool call,
+   for review) and **tokens**.
 
 Check the tool agents in to One CommandCenter too.
 
 **Approvals when nobody is at the runner.** In an unattended run, a sensitive tool is refused at once, unless you name
-**approvers** (`user:NAME` or `role:NAME`, separated by commas). Then the request goes to their Task inbox: the AI agent
+**approvers** (`user:NAME` or `role:NAME`, separated by commas) or the folder's AI guardrails policy names them (see
+below). Then the request goes to their Task inbox: the AI agent
 names the tool and its arguments, and waits up to **approval_timeout_seconds** (at most 1700). Approved, the tool runs.
 Rejected or unanswered, the agent is told no and does not try again. A comment the approver writes is kept in the
 run's log. When approval links are on (Administrator's guide), approvers can also answer from e-mail, Teams or their
@@ -149,7 +151,39 @@ and its **mcp_token** when it needs one. The server's tools are offered to the a
 limits which ones (empty: all), and naming a tool as `mcp:NAME` in **sensitive_tools** makes it need approval like a
 sensitive agent. The **MCP tools** toolkit lists a server's tools (**List MCP tools**) and calls one directly (**Call
 MCP tool**), outside an AI agent. One CommandCenter also offers your agents to outside assistants as an MCP server, the
-other direction.
+other direction. The server's address must start with `https://`, unless it is on this computer or on your private
+network.
+
+**Outside tools your administrator has set up.** In One CommandCenter an administrator can keep MCP servers and A2A
+agents (agents of other systems that speak the Agent2Agent protocol) for a folder, on **Manage > Connections > Outside
+tools**, with their addresses and tokens. Name them in **outside_tools**, for example `["crm", "quotes"]`. You do not
+need their addresses or tokens; the step gets them while it runs, and only when your agent is in that folder or below
+it. An MCP server gives the agent the tools the administrator allowed; an A2A agent becomes one tool the agent can send
+messages to and get answers from. To have a person approve their use, name them in **sensitive_tools** as `mcp:NAME` or
+`a2a:NAME` (`mcp:*` and `a2a:*` for all of them); the administrator may also have marked tools that always need
+approval.
+
+**Talking to an A2A agent directly.** The **A2A agents** toolkit has **Get agent card** (what the agent does and its
+skills), **Send message to agent** (sends a text and waits for the answer, or for the task it starts to finish or to need
+more input) and **Get agent task** (reads a task later by its id). Name the agent from **Manage > Outside tools** in
+**outside_tool**, or give its address and token. To go on in the same conversation, pass the `context_id` the last
+answer gave; to answer a task that needs more input, pass its `task_id` too.
+
+**What the folder's AI guardrails policy adds.** An administrator can give your folder an AI guardrails policy (Manage >
+Policies) that the AI agent follows when it runs in One CommandCenter:
+
+- **Prompt injection**: the goal and instructions, the descriptions of outside tools and every tool result are checked
+  for text that tries to take the agent over, such as "ignore the previous instructions", a request for its
+  instructions, or hidden text. *Log only* notes it in the run's log and the agent carries on; *Block* stops the step
+  with `AI.PROMPT_INJECTION`. The check runs on the runner, without any outside service.
+- **Tool rules**: for each tool (an agent, a folder of agents, `mcp:NAME`, `a2a:NAME`, `knowledge`, `form` or `*`),
+  allow it, allow and log it, ask a person first, or block it (the step stops with `AI.TOOL_BLOCKED`). The first rule
+  that matches decides; a tool no rule matches is allowed.
+- **Approvers**: asked when a rule says to ask a person, or a sensitive tool needs approval, and your step names nobody.
+  When the policy masks personal data, the approval task shows the tool's inputs masked.
+
+Each time a rule acts or the check finds something, the run's log gets an "AI guardrail" line saying what and where,
+never the text itself. Policies decide this per folder, so the same agent can be stricter in Finance than elsewhere.
 
 ## 6. The web goal agent
 
@@ -309,7 +343,9 @@ The **Assistant** button in the top bar opens **Agent assistant** with two tabs:
 - **Build from a description**: describe the job ("Read invoices.csv, and for every row with amount above 1000 send an
   email to approvals@company.com with the invoice number"), choose a **Model Connection** and click
   **Generate steps**. Review the proposed steps and click **Insert into the agent**. They go where the canvas hint says;
-  new variables come with them. Problems to fix are listed. Always review before running.
+  new variables come with them. Problems to fix are listed. Always review before running. When Studio is signed in to
+  One CommandCenter, **Helpful** and **Not helpful** under the suggestion tell your administrators whether it was
+  useful (with an optional comment; the description and the suggestion are kept with it, personal data masked).
 - **Explain this agent**: the agent in plain words (what it needs, what it returns, each step). **Copy** puts it on the
   clipboard, handy for documentation or a hand-over. **Word (.docx)** downloads a design document for the agent:
   its purpose, inputs, outputs and variables, the toolkits it uses, its steps in plain words (main steps, each subflow,
@@ -382,6 +418,12 @@ training** on (off by default), Studio tells it whether the builder inserted or 
 | `AI.CONTENT_FLAGGED` | The provider's content check flagged the answer. Review the input. |
 | Extract fields returns empty values | The text is empty (a scanned PDF needs OCR) or the field descriptions are vague. |
 | The AI agent stops with `limit_reached` | Raise **Max steps** or **Max tokens total**, or give a clearer **Action plan**. |
+| `AI.PROMPT_INJECTION` | A goal, instruction, tool description or tool result looked like an attempt to take the agent over; the run's log says where. Check where the text came from; if it is safe, ask your administrator to set the check to Log only. |
+| `AI.TOOL_BLOCKED` | A tool rule of the folder's AI guardrails policy blocks a tool the agent tried to use. Take the tool out of the step, or ask your administrator about the rule. |
+| `OUTSIDE.NOT_FOR_FOLDER` / `OUTSIDE.NOT_FOUND` / `OUTSIDE.SWITCHED_OFF` | The outside tool is kept for another folder, has another name, or is switched off. Check the name on **Manage > Outside tools**, or ask your administrator to add it for your agent's folder or switch it on. |
+| `OUTSIDE.NOT_AVAILABLE` | Outside tools from the registry work only in runs from One CommandCenter. In Studio, give the MCP server's address on the step, or the A2A agent's address on the A2A step. |
+| `OUTSIDE.NOT_HTTPS` | The address starts with `http://` and the host is not on this computer or a private network. Use its `https://` address. |
+| `CR.FORBIDDEN` "a tool agent of an AI agent step" | The run's user may not run one of the step's tool agents (its folder). Ask for Run access on that folder, or take the agent out of the step's tools. |
 | The web goal agent wanders to other sites | Set **Allowed sites**. |
 
 ## Knowledge bases kept in One CommandCenter

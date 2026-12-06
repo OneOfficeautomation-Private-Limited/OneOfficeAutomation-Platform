@@ -98,6 +98,29 @@ class OoaCliTest {
         assertTrue(out[0].contains("VAULT.NOT_FOUND") && out[0].contains("OOA_SECRET_OOA_CLI_TEST_NONE_PASSWORD"), out[0]);
     }
 
+    /** Phase 4.1c: ooa validate --json prints the problems as one JSON object, for scripts and coding agents. */
+    @SuppressWarnings("unchecked")
+    @Test void validatePrintsProblemsAsJson() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("ooa-validate-json");
+        java.nio.file.Path good = dir.resolve("good.flow.json"), bad = dir.resolve("bad.flow.json"), notJson = dir.resolve("broken.flow.json");
+        java.nio.file.Files.writeString(good, "{\"kind\": \"TaskBot\", \"id\": \"good\", \"name\": \"Good\", \"steps\": [{\"id\": \"s1\", \"action\": \"core/log\", \"args\": {\"message\": \"hi\"}}]}");
+        java.nio.file.Files.writeString(bad, "{\"kind\": \"TaskBot\", \"id\": \"bad\", \"name\": \"Bad\", \"steps\": [{\"id\": \"s1\", \"action\": \"core/no_such_command\"}]}");
+        java.nio.file.Files.writeString(notJson, "{\"kind\": ");
+        String[] out = new String[1];
+        assertEquals(0, capture(() -> cli.execute("validate", good.toString(), "--json"), out));
+        Map<String, Object> ok = (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse(out[0].lines().filter(l -> l.startsWith("{")).reduce((a, b) -> b).orElseThrow());
+        assertEquals(true, ok.get("ok"));
+        assertEquals(1, capture(() -> cli.execute("validate", good.toString(), bad.toString(), notJson.toString(), "--json"), out));
+        Map<String, Object> r = (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse(out[0].lines().filter(l -> l.startsWith("{")).reduce((a, b) -> b).orElseThrow());
+        assertEquals(false, r.get("ok"));
+        List<Map<String, Object>> files = (List<Map<String, Object>>) r.get("files");
+        assertEquals(List.of(true, false, false), files.stream().map(f -> f.get("ok")).toList());
+        Map<String, Object> problem = ((List<Map<String, Object>>) files.get(1).get("problems")).get(0);
+        assertEquals("s1", problem.get("stepId"));
+        assertTrue(String.valueOf(problem.get("message")).contains("no_such_command"), String.valueOf(problem));
+        assertTrue(String.valueOf(files.get(2).get("problems")).contains("Cannot read the file as JSON"), String.valueOf(files.get(2)));
+    }
+
     /** Colours in the help, when the test runs where picocli thinks there is a terminal. */
     static final String ANSI = "\u001B\\[[0-9;]*m";
 

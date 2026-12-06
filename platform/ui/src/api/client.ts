@@ -222,6 +222,15 @@ export type RepoState = { status: "new" | "linked" | "checked_out" | "checked_ou
 /** A file kept in One CommandCenter's repository. */
 export type RepoFile = { path: string; folder?: string; size?: number; updated?: string; updated_by?: string; version?: number };
 export type RepoVersion = { version: number; author: string; created: string; comment?: string };
+/**
+ * Phase 4.4: what Suggest sends for a "What changed" note: steps, variables and settings by name (a step also by its
+ * command, a changed one with its changed fields' names), never a value.
+ */
+export type ChangeOutline = {
+  steps: { change: "added" | "removed" | "moved" | "changed"; name: string; action: string; fields?: string[] }[];
+  variables: { change: "added" | "removed" | "changed"; name: string; fields?: string[] }[];
+  settings: string[];
+};
 /** A check-in: the new version, and whether it became live or waits for approval first. */
 export type CheckIn = { path: string; version: number; local: string; production: boolean; production_request?: unknown };
 
@@ -374,6 +383,14 @@ export class StudioApi {
   /** S6: what the person did with a suggestion; One CommandCenter passes it to the OneChat model only when its Settings allow. */
   assistantFeedback(request: string, verdict: "inserted" | "discarded", p: Proposal) {
     return this.call<{ sent: boolean; reason?: string }>("POST", "assistant/feedback", { request, verdict, variables: p.variables ?? [], steps: p.steps ?? [] });
+  }
+  /** Phase 4.4: whether Suggest may be offered in the check-in dialog, and why not (One CommandCenter's answer while signed in). */
+  describeChangeInfo() { return this.call<{ available: boolean; reason?: string; via?: "cc" | "studio" }>("GET", "assistant/describe-change"); }
+  /** Phase 4.4: one or two sentences (at most 300 characters) for "What changed", from the change's outline. */
+  describeChange(o: ChangeOutline & { agent: string; first: boolean }) { return this.call<{ note: string; via?: "cc" | "studio" }>("POST", "assistant/describe-change", o); }
+  /** Phase 4.13: thumbs up or down on the assistant's suggestion; One CommandCenter keeps it while Studio is signed in. */
+  aiFeedback(b: { rating: 1 | -1; comment?: string; ref: string; question?: string; answer?: string }) {
+    return this.call<{ sent: boolean; reason?: string }>("POST", "ai/feedback", b);
   }
   async agents() { return (await this.call<{ agents: AgentSummary[] }>("GET", "agents")).agents; }
   modelConnections() { return this.call<ModelConnections>("GET", "model-connections"); }

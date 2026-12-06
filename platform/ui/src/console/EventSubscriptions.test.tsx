@@ -32,6 +32,46 @@ function server() {
   return { api: new CrApi("/api/", f), calls };
 }
 
+function traceServer() {
+  const calls: { method: string; url: string; body?: unknown }[] = [];
+  const f = (async (url: string, init: RequestInit) => {
+    const method = init.method ?? "GET";
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, url, body });
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    if (url === "/api/event-subscriptions" && method === "GET") return ok({ subscriptions: [], types: [], allow_http: false, allow_private: false, metrics_token: false });
+    if (url === "/api/event-subscriptions/otlp" && method === "GET")
+      return ok({ enabled: true, url: "https://otel.example.com:4318", headers: [{ name: "x-api-key", ref: "Observability/collector/key" }],
+        this_node: { sent: 12, failed: 1, dropped: 0, waiting: 0, last_status: "200", last_error: null } });
+    if (url === "/api/event-subscriptions/otlp" && method === "PUT") return ok({ ...body, this_node: { sent: 0, failed: 0, dropped: 0, waiting: 0 } });
+    if (url === "/api/event-subscriptions/otlp/test") return ok({ ok: true, status: 200 });
+    return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
+  }) as typeof fetch;
+  return { api: new CrApi("/api/", f), calls };
+}
+
+describe("Trace export (Phase 4.11)", () => {
+  it("shows the export as set, sends a test trace, and saves headers as vault references", async () => {
+    const { api, calls } = traceServer();
+    const notices: string[] = [];
+    render(<HelpProvider><EventSubscriptions api={api} onNotice={(t) => notices.push(t)} /></HelpProvider>);
+    const region = await screen.findByRole("region", { name: "Trace export (OpenTelemetry)" });
+    expect(await within(region).findByText("https://otel.example.com:4318")).toBeTruthy();
+    expect(within(region).getByText(/headers x-api-key · this node: 12 sent, 1 failed, last answer 200/)).toBeTruthy();
+    await act(async () => { fireEvent.click(within(region).getByRole("button", { name: "Send a test trace" })); });
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/event-subscriptions/otlp/test")).toBe(true);
+    expect(notices).toContain("The collector accepted the test trace (HTTP 200).");
+    fireEvent.click(within(region).getByRole("button", { name: "Set up trace export" }));
+    const dialog = await screen.findByRole("dialog", { name: "Trace export (OpenTelemetry)" });
+    expect((within(dialog).getByLabelText("Header 1 value (vault reference)") as HTMLInputElement).value).toBe("Observability/collector/key");
+    fireEvent.change(within(dialog).getByLabelText(/Collector address/), { target: { value: "https://otel.example.com" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save" })); });
+    const put = calls.find((c) => c.method === "PUT");
+    expect(put?.body).toEqual({ enabled: true, url: "https://otel.example.com", headers: [{ name: "x-api-key", ref: "Observability/collector/key" }] });
+    expect(notices).toContain("Trace export is on.");
+  });
+});
+
 describe("Event subscriptions page", () => {
   it("is in the Manage menu for those who manage events", () => {
     const admin = MENU_SECTIONS.find((s) => s.id === "manage")!;

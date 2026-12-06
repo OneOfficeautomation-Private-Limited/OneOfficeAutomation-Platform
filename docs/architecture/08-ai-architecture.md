@@ -97,6 +97,8 @@ through it fail with the reason. Values set directly on an action win over the n
 | Content check | Runner | `content_check: moderation` runs the provider's moderation check on answers (OpenAI and OpenAI-compatible endpoints); a flagged answer fails the step |
 | Records of every call | Runner → One CommandCenter | Who, which run and agent, purpose, provider, model, connection, input and output tokens, latency, what was masked, which tools were called, and a SHA-256 fingerprint of the prompt. **Never the prompt or answer text.** Studio writes the same records to `ai-governance.jsonl` in the workspace; runners send them with the run result and One CommandCenter stores them in `ai_calls` before marking the run finished |
 | Review | One CommandCenter | AI governance page (`GET /api/governance?days=30`) and per-run AI calls (`GET /api/runs/{id}/ai-calls`); retention `ai_call_retention_days` |
+| AI agents overview | One CommandCenter (governance module) | Monitor > AI agents (`GET /api/ai-agents?days=30`, one agent with `&path=`): figures per live agent and per AI agent step, from the module's `ai_agent_steps` index (written at check-in; live versions without one are filled at start and hourly on the leader), `runs`, `ai_calls`, `ai_feedback` and `code_analysis`; agent files are never read |
+| Feedback on answers | One CommandCenter | `POST /api/ai/feedback` (Studio through its own `ai/feedback`): thumbs and comment in `ai_feedback` with a masked snapshot of the question and answer, one per person and answer; retention `ai_feedback_retention_days` (365 days) |
 | Approval of sensitive tools | Runner | See AI agents |
 
 ## 5. Generative AI actions

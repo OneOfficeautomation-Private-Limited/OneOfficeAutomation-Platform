@@ -329,11 +329,26 @@ export type CheckInDep = { path: string; name: string; status: string };
 const DEP_STATUS: Record<string, string> = { new: "New: checked in with it", checked_out: "Checked out to you", checked_out_edited: "Checked out to you, edited",
   checked_in: "Already in the repository", linked: "Already in the repository", edited: "Edited, not checked out: check it out first" };
 
-/** Check in: the agent (or several items) becomes a new version in the repository; signs in first when needed. */
-export function CheckInDialog({ api, name, status, home, deps = [], onStatus, onClose, onCheckIn }:
+/**
+ * Check in: the agent (or several items) becomes a new version in the repository; signs in first when needed. Phase 4.4:
+ * Suggest beside "What changed" asks the AI assistant for the note (only on a click; the text stays editable); when it
+ * cannot be offered there is no button, only the reason on hover.
+ */
+export function CheckInDialog({ api, name, status, home, deps = [], onStatus, onClose, onCheckIn, onSuggest, suggestOff }:
   { api: StudioApi; name: string; status: CrStatus; home: string; deps?: CheckInDep[]; onStatus: (s: CrStatus) => void; onClose: () => void;
-    onCheckIn: (comment: string, live: boolean, withDeps: string[]) => Promise<void> }) {
+    onCheckIn: (comment: string, live: boolean, withDeps: string[]) => Promise<void>;
+    /** Writes the note for what changed (names only, never values); given only when Suggest may be offered. */
+    onSuggest?: () => Promise<string>;
+    /** Why Suggest is not offered (no model allowed, AI switched off, several items), shown on hover instead of the button. */
+    suggestOff?: string }) {
   const [comment, setComment] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+  const suggest = async () => {
+    if (!onSuggest) return;
+    setSuggesting(true); setSuggestError(null);
+    try { setComment(await onSuggest()); } catch (e) { setSuggestError(message(e)); } finally { setSuggesting(false); }
+  };
   const [live, setLive] = useState(false);
   const [busy, setBusy] = useState(false);
   const optional = (d: CheckInDep) => d.status === "checked_out" || d.status === "checked_out_edited";
@@ -351,8 +366,15 @@ export function CheckInDialog({ api, name, status, home, deps = [], onStatus, on
         : <>
             <p className="st-muted">To {status.url}, as {status.user?.username}. Unsaved changes are saved first.</p>
             <Field label="What changed" hint="Shown in the version history.">{(id) =>
-              <TextInput id={id} value={comment} placeholder="What changed in this version?" onChange={(e) => setComment(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !busy) send(); }} />}</Field>
+              <div className="st-suggest-row">
+                <TextInput id={id} value={comment} placeholder="What changed in this version?" onChange={(e) => setComment(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !busy) send(); }} />
+                {onSuggest && !suggestOff && <Button kind="secondary" icon="stars" onClick={suggest} disabled={suggesting || busy}
+                  title="The AI assistant writes it from what changed: step names and commands and the names of changed fields, never their values. You can edit it.">
+                  {suggesting ? "Suggesting…" : "Suggest"}</Button>}
+                {suggestOff && <span className="ui-info st-suggest-off" tabIndex={0} role="note" title={suggestOff} aria-label={"Suggest is not offered: " + suggestOff}>i</span>}
+              </div>}</Field>
+            {suggestError && <p className="st-cr-error" role="alert">{suggestError}</p>}
             <label className="st-check-line"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Make this the live version (runs, schedules and triggers use it from now on)</label>
             <p className="ui-field-hint">Leave it off to add a new version only; the live version can be changed later in One CommandCenter. An agent's first version is always live. With approval before production switched on, ticking it sends a request instead.</p>
             {deps.length > 0 && <fieldset className="st-deps">

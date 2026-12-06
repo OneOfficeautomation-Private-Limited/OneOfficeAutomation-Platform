@@ -175,18 +175,25 @@ top bar's search) to open its details beside the list:
 1. The status, "Running for ...", "Finished in ..." or "Ended after ...", and a progress bar with the step running
    now.
 2. When the run failed: a red box with the **error code**, the message, **At step** *id*, whether running it again may
-   help, **Fix:** a suggested fix, and **Every run that failed this way**.
+   help, **Fix:** a suggested fix, **Why did this fail?** and **Every run that failed this way**.
 3. **Agent** (with version), **Runner**, **Started by** (and how), **Queued**, **Started**, **Ended**, **Steps run**,
    **Healed** (when steps healed) and **Run id**.
 4. Tabs:
    - **Steps**: a timeline of each step with its duration, retries and error. A step that found its screen element by
      a fallback locator says "healed: found by its ..." and the locator kind; the **Log** has a **Healed** line for it.
+     A finished **Run AI agent** step has **Helpful** and **Not helpful** buttons, so you can say whether the AI did a
+     good job; the values the step set are kept with your choice, personal data masked. The same buttons sit under the
+     AI-written part of **Why did this fail?**.
    - **Log**: every event with its time from the start. Filter with **Everything**, **Errors and retries**, **Log
      messages**, **Variables set**.
    - **Variables**: the last value of each variable. Credentials always show as `****`.
    - **Inputs and outputs**: as JSON. Outputs appear when the run ends.
+   - **Trace**: the run as a waterfall: each step as a bar in time, with child agents and an AI agent's tool runs
+     under the step that started them and parallel branches inside their step; each line shows its time, status, AI
+     tokens and AI cost, with totals above. Click a step's name to open it in **Steps**.
    - **AI calls**: shown when the run made AI model calls: each call's time, purpose, model and connection, tokens in
-     and out, time taken, what was masked and which tools it asked for. Prompts and answers are never stored.
+     and out, cost (from the connection's prices), time taken, what was masked and which tools it asked for. Prompts
+     and answers are never stored.
 5. Buttons: **Pause**/**Resume** and **Stop** while it runs; **Run again** once it ended; **Download log** at any time;
    **‹ Newer** and **Older ›** open the run above or below in the list.
 
@@ -927,7 +934,10 @@ it up; the calls are described in
 ### A step-by-step routine
 
 1. Open the failed run (Monitor > **Overview > Status > Recent failures**, or **Agent Activity > Completed** filtered to **Failed**).
-2. Read the red error box: the **code**, the message, the step and the **Fix**.
+2. Read the red error box: the **code**, the message, the step and the **Fix**. Click **Why did this fail?** for what
+   the code means and what to do, from the error catalogue. When AI is switched on and you have a model, a short
+   explanation follows, marked **AI-written**: it is made from the error and the run's last log lines (personal data
+   masked), so check it before acting on it.
 3. Open **Steps** to see where it stopped and whether it retried; **Log** with **Errors** for the detail;
    **Variables** for the values just before the failure.
 4. Decide: a passing problem (a slow system, a locked file) → **Run again**. A problem with the runner → section 4 and

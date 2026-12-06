@@ -939,9 +939,31 @@ public final class Db implements AutoCloseable {
         "CREATE INDEX runs_finished ON runs (finished)",
     };
 
+    /**
+     * Version 57 (Phase 4, 6 Dec 2026): an API key's scope (null or "all": everything its owner may do; "repo": the
+     * repository routes only, for pipelines); each model connection's one fallback connection and the region where the
+     * provider keeps the data (data_region, separate from region, which signs AWS calls); on each AI call the step and
+     * the sub-run (a child agent or an AI agent's tool run) it came from, so a run's trace can place it; and people's
+     * thumbs up or down on AI answers (ai_feedback), with a masked snapshot of question and answer, kept
+     * ai_feedback_retention_days.
+     */
+    private static final String[] SCHEMA_V57 = {
+        "ALTER TABLE api_keys ADD COLUMN scope VARCHAR(20)",
+        "ALTER TABLE model_connections ADD COLUMN fallback VARCHAR(60)",
+        "ALTER TABLE model_connections ADD COLUMN data_region VARCHAR(60)",
+        "ALTER TABLE ai_calls ADD COLUMN step_id VARCHAR(200)",
+        "ALTER TABLE ai_calls ADD COLUMN sub_run_id VARCHAR(200)",
+        "CREATE INDEX ai_calls_run ON ai_calls (run_id, ts)",
+        "CREATE TABLE ai_feedback (id VARCHAR(40) PRIMARY KEY, ts TIMESTAMP NOT NULL, username VARCHAR(80) NOT NULL, kind VARCHAR(30) NOT NULL, "
+            + "rating INT NOT NULL, comment_text VARCHAR(1000), ref VARCHAR(200), run_id VARCHAR(40), bot_path VARCHAR(400), step_id VARCHAR(200), "
+            + "connection VARCHAR(60), question VARCHAR(2000), answer VARCHAR(2000))",
+        "CREATE INDEX ai_feedback_ts ON ai_feedback (ts)",
+        "CREATE INDEX ai_feedback_path ON ai_feedback (bot_path, ts)",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 56;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56 };
+    public static final int LATEST = 57;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {

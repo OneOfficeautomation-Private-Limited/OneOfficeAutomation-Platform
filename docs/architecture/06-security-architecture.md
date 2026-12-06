@@ -98,6 +98,14 @@ complete it.
 
 - `ooak_` followed by 30 random bytes; shown once; stored as SHA-256; optional expiry up to 730 days; revocable.
 - Exchange for a session with `POST /api/auth/token`.
+- **Scope** (`api_keys.scope`, schema 57): `all` (empty in keys made before) is everything the owner may do; `repo`
+  (Repository only, for build pipelines and `ooa repo`) reaches `/api/repo` and its sub-routes (agents, versions,
+  check-out and check-in, code analysis, go-live) and `/api/auth/me`, still within the owner's role and folder
+  permissions. `ControlRoomServer.user` refuses any other route for such a key with `CR.FORBIDDEN` "This API key may only
+  use the repository", before the route runs, and `POST /api/auth/token` does not exchange it for a session (a session
+  would reach everything). The key's scope is chosen in My account > Your API keys, shown in its list, and recorded in
+  the `apikey.create` audit entry. The command line reads a key only from an environment variable (`OOA_API_KEY` or
+  `--key-env NAME`), never from a file or an argument, so it stays out of shell history and process lists.
 - Rate limits per address apply to unauthenticated routes: 60 per minute for sign-in and registration groups, 1,200 per
   minute for webhooks, API task calls and MCP (`RateLimiter`).
 
@@ -137,6 +145,30 @@ everyone it does not name. Role permissions still apply on top: folder access ne
 - **Model connections**: allowed roles per connection.
 - **Production approval**: a version goes live only after someone else with `repo.approve` approves it, when
   `production_approval` is on.
+
+### 3.4 Outside tools and tool agents (Phase 4.9)
+
+- **Registry** (`outside_tools`, integration module): MCP servers and A2A agents that AI agents may use, each kept for a
+  folder. Seeing an entry needs View on that folder; changing, testing or deleting it needs `outside_tools.manage`
+  (administrators only by default) and Manage on the folder (both folders when it moves). Every change and test is
+  audited (`outside_tool.*`).
+- **Addresses**: `https://` anywhere; `http://` only when every address the host name resolves to is loopback,
+  private (10/8, 172.16/12, 192.168/16), link-local or IPv6 unique-local; no user information in the address. The same
+  rule is in the runner's MCP client (`McpClient`, also for the AI agent step's own `mcp_server_url`) and A2A client
+  (`A2aClient`), so a token is never sent in clear text over a public network. Redirects are not followed.
+- **Tokens** are vault references only. Test connection reads one on the server for that test, when the tester
+  consumes its vault folder; the host passes `checkHost` (the outbound host rules and, for a SaaS tenant, `NetGuard`).
+  In a run the runner reads it through the normal credential path (section 5), so the run's user must consume the
+  vault folder, and the read is audited as `credential.read`.
+- **Run scoping**: a running agent asks for an entry by name (run request `outside_tool`); One CommandCenter answers
+  only for a running run on that runner, when the agent's path is in the entry's folder or below it (a folder beside it
+  with a longer name does not count) and the entry is switched on. Outside text (tool descriptions, agent cards, tool
+  results) goes through the prompt-injection check, and tool rules name these tools `mcp:NAME` and `a2a:NAME`.
+- **One CommandCenter's own MCP endpoint** lists and runs only agents the signed-in person may run (Run on the agent's
+  folder), for both `tools/list` and `tools/call` (4.9f).
+- **Tool agents bundled into a run**: when a runner claims a run, tool agents of its AI agent steps come along only
+  from folders the run's user (the run-as user when set) may run; otherwise the run fails with `CR.FORBIDDEN` naming the
+  agent and the folder (4.9f). Child agents of Run agent steps are bundled as before.
 
 ## 4. The vault
 

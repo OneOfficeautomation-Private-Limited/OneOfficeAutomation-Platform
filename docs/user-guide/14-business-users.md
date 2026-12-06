@@ -27,12 +27,23 @@ members who start agents themselves from One Chat.
 | A workflow needs your decision | An **Approve** task in your Task inbox |
 | A workflow tells you something | A **Notice** in your Task inbox (and, for email addresses, an email) |
 | You want to start an agent yourself | **One Chat** (under **AI**): ask for it in your own words. See [One Chat](16-one-chat.md) |
-| An agent you started from One Chat finishes or fails | One Chat tells you in the conversation |
+| An agent you started from One Chat finishes or fails | One Chat tells you in the conversation; for a failure, **Why did it fail?** explains it |
+| An AI answer helped you, or did not | **Helpful** or **Not helpful** under the answer (see below) |
 
 You need an account in One CommandCenter (ask your administrator). You see only what your role allows.
 
 Your administrator can also have One CommandCenter e-mail you when a run you started fails (with the agent, the
 reason and a link to the run).
+
+### Say whether an AI answer helped
+
+Under an answer written by AI (in One Chat, or "Why did this fail?" in a run's details) there are two small buttons:
+**Helpful** (thumbs up) and **Not helpful** (thumbs down). Your choice is kept at once; a box then lets you add a
+comment, for example what was wrong, and **Send comment** adds it. Choosing again changes your first choice.
+
+Your administrators see the totals and the comments per agent, which helps them improve the agents and the answers.
+Your question and the answer are kept with your feedback, with personal data such as e-mail addresses, phone numbers
+and card numbers masked, for a year unless your administrator chose otherwise.
 
 ## 2. The Task inbox
 

@@ -453,6 +453,18 @@ agent steps. **New connection**: **Name**, **Toolkit**, **Description** and the 
 are vault references, read when the agent runs, as the person it runs as. Leave a setting empty to set it on each
 step instead. Deleting a connection makes steps that use it fail until another is chosen.
 
+**Manage > Connections > Outside tools** (see it with View on the entry's folder; change it with **Manage outside
+tools**, `outside_tools.manage`, which only administrators have at first, plus Manage on the folder): MCP servers and
+A2A agents outside OOA that AI agent steps in a folder may use by name. **Add outside tool**: a **Name** (steps and
+tool rules call it `mcp:NAME` or `a2a:NAME`), the **Kind**, its **Address** (`https://`; `http://` only for this
+computer or a private network), the **Folder whose agents may use it** (empty: every folder), the **Token** as a vault
+reference (folder/credential/attribute; the run's user must use that vault folder), **Tools offered** (MCP: one name
+per line; empty offers every tool and the list marks it **Every tool**, so list the ones agents need), **Tools that
+need approval** (one per line, or tick that all need it; for an A2A agent, each message), and a **Description**.
+**Test connection** connects with the token and shows the server's tools (press **Use these tools** to take them as
+the list) or the agent's card. Switch an entry off from its **⋯** menu to stop every step that names it at once,
+without deleting it. Every change and test is in the Audit Trail.
+
 ## 9. Toolkits
 
 **Manage > Agent ToolKits** (needs `toolkits.manage`) lists every toolkit with its **State** (On or Off),
@@ -532,7 +544,7 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
 | Kind | What it sets | When it applies |
 | --- | --- | --- |
 | **Code analysis policy** | The rules agents are checked against (each used or not, an **Error** or a **Warning**, some with a setting such as the most steps an agent may have), and **Refuse check-ins that have errors** | At every check-in and analysis |
-| **AI guardrails policy** | **Mask personal data before it reaches a model**, **Models agents may use**, and a **Content check** on answers | At every AI step, when the agent runs |
+| **AI guardrails policy** | **Mask personal data before it reaches a model**, **Models agents may use**, a **Content check** on answers, the **Toxicity check**, and for AI agents the **Prompt injection** check, **Tool rules** and **Approvers** | At every AI step, when the agent runs |
 
 Two code analysis rules keep screen work in one place. Both are off until an administrator ticks them:
 
@@ -554,6 +566,18 @@ An agent that uses a business toolkit and a non-business one together is reporte
 to the other. So is every step of a blocked toolkit. Toolkits are named by id (Agent ToolKits shows them), and a name
 ending in `*` covers every toolkit that starts with it. With **Refuse check-ins that have errors**, such agents cannot be
 checked in to the folders the policy is given to.
+
+Three code analysis rules look at AI agent steps (**Run AI agent**). All three are on at first:
+
+| Rule | Severity | What it finds | Settings |
+| --- | --- | --- | --- |
+| **AI agent limits** (`ai_agent_limits`) | Warning | An AI agent step with no time limit (**max_duration_seconds** 0 or empty), more model turns or tokens than the thresholds, or a limit taken from a variable (its value is only known when the agent runs) | **max steps** (25 at first) and **max tokens** (200,000 at first) |
+| **AI agent sensitive tools** (`ai_agent_sensitive_tools`) | Warning | A tool on the rule's list that a step uses without ticking **Needs a person's approval**; a step whose MCP server offers every tool (no **mcp_tools** listed); and a step with tools that need approval but no **approvers** (in an unattended run nobody can say yes, so they are refused, unless the folder's AI guardrails name approvers) | **tools**: agent ids, agent paths, folders (every agent in them), `mcp:NAME` (an outside MCP server, or a tool of the step's own MCP server), `mcp:*` (every MCP tool), `a2a:NAME` and `a2a:*` (outside agents); **open mcp servers** and **need approvers** switch the other two checks on or off |
+| **AI agent tool description** (`ai_agent_tool_description`) | Error | An agent used as a tool whose latest version has no description. The AI agent reads the description to choose its tools, so such a step fails when it runs (`AGENT.TOOL_UNDOCUMENTED`); the rule finds it at check-in instead | None |
+
+OneAgentStudio checks agents with the built-in rules when it is not signed in to One CommandCenter. It has no agent
+repository then, so it cannot read the tool agents: **AI agent tool description** shows a note instead ("Not checked
+here"), and the check-in checks it.
 
 A folder follows its own policy of each kind, or else the nearest folder above it that has one; a folder can have one
 policy of each kind. Folders with no code analysis policy anywhere above them follow **Default code analysis**, which
@@ -583,6 +607,19 @@ who make and change policies.
      (none ticked: any model; a step that asks for another model stops with a clear message), and choose the **Content
      check**: **Off**, **Log only** (a harmful answer is noted in the run log) or **Block** (the step stops). The content
      check uses the model provider's moderation service (OpenAI and Azure OpenAI).
+
+     For AI agent steps, choose the **Prompt injection** check (**Off**, **Log only**, **Block**: it looks at the goal,
+     the instructions, outside tools' descriptions and every tool result for text that tries to take the agent over,
+     on the runner, with no outside service), add **Tool rules** with **Add rule** (a tool, and what to do: **Allow**,
+     **Allow and log**, **Ask a person first** or **Block (the step stops)**; **Up** and **Down** set the order, the
+     first rule that matches decides, a tool no rule matches is allowed), and name **Approvers** (`user:NAME`,
+     `role:NAME`) for steps that name none. A tool is an agent id, an agent path, a folder (end it with `/`),
+     `mcp:NAME` or `a2a:NAME` (an outside tool), `mcp:*` or `a2a:*`, `knowledge`, `form`, or `*` for every tool.
+
+     Under **Allowed data regions**, tick the regions where the folder's AI steps may send data: the list shows the
+     data regions your model connections name (with the connections in each); type any other in **Other data region**
+     and press **Add region**. None ticked: any region. A step whose connection keeps data elsewhere, or names no data
+     region, moves to the connection's fallback in an allowed region, or stops with `AI.REGION_NOT_ALLOWED`.
 3. On the **Folders** tab, choose a folder and press **Add folder** for each folder the policy applies to. Folders below
    them follow it too.
 4. Press **Create policy** (or **Save changes** later). It is used from the next check-in, analysis or run; every
@@ -591,8 +628,9 @@ who make and change policies.
 **See what an AI guardrails policy did.** Open a saved AI guardrails policy and choose its **What it stopped** tab.
 Pick a period (the last 7, 30 or 90 days, or the last year). It shows:
 
-- **Steps stopped**, with a list of each one: when, the agent, why (**A model not allowed** or **An answer flagged as
-  harmful**) and a link to the run;
+- **Steps stopped**, with a list of each one: when, the agent, why (**A model not allowed**, **An answer flagged as
+  harmful**, **Toxic language in a prompt** or **in an answer**, **Prompt injection**, **A tool blocked by a tool
+  rule**, **A data region not allowed**) and a link to the run;
 - **AI calls with personal data masked** and **Pieces of personal data masked**, with a table of how many of each kind
   (e-mail addresses, phone numbers, card numbers, bank accounts, social security numbers, IP addresses, names, places).
 
@@ -652,7 +690,7 @@ test something (**Send a test e-mail** and the like) use the saved settings, so 
 | | Approvals outside the Task inbox | **Approve and reject from e-mail, Teams and phone** (off at first; needs the **Public address**): each person a task is given to gets their own Approve and Reject links, signed by One CommandCenter. A link opens a page that asks to confirm, so a mail scanner that opens links decides nothing, and the task is decided as that person with the inbox's own checks (`task.link_used` in Audit Trail). **Links work for** (1 to 720 hours, 72 at first). **Teams channel webhook**: a vault reference to the address of a Teams Workflows webhook ("Post to a channel when a webhook request is received"), which must be https://; each new form or approval posts an Adaptive Card there, with Approve and Reject when the task is for one person. **Push server for phones**: an ntfy server (ntfy.sh, or one on your own network) and its token, when it needs one; people turn phone notifications on themselves under their account menu. **Send a test Teams card** checks the channel |
 | | Proxy | **Proxy for outgoing connections** and **Reach these directly**, for One CommandCenter's own connections (single sign-on, Git, AI, external vaults). Runners have their own proxy (`ooa agent network`) |
 | | SIEM | **Syslog target** (`host:port`) and **Syslog protocol** (UDP or TCP); **HTTPS collector** (an address that takes every audit entry as JSON, such as Splunk's HTTP Event Collector, Microsoft Sentinel, Elastic or QRadar), **Collector token** (a vault reference) and **Collector sign-in** (**Bearer token** or **Splunk HTTP Event Collector**). **Send a test syslog message** and **Send a test SIEM entry** check them |
-| **Data retention and backups** | Keep history | **Keep step logs for**, **Keep runs for**, **Keep audit entries for** (at least 90 days, older ones archived to `audit-archive`), **Keep AI call records for**, **Keep finished work-queue items for**, **Keep runners' CPU and memory history for** (90 days at first), **Keep trigger history for** (each time a trigger fired, shown on its History tab; 90 days at first) (0 = always); **Remove old runs now…** asks first, and uses the saved numbers |
+| **Data retention and backups** | Keep history | **Keep step logs for**, **Keep runs for**, **Keep audit entries for** (at least 90 days, older ones archived to `audit-archive`), **Keep AI call records for**, **Keep feedback on AI answers for** (365 days at first), **Keep finished work-queue items for**, **Keep runners' CPU and memory history for** (90 days at first), **Keep trigger history for** (each time a trigger fired, shown on its History tab; 90 days at first) (0 = always); **Remove old runs now…** asks first, and uses the saved numbers |
 | | Backups | **Back up every** (hours, 0 = never), **Keep backups for** (7 days by default), **Backup folder**; **Back up now**. One zip holds every table, the repository files and the configuration, never the vault key |
 | **This One CommandCenter** | | The database (engine, server, name, account, encryption, schema version, size; changed with `ooa db`) and the nodes, with the one that leads background work. Every node needs the same `OOA_MASTER_KEY` |
 
@@ -772,7 +810,18 @@ node. The figures and a scrape example are in
    provider's moderation endpoint (`AI.CONTENT_FLAGGED` when an answer is flagged).
 3. **Budget and limits**: **Tokens a month**, **Calls a minute** (more calls wait) and **Calls a run** (more fail with
    `AI.CALL_LIMIT`). When the month's tokens are used, steps fail with `AI.BUDGET_REACHED`.
-4. **Test connection** sends one tiny request with the key from the vault (audited). **Save connection**.
+4. **Where the data goes and what if it fails**: **Data region** (where the provider keeps the data: choose one of the
+   suggestions, or **Other…** and type its name; any language), **Provider region** (the provider's own name for its
+   region, which Amazon connections use to sign calls), **Retires on** and **Fallback connection** (one of the other
+   connections). A run, One Chat and the Studio assistant use the fallback when the connection fails for a reason worth
+   retrying elsewhere (no answer in time, provider errors, too many requests, a refused key, an unknown model, the budget
+   or call limit used up), from its **Retires on** date on, and when the folder's AI guardrails do not allow its data
+   region. A fallback can have its own, at most three in a row; it must be allowed for the run's roles and by the
+   folder's AI guardrails, or it is skipped. Each move is a line in the run log, and the AI calls name the connection
+   that answered. Once an AI agent step has moved, it stays on the fallback to its end. A retired connection with no
+   fallback keeps working. Saving refuses a loop, a chain longer than three, and a fallback that some of the
+   connection's roles may not use; deleting a connection that others fall back to is refused with their names.
+5. **Test connection** sends one tiny request with the key from the vault (audited). **Save connection**.
 
 **Build > Prompt Skills**: reviewed prompt templates. People with `skills.all` can mark a skill as a **Template** and
 change anyone's skills.
@@ -781,6 +830,17 @@ change anyone's skills.
 with personal data masked, calls where the AI used tools, average answer time, **By model**, **By agent** and **Recent
 AI calls** with the prompt's fingerprint (SHA-256). Prompts are never stored. **Operations > AI usage** opens the same
 page.
+
+**Monitor > AI agents** (needs `audit.view`, next to AI governance) lists each live agent that has **Run AI agent**
+steps: its folder, steps, model connections, runs and success rate, AI calls, tokens, cost, how many people found its
+answers helpful or not, the last run and code analysis findings, over 7, 30, 90 days or a year. Click an agent for the
+same figures per AI agent step and the latest feedback comments. Use it to spot an agent that fails often, costs more
+than expected or gets many **Not helpful** marks, then open its runs (Trace tab) or its code analysis.
+
+People give that feedback with **Helpful** or **Not helpful** under AI answers: in One Chat, under "Why did this fail?",
+on an AI agent step in a run's details, and in the Studio assistant. One CommandCenter keeps the question and
+the answer beside it with personal data masked, for 365 days unless you change **Keep feedback on AI answers for**
+(Settings > Keep history).
 
 To set masking, the models allowed and a content check for all the agents of a folder, use an **AI guardrails**
 policy (section 10). It wins over a connection's own content check.
@@ -830,6 +890,7 @@ in production. Blue Prism processes are not converted yet.
 | Runners are refused with `CR.HTTPS_REQUIRED` | **Runners connect only over HTTPS** is on: point the runners at the `https://` address ([07 Runner guide](07-runner-guide.md)) |
 | Promotion is refused with `CR.TARGET_NOT_ALLOWED` | The target is not in **Promote agents only to**; add it there if it is right |
 | An AI step stops with `AI.MODEL_NOT_ALLOWED` | The folder's AI guardrails policy does not allow that model connection. Tick it in the policy, or change the step |
+| An AI step stops with `AI.REGION_NOT_ALLOWED` | The connection's data region (or a connection with none) is not among the policy's **Allowed data regions**. Give the connection a fallback in an allowed region, or allow its region in the policy |
 | An upload is refused as too large | Raise **Largest upload (MB)** |
 | Moving to a new server | Copy the data (or point at the same database), keep the same vault key, then run `ooa agent move --url ...` on each runner ([07](07-runner-guide.md)) |
 

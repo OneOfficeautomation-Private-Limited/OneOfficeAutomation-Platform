@@ -75,6 +75,44 @@ final class StudioAssistant {
         return viaConnection(ctx, u, system, prompt, mode);
     }
 
+    /**
+     * Phase 4.4: whether Studio's check-in dialog may offer Suggest for this person, and why not: {available, reason?}.
+     * It needs the right to check in, AI switched on, a Studio assistant model the person may use, and allowance left.
+     */
+    Map<String, Object> describeInfo(ModuleContext ctx, User u) {
+        String reason = null;
+        if (!ctx.can(u, "repo.checkin")) reason = "Your role may not check agents in.";
+        else if (ctx.intSetting("ai_enabled") != 1) reason = "AI is switched off in One CommandCenter (Manage > Settings > AI).";
+        else if (onechat.connection(u, settings.effective(u, "studio").connection()) == null)
+            reason = "No AI model is set for Studio's assistant, or your role may not use it (Settings > AI assistants).";
+        else {
+            try { settings.checkAllowance(u, "studio"); }
+            catch (OoaException e) { reason = e.getMessage() + "."; }
+        }
+        return reason == null ? Map.of("available", true) : Map.of("available", false, "reason", reason);
+    }
+
+    /**
+     * Phase 4.4: {note}: one or two sentences (at most 300 characters) for "What changed", from the outline Studio sends
+     * (ChangeNote: names, commands and field names, never values). The Studio assistant's model, the person's allowance
+     * and the company's masking apply, and the call is recorded as the Studio assistant's with the purpose
+     * studio_change_note. It always uses the model connection, not the OneChat service: a short note needs no tools.
+     */
+    Map<String, Object> describe(ModuleContext ctx, User u, Map<String, Object> body) {
+        ctx.require(u, "repo.checkin", "suggest a check-in note");
+        boolean first = Boolean.TRUE.equals(body.get("first"));
+        String prompt = ChangeNote.prompt(body);
+        AssistantSettings.Effective e = settings.effective(u, "studio");
+        settings.checkAllowance(u, "studio");
+        Map<String, Object> c = onechat.connection(u, e.connection());
+        String modelName = c != null && OneChatModelCheck.isOneChat(c) ? OneChatModelCheck.withMode(String.valueOf(ctx.setting("studio_onechat_mode"))) : null;
+        String language = e.language() == null ? null : AssistantSettings.LANGUAGES.get(e.language());
+        List<Map<String, Object>> messages = List.of(Map.of("role", "system", "content", ChangeNote.system(first, language)), Map.of("role", "user", "content", prompt));
+        Map<String, Object> r = model.call(u, e.connection(), modelName, messages, List.of(), ChangeNote.PURPOSE, e.temperature(),
+                Math.min(e.maxTokens(), 1000), e.maskPii(), Math.min(e.timeoutSeconds(), 90), "Studio assistant");
+        return Map.of("note", ChangeNote.tidy(r.get("text") == null ? "" : String.valueOf(r.get("text")), first));
+    }
+
     /** The Studio assistant's Model Connection, with the company's settings and the person's choices. */
     private Map<String, Object> viaConnection(ModuleContext ctx, User u, String system, String prompt, String mode) {
         AssistantSettings.Effective e = settings.effective(u, "studio");

@@ -383,19 +383,40 @@ public final class Ooa {
         return 0;
     }
 
+    static int validate(String[] files) throws Exception { return validate(files, false); }
+
+    /**
+     * Checks automation files; with json (Phase 4.1c, for scripts and coding agents) prints one JSON object
+     * {ok, files: [{file, ok, problems: [{stepId, path, message, suggestedFix, ...}]}]}. A file that cannot be read or is
+     * not JSON is reported as a problem of that file. Exit code 1 when any file has problems.
+     */
     @SuppressWarnings("unchecked")
-    static int validate(String[] files) throws Exception {
+    static int validate(String[] files, boolean json) throws Exception {
         FlowValidator v = new FlowValidator(FirstPartyPackages.registry(), schemaValidator());
         int bad = 0;
+        List<Object> report = new ArrayList<>();
         for (String f : files) {
-            List<Map<String, Object>> problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f))));
+            List<Map<String, Object>> problems;
+            if (json) {
+                try { problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f)))); }
+                catch (java.io.IOException | RuntimeException e) {
+                    problems = List.of(Map.of("path", "$", "message", "Cannot read the file as JSON: " + e.getMessage(), "suggestedFix", "Check that the file exists and is a whole JSON document."));
+                }
+            } else problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f))));
+            bad += problems.size();
+            if (json) {
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("file", f); one.put("ok", problems.isEmpty()); one.put("problems", problems);
+                report.add(one);
+                continue;
+            }
             System.out.println(f + ": " + (problems.isEmpty() ? "OK" : problems.size() + " problem(s)"));
             for (Map<String, Object> p : problems) {
-                bad++;
                 Object loc = p.get("stepId") != null ? p.get("stepId") : p.get("path");
                 System.out.println("  [" + loc + "] " + p.get("message") + (p.get("suggestedFix") != null ? "  -> " + p.get("suggestedFix") : ""));
             }
         }
+        if (json) System.out.println(JsonLite.write(Map.of("ok", bad == 0, "files", report)));
         return bad == 0 ? 0 : 1;
     }
 

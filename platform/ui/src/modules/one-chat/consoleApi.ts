@@ -11,7 +11,10 @@ export type ChatMessage = { role: "user" | "assistant"; text: string; kind?: str
  * undoing it takes, when the question ends), and a tool's small table and the console page that shows more.
  */
 export type ChatCard = { id: string; expires: string; risk: string; name: string; kind: "agent" | "tool" | "read"; reason?: string; undo?: string };
-export type ChatDetails = { task_id?: string; confirmation?: ChatCard; rows?: Record<string, unknown>[]; columns?: string[]; page?: string };
+export type ChatDetails = { task_id?: string; confirmation?: ChatCard; rows?: Record<string, unknown>[]; columns?: string[]; page?: string;
+  /** Phase 4.12: "Why did it fail?" buttons, on a failed run's message and on "my failed runs" (label in the chat's language). */
+  actions?: ChatAction[] };
+export type ChatAction = { kind: "explain"; run_id: string; label: string };
 /** A knowledge base (G71): an index kept in One CommandCenter, filled by an indexing agent. */
 /** notice: set when the OneChat service could not answer and the built-in engine did (S6). */
 export type ChatReply = { session_id: string; reply: string; kind: string; run_id?: string; engine?: "builtin" | "service"; notice?: string } & ChatDetails;

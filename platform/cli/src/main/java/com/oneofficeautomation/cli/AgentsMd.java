@@ -135,6 +135,8 @@ final class AgentsMd {
                 - `ooa run` runs an agent on this computer and prints the result. Give each input with `-i NAME=VALUE`
                   (JSON, or else text).
                 - On Windows the program is `bin\\ooa.bat` in the installation folder.
+                - For fuller guidance (skills for Claude Code, a marked block here for other tools, the schema offline), run
+                  `ooa coding-skills install` in this folder.
 
                 ## Rules
 

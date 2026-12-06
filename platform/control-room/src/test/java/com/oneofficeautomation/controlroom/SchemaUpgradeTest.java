@@ -111,7 +111,7 @@ class SchemaUpgradeTest {
             assertFalse(has(db, "SELECT healed_steps FROM runs WHERE 1 = 0"));
             assertFalse(has(db, "SELECT id FROM trigger_firings WHERE 1 = 0"));
             db.migrate();
-            assertEquals(56, db.schemaVersion());
+            assertEquals(Db.LATEST, db.schemaVersion());
             assertNull(db.one("SELECT healed_steps FROM runs WHERE id = 'r_old'").get("healed_steps"), "old runs show nothing");
             assertTrue(Db.script("sqlserver").contains(Db.ddl("ALTER TABLE runs ADD COLUMN healed_steps INT", true)));
             // Phase 3.9: each trigger's firings, read newest first by trigger
@@ -119,6 +119,26 @@ class SchemaUpgradeTest {
             assertEquals("started", db.one("SELECT outcome FROM trigger_firings WHERE trigger_id = 'trg_1'").get("outcome"));
             assertTrue(Db.tables().contains("trigger_firings"), "backed up and moved with the rest");
             assertTrue(Db.script("sqlserver").contains("CREATE INDEX trigger_firings_trigger ON trigger_firings (trigger_id, fired)"));
+        }
+    }
+
+    /** Version 57 (Phase 4): key scopes, fallback connections, AI calls placed in a run, feedback on AI answers. */
+    @Test void aDatabaseAt56GetsVersion57() throws Exception {
+        try (Db db = fresh()) {
+            upTo(db, 56);
+            db.update("INSERT INTO api_keys (id, user_id, name, key_hash, created) VALUES ('k_old', 'u1', 'Old key', 'h1', CURRENT_TIMESTAMP)");
+            assertFalse(has(db, "SELECT scope FROM api_keys WHERE 1 = 0"));
+            assertFalse(has(db, "SELECT id FROM ai_feedback WHERE 1 = 0"));
+            db.migrate();
+            assertEquals(Db.LATEST, db.schemaVersion());
+            assertNull(db.one("SELECT scope FROM api_keys WHERE id = 'k_old'").get("scope"), "an old key keeps doing everything its owner may");
+            assertTrue(has(db, "SELECT fallback, data_region FROM model_connections WHERE 1 = 0"));
+            assertTrue(has(db, "SELECT step_id, sub_run_id, cost FROM ai_calls WHERE 1 = 0"));
+            db.update("INSERT INTO ai_feedback (id, ts, username, kind, rating, comment_text) VALUES ('fb_1', CURRENT_TIMESTAMP, 'jane', 'chat', 1, 'Clear')");
+            assertEquals(1, ((Number) db.one("SELECT rating FROM ai_feedback WHERE id = 'fb_1'").get("rating")).intValue());
+            assertTrue(Db.tables().contains("ai_feedback"), "backed up and moved with the rest");
+            assertTrue(TenantMove.HISTORY.contains("ai_feedback"), "moved with the history");
+            assertTrue(Db.script("sqlserver").contains("CREATE INDEX ai_calls_run ON ai_calls (run_id, ts)"));
         }
     }
 

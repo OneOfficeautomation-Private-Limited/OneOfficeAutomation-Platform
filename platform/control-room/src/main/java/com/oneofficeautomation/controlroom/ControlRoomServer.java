@@ -389,8 +389,14 @@ public final class ControlRoomServer {
         String t = token(ex);
         // MCP clients may send an OAuth access token (a JWT) from the identity provider instead of an API key
         boolean jwt = t != null && !t.startsWith("ooak_") && t.chars().filter(ch -> ch == '.').count() == 2 && ex.getRequestURI().getPath().equals("/api/mcp");
-        ControlRoom.User u = jwt ? cr.oauthUser(sso, t, ex.getRemoteAddress().getAddress().getHostAddress()) : t != null && t.startsWith("ooak_") ? cr.platform.apiKeyUser(t) : cr.session(t);
+        Platform.ApiKeyUse key = !jwt && t != null && t.startsWith("ooak_") ? cr.platform.apiKey(t) : null;
+        ControlRoom.User u = jwt ? cr.oauthUser(sso, t, ex.getRemoteAddress().getAddress().getHostAddress()) : t != null && t.startsWith("ooak_") ? (key == null ? null : key.user()) : cr.session(t);
         if (u == null) throw new OoaException("CR.UNAUTHENTICATED", "Please sign in", "Sign in again; your session may have ended.");
+        // Phase 4.1: a Repository-only key (a build pipeline's) reaches the repository routes and nothing else
+        String path = ex.getRequestURI().getPath();
+        if (key != null && key.repositoryOnly() && !(path.startsWith("/api/") && Platform.repositoryRoute(path.substring(5))))
+            throw new OoaException("CR.FORBIDDEN", "This API key may only use the repository",
+                    "Use it for the /api/repo routes only (ooa repo), or make a key with the scope Everything you may do in My account > Your API keys.");
         boolean viaCookie = ex.getRequestHeaders().getFirst("Authorization") == null;
         if (viaCookie && !Set.of("GET", "HEAD").contains(ex.getRequestMethod()) && !"1".equals(ex.getRequestHeaders().getFirst("X-OOA-Request")))
             throw new OoaException("CR.CSRF", "Missing request header X-OOA-Request", "Send the header X-OOA-Request: 1 with every change request; the console does this itself, so reload the page.");
@@ -716,6 +722,8 @@ public final class ControlRoomServer {
                 else if (m.equals("PUT") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.saveDefault(u, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) sendJson(ex, 200, cr.aiGateway.saveAlias(u, seg[3], map(body(ex)), ip));
                 else if (m.equals("DELETE") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) { cr.aiGateway.deleteAlias(u, seg[3], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                // Phase 4.13: thumbs up or down on an AI answer, with an optional comment
+                else if (m.equals("POST") && route.equals("ai/feedback")) sendJson(ex, 200, new AiFeedback(cr).save(u, map(body(ex)), ip));
                 else notFound(ex);
             }
             // help links (13 Nov 2026 round 3, item 6): where the Docs and Video links point, and links changed after
@@ -805,7 +813,7 @@ public final class ControlRoomServer {
             }
             case "apikeys" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("keys", cr.platform.apiKeys(u)));
-                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, ip)); }
+                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, b.get("scope") == null ? null : String.valueOf(b.get("scope")), ip)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteApiKey(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
@@ -1053,6 +1061,13 @@ public final class ControlRoomServer {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.runsPage(u, q));
                 else if (m.equals("POST") && route.equals("runs/purge")) sendJson(ex, 200, cr.platform.purgeNow(u, map(body(ex)), ip));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("ai-calls")) sendJson(ex, 200, Map.of("calls", cr.platform.aiCallsOfRun(u, seg[1])));
+                // Phase 4.12: "Why did this fail?", answered by the One Chat module (its route run-explain, with the run id)
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("explain")) {
+                    if (cr.modules.userRoutes.get("run-explain") instanceof ModuleContext.UserRoute re) re.handle(ex, u, m, seg[1], ip);
+                    else notFound(ex);
+                }
+                // Phase 4.11: the run's trace, built from its events (spans, AI calls per step, tokens and cost)
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("trace")) sendJson(ex, 200, new com.oneofficeautomation.controlroom.runs.RunTrace(cr).trace(u, seg[1]));
                 else if (m.equals("POST") && seg.length == 1) {
                     Map<String, Object> b = map(body(ex));
                     // several targets at once (run-as users and/or runners): one run each
@@ -1202,7 +1217,11 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "event-subscriptions" -> {   // Manage > Event subscriptions (G38)
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.events.list(u));
+                // Phase 4.11: trace export (OTLP), before the subscription routes, as "otlp" is not a subscription id
+                if (m.equals("GET") && route.equals("event-subscriptions/otlp")) sendJson(ex, 200, cr.events.traces.view(u));
+                else if (m.equals("PUT") && route.equals("event-subscriptions/otlp")) sendJson(ex, 200, cr.events.traces.save(u, map(body(ex)), ip));
+                else if (m.equals("POST") && route.equals("event-subscriptions/otlp/test")) sendJson(ex, 200, cr.events.traces.test(u, ip));
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.events.list(u));
                 else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.events.save(u, null, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 2) sendJson(ex, 200, cr.events.save(u, seg[1], map(body(ex)), ip));
                 else if (m.equals("PATCH") && seg.length == 2) { cr.events.setEnabled(u, seg[1], Boolean.TRUE.equals(map(body(ex)).get("enabled")), ip); sendJson(ex, 200, Map.of("ok", true)); }

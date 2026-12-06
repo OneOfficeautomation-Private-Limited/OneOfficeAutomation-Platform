@@ -116,6 +116,7 @@ public final class Platform {
         DEFAULTS.put("password_history", 0);
         DEFAULTS.put("password_max_days", 0);
         DEFAULTS.put("ai_call_retention_days", 0);
+        DEFAULTS.put("ai_feedback_retention_days", 365);   // Phase 4.13: thumbs and comments on AI answers, a year unless changed
         DEFAULTS.put("ai_enabled", 1);       // item 4n: AI on; an administrator can switch it off for every agent
         DEFAULTS.put("ai_log_content", 0);   // item 4n: only metadata is logged unless an administrator turns this on
         // the AI gateway (/api/ai/v1, 4.0): the organisation's instructions added to every call through it (AGT-5),
@@ -218,6 +219,10 @@ public final class Platform {
         // event subscriptions (gap G38): receivers at plain http:// addresses, and at private or local addresses
         DEFAULTS.put("events_allow_http", 0);
         DEFAULTS.put("events_allow_private", 0);
+        // trace export to an OpenTelemetry collector (Phase 4.11): off; set on Manage > Event subscriptions (events.manage)
+        DEFAULTS.put("otlp_enabled", 0);
+        DEFAULTS.put("otlp_url", "");
+        DEFAULTS.put("otlp_headers", "");   // [{"name": "...", "ref": "vault folder/credential/attribute"}]
     }
 
     static final List<String> ENVIRONMENT_COLOURS = List.of("blue", "green", "amber", "red", "grey");
@@ -251,6 +256,7 @@ public final class Platform {
         Map.entry("password_history", new long[] { 0, 24 }),
         Map.entry("password_max_days", new long[] { 0, 3650 }),
         Map.entry("ai_call_retention_days", new long[] { 0, 36500 }),
+        Map.entry("ai_feedback_retention_days", new long[] { 0, 36500 }),
         Map.entry("ai_enabled", new long[] { 0, 1 }),
         Map.entry("ai_log_content", new long[] { 0, 1 }),
         Map.entry("ai_gateway_mask_pii", new long[] { 0, 1 }),
@@ -288,6 +294,7 @@ public final class Platform {
         Map.entry("agents_write_credentials", new long[] { 0, 1 }),
         Map.entry("events_allow_http", new long[] { 0, 1 }),
         Map.entry("events_allow_private", new long[] { 0, 1 }),
+        Map.entry("otlp_enabled", new long[] { 0, 1 }),
         Map.entry("notify_run_failed", new long[] { 0, 1 }),
         Map.entry("notify_task_assigned", new long[] { 0, 1 }),
         Map.entry("task_action_links", new long[] { 0, 1 }),
@@ -365,6 +372,8 @@ public final class Platform {
         for (var e : changes.entrySet()) {
             String k = e.getKey();
             if (!DEFAULTS.containsKey(k)) throw new OoaException("CR.BAD_INPUT", "Unknown setting '" + k + "'", "Settings: " + DEFAULTS.keySet());
+            // Phase 4.11: trace export is set where its address and vault references are checked
+            if (k.startsWith("otlp_")) throw new OoaException("CR.BAD_INPUT", "Trace export is set on Manage > Event subscriptions", "Open Manage > Event subscriptions > Trace export.");
             Object v = e.getValue();
             if (DEFAULTS.get(k) instanceof Number) {
                 long n;
@@ -548,23 +557,51 @@ public final class Platform {
 
     // ===================== API keys =====================
 
+    /**
+     * An API key's scope (Phase 4.1, schema 57): {@code all}, everything its owner may do (the default, and every key made
+     * before); {@code repo}, the repository only (/api/repo and its code analysis, and /api/auth/me), for build pipelines.
+     */
+    public static final String KEY_SCOPE_ALL = "all", KEY_SCOPE_REPO = "repo";
+
+    /** An API key in use: whose it is, and what it may reach. */
+    public record ApiKeyUse(User user, String scope) {
+        public boolean repositoryOnly() { return KEY_SCOPE_REPO.equals(scope); }
+    }
+
+    /** Whether a Repository-only key may call this API route (the path after /api/). */
+    public static boolean repositoryRoute(String route) {
+        return route.equals("repo") || route.startsWith("repo/") || route.equals("auth/me");
+    }
+
     public List<Map<String, Object>> apiKeys(User by) {
-        return db.query("SELECT id, name, created, expires, last_used FROM api_keys WHERE user_id = ? ORDER BY created DESC", by.id());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> k : db.query("SELECT id, name, created, expires, last_used, scope FROM api_keys WHERE user_id = ? ORDER BY created DESC", by.id())) {
+            Map<String, Object> m = new LinkedHashMap<>(k);
+            m.put("scope", KEY_SCOPE_REPO.equals(k.get("scope")) ? KEY_SCOPE_REPO : KEY_SCOPE_ALL);
+            out.add(m);
+        }
+        return out;
     }
 
     /** Creates a key for the signed-in user; the key is shown once and only its hash is stored. */
-    public Map<String, Object> createApiKey(User by, String name, int days, String ip) {
+    public Map<String, Object> createApiKey(User by, String name, int days, String ip) { return createApiKey(by, name, days, KEY_SCOPE_ALL, ip); }
+
+    /** As above, with its scope: {@code all} (or none) or {@code repo}. */
+    public Map<String, Object> createApiKey(User by, String name, int days, String scope, String ip) {
         if (name == null || name.isBlank() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Give the key a name of up to 120 characters");
+        String s = scope == null || scope.isBlank() ? KEY_SCOPE_ALL : scope.trim();
+        if (!s.equals(KEY_SCOPE_ALL) && !s.equals(KEY_SCOPE_REPO))
+            throw new OoaException("CR.BAD_INPUT", "A key's scope is all (everything you may do) or repo (the repository only)", "Choose Everything you may do, or Repository only for a build pipeline.");
         String key = "ooak_" + Security.token(30);
         String kid = id("key");
         // with a longest lifetime set (Settings: api_key_max_days), a key with no end, or a longer one, gets that lifetime
         int most = intSetting("api_key_max_days");
         if (most > 0 && (days <= 0 || days > most)) days = most;
         Instant expires = days <= 0 ? null : now().plus(Duration.ofDays(Math.min(days, 730)));
-        db.update("INSERT INTO api_keys (id, user_id, name, key_hash, created, expires) VALUES (?,?,?,?,?,?)", kid, by.id(), name.trim(), Security.sha256(key), now(), expires);
-        cr.audit.record(by.username(), "apikey.create", "apikey", kid, Map.of("name", name, "days", days), "ok", ip);
+        db.update("INSERT INTO api_keys (id, user_id, name, key_hash, created, expires, scope) VALUES (?,?,?,?,?,?,?)", kid, by.id(), name.trim(), Security.sha256(key), now(), expires, s);
+        cr.audit.record(by.username(), "apikey.create", "apikey", kid, Map.of("name", name, "days", days, "scope", s), "ok", ip);
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("id", kid); out.put("key", key); out.put("expires", expires == null ? null : expires.toString());
+        out.put("id", kid); out.put("key", key); out.put("expires", expires == null ? null : expires.toString()); out.put("scope", s);
         return out;
     }
 
@@ -575,14 +612,20 @@ public final class Platform {
 
     /** The user behind an API key, or null. */
     public User apiKeyUser(String key) {
+        ApiKeyUse k = apiKey(key);
+        return k == null ? null : k.user();
+    }
+
+    /** The user behind an API key and the key's scope, or null for an unknown, expired or revoked key. */
+    public ApiKeyUse apiKey(String key) {
         if (key == null || !key.startsWith("ooak_")) return null;
-        Map<String, Object> k = db.one("SELECT k.id AS kid, k.expires, u.* FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?", Security.sha256(key));
+        Map<String, Object> k = db.one("SELECT k.id AS kid, k.expires, k.scope AS key_scope, u.* FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?", Security.sha256(key));
         if (k == null || !Boolean.TRUE.equals(k.get("enabled"))) return null;
         if (k.get("expires") != null && Instant.parse(String.valueOf(k.get("expires"))).isBefore(now())) return null;
         db.update("UPDATE api_keys SET last_used = ? WHERE id = ?", now(), k.get("kid"));
         User u = new User((String) k.get("id"), (String) k.get("username"), (String) k.get("role"), (String) k.get("display_name"), false);
         cr.licensing.checkSignIn(u);
-        return u;
+        return new ApiKeyUse(u, KEY_SCOPE_REPO.equals(k.get("key_scope")) ? KEY_SCOPE_REPO : KEY_SCOPE_ALL);
     }
 
     // ===================== runner pools =====================
@@ -723,6 +766,9 @@ public final class Platform {
         cached = null;
     }
 
+    /** Trace export's settings (Phase 4.11), checked by TraceExport (events.manage), saved with one Audit Trail entry. */
+    void saveTraceExport(User by, Map<String, Object> clean, String ip) { write(by, clean, ip); }
+
     /** The AI gateway's default connection (Model names, connections.manage): a connection's name, or empty for the first by name. */
     void saveAiDefaultConnection(User by, String name, String ip) {
         cr.require(by, "connections.manage", "choose the default model connection");
@@ -789,6 +835,8 @@ public final class Platform {
 
     /** Stores the AI calls a run reported (model, tokens, masking, tool calls and a hash of the prompt; never the prompt itself). */
     void recordAiCalls(Map<String, Object> run, List<?> calls) {
+        String runId = String.valueOf(run.get("id"));
+        Map<String, Map<String, Object>> prices = null;   // the connections' prices, read once for the run's calls
         for (Object o : calls) {
             if (!(o instanceof Map<?, ?> c)) continue;
             Instant ts;
@@ -803,15 +851,45 @@ public final class Platform {
                     java.nio.file.Files.writeString(dir.resolve(callId + ".json"), JsonLite.write(content), java.nio.charset.StandardCharsets.UTF_8);
                 } catch (java.io.IOException ignored) { /* the record itself is still kept */ }
             }
-            // the AI gateway (4.0) adds the calling service, the document and process, pages and cost
+            // Phase 4.11c (Q18): the cost is worked out here from the connection's prices, which runners never get; a
+            // figure a runner sends is not taken
+            String connection = cut(c.get("connection"), 60);
+            Double cost = null;
+            if (connection != null) {
+                if (prices == null) {
+                    prices = new HashMap<>();
+                    for (Map<String, Object> p : db.query("SELECT name, price_in_per_1k, price_out_per_1k FROM model_connections")) prices.put(String.valueOf(p.get("name")), p);
+                }
+                Map<String, Object> p = prices.get(connection);
+                if (p != null) cost = AiGateway.cost(p, c.get("input_tokens"), c.get("output_tokens"));
+            }
+            // the step the call came from, and the sub-run (a child agent or an AI agent's tool run) when it is not the run itself
+            String subRun = c.get("run_id") instanceof String rid && !rid.isBlank() && !rid.equals(runId) ? cut(rid, 200) : null;
             db.update("INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, connection, " +
-                            "caller, document_id, process_id, pages, cost, alias) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
+                            "caller, document_id, process_id, pages, cost, alias, step_id, sub_run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
                     cut(c.get("purpose"), 80), cut(c.get("provider"), 40), cut(c.get("model"), 200), num(c.get("input_tokens")), num(c.get("output_tokens")),
                     c.get("latency_ms") instanceof Number n ? n.longValue() : null,
                     masked == null ? null : cut(masked instanceof String ms ? ms : JsonLite.write(masked), 1000), tools == null ? null : cut(JsonLite.write(tools), 2000), cut(c.get("prompt_sha256"), 64),
-                    cut(c.get("connection"), 60), cut(c.get("caller"), 60), cut(c.get("document_id"), 80), cut(c.get("process_id"), 80), num(c.get("pages")),
-                    c.get("cost") instanceof Number cost ? java.math.BigDecimal.valueOf(cost.doubleValue()) : null, cut(c.get("alias"), 60));
+                    connection, cut(c.get("caller"), 60), cut(c.get("document_id"), 80), cut(c.get("process_id"), 80), num(c.get("pages")),
+                    cost == null ? null : java.math.BigDecimal.valueOf(cost), cut(c.get("alias"), 60), cut(c.get("step_id"), 200), subRun);
         }
+    }
+
+    /** Phase 4.11c: each model connection's currency (the one its prices are in); "" when it names none. */
+    Map<String, String> connectionCurrencies() {
+        Map<String, String> m = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT name, currency FROM model_connections"))
+            m.put(String.valueOf(r.get("name")), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
+        return m;
+    }
+
+    /** Adds an amount to a row's cost per currency (amounts in different currencies are never added together). */
+    @SuppressWarnings("unchecked")
+    private static void addCost(Map<String, Object> row, Map<String, String> currencies, Object connection, Object amount) {
+        Map<String, Double> c = (Map<String, Double>) row.computeIfAbsent("cost", k -> new LinkedHashMap<String, Double>());
+        if (!(amount instanceof Number n)) return;
+        String cur = connection == null ? "" : currencies.getOrDefault(String.valueOf(connection), "");
+        c.merge(cur, n.doubleValue(), (a, b) -> Math.round((a + b) * 1_000_000) / 1_000_000.0);
     }
 
     private static String cut(Object v, int max) { if (v == null) return null; String s = String.valueOf(v); return s.length() > max ? s.substring(0, max) : s; }
@@ -825,10 +903,18 @@ public final class Platform {
         cr.folders.require(by, (String) r.get("bot_path"), "view", "view this agent's runs");
         List<Map<String, Object>> out = new ArrayList<>();
         boolean seeContent = cr.can(by, "audit.view");
-        for (Map<String, Object> c : db.query("SELECT id, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls FROM ai_calls WHERE run_id = ? ORDER BY ts", runId)) {
+        Map<String, String> currencies = null;
+        for (Map<String, Object> c : db.query("SELECT id, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls, cost, step_id, sub_run_id "
+                + "FROM ai_calls WHERE run_id = ? ORDER BY ts", runId)) {
             Map<String, Object> m = new LinkedHashMap<>(c);
             java.nio.file.Path f = cr.dataDir.resolve("ai-content").resolve(c.get("id") + ".json");
             m.remove("id");
+            // Phase 4.11c: the cost, in the connection's currency
+            if (c.get("cost") instanceof Number cost) {
+                if (currencies == null) currencies = connectionCurrencies();
+                m.put("cost", cost.doubleValue());
+                m.put("currency", c.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(c.get("connection")), ""));
+            }
             // the prompt and answer (full logging, item 4n) only for people who may read the audit trail
             if (seeContent && java.nio.file.Files.isRegularFile(f)) try { m.put("content", JsonLite.parse(java.nio.file.Files.readString(f))); } catch (Exception ignored) { }
             for (String k : List.of("masked", "tool_calls")) if (c.get(k) instanceof String sv && !sv.isBlank()) { try { m.put(k, JsonLite.parse(sv)); } catch (RuntimeException ignored) { } }
@@ -851,13 +937,47 @@ public final class Platform {
         Map<String, Object> t = db.one("SELECT COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms, " +
                 "SUM(CASE WHEN masked IS NOT NULL AND masked <> '[]' AND masked <> '' THEN 1 ELSE 0 END) AS masked_calls, " +
                 "SUM(CASE WHEN tool_calls IS NOT NULL AND tool_calls <> '[]' THEN 1 ELSE 0 END) AS tool_calls FROM ai_calls WHERE ts >= ? AND ts < ?", since, until);
-        m.put("totals", t);
-        m.put("by_model", db.query("SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms " +
-                "FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY provider, model ORDER BY calls DESC", since, until));
-        m.put("by_agent", db.query("SELECT bot_path, COUNT(*) AS calls, SUM(input_tokens) + SUM(output_tokens) AS tokens FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY bot_path ORDER BY calls DESC LIMIT 20", since, until));
+        // Phase 4.11c: cost per currency (each connection's prices are in its own currency), in the totals, per model and per agent
+        Map<String, String> currencies = connectionCurrencies();
+        Map<String, Object> totals = new LinkedHashMap<>(t);
+        totals.put("cost", new LinkedHashMap<String, Double>());
+        List<Map<String, Object>> byModel = new ArrayList<>(), byAgent = new ArrayList<>();
+        Map<String, Map<String, Object>> modelRows = new HashMap<>(), agentRows = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms " +
+                "FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY provider, model ORDER BY calls DESC", since, until)) {
+            Map<String, Object> row = new LinkedHashMap<>(r);
+            row.put("cost", new LinkedHashMap<String, Double>());
+            byModel.add(row);
+            modelRows.put(r.get("provider") + "\u0000" + r.get("model"), row);
+        }
+        for (Map<String, Object> r : db.query("SELECT bot_path, COUNT(*) AS calls, SUM(input_tokens) + SUM(output_tokens) AS tokens FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY bot_path ORDER BY calls DESC LIMIT 20", since, until)) {
+            Map<String, Object> row = new LinkedHashMap<>(r);
+            row.put("cost", new LinkedHashMap<String, Double>());
+            byAgent.add(row);
+            agentRows.put(String.valueOf(r.get("bot_path")), row);
+        }
+        for (Map<String, Object> r : db.query("SELECT provider, model, bot_path, connection, SUM(cost) AS c FROM ai_calls WHERE ts >= ? AND ts < ? AND cost IS NOT NULL " +
+                "GROUP BY provider, model, bot_path, connection", since, until)) {
+            addCost(totals, currencies, r.get("connection"), r.get("c"));
+            Map<String, Object> mr = modelRows.get(r.get("provider") + "\u0000" + r.get("model")), ar = agentRows.get(String.valueOf(r.get("bot_path")));
+            if (mr != null) addCost(mr, currencies, r.get("connection"), r.get("c"));
+            if (ar != null) addCost(ar, currencies, r.get("connection"), r.get("c"));
+        }
+        m.put("totals", totals);
+        m.put("by_model", byModel);
+        m.put("by_agent", byAgent);
         m.put("by_user", db.query("SELECT requested_by, COUNT(*) AS calls FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY requested_by ORDER BY calls DESC LIMIT 20", since, until));
-        m.put("recent", db.query("SELECT id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256 " +
-                "FROM ai_calls WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT 200", since, until));
+        List<Map<String, Object>> recent = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id, run_id, bot_path, requested_by, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, cost, step_id " +
+                "FROM ai_calls WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT 200", since, until)) {
+            Map<String, Object> row = new LinkedHashMap<>(r);
+            if (r.get("cost") instanceof Number cost) {
+                row.put("cost", cost.doubleValue());
+                row.put("currency", r.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(r.get("connection")), ""));
+            }
+            recent.add(row);
+        }
+        m.put("recent", recent);
         m.put("days", days);
         m.put("from", since.toString());
         m.put("to", until.toString());
@@ -1656,6 +1776,9 @@ public final class Platform {
         if (triggerDays > 0) db.update("DELETE FROM trigger_firings WHERE fired < ?", now().minus(Duration.ofDays(triggerDays)));
         int auditDays = intSetting("audit_retention_days");
         if (auditDays > 0) cr.audit.purgeOlderThan(auditDays);
+        // Phase 4.13: feedback on AI answers (with its masked snapshots)
+        int feedbackDays = intSetting("ai_feedback_retention_days");
+        if (feedbackDays > 0) { int n = db.update("DELETE FROM ai_feedback WHERE ts < ?", now().minus(Duration.ofDays(feedbackDays))); if (n > 0) cr.audit.record("system", "ai.feedback_purged", "ai", null, Map.of("removed", n, "days", feedbackDays), "ok", null); }
     }
 
     /**
@@ -1926,9 +2049,14 @@ public final class Platform {
 
     public List<Map<String, Object>> modelConnections(User by) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> c : db.query("SELECT name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
-                + "region, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by FROM model_connections ORDER BY name")) {
+        List<Map<String, Object>> rows = db.query("SELECT name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
+                + "region, data_region, fallback, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by FROM model_connections ORDER BY name");
+        // 4.8: the connections that name each one as their fallback (deleting it is refused while there are any)
+        Map<String, List<String>> fallbackOf = new HashMap<>();
+        for (Map<String, Object> c : rows) if (c.get("fallback") instanceof String f && !f.isBlank()) fallbackOf.computeIfAbsent(f, k -> new ArrayList<>()).add((String) c.get("name"));
+        for (Map<String, Object> c : rows) {
             Map<String, Object> m = new LinkedHashMap<>(c);
+            m.put("fallback_of", fallbackOf.getOrDefault((String) c.get("name"), List.of()));
             // the model catalogue (RTE-3, 4.0): a model the provider retires soon is flagged
             m.put("retiring", cr.aiGateway.retiring((String) c.get("retires_on")));
             m.put("local", AiGateway.local((String) c.get("provider"), (String) c.get("base_url")));
@@ -1977,15 +2105,68 @@ public final class Platform {
         if (currency != null && !currency.matches("^[A-Z]{3}$")) throw new OoaException("CR.BAD_INPUT", "The currency is a three-letter code, such as USD or INR");
         String retires = c.get("retires_on") == null ? null : blankToNull(String.valueOf(c.get("retires_on")).trim());
         if (retires != null) try { java.time.LocalDate.parse(retires); } catch (RuntimeException x) { throw new OoaException("CR.BAD_INPUT", "The retirement date is a date such as 2027-06-30"); }
+        // 4.8 (Q12, Q14): one fallback connection, and where the provider keeps the data (an open list: any name, up to 60 characters)
+        String dataRegion = c.get("data_region") == null ? null : blankToNull(String.valueOf(c.get("data_region")).strip());
+        if (dataRegion != null && !dataRegion.matches("^[\\p{L}\\p{N} ._()/,'&-]{1,60}$"))
+            throw new OoaException("CR.BAD_INPUT", "The data region uses letters, digits, spaces and . _ ( ) / , ' & - (up to 60)", "For example European Union, India or On premises.");
+        String fallback = c.get("fallback") == null ? null : blankToNull(String.valueOf(c.get("fallback")).strip());
+        checkFallbacks(name, fallback, roles);
         if (db.update("UPDATE model_connections SET provider = ?, model = ?, base_url = ?, key_ref = ?, description = ?, allowed_roles = ?, model_type = ?, monthly_tokens = ?, calls_per_minute = ?, calls_per_run = ?, pii_analyzer_url = ?, content_check = ?, "
-                        + "region = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
+                        + "region = ?, data_region = ?, fallback = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
                 provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
-                region, priceIn, priceOut, currency, retires, now(), by.username(), name) == 0)
+                region, dataRegion, fallback, priceIn, priceOut, currency, retires, now(), by.username(), name) == 0)
             db.update("INSERT INTO model_connections (name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
-                            + "region, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + "region, data_region, fallback, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     name, provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
-                    region, priceIn, priceOut, currency, retires, now(), by.username());
-        cr.audit.record(by.username(), "connection.save", "connection", name, Map.of("provider", provider, "allowed_roles", roles), "ok", ip);
+                    region, dataRegion, fallback, priceIn, priceOut, currency, retires, now(), by.username());
+        Map<String, Object> details = new LinkedHashMap<>(Map.of("provider", provider, "allowed_roles", roles));
+        if (fallback != null) details.put("fallback", fallback);
+        if (dataRegion != null) details.put("data_region", dataRegion);
+        cr.audit.record(by.username(), "connection.save", "connection", name, details, "ok", ip);
+    }
+
+    /** How many fallbacks a chain may have (Q12): the runner follows no more. */
+    static final int FALLBACK_STEPS = 3;
+
+    /**
+     * 4.8 (Q12): the fallbacks as they would be once connection {@code name} is saved with this fallback and these roles.
+     * The fallback is another existing connection; a chain through this connection has at most 3 fallbacks and never
+     * goes round in a loop; and a fallback may be used by every role that may use the connection that names it (its own
+     * fallback, and the connections that name this one), so a run never switches to a connection its roles may not use.
+     */
+    private void checkFallbacks(String name, String fallback, List<String> roles) {
+        Map<String, String> next = new LinkedHashMap<>();
+        Map<String, List<String>> rolesOf = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT name, fallback, allowed_roles FROM model_connections")) {
+            next.put((String) r.get("name"), blankToNull((String) r.get("fallback")));
+            rolesOf.put((String) r.get("name"), csv(r.get("allowed_roles")));
+        }
+        next.put(name, fallback);
+        rolesOf.put(name, roles);
+        if (fallback != null && fallback.equals(name)) throw new OoaException("CR.BAD_INPUT", "A connection cannot be its own fallback", "Choose another connection, or none.");
+        if (fallback != null && !rolesOf.containsKey(fallback)) throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + fallback + "'", "Choose one of the saved connections.");
+        // the saved connection first, so a loop is named from it, whatever order the database returns the rows in
+        List<String> starts = new ArrayList<>(List.of(name));
+        for (String k : next.keySet()) if (!k.equals(name)) starts.add(k);
+        for (String start : starts) {
+            List<String> path = new ArrayList<>(List.of(start));
+            for (String at = next.get(start); at != null; at = next.get(at)) {
+                boolean loop = path.contains(at);
+                path.add(at);
+                if (!path.contains(name)) { if (loop || path.size() > FALLBACK_STEPS + 1) break; continue; }   // not changed by this save
+                if (loop) throw new OoaException("CR.BAD_INPUT", "These fallbacks would go round in a loop: " + String.join(" > ", path), "Choose a fallback that does not lead back to this connection.");
+                if (path.size() > FALLBACK_STEPS + 1)
+                    throw new OoaException("CR.BAD_INPUT", "A chain of fallbacks has at most " + FALLBACK_STEPS + " connections after the first: " + String.join(" > ", path), "Choose a fallback with a shorter chain.");
+            }
+        }
+        for (var e : next.entrySet()) {
+            String from = e.getKey(), to = e.getValue();
+            if (to == null || !rolesOf.containsKey(to) || !(from.equals(name) || to.equals(name))) continue;
+            List<String> toRoles = rolesOf.get(to), fromRoles = rolesOf.get(from);
+            if (toRoles.isEmpty() || (!fromRoles.isEmpty() && toRoles.containsAll(fromRoles))) continue;
+            throw new OoaException("CR.BAD_INPUT", "The fallback '" + to + "' may not be used by every role that may use '" + from + "' (" + (fromRoles.isEmpty() ? "every role" : String.join(", ", fromRoles)) + ")",
+                    "Allow the same roles on '" + to + "', or choose another fallback.");
+        }
     }
 
     /**
@@ -2005,6 +2186,11 @@ public final class Platform {
 
     public void deleteModelConnection(User by, String name, String ip) {
         cr.require(by, "connections.manage", "manage model connections");
+        // 4.8: a connection others fall back to stays until they name another
+        List<String> users = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT name FROM model_connections WHERE fallback = ? ORDER BY name", name)) users.add((String) r.get("name"));
+        if (!users.isEmpty()) throw new OoaException("CR.CONFLICT", "The model connection '" + name + "' is the fallback of " + String.join(", ", users),
+                "Choose another fallback for " + (users.size() == 1 ? "it" : "them") + " first.");
         if (db.update("DELETE FROM model_connections WHERE name = ?", name) == 0) throw notFound("Model connection");
         cr.audit.record(by.username(), "connection.delete", "connection", name, null, "ok", ip);
     }
@@ -2057,6 +2243,11 @@ public final class Platform {
             if (c.get("calls_per_run") instanceof Number n && n.intValue() > 0) m.put("calls_per_run", n.intValue());
             if (c.get("pii_analyzer_url") instanceof String pa && !pa.isBlank()) m.put("pii_analyzer_url", pa);
             if ("moderation".equals(c.get("content_check"))) m.put("content_check", "moderation");
+            // 4.8 (Q12-Q14): the runner switches to the fallback on errors worth retrying elsewhere and after the retirement
+            // date, and keeps to the folder's allowed data regions; a fallback the run's roles may not use is not in this list
+            if (c.get("fallback") instanceof String f && !f.isBlank()) m.put("fallback", f);
+            if (c.get("data_region") instanceof String dr && !dr.isBlank()) m.put("data_region", dr);
+            if (c.get("retires_on") instanceof String ro && !ro.isBlank()) m.put("retires_on", ro);
             list.add(m);
         }
         Map<String, Object> out = new LinkedHashMap<>();

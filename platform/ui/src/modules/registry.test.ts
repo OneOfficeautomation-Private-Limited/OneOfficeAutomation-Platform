@@ -15,8 +15,8 @@ describe("the UI module registry", () => {
       "setup: setup",
       "build: automation docautomation apps skills knowledge ideas",
       "run: activity workflows schedules triggers apitasks upcoming queues inbox devices locks chat",
-      "manage: users roles teams credentials policies audit savedconn connections aliases globals data toolkits settings licenses templates events",
-      "monitor: status insights operations runner-status business alerts alert-rules governance",
+      "manage: users roles teams credentials policies audit savedconn connections aliases outside-tools globals data toolkits settings licenses templates events",
+      "monitor: status insights operations runner-status business alerts alert-rules governance ai-agents",
     ]);
   });
 
@@ -32,7 +32,7 @@ describe("the UI module registry", () => {
     const without = withModules(KERNEL_SECTIONS, UI_MODULES.filter((m) => m.id !== "insights" && m.id !== "orchestration"));
     expect(without.map((s) => s.id)).toEqual(["setup", "build", "run", "manage", "monitor"]);
     expect(without.find((s) => s.id === "build")!.pages.map((p) => p.id)).not.toContain("workflows");
-    expect(without.find((s) => s.id === "monitor")!.pages.map((p) => p.id)).toEqual(["status", "governance"]);
+    expect(without.find((s) => s.id === "monitor")!.pages.map((p) => p.id)).toEqual(["status", "governance", "ai-agents"]);
   });
 
   it("puts a page whose page to follow is missing at the end of its section", () => {

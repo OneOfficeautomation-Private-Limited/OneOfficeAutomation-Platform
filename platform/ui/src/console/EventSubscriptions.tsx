@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, EventSubscription, EventSubscriptionList } from "../api/cr";
+import type { CrApi, EventSubscription, EventSubscriptionList, TraceExportSettings } from "../api/cr";
 import { Button, Dialog, Field, HelpButton, Select, TextInput, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
@@ -37,6 +37,10 @@ const HELP: HelpTopic = { title: "Event subscriptions", about: "One CommandCente
     { name: "Addresses", text: "https:// addresses on the public internet. Settings > E-mail, proxy and SIEM > Event subscriptions can allow http:// (test systems) and addresses in your own network." },
     { name: "Metrics", text: "GET /metrics gives One CommandCenter's figures in the Prometheus format (runs, durations, queues, runners, alerts, licence seats, memory). "
       + "Prometheus, or the OpenTelemetry Collector's Prometheus receiver, reads it with the metrics token as a bearer token. Each node answers for itself with its node label." },
+    { name: "Trace export", text: "Sends each finished run's trace to an OpenTelemetry collector (OTLP over HTTP, JSON; /v1/traces is added to an address with no path): "
+      + "the run, its child agents and tool runs, each step with its times, status and error code, and each AI call with its model, tokens and cost under OpenTelemetry's GenAI names. "
+      + "No variable values, inputs, prompts or answers are sent. Off until you switch it on. Header values (a collector's API key) are vault references, read when sending. "
+      + "A failed send is tried again for up to an hour. The address follows the same rules as event subscriptions." },
   ] };
 
 /** How the list names a type: "Run failed", "Work item added", "Run log lines". */
@@ -55,8 +59,11 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
   const [editing, setEditing] = useState<EventSubscription | "new" | null>(null);
   const [deleting, setDeleting] = useState<EventSubscription | null>(null);
   const [shown, setShown] = useState<{ what: string; value: string } | null>(null);   // a secret or token, shown once
+  const [traces, setTraces] = useState<TraceExportSettings | null>(null);
+  const [tracesOpen, setTracesOpen] = useState(false);
   const load = useCallback(async () => {
     try { setData(await api.eventSubscriptions()); setError(null); } catch (e) { setError(message(e)); }
+    api.traceExport().then(setTraces, () => setTraces(null));
   }, [api]);
   useEffect(() => { load(); }, [load]);
   const list = useMemo(() => (data?.subscriptions ?? []).filter((s) => !q.trim()
@@ -82,6 +89,12 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const makeToken = () => api.makeMetricsToken().then((r) => { setShown({ what: "Metrics token", value: r.token }); load(); }, fail);
   const dropToken = () => api.deleteMetricsToken().then(() => { onNotice("Removed the metrics token; scrapes with it are refused."); load(); }, fail);
+  const testTraces = () => api.testTraceExport().then((r) => {
+    if (r.ok) onNotice("The collector accepted the test trace (HTTP " + r.status + ").");
+    else setError("The test trace was not accepted: " + (r.error ?? "no answer"));
+    load();
+  }, fail);
+  const tn = traces?.this_node;
 
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-events-title">
@@ -140,9 +153,55 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
           {data?.metrics_token && <Button kind="plain" onClick={dropToken}>Remove the token</Button>}
         </p>
       </div>
+      <div className="cc-list-panel cc-gap" aria-labelledby="cc-traces-title" role="region">
+        <h2 id="cc-traces-title" className="cc-log-title">Trace export (OpenTelemetry)</h2>
+        <p>Sends each finished run's trace to an OpenTelemetry collector: steps, times, statuses, AI models, tokens and cost. No values, prompts or answers.</p>
+        <p>{traces?.enabled ? <><strong>On</strong>, to <code>{traces.url}</code></> : traces?.url ? <><strong>Off</strong> (address <code>{traces.url}</code>)</> : <strong>Off</strong>}
+          {traces?.headers?.length ? " · headers " + traces.headers.map((h) => h.name).join(", ") : ""}
+          {tn && (tn.sent || tn.failed || tn.waiting || tn.last_status) ? " · this node: " + tn.sent + " sent, " + tn.failed + " failed" + (tn.waiting ? ", " + tn.waiting + " waiting" : "")
+            + (tn.dropped ? ", " + tn.dropped + " dropped (queue full)" : "") + (tn.last_status ? ", last answer " + tn.last_status : "") : ""}
+          {tn?.last_error && <span className="cc-err"> · {tn.last_error}</span>}</p>
+        <p>
+          <Button kind="secondary" onClick={() => setTracesOpen(true)}>Set up trace export</Button>{" "}
+          {traces?.url && <Button kind="plain" onClick={testTraces}>Send a test trace</Button>}
+        </p>
+      </div>
+      {tracesOpen && <TraceExportDialog api={api} value={traces} onClose={() => setTracesOpen(false)}
+        onSaved={(t) => { setTraces(t); setTracesOpen(false); onNotice(t.enabled ? "Trace export is on." : "Trace export is off."); }} />}
       {editing && <SubscriptionDialog api={api} sub={editing === "new" ? null : editing} onClose={() => setEditing(null)}
         onSaved={(t, secret) => { onNotice(t); setEditing(null); if (secret) setShown({ what: "Signing secret", value: secret }); load(); }} />}
     </section>
+  );
+}
+
+/** Trace export's settings: on or off, the collector's address, and headers whose values are vault references. */
+function TraceExportDialog({ api, value, onClose, onSaved }: { api: CrApi; value: TraceExportSettings | null; onClose: () => void; onSaved: (t: TraceExportSettings) => void }) {
+  const [enabled, setEnabled] = useState(!!value?.enabled);
+  const [url, setUrl] = useState(value?.url ?? "");
+  const [headers, setHeaders] = useState<{ name: string; ref: string }[]>(value?.headers ?? []);
+  const [error, setError] = useState<string | null>(null);
+  const set = (i: number, k: "name" | "ref", v: string) => setHeaders(headers.map((h, j) => j === i ? { ...h, [k]: v } : h));
+  const save = () => api.saveTraceExport({ enabled, url: url.trim(), headers: headers.filter((h) => h.name.trim() || h.ref.trim()).map((h) => ({ name: h.name.trim(), ref: h.ref.trim() })) })
+    .then(onSaved, (e) => setError(message(e)));
+  return (
+    <Dialog open title="Trace export (OpenTelemetry)" width={640} onClose={onClose}
+      footer={<><Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={enabled && !url.trim()} onClick={save}>Save</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <label className="st-check-line"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Send each finished run's trace</label>
+      <Field label="Collector address" hint="OTLP over HTTP, such as https://otel.example.com:4318 (/v1/traces is added when the address has no path)">
+        {(id) => <TextInput id={id} type="url" value={url} maxLength={1000} placeholder="https://" onChange={(e) => setUrl(e.target.value)} />}</Field>
+      <h3 className="cc-log-title" id="cc-traces-headers">Headers</h3>
+      <p className="st-muted">For a collector that needs a key. The value is a vault reference (vault folder/credential/attribute), read when sending; it is never shown here.</p>
+      <div role="group" aria-labelledby="cc-traces-headers">
+        {headers.map((h, i) => <div key={i} className="cc-grid2">
+          <Field label={"Header " + (i + 1) + " name"}>{(id) => <TextInput id={id} value={h.name} maxLength={100} placeholder="x-api-key" onChange={(e) => set(i, "name", e.target.value)} />}</Field>
+          <Field label={"Header " + (i + 1) + " value (vault reference)"}>{(id) => <span className="cc-inline">
+            <TextInput id={id} value={h.ref} maxLength={300} placeholder="Observability/collector/key" onChange={(e) => set(i, "ref", e.target.value)} />
+            <Button kind="plain" onClick={() => setHeaders(headers.filter((_, j) => j !== i))}>Remove</Button></span>}</Field>
+        </div>)}
+        {headers.length < 10 && <Button kind="plain" onClick={() => setHeaders([...headers, { name: "", ref: "" }])}>Add a header</Button>}
+      </div>
+    </Dialog>
   );
 }
 
