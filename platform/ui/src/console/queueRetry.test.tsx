@@ -76,6 +76,14 @@ describe("bulk change of work items", () => {
     expect(screen.queryByRole("dialog", { name: "Change items" })).toBeNull();
   });
 
+  it("keeps the open queue in the address until it is closed", async () => {
+    queuePage(["queues.view"]);
+    const view = await screen.findByRole("dialog", { name: "Work queue Invoices" });
+    expect(location.hash).toContain("queue=q1");
+    fireEvent.click(within(view).getAllByRole("button", { name: "Close" })[0]);
+    expect(location.hash).not.toContain("queue=");
+  });
+
   it("is not offered without permission to work queues", async () => {
     queuePage(["queues.view"]);
     const view = await tickAll();

@@ -119,7 +119,8 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
     catch (e) { setError(message(e)); }
   }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setAddressKeys("queues", { queue: null }); }, []);   // the queue named in the address is open; the address then keeps the list
+  /** The open queue is kept in the address (#/queues?queue=<id>), as the runs list keeps its run: Back, reload and links keep it. */
+  const openQueue = (id: string | null) => { setOpenId(id); setAddressKeys("queues", { queue: id }); };
   useEffect(() => { const t = setInterval(() => { if (!dialog && !openId) load(); }, 10_000); return () => clearInterval(t); }, [load, dialog, openId]);
   const poolName = (id?: string | null) => id ? pools.find((p) => p.id === id)?.name ?? id : "Not chosen";
   // Has waiting items (Phase 3.6, the Home figure Work items waiting): queues with new or retry items, most waiting first
@@ -133,7 +134,7 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   const totals = (list ?? []).reduce((t, x) => ({ waiting: t.waiting + waiting(x), failed: t.failed + (x.counts.failed ?? 0), overdue: t.overdue + (x.overdue ?? 0) }), { waiting: 0, failed: 0, overdue: 0 });
   const setOn = (x: WorkQueue) => api.setProcessing(x.id, !x.processing).then(() => { onNotice((x.processing ? "Stopped " : "Started ") + x.name + "."); load(); }, (e) => setError(message(e)));
   const rowMenu = (x: WorkQueue) => [
-    { key: "open", label: "Open its items", onSelect: () => setOpenId(x.id) },
+    { key: "open", label: "Open its items", onSelect: () => openQueue(x.id) },
     ...(can("queues.work") ? [{ key: "on", label: x.processing ? "Stop processing" : "Start processing", onSelect: () => { setOn(x); } }] : []),
     ...(can("queues.manage") ? [{ key: "edit", label: "Change settings…", onSelect: () => setDialog({ kind: "edit", queue: x }) }] : []),
   ];
@@ -141,7 +142,7 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   const form = dialog?.kind === "edit" && <QueueForm api={api} queue={dialog.queue} pools={pools} queues={list ?? []} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); setVersion((v) => v + 1); load(); }} />;
   if (openId) return (
     <section className="st-page cc-home cc-explorer" aria-label="Work queue">
-      <QueueView key={openId} api={api} id={openId} version={version} can={can} poolName={poolName} onClose={() => { setOpenId(null); load(); }} onNotice={onNotice}
+      <QueueView key={openId} api={api} id={openId} version={version} can={can} poolName={poolName} onClose={() => { openQueue(null); load(); }} onNotice={onNotice}
         onEdit={(x) => setDialog({ kind: "edit", queue: x })} />
       {form}
     </section>
@@ -180,7 +181,7 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
               {groupedRows({ rows: pageOf, choice: group, folded, onFold: fold, span: 10, row: (x) => (
-                <tr key={x.id} onClick={rowClick(() => setOpenId(x.id))}>
+                <tr key={x.id} onClick={rowClick(() => openQueue(x.id))}>
                   <td><span className={"cc-pill is-" + (x.processing ? "active" : "disabled")}><span className="cc-pill-dot" />{x.processing ? "On" : "Off"}</span></td>
                   <td title={x.description ?? undefined}><strong>{x.name}</strong></td>
                   <td>{x.bot_path && <span className="cc-aico" aria-hidden="true">A</span>}{agentName(x.bot_path)}</td><td>{poolName(x.pool_id)}</td>
