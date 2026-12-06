@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Phase 4.9a-b: the registry of outside tools. Seeing an entry needs View on its folder; managing needs
  * outside_tools.manage and Manage on the folder; addresses follow the outside-tools rule; a run gets an entry only from
- * its folder or below, switched on, with the token as a vault reference; Test connection lists an MCP server's tools.
+ * its folder or below, switched on, with the token as a vault reference; Test connection lists an MCP server's tools or
+ * reads an A2A agent's card (4.9e).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OutsideToolsTest {
@@ -40,6 +41,14 @@ class OutsideToolsTest {
                     ? Map.of("protocolVersion", "2025-06-18", "serverInfo", Map.of("name", "crm", "version", "2"), "capabilities", Map.of("tools", Map.of()))
                     : Map.of("tools", List.of(Map.of("name", "lookup_customer", "description", "Look up a customer.", "inputSchema", Map.of("type", "object"))));
             byte[] b = JsonLite.write(Map.of("jsonrpc", "2.0", "id", id, "result", result)).getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        mcp.createContext("/.well-known/agent-card.json", ex -> {   // 4.9e: an A2A agent's card
+            byte[] b = JsonLite.write(Map.of("name", "Quotes", "version", "2.1", "description", "Prices furniture orders.",
+                    "skills", List.of(Map.of("id", "quote", "name", "Quote")))).getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().set("Content-Type", "application/json");
             ex.sendResponseHeaders(200, b.length);
             ex.getResponseBody().write(b);
@@ -116,6 +125,11 @@ class OutsideToolsTest {
         Map<String, Object> tested = tools.test(admin, (String) plain.get("id"), null);
         assertEquals(true, tested.get("ok"), String.valueOf(tested));
         assertEquals(List.of("lookup_customer"), tested.get("tools"));
+        Map<String, Object> agent = tools.save(admin, null, entry("quoter", "a2a", "http://127.0.0.1:" + mcp.getAddress().getPort() + "/a2a", "Sales"), null);
+        Map<String, Object> card = tools.test(admin, (String) agent.get("id"), null);
+        assertEquals(true, card.get("ok"), String.valueOf(card));
+        assertEquals(Map.of("name", "Quotes", "version", "2.1", "description", "Prices furniture orders."), card.get("agent"));
+        assertEquals(List.of("Quote"), card.get("skills"));
         Map<String, Object> down = tools.save(admin, null, entry("down", "mcp", "http://127.0.0.1:9/mcp", "Finance"), null);
         Map<String, Object> failed = tools.test(admin, (String) down.get("id"), null);
         assertEquals(false, failed.get("ok"));

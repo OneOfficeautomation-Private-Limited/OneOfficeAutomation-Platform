@@ -2,6 +2,7 @@ package com.oneofficeautomation.modules.integration;
 
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
+import com.oneofficeautomation.packages.A2aClient;
 import com.oneofficeautomation.packages.McpClient;
 import com.oneofficeautomation.packages.OutsideAddress;
 import com.oneofficeautomation.sdk.JsonLite;
@@ -190,9 +191,15 @@ public final class OutsideTools {
         return out;
     }
 
-    /** An A2A agent's card (4.9e adds the A2A client); until then the address is only checked. */
+    /** An A2A agent's card (A2A 1.0, Phase 4.9e): its name, version and description, and the names of its skills. */
     Map<String, Object> testAgent(String url, String token) {
-        return Map.of("agent", Map.of());
+        Map<String, Object> card = new A2aClient(url, token, Duration.ofSeconds(20)).card();
+        Map<String, Object> agent = new LinkedHashMap<>();
+        for (String k : List.of("name", "version", "description")) if (card.get(k) != null) agent.put(k, String.valueOf(card.get(k)));
+        List<String> skills = new ArrayList<>();
+        if (card.get("skills") instanceof List<?> l) for (Object o : l)
+            if (o instanceof Map<?, ?> m) skills.add(String.valueOf(m.get("name") != null ? m.get("name") : m.get("id")));
+        return Map.of("agent", agent, "skills", skills);
     }
 
     /**

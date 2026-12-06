@@ -26,7 +26,7 @@ public final class FirstPartyPackages {
             OutlookDesktopPackage.class, OcrPackage.class, PgpPackage.class, GenAiPackage.class, WorkloadPackage.class, InsightsPackage.class,
             TerminalPackage.class, ConnectorPackage.class, FuzzyPackage.class, CurrencyPackage.class, TriggerLoopPackage.class, FormsPackage.class,
             AzureAiPackage.class, GoogleAiPackage.class, DocumentAutomationPackage.class, JobsPackage.class, EnvironmentLocksPackage.class,
-            LongRunningPackage.class, DotNetPackage.class, McpPackage.class, RulesPackage.class, IdpPackage.class, CommsPackage.class,
+            LongRunningPackage.class, DotNetPackage.class, McpPackage.class, A2aPackage.class, RulesPackage.class, IdpPackage.class, CommsPackage.class,
             DataStorePackage.class, CodedAgentPackage.class, ConvertPackage.class);
 
     /** Every first-party toolkit: the core ones, then each group on the class path in the order of its id. */
