@@ -15,6 +15,15 @@ public final class AiBridge {
     public record Settings(String connection, String provider, String model, Object apiKey, String baseUrl, double temperature, int maxTokens, boolean maskPii,
                            Object awsAccessKeyId, String awsRegion, int timeoutSeconds) {}
 
+    /**
+     * A text with its personal data (e-mail addresses, phone numbers, card numbers, IBANs, ID numbers, IP addresses)
+     * replaced by tokens, by the same patterns the model client masks prompts with. For texts kept or sent beside model
+     * calls: the log lines "Why did this fail?" sends (Phase 4.12), the snapshots kept with feedback (4.13).
+     */
+    public static String maskPersonalData(String text) {
+        return text == null || text.isEmpty() ? text : LlmClient.mask(text, new HashMap<>(), new HashMap<>());
+    }
+
     /** {text, tool_calls: [{id, name, args}], input_tokens, output_tokens}. */
     public static Map<String, Object> call(ActionContext ctx, Settings s, List<Map<String, Object>> messages, List<Map<String, Object>> tools, String purpose) {
         LlmClient.Config c = ModelConnections.config(ctx, s.connection(), s.provider(), s.model(), s.apiKey(), s.baseUrl(), s.temperature(), s.maxTokens(), s.maskPii(),

@@ -1053,6 +1053,11 @@ public final class ControlRoomServer {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.runsPage(u, q));
                 else if (m.equals("POST") && route.equals("runs/purge")) sendJson(ex, 200, cr.platform.purgeNow(u, map(body(ex)), ip));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("ai-calls")) sendJson(ex, 200, Map.of("calls", cr.platform.aiCallsOfRun(u, seg[1])));
+                // Phase 4.12: "Why did this fail?", answered by the One Chat module (its route run-explain, with the run id)
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("explain")) {
+                    if (cr.modules.userRoutes.get("run-explain") instanceof ModuleContext.UserRoute re) re.handle(ex, u, m, seg[1], ip);
+                    else notFound(ex);
+                }
                 // Phase 4.11: the run's trace, built from its events (spans, AI calls per step, tokens and cost)
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("trace")) sendJson(ex, 200, new com.oneofficeautomation.controlroom.runs.RunTrace(cr).trace(u, seg[1]));
                 else if (m.equals("POST") && seg.length == 1) {

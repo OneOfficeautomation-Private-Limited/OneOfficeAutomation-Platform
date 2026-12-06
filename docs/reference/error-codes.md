@@ -117,7 +117,7 @@ Areas: [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [ALERT](#alert)
 | `AI.BUDGET_REACHED` | … | An administrator raises the budget in Model Connections, or the budget starts again next month. | packages |
 | `AI.CALL_LIMIT` | This run reached the limit of … calls through the model connection '…' | An administrator raises Calls a run in Model Connections. | packages |
 | `AI.CONTENT_FLAGGED` | The model's answer was flagged by the content check……: …, … | Rephrase the prompt, or have a person review this case. | packages |
-| `AI.DISABLED` | AI is switched off in One CommandCenter | Ask an administrator to switch it on (Manage > Settings > AI). | control-room, packages |
+| `AI.DISABLED` | AI is switched off in One CommandCenter | Ask an administrator to switch it on (Manage > Settings > AI). | control-room, modules/one-chat, packages |
 | `AI.EMPTY` | The model returned no text | Retry or raise max_tokens. | packages, toolkits/ai |
 | `AI.EMPTY_MESSAGE` | The message is empty | Fill in the message to send. | packages |
 | `AI.EMPTY_PROMPT` | Describe the picture<br>The request body is empty<br>The payload is empty | Describe the picture to make.<br>Type the body, or choose a file holding it.<br>Type the JSON payload, or choose a data file. | packages |
