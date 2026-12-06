@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   type CrStatus, StudioApi, type AgentSummary, type Blueprint, type Breakpoint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
 } from "../api/client";
-import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover } from "../components";
+import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover, changeOutline, diffFlows, firstOutline, type DiffFlow } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
 import { FileProperties } from "./FileProperties";
 import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
@@ -27,7 +27,7 @@ import { DebugSettingsMenu, debugRunOptions, useDebugSettings } from "./DebugSet
 import { aiAgentTemplate, isAiAgent } from "./aiAgent";
 import { AiAgentEditor } from "./AiAgentEditor";
 import { ConnectionWizard } from "./ConnectionWizard";
-import { agentRows, allInstalled } from "./toolkits";
+import { agentRows, allInstalled, describeAction } from "./toolkits";
 import type { Captured } from "./capture";
 import { oneStep, runOnce } from "./runOnce";
 import { TopBrand } from "../shell/TopBrand";
@@ -532,6 +532,30 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     api.deps(one).then((d) => setCheckInDeps(d.bots.filter((b) => b.path).map((b) => ({ path: b.path!,
       name: displayName({ name: b.path!.split("/").pop()!, path: b.path!, type: "bot" }), status: repoStates[b.path!]?.status ?? "new" }))), (e) => reportMinor("the state of the agents in One CommandCenter", e));
   }, [api, checkingIn]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Phase 4.4: Suggest in the check-in dialog, offered only for one agent and when One CommandCenter (or, with an older
+  // one, Studio's own connection) has a model the person may use; otherwise its reason shows on hover
+  const [suggestInfo, setSuggestInfo] = useState<{ available: boolean; reason?: string } | null>(null);
+  useEffect(() => {
+    setSuggestInfo(null);
+    if (!checkingIn || !cr.connected) return;
+    if (checkingIn.length !== 1 || !checkingIn[0].endsWith(".flow.json")) { setSuggestInfo({ available: false, reason: "Suggest writes the note for one agent at a time." }); return; }
+    let live = true;
+    api.describeChangeInfo().then((i) => { if (live) setSuggestInfo(i); }, (e) => { if (live) setSuggestInfo({ available: false, reason: errorText(e) }); });
+    return () => { live = false; };
+  }, [api, checkingIn, cr.connected]);
+  /** The note for the agent being checked in: its step diff against the latest checked-in version (names only), or "First version: …". */
+  const suggestNote = async () => {
+    const path = checkingIn![0];
+    const tab = tabsRef.current.find((t) => t.path === path);
+    const flow = (tab?.kind === "agent" ? tab.flow : await api.bot(path)) as DiffFlow;
+    const state = repoStates[path];
+    // a copy linked to the repository is compared with the latest version there; a new agent has none
+    const base = state && state.status !== "new" ? (await api.crVersion(state.path, "latest")).flow as DiffFlow : null;
+    const nameOf = (action: string) => describeAction(action, packages).name;
+    const outline = base ? changeOutline(diffFlows(base, flow), nameOf) : firstOutline(flow, nameOf);
+    const agent = typeof flow.name === "string" && flow.name ? flow.name : displayName({ name: path.split("/").pop()!, path, type: "bot" });
+    return (await api.describeChange({ agent, first: !base, ...outline })).note;
+  };
   /** Check in one item or several (up to 10, from the Private list), the agents ticked in the review first; each is saved first when it has unsaved changes. */
   const checkIn = async (comment: string, live: boolean, withDeps: string[] = []) => {
     const paths = [...withDeps.filter((p) => !(checkingIn ?? []).includes(p)), ...(checkingIn ?? [])];
@@ -887,7 +911,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
 
       {checkingIn && <CheckInDialog api={api} name={checkingIn.length === 1 ? displayName({ name: checkingIn[0].split("/").pop()!, path: checkingIn[0], type: "bot" }) : checkingIn.length + " items"}
         deps={checkInDeps}
-        status={cr} home={crHome} onStatus={setCr} onClose={() => setCheckingIn(null)} onCheckIn={checkIn} />}
+        status={cr} home={crHome} onStatus={setCr} onClose={() => setCheckingIn(null)} onCheckIn={checkIn}
+        onSuggest={suggestInfo?.available ? suggestNote : undefined}
+        suggestOff={suggestInfo && !suggestInfo.available ? suggestInfo.reason || "The AI assistant is not available." : undefined} />}
       {undoing && <Dialog open onClose={() => setUndoing(null)} title={"Undo check-out of " + undoing.local + "?"} width={480}
         footer={<><Button kind="secondary" onClick={() => setUndoing(null)}>Cancel</Button>
           <Button kind="primary" onClick={async () => { const u = undoing; setUndoing(null);

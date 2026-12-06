@@ -80,7 +80,12 @@ Once signed in, the **Public** tab shows the address and who you are signed in a
 2. Click **Check in** at the top of the editor (or, once signed in, **Check in…** in the agent's **⋯** menu on the
    **Private** tab). Unsaved changes are saved first.
 3. The **Check in <name>** dialog opens (asking you to sign in first when needed, see section 2). Type a short comment
-   in **What changed** (shown in the version history).
+   in **What changed** (shown in the version history), or press **Suggest** beside it: the AI assistant writes one or
+   two sentences (at most 300 characters) from what changed since the latest checked-in version, or "First version: …"
+   for a new agent. It gets only the names of the steps, commands, variables and fields that changed, never their
+   values, and it uses the model and allowance One CommandCenter gives you for the Studio assistant (Settings > AI
+   assistants). Edit the text as you like. Without a model you may use, or with AI switched off, there is no
+   **Suggest**; the (i) in its place says why.
 4. Decide on **Make this the live version (runs, schedules and triggers use it from now on)**. It is off by default.
 5. When the agent runs other agents, the dialog lists them under **Agents it runs**: new ones are checked in first,
    with the same comment, and you can tick ones checked out to you to check them in too.

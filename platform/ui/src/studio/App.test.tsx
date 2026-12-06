@@ -2052,6 +2052,50 @@ describe("new Studio", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("suggests What changed from the step diff, sending names only, and leaves it editable (Phase 4.4)", async () => {
+    const { api, routes, created } = fakeServer();
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); await api.crCheckout("Finance/Invoice intake.flow.json"); });
+    routes["GET assistant/describe-change"] = () => ({ available: true, via: "cc" });
+    // the latest checked-in version opened a fixed file; the copy opens the workbook given as input
+    routes["GET cr/version"] = () => ({ path: "Finance/Invoice intake.flow.json", version: 2, flow: { kind: "TaskBot", id: "invoice_intake", name: "Invoice intake",
+      variables: [{ name: "workbook", type: "File", direction: "input" }],
+      steps: [{ id: "open", action: "ooa.excel/open", args: { path: "C:/old/secret-book.xlsx" } }, { id: "loop", action: "core/loop", children: [{ id: "log", action: "core/log", args: { message: "row" } }] }] } });
+    let asked: any = null;
+    routes["POST assistant/describe-change"] = (b) => { asked = b; return { note: "Opens the workbook given as input instead of a fixed file.", via: "cc" }; };
+    render(<App api={api} />);
+    await openIntake();
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in Invoice intake" });
+    const suggest = await within(dialog).findByRole("button", { name: "Suggest" });
+    expect(asked).toBeNull();   // nothing is sent until the click
+    await act(async () => { fireEvent.click(suggest); });
+    const box = within(dialog).getByLabelText("What changed") as HTMLInputElement;
+    await waitFor(() => expect(box.value).toBe("Opens the workbook given as input instead of a fixed file."));
+    expect(asked).toMatchObject({ agent: "Invoice intake", first: false, variables: [], settings: [] });
+    expect(asked.steps).toContainEqual({ change: "changed", name: "Open workbook", action: "ooa.excel/open", fields: ["path"] });
+    const sent = JSON.stringify(asked);
+    for (const value of ["C:/old/secret-book.xlsx", "$workbook", "\"row\""]) expect(sent).not.toContain(value);   // names only, never values
+    fireEvent.change(box, { target: { value: "Opens the workbook from the input" } });   // still the person's to edit
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Check in" })); });
+    expect(created).toContainEqual({ checkin: expect.objectContaining({ local: "Finance/Invoices/Invoice intake.flow.json", comment: "Opens the workbook from the input" }) });
+  });
+
+  it("offers no Suggest when no model may be used, with the reason on hover (Phase 4.4)", async () => {
+    const { api, routes } = fakeServer();
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    let asked = false;
+    routes["GET assistant/describe-change"] = () => ({ available: false, reason: "AI is switched off in One CommandCenter (Manage > Settings > AI).", via: "cc" });
+    routes["POST assistant/describe-change"] = () => { asked = true; return { note: "x" }; };
+    render(<App api={api} />);
+    await openIntake();
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in Invoice intake" });
+    const why = await within(dialog).findByRole("note", { name: /^Suggest is not offered/ });
+    expect(why.getAttribute("title")).toBe("AI is switched off in One CommandCenter (Manage > Settings > AI).");
+    expect(within(dialog).queryByRole("button", { name: "Suggest" })).toBeNull();
+    expect(asked).toBe(false);
+  });
+
   it("resizes the side panels with the arrow keys and remembers the size; a double-click puts it back", async () => {
     render(<App api={fakeServer().api} />);
     const folders = await screen.findByRole("separator", { name: "Resize the folders panel" });

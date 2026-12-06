@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { FlowStep, FlowVariable } from "../api/client";
+import type { ChangeOutline, FlowStep, FlowVariable } from "../api/client";
 
 /**
  * Step-level diff (Phase 2.9): two versions of an agent compared by step id, which stays the same for the life of a
@@ -258,6 +258,31 @@ export function diffSummary(d: FlowDiff): string {
   const vars = words((["added", "removed", "changed"] as const).map((s) => [d.variables.filter((v) => v.status === s).length, s]));
   if (!steps && !vars && !d.settings.length) return "No differences in steps, variables or settings.";
   return (steps ? "Steps: " + steps : "Steps: no change") + (vars ? " · Variables: " + vars : "") + (d.settings.length ? " · Settings: " + d.settings.length + " changed" : "");
+}
+
+/**
+ * Phase 4.4: the change in words a model may see, for Suggest in Studio's check-in dialog: each step added, removed,
+ * moved or changed by its name and command, a changed step's changed fields by name, and the variables and settings
+ * that changed by name. Never a value: no inputs, no conditions, no notes, no defaults.
+ */
+export function changeOutline(d: FlowDiff, nameOf: (action: string) => string): ChangeOutline {
+  const steps: ChangeOutline["steps"] = [];
+  for (const r of d.rows) {
+    if (r.kind !== "step") continue;
+    const change = r.status === "added" ? "added" : r.status === "removed" ? "removed" : r.changes.length ? "changed" : r.moved ? "moved" : null;
+    if (!change) continue;
+    steps.push({ change, name: nameOf(r.step.action), action: r.step.action, ...(change === "changed" ? { fields: r.changes.map((c) => c.label) } : {}) });
+  }
+  return { steps, variables: d.variables.map((v) => ({ change: v.status, name: v.name, ...(v.changes.length ? { fields: v.changes.map((c) => c.label) } : {}) })),
+    settings: d.settings.map((s) => s.label) };
+}
+
+/** A new agent's outline for Suggest ("First version: …"): every step in order by name and command, and its variables by name. */
+export function firstOutline(f: DiffFlow, nameOf: (action: string) => string): ChangeOutline {
+  const steps: ChangeOutline["steps"] = [];
+  const walk = (list: FlowStep[]) => list.forEach((s) => { steps.push({ change: "added", name: nameOf(s.action), action: s.action }); containersOf(s).forEach((c) => walk(c.steps)); });
+  rootsOf(f).forEach((r) => walk(r.steps));
+  return { steps, variables: (f.variables ?? []).map((v) => ({ change: "added" as const, name: v.name })), settings: [] };
 }
 
 const MARK: Record<string, [string, string]> = { added: ["+", "Added"], removed: ["−", "Removed"], moved: ["↕", "Moved"], changed: ["~", "Changed"], same: ["", "Same"] };
