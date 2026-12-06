@@ -193,6 +193,9 @@ public final class OneChatModule implements CommandCenterModule {
                 ctx.require(u, "repo.checkin", "use Studio's assistant");
                 ctx.sendJson(ex, 200, modelCheck.feedback(u, chat.settings().effective(u, "studio").connection(), ctx.jsonBody(ex)));
             }
+            // Phase 4.4: Suggest in Studio's check-in dialog: GET whether it may be offered (and why not), POST the note
+            else if (m.equals("GET") && route.equals("studio/describe")) ctx.sendJson(ex, 200, studio.describeInfo(ctx, u));
+            else if (m.equals("POST") && route.equals("studio/describe")) ctx.sendJson(ex, 200, studio.describe(ctx, u, ctx.jsonBody(ex)));
             else throw ModuleContext.notFound("The route /api/assistants/" + route);
         });
         // people deleted since: their own choices go too

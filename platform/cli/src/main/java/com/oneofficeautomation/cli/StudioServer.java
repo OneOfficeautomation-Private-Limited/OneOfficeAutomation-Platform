@@ -321,6 +321,10 @@ public final class StudioServer {
             sendJson(ex, 200, assistantInfo());
         } else if (method.equals("POST") && route.equals("assistant/feedback")) {
             sendJson(ex, 200, assistantFeedback((Map<String, Object>) body(ex)));
+        } else if (method.equals("GET") && route.equals("assistant/describe-change")) {
+            sendJson(ex, 200, describeChangeInfo());
+        } else if (method.equals("POST") && route.equals("assistant/describe-change")) {
+            sendJson(ex, 200, describeChange((Map<String, Object>) body(ex)));
         } else if (method.equals("GET") && route.equals("deps")) {
             sendJson(ex, 200, dependencies(query(ex).getOrDefault("path", "")));
         } else if (route.equals("snippets")) {
@@ -1078,6 +1082,66 @@ public final class StudioServer {
             if (e.code().endsWith("NOT_FOUND") || e.code().endsWith("HTTP_404")) return null;
             throw e;
         }
+    }
+
+    /** An older One CommandCenter without the route (or without the AI assistants module): Studio's own connections answer. */
+    private static boolean notThere(OoaException e) { return e.code().endsWith("NOT_FOUND") || e.code().endsWith("HTTP_404"); }
+
+    /**
+     * Phase 4.4: whether Suggest in the check-in dialog can be offered, and why not: {available, reason?, via}. Signed
+     * in, One CommandCenter answers (AI switched on, the person's allowed model, allowance left), and its "no" stands;
+     * only an older One CommandCenter without the route, or Studio on its own, falls back to Studio's own connections.
+     */
+    Map<String, Object> describeChangeInfo() {
+        if (cr != null && cr.connected()) {
+            try {
+                Map<String, Object> r = new LinkedHashMap<>(cr.call("GET", "assistants/studio/describe", null, true));
+                r.put("via", "cc");
+                return r;
+            } catch (OoaException e) {
+                if (!notThere(e)) return Map.of("available", false, "reason", e.getMessage(), "via", "cc");
+            }
+        }
+        return ownConnection() != null ? Map.of("available", true, "via", "studio")
+                : Map.of("available", false, "via", "studio", "reason", "Studio has no model connection yet: set one up from Build from a description, or sign in to One CommandCenter.");
+    }
+
+    /**
+     * Phase 4.4: {note, via}: the "What changed" note for the outline the dialog sends (ChangeNote: step names, commands
+     * and changed field names, never values). Only the outline's own keys are passed on. Signed in, One CommandCenter's
+     * Studio assistant answers (POST /api/assistants/studio/describe); on 404, or on its own, Studio's own connection.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> describeChange(Map<String, Object> req) {
+        Map<String, Object> outline = new LinkedHashMap<>();
+        for (String k : List.of("agent", "first", "steps", "variables", "settings")) if (req.get(k) != null) outline.put(k, req.get(k));
+        boolean first = Boolean.TRUE.equals(outline.get("first"));
+        if (cr != null && cr.connected()) {
+            try {
+                Map<String, Object> r = cr.call("POST", "assistants/studio/describe", outline, true, java.time.Duration.ofSeconds(120));
+                return Map.of("note", String.valueOf(r.getOrDefault("note", "")), "via", "cc");
+            } catch (OoaException e) { if (!notThere(e)) throw e; }
+        }
+        String prompt = com.oneofficeautomation.modules.chat.ChangeNote.prompt(outline);
+        String connection = ownConnection();
+        if (connection == null) throw new OoaException("ASSISTANT.NO_MODEL", "Studio has no model connection", "Set one up from Build from a description, or sign in to One CommandCenter.");
+        String text = locally(com.oneofficeautomation.modules.chat.ChangeNote.system(first, null), prompt, connection, null);
+        return Map.of("note", com.oneofficeautomation.modules.chat.ChangeNote.tidy(text, first), "via", "studio");
+    }
+
+    /** Studio's own model connection for a short answer: the default one, else the first; null when there is none. */
+    @SuppressWarnings("unchecked")
+    private String ownConnection() {
+        try {
+            Path f = ws.root.resolve("model-connections.json");
+            if (!Files.isRegularFile(f)) return null;
+            Map<String, Object> all = (Map<String, Object>) json.parse(Files.readString(f));
+            List<Object> list = (List<Object>) all.getOrDefault("connections", List.of());
+            String def = all.get("default") == null ? "" : String.valueOf(all.get("default"));
+            for (Object o : list) if (o instanceof Map<?, ?> c && !def.isBlank() && def.equals(c.get("name"))) return def;
+            for (Object o : list) if (o instanceof Map<?, ?> c && c.get("name") != null) return String.valueOf(c.get("name"));
+        } catch (IOException | RuntimeException e) { return null; }
+        return null;
     }
 
     /** Studio on its own: one Prompt step on this computer with Studio's own Model Connection. */
