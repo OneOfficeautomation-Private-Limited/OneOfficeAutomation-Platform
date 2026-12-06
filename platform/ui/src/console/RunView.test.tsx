@@ -166,4 +166,20 @@ describe("the run view", () => {
     expect(within(answer).getByText(/AI is switched off/)).toBeTruthy();
     expect(within(answer).queryByRole("group", { name: "AI-written explanation" })).toBeNull();
   });
+
+  it("shows the run's own message where the catalogue's line has a gap for a value", async () => {
+    const failed = {
+      run: async () => ({ id: "r5", bot_path: "Fin/Post.flow.json", status: "failed", duration_ms: 10, error: JSON.stringify({ code: "BROWSER.NOT_FOUND", message: "No element matches #post" }), events: [] }),
+      runAiCalls: async () => [],
+      explainRun: async (id: string) => ({ run_id: id, bot_path: "Fin/Post.flow.json", status: "failed", log_lines_sent: 0, ai: null,
+        plain: { code: "BROWSER.NOT_FOUND", message: "No element matches #post", meaning: "No element matches …", fix: "Check the selector.", in_catalogue: true } }),
+    } as unknown as CrApi;
+    render(<RunView api={failed} user={user} id="r5" names={{}} onClose={() => {}} onOpen={() => {}}
+      onNotice={() => {}} onChanged={() => {}} newer={null} older={null} onSearch={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Why did this fail?" }));
+    const answer = await screen.findByRole("region", { name: "Why it failed" });
+    expect(within(answer).getByText("No element matches #post")).toBeTruthy();
+    expect(within(answer).queryByText(/…/)).toBeNull();
+    expect(within(answer).getByText("Check the selector.")).toBeTruthy();
+  });
 });

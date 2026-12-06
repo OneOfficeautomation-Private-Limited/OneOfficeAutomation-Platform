@@ -18,6 +18,12 @@ export function useWhyFailed(api: CrApi, runId: string) {
   return { answer, busy, error, ask };
 }
 
+/**
+ * What the code means, as shown: the catalogue writes "…" where a value goes ("No element matches …"), and the run's
+ * own message is that sentence with the value in it, so a line with a gap gives way to the message when there is one.
+ */
+const meaningText = (p: RunExplanation["plain"]) => p.meaning && !(p.meaning.includes("…") && p.message) ? p.meaning : p.message;
+
 /** The answer under the error box's buttons: the catalogue's part, then the AI-written part (or why there is none). */
 export function WhyFailedAnswer({ answer, error, label, feedback }: { answer: RunExplanation | null; error: string | null; label: (action: string) => string;
   /** Phase 4.13: the feedback buttons for the AI-written part. */
@@ -28,7 +34,7 @@ export function WhyFailedAnswer({ answer, error, label, feedback }: { answer: Ru
   return <section className="cc-why" aria-label="Why it failed">
     <h3>Why it failed</h3>
     <dl className="cc-why-facts">
-      <dt>What it means</dt><dd>{p.meaning || p.message}</dd>
+      <dt>What it means</dt><dd>{meaningText(p)}</dd>
       <dt>What to do</dt><dd>{p.fix}</dd>
       {p.catalogue_fix && <><dt>Also</dt><dd>{p.catalogue_fix}</dd></>}
       {p.step && <><dt>Step</dt><dd><span className="ui-mono">{p.step.id}</span>{p.step.action ? " · " + label(p.step.action) : ""}</dd></>}
