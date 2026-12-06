@@ -322,7 +322,7 @@ every (days)**, 0 = never). The runner saves the new secret safely; the old one 
 ## Environment locks: one run at a time on a shared system
 
 Some systems allow only one session at a time: one SAP login, one shared mailbox, one terminal user. When agents on
-several runners use such a system, give it an **environment lock** (as Blue Prism calls it): a name that only one run
+several runners use such a system, give it an **environment lock**: a name that only one run
 holds at a time.
 
 **In the agent.** Use the **Environment locks** toolkit:

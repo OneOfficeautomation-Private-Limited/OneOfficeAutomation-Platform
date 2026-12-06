@@ -1333,7 +1333,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-status-btn:hover { background: var(--ui-row-hover); border-color: var(--ui-border); }
 .st-status-btn.is-bad { color: var(--ui-error-text); font-weight: 600; }
 .st-status-end { margin-left: auto; }
-/* Phase 1.6: the Run dock's Timing tab: numbers to the right; a row goes to its step */
+/* Phase 1.6: the Output panel's Timing tab: numbers to the right; a row goes to its step */
 .st-timing th, .st-timing td { padding: 4px 12px; height: auto; }
 .st-timing th:not(:first-child), .st-timing td:not(:first-child) { text-align: right; width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-timing tbody tr { cursor: pointer; }

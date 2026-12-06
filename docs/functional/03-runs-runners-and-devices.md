@@ -105,8 +105,7 @@ error}` (3 attempts, 1 s and 2 s apart; each delivery is audited).
 
 ### 3.1 Long-running agents: suspend and carry on (gap G36)
 
-An agent can wait for hours or days without holding a runner, as UiPath's long-running workflows do (OOA's own design;
-AA and Blue Prism builders split such work into separate runs by hand). The **Long-running agents** toolkit
+An agent can wait for hours or days without holding a runner. The **Long-running agents** toolkit
 (`ooa.longrunning`) has:
 
 | Step | What it does |

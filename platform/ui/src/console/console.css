@@ -682,7 +682,7 @@ span.cc-tree-chev { cursor: default; }
 .cc-agent-head { display: flex; align-items: center; gap: 10px; min-height: 52px; flex-shrink: 0; padding: 6px 12px 6px 16px; background: var(--ui-soft); border-bottom: 1px solid var(--ui-border); flex-wrap: wrap; }
 .cc-agent-head h1 { margin: 0; font-size: 17px; font-weight: 600; }
 .cc-agent > .st-alert { margin: 8px 16px 0; }
-.cc-agent-tabs { padding: 0 12px; }
+.cc-agent-tabs { flex: none; padding: 0 12px; }   /* B3: the row keeps its height on detail pages (agent, queue, role, team) */
 .cc-agent-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
 .cc-agent-code { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--ui-border); }
 .cc-agent-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

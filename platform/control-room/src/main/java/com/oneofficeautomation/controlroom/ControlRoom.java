@@ -2076,7 +2076,8 @@ public final class ControlRoom {
         platform.itemFinished(runId, status, result.get("error"), result.get("outputs"));
         // a queue's runner is free again: give it the next item now rather than at the next clock tick (the leader only)
         if (r.get("queue_item_id") != null && cluster.isLeader()) Thread.ofVirtual().start(() -> { try { platform.dispatch(); } catch (RuntimeException ignored) { } });
-        if (status.equals("failed") && r.get("source") instanceof String src && src.startsWith("trigger:")) switchOffFailingTrigger(src.substring(8));
+        // B1: every kind of trigger, not only polling ones (webhook, file, mail rule, document, runner events)
+        if (status.equals("failed") && r.get("source") instanceof String src && triggerOfSource(src) instanceof String tid) switchOffFailingTrigger(tid);
         if (status.equals("failed") && platform.intSetting("notify_run_failed") == 1) runFailedMail(r, result.get("error"));
         // feature modules, with the chain's first run as the kernel's own follow-up gets it (test sets, KPIs, One Chat)
         if (modules != null) modules.runEnded(first, status, result);
@@ -2143,22 +2144,42 @@ public final class ControlRoom {
     void switchOffFailingTrigger(String triggerId) {
         int most = platform.intSetting("trigger_max_failures");
         if (most <= 0) return;
-        List<Map<String, Object>> last = db.query("SELECT status FROM runs WHERE source = ? AND status IN ('success', 'failed', 'stopped') ORDER BY created DESC LIMIT " + Math.min(most, 100),
-                "trigger:" + triggerId);
+        List<Map<String, Object>> last = db.query("SELECT status FROM runs WHERE " + TRIGGER_RUNS + " AND status IN ('success', 'failed', 'stopped') ORDER BY created DESC LIMIT " + Math.min(most, 100),
+                triggerRunParams(triggerId));
         if (last.size() < most || last.stream().anyMatch(x -> !"failed".equals(x.get("status")))) return;
         // a grace period (Settings): only when the run of failures began at least that many days ago, by runs.created
         int grace = platform.intSetting("trigger_failure_grace_days");
         if (grace > 0) {
-            String source = "trigger:" + triggerId;
-            Map<String, Object> ok = db.one("SELECT MAX(created) AS t FROM runs WHERE source = ? AND status IN ('success', 'stopped')", source);
+            Map<String, Object> ok = db.one("SELECT MAX(created) AS t FROM runs WHERE " + TRIGGER_RUNS + " AND status IN ('success', 'stopped')", triggerRunParams(triggerId));
             Map<String, Object> first = ok == null || ok.get("t") == null
-                    ? db.one("SELECT MIN(created) AS t FROM runs WHERE source = ? AND status = 'failed'", source)
-                    : db.one("SELECT MIN(created) AS t FROM runs WHERE source = ? AND status = 'failed' AND created > ?", source, Instant.parse(String.valueOf(ok.get("t"))));
+                    ? db.one("SELECT MIN(created) AS t FROM runs WHERE " + TRIGGER_RUNS + " AND status = 'failed'", triggerRunParams(triggerId))
+                    : db.one("SELECT MIN(created) AS t FROM runs WHERE " + TRIGGER_RUNS + " AND status = 'failed' AND created > ?", triggerRunParams(triggerId, Instant.parse(String.valueOf(ok.get("t")))));
             if (first == null || first.get("t") == null || Instant.parse(String.valueOf(first.get("t"))).isAfter(now().minus(Duration.ofDays(grace)))) return;
         }
         if (db.update("UPDATE triggers SET enabled = FALSE, last_error = ? WHERE id = ? AND enabled = TRUE",
                 "Switched off after " + most + " failed runs in a row" + (grace > 0 ? " over at least " + grace + " day" + (grace == 1 ? "" : "s") : "") + " (Settings)", triggerId) > 0)
             audit.record("system", "trigger.switched_off", "trigger", triggerId, Map.of("failed_runs", most, "grace_days", grace), "ok", null);
+    }
+
+    /**
+     * B1: the runs a trigger started, of every kind: by the run's source (trigger:, webhook: and file: carry the trigger's
+     * id, so runs from before the trigger history count too) or by the trigger's history (Phase 3.9), which also holds the
+     * runs a mail rule started for it (their source names the rule). Placeholders: triggerRunParams.
+     */
+    static final String TRIGGER_RUNS = "(source IN (?, ?, ?) OR id IN (SELECT run_id FROM trigger_firings WHERE trigger_id = ? AND run_id IS NOT NULL))";
+
+    static Object[] triggerRunParams(String triggerId, Object... more) {
+        List<Object> p = new ArrayList<>(List.of("trigger:" + triggerId, "webhook:" + triggerId, "file:" + triggerId, triggerId));
+        p.addAll(java.util.Arrays.asList(more));
+        return p.toArray();
+    }
+
+    /** B1: the trigger that started a run with this source, or null when no trigger did (manual, schedule, API, ...). */
+    String triggerOfSource(String source) {
+        for (String kind : List.of("trigger:", "webhook:", "file:")) if (source.startsWith(kind)) return source.substring(kind.length());
+        if (!source.startsWith("mail-rule:")) return null;
+        Map<String, Object> rule = db.one("SELECT target FROM mail_rules WHERE id = ? AND target_kind = 'trigger'", source.substring("mail-rule:".length()));
+        return rule == null ? null : (String) rule.get("target");
     }
 
     /** Settings: work items in progress longer than queue_abandon_hours are marked failed as abandoned (UiPath's abandoned items). */

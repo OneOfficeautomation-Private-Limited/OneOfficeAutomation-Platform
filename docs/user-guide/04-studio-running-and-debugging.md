@@ -7,7 +7,7 @@ fails, and fix it quickly.
 
 1. [Before you run: Validate and Problems](#1-before-you-run-validate-and-problems)
 2. [Run an agent with inputs](#2-run-an-agent-with-inputs)
-3. [Follow the run: Run dock and Run window](#3-follow-the-run-run-dock-and-run-window)
+3. [Follow the run: Output panel and Run window](#3-follow-the-run-output-panel-and-run-window)
 4. [Pause, resume and stop](#4-pause-resume-and-stop)
 5. [Read the result, the log and the variables](#5-read-the-result-the-log-and-the-variables)
 6. [Debug with breakpoints](#6-debug-with-breakpoints)
@@ -27,9 +27,9 @@ Studio checks the agent in the background half a second after each change. You s
 
 - the canvas toolbar: "12 steps · 2 problems";
 - a red **!n** badge on each step with problems;
-- the **Problems** tab of the Run dock, with a count.
+- the **Problems** tab of the Output panel, with a count.
 
-To check on demand, click **Validate** in the top bar. The Run dock opens on **Problems** and the toast says
+To check on demand, click **Validate** in the top bar. The Output panel opens on **Problems** and the toast says
 "No problems found" or "n problem(s) found".
 
 Each problem shows the step id in brackets (click it to jump to the step), the message, and often a **Fix:** line with a
@@ -56,7 +56,7 @@ a **rule** list and a search box to narrow the list. The status bar counts error
 ## 2. Run an agent with inputs
 
 1. Open the agent.
-2. In the Run dock, open the **Run** tab. On the left, under **Inputs**, there is one field per input variable, with its
+2. In the Output panel, open the **Run** tab. On the left, under **Inputs**, there is one field per input variable, with its
    type and description. Required inputs are marked *****.
    - Leave a field empty to use the variable's default (shown as "default: …").
    - A variable with allowed values shows a drop-down.
@@ -82,9 +82,9 @@ a **rule** list and a search box to narrow the list. The status bar counts error
 > Each step shows its main settings as small labels (name, then value), and each If, Loop or Try ends with an
 > **End If**, **End Loop** or **End Try** line, so you can see where a block stops while the run moves through it.
 
-## 3. Follow the run: Run dock and Run window
+## 3. Follow the run: Output panel and Run window
 
-### 3.1 The Run dock
+### 3.1 The Output panel
 
 While the run lasts, the right side of the **Run** tab shows:
 
@@ -128,7 +128,7 @@ from them. It is not shown for debug runs.
 - Choose it with the small arrow (▾) on the right of **Run**: **Hidden**, **Small** (the agent and a progress bar),
   **Medium** (also the line being run and the time) or **Large** (also the last lines of the run). Your choice is kept
   for the next runs.
-- **Pause**/**Resume** and **Stop** work as in the Run dock. **–** minimises it to a small tab at the screen edge
+- **Pause**/**Resume** and **Stop** work as in the Output panel. **–** minimises it to a small tab at the screen edge
   (the agent, its state and the lines done); click the tab to open it again.
 - When the run ends it says **Finished**, **Failed** or **Stopped**. A failed run gets a red edge, shows the error, and
   opens again if it was minimised. The window closes a few seconds later.
@@ -198,7 +198,7 @@ panel, which lists every breakpoint:
 2. Click **Debug** in the top bar.
    - With breakpoints: "Debugging: the run stops at n breakpoint(s)."
    - Without breakpoints: "Debugging: the run stops before the first step."
-3. When the run stops, the step is highlighted as paused, the canvas scrolls to it, and the Run dock shows the
+3. When the run stops, the step is highlighted as paused, the canvas scrolls to it, and the Output panel shows the
    **debugger panel**:
    - **At breakpoint** or **Paused**, and "Before <action> [step id]";
    - when the stop is inside a child agent: "in child agent <id>";

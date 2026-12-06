@@ -303,9 +303,11 @@ n failed runs in a row"). The setting `trigger_failure_grace_days` (0-30, defaul
 is paused only when the first of those failed runs started at least that many days ago. A trigger that fails often but
 only for a short time, for example while a system it reads is down for a day, keeps running. The time is the
 `created` time of the first failed run after the last run that did not fail. Both settings are under Settings > Runner
-Machines > Runs, triggers and work queues. The pause is in the Audit Trail (`trigger.switched_off`). Only runs whose
-source is `trigger:` count here, so webhook, file and mail-rule triggers are never switched off; their History
-(below) shows each failed start.
+Machines > Runs, triggers and work queues. The pause is in the Audit Trail (`trigger.switched_off`). Every kind of
+trigger counts (follow-up B1): a run belongs to a trigger by its source (`trigger:`, `webhook:` and `file:` carry the
+trigger's id, so runs from before the trigger history count too) or by the trigger's History (below), which also holds
+the runs a mail rule started for it. Runs started by hand or on a schedule for the same agent never count. A firing
+whose run could not start is not a failed run; History shows it.
 
 ### 11.1 Trigger history (Phase 3.9)
 

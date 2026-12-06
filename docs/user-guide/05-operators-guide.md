@@ -296,12 +296,11 @@ runners** lists them on the **Runners** tab. Administrators handle registering, 
   first Monday or the last Friday.
 
 **Every (months)** repeats every N months (1 to 120), counted from the month the schedule is made. **A day the month
-does not have** (31 in April, 29 to 31 in February) is **Skip that month** by default, as UiPath's and Blue Prism's
-schedules do; choose **Run on the month's last day** to run on the 30th or 28th instead. A Fifth weekday is skipped in
+does not have** (31 in April, 29 to 31 in February) is **Skip that month** by default; choose **Run on the month's last day** to run on the 30th or 28th instead. A Fifth weekday is skipped in
 months that have only four.
 
-**Cron expression** takes the standard five fields `minute hour day month weekday` (0 or 7 is Sunday), or Quartz's six
-or seven as UiPath's advanced triggers use (`second minute hour day month weekday [year]`, 1 is Sunday, with `?` in one
+**Cron expression** takes the standard five fields `minute hour day month weekday` (0 or 7 is Sunday), or the six
+or seven fields of Quartz-style cron (`second minute hour day month weekday [year]`, 1 is Sunday, with `?` in one
 of the day fields). Both understand lists (`1,15`), ranges (`MON-FRI`), steps (`*/15`), names (`JAN`, `MON`), `L`
 (last day), `L-3`, `15W` (nearest weekday), `LW`, `6L` / `FRIL` (last Friday) and `6#1` / `FRI#1` (first Friday), and
 the shortcuts `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`. With five fields and both day fields given,

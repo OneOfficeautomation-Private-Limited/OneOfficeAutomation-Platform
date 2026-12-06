@@ -975,7 +975,7 @@ function NewFolderDialog({ parent, onClose, onCreate }: { parent: string | null;
  */
 /** The run window choices beside Run (item 1, design A): its size, or none. */
 const RUN_WINDOWS: ["hidden" | RunWindowSize, string, string][] = [
-  ["hidden", "Hidden", "No window: follow the run in the Run dock"],
+  ["hidden", "Hidden", "No window: follow the run in the Output panel"],
   ["small", "Small", "The agent and a progress bar"],
   ["medium", "Medium", "Also the line being run and the time"],
   ["large", "Large", "Also the last lines of the run"],

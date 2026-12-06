@@ -220,6 +220,64 @@ class TriggerG6Test {
         }
     }
 
+    /**
+     * Follow-up B1: webhook, file and mail-rule triggers are switched off after trigger_max_failures failed runs too, not
+     * only polling ones. A webhook end to end (its runs fail on the runner); file runs by their source; mail-rule runs,
+     * whose source names the rule, through the trigger's history. Runs started by hand for the same agent never count.
+     */
+    @Test void everyKindOfTriggerIsSwitchedOffAfterFailedRuns() throws Exception {
+        cr.platform.updateSettings(admin, Map.of("trigger_max_failures", 2), null);
+        try {
+            Map<String, Object> made = cr.createTrigger(admin, body("webhook"), null);
+            String hook = (String) made.get("id"), secret = (String) made.get("secret");
+            Map<String, Object> dev = db.one("SELECT * FROM devices WHERE id = ?", deviceId);
+            for (int i = 0; i < 2; i++) {
+                HttpResponse<String> fired = post(hook, "{\"n\":" + i + "}", "application/json", Map.of("X-OOA-Secret", secret));
+                assertEquals(202, fired.statusCode());
+                @SuppressWarnings("unchecked") String runId = (String) ((Map<String, Object>) JsonLite.parse(fired.body())).get("run_id");
+                db.update("UPDATE runs SET status = 'running', started = ? WHERE id = ?", java.time.Instant.now(), runId);   // the runner took it
+                assertEquals(Boolean.TRUE, db.one("SELECT enabled FROM triggers WHERE id = ?", hook).get("enabled"), "on until the second failure");
+                cr.finish(dev, runId, Map.of("status", "failed", "error", Map.of("code", "X.FAILED", "message", "x")));
+            }
+            Map<String, Object> h = db.one("SELECT enabled, last_error FROM triggers WHERE id = ?", hook);
+            assertEquals(Boolean.FALSE, h.get("enabled"), "a webhook trigger is switched off too");
+            assertTrue(String.valueOf(h.get("last_error")).contains("2 failed runs in a row"));
+
+            java.time.Instant at = java.time.Instant.now().minus(java.time.Duration.ofHours(1));
+            for (String t : List.of("b1_file", "b1_mail"))
+                db.update("INSERT INTO triggers (id, name, bot_path, device_id, kind, enabled, created_by) VALUES (?,?,?,?,?,?,?)", t, t, "Ops/On hook.flow.json", deviceId,
+                        t.equals("b1_file") ? "file" : "mail", true, "admin");
+            assertEquals("b1_file", cr.triggerOfSource("file:b1_file"));
+            assertNull(cr.triggerOfSource("manual"));
+            for (int i = 0; i < 2; i++) runFrom("file:b1_file", "failed", at.plusSeconds(i));
+            runFrom("manual", "success", at.plusSeconds(5));   // started by hand: not the trigger's
+            cr.switchOffFailingTrigger("b1_file");
+            assertEquals(Boolean.FALSE, db.one("SELECT enabled FROM triggers WHERE id = 'b1_file'").get("enabled"));
+
+            db.update("INSERT INTO mail_rules (id, account_id, position, name, enabled, conditions, target_kind, target, read_what, owner, matched, created, updated) "
+                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", "rule_b1", "acc_b1", 1, "Invoices", true, "{}", "trigger", "b1_mail", "message", "admin", 0, at, at);
+            assertEquals("b1_mail", cr.triggerOfSource("mail-rule:rule_b1"), "a mail rule's runs belong to the trigger it targets");
+            String one = runFrom("mail-rule:rule_b1", "failed", at), two = runFrom("mail-rule:rule_b1", "success", at.plusSeconds(1)), three = runFrom("mail-rule:rule_b1", "failed", at.plusSeconds(2));
+            for (String r : List.of(one, two, three))
+                db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, run_id, source) VALUES (?,?,?,?,?,?)", ControlRoom.id("tfr"), "b1_mail", at, "started", r, "mail-rule:rule_b1");
+            cr.switchOffFailingTrigger("b1_mail");
+            assertEquals(Boolean.TRUE, db.one("SELECT enabled FROM triggers WHERE id = 'b1_mail'").get("enabled"), "a success among the last 2 keeps it on");
+            String four = runFrom("mail-rule:rule_b1", "failed", at.plusSeconds(3));
+            db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, run_id, source) VALUES (?,?,?,?,?,?)", ControlRoom.id("tfr"), "b1_mail", at, "started", four, "mail-rule:rule_b1");
+            cr.switchOffFailingTrigger("b1_mail");
+            assertEquals(Boolean.FALSE, db.one("SELECT enabled FROM triggers WHERE id = 'b1_mail'").get("enabled"), "the last 2 failed: switched off");
+        } finally {
+            cr.platform.updateSettings(admin, Map.of("trigger_max_failures", 0), null);
+        }
+    }
+
+    String runFrom(String source, String status, java.time.Instant created) {
+        String id = ControlRoom.id("run");
+        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                id, "Ops/On hook.flow.json", 1, deviceId, status, "admin", source, created, false, false);
+        return id;
+    }
+
     void run(String trigger, String status, java.time.Instant created) {
         db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 ControlRoom.id("run"), "Ops/On hook.flow.json", 1, deviceId, status, "admin", "trigger:" + trigger, created, false, false);

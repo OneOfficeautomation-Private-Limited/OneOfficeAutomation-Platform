@@ -541,8 +541,8 @@ Two code analysis rules keep screen work in one place. Both are off until an adm
 | **repository_objects** | Web and desktop steps use elements of a shared object repository, not objects captured into the agent itself. |
 | **ui_in_object_agents** | Only agents with the tag set on the rule (`object-agent` at first) contain screen steps. By default these are the Browser, Desktop objects, Mouse/keyboard and Window toolkits; the rule's toolkit list sets which. Other agents ("process agents") call those object agents with **Run agent**, as Blue Prism separates objects from processes. |
 
-The code analysis rule **connector_groups** (off at first) groups toolkits the way Power Automate's data policies group
-connectors:
+The code analysis rule **connector_groups** (off at first) sorts toolkits into groups that
+one agent may not mix:
 
 - **business**: the toolkits for company systems, such as `ooa.sap`, `ooa.microsoft365` or `ooa.aws*`;
 - **blocked**: toolkits no agent in these folders may use;

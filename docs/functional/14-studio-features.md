@@ -22,7 +22,7 @@ check-out, check-in).
 8. Step settings panel
 9. Validation and the Problems tab
 10. Running an agent
-11. The Run window and the Run dock
+11. The Run window and the Output panel
 12. Debugging and breakpoints
 13. Run from here and Run this step only
 14. Child agents: opening, breadcrumbs and "Run by"
@@ -265,12 +265,12 @@ Text with a bare `$name` inside other text gets a note that it is sent literally
 - A run that cannot start (for example validation problems) shows the error and opens the Problems tab.
 - Scripts run with the Scripts toolkit as an agent would, showing output, error output and exit code.
 
-## 11. The Run window and the Run dock
+## 11. The Run window and the Output panel
 
 The floating **Run window** shows the agent name, the current step (number, action and note), elapsed time, progress
 and the controls: Pause/Resume and Stop; Continue and Step while debugging. It can be dragged and minimised, its place
 is remembered, and it stays after the run with the result until closed or the next run. On the desktop it stays on top
-of the applications the agent brings forward. The Run dock can be minimised; its Run log tab shows every event.
+of the applications the agent brings forward. The Output panel can be minimised; its Run log tab shows every event.
 
 ## 12. Debugging and breakpoints
 

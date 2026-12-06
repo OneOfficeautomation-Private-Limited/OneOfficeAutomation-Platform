@@ -1295,12 +1295,9 @@ public final class DocFlowProxy {
                 ev.put("time", Instant.now().toString());
                 Map<String, Object> in = documentValues(named, e.get("fields"));
                 in.put("trigger_event", ev);
+                // a start that fails is written to the audit trail and the trigger's history by fireTrigger itself (B2: once)
                 try { ctx.fireTrigger(t, in, "trigger:" + id, ip); started++; }
-                catch (OoaException x) {
-                    audited.put("error", String.valueOf(x.getMessage()));
-                    ctx.audit("trigger:" + id + " for " + t.get("created_by"), "trigger.fire", "trigger", id, audited, "failed", ip);
-                    skipped++;
-                }
+                catch (OoaException x) { skipped++; }
             }
         }
         return Map.of("event", name, "started", started, "skipped", skipped);

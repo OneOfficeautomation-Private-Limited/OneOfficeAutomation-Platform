@@ -16,6 +16,19 @@ const PACKAGES: PackageManifest[] = [
 describe("the action library (usage review item 26)", () => {
   afterEach(() => { cleanup(); localStorage.clear(); });
 
+  it("adds one step for a double-click on an action, as for a click (follow-up B3)", () => {
+    const onAdd = vi.fn();
+    render(<ActionsPanel packages={PACKAGES} onAdd={onAdd} onTrigger={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Expand all toolkits" }));
+    const action = screen.getByRole("button", { name: "Start program" });
+    fireEvent.click(action, { detail: 1 });
+    fireEvent.click(action, { detail: 2 });   // a double-click is a click with detail 1, then one with detail 2
+    fireEvent.doubleClick(action);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    fireEvent.click(action, { detail: 0 });   // Enter or Space on the button
+    expect(onAdd).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps starred actions in Favourites and the last 10 added in Recent, at the top above the toolkits (Phase 1.4)", () => {
     const onAdd = vi.fn();
     const { unmount } = render(<ActionsPanel packages={PACKAGES} onAdd={onAdd} onTrigger={() => {}} />);

@@ -198,7 +198,7 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
       onMouseEnter={() => setAbout(a.description ? { name: a.name, text: a.description } : null)} onFocus={() => setAbout(a.description ? { name: a.name, text: a.description } : null)}
       onDragStart={(e) => { e.dataTransfer.setData(ACTION_DRAG, addr); e.dataTransfer.effectAllowed = "copy"; }}
       onDragEnd={(e) => { if (e.dataTransfer?.dropEffect && e.dataTransfer.dropEffect !== "none") added(addr); }}
-      onClick={() => onAdd(addr)}>{a.name}{from !== "kit" && <span className="st-action-kit"> · {p.name}</span>}</button>
+      onClick={(e) => { if (e.detail > 1) return; onAdd(addr); }}>{a.name}{from !== "kit" && <span className="st-action-kit"> · {p.name}</span>}</button>
       <button type="button" className={"st-fav" + (fav ? " is-on" : "")} aria-pressed={fav}
         aria-label={fav ? "Remove " + a.name + " from favourites" : "Add " + a.name + " to favourites"}
         title={fav ? "Remove from Favourites" : "Add to Favourites, at the top of this list"} onClick={() => star(addr)}><Icon name="star" size={12} /></button>

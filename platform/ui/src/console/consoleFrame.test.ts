@@ -45,6 +45,11 @@ describe("the console's scrolling and tabs", () => {
     for (const r of tabRules) expect(r.body).not.toMatch(/(^|;|\s)height\s*:/);
   });
 
+  it("keeps the tab row of a detail page from shrinking to nothing (follow-up B3)", () => {
+    const row = all.find(({ sel }) => sel === ".cc-agent-tabs");
+    expect(row?.body).toMatch(/flex\s*:\s*none/);
+  });
+
   it("Studio on its own carries the class that rule is scoped to", () => {
     expect(readFileSync(join(__dirname, "../studio/App.tsx"), "utf8")).toContain('"st-app cc-app st-studio"');
   });

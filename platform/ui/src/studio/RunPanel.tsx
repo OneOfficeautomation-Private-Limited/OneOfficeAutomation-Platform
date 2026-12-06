@@ -110,7 +110,7 @@ export function stepTimings(run: LiveRun | null | undefined): StepTiming[] {
 
 const msText = (ms: number) => ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + " s";
 
-/** The Run dock's Timing tab (Phase 1.6): the slowest steps first; a click on a step goes to it. */
+/** The Output panel's Timing tab (Phase 1.6): the slowest steps first; a click on a step goes to it. */
 export function StepTimings({ run, stepName, onStep }: { run: LiveRun | null; stepName: (id: string) => string; onStep: (id: string) => void }) {
   const rows = stepTimings(run);
   if (!run) return <p className="st-muted st-pad">Run or debug the agent: the time each step took shows here, the slowest first.</p>;
