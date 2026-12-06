@@ -45,9 +45,9 @@ const PAGE_HELP: HelpTopic = { title: "Model Connections", about: "Named connect
     { name: "Price per million tokens", text: "What the provider charges for a million tokens sent in and a million tokens answered, in the "
       + "connection's currency, as providers publish it. Each call's cost is worked out from it (Monitor > AI governance)." },
     { name: "Retires", text: "The date the provider stops the model. It is marked Retiring ahead of the date (Settings: warn before a model retires). "
-      + "After the date, runs use the connection's fallback when it has one; without one it keeps working." },
+      + "From the date on, runs use the connection's fallback when it has one; without one it keeps working." },
     { name: "Fallback connection", text: "Another connection runs use when this one fails for a reason worth retrying elsewhere (no answer in time, provider errors, "
-      + "too many requests, a refused key, an unknown model, the budget or call limit used up), after its retirement date, or when the folder does not allow its data region. "
+      + "too many requests, a refused key, an unknown model, the budget or call limit used up), from its retirement date on, or when the folder does not allow its data region. "
       + "A fallback can have its own, up to three in a row; the run's roles and the folder's AI guardrails must allow it." },
     { name: "Data region", text: "Where the provider keeps the data, such as European Union or India. A folder's AI guardrails policy can allow only some data regions; "
       + "a connection outside them goes to its fallback in an allowed region, or the step stops." },
@@ -293,7 +293,7 @@ function ConnectionForm({ api, c, others, onClose, onSaved }: { api: CrApi; c: M
         <Field label="Fallback connection">{(id) => <Select id={id} value={v.fallback} onChange={set("fallback")}
           options={[{ value: "", label: "None" }, ...others.map((o) => ({ value: o.name, label: o.name + (o.data_region ? " (" + o.data_region + ")" : "") }))]} />}</Field>
       </div>
-      <p className="st-muted">Runs use the fallback when this connection fails for a reason worth retrying elsewhere, after its retirement date (without a fallback it keeps
+      <p className="st-muted">Runs use the fallback when this connection fails for a reason worth retrying elsewhere, from its retirement date on (without a fallback it keeps
         working), or when the folder's AI guardrails do not allow its data region. Once an AI agent step moves to the fallback, it stays on it for the rest of the step.</p>
       <p className="st-muted">Each call's cost is tokens in × price in + tokens out × price out. Without prices, calls are still recorded, without a cost.
         A model is marked Retiring ahead of its date (Settings: warn before a model retires), and the model names that use it show it too.</p>

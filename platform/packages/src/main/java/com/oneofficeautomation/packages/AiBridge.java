@@ -11,6 +11,13 @@ import java.util.*;
 public final class AiBridge {
     private AiBridge() {}
 
+    /**
+     * Errors after which a call moves to another model connection: the provider, its key or its budget, not the request.
+     * The AI gateway follows a model alias's fallbacks on them, and every model call a connection's own fallback (4.8, Q12).
+     */
+    public static final Set<String> FALL_BACK = Set.of("AI.TIMEOUT", "AI.UNREACHABLE", "AI.SERVER_ERROR", "AI.RATE_LIMITED", "AI.AUTH_FAILED",
+            "AI.FORBIDDEN", "AI.NOT_FOUND", "AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.NO_KEY", "VAULT.NOT_FOUND");
+
     /** Connection settings an action passes through; values set on the action win over the named connection. */
     public record Settings(String connection, String provider, String model, Object apiKey, String baseUrl, double temperature, int maxTokens, boolean maskPii,
                            Object awsAccessKeyId, String awsRegion, int timeoutSeconds) {}
