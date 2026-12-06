@@ -1930,7 +1930,15 @@ public final class ControlRoom {
             }
             Map<String, Object> main = (Map<String, Object>) content((String) run.get("bot_path"), run.get("version")).get("flow");
             Map<String, Object> bundle = new LinkedHashMap<>();
-            collect(main, bundle, 0);
+            // 4.9f: tool agents of AI agent steps come along only from folders the run's user may run
+            Object runUser = run.get("run_as") != null ? run.get("run_as") : run.get("requested_by");
+            Map<String, Object> runUserRow = runUser == null ? null : db.one("SELECT username, role FROM users WHERE username = ?", runUser);
+            try { collect(main, bundle, 0, runUserRow == null ? null : (String) runUserRow.get("username"), runUserRow == null ? null : (String) runUserRow.get("role")); }
+            catch (OoaException refused) {
+                db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ?", now(), JsonLite.write(refused.toMap()), run.get("id"));
+                audit.record("agent:" + d.get("name"), "run.finish", "run", (String) run.get("id"), Map.of("status", "failed", "code", refused.code()), "failed", null);
+                continue;
+            }
             Map<String, Object> globals = new LinkedHashMap<>();
             for (Map<String, Object> g : db.query("SELECT name, json_value FROM global_values")) globals.put((String) g.get("name"), JsonLite.parse((String) g.get("json_value")));
             // a run-as user's runs use that user's identity (credentials, audit of the agent's own actions)
@@ -1994,19 +2002,44 @@ public final class ControlRoom {
     }
 
     /** Adds production versions of child bots (Run bot) and AI agent tools, transitively. */
+    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth) { collect(flow, bundle, depth, null, null); }
+
+    /**
+     * The same for a run of this user (4.9f): a tool agent of an AI agent step in a folder the user may not run is
+     * refused (CR.FORBIDDEN, with the agent and the folder). No user (a run by no known person): not checked, as before.
+     */
     @SuppressWarnings("unchecked")
-    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth) {
+    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth, String username, String role) {
         if (depth > 10 || bundle.size() > 100) return;
+        Set<String> toolAgents = username == null ? Set.of() : new HashSet<>(toolBotIds(flow));
         for (String botId : childBotIds(flow)) {
             if (bundle.containsKey(botId)) continue;
             Map<String, Object> b = db.one("SELECT path FROM bots WHERE bot_id = ? AND deleted_at IS NULL", botId);
             if (b == null) continue;  // the Runner reports a clear error if the bot is really needed
-            try {
-                Map<String, Object> child = (Map<String, Object>) content((String) b.get("path"), "production").get("flow");
-                bundle.put(botId, child);
-                collect(child, bundle, depth + 1);
-            } catch (OoaException ignored) { }
+            String path = (String) b.get("path");
+            if (toolAgents.contains(botId) && !Folders.atLeast(folders.access(username, role, path), "run")) {
+                String f = Folders.folderOf(path);
+                throw new OoaException("CR.FORBIDDEN", "The run's user " + username + " may not run " + path.replaceAll("\\.flow\\.json$", "") + ", a tool agent of an AI agent step (folder '" + (f.isEmpty() ? "(root)" : f) + "')",
+                        "Ask someone who manages the folder's permissions for Run access for the run's user, or take the agent out of the AI agent step's tools.");
+            }
+            Map<String, Object> child;
+            try { child = (Map<String, Object>) content(path, "production").get("flow"); }
+            catch (OoaException ignored) { continue; }
+            bundle.put(botId, child);
+            collect(child, bundle, depth + 1, username, role);
         }
+    }
+
+    /** The tool agents (ids) of a flow's AI agent steps, without outside tools (mcp:NAME, a2a:NAME). */
+    @SuppressWarnings("unchecked")
+    static List<String> toolBotIds(Map<String, Object> flow) {
+        List<String> ids = new ArrayList<>();
+        for (Map<String, Object> s : com.oneofficeautomation.runner.Steps.walkFlow(flow)) {
+            if (!"ooa.ai_agent/run".equals(s.get("action")) || !(s.get("args") instanceof Map<?, ?> a)) continue;
+            for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l)
+                if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:") && !ids.contains(xs)) ids.add(xs);
+        }
+        return ids;
     }
 
     public Map<String, Object> runOnDevice(Map<String, Object> d, String runId) {

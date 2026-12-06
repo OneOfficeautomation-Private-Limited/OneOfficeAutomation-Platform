@@ -86,6 +86,7 @@ public final class McpServer {
         return out;
     }
 
+    /** The agents exposed that this person may run (Run access on the agent's folder, Phase 4.9f), as tools. */
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> agentTools(User u) {
         if (!ctx.can(u, "runs.start")) return List.of();
@@ -95,6 +96,7 @@ public final class McpServer {
             String path = (String) b.get("path");
             if (!path.endsWith(".flow.json")) continue;
             if (allow != null && !allow.contains(path) && !allow.contains(toolName(path))) continue;
+            if (!ctx.atLeast(ctx.pathAccess(u.username(), u.role(), path), "run")) continue;
             if (moduleTools().stream().anyMatch(t -> t.names().contains(toolName(path)))) continue;   // modules' tools keep their names
             Map<String, Object> flow;
             try { flow = (Map<String, Object>) ctx.agentContent(path, "production").get("flow"); } catch (OoaException e) { continue; }
