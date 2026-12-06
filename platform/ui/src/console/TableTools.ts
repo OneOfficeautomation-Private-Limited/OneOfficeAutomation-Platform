@@ -65,11 +65,11 @@ export function enableTableTools(root: Document | HTMLElement = document): () =>
       const hide = [...f.entries()].some(([i, c]) => !passes(c, testText(c, r.cells[i]), now));
       if (r.hidden !== hide) r.hidden = hide;
     }
-    // a day heading (a row across the table) shows only while a row under it does
+    // a day heading or a group's header row (a row across the table) shows only while a row under it does
     let heading: HTMLTableRowElement | null = null, any = false;
     const close = () => { if (heading && heading.hidden !== !any) heading.hidden = !any; };
     for (const r of [...(t.tBodies[0]?.rows ?? [])]) {
-      if (r.classList.contains("cc-au-day")) { close(); heading = r; any = false; }
+      if (r.classList.contains("cc-au-day") || r.classList.contains("cc-group-row")) { close(); heading = r; any = !!r.querySelector("[aria-expanded=false]"); }
       else if (r.cells.length === head.cells.length && !r.hidden) any = true;
     }
     close();
@@ -84,21 +84,32 @@ export function enableTableTools(root: Document | HTMLElement = document): () =>
   };
 
   // 14 Nov usability round, item 19: a line above a filtered table says which columns filter it, with Clear, so a
-  // filter set with a column's small funnel is never forgotten
+  // filter set with a column's small funnel is never forgotten. Phase 3.1: a list with the filter summary line
+  // (FilterSummary, data-for = the table's name) gets it in that line instead, in the same row and style.
+  const slotOf = (t: HTMLTableElement) => {
+    const key = keyOf(t);
+    return [...document.querySelectorAll<HTMLElement>(".cc-fsum")].find((s) => s.dataset.for === key)?.querySelector<HTMLElement>(".cc-fsum-cols") ?? null;
+  };
   const note = (t: HTMLTableElement) => {
     const f = filters.get(t);
     const head = t.tHead?.rows[0];
-    let line = t.previousElementSibling as HTMLElement | null;
-    if (!line?.classList.contains("cc-col-filtered")) line = null;
-    if (!f || !f.size || !head) { line?.remove(); return; }
+    const slot = slotOf(t);
+    const before = t.previousElementSibling as HTMLElement | null;
+    const old = before?.classList.contains("cc-col-filtered") ? before : null;
+    let line: HTMLElement | null = slot?.querySelector<HTMLElement>(".cc-col-filtered") ?? old;
+    if (!f || !f.size || !head) { line?.remove(); old?.remove(); return; }
+    if (slot && old) { old.remove(); if (line === old) line = null; }   // the summary line came: the note moves into it
     if (!line) {
-      line = document.createElement("div");
-      line.className = "cc-col-filtered"; line.setAttribute("role", "status");
-      t.parentElement?.insertBefore(line, t);
+      line = document.createElement(slot ? "span" : "div");
+      line.className = "cc-col-filtered" + (slot ? " is-inline" : ""); line.setAttribute("role", "status");
+      if (slot) slot.append(line); else t.parentElement?.insertBefore(line, t);
     }
     const names = [...f.keys()].map((i) => labelOf(head.cells[i]));
     const shown = dataRows(t, head.cells.length).filter((r) => !r.hidden).length;
-    line.textContent = "Filtered by " + names.join(", ") + ": " + shown + (shown === 1 ? " row" : " rows") + " shown. ";
+    const text = "Filtered by " + names.join(", ") + ": " + shown + (shown === 1 ? " row" : " rows") + " shown. ";
+    if (line.dataset.text === text) return;   // unchanged: no write, so the table watcher is not woken again
+    line.dataset.text = text;
+    line.textContent = text;
     line.append(btn("Clear column filters", "cc-col-filtered-clear", () => { filters.delete(t); apply(t); }));
   };
 

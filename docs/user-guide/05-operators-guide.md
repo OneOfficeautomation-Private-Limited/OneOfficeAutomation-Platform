@@ -27,11 +27,56 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 ## 1. Your working day at a glance
 
 1. Open **Monitor > Overview** (Status and Dashboards) for everything that needs attention in one list. Check
-   failed runs, open alerts and runners online.
+   failed runs, open alerts and runners online. Each figure on Status opens its list already filtered: **Failed**
+   opens the runs that failed in the last 24 hours, **Waiting for a person** (shown when some run waits) the runs
+   waiting for a task, and **Work items waiting** the queues that have waiting items, most first.
 2. Open **Run > Agent Activity**: the **In progress** tab shows what runs now and what waits.
 3. Look at **Run > Work queues** for items past their service level (a red "overdue" pill).
 4. Look at **Run > Triggers** for any trigger whose **Status** is **error**.
 5. Deal with failures (section 13), then rerun what needs rerunning.
+
+### Finding things in lists
+
+Every list works the same way: Agent Activity, Runner Machines, Schedules, Triggers, Work queues and their items, the
+Task inbox, Agents, Users, Alerts and the Audit Trail.
+
+- **Shared links.** The filters, the tab, the grouping and the page are kept in the page's address, for example
+  `#/activity?tab=completed&status=failed&period=24h`. Copy the address to send someone exactly the list you see, or
+  bookmark it; a reload opens the list the same way. Changing a filter does not add a step to the browser's **Back**.
+  Quick filters typed in a column heading, and the filters of a queue's work items, stay on your screen only.
+- **The summary line.** While a filter is set, a line above the list says what it shows, such as "Showing 25 of 340
+  runners", and names each filter, such as **Status: Failed**. Click **×** beside a filter to take it off, or
+  **Clear all** to take them all off. Column-heading filters show in the same line.
+- **Group by.** Above the list on the right, choose what to group by. The rows go under a heading for each value,
+  with its count; click a heading to fold or unfold its rows. Lists that load one page at a time (Completed runs, a
+  queue's work items, Alerts and the Audit Trail) group the page shown and say "on this page".
+- **Pages.** Under the list: which rows you see ("1–50 of 340"), **‹** and **›** for the page before and after, and
+  **Rows per page** (25, 50 or 100), remembered for each list in this browser.
+
+| List | Group by |
+| --- | --- |
+| Agent Activity | Status, Agent, Folder, Runner, How started, Runner kind |
+| Work queues | Folder, Status |
+| A queue's work items | Status, Tag, Attempts |
+| Runner Machines (runners) | Status, Pool, Type |
+| Agents | Type, Status, Folder |
+| Triggers | Event, Agent, Health |
+| Schedules | Status, Agent |
+| Task inbox | Kind, Assigned to, Overdue |
+| Alerts | Severity, Kind, Status |
+| Audit Trail | Action, User, Object type |
+| Users | Role, Status |
+
+Some addresses worth keeping:
+
+| Address | What it shows |
+| --- | --- |
+| `#/activity?tab=completed&status=failed&period=24h` | Runs that failed in the last 24 hours |
+| `#/activity?status=running` | Runs going now (In progress is the first tab) |
+| `#/devices?status=online` | Runners that are online |
+| `#/schedules?state=on` | Schedules that are on |
+| `#/inbox?mine=1` | Tasks you have taken |
+| `#/automation?type=agent` | Agents only, without workflows and forms |
 
 ## 2. Agent Activity: what is running and what ran
 
@@ -43,10 +88,20 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 
 ### The In progress tab
 
-Every queued and running run, one line each; the list refreshes every 5 seconds. Columns: **Status** (**Queued**,
-**Running**, **Paused**, **Stopping**), **Agent** (with its version), **Folder**, **Current step** (**Step n of m: action
-name**, or "Waiting for the runner"), **Runner**, **Started by**, **Run as user** (whose account it runs as; under
+Every queued and running run, and every run waiting for a person, one line each; the list refreshes every 5 seconds.
+Columns: **Status** (**Queued**, **Running**, **Paused**, **Stopping**, **Waiting for a person**), **Agent** (with its
+version), **Folder**, **Current step** (**Step n of m: action name**, or "Waiting for the runner"), **Waiting for**,
+**Runner**, **Runner kind** (under **Columns**), **Started by**, **Run as user** (whose account it runs as; under
 **Columns**), **Trigger** (for example **Schedule**), **Queue time** and **Start time**.
+
+A long-running agent that waits for a task in the Task inbox (an approval or a form) cannot carry on until someone does
+it, so it shows here as **Waiting for a person** as well as on the **Suspended** tab. **Waiting for** names the task;
+click it to open the task in the Task inbox. The line above the list adds "· N waiting for a person", and **Status** has
+a **Waiting for a person** choice. Its **⋯** menu has **Stop**, which stops the run and cancels its wait. Runs waiting for
+a time, a work item, another run or a callback carry on by themselves and show only on **Suspended**.
+
+**Runner kind** is **Attended**, **Unattended**, **Headless** or **Serverless**: Serverless for a serverless runner,
+otherwise the run's mode (Unattended when none was chosen).
 
 With `runs.stop`, tick runs and use these buttons above the list (a run's **⋯** menu also has **Stop**):
 
@@ -84,10 +139,13 @@ disabled, its runner removed or disabled, no licence) ends **Failed** with `LONG
 
 ### The Completed tab
 
-Runs that ended (completed, failed, stopped) in the chosen period, 25 per page, as one list with the newest first.
-Columns: **Status**, **Agent**, **Runner**, **Started by**, **Trigger**, **Start time**, **End time**, **Duration** and
-**Error message** (the error code and message, cut short to the room left; hover for the whole text). **Columns** adds
-**Folder**, **Run as user** and **Steps** (they start hidden so a run fits on one line at 1366 px). Every tab shows how
+Runs that ended (completed, failed, stopped) in the chosen period, 25 per page (or as set in **Rows per page**), as one list with the newest first.
+Columns: **Status**, **Agent**, **Runner**, **Started by**, **Trigger**, **Start time**, **End time**, **Duration**,
+**Healed** and **Error message** (the error code and message, cut short to the room left; hover for the whole text).
+**Columns** adds **Folder**, **Runner kind**, **Run as user** and **Steps** (they start hidden so a run fits on one line
+at 1366 px). **Healed** shows how many steps found their screen element by a fallback locator instead of the captured
+one, for example "2 steps": the run went on, but update the captured objects of that agent before the fallback stops
+working too. Runs from runners older than this release show nothing there. Every tab shows how
 many runs it holds. Tick
 runs and press **Run again**, or choose **Run again** in a run's **⋯** menu.
 
@@ -98,10 +156,14 @@ Filters (above the table):
 - **Status**: Completed, Failed, Stopped;
 - **Agent**;
 - **More filters** opens a second row: **Runner**, **Trigger** (Run now, Schedule, Trigger, Work queue, API, Run
-  again, AI assistant (MCP)), **Started by (user name)** and, for Chosen dates, **From** and **To** (whole days in
-  your time zone). The row stays open while one of them is set;
-- **Clear filters**, **Columns**, and **Export CSV** (every run that matches the filters; with runs ticked, **Export
-  selected**).
+  again, AI assistant (MCP)), **Runner kind** (also on In progress), **Healed steps only**, **Started by (user name)**
+  and, for Chosen dates, **From** and **To** (whole days in your time zone). The row stays open while one of them is
+  set;
+- **Group by**, **Columns**, and **Export CSV** (every run that matches the filters, with every column of the tab,
+  shown or not; with runs ticked, **Export selected**).
+
+The line above the list names each filter in use: **×** takes one off, **Clear all** takes them all off (see
+[Finding things in lists](#finding-things-in-lists)).
 
 > **Tip.** On **Schedules**, click a schedule's **Last run** to open that run here.
 
@@ -114,10 +176,11 @@ top bar's search) to open its details beside the list:
    now.
 2. When the run failed: a red box with the **error code**, the message, **At step** *id*, whether running it again may
    help, **Fix:** a suggested fix, and **Every run that failed this way**.
-3. **Agent** (with version), **Runner**, **Started by** (and how), **Queued**, **Started**, **Ended**, **Steps run** and
-   **Run id**.
+3. **Agent** (with version), **Runner**, **Started by** (and how), **Queued**, **Started**, **Ended**, **Steps run**,
+   **Healed** (when steps healed) and **Run id**.
 4. Tabs:
-   - **Steps**: a timeline of each step with its duration, retries and error.
+   - **Steps**: a timeline of each step with its duration, retries and error. A step that found its screen element by
+     a fallback locator says "healed: found by its ..." and the locator kind; the **Log** has a **Healed** line for it.
    - **Log**: every event with its time from the start. Filter with **Everything**, **Errors and retries**, **Log
      messages**, **Variables set**.
    - **Variables**: the last value of each variable. Credentials always show as `****`.
@@ -370,6 +433,19 @@ Columns: **Trigger**, **Kind** ("Checked by One CommandCenter" or "Watched on th
 **paused** or **error**). Row buttons: **Check now** (server triggers: check at once instead of waiting),
 **Pause**/**Resume**, **Edit** (name, owner, run-as user) and **Delete**.
 
+### A trigger's history
+
+Open a trigger and choose the **History** tab, or click its **Times fired** or **Last problem** in the list. Each time
+the trigger fired is one line, newest first: **Time**, **Outcome** (**Started**, or **Failed** when the agent could not
+start), **Run** (click it to open the run in Agent Activity), **Run status**, **Duration** and **Problem** (why it could
+not start; hover for the whole text). Above the list, **Outcome** shows only started or only failed firings, and a line
+says "Started N · Failed N in the last 90 days". The list shows 50 at a time; **‹** and **›** move between pages.
+
+Every kind of trigger is kept, mail rules and webhooks included. What the event carried (a file name, an email, a
+webhook body) is not kept; the run keeps the inputs it was given. Calls refused before they reach the agent, such as a
+webhook with a wrong secret, are only in the Audit Trail. The history is kept 90 days unless an administrator changes
+**Keep trigger history for** in Settings, and it is deleted with the trigger.
+
 > **Tip.** The universal poller only remembers the items present at its first check; it fires for items that appear
 > after that.
 
@@ -432,13 +508,20 @@ refused (the whole list is then not added), left as it is, or given the new data
 - **Unlock** puts ticked items that are stuck in progress back to new, keeping their attempts (also **Unlock** in an
   item's **⋯** menu). An item whose run is still queued or running stays locked: stop the run first.
 - **Tags…** adds or removes tags on the ticked items (**Add tags**, **Remove tags**, separated by commas).
+- **Change…** sets the **Priority** or some **Data fields** of the ticked items at once (up to 1,000). Leave
+  **Priority** empty to keep each item's own. With a work item model, pick a field under **Field** and give its new
+  value (a number, true or false, or a date, by the field's type); without a model, type the field name and its value.
+  An empty value clears the field. Before you save, the dialog says how many items change and how many in progress
+  are skipped, for example "Changes 37 items. 3 in progress are skipped." If one item would break the model, nothing
+  is changed and the message names that item. The reference is changed one item at a time, as it may have to be
+  unique. The audit trail keeps the count, the priorities and the names of the fields, not their values.
 - **Copy to…** and **Move to…** put the ticked items in another queue (**To the queue**) as new items with the same
   data, reference, priority and tags; their attempts start again. Items being worked on stay, and so do items whose
   reference the other queue has already. You need to add items to the other queue (participant or owner when it has
   members).
 - **Delete finished items…** (in the queue's **⋯** menu) deletes **Succeeded and failed**, **Succeeded** or **Failed**
   items, optionally only those **Older than** some hours. Items waiting or in progress are never deleted here.
-- Unlock, tags, copy, move and every delete are recorded in the audit trail, whether a person or an agent did them.
+- Unlock, tags, change, copy, move and every delete are recorded in the audit trail, whether a person or an agent did them.
 - Click an item (or **Open** in its **⋯** menu) to change its data, reference or priority (the form follows the model)
   and press **Save changes**; while it is in progress you can only look at it.
 - **Validate** appears in the **⋯** menu of items **To validate**: the agent was unsure of some fields (marked red with

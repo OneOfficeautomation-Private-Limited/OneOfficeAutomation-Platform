@@ -36,6 +36,13 @@ class RunnerTest {
         @Action(id = "wrong_input", name = "Wrong input", description = "Refuses its input with a plain IllegalArgumentException.")
         public Map<String, Object> wrongInput(ActionContext ctx) { throw new IllegalArgumentException("Sheet name 'A/B' contains one of : / ? * [ ]"); }
 
+        @Action(id = "heals", name = "Heals", description = "Finds its element by a fallback locator (self-healing), then fails when asked.")
+        public Map<String, Object> heals(ActionContext ctx, @Input(name = "fail", type = OoaType.BOOLEAN, description = "Fail after healing.", required = false, defaultValue = "false") boolean fail) {
+            ctx.healed("name");
+            if (fail) throw new ActionException("ACME.AFTER_HEAL", "clicked the wrong thing", null);
+            return Map.of();
+        }
+
         @Action(id = "leaky_log", name = "Leaky log", description = "Logs a secret by mistake.")
         public Map<String, Object> leakyLog(ActionContext ctx, @Input(name = "secret", type = OoaType.CREDENTIAL, description = "Credential.") SecureString s) {
             ctx.info("password is " + s.reveal());
@@ -93,6 +100,22 @@ class RunnerTest {
         assertTrue(res.ok(), String.valueOf(res.error()));
         assertEquals(0, ((BigDecimal) res.outputs().get("n")).compareTo(BigDecimal.valueOf(3)));
         assertEquals(2, sink.ofType("step.retry").size());
+    }
+
+    /** Phase 3.7: a step whose element a fallback locator found reports step.healed {by} once, before it ends (finished or failed). */
+    @Test void healedStepsAreReported() {
+        EventSink.ListSink sink = new EventSink.ListSink();
+        RunResult res = Runner.builder(registry()).sink(sink).build().run(bot(List.of(
+                j("{\"id\":\"a\",\"action\":\"acme.flaky/heals\"}"),
+                j("{\"id\":\"b\",\"action\":\"core/log\",\"args\":{\"message\":\"plain\"}}"),
+                j("{\"id\":\"c\",\"action\":\"acme.flaky/heals\",\"args\":{\"fail\":true},\"continueOnError\":true}")), List.of()), Map.of());
+        assertTrue(res.ok(), String.valueOf(res.error()));
+        List<RunEvent> healed = sink.ofType("step.healed");
+        assertEquals(List.of("a", "c"), healed.stream().map(RunEvent::stepId).toList(), "once per healed step, also when it then failed");
+        assertEquals("name", healed.get(0).data().get("by"));
+        List<String> forA = sink.events().stream().filter(e -> "a".equals(e.stepId())).map(RunEvent::type).toList();
+        assertTrue(forA.indexOf("step.healed") < forA.indexOf("step.finished"), String.valueOf(forA));
+        assertTrue(sink.ofType("log").stream().anyMatch(e -> String.valueOf(e.data()).contains("Captured object found by its name (self-healing)")), "the warning line stays");
     }
 
     @Test void actionTimeout() {

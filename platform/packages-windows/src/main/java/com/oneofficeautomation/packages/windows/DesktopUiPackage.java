@@ -193,8 +193,9 @@ public final class DesktopUiPackage {
             chain.add(at, new SelfHealing.Candidate("anchor", "anchor"));
         }
         try {
+            // a heal is reported to the step (ActionContext.healed: the warning line and the run's Healed count); act() also returns it as healed_by
             return SelfHealing.locate(chain, c -> resolve(ctx, o, c), (long) (Math.max(0, timeoutSeconds) * 1000), SelfHealing.SYSTEM, 400,
-                    () -> UiGuard.before(ctx), ctx::warn, ctx::checkCancelled);
+                    () -> UiGuard.before(ctx), ctx);
         } catch (ActionException e) {
             if (!"UI.ELEMENT_NOT_FOUND".equals(e.code())) throw e;
             throw new ActionException("DESKTOP_UI.OBJECT_NOT_FOUND", "The desktop object " + describe(o) + " was not found within " + timeoutSeconds + " s",

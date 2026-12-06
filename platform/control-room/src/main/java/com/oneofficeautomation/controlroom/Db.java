@@ -924,9 +924,24 @@ public final class Db implements AutoCloseable {
         "ALTER TABLE ai_calls ADD COLUMN alias VARCHAR(60)",
     };
 
+    /**
+     * Version 56 (Phase 3.7, 5 Dec 2026): how many steps of a run found their element by a fallback locator
+     * (self-healing), counted from the runner's step.healed events; null for runs from before, or from older runners.
+     * Phase 3.9: one row each time a trigger fires (outcome started with its run, or failed with the error), kept
+     * trigger_history_retention_days (default 90); event data is not kept, as it can hold personal data.
+     */
+    private static final String[] SCHEMA_V56 = {
+        "ALTER TABLE runs ADD COLUMN healed_steps INT",
+        "CREATE TABLE trigger_firings (id VARCHAR(40) PRIMARY KEY, trigger_id VARCHAR(40) NOT NULL, fired TIMESTAMP NOT NULL, outcome VARCHAR(20) NOT NULL, "
+            + "run_id VARCHAR(40), source VARCHAR(60), detail VARCHAR(2000))",
+        "CREATE INDEX trigger_firings_trigger ON trigger_firings (trigger_id, fired)",
+        // Phase 3.6: Completed runs are counted by when they ended (as the Home figures are), so the period needs this
+        "CREATE INDEX runs_finished ON runs (finished)",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 55;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55 };
+    public static final int LATEST = 56;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {

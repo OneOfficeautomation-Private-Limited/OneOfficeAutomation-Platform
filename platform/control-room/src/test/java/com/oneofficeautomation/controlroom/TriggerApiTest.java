@@ -337,4 +337,96 @@ class TriggerApiTest {
         while (System.currentTimeMillis() < end && db.query("SELECT id FROM runs WHERE source = ?", "trigger:" + id).size() < 3) Thread.sleep(100);
         assertEquals(3, db.query("SELECT id FROM runs WHERE source = ?", "trigger:" + id).size());
     }
+
+    String signIn(String user, String role) {
+        ControlRoom.User admin = cr.session(token);
+        String temp = String.valueOf(cr.createUser(admin, user, user, role, null).get("temporary_password"));
+        String t0 = (String) cr.login(user, temp, null).get("token");
+        String pw = Character.toUpperCase(user.charAt(0)) + user.substring(1) + "-Passw0rd-2026";
+        cr.changePassword(cr.session(t0), temp, pw, t0, null);
+        return (String) cr.login(user, pw, null).get("token");
+    }
+
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> firings(R r) { return (List<Map<String, Object>>) r.body().get("firings"); }
+
+    /** Phase 3.9: each firing is kept with its run or why it could not start; filtered, paged, purged, and deleted with the trigger. */
+    @Test void aTriggersHistoryKeepsEachFiringWithItsRunOrWhyItFailed() throws Exception {
+        ControlRoom.User admin = cr.session(token);
+        String id = create(body("window_opened", "title", "*History*"));
+        R empty = call("GET", "/api/triggers/" + id + "/history", null);
+        assertEquals(200, empty.status(), String.valueOf(empty.body()));
+        assertEquals(0, ((Number) empty.body().get("total")).intValue());
+        assertEquals(90, ((Number) empty.body().get("days")).intValue(), "kept 90 days at first");
+
+        String r1 = (String) agent("trigger-fired", Map.of("trigger_id", id, "event", Map.of("title", "History 1"))).body().get("run_id");
+        String r2 = (String) agent("trigger-fired", Map.of("trigger_id", id, "event", Map.of("title", "History 2"))).body().get("run_id");
+        assertNotNull(r1); assertNotNull(r2);
+        // the agent is gone: the start fails, is kept with the error and audited
+        db.update("UPDATE triggers SET bot_path = 'Ops/Gone.flow.json' WHERE id = ?", id);
+        assertNotEquals(200, agent("trigger-fired", Map.of("trigger_id", id, "event", Map.of("title", "History 3"))).status());
+        db.update("UPDATE triggers SET bot_path = 'Ops/On event.flow.json' WHERE id = ?", id);
+        db.update("UPDATE runs SET status = 'success', started = ?, finished = ?, duration_ms = 1500 WHERE id = ?", java.time.Instant.now(), java.time.Instant.now(), r1);
+
+        R h = call("GET", "/api/triggers/" + id + "/history", null);
+        assertEquals(3, ((Number) h.body().get("total")).intValue());
+        assertEquals(2, ((Number) h.body().get("started")).intValue());
+        assertEquals(1, ((Number) h.body().get("failed")).intValue());
+        List<Map<String, Object>> rows = firings(h);
+        for (int i = 1; i < rows.size(); i++)
+            assertFalse(java.time.Instant.parse(String.valueOf(rows.get(i - 1).get("fired"))).isBefore(java.time.Instant.parse(String.valueOf(rows.get(i).get("fired")))), "newest first");
+        Map<String, Object> failed = rows.stream().filter(r -> "failed".equals(r.get("outcome"))).findFirst().orElseThrow();
+        assertNull(failed.get("run_id"));
+        assertNotNull(failed.get("detail"), "why it could not start");
+        assertEquals("trigger:" + id, failed.get("source"));
+        Map<String, Object> done = rows.stream().filter(r -> r1.equals(r.get("run_id"))).findFirst().orElseThrow();
+        assertEquals("started", done.get("outcome"));
+        assertEquals("success", done.get("run_status"), "the run's status is joined");
+        assertNotNull(done.get("run_finished"));
+        assertEquals(1500, ((Number) done.get("duration_ms")).intValue());
+        assertEquals("queued", rows.stream().filter(r -> r2.equals(r.get("run_id"))).findFirst().orElseThrow().get("run_status"));
+        assertFalse(JsonLite.write(h.body()).contains("History 1"), "the event's data is not kept");
+        assertEquals(1, cr.count("SELECT COUNT(*) AS n FROM audit WHERE action = 'trigger.fire' AND object_id = ? AND result = 'failed'", id), "the failed start is audited");
+
+        // outcome filter and paging
+        R onlyFailed = call("GET", "/api/triggers/" + id + "/history?outcome=failed", null);
+        assertEquals(1, ((Number) onlyFailed.body().get("total")).intValue());
+        assertEquals(List.of("failed"), firings(onlyFailed).stream().map(r -> r.get("outcome")).toList());
+        assertEquals(2, ((Number) onlyFailed.body().get("started")).intValue(), "the counts cover every firing kept");
+        R second = call("GET", "/api/triggers/" + id + "/history?limit=1&offset=1", null);
+        assertEquals(1, firings(second).size());
+        assertEquals(3, ((Number) second.body().get("total")).intValue());
+        assertEquals(rows.get(1).get("id"), firings(second).get(0).get("id"));
+        assertEquals(400, call("GET", "/api/triggers/" + id + "/history?outcome=maybe", null).status());
+        assertEquals(404, call("GET", "/api/triggers/nope/history", null).status());
+
+        // permission and folder: a viewer may read it; a role without triggers.view may not; nor someone the agent's folder hides it from
+        String vera = signIn("vera", "viewer");
+        assertEquals(200, call("GET", "/api/triggers/" + id + "/history", null, Map.of("Authorization", "Bearer " + vera)).status());
+        cr.platform.saveRole(admin, "runs_only", "Sees runs", List.of("runs.view"), null);
+        String nick = signIn("nick", "runs_only");
+        assertEquals(403, call("GET", "/api/triggers/" + id + "/history", null, Map.of("Authorization", "Bearer " + nick)).status());
+        cr.folders.setPermissions(admin, "Ops", List.of(Map.of("principal", "user:admin", "access", "manage")), null);
+        try {
+            R hidden = call("GET", "/api/triggers/" + id + "/history", null, Map.of("Authorization", "Bearer " + vera));
+            assertEquals(403, hidden.status(), String.valueOf(hidden.body()));
+            assertEquals(200, call("GET", "/api/triggers/" + id + "/history", null).status(), "the folder's own people still may");
+        } finally { cr.folders.setPermissions(admin, "Ops", List.of(), null); }
+
+        // purged by age (0 = kept always), and deleted with the trigger
+        db.update("UPDATE trigger_firings SET fired = ? WHERE id = ?", java.time.Instant.now().minus(java.time.Duration.ofDays(100)), failed.get("id"));
+        java.lang.reflect.Field last = Platform.class.getDeclaredField("lastPurge");
+        last.setAccessible(true);
+        cr.platform.updateSettings(admin, Map.of("trigger_history_retention_days", 0), null);
+        last.set(cr.platform, java.time.Instant.EPOCH);
+        cr.platform.purgeIfDue();
+        assertEquals(3, cr.count("SELECT COUNT(*) AS n FROM trigger_firings WHERE trigger_id = ?", id), "0 keeps them");
+        assertEquals(0, ((Number) call("GET", "/api/triggers/" + id + "/history", null).body().get("days")).intValue());
+        cr.platform.updateSettings(admin, Map.of("trigger_history_retention_days", 90), null);
+        last.set(cr.platform, java.time.Instant.EPOCH);
+        cr.platform.purgeIfDue();
+        assertEquals(2, cr.count("SELECT COUNT(*) AS n FROM trigger_firings WHERE trigger_id = ?", id), "older than 90 days: removed");
+        cr.deleteTrigger(admin, id, null);
+        assertEquals(0, cr.count("SELECT COUNT(*) AS n FROM trigger_firings WHERE trigger_id = ?", id), "its history goes with it");
+    }
 }

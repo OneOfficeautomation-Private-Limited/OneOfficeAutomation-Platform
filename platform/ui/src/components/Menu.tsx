@@ -3,9 +3,19 @@ import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./menu.css";
 
+/** A small labelled pill beside an entry (Phase 3.10, P10): New or Preview. */
+export type MenuBadge = "new" | "preview";
+
+/** The pill itself, the same in the left menu and in every menu; its colours are theme pairs npm run contrast checks. */
+export function BadgePill({ kind }: { kind: MenuBadge }) {
+  return <span className={"ui-badge is-" + kind}>{kind === "new" ? "New" : "Preview"}</span>;
+}
+
 export type MenuItem = { key: string; label: string; description?: string; icon?: ReactNode; disabled?: boolean; shortcut?: string; separatorBefore?: boolean;
   /** Shown in the error colour (Delete and the like). Labels starting with Delete or Remove are danger items anyway. */
   danger?: boolean;
+  /** New or Preview beside the label (P10). */
+  badge?: MenuBadge;
   onSelect?: () => void;
   /** A submenu (14 Nov defects r3): the item opens these instead of acting. */
   items?: MenuItem[] };
@@ -22,6 +32,8 @@ export function pointerOf(e: { clientX?: number; clientY?: number; type?: string
 }
 
 const isDanger = (i: MenuItem) => i.danger ?? /^(delete|remove)\b/i.test(i.label);
+/** What a reader hears: the label, its badge and its description. */
+const nameOf = (i: MenuItem) => [i.label, i.badge && (i.badge === "new" ? "New" : "Preview"), i.description].filter(Boolean).join(", ");
 
 /**
  * Every pop-up menu (item 3 of the fix list of 27 Nov 2026, round 2, artboards 3a and 3b): one size (12.5 px text, 28 px
@@ -43,6 +55,7 @@ export function Menu({ trigger, title, items, label, open, onOpenChange, align =
   const entry = (i: MenuItem) => <>
     {i.icon}
     <span className="ui-menu-text">{i.label}</span>
+    {i.badge && <BadgePill kind={i.badge} />}
     {i.shortcut && <kbd className="ui-menu-key">{i.shortcut}</kbd>}
   </>;
   const cls = (i: MenuItem, extra = "") => "ui-menu-item" + extra + (isDanger(i) ? " is-danger" : "");
@@ -50,12 +63,12 @@ export function Menu({ trigger, title, items, label, open, onOpenChange, align =
     i.separatorBefore && <Dropdown.Separator key={i.key + "-sep"} className="ui-menu-sep" />,
     i.items ? <Dropdown.Sub key={i.key}>
         <Dropdown.SubTrigger className={cls(i, " ui-menu-sub")} disabled={i.disabled} title={i.description}
-          aria-label={i.description ? `${i.label}, ${i.description}` : i.label} textValue={i.label}>
+          aria-label={nameOf(i)} textValue={i.label}>
           {entry(i)}<span className="ui-menu-arrow" aria-hidden="true">▸</span></Dropdown.SubTrigger>
         <Dropdown.Portal><Dropdown.SubContent className="ui-menu" sideOffset={4} collisionPadding={8}>{list(i.items)}</Dropdown.SubContent></Dropdown.Portal>
       </Dropdown.Sub>
       : <Dropdown.Item key={i.key} className={cls(i)} disabled={i.disabled} onSelect={() => { chosen.current = true; i.onSelect?.(); }}
-        title={i.description} aria-label={i.description ? `${i.label}, ${i.description}` : i.label} textValue={i.label}>
+        title={i.description} aria-label={nameOf(i)} textValue={i.label}>
         {entry(i)}
       </Dropdown.Item>,
   ]);

@@ -81,6 +81,26 @@ class WorkQueueUpgradesTest {
         assertEquals("INV-9", db.one("SELECT unique_ref FROM queue_items WHERE id = ?", inv2).get("unique_ref"));
     }
 
+    /** Phase 3.1: the console pages a queue's items from the server: a total, and pages that do not overlap. */
+    @Test @SuppressWarnings("unchecked")
+    void itemsComeInPagesWithATotal() {
+        List<Map<String, Object>> five = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) five.add(Map.of("n", i, "_tags", i % 2 == 0 ? "even" : "odd"));
+        cr.platform.addItems(admin, qid, new ArrayList<Object>(five), null);   // one batch: the items share a time, so the order needs a tiebreak
+        Set<Object> seen = new HashSet<>();
+        for (int offset = 0; offset < 6; offset += 2) {
+            Map<String, Object> page = cr.platform.items(admin, qid, null, null, null, 2, offset);
+            assertEquals(5L, ((Number) page.get("total")).longValue(), "the total counts every item, not the page");
+            List<Map<String, Object>> rows = (List<Map<String, Object>>) page.get("items");
+            assertEquals(offset < 4 ? 2 : 1, rows.size());
+            rows.forEach(r -> assertTrue(seen.add(r.get("id")), "an item is on one page only"));
+        }
+        assertEquals(5, seen.size());
+        Map<String, Object> even = cr.platform.items(admin, qid, null, null, "even", 1, 1);
+        assertEquals(2L, ((Number) even.get("total")).longValue(), "the total counts the items the filters keep");
+        assertEquals(1, ((List<?>) even.get("items")).size());
+    }
+
     @Test void unlockDeleteCopyAndMove() {
         String a = add(Map.of("n", 1, "_reference", "R1", "_tags", "eu", "_priority", 5));
         String b = add(Map.of("n", 2, "_reference", "R2"));
@@ -128,6 +148,26 @@ class WorkQueueUpgradesTest {
         String closed = (String) cr.platform.saveQueue(admin, null, Map.of("name", "Closed"), null).get("id");
         cr.platform.setQueueMembers(admin, closed, List.of(Map.of("principal", "user:admin", "role", "owner")), null);
         assertEquals("CR.FORBIDDEN", code(() -> cr.platform.queueTools.transfer(rita, "rita", qid, closed, Map.of(), false, null)));
+    }
+
+    /** Phase 3.11: a bulk change needs permission to work queues and, on a queue with members, to be an owner or participant. */
+    @Test void bulkChangeNeedsPermissionAndMembership() {
+        String a = add(Map.of("n", 1));
+        ControlRoom.User vic = user("vic", "viewer");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.platform.changeItems(vic, qid, List.of(a), 1, null, null)), "a viewer may not change items");
+        ControlRoom.User rita = user("rita", "bot_runner");
+        assertEquals(1, cr.platform.changeItems(rita, qid, List.of(a), 3, null, null).get("changed"), "a queue without members follows the roles");
+        cr.platform.setQueueMembers(admin, qid, List.of(Map.of("principal", "user:admin", "role", "owner"), Map.of("principal", "user:rita", "role", "consumer")), null);
+        assertEquals("CR.FORBIDDEN", code(() -> cr.platform.changeItems(rita, qid, List.of(a), 4, null, null)), "a consumer processes items but does not change them");
+        cr.platform.setQueueMembers(admin, qid, List.of(Map.of("principal", "user:admin", "role", "owner"), Map.of("principal", "user:rita", "role", "participant")), null);
+        assertEquals(1, cr.platform.changeItems(rita, qid, List.of(a), 4, null, null).get("changed"), "a participant may");
+        assertEquals(4, ((Number) cr.platform.item(admin, qid, a).get("priority")).intValue());
+        // ids of another queue are not touched
+        String other = (String) cr.platform.saveQueue(admin, null, Map.of("name", "Other"), null).get("id");
+        String b = (String) ((List<?>) cr.platform.addItems(admin, other, List.of(Map.of("n", 2)), null).get("ids")).get(0);
+        assertEquals(0, cr.platform.changeItems(admin, qid, List.of(b), 9, null, null).get("changed"));
+        assertEquals(0, ((Number) cr.platform.item(admin, other, b).get("priority")).intValue());
+        assertTrue(audited("queue.items_change"));
     }
 
     @Test @SuppressWarnings("unchecked")

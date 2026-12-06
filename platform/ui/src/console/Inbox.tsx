@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CrApi, CrUser, HumanTask, TaskFormField } from "../api/cr";
-import { Button, ChoiceFilter, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, type HelpTopic, PageError } from "../components";
+import { Button, ChoiceFilter, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, type HelpTopic, PageError,
+  FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
@@ -46,7 +47,15 @@ const HELP: HelpTopic = { title: "Task inbox", about: "Work that workflows give 
     { name: "Comes from", text: "The workflow that gave the task and the reference of its request." },
     { name: "Status", text: "Waiting until someone takes the task, then Taken by that person, so two people do not work on the same task." },
     { name: "Actions (⋯)", text: "Open the task, take it, or give it back so others can take it." },
+    { name: "Filters and Group by", text: "The line above the list names each filter in use: × takes one off, Clear all shows every task again. "
+      + "Group by puts the tasks under a heading per kind, who they are given to, or overdue, with a count. The address keeps them, so a link opens the same list." },
   ] };
+/** Group by, one line each (Phase 3.1). */
+const TASK_GROUPS: GroupChoice<HumanTask>[] = [
+  { key: "kind", label: "Kind", value: (t) => KIND[t.kind] ?? t.kind },
+  { key: "assignee", label: "Assigned to", value: (t) => assigneeText(t.assignee) },
+  { key: "overdue", label: "Overdue", value: (t) => t.overdue ? "Overdue" : "Not overdue" },
+];
 const HELP_TASK: HelpTopic = { title: "A task", about: "One task beside the list: where it comes from, what to decide or fill in, and the actions open to you.",
   items: [
     { name: "What to decide, Workflow data", text: "The data the workflow passed with the task, to help you decide or fill in the form." },
@@ -59,28 +68,46 @@ const HELP_TASK: HelpTopic = { title: "A task", about: "One task beside the list
   ] };
 
 export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
-  const [tab, setTab] = useState<Tab>("open");
-  const [all, setAll] = useState(false);
+  // the list in the address (Phase 3.1): #/inbox?tab=completed&q=…&kind=approval&overdue=1&mine=1&all=1&group=kind&page=2
+  const filters = useListState({ page: "inbox", keys: ["tab", "q", "kind", "overdue", "mine", "all", "group", "page"], defaults: { tab: "open" }, text: ["q"] });
+  const f = filters.values;
+  const setF = (patch: Record<string, string>) => filters.set(patch);
+  const tab: Tab = f.tab === "completed" ? "completed" : "open";
+  const admin = user.permissions.includes("users.manage");
+  const all = admin && f.all === "1";
   const [tasks, setTasks] = useState<HumanTask[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<HumanTask | null>(null);
-  const admin = user.permissions.includes("users.manage");
+  const [size, setSize] = useRowsPerPage("inbox", 50);
+  const group = groupChoice(TASK_GROUPS, f.group);
+  const [folded, fold] = useFolded(f.group);
 
   const load = useCallback(async () => {
     try { setTasks(await api.tasks(tab, all)); setError(null); } catch (e) { setError(message(e)); }
   }, [api, tab, all]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const t = setInterval(() => { if (!open) load(); }, 30_000); return () => clearInterval(t); }, [load, open]);
+  // #/inbox?task=<id> (a run waiting for a person, in Agent Activity): that task opens once the list has it
+  const linkedTask = useRef(new URLSearchParams(location.hash.split("?")[1] ?? "").get("task"));
+  useEffect(() => {
+    const id = linkedTask.current;
+    if (!id || !tasks) return;
+    linkedTask.current = null;
+    const t = tasks.find((x) => x.id === id);
+    if (t) setOpen(t);
+  }, [tasks]);
 
   const shown = useMemo(() => {
     const text = (f.q ?? "").trim().toLowerCase();
     return (tasks ?? []).filter((t) => (!text || (t.title + " " + (t.description ?? "") + " " + (t.assignee ?? "") + " " + assigneeText(t.assignee) + " " + (t.workflow ?? "") + " " + (t.reference ?? "")).toLowerCase().includes(text))
-      && choiceHas(f.kind, t.kind) && (!f.overdue || t.overdue) && (!f.mine || t.claimed_by === user.username));
-  }, [tasks, f, user.username]);
+      && choiceHas(f.kind, t.kind) && (tab !== "open" || ((!f.overdue || !!t.overdue) && (!f.mine || t.claimed_by === user.username))));
+  }, [tasks, f.q, f.kind, f.overdue, f.mine, tab, user.username]);
+  const page = pageRows(shown, filters.page, size);
 
   const overdue = (tasks ?? []).filter((t) => t.overdue).length;
-  const filtered = Object.values(f).some(Boolean);
+  const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "kind", label: "Kind", options: Object.entries(KIND).map(([value, label]) => ({ value, label })) },
+    ...(tab === "open" ? [{ key: "overdue", label: "Overdue", text: () => "only" }, { key: "mine", label: "Taken by", text: () => "me" }] : []),
+    ...(admin ? [{ key: "all", label: "Tasks", text: () => "everyone's" }] : [])]);
   const claim = (t: HumanTask, release: boolean) => api.claimTask(t.id, release).then(() => { onNotice(release ? "Gave back " + t.title + "." : "Took " + t.title + ": others no longer see it as open."); load(); }, (e) => setError(message(e)));
   const rowMenu = (t: HumanTask) => [
     { key: "open", label: "Open", onSelect: () => setOpen(t) },
@@ -99,31 +126,34 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
         <span className="ov-fill" />
       </header><PageTabs />
       <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Task inbox">
-        {(["open", "completed"] as const).map((t) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { setTab(t); setTasks(null); setOpen(null); }}>
+        {(["open", "completed"] as const).map((t) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { if (t !== tab) { setF(t === "open" ? { tab: t } : { tab: t, overdue: "", mine: "" }); setTasks(null); } setOpen(null); }}>
           {t === "open" ? "To do" : "Done"}{tab === t && tasks && <span className="ov-cnt">{tasks.length}</span>}</button>)}
       </div>
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search tasks" placeholder="Search tasks" value={f.q ?? ""} onChange={(e) => setF({ ...f, q: e.target.value })} /></span>
-          <ChoiceFilter label="Kind" value={choicesOf(f.kind)} onChange={(v) => setF({ ...f, kind: choiceText(v) })} options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} />
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search tasks" placeholder="Search tasks" value={f.q ?? ""} onChange={(e) => setF({ q: e.target.value })} /></span>
+          <ChoiceFilter label="Kind" value={choicesOf(f.kind)} onChange={(v) => setF({ kind: choiceText(v) })} options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} />
           {tab === "open" && <>
-            <label className={"cc-chip-check" + (f.overdue ? " is-on" : "")}><input type="checkbox" checked={!!f.overdue} onChange={(e) => setF({ ...f, overdue: e.target.checked ? "1" : "" })} /> Overdue only</label>
-            <label className={"cc-chip-check" + (f.mine ? " is-on" : "")}><input type="checkbox" checked={!!f.mine} onChange={(e) => setF({ ...f, mine: e.target.checked ? "1" : "" })} /> Taken by me</label>
+            <label className={"cc-chip-check" + (f.overdue ? " is-on" : "")}><input type="checkbox" checked={!!f.overdue} onChange={(e) => setF({ overdue: e.target.checked ? "1" : "" })} /> Overdue only</label>
+            <label className={"cc-chip-check" + (f.mine ? " is-on" : "")}><input type="checkbox" checked={!!f.mine} onChange={(e) => setF({ mine: e.target.checked ? "1" : "" })} /> Taken by me</label>
           </>}
-          {admin && <label className={"cc-chip-check" + (all ? " is-on" : "")}><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's tasks</label>}
-          {filtered && <Button kind="plain" onClick={() => setF({})}>Clear filters</Button>}
+          {admin && <label className={"cc-chip-check" + (all ? " is-on" : "")}><input type="checkbox" checked={all} onChange={(e) => setF({ all: e.target.checked ? "1" : "" })} /> Everyone's tasks</label>}
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="Task inbox list tools"><RefreshButton onClick={load} /></div>
+        <div className="cc-list-right" role="toolbar" aria-label="Task inbox list tools">
+          <GroupBy choices={TASK_GROUPS} value={group?.key ?? ""} onChange={(g) => setF({ group: g })} />
+          <RefreshButton onClick={load} />
+        </div>
       </div>
       <div className="cc-list-panel">
+        <FilterSummary table={tab === "open" ? "Tasks to do" : "Tasks done"} shown={shown.length} total={tasks?.length ?? null} noun={["task", "tasks"]} chips={chips} onClear={() => filters.reset(["tab", "group"])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label={tab === "open" ? "Tasks to do" : "Tasks done"}>
             <thead><tr><th scope="col">Task</th><th scope="col">Comes from</th>{tab === "open" && <th scope="col">Status</th>}<th scope="col">Assigned to</th>
               {tab === "open" ? <><th scope="col">Due</th><th scope="col">Created</th></> : <><th scope="col">Outcome</th><th scope="col">Done by</th><th scope="col">Done</th></>}
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {shown.map((t) => (
+              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 7, row: (t) => (
                 <tr key={t.id} className={open?.id === t.id ? "is-open" : undefined} onClick={rowClick(() => setOpen(t))}>
                   <td title={t.description ?? undefined}>{tile(t.kind)}<strong>{t.title}</strong><span className="st-sr"> ({KIND[t.kind] ?? t.kind})</span></td>
                   <td>{comesFrom(t) || <span className="cc-none">–</span>}</td>
@@ -133,13 +163,13 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
                     : <><td>{OUTCOME[t.outcome ?? ""] ?? t.outcome ?? t.status}</td><td>{t.completed_by ?? ""}</td><td>{when(t.completed)}</td></>}
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.title} items={rowMenu(t)} /></td>
                 </tr>
-              ))}
+              ) })}
               {tasks && !shown.length && <tr className="is-static"><td colSpan={8} className="cc-none">{tasks.length ? "No tasks match." : tab === "open" ? "Nothing waiting for you." : "No completed tasks yet."}</td></tr>}
               {!tasks && !error && <tr className="is-static"><td colSpan={8} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {tasks && <div className="cc-list-pager"><span>{shown.length} of {tasks.length}{filtered ? " matching" : ""} · refreshes every 30 seconds</span></div>}
+        {tasks && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} note="refreshes every 30 seconds" />}
       </div>
       {open && <TaskDialog key={open.id} api={api} task={open} onClose={() => setOpen(null)} onDone={(t) => { onNotice(t); setOpen(null); load(); }} />}
     </section>

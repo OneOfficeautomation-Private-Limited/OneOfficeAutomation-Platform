@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon, IconTile, Splitter, usePanelSize, usePersistent, usePopupPlace, type Box } from "../components";
-import { canSee, type MenuGroup, type MenuPage, type MenuSection, type MenuViewer } from "./menu";
+import { BadgePill, Icon, IconTile, Splitter, usePanelSize, usePersistent, usePopupPlace, type Box } from "../components";
+import { canSee, strongestBadge, type MenuGroup, type MenuPage, type MenuSection, type MenuViewer, type PageBadge } from "./menu";
 import { menuFold, MENU_TOGGLE } from "./TopBrand";
 
 /**
@@ -21,13 +21,16 @@ import { menuFold, MENU_TOGGLE } from "./TopBrand";
  * icon and name on a lighter band; one section is open at a time (the page on screen opens its own), so the whole menu
  * fits without scrolling; folded to icons, pointing at (or clicking) a section's icon shows its pages in a fly-out, so
  * every page is one click away.
+ * Phase 3.10 (P10): a page's New or Preview badge shows as a small pill beside it (an entry shows its pages' strongest);
+ * `badgeOf` decides it (the console: shell/menu.ts pageBadge, per person); without it only Preview shows.
  */
 type Entry = { id: string; label: string; icon?: MenuGroup["icon"]; first: MenuPage; pages: string[] };
 const WIDTH = { min: 200, max: 360, normal: 232, step: 32 };
-export function CommandMenu({ sections, current, local, onLocal, hrefFor, home, viewer = null, editing = false, offTitle, console: inConsole = false, groups }:
+const previewOnly = (p: MenuPage): PageBadge | null => p.badge === "preview" ? "preview" : null;
+export function CommandMenu({ sections, current, local, onLocal, hrefFor, home, viewer = null, editing = false, offTitle, console: inConsole = false, groups, badgeOf = previewOnly }:
   { sections: MenuSection[]; current: string | null; local: ReadonlySet<string>; onLocal: (id: string) => void;
     hrefFor: (id: string) => string | undefined; home?: { href?: string; onClick?: () => void; current?: boolean };
-    viewer?: MenuViewer; editing?: boolean; offTitle?: string; console?: boolean; groups?: MenuGroup[] }) {
+    viewer?: MenuViewer; editing?: boolean; offTitle?: string; console?: boolean; groups?: MenuGroup[]; badgeOf?: (page: MenuPage) => PageBadge | null }) {
   const [chosenMini, setChosenMini] = usePersistent("menu.mini", false);
   const [openWhileEditing, setOpenWhileEditing] = useState(false);
   useEffect(() => { if (!editing) setOpenWhileEditing(false); }, [editing]);
@@ -90,7 +93,8 @@ export function CommandMenu({ sections, current, local, onLocal, hrefFor, home, 
   /** A group's entry: its icon and name; it opens its first page and is current on any of its pages. */
   const entry = (e: Entry) => {
     const isCurrent = !!current && e.pages.includes(current);
-    const body = <>{e.icon && <Icon name={e.icon} size={18} />}<span className="st-menu-entry-label">{e.label}</span></>;
+    const badge = strongestBadge(e.pages.map((id) => visible.get(id)).map((p) => p ? badgeOf(p) : null));
+    const body = <>{e.icon && <Icon name={e.icon} size={18} />}<span className="st-menu-entry-label">{e.label}</span>{badge && <BadgePill kind={badge} />}</>;
     if (local.has(e.first.id)) return <button type="button" className={`st-menu-item st-menu-entry${isCurrent ? " is-current" : ""}`} aria-current={isCurrent ? "page" : undefined}
       onClick={() => { setFind(""); setOpenNarrow(false); setFly(null); onLocal(e.first.id); }}>{body}</button>;
     const href = hrefFor(e.first.id);
@@ -98,16 +102,18 @@ export function CommandMenu({ sections, current, local, onLocal, hrefFor, home, 
       : <span className="st-menu-item st-menu-entry is-off" aria-disabled="true" title={offTitle}>{body}</span>;
   };
   const item = (it: MenuPage, extra?: string) => {
+    const b = badgeOf(it);
+    const pill = b && <BadgePill kind={b} />;
     if (local.has(it.id)) {
       const isCurrent = current === it.id;
       return <button type="button" className={`st-menu-item${isCurrent ? " is-current" : ""}`} aria-current={isCurrent ? "page" : undefined}
-        onClick={() => { setFind(""); setOpenNarrow(false); onLocal(it.id); }}>{it.label}{extra && <span className="st-menu-where">{extra}</span>}</button>;
+        onClick={() => { setFind(""); setOpenNarrow(false); onLocal(it.id); }}>{it.label}{pill}{extra && <span className="st-menu-where">{extra}</span>}</button>;
     }
     const href = hrefFor(it.id);
     const isCurrent = current === it.id;   // a page served apart (Document Automation) marks its own entry
     return href
-      ? <a className={`st-menu-item${isCurrent ? " is-current" : ""}`} href={href} aria-current={isCurrent ? "page" : undefined}>{it.label}{extra && <span className="st-menu-where">{extra}</span>}</a>
-      : <span className="st-menu-item is-off" aria-disabled="true" title={offTitle}>{it.label}</span>;
+      ? <a className={`st-menu-item${isCurrent ? " is-current" : ""}`} href={href} aria-current={isCurrent ? "page" : undefined}>{it.label}{pill}{extra && <span className="st-menu-where">{extra}</span>}</a>
+      : <span className="st-menu-item is-off" aria-disabled="true" title={offTitle}>{it.label}{pill}</span>;
   };
   const found = query ? shown.flatMap((s) => s.pages.filter((p) => p.label.toLowerCase().includes(query)).map((p) => ({ p, sec: s.label }))) : [];
 

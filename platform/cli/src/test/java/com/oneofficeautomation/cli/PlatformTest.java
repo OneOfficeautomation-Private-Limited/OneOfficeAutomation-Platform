@@ -160,4 +160,102 @@ class PlatformTest {
             db.close();
         }
     }
+
+    /** Phase 3.11: the priority and data fields of several work items at once, all or nothing, items in progress skipped. */
+    @SuppressWarnings("unchecked")
+    @Test void bulkChangeOfWorkItems() throws Exception {
+        Path data = Files.createTempDirectory("ooa-pf-change");
+        Db db = Db.embedded(data);
+        ControlRoom cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
+        String pw = cr.bootstrap();
+        String t0 = (String) cr.login("admin", pw, null).get("token");
+        cr.changePassword(cr.session(t0), pw, "Admin-Passw0rd-2026", t0, null);
+        String token = (String) cr.login("admin", "Admin-Passw0rd-2026", null).get("token");
+        ControlRoom.User admin = cr.session(token);
+        ControlRoomServer server = new ControlRoomServer(cr, "127.0.0.1", 0);
+        server.start();
+        String base = "http://127.0.0.1:" + server.port();
+        try {
+            Platform p = cr.platform;
+            // ---- without a model: priority and free fields; an item in progress is skipped ----
+            String qid = (String) p.saveQueue(admin, null, Map.of("name", "Free", "max_attempts", 2), null).get("id");
+            List<Object> ids = (List<Object>) p.addItems(admin, qid, List.of(Map.of("_reference", "A", "vendor", "Acme", "note", "x"),
+                    Map.of("_reference", "B", "vendor", "Bolt", "_priority", 5), Map.of("_reference", "C", "vendor", "Core")), null).get("ids");
+            db.update("UPDATE queue_items SET status = 'in_progress' WHERE id = ?", ids.get(2));
+            Map<String, Object> r = p.changeItems(admin, qid, ids, 7, Map.of("vendor", "Zeta", "checked", true), null);
+            assertEquals(Map.of("changed", 2, "skipped", 1), r);
+            Map<String, Object> a = p.item(admin, qid, (String) ids.get(0));
+            assertEquals(7, ((Number) a.get("priority")).intValue());
+            assertEquals(Map.of("vendor", "Zeta", "note", "x", "checked", true), a.get("data"), "set is merged into the data");
+            assertEquals("A", a.get("reference"), "the reference stays");
+            Map<String, Object> c = p.item(admin, qid, (String) ids.get(2));
+            assertEquals(0, ((Number) c.get("priority")).intValue(), "in progress: not changed");
+            assertEquals("Core", ((Map<String, Object>) c.get("data")).get("vendor"));
+            // a null value clears a field
+            Map<String, Object> clear = new HashMap<>(); clear.put("note", null);
+            p.changeItems(admin, qid, List.of(ids.get(0)), null, clear, null);
+            assertFalse(((Map<String, Object>) p.item(admin, qid, (String) ids.get(0)).get("data")).containsKey("note"));
+
+            // ---- the audit: count, priorities before and after, names of the fields, never their values ----
+            Map<String, Object> audit = db.one("SELECT details FROM audit WHERE action = 'queue.items_change' ORDER BY seq LIMIT 1");
+            Map<String, Object> detail = (Map<String, Object>) JsonLite.parse((String) audit.get("details"));
+            assertEquals(2, ((Number) detail.get("count")).intValue());
+            assertEquals(1, ((Number) detail.get("skipped")).intValue());
+            assertEquals(Set.of("vendor", "checked"), new HashSet<>((List<Object>) detail.get("fields")));
+            Map<String, Object> prio = (Map<String, Object>) detail.get("priority");
+            assertEquals(7, ((Number) prio.get("now")).intValue());
+            assertEquals(Map.of("0", 1, "5", 1), ((Map<String, Object>) prio.get("was")).entrySet().stream()
+                    .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, e -> ((Number) e.getValue()).intValue())), "the old priorities as a count per value");
+            assertFalse(String.valueOf(audit.get("details")).contains("Zeta"), "data values are not audited");
+
+            // ---- the priority is a whole number that fits INT, here and for one item ----
+            for (Object bad : List.of(1.5, 3_000_000_000L, "high"))
+                assertEquals("CR.BAD_INPUT", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.changeItems(admin, qid, ids, bad, null, null)).code(), String.valueOf(bad));
+            assertEquals("CR.BAD_INPUT", assertThrows(com.oneofficeautomation.sdk.OoaException.class,
+                    () -> p.updateItem(admin, qid, (String) ids.get(1), Map.of("priority", 2.5), null)).code(), "the single update checks it too");
+            p.updateItem(admin, qid, (String) ids.get(1), Map.of("priority", new java.math.BigDecimal("4.0")), null);
+            assertEquals(4, ((Number) p.item(admin, qid, (String) ids.get(1)).get("priority")).intValue(), "4.0 is a whole number");
+            // nothing to change, the reference, and more than 1000 items are refused
+            assertEquals("CR.BAD_INPUT", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.changeItems(admin, qid, ids, null, Map.of(), null)).code());
+            assertEquals("CR.BAD_INPUT", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.changeItems(admin, qid, ids, null, Map.of("_reference", "Z"), null)).code());
+            List<Object> many = new ArrayList<>();
+            for (int i = 0; i <= Platform.MAX_CHANGE_ITEMS; i++) many.add("item_" + i);
+            assertEquals("CR.TOO_LARGE", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.changeItems(admin, qid, many, 1, null, null)).code());
+
+            // ---- with a model and encrypted data: values checked by the field's kind, all or nothing, sealed again ----
+            String model = (String) p.saveWorkItemModel(admin, null, Map.of("name", "Invoice", "fields", List.of(
+                    Map.of("name", "invoice_no", "type", "text", "required", true), Map.of("name", "amount", "type", "number"), Map.of("name", "paid", "type", "boolean"))), null).get("id");
+            String mq = (String) p.saveQueue(admin, null, Map.of("name", "Invoices", "max_attempts", 2, "model_id", model, "encrypt_data", true), null).get("id");
+            List<Object> inv = (List<Object>) p.addItems(admin, mq, List.of(Map.of("_reference", "INV-1", "invoice_no", "1", "amount", 10),
+                    Map.of("_reference", "INV-2", "invoice_no", "2", "amount", 20)), null).get("ids");
+            assertEquals(2, p.changeItems(admin, mq, inv, null, Map.of("paid", "yes", "amount", "99.5"), null).get("changed"));
+            Map<String, Object> d1 = (Map<String, Object>) p.item(admin, mq, (String) inv.get(0)).get("data");
+            assertEquals(true, d1.get("paid"));
+            assertEquals(0, new java.math.BigDecimal("99.5").compareTo(new java.math.BigDecimal(String.valueOf(d1.get("amount")))));
+            for (Object id : inv) {
+                String stored = (String) db.one("SELECT data FROM queue_items WHERE id = ?", id).get("data");
+                assertTrue(stored.startsWith("v1:") && !stored.contains("99.5"), "still sealed: " + stored);
+            }
+            // one item breaking the model stops the whole change, and the error names it
+            db.update("UPDATE queue_items SET data = ? WHERE id = ?", cr.platform.queueTools.seal(true, (String) inv.get(1), "{\"amount\":20}"), inv.get(1));
+            com.oneofficeautomation.sdk.OoaException e = assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.changeItems(admin, mq, inv, 3, Map.of("amount", 1), null));
+            assertEquals("CR.BAD_ITEM", e.code());
+            assertTrue(e.getMessage().contains("INV-2") && e.getMessage().contains("invoice_no"), e.getMessage());
+            assertEquals(0, ((Number) p.item(admin, mq, (String) inv.get(0)).get("priority")).intValue(), "nothing changed on INV-1");
+            assertEquals("CR.BAD_ITEM", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.changeItems(admin, mq, List.of(inv.get(0)), null, Map.of("colour", "red"), null)).code(),
+                    "a field the model does not have");
+            assertEquals("CR.BAD_ITEM", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.changeItems(admin, mq, List.of(inv.get(0)), null, Map.of("amount", "lots"), null)).code());
+
+            // ---- the route ----
+            UnifiedServerTest.Res ok = call(base, "POST", "/api/queues/" + qid + "/items/change", Map.of("ids", List.of(ids.get(0)), "priority", 2), token);
+            assertEquals(200, ok.status(), ok.body());
+            assertEquals(1, ((Number) ok.json().get("changed")).intValue());
+            assertEquals(413, call(base, "POST", "/api/queues/" + qid + "/items/change", Map.of("ids", many, "priority", 1), token).status());
+            assertEquals(400, call(base, "POST", "/api/queues/" + qid + "/items/change", Map.of("ids", List.of(ids.get(0)), "priority", 1.5), token).status());
+            assertEquals(404, call(base, "POST", "/api/queues/nope/items/change", Map.of("ids", List.of(ids.get(0)), "priority", 1), token).status());
+        } finally {
+            server.stop();
+            db.close();
+        }
+    }
 }

@@ -21,3 +21,10 @@
 .ui-menu-sub[data-state="open"] { background: var(--ui-selected); }
 /* a right-click's anchor: a point at the pointer */
 .ui-menu-at { position: fixed; width: 0; height: 0; pointer-events: none; }
+/* Phase 3.10 (P10): New and Preview beside a page in the left menu and beside a menu item. Its own colours, so it reads
+   the same on the dark menu, the light menus and the highlighted row: New --ui-ok-text on --ui-ok-bg, Preview
+   --ui-ai-text on --ui-ai-bg (both pairs checked by npm run contrast, at least 4.5:1), outlined in the text colour. */
+.ui-badge { flex: none; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 8px; font-size: 11px; font-weight: 700;
+  line-height: 15px; white-space: nowrap; }
+.ui-badge.is-new { background: var(--ui-ok-bg); color: var(--ui-ok-text); }
+.ui-badge.is-preview { background: var(--ui-ai-bg); color: var(--ui-ai-text); }

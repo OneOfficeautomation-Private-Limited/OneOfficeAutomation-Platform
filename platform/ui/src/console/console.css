@@ -266,6 +266,10 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-search-head { padding: 6px 8px 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ui-text-2); }
 .cc-search-results p { margin: 0; padding: 8px; color: var(--ui-text-2); }
 .cc-bell { position: relative; color: var(--ui-frame-text); }
+/* Help > Copy support details (Phase 3.10): "copied · Show" for a few seconds, white on the top bar */
+.cc-copied { font-size: 12.5px; white-space: nowrap; color: var(--ui-frame-text); }
+.cc-copied button { border: 0; padding: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.cc-copied button:focus-visible { outline: 2px solid var(--ui-frame-text); outline-offset: 2px; }
 /* the account button (item 1, A2): initials in a round white badge, then the name in white */
 .cc-user { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; border: 1px solid transparent; border-radius: var(--ui-radius);
   background: transparent; color: #ffffff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -1147,3 +1151,28 @@ body .cc-app .cc-sums .cc-sum > span { white-space: normal; overflow: visible; t
 :root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-help-link { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--ui-accent-text); }
 :root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-help-link > svg { display: none; }
 :root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-help-link::before { content: "·"; margin-right: 8px; color: var(--ui-text-3, #4b5565); font-weight: 400; }
+
+/* ====================================================================================================================
+ * Phase 3.1, one list standard: the summary line above a list (its column filters in the same row), a header row per
+ * group with its count and a fold button, and the one pager. Text pairs are checked ones: --ui-text-2 on --ui-bg,
+ * --ui-pill-text on --ui-selected, --ui-text on --ui-tint.
+ * ==================================================================================================================== */
+.cc-fsum { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 34px; padding: 4px 12px; box-sizing: border-box;
+  border-bottom: 1px solid var(--ui-divider); background: var(--ui-bg); color: var(--ui-text-2); font-size: 12.5px; }
+.cc-fsum.is-empty:not(:has(.cc-col-filtered)) { display: none; }
+.cc-fsum-count { margin-right: 2px; }
+.cc-fsum-chip, .cc-fsum .cc-col-filtered.is-inline { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; margin: 0; padding: 0 2px 0 9px;
+  border: 0; border-radius: 12px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 12.5px; font-weight: 600; }
+.cc-fsum .cc-col-filtered.is-inline { padding-right: 6px; }
+.cc-fsum-x { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ui-pill-text); font: 600 15px/1 var(--ui-font); cursor: pointer; }
+.cc-fsum-x:hover, .cc-fsum-x:focus-visible { background: var(--ui-bg); }
+.cc-fsum-cols:empty { display: none; }
+.cc-fsum-clear { margin-left: 4px; font-size: 12.5px; }
+:root .cc-app .cc-main tbody tr.cc-group-row > td { height: 28px; padding: 0 8px; background: var(--ui-tint); color: var(--ui-text); border-bottom: 1px solid var(--ui-divider); }
+.cc-group-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 6px; border: 0; border-radius: var(--ui-radius);
+  background: transparent; color: var(--ui-text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.cc-group-btn:hover, .cc-group-btn:focus-visible { background: var(--ui-selected); color: var(--ui-pill-text); }
+.cc-group-chev { width: 12px; text-align: center; }
+.cc-group-n { margin-left: 4px; padding: 0 7px; border-radius: 9px; border: 1px solid var(--ui-field); background: var(--ui-bg); color: var(--ui-text); font-weight: 600; }
+.cc-pager-note::before { content: "·"; margin-right: 8px; }

@@ -47,6 +47,34 @@ public final class ActionContext {
     public void info(String message) { log("info", message); }
     public void warn(String message) { log("warning", message); }
 
+    private volatile String healedBy;
+    private volatile java.util.function.Consumer<String> healSink;
+
+    /**
+     * A UI element was found by a fallback (self-healing), not by its first locator: writes the warning line and
+     * remembers the strategy that found it, so the runner marks the step as healed (event step.healed) and One
+     * CommandCenter counts it on the run.
+     */
+    public void healed(String by) { healed(by, "Captured object found by its " + by + " (self-healing)"); }
+
+    /** As {@link #healed(String)}, with the toolkit's own warning line. */
+    public void healed(String by, String message) {
+        String b = by == null || by.isBlank() ? "fallback" : by.strip();
+        healedBy = b;
+        warn(message);
+        java.util.function.Consumer<String> sink = healSink;
+        if (sink != null) sink.accept(b);
+    }
+
+    /** The strategy that found an element by a fallback in this step, or null when nothing healed. */
+    public String healedBy() { return healedBy; }
+
+    /** Set by the runner: told the strategy each time this step heals (the step's context may be made more than once). */
+    public ActionContext onHealed(java.util.function.Consumer<String> sink) {
+        this.healSink = sink;
+        return this;
+    }
+
     public <T> T session(String name, Class<T> kind) {
         Object o = sessions.get(name);
         if (o == null) throw new OoaException("SESSION.NOT_FOUND", "Session '" + name + "' is not open",

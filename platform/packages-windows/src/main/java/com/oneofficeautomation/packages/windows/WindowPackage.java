@@ -118,7 +118,7 @@ public final class WindowPackage {
         UiGuard.before(ctx);
         List<SelfHealing.Candidate> chain = SelfHealing.chain(new SelfHealing.Candidate("title", title), alternatives, WINDOW_ORDER, WindowPackage::windowQuery);
         try {
-            return SelfHealing.locate(chain, c -> resolve(c, all()), (long) (timeoutSeconds * 1000), SelfHealing.SYSTEM, 300, () -> UiGuard.before(ctx), ctx::warn, ctx::checkCancelled).element();
+            return SelfHealing.locate(chain, c -> resolve(c, all()), (long) (timeoutSeconds * 1000), SelfHealing.SYSTEM, 300, () -> UiGuard.before(ctx), ctx).element();
         } catch (ActionException e) {
             if (!"UI.ELEMENT_NOT_FOUND".equals(e.code())) throw e;
             throw new ActionException("WINDOW.NOT_FOUND", timeoutSeconds > 0 ? "Window '" + title + "' did not appear within " + timeoutSeconds + " s" : "No visible window title matches '" + title + "'",

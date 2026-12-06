@@ -83,7 +83,7 @@ The start is recorded in the Audit Trail (`run.start`) and the runner is woken a
 | `success` | Ended normally (including Stop agent with status success) | History |
 | `failed` | Ended with an error, or failed before it could start | History |
 | `stopped` | Stopped by a person (or a cancelled workflow) | History |
-| `suspended` | A long-running agent ended for now to wait (section 3.1); its runner is free; a new run carries on later | Agent Activity > Suspended |
+| `suspended` | A long-running agent ended for now to wait (section 3.1); its runner is free; a new run carries on later | Agent Activity > Suspended; also In progress as **Waiting for a person** when it waits for a task (section 3.2) |
 
 Transitions:
 
@@ -142,6 +142,36 @@ may see, a run the user may see. The callback route is public but needs the toke
 address), takes at most 64 KB and works once; with an IP allow list (Settings), the calling system must be on it. The steps only work in runs from One CommandCenter
 (`LONGRUN.NOT_AVAILABLE` in Studio and on the command line). Limits: waits and timeouts up to 365 days, saved values up
 to 1,000,000 characters, 20 callback URLs per run. Every suspend, callback, resume and cancel is audited.
+
+### 3.2 What the runs list shows (Phase 3.7)
+
+**Waiting for a person.** A suspended run whose open wait is a task (approval or form in the Task inbox) needs a person
+to carry on, so the runs list shows it as **Waiting for a person** in Agent Activity > In progress as well as in
+Suspended. Runs waiting for a time, a work item, another run or a callback carry on by themselves and stay only in
+Suspended. A resumed run keeps the status `suspended` but has no open wait, so it is not counted.
+
+- `GET /api/runs` takes `filter=progress` (queued and running runs plus runs waiting for a person; `filter=active` keeps
+  its old meaning) and the status value `waiting_person`, alone or in the status list.
+- With `filter=history` (runs that ended), `from` and `to` apply to when the run ended, as the Home figures count
+  (Phase 3.6); with the other filters they apply to when it was asked for.
+- Each row whose run has an open wait carries `waiting_for: {kind, ref}`, read for the whole page in one query. For a
+  task, `ref` is the task id; the **Waiting for** column links to it in the Task inbox (`#/inbox?task=ID`).
+- The In progress summary line adds "· N waiting for a person".
+
+**Healed steps.** When a captured object is found by a fallback locator instead of its first one (self-healing), the
+step's context records the heal (`ActionContext.healed(by)`) and the runner sends a `step.healed` event with `by` (the
+locator kind that found it) before the step's finished or failed event. One CommandCenter counts these events into
+`runs.healed_steps` when it stores them; a batch of events sent twice is counted once.
+
+- Rows carry `healed_steps`; `GET /api/runs` takes `healed=1` (runs with at least one healed step).
+- Completed runs show a **Healed** column ("2 steps", with the tip "Found by a fallback locator; update the captured
+  objects"). The run's step list marks each healed step and names the locator that found it.
+- Runners from before this change send no such event; their runs show nothing. Old runs are not searched.
+
+**Runner kind.** Rows carry the runner's `device_type`. The kind is **Serverless** for a serverless runner, otherwise it
+comes from the run mode (section 8): **Attended**, **Headless**, or **Unattended** when no mode is set. `GET /api/runs`
+takes `kind=` with a comma list of `attended`, `unattended`, `headless` and `serverless`. The **Runner kind** column is
+on both tabs, hidden at first (Columns shows it); the CSV export includes it.
 
 ## 4. What ends a run with an error before or during the run
 
