@@ -2145,7 +2145,10 @@ public final class Platform {
         rolesOf.put(name, roles);
         if (fallback != null && fallback.equals(name)) throw new OoaException("CR.BAD_INPUT", "A connection cannot be its own fallback", "Choose another connection, or none.");
         if (fallback != null && !rolesOf.containsKey(fallback)) throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + fallback + "'", "Choose one of the saved connections.");
-        for (String start : next.keySet()) {
+        // the saved connection first, so a loop is named from it, whatever order the database returns the rows in
+        List<String> starts = new ArrayList<>(List.of(name));
+        for (String k : next.keySet()) if (!k.equals(name)) starts.add(k);
+        for (String start : starts) {
             List<String> path = new ArrayList<>(List.of(start));
             for (String at = next.get(start); at != null; at = next.get(at)) {
                 boolean loop = path.contains(at);
