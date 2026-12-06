@@ -213,7 +213,8 @@ so roles, budgets, limits, masking, content checks and the AI calls record apply
 | instructions | "You are a careful business assistant …" | Role, policy and rules |
 | role, action_plan | none | Who the agent acts as; the order in which to use the tools and when to stop or ask |
 | tools | required | Ids of the agents it may call (their descriptions and inputs tell the model what they do) |
-| sensitive_tools | none | Agent ids (and `mcp:NAME`, `mcp:*`) that need a person's approval before each call: the person at the runner, or with nobody there the approvers in their Task inbox |
+| sensitive_tools | none | Agent ids (and `mcp:NAME`, `mcp:*`, `a2a:NAME`, `a2a:*`) that need a person's approval before each call: the person at the runner, or with nobody there the approvers in their Task inbox |
+| outside_tools | none | Names of MCP servers and A2A agents from Manage > Outside tools (section 9.1) |
 | approvers, approval_timeout_seconds | none, 600 | Who is asked when nobody is at the runner (`user:NAME`, `role:NAME`); empty: the AI guardrails policy's approvers, else the call is refused at once. No answer in time is no. |
 | max_steps | 8 | Maximum model turns |
 | max_tokens_total | 60,000 | Stop when this many tokens have been used |
@@ -224,7 +225,9 @@ so roles, budgets, limits, masking, content checks and the AI calls record apply
 Outputs: `answer`, `status` (`completed`, `limit_reached`, `stopped`, `blocked` by the step's toxicity guardrail; with
 output fields also `failed` or `cancelled`),
 `outputs` (requested output fields), `trace` (each model turn and tool call) and `tokens`. The action's time limit is
-30 minutes. Tool agents travel with the run like child agents.
+30 minutes. Tool agents travel with the run like child agents, but only from folders the run's user may run: a tool
+agent in any other folder fails the run when a runner claims it (`CR.FORBIDDEN`, naming the agent and the folder;
+Phase 4.9f).
 
 Code analysis checks AI agent steps with three rules (Phase 4.6, [document 08](08-repository-versions-and-templates.md),
 section 11):
@@ -239,6 +242,48 @@ section 11):
 
 Under a folder's AI guardrails policy the step also runs the prompt-injection check and the tool rules (section 3.1);
 they stop the step with `AI.PROMPT_INJECTION` or `AI.TOOL_BLOCKED`, which the run shows as failed.
+
+### 9.1 Outside tools: MCP servers and A2A agents per folder (Phase 4.9)
+
+Administrators keep a list of systems outside OOA that AI agents may use, on **Manage > Connections > Outside tools**.
+Each entry is an MCP server (Model Context Protocol over HTTP) or an A2A agent (the Agent2Agent protocol, version 1.0,
+JSON-RPC binding).
+
+| Field | Rule |
+| --- | --- |
+| Name | Letters, digits, `.`, `_`, `-`, up to 60, unique without regard to case. Steps, rules and approvals name it `mcp:NAME` or `a2a:NAME`. |
+| Kind | `mcp` or `a2a` |
+| Address | `https://` anywhere; `http://` only when every address of the host is on this computer or a private network (loopback, 10/8, 172.16/12, 192.168/16, link-local, IPv6 unique-local). No user name or password in the address (`OUTSIDE.BAD_ADDRESS`, `OUTSIDE.NOT_HTTPS`). The same rule applies to the MCP toolkit and the AI agent step's own `mcp_server_url`, and to the A2A toolkit. The host must also pass the outbound host rules of Settings. |
+| Folder | The folder whose agents may use it, with its subfolders; empty means every folder |
+| Token | A vault reference (vault folder/credential/attribute), never the token itself. A run reads it through the run's vault, so the run's user must use that vault folder. |
+| Tools offered | MCP only: the tools agents may use; empty offers every tool (the page marks such entries) |
+| Tools that need approval | MCP: tool names, or `*`; A2A: any entry means each message needs approval |
+| Switched on | Off: steps that name it stop with `OUTSIDE.SWITCHED_OFF` |
+
+Seeing an entry needs View on its folder. Adding, changing, switching off, deleting and testing need the permission
+`outside_tools.manage` (administrators at first) and Manage on the entry's folder (on the old and the new folder when
+it moves). **Test connection** reads the token for that test only (the tester must use its vault folder) and shows the
+MCP server's name and tools, or the A2A agent's card (name, version, description, skills). Every change and test is in
+the Audit Trail (`outside_tool.create`, `update`, `enable`, `disable`, `delete`, `test`).
+
+**In an AI agent step** (`outside_tools`), the runner asks One CommandCenter for each entry by name while the step runs.
+One CommandCenter answers only when the agent's folder is the entry's folder or below it and the entry is switched on
+(`OUTSIDE.NOT_FOUND`, `OUTSIDE.NOT_FOR_FOLDER`, `OUTSIDE.SWITCHED_OFF`); outside One CommandCenter there is no registry
+(`OUTSIDE.NOT_AVAILABLE`). An MCP server's tools become tools of the agent (only those the entry offers); an A2A agent
+becomes one tool that sends it a message (with an optional conversation and task id) and waits up to 300 seconds, or
+the step's remaining time, for the task to end or to need more input. Approval is needed when the entry says so or when
+`sensitive_tools` names `mcp:TOOL`, `mcp:NAME`, `mcp:*`, `a2a:NAME` or `a2a:*`. Tool rules of the AI guardrails policy
+name them the same way (`mcp:NAME` covers a tool of that name or every tool of the server NAME). Descriptions, agent
+cards and results go through the prompt-injection check like every outside text. The trace shows each call with its
+`outside_tool`.
+
+**A2A agents toolkit** (`ooa.a2a`, Phase 4.9e): **Get agent card**, **Send message to agent** (waits up to
+`wait_seconds`, default 120, for the task; returns `status`, `text`, `task_id`, `context_id`, `data` and `result`) and
+**Get agent task**. Each names an A2A agent from the registry (`outside_tool`) or takes an address and token. Agents
+answering in the earlier 0.3 form (method names `message/send` and `tasks/get`, lower-case states) are understood too.
+Status values are the A2A task states in lower case without their prefix: `submitted`, `working`, `input_required`,
+`auth_required`, `completed`, `failed`, `canceled`, `rejected`; `answered` when the agent answered with a message and
+started no task.
 
 ## 10. Web goal agent
 
@@ -284,7 +329,7 @@ only when the name is free; inserted steps get fresh ids and stay selected for r
 | Address | `https://<address>/api/mcp` |
 | Sign-in | A user's API key, or an OAuth access token from the company's identity provider (the single sign-on issuer) |
 | OAuth checks | Signature, issuer, audience (`mcp_oauth_audience`), expiry and, when set, scope (`mcp_oauth_scope`); the token must belong to an existing, enabled account; it works for MCP only, never as a console session. Assistants find the issuer at `/.well-known/oauth-protected-resource`, and a 401 points them there. |
-| What is offered | The agents an administrator lists (Settings > AI assistants, `mcp_agents`), that the user may see, with their inputs as the tool's input schema; Credential inputs are never offered |
+| What is offered | The agents an administrator lists (Settings > AI assistants, `mcp_agents`) that the user may run (Run access on the agent's folder, checked for both listing and calling since Phase 4.9f), with their inputs as the tool's input schema; Credential inputs are never offered |
 | Runner, wait | The runner given in `mcp_runner`; each call waits up to `mcp_timeout_seconds` (10-3600, default 120) |
 | Runs | Normal runs with source `mcp` at priority 5, as that user and with their permissions, in Agent Activity and the audit trail |
 
@@ -295,6 +340,8 @@ only when the name is free; inserted steps get fresh ids and stay selected for r
 | Action | Permission |
 | --- | --- |
 | Manage and test model connections | `connections.manage` |
+| See outside tools | View on the entry's folder |
+| Add, change, test and delete outside tools | `outside_tools.manage` and Manage on the entry's folder |
 | See AI governance | `audit.view` |
 | See and run Prompt Skills | `skills.view` |
 | Create and change own Prompt Skills | `skills.manage` |

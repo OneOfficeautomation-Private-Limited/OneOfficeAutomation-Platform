@@ -453,6 +453,18 @@ agent steps. **New connection**: **Name**, **Toolkit**, **Description** and the 
 are vault references, read when the agent runs, as the person it runs as. Leave a setting empty to set it on each
 step instead. Deleting a connection makes steps that use it fail until another is chosen.
 
+**Manage > Connections > Outside tools** (see it with View on the entry's folder; change it with **Manage outside
+tools**, `outside_tools.manage`, which only administrators have at first, plus Manage on the folder): MCP servers and
+A2A agents outside OOA that AI agent steps in a folder may use by name. **Add outside tool**: a **Name** (steps and
+tool rules call it `mcp:NAME` or `a2a:NAME`), the **Kind**, its **Address** (`https://`; `http://` only for this
+computer or a private network), the **Folder whose agents may use it** (empty: every folder), the **Token** as a vault
+reference (folder/credential/attribute; the run's user must use that vault folder), **Tools offered** (MCP: one name
+per line; empty offers every tool and the list marks it **Every tool**, so list the ones agents need), **Tools that
+need approval** (one per line, or tick that all need it; for an A2A agent, each message), and a **Description**.
+**Test connection** connects with the token and shows the server's tools (press **Use these tools** to take them as
+the list) or the agent's card. Switch an entry off from its **⋯** menu to stop every step that names it at once,
+without deleting it. Every change and test is in the Audit Trail.
+
 ## 9. Toolkits
 
 **Manage > Agent ToolKits** (needs `toolkits.manage`) lists every toolkit with its **State** (On or Off),
