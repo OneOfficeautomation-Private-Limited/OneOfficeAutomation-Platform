@@ -356,7 +356,7 @@ at least one enabled **Run AI agent** step, among the agents the person may see.
 | Feedback | Thumbs up and down given on the agent's runs (AI agent steps and "Why did this fail?" answers) |
 | Last run, findings | The latest run, and the code analysis errors and warnings of the live version |
 
-Clicking an agent opens a panel with the same figures for each AI agent step (its connection, model, number of tools
+Clicking an agent opens a panel with the same figures for each AI agent step (its connection, model, number of tools with its outside tools
 and limits; the runs with AI calls from that step; failed runs that stopped at that step; tokens, cost and feedback)
 and the latest 20 feedback comments. The page never opens agent files: the AI agent steps of each version are indexed
 at check-in, and versions made live without one are indexed once at start and then every hour by the leading node.
