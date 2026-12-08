@@ -39,6 +39,12 @@ describe("the console's scrolling and tabs", () => {
     expect(bad.map((r) => r.sel)).toEqual([]);
   });
 
+  it("lets the Details panel's tab bar grow to two rows instead of shrinking over the fields", () => {
+    const bar = all.filter(({ sel }) => sel === ".st-right .ui-tabs > .ui-tab-list");
+    expect(bar.some((r) => /flex-wrap\s*:\s*wrap/.test(r.body))).toBe(true);
+    expect(bar.some((r) => /flex-shrink\s*:\s*0/.test(r.body))).toBe(true);
+  });
+
   it("gives tabs in the main area a least height, not a fixed one", () => {
     const tabRules = all.filter(({ sel }) => sel.includes(".cc-main [role=\"tab\"]"));
     expect(tabRules.length).toBeGreaterThan(0);

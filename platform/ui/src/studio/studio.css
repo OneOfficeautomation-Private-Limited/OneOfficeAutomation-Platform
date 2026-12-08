@@ -1299,6 +1299,9 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-page > .ov-tabs { flex: none; }
 /* layout fixes 27 Nov, item 6: the Details panel's tabs wrap onto a second row in a narrow panel instead of the last one being cut off */
 .st-right .ui-tabs > .ui-tab-list { flex-wrap: wrap; overflow-x: visible; }
+/* ...and the bar grows to two rows: in the panel's column it would otherwise shrink back to one row's height (its
+   min-height), and the second row (Dependencies, at 1366 px) would lie over the step's fields */
+.st-right .ui-tabs > .ui-tab-list { flex-shrink: 0; }
 /* Phase 1.3: the "+" between two step cards, on the line between them; shown on hover of the card below it or on keyboard
    focus (white on --ui-accent 4.7:1, the accent on white 4.7:1). The place the next action goes, above the action list. */
 .st-step-list > li { position: relative; }
