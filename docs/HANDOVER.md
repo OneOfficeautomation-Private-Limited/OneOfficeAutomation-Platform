@@ -187,6 +187,20 @@ These branches are on GitHub with work that is **not** in master. For each one:
 | F7 | 8 Nov item 10: how global values appear in the variable list | S | Research first. |
 | F8 | Document Automation upgrade: next phases | L | Follow the DocFlow handover (`integration/document-intelligence/handover-2026-12-02.md`). Release DocFlow first, then pin it here. |
 
+### H. Portals: owner-only sign-in and "Coming soon" (started 8 Dec, not finished, nothing deployed)
+
+The owner asked (6 Dec) for one sign-in in front of docs, downloads, support and store, used only by them, with a
+public "Coming soon" front page. The plan, the owner's answers, what is built and the exact steps left are in
+**`docs/SIGN-IN-GATE.md` on branch `gate/owner-sign-in` of OneOfficeAutomation-Downloads** (3 commits, pushed, no PR).
+The credential is on the owner's PC in `C:\Users\virup\OOA Portal Keys\` (never in a repo).
+
+| # | Item | Size | Next action |
+|---|---|---|---|
+| H1 | Finish the gate in the downloads repo | S | <ul><li>The workflow step that runs `deploy/vps/gate/sync-gate.sh`.</li><li>`deploy/vps/gate/**` in the push paths.</li><li>The downloads compare reads `build-id.txt` over SSH, not the public URL.</li><li>A CI job that runs `deploy/vps/gate/test-gate.sh` (real nginx 1.24): make it pass.</li></ul> |
+| H2 | Copy it to Docs, Support and Store | S | `deploy/vps/gate/` (identical), the `deploy-static.sh` change, the workflow step, the CI job and the doc. Then merge to `main` in each, one commit per item. |
+| H3 | Owner steps | S | <ul><li>The org secret `PORTAL_GATE_HTPASSWD`: the owner pastes the hash line.</li><li>Run each deploy workflow once.</li><li>The root step on the VPS: `gate.sh on <app>` for the four portals.</li></ul> |
+| H4 | Check each site in a browser | S | Signed out: Coming soon at `/`, a sign-in box everywhere else, robots `Disallow: /`. Signed in (the owner types it): the content. Undo per site: `gate.sh off <app>`. |
+
 ### G. Local housekeeping (only on the machine used so far)
 
 - About 70 git worktrees under `.claude/worktrees/` and in temp folders, mostly from builder agents. Before you remove
