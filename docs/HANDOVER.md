@@ -188,17 +188,17 @@ These branches are on GitHub with work that is **not** in master. For each one:
 | F7 | 8 Nov item 10: how global values appear in the variable list | S | Research first. |
 | F8 | Document Automation upgrade: next phases | L | Follow the DocFlow handover (`integration/document-intelligence/handover-2026-12-02.md`). Release DocFlow first, then pin it here. |
 
-### H. Portals: owner-only sign-in and "Coming soon" (built and tested 8 Dec, not merged, nothing deployed)
+### H. Portals: owner-only sign-in and "Coming soon" (merged and deployed 8 Dec with the sign-in off; owner steps H3-H4 left)
 
 The owner asked (6 Dec) for one sign-in in front of docs, downloads, support and store, used only by them, with a
 public "Coming soon" front page. The plan, the owner's answers, what is built and the exact steps left are in
-**`docs/SIGN-IN-GATE.md` on branch `gate/owner-sign-in`**, in each of OneOfficeAutomation-Docs, -Downloads, -Support and -Store (pushed, no PR; the CI test is green in all four).
+**`docs/SIGN-IN-GATE.md` on branch `gate/owner-sign-in`**, in each of OneOfficeAutomation-Docs, -Downloads, -Support and -Store (merged into `main` on 8 Dec; the CI test is green in all four).
 The credential is on the owner's PC in `C:\Users\virup\OOA Portal Keys\` (never in a repo).
 
 | # | Item | Size | Next action |
 |---|---|---|---|
 | H1 | Finish the gate in the downloads repo | S | **Done 8 Dec** (Downloads `gate/owner-sign-in`, up to `764bc07`): the deploy step, the push paths, the compare over SSH, the CI job `sign-in-gate` (green: every check passes on nginx 1.24) and a README section. |
-| H2 | Copy it to Docs, Support and Store | S | **Copied 8 Dec**, branch `gate/owner-sign-in` in each (Docs `a0170cc`, Support `0aa8252`, Store `a6eb1c3`); `deploy/vps/gate/` is identical, CI green in all three. **Left:** merge each branch into `main` (needs the owner's OK). With the sign-in still off, the sites look the same after the deploy. |
+| H2 | Copy it to Docs, Support and Store | S | **Copied 8 Dec**, branch `gate/owner-sign-in` in each (Docs `a0170cc`, Support `0aa8252`, Store `a6eb1c3`); `deploy/vps/gate/` is identical, CI green in all three. **Merged 8 Dec** with the owner's OK: `main` fast-forwarded to the gate branch in all four repos (Docs `a0170cc`, Downloads `764bc07`, Support `0aa8252`, Store `a6eb1c3`). The deploys and CI passed; the Coming soon page is on the server; the sites are still open (sign-in off). Next: H3. |
 | H3 | Owner steps | S | <ul><li>The org secret `PORTAL_GATE_HTPASSWD`: the owner pastes the hash line.</li><li>Run each deploy workflow once.</li><li>The root step on the VPS: `gate.sh on <app>` for the four portals.</li></ul> |
 | H4 | Check each site in a browser | S | Signed out: Coming soon at `/`, a sign-in box everywhere else, robots `Disallow: /`. Signed in (the owner types it): the content. Undo per site: `gate.sh off <app>`. |
 
