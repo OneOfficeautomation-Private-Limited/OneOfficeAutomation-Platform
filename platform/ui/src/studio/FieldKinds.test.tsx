@@ -210,4 +210,20 @@ describe("an AI agent step's Outside tools", () => {
     fireEvent.click(within(group).getByRole("button", { name: "Add" }));
     expect(onArg).toHaveBeenLastCalledWith("outside_tools", ["crm", "billing"]);
   });
+
+  it("switches between the list and a variable, as the step's other list fields", async () => {
+    const onArg = vi.fn();
+    const fake = { crOutsideTools: vi.fn(async () => [{ name: "tickets", kind: "mcp", folder: null, enabled: true }]) } as unknown as StudioApi;
+    const ctx: VarsCtx = { api: fake, flow: { kind: "TaskBot", id: "a", name: "A", variables: [], steps: [] } as unknown as Flow, builtins: { sys: {}, global: {} }, agents: [], edit: vi.fn(), newVariable: vi.fn() };
+    const { unmount } = render(<VarsContext.Provider value={ctx}><StepForm step={{ id: "s1", action: "ooa.ai_agent/run", args: { outside_tools: "$names$" } }} packages={[AI]} onArg={onArg} onNote={() => {}} /></VarsContext.Provider>);
+    const sw = screen.getByRole("radiogroup", { name: "Outside tools or a variable" });   // a variable in the step: opens on Variable
+    expect(within(sw).getByRole("radio", { name: "Variable" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByDisplayValue("$names$")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Outside tools" })).toBeNull();
+    fireEvent.click(within(sw).getByRole("radio", { name: "List" }));
+    expect(await screen.findByRole("group", { name: "Outside tools" })).toBeTruthy();
+    unmount();
+    render(<VarsContext.Provider value={ctx}><StepForm step={{ id: "s1", action: "ooa.ai_agent/run", args: {} }} packages={[AI]} onArg={onArg} onNote={() => {}} /></VarsContext.Provider>);
+    expect(within(screen.getByRole("radiogroup", { name: "Outside tools or a variable" })).getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
+  });
 });

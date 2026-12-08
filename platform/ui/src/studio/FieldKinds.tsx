@@ -320,16 +320,22 @@ export function OutsideToolsField({ id, name, value, onCommit, apply }: FieldPro
   const vars = useVars();
   const [reg, setReg] = useState<OutsideToolEntry[] | null>(null);
   const [other, setOther] = useState("");
+  const [mode, setMode] = useState<"value" | "variable">(value === undefined || Array.isArray(value) ? "value" : "variable");
   useEffect(() => { if (vars) vars.api.crOutsideTools().then(setReg, () => setReg([])); }, [vars]);
-  if (value !== undefined && !Array.isArray(value))
-    return <CommitInput id={id} initial={showValue(value)} want="List" nameHint={name} onCommit={(t) => onCommit(t === "" ? undefined : t)} apply={apply} />;
-  const chosen = ((value ?? []) as unknown[]).map(String);
+  // List or Variable, as the step's other list fields: a variable holding the names is typed in the variable box
+  const source = <SourceSwitch label="Outside tools or a variable" value={mode} options={[["value", "List"], ["variable", "Variable"]]} onChange={setMode} />;
+  if (mode === "variable")
+    return <div className="st-source">{source}
+      <VariableBox id={id} name={name} value={Array.isArray(value) ? undefined : value} want="List" placeholder="$toolNames$" onCommit={onCommit} apply={apply} />
+    </div>;
+  const chosen = (Array.isArray(value) ? value : []).map(String);
   const set = (names: string[]) => onCommit(names.length ? names : undefined);
   const listed = reg ?? [];
   const rows = [...listed.map((t) => ({ name: t.name, note: (t.kind === "a2a" ? "A2A agent" : "MCP server") + (t.folder ? " · " + t.folder : "") + (t.enabled ? "" : " · off") })),
     ...chosen.filter((n) => !listed.some((t) => t.name === n)).map((n) => ({ name: n, note: "not in the registry" }))];
   const add = () => { const n = other.trim(); if (n && !chosen.includes(n)) set([...chosen, n]); setOther(""); };
   return <div className="st-source" id={id} role="group" aria-label="Outside tools">
+    {source}
     {reg === null ? <p className="st-muted">Reading One CommandCenter's outside tools…</p>
       : !listed.length && <p className="st-muted">No outside tools to pick: sign in to One CommandCenter, or add a name.</p>}
     {rows.map((t) => <label key={t.name} className="st-row-tight">
