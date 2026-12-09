@@ -1,6 +1,6 @@
 # Single sign-on plan: one account on oneofficeautomation.com for every portal
 
-Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 merged and live (Website PR #7); P4 built (Website PR #8, not merged yet).
+Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 merged and live (Website PR #7); P4 merged and live 9 Dec (Website PR #8, main 52f6d33).
 
 ## 1. The goal in one paragraph
 
