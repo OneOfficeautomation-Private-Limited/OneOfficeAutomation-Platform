@@ -156,23 +156,31 @@ address is held in one place.
 
 ## 10. Social sign-in providers (a module contract inside .com)
 
-Each provider is one file in `server/identity/providers/<key>.ts` with:
+Social sign-in is its own Website module, `server/social`, separate from the identity service so it also works when single sign-on
+is off. Each provider is one file in `server/social/providers/<key>.ts` (the list is `providers/index.ts`) with:
 
 ```ts
-type Provider = {
-  key: 'google' | 'github' | 'microsoft' | 'apple' | 'linkedin' | 'facebook' | 'x' | string;
-  label: string; icon: string;
-  settings: { name: string; label: string; secret?: boolean }[]; // shown on the admin OAuth page
-  start(ctx): Promise<{ redirect: string }>;                       // builds the provider's address with state and PKCE
-  finish(ctx): Promise<{ subject: string; email?: string; emailVerified: boolean; given?: string; family?: string }>;
-};
+interface SocialProvider {
+  key: string;                       // ^[a-z]{1,20}$, also oauth_identities.provider
+  label: string;                     // shown on buttons
+  where: string;                     // where the admin creates the keys
+  fields: { name: string; label: string; secret?: boolean; multiline?: boolean; check?: boolean; hint?: string }[];
+                                     // shown on the admin page; first clientId, then secret
+  formPost?: boolean;                // the answer arrives as a form POST (Apple)
+  start(ctx): string;                // the provider's address, with state and (where supported) PKCE
+  finish(ctx): Promise<{ subject: string; email: string; emailVerified: boolean; first: string; last: string } | null>;
+}
 ```
 
-- A provider appears only when its settings are filled in and its switch is on.
-- A verified e-mail links to an existing account. An unverified or missing e-mail (X, sometimes Facebook) asks the
-  person to type an e-mail and confirm it before the account is made.
-- One person may link several providers. Each link and unlink is logged.
-- The core never names a provider. Adding or removing one touches only its own file and its settings.
+- A provider appears only when its fields are filled in and its switch is on (or its keys are in the server settings,
+  `<KEY>_CLIENT_ID`, `<KEY>_CLIENT_SECRET`, `<KEY>_<FIELD>`). `SOCIAL_SIGNIN=off` hides them all.
+- Only `emailVerified: true` links to an existing account. An unverified or missing e-mail (X without approval, Facebook
+  always, Microsoft work accounts without `xms_edov`) goes through the confirm-e-mail step: a link that works once, within an
+  hour, only in the browser that started the sign-in.
+- One person may link several providers (My account → Sign-in methods). Each link and unlink is logged. The last method
+  can't be removed until the person has set a password.
+- The core never names a provider. Adding or removing one touches only its own file and the list.
+- Tables: `oauth_identities` (shared), `social_pending` and `social_random_password` (owned by the module).
 
 ## 11. Redirect table (old .com addresses to portals)
 

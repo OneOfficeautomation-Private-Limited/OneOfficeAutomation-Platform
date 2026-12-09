@@ -1,6 +1,6 @@
 # Single sign-on plan: one account on oneofficeautomation.com for every portal
 
-Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 built (Website PR #5, not merged, off).
+Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 built (Website PR #7).
 
 ## 1. The goal in one paragraph
 
@@ -133,7 +133,7 @@ Each phase is a branch and a pull request in its own repo. Nothing goes live unt
 `portals`: list of `{portal, role}`, `sid`), the portal registry fields, the back-channel logout message, error
 pages, the redirect table format.
 
-**P2. .com identity service (Website). Built 9 Dec: Website PR #5, branch `sso/p2-identity-service`, off until switched on.**
+**P2. .com identity service (Website). Merged and switched on 9 Dec: Website PR #5 (68aa8b6) plus packaging fix PR #6 (59ca929); no portal clients active yet.**
 - One account kind for sign-in. Customers and partner users both get an identity row. Their current tables stay
   as they are, linked by id, so nothing in CMS or deals changes.
 - OpenID addresses, signing key from the server environment (not in the repo), rotation script.
@@ -141,8 +141,8 @@ pages, the redirect table format.
 - Back-channel logout to each portal.
 - Rate limits and lockout on every sign-in path.
 
-**P3. Social providers (Website).** Microsoft, Apple, LinkedIn, Facebook and X as one file each, next to Google
-and GitHub. Account page: linked sign-in methods.
+**P3. Social providers (Website). Built 9 Dec: Website PR #7, branch `sso/p3-social-providers`, module `server/social`.** Microsoft, Apple, LinkedIn, Facebook and X as one file each, next to Google
+and GitHub. Account page: linked sign-in methods. Each provider stays hidden until the owner registers its app and saves the keys.
 
 **P4. Access (Website).**
 - Tables `portals`, `portal_access` (person, portal, role, granted by, when, removed when).
