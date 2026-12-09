@@ -1,6 +1,6 @@
 # Single sign-on plan: one account on oneofficeautomation.com for every portal
 
-Status: **plan only, nothing built** (9 Dec 2026). Agreed so far: D1-D5 of the first plan (see section 11).
+Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; nothing else built.
 
 ## 1. The goal in one paragraph
 
@@ -129,7 +129,7 @@ logged.
 
 Each phase is a branch and a pull request in its own repo. Nothing goes live until phase 9.
 
-**P1. Contracts (Platform docs, no code).** The OpenID claims (`sub`, `email`, `email_verified`, `name`,
+**P1. Contracts (Platform docs, no code). Done 9 Dec: [identity-contract.md](identity-contract.md).** The OpenID claims (`sub`, `email`, `email_verified`, `name`,
 `portals`: list of `{portal, role}`, `sid`), the portal registry fields, the back-channel logout message, error
 pages, the redirect table format.
 
@@ -223,11 +223,9 @@ Downloads; D5 one break-glass admin per portal; all social providers; extra-modu
 D6 (9 Dec): partners get their own partners. portal on the .com account; licensing gets a licenses. portal later,
 signing stays on the owner's PC.
 
-Open (my recommendation first):
-- **D7 MFA for customers:** optional at first, required for portal admins / required for everyone.
-- **D8 training and learning paths:** move to docs. / stay on .com as display content.
-- **D9 .com docs articles not present on docs.:** copy them into docs. before the redirect / drop them.
-- **D10 status page:** a page on .com / its own status. subdomain.
+D7-D10 (9 Dec, as recommended): two-step sign-in optional for customers and required for every admin; training and
+learning paths move to docs.; .com documentation articles missing on docs. are copied there before their redirect;
+the status page is a page on .com.
 
 ## Sources
 

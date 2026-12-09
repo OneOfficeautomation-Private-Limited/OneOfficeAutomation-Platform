@@ -1,0 +1,222 @@
+# Identity contract v1: oneofficeautomation.com and the portals
+
+Phase P1 of [single-sign-on-plan.md](single-sign-on-plan.md). This file is the **only** thing the parts share.
+.com (the identity service) and each portal (docs, downloads, support, store, partners, licenses) are built
+against it and never against each other's code or database.
+
+Status: **v1 draft, 9 Dec 2026.** Nothing built yet.
+
+## 1. Rules for changing this contract
+
+- Additions (a new claim, a new optional field, a new event) are allowed in v1. Every part must ignore what it
+  does not know.
+- Removing or changing the meaning of anything needs **v2**. .com then serves v1 and v2 side by side for at least
+  90 days, and each portal moves on its own timetable.
+- Every change is a pull request to this file first, then code.
+
+## 2. Names and addresses
+
+| Item | Value |
+|---|---|
+| Issuer (`iss`) | `https://oneofficeautomation.com` |
+| Discovery | `https://oneofficeautomation.com/.well-known/openid-configuration` |
+| Authorize | `/oauth2/authorize` (GET) |
+| Token | `/oauth2/token` (POST) |
+| User info | `/oauth2/userinfo` (GET, bearer access token) |
+| Public keys | `/oauth2/jwks.json` |
+| Sign out (end session) | `/oauth2/logout` (GET) |
+| Revoke | `/oauth2/revoke` (POST) |
+| Health | `/oauth2/healthz` (GET, no secrets, answers 200 or 503) |
+
+`/oauth2/` is kept apart from the existing social sign-in addresses (`/api/oauth/<provider>/start|callback`) and from
+the CMS (`/api/...`). Portals read every address from discovery, never from their own code.
+
+## 3. Sign-in flow
+
+- **Authorization code flow with PKCE (S256) for every client.** No implicit flow, no password grant.
+- Clients are confidential: each portal app and oauth2-proxy has a client id and secret (`client_secret_basic`).
+- Scopes: `openid email profile ooa.portals offline_access`.
+- `state` and `nonce` are required.
+- `prompt=none` is supported: a person already signed in on .com comes straight back with no page shown. If they are
+  not signed in, the answer is `login_required` and the portal then sends them to the normal sign-in.
+- `acr_values=mfa` asks .com for a second step (app code or passkey) before the answer. Portal admin pages ask for it.
+- `login_hint` (an e-mail address) is passed through to the sign-in page.
+- Redirect addresses must match one in the portal registry **exactly**.
+
+## 4. Tokens
+
+| Token | Form | Lifetime | Notes |
+|---|---|---|---|
+| ID token | JWT, ES256, header `kid` | 5 minutes | Read once at sign-in |
+| Access token | JWT, ES256, `aud` = client id | 15 minutes | For `/oauth2/userinfo` only |
+| Refresh token | Random, only its hash stored | 14 days, ends with the .com session | Changes on every use. A second use of an old one ends the whole chain and logs `token.refresh_reuse` |
+
+The 15-minute check: every portal uses its refresh token at least every 15 minutes. The answer `invalid_grant`
+means the person signed out, was switched off, or lost access, and the portal ends its session at once.
+
+If .com cannot be reached (timeout or 5xx), the portal keeps the session for at most **60 minutes** more, then ends
+it. Each such case is logged on the portal as `sso.idp_unreachable`.
+
+## 5. Claims
+
+Standard claims:
+
+| Claim | Meaning |
+|---|---|
+| `iss`, `aud`, `exp`, `iat`, `nonce` | As in OpenID Connect |
+| `sub` | The person's stable id on .com (UUID). Never the e-mail. Never reused. |
+| `sid` | The .com session id. Needed for sign-out |
+| `auth_time` | When the person last signed in |
+| `amr` | How: `pwd`, `otp`, `hwk` (passkey), `fed` (social provider) |
+| `acr` | `1` for one step, `mfa` for two steps |
+| `email`, `email_verified` | Tokens are only given for a verified e-mail, so `email_verified` is always `true` |
+| `name`, `given_name`, `family_name`, `locale` | From the account |
+
+Our own claims (prefix `ooa_` so they never clash with standard names):
+
+| Claim | Type | Meaning |
+|---|---|---|
+| `ooa_kind` | `customer`, `partner` or `staff` | What kind of account this is |
+| `ooa_portals` | list of `{ "portal": "store", "role": "member" }` | Every portal the person may open, with the role |
+| `ooa_groups` | list of strings | The same grants as flat strings, for oauth2-proxy: `store`, `store:member` |
+| `ooa_partner_org` | `{ "id": "…", "name": "…" }`, only for partners | The partner company |
+| `ooa_company` | string, optional | The company the person gave when registering |
+
+Portal keys and role codes use only lowercase letters and digits (`^[a-z][a-z0-9]{1,19}$`). They never contain dots or
+hyphens, because oauth2-proxy mishandles group names that contain both.
+
+## 6. Portal registry (data on .com, edited in admin)
+
+| Field | Rule |
+|---|---|
+| `key` | `^[a-z][a-z0-9]{1,19}$`, never changes |
+| `name` | Shown to people |
+| `base_url` | For example `https://store.oneofficeautomation.com` |
+| `client_id`, client secret | The secret is shown once and stored only as a hash on .com |
+| `redirect_uris` | Exact list |
+| `post_logout_redirect_uris` | Exact list |
+| `backchannel_logout_uri` | Where .com posts the sign-out message |
+| `roles` | Role codes and labels offered. Default `member` (Member) and `admin` (Admin) |
+| `auto_grant` | Optional rule, for example `partner_approved:admin` (approving a partner application grants the partners portal as admin) |
+| `public` | When true, no grant is needed to open it (for later, when a portal goes public) |
+| `active` | Off: the portal gets no tokens and disappears from menus and account pages |
+
+First rows: `docs`, `downloads`, `support`, `store`, `partners`, `licenses` (the last two inactive until built).
+
+The .com menus and pages link to portals through the registry (`{portal:docs}/path` in CMS links), so a portal's
+address is held in one place.
+
+## 7. Access grants
+
+| Field | Rule |
+|---|---|
+| `person` | The `sub` |
+| `portal` | A registry key |
+| `role` | One of that portal's roles |
+| `source` | `admin`, `auto` or `request` |
+| `granted_by`, `granted_at` | Who and when |
+| `removed_by`, `removed_at` | Empty while active |
+
+- One active grant per person per portal. Changing the role closes the old row and opens a new one, so history stays.
+- Removing a grant also sends a back-channel sign-out to that portal for that person, so the effect is immediate
+  (and at worst within 15 minutes).
+- Access requests: `pending`, then `approved` (which creates a grant with source `request`) or `declined`, with an
+  optional note. The person gets an e-mail either way.
+
+## 8. Signing out everywhere (back-channel logout)
+
+- .com POSTs `logout_token=<JWT>` (form encoded) to each portal's `backchannel_logout_uri`.
+- The token has `iss`, `aud`, `iat`, `jti`, `events: {"http://schemas.openid.net/event/backchannel-logout": {}}`, and
+  `sid` and/or `sub`. It never has `nonce`. Our extra claim `ooa_reason` is one of `signout`, `password_changed`,
+  `disabled`, `access_removed` or `admin`.
+- With `sid`: end that session. With only `sub`: end all of that person's sessions on the portal.
+- The portal answers 200 when done and 400 for a bad token. .com tries 3 times over 10 minutes and logs each try.
+  Because the 15-minute check exists, a missed message never leaves access open for long.
+
+## 9. What every portal must do
+
+1. Store the person as `identities(provider = 'ooa', subject = sub)`. portal-core already has this table.
+2. On the first sign-in only, link to an existing portal person with the same verified e-mail. After that, link only
+   by `sub`.
+3. Check that `ooa_portals` contains its own key. If not, show the no-access page with a button to
+   `https://oneofficeautomation.com/account/portals?request=<key>`.
+4. Map the role: `admin` gives the portal's built-in admin role, `member` its default role. Finer roles (Support's
+   L1-L3 and regions) stay inside the portal and are never sent back to .com.
+5. Keep its own session cookie (never a cookie shared across subdomains) and store `sid` with it.
+6. Use the refresh token every 15 minutes (section 4) and accept back-channel sign-out (section 8).
+7. Turn off local sign-up and local passwords once `sso.enabled` is on, except the one break-glass admin.
+8. **Break-glass admin:** one local account, signed in at `/local-signin` (not linked from any page), password kept
+   offline by the owner. Every use writes `breakglass.used` to the portal's audit log and e-mails the owner.
+
+## 10. Social sign-in providers (a module contract inside .com)
+
+Each provider is one file in `server/identity/providers/<key>.ts` with:
+
+```ts
+type Provider = {
+  key: 'google' | 'github' | 'microsoft' | 'apple' | 'linkedin' | 'facebook' | 'x' | string;
+  label: string; icon: string;
+  settings: { name: string; label: string; secret?: boolean }[]; // shown on the admin OAuth page
+  start(ctx): Promise<{ redirect: string }>;                       // builds the provider's address with state and PKCE
+  finish(ctx): Promise<{ subject: string; email?: string; emailVerified: boolean; given?: string; family?: string }>;
+};
+```
+
+- A provider appears only when its settings are filled in and its switch is on.
+- A verified e-mail links to an existing account. An unverified or missing e-mail (X, sometimes Facebook) asks the
+  person to type an e-mail and confirm it before the account is made.
+- One person may link several providers. Each link and unlink is logged.
+- The core never names a provider. Adding or removing one touches only its own file and its settings.
+
+## 11. Redirect table (old .com addresses to portals)
+
+| Field | Rule |
+|---|---|
+| `from_path` | Exact path, or a prefix ending in `*` |
+| `to` | Full address, may use `{portal:<key>}` and `{rest}` (the part after the prefix) |
+| `code` | 301 (default) or 302 while testing |
+| `active`, `note` | |
+
+A CI job opens every active `from_path` and expects the code and the target.
+
+## 12. Audit events
+
+Each event has: `at`, `event`, `sub` (if known), `actor` (the admin, if any), `portal` (if any), `ip`, `user_agent`
+(cut to 300 characters), `detail` (JSON, never a password, token or secret).
+
+| Event | Written by |
+|---|---|
+| `signin.success`, `signin.failure`, `signin.locked` | .com |
+| `mfa.enrolled`, `mfa.removed`, `mfa.challenge_failed` | .com |
+| `provider.linked`, `provider.unlinked` | .com |
+| `access.granted`, `access.removed`, `access.requested`, `access.request_decided` | .com |
+| `token.issued`, `token.refresh_reuse` | .com |
+| `logout.sent`, `logout.failed` | .com |
+| `key.rotated` | .com |
+| `sso.signin`, `sso.no_access`, `sso.idp_unreachable`, `sso.logout_received` | each portal |
+| `breakglass.used` | each portal |
+
+Kept for 400 days, searchable in each admin, CSV export.
+
+## 13. Keys and secrets
+
+- The token signing key (ES256) is created on the server and lives in a root-only file next to the Website's
+  environment file. It is never in a repository.
+- New key every 90 days. The old public key stays in `jwks.json` for 7 more days. A leaked key is replaced at once,
+  and every refresh token is ended.
+- Client secrets go to GitHub as repository secrets of the one repo that needs each (`SSO_CLIENT_SECRET`), not as
+  organisation secrets, because organisation secrets reach every public repo.
+
+## 14. Health and the synthetic check
+
+- Every part answers `GET /healthz` (portals) or `GET /oauth2/healthz` (.com) with 200 or 503 and a short JSON body
+  (`{"ok":true,"version":"…"}`). No personal data.
+- The synthetic check signs in a test account (no portal admin rights) through `prompt=login`, opens each portal's
+  first page, and signs out. It runs every 5 minutes. Two failures in a row send an alert.
+
+## 15. Decisions recorded with this contract
+
+- D7: two-step sign-in is optional for customers and required for every admin (on .com and in portals).
+- D8: training and learning paths move to docs.
+- D9: .com documentation articles missing on docs. are copied there before their redirect goes live.
+- D10: the status page is a page on .com, fed by the health checks.
