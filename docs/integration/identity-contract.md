@@ -4,7 +4,7 @@ Phase P1 of [single-sign-on-plan.md](single-sign-on-plan.md). This file is the *
 .com (the identity service) and each portal (docs, downloads, support, store, partners, licenses) are built
 against it and never against each other's code or database.
 
-Status: **v1 draft, 9 Dec 2026.** Nothing built yet.
+Status: **v1, 9 Dec 2026.** The .com side is built in P2 (Website branch `sso/p2-identity-service`, off until switched on).
 
 ## 1. Rules for changing this contract
 
@@ -40,6 +40,10 @@ the CMS (`/api/...`). Portals read every address from discovery, never from thei
 - `prompt=none` is supported: a person already signed in on .com comes straight back with no page shown. If they are
   not signed in, the answer is `login_required` and the portal then sends them to the normal sign-in.
 - `acr_values=mfa` asks .com for a second step (app code or passkey) before the answer. Portal admin pages ask for it.
+  Until P5 (two-step sign-in) every token carries `acr: "1"`, `prompt=login` and `max_age` are refused with
+  `invalid_request`, and `amr` is not sent.
+- A signed-out person is sent to `/signin?continue=<the authorize address>`; the sign-in pages (customer, partner and
+  social buttons) only accept a continue address that starts with `/oauth2/authorize?`.
 - `login_hint` (an e-mail address) is passed through to the sign-in page.
 - Redirect addresses must match one in the portal registry **exactly**.
 
@@ -100,8 +104,10 @@ hyphens, because oauth2-proxy mishandles group names that contain both.
 | `auto_grant` | Optional rule, for example `partner_approved:admin` (approving a partner application grants the partners portal as admin) |
 | `public` | When true, no grant is needed to open it (for later, when a portal goes public) |
 | `active` | Off: the portal gets no tokens and disappears from menus and account pages |
+| `serves` | The portal keys this client opens; a portal serves itself. Added in P2 for the oauth2-proxy client `gate`, which serves `docs` and `downloads` |
+| `listed` | Shown on menus and account pages (false for `gate`) |
 
-First rows: `docs`, `downloads`, `support`, `store`, `partners`, `licenses` (the last two inactive until built).
+First rows (all inactive until each portal's phase): `docs`, `downloads`, `support`, `store`, `partners`, `licenses`, and `gate` (the oauth2-proxy client for docs and downloads).
 
 The .com menus and pages link to portals through the registry (`{portal:docs}/path` in CMS links), so a portal's
 address is held in one place.
@@ -193,6 +199,7 @@ Each event has: `at`, `event`, `sub` (if known), `actor` (the admin, if any), `p
 | `token.issued`, `token.refresh_reuse` | .com |
 | `logout.sent`, `logout.failed` | .com |
 | `key.rotated` | .com |
+| `client.secret_set`, `client.on`, `client.off` | .com (added in P2) |
 | `sso.signin`, `sso.no_access`, `sso.idp_unreachable`, `sso.logout_received` | each portal |
 | `breakglass.used` | each portal |
 

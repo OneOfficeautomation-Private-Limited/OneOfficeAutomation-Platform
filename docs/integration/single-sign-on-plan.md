@@ -1,6 +1,6 @@
 # Single sign-on plan: one account on oneofficeautomation.com for every portal
 
-Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; nothing else built.
+Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 built (Website PR #5, not merged, off).
 
 ## 1. The goal in one paragraph
 
@@ -133,7 +133,7 @@ Each phase is a branch and a pull request in its own repo. Nothing goes live unt
 `portals`: list of `{portal, role}`, `sid`), the portal registry fields, the back-channel logout message, error
 pages, the redirect table format.
 
-**P2. .com identity service (Website).**
+**P2. .com identity service (Website). Built 9 Dec: Website PR #5, branch `sso/p2-identity-service`, off until switched on.**
 - One account kind for sign-in. Customers and partner users both get an identity row. Their current tables stay
   as they are, linked by id, so nothing in CMS or deals changes.
 - OpenID addresses, signing key from the server environment (not in the repo), rotation script.
