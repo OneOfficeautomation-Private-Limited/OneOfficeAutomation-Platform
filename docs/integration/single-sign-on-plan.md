@@ -1,6 +1,6 @@
 # Single sign-on plan: one account on oneofficeautomation.com for every portal
 
-Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 built (Website PR #7).
+Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 merged and live (Website PR #7); P4 built (Website PR #8, not merged yet).
 
 ## 1. The goal in one paragraph
 
@@ -144,11 +144,12 @@ pages, the redirect table format.
 **P3. Social providers (Website). Built 9 Dec: Website PR #7, branch `sso/p3-social-providers`, module `server/social`.** Microsoft, Apple, LinkedIn, Facebook and X as one file each, next to Google
 and GitHub. Account page: linked sign-in methods. Each provider stays hidden until the owner registers its app and saves the keys.
 
-**P4. Access (Website).**
-- Tables `portals`, `portal_access` (person, portal, role, granted by, when, removed when).
+**P4. Access (Website). Built 9 Dec: Website PR #8, branch `sso/p4-portal-access`, sub-module `server/identity/access`.**
+- Tables `identity_portals`, `identity_access` (from P2) and `identity_access_requests` (new, made on first use).
 - Admin: a Portals page (the registry) and a Portal access panel on each customer and partner page; bulk grant.
 - Person: "Your portals" on the account page, "Request access" button, e-mail on grant and on removal.
 - Every change goes to the activity log.
+- Also built: access requests page with approve/decline and a note, dashboard count, removal signs the person out of that portal only.
 
 **P5. MFA (Website).** App codes (TOTP) and passkeys; required for admins; optional for customers, then
 required for portal admins. Recovery codes.

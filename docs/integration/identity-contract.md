@@ -128,6 +128,27 @@ address is held in one place.
   (and at worst within 15 minutes).
 - Access requests: `pending`, then `approved` (which creates a grant with source `request`) or `declined`, with an
   optional note. The person gets an e-mail either way.
+- Removing a grant revokes the person's refresh tokens for that portal and for any client whose `serves` includes it
+  (for example `gate` for docs and downloads). The website session and the person's other portals are not touched.
+- A person has at most one `pending` request per portal, and cannot ask for a portal they already have, a portal that
+  is off, not listed, public, or has no roles.
+
+Built in the Website repo (P4), `server/identity/access`:
+
+| Address (website) | Who | Does |
+|---|---|---|
+| `GET /api/admin/identity/portals` | Full admins | The registry with grant counts; never the secret hash |
+| `PUT /api/admin/identity/portals/{key}` | Full admins | Name, base URL, redirect URIs, post-logout URIs, back-channel URI, roles, listed |
+| `POST /api/admin/identity/portals/{key}/secret` | Full admins | New client secret, returned once; only its SHA-256 is kept |
+| `POST /api/admin/identity/portals/{key}/active` | Full admins | `{on}`; on needs a secret (or a serving client) and roles |
+| `GET /api/admin/identity/access?kind=&id=` | Staff who can see that kind of person | Current grants, history, requests, grantable portals |
+| `POST /api/admin/identity/access` / `access/remove` / `access/bulk` | Staff who can edit that kind of person | Grant or change role; remove; same grant for many |
+| `GET /api/admin/identity/requests?status=` | As above | `pending` (default), `approved`, `declined`, `all` |
+| `POST /api/admin/identity/requests/{id}/approve` / `decline` | As above | `{role, note}` |
+| `GET /api/account/portals`, `POST /api/account/portals/request` | The signed-in person | Their portals, what they can ask for, pending requests; ask (`{portal, note}`) |
+
+Audit events: `access.granted`, `access.removed`, `access.requested`, `access.request_decided`, `client.secret_set`,
+`client.on`, `client.off`, `client.changed`.
 
 ## 8. Signing out everywhere (back-channel logout)
 
