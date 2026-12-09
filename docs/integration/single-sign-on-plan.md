@@ -1,6 +1,6 @@
 # Single sign-on plan: one account on oneofficeautomation.com for every portal
 
-Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 merged and live (Website PR #7); P4 merged and live 9 Dec (Website PR #8, main 52f6d33); P5 built 9 Dec (Website branch `sso/p5-two-step`), waiting for review.
+Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 merged and live (Website PR #7); P4 merged and live 9 Dec (Website PR #8, main 52f6d33); P5 merged and live 9 Dec (Website PR #9, main 2b6651b); MFA_KEY still to be set on the VPS.
 
 ## 1. The goal in one paragraph
 
@@ -151,7 +151,7 @@ and GitHub. Account page: linked sign-in methods. Each provider stays hidden unt
 - Every change goes to the activity log.
 - Also built: access requests page with approve/decline and a note, dashboard count, removal signs the person out of that portal only.
 
-**P5. MFA (Website). Built 9 Dec: Website branch `sso/p5-two-step`, module `server/mfa`.** App codes (TOTP) and passkeys; required for admins; optional for customers, then
+**P5. MFA (Website). Merged and live 9 Dec: Website PR #9 (main 2b6651b), module `server/mfa`.** App codes (TOTP) and passkeys; required for admins; optional for customers, then
 required for portal admins. Recovery codes.
 - Module `server/mfa` with its own switch (`MFA=off`) and tables `mfa_factors`, `mfa_recovery_codes`, `mfa_pending`, `mfa_failures`
   (made on first use). App-code secrets sealed with `MFA_KEY` (generated on the VPS, never in git).
