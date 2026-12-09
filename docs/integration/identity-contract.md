@@ -39,9 +39,17 @@ the CMS (`/api/...`). Portals read every address from discovery, never from thei
 - `state` and `nonce` are required.
 - `prompt=none` is supported: a person already signed in on .com comes straight back with no page shown. If they are
   not signed in, the answer is `login_required` and the portal then sends them to the normal sign-in.
-- `acr_values=mfa` asks .com for a second step (app code or passkey) before the answer. Portal admin pages ask for it.
-  Until P5 (two-step sign-in) every token carries `acr: "1"`, `prompt=login` and `max_age` are refused with
-  `invalid_request`, and `amr` is not sent.
+- `acr_values=mfa` asks .com for a second step (app code, passkey or recovery code) before the answer. Portal admin
+  pages ask for it. A person who has none set up sees a page that sends them to their security settings.
+- **Anyone with the `admin` role on the portal** (or on a portal it serves) always takes the second step before .com
+  answers, whatever the portal asked (D7).
+- `prompt=login` sends the person through the sign-in page again (`/signin?fresh=1`); they come back to the authorize
+  address with `max_age=300` instead of `prompt`. `prompt=none` cannot be combined with `login`.
+- `max_age` (seconds): a sign-in older than that signs in again, or answers `login_required` with `prompt=none`.
+- With `prompt=none`, a needed second step answers `interaction_required`.
+- Discovery lists `acr_values_supported: ["1", "mfa"]` and `prompt_values_supported: ["none", "login"]`.
+- Two-step sign-in itself (methods, limits, step-up, recovery) is the website's module `server/mfa`; its README has
+  the rules. Portals only see the result in `acr`, `amr` and `auth_time`.
 - A signed-out person is sent to `/signin?continue=<the authorize address>`; the sign-in pages (customer, partner and
   social buttons) only accept a continue address that starts with `/oauth2/authorize?`.
 - `login_hint` (an e-mail address) is passed through to the sign-in page.
@@ -70,9 +78,9 @@ Standard claims:
 | `iss`, `aud`, `exp`, `iat`, `nonce` | As in OpenID Connect |
 | `sub` | The person's stable id on .com (UUID). Never the e-mail. Never reused. |
 | `sid` | The .com session id. Needed for sign-out |
-| `auth_time` | When the person last signed in |
-| `amr` | How: `pwd`, `otp`, `hwk` (passkey), `fed` (social provider) |
-| `acr` | `1` for one step, `mfa` for two steps |
+| `auth_time` | When the person last signed in on .com (password, provider or invitation) |
+| `amr` | How, a list: first `pwd` (password) or `fed` (social provider), then `otp` (app or recovery code) or `hwk` (passkey) after a second step. Left out when unknown |
+| `acr` | `1` for one step, `mfa` for two steps. Refreshed ID tokens keep the values of the first sign-in of the chain |
 | `email`, `email_verified` | Tokens are only given for a verified e-mail, so `email_verified` is always `true` |
 | `name`, `given_name`, `family_name`, `locale` | From the account |
 
@@ -222,7 +230,7 @@ Each event has: `at`, `event`, `sub` (if known), `actor` (the admin, if any), `p
 | Event | Written by |
 |---|---|
 | `signin.success`, `signin.failure`, `signin.locked` | .com |
-| `mfa.enrolled`, `mfa.removed`, `mfa.challenge_failed` | .com |
+| `mfa.enrolled`, `mfa.removed`, `mfa.challenge_failed`, `mfa.reset`, `mfa.recovery_used` | .com (P5; admins have no `sub`, their id is in `detail.admin`) |
 | `provider.linked`, `provider.unlinked` | .com |
 | `access.granted`, `access.removed`, `access.requested`, `access.request_decided` | .com |
 | `token.issued`, `token.refresh_reuse` | .com |

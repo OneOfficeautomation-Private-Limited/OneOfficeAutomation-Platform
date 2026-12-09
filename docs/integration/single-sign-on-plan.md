@@ -1,6 +1,6 @@
 # Single sign-on plan: one account on oneofficeautomation.com for every portal
 
-Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 merged and live (Website PR #7); P4 merged and live 9 Dec (Website PR #8, main 52f6d33).
+Status (9 Dec 2026): all decisions D1-D10 taken (section 11). P1 done; P2 merged, deployed and switched on 9 Dec (Website PRs #5 and #6); P3 merged and live (Website PR #7); P4 merged and live 9 Dec (Website PR #8, main 52f6d33); P5 built 9 Dec (Website branch `sso/p5-two-step`), waiting for review.
 
 ## 1. The goal in one paragraph
 
@@ -151,8 +151,16 @@ and GitHub. Account page: linked sign-in methods. Each provider stays hidden unt
 - Every change goes to the activity log.
 - Also built: access requests page with approve/decline and a note, dashboard count, removal signs the person out of that portal only.
 
-**P5. MFA (Website).** App codes (TOTP) and passkeys; required for admins; optional for customers, then
+**P5. MFA (Website). Built 9 Dec: Website branch `sso/p5-two-step`, module `server/mfa`.** App codes (TOTP) and passkeys; required for admins; optional for customers, then
 required for portal admins. Recovery codes.
+- Module `server/mfa` with its own switch (`MFA=off`) and tables `mfa_factors`, `mfa_recovery_codes`, `mfa_pending`, `mfa_failures`
+  (made on first use). App-code secrets sealed with `MFA_KEY` (generated on the VPS, never in git).
+- Every sign-in (password, social, invitation, reset link, admin) goes through it: with a second step set up, only a 5-minute
+  pending sign-in is issued until `/signin/step` is done. 5 wrong codes end it; 10 in 15 minutes lock for 15 minutes.
+- Step-up (second step in the last 10 minutes) before password change, adding or removing a method, new recovery codes, account deletion.
+- Admins must set it up at their next sign-in; full admins can reset anyone's (logged, e-mailed); console fallback `scripts/mfa-reset.mjs`.
+- Sign-in service: `acr`/`amr` in tokens, `acr_values=mfa`, `prompt=login`, `max_age`; portal Admin role always asks (contract section 3).
+- Audit events `mfa.*` in the identity events log. Not in P5: text-message codes, "remember this device".
 
 **P6. Support and Store (portal-core `modules/sso`).**
 - "Sign in with OneOfficeAutomation". The first sign-in links to the existing portal person by verified e-mail.
