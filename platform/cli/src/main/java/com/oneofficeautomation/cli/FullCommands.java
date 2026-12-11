@@ -92,6 +92,8 @@ final class FullCommands {
             c.command("license keygen", "Make the vendor key pair (vendor build).", a -> LicenseCommand.vendor("keygen", a.pos())).passThrough("ARGS", "--out DIR");
             c.command("license issue", "Make a signed license file (vendor build).", a -> LicenseCommand.vendor("issue", a.pos()))
                 .passThrough("ARGS", "--key FILE --customer NAME --expires YYYY-MM-DD [seats] --out FILE");
+            c.command("license sync", "Sign the licenses portal's approved requests on this PC and upload the files (vendor build).", a -> LicenseCommand.vendor("sync", a.pos()))
+                .passThrough("ARGS", "--register [--device FILE] | --portal URL [--key FILE] [--device FILE] [--yes] [--dry-run]");
             c.command("release sign", "Sign a release folder's manifest (vendor build).", a -> ReleaseCommand.sign(a.o()))
                 .required("--dir", "DIR", "The release folder.").required("--version", "V", "The release version.")
                 .required("--key", "FILE", "The vendor private key.").opt("--out", "FILE", "The manifest to write.");
