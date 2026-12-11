@@ -48,7 +48,7 @@ to one piece never needs a change in another.
 | Portal registry | Website table `portals` + admin page | key, name, address, sign-in address, roles offered | per portal `active` |
 | Access grants | Website table `portal_access` + `server/identity/access.ts` | `grant`, `revoke`, `list`; the `portals` claim | none (always on once identity is on) |
 | Sign-in client for Support and Store | portal-core `modules/sso/` (own module, like `accounts`) | turns an OpenID token into a portal person and session | `sso.enabled`, `sso.localPasswords` |
-| Sign-in checker for Docs and Downloads | oauth2-proxy, its own service and config file | nginx asks it before serving any page | per site in nginx |
+| Sign-in checker for Docs and Downloads | `deploy/vps/sso-gate` in each repo: a small Node service per site (replaced oauth2-proxy, 11 Dec) | nginx asks it before serving any page | `sso-gate.sh on/off <app>` |
 | partners. and licenses. apps | own repos, each on portal-core with its own database | OpenID client like Support and Store | per portal `active` |
 | Link map (.com to subdomains) | Website CMS setting `links.portals` | one place holding each subdomain's address | edited in admin |
 
@@ -162,18 +162,24 @@ required for portal admins. Recovery codes.
 - Sign-in service: `acr`/`amr` in tokens, `acr_values=mfa`, `prompt=login`, `max_age`; portal Admin role always asks (contract section 3).
 - Audit events `mfa.*` in the identity events log. Not in P5: text-message codes, "remember this device".
 
-**P6. Support and Store (portal-core `modules/sso`).**
+**P6. Support and Store (portal-core `modules/sso`). Merged and live: Store 11 Dec, Support 11 Dec.**
 - "Sign in with OneOfficeAutomation". The first sign-in links to the existing portal person by verified e-mail.
 - Local sign-up off. Local passwords off except the break-glass admin.
 - Role from the `portals` claim (Member or Admin). Support's own L1-L3 and region roles stay inside Support.
 - Back-channel logout address. The session is checked against .com every 15 minutes and ends on removal.
 - No-access page with a link to request access.
 
-**P7. Docs and Downloads (oauth2-proxy).**
-- One oauth2-proxy service on the VPS, cookie for the two sites only.
-- nginx `auth_request` asks it before each page, with the allowed portal (docs or downloads).
-- Signed-out visitors keep the public Coming soon page while the portals are not public. Later each site can be
-  made public by one nginx switch.
+**P7. Docs and Downloads. Merged and live 11 Dec: Docs PRs #4 and #5, Downloads PRs #4 and #5 (`deploy/vps/sso-gate`).**
+- Not oauth2-proxy after all (D11): it checks one group list for every site behind it and cannot read the
+  per-portal `ooa_portals` claim without a second service, and it is an outside download on the server.
+- Instead a small Node service of our own per site (no dependencies), PM2 `ooa-sso-docs` (port 3111) and
+  `ooa-sso-downloads` (port 3112). Its sign-in checks are a copy of portal-core's tested ones (`oidc.mjs`):
+  PKCE, state, nonce, ES256 ID token, sealed refresh token, 15-minute check, 60 minutes when .com is unreachable,
+  back-channel sign-out, sign-out on to .com.
+- nginx `auth_request` asks it before every page. Signed out: the "Sign in to <site>" page; no grant: "No access
+  yet" with Request access. Settings file `/srv/portals/<app>/shared/sso.env` (secret made on the server, never shown).
+- `sso-gate.sh on <app>` takes the owner-only gate out in the same nginx change; `off` makes the site public.
+  The deploy workflow updates the service. CI: `test.mjs` (fake .com) and `test-sso-gate.sh` (real nginx 1.24).
 
 **P8. .com links and redirects (Website).** The link map setting, menu and footer changes, the redirect
 table and its CI check, content clean-up of the moved pages (kept in history, not deleted until the redirects
@@ -195,13 +201,22 @@ invites, 301s from `/partner`. Needs P2, P4 and P6 (the portal-core sign-in modu
 **P12. licenses. portal (new repo, later).** Requests, upload of signed files with the public-key check, customer
 and partner views, reminders. Needs P11 for the partner view.
 
-**P10. Switch-over.** Store first, then Support, then Docs and Downloads. Each one: switch on, sign-in tested
-by the owner, then `gate.sh off <app>` and the old box retired. Undo: the switch off and `gate.sh on <app>`.
+**P10. Switch-over. Done 11 Dec, all four, each tested by the owner before the next.** Store first, then Support,
+then Docs and Downloads. No Coming soon page any more (D11): every portal opens with its own sign-in page and only
+people with a grant get in.
+- Store and Support: `SSO_PRIVATE=on` (Store PR #5, Support PR #5, which also fixed sign-out not reaching .com and
+  sign-in after sign-out landing on a 404). Break-glass `/local-signin` stays.
+- Docs and Downloads: `sso-gate.sh on <app>`. No break-glass (D12).
+- The owner's .com account has Admin on all four.
+- The gate lines of Store and Support were taken out by hand (backup first, `nginx -t`), because `gate.sh off`
+  checks that the site is open afterwards and puts the gate back when it is not. Fix that check before using it again.
+- Undo per site: Store/Support `SSO_PRIVATE=off` and reload, then `gate.sh on <app>`; Docs/Downloads
+  `sso-gate.sh off <app>` then `gate.sh on <app>`.
 
 ## 7. Testing
 
 - Unit tests per module, including a test that fails if a module reaches into another.
-- A local run of all six parts (.com, identity, Support, Store, oauth2-proxy with a static docs folder).
+- A local run of all six parts (.com, identity, Support, Store, the static sites' sign-in service with a static docs folder).
 - CI end-to-end test per portal: register, confirm e-mail, no access, grant, sign in, open portal, remove,
   session ends within 15 minutes, sign out everywhere.
 - Each social provider tested with its own test app before its switch goes on.
@@ -215,7 +230,7 @@ by the owner, then `gate.sh off <app>` and the old box retired. Undo: the switch
 
 ## 9. Server steps (owner runs as root)
 
-DNS names and certificates for partners. and licenses., their nginx sites. Install oauth2-proxy as a service, the nginx `auth_request` blocks, and later `gate.sh off` per site.
+DNS names and certificates for partners. and licenses., their nginx sites. Docs and Downloads: `sso-gate.sh on <app>` (done 11 Dec, see P7).
 I give the exact commands with each phase.
 
 ## 10. Order and size (rough)
@@ -235,6 +250,13 @@ signing stays on the owner's PC.
 D7-D10 (9 Dec, as recommended): two-step sign-in optional for customers and required for every admin; training and
 learning paths move to docs.; .com documentation articles missing on docs. are copied there before their redirect;
 the status page is a page on .com.
+
+D11 (11 Dec): no Coming soon page; every portal (Store, Support, Docs, Downloads) opens with a proper sign-in page
+in step with .com, and an e-mail without a grant gets no access to any of them. Docs and Downloads use our own small
+sign-in service instead of oauth2-proxy (replaces D4).
+
+D12 (11 Dec): break-glass stays for Store and Support (`/local-signin`); none for Docs and Downloads: if .com is
+down for more than 60 minutes those two are closed until it is back.
 
 ## Sources
 

@@ -34,7 +34,7 @@ the CMS (`/api/...`). Portals read every address from discovery, never from thei
 ## 3. Sign-in flow
 
 - **Authorization code flow with PKCE (S256) for every client.** No implicit flow, no password grant.
-- Clients are confidential: each portal app and oauth2-proxy has a client id and secret (`client_secret_basic`).
+- Clients are confidential: each portal app and each static site's sign-in service has a client id and secret (`client_secret_basic`).
 - Scopes: `openid email profile ooa.portals offline_access`.
 - `state` and `nonce` are required.
 - `prompt=none` is supported: a person already signed in on .com comes straight back with no page shown. If they are
@@ -90,7 +90,7 @@ Our own claims (prefix `ooa_` so they never clash with standard names):
 |---|---|---|
 | `ooa_kind` | `customer`, `partner` or `staff` | What kind of account this is |
 | `ooa_portals` | list of `{ "portal": "store", "role": "member" }` | Every portal the person may open, with the role |
-| `ooa_groups` | list of strings | The same grants as flat strings, for oauth2-proxy: `store`, `store:member` |
+| `ooa_groups` | list of strings | The same grants as flat strings: `store`, `store:member`. Made for oauth2-proxy; no client reads it since 11 Dec (kept in v1) |
 | `ooa_partner_org` | `{ "id": "…", "name": "…" }`, only for partners | The partner company |
 | `ooa_company` | string, optional | The company the person gave when registering |
 
@@ -116,6 +116,7 @@ hyphens, because oauth2-proxy mishandles group names that contain both.
 | `listed` | Shown on menus and account pages (false for `gate`) |
 
 First rows (all inactive until each portal's phase): `docs`, `downloads`, `support`, `store`, `partners`, `licenses`, and `gate` (the oauth2-proxy client for docs and downloads).
+Since 11 Dec `docs` and `downloads` are their own clients (each site's sign-in service); `gate` stays off and unused.
 
 The .com menus and pages link to portals through the registry (`{portal:docs}/path` in CMS links), so a portal's
 address is held in one place.
@@ -182,6 +183,10 @@ Audit events: `access.granted`, `access.removed`, `access.requested`, `access.re
 7. Turn off local sign-up and local passwords once `sso.enabled` is on, except the one break-glass admin.
 8. **Break-glass admin:** one local account, signed in at `/local-signin` (not linked from any page), password kept
    offline by the owner. Every use writes `breakglass.used` to the portal's audit log and e-mails the owner.
+   Static sites (Docs, Downloads) have none: when .com is unreachable for more than 60 minutes they are closed.
+9. **Private portal** (all four since 11 Dec): signed out, every address shows the portal's sign-in page (200 at `/`,
+   401 elsewhere) and nothing else; `X-Robots-Tag: noindex, nofollow` and a `robots.txt` that lists nothing. Open
+   without signing in: the sign-in, callback and sign-out addresses, the back-channel address and the page's look.
 
 ## 10. Social sign-in providers (a module contract inside .com)
 
@@ -250,6 +255,9 @@ Kept for 400 days, searchable in each admin, CSV export.
   and every refresh token is ended.
 - Client secrets go to GitHub as repository secrets of the one repo that needs each (`SSO_CLIENT_SECRET`), not as
   organisation secrets, because organisation secrets reach every public repo.
+- In practice (11 Dec) each secret is made on the server (`node scripts/identity-client.mjs secret <portal>` in the
+  Website's folder) and piped straight into that portal's settings file; it is never shown or stored anywhere else.
+  A new one replaces it the same way.
 
 ## 14. Health and the synthetic check
 
