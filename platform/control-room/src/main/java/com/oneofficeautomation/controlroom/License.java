@@ -72,7 +72,8 @@ public record License(String id, String customer, String edition, LocalDate issu
         return fromTerms(asMap(JsonLite.parse(new String(payload, StandardCharsets.UTF_8))));
     }
 
-    static License fromTerms(Map<String, Object> t) {
+    /** The license the terms describe (as License.terms() writes them); the vendor's `ooa license sync` builds its files with it. */
+    public static License fromTerms(Map<String, Object> t) {
         Map<String, Integer> seats = new LinkedHashMap<>();
         Map<String, Object> s = t.get("seats") instanceof Map<?, ?> m ? asMap(m) : Map.of();
         for (String type : TYPES) seats.put(type, s.get(type) instanceof Number n ? Math.max(0, n.intValue()) : 0);
@@ -86,7 +87,8 @@ public record License(String id, String customer, String edition, LocalDate issu
         } catch (RuntimeException e) { throw bad("The license terms are incomplete (id, customer, issued and expires are needed)"); }
     }
 
-    Map<String, Object> terms() {
+    /** The signed terms, in the order the file carries them (empty notes, install id and features are left out). */
+    public Map<String, Object> terms() {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("id", id); t.put("customer", customer); t.put("edition", edition); t.put("issued", issued.toString()); t.put("expires", expires.toString());
         t.put("grace_days", graceDays); t.put("seats", new LinkedHashMap<>(seats));

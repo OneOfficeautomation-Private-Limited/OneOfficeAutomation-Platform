@@ -203,7 +203,7 @@ This section is for ONEOFFICEAUTOMATION only. Customers never have these tools.
 | Build | Made with | Holds |
 | --- | --- | --- |
 | Customer | `gradlew :cli:customerDistZip` (`cli\build\distributions\ooa-customer-<version>.zip`); the setup package and MSI are built from it | The product, `START-OOA.cmd`, `README.txt`, `sbom.cdx.json`; of the licence commands only `ooa license show` |
-| Vendor | `gradlew :cli:installDist` (`cli\build\install\ooa`), or `scripts\start-ooa.bat` from a source checkout | The product plus `vendor-tools`: License Studio (`ooa license ui`), `ooa license keygen`, `ooa license issue`, `ooa release sign`, `ooa release templates` |
+| Vendor | `gradlew :cli:installDist` (`cli\build\install\ooa`), or `scripts\start-ooa.bat` from a source checkout | The product plus `vendor-tools`: License Studio (`ooa license ui`), `ooa license keygen`, `ooa license issue`, `ooa license sync`, `ooa release sign`, `ooa release templates` |
 
 The customer packages leave the `vendor-tools` jar out, and their start scripts never name it. The release script
 refuses to publish a package that holds it, a `private.key` or a `.lic` file
@@ -277,6 +277,45 @@ ooa license issue --key "%USERPROFILE%\OOA License Keys\private.key" --customer 
 
 Unlike License Studio, `license issue` does not compare the key with the one built into the product, so check each
 new file with `ooa license show`.
+
+### Signing the licenses portal's requests (`ooa license sync`)
+
+Licence requests approved in the licenses. portal are signed on the vendor's PC, never on the server: the vendor key
+does not leave the PC. `ooa license sync` signs this PC in to the portal with its own **device key**, downloads the
+approved requests, shows each one, signs it with the vendor key and uploads the file. The portal checks every file
+against the product's public key and the approved terms, and refuses one that differs.
+
+Once per PC:
+
+```
+ooa license sync --register
+```
+
+It makes the device key `%USERPROFILE%\OOA License Keys\device.key` (an Ed25519 key pair of its own; never the vendor
+key, and an existing file is never replaced) and prints its public half and fingerprint. Add that public key in
+licenses. under **Signing > Devices**. Running `--register` again only prints the public half of the existing key.
+
+Then, whenever requests are waiting:
+
+```
+ooa license sync --portal https://licenses.oneofficeautomation.com
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--portal URL` | Required | The licenses. portal; `https://` only (`http://` only for `localhost` or `127.0.0.1` when testing) |
+| `--key FILE` | `%USERPROFILE%\OOA License Keys\private.key` | The vendor private key; refused before signing in when it does not match the key built into the product |
+| `--device FILE` | `%USERPROFILE%\OOA License Keys\device.key` | The device key made with `--register` |
+| `--yes` | Ask for each | Sign and upload every request without asking |
+| `--dry-run` | - | Show the waiting requests; sign and upload nothing (the vendor key is not read) |
+
+For each request it shows the portal's summary and every term (customer, edition, dates, grace days, each seat type,
+install id, notes, features) and asks `Sign and upload? [y/N]`. The file is made from the approved terms unchanged; a
+request whose terms the product would change (an unknown term, a missing seat type, grace days above 90, an unknown
+feature) is not signed. After each upload it prints the licence id and the file's SHA-256 as the portal recorded it,
+or the portal's error (an item already signed answers 409). The exit code is 0 when nothing failed and 2 when any
+request could not be signed or uploaded; 1 means it could not start (no key, wrong key, portal not reached, device not
+added or switched off). Only the device key's public half is ever printed.
 
 ## Related documents
 

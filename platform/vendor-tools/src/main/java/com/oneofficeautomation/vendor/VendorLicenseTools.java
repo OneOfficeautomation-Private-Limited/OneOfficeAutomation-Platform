@@ -8,19 +8,22 @@ import java.time.LocalDate;
 import java.util.*;
 
 /**
- * The vendor's license tools, reached through {@code ooa license keygen|issue} in the vendor build only. The customer
+ * The vendor's license tools, reached through {@code ooa license keygen|issue|ui|sync} in the vendor build only. The customer
  * distribution does not contain this module, so customers can read and check license files but never make them.
  * <pre>
  * ooa license ui [--key FILE] [--port 8790] [--no-browser]   License Studio, the page for issuing and checking licenses
  * ooa license keygen --out DIR        a new Ed25519 signing key pair (private.key stays with the vendor, never in the repository)
  * ooa license issue --key DIR\private.key --customer "Name" --expires 2027-12-31 [--developer N] [--citizen-developer N]
  *                   [--attended N] [--unattended N] [--grace-days 14] [--edition Enterprise] [--id ID] [--notes TEXT] --out FILE.lic
+ * ooa license sync --register [--device FILE]           this PC's device key for the licenses. portal (prints its public half)
+ * ooa license sync --portal URL [--key FILE] [--device FILE] [--yes] [--dry-run]
+ *                                     sign the portal's approved requests here and upload the files ({@link LicenseSync})
  * </pre>
  */
 public final class VendorLicenseTools {
     private VendorLicenseTools() { }
 
-    /** Runs keygen or issue; args[0] is the sub-command. */
+    /** Runs keygen, issue, ui or sync; args[0] is the sub-command. */
     public static int run(String[] a) throws Exception {
         Map<String, String> o = new HashMap<>();
         for (int i = 1; i < a.length; i++) if (a[i].startsWith("--")) o.put(a[i].substring(2), i + 1 < a.length && !a[i + 1].startsWith("--") ? a[++i] : "true");
@@ -28,6 +31,7 @@ public final class VendorLicenseTools {
             case "keygen" -> keygen(o);
             case "issue" -> issue(o);
             case "ui" -> ui(o);
+            case "sync" -> LicenseSync.run(o);
             default -> 1;
         };
     }
