@@ -82,6 +82,8 @@ address and expects the 301.
 
 ## 4a. Partners: the partners. portal
 
+**Replaced by [partners-and-licences-plan.md](partners-and-licences-plan.md) (11 Dec, decisions DP1-DP4). The notes below are the first sketch.**
+
 - **One login:** partners use their .com account. There is no separate partner login.
 - **Stays on .com:** the public Partners page, programme levels and the Apply form; the admin's review of applications.
 - **partners. holds:** deals, team, profile (moved from .com), and later partner downloads, training and
@@ -94,6 +96,8 @@ address and expects the 301.
   one-time export and import script; .com keeps a read-only copy for 30 days.
 
 ## 4b. Licensing: the licenses. portal (later phase)
+
+**Replaced by [partners-and-licences-plan.md](partners-and-licences-plan.md) (11 Dec). Signing stays on the owner's PC, now through `ooa license sync`.**
 
 - **Signing stays on the owner's PC.** The vendor key never goes on any server. The product still checks the licence
   file offline, so the "no licence server" decision (C8) stands.
@@ -195,10 +199,10 @@ are live for 30 days).
 - Runbooks in Platform docs: identity down, key leak, account takeover, rollback per phase.
 - Quarterly access review report (who has which portal, admins, unused accounts).
 
-**P11. partners. portal (new repo).** The app, the move of deals and team, the auto-grant on approval, team
+**P11. partners. portal (new repo). Now phases A0-A3 of [partners-and-licences-plan.md](partners-and-licences-plan.md).** The app, the move of deals and team, the auto-grant on approval, team
 invites, 301s from `/partner`. Needs P2, P4 and P6 (the portal-core sign-in module).
 
-**P12. licenses. portal (new repo, later).** Requests, upload of signed files with the public-key check, customer
+**P12. licenses. portal (new repo, later). Now phases L0-L2 of [partners-and-licences-plan.md](partners-and-licences-plan.md).** Requests, upload of signed files with the public-key check, customer
 and partner views, reminders. Needs P11 for the partner view.
 
 **P10. Switch-over. Done 11 Dec, all four, each tested by the owner before the next.** Store first, then Support,
