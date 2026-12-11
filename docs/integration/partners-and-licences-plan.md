@@ -1,7 +1,7 @@
 # Partners and licences plan: the partners. and licenses. portals
 
-Status (11 Dec 2026): plan written after the owner's OK on the proposal and decisions DP1-DP4 (section 3). Nothing
-built yet. This plan replaces the short P11 and P12 sections of [single-sign-on-plan.md](single-sign-on-plan.md)
+Status (12 Dec 2026): all phases A0-A3, L0-L2 and X1 built, merged and live (section 10a). Written 11 Dec 2026 after
+the owner's OK on the proposal and decisions DP1-DP4 (section 3). This plan replaces the short P11 and P12 sections of [single-sign-on-plan.md](single-sign-on-plan.md)
 (sections 4a, 4b, 6), which now point here. Identity, grants and sign-in follow
 [identity-contract.md](identity-contract.md); nothing here changes that contract except where section 9 says so.
 
@@ -208,6 +208,26 @@ owner on the live site before the next phase.
 
 Rough size: A0 and L0 small; A1 large; A2 medium; L1 large; L2 medium; A3 large; X1 medium. A1 and L1 do not depend on
 each other and can be built side by side once A0 and L0 are live.
+
+## 10a. What was built (11-12 Dec 2026)
+
+| Phase | Where | State |
+|---|---|---|
+| A0, L0 | Partners and Licenses repos (public); DNS, certificates, nginx, PM2 `ooa-portal-partners` (3103) and `ooa-portal-licenses` (3104), databases `ooa_partners` and `ooa_licenses`; private sign-in through .com; owner has the admin grant on both | live |
+| A1, A3, X1 | Partners PR #1: 13 modules (orgs, team, onboarding, deals, customers, enablement, levels, incentives, library, news, compliance, reports, integrations off) | live |
+| L1, L2, X1 | Licenses PR #1: 10 modules (customers, register, requests, signing, delivery, reminders, partnerview, usage off, reports, integrations off) | live |
+| L1 | Platform PR #51: `ooa license sync` (vendor build only) | merged to master |
+| A2 | Website PR #15 (+ #16 pack fix): module `server/partnerPortal`, switch `PARTNER_PORTAL` | live; export on live data: 0 companies, 0 people, 0 deals, 0 open applications, so nothing to import |
+| Scripts | Store, Support, Docs, Downloads PR #7: the shared `/srv/portals/bin` scripts know partners and licenses | merged |
+
+Keys on the server (names only): .com `PARTNERS_SERVICE_KEY` = partners `SERVICE_KEY_COM`; partners
+`SERVICE_KEY_LICENSES` = licenses `SERVICE_KEY_PARTNERS`. Checked live: .com grant answers `409 no_account` for an
+unknown address with the key; the portals accept each other's key and refuse calls without it.
+
+Not done (left for later, needs portal-core support): the recent second sign-in step (acr=mfa within 10 minutes) before
+staff changes in licenses. and level changes in partners. (section 8). Also open: ending a partner company does not
+take its people's access away by itself; the usage export format in licenses. needs checking against the real Manage >
+Licenses export; partner reminder e-mails go to a contact field on the customer account.
 
 ## 11. Testing
 
