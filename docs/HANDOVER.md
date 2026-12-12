@@ -4,6 +4,8 @@ This document is for the next person working on OneOfficeAutomation. It says wha
 and how to check and continue. **Start here.** Work through section 5 from top to bottom: each item has a size and a
 next action.
 
+**12 Dec 2026:** the whole-company handover (product, website, six portals, server, keys, sign-in and every open item) is in the private Handbook repo: `handover/2026-12-12-full-handover.md`. This page stays the product's own list (sections A to H).
+
 Older handovers are still useful for their own areas:
 - [research/uipath-parity-2026-12/HANDOVER.md](research/uipath-parity-2026-12/HANDOVER.md): the parity work as it
   was on 3 Dec. Phases 0-3 are now merged, and this page replaces its "pending" sections.
