@@ -23,8 +23,89 @@ public final class DatabricksPackage {
     private static final String D_TOKEN = "Databricks personal access token or OAuth token from the vault. Or leave it empty and choose a connection that signs in, which gets and renews the token.";
     private static final Set<String> NUMERIC = Set.of("BYTE", "SHORT", "INT", "LONG", "TINYINT", "SMALLINT", "BIGINT", "INTEGER", "FLOAT", "DOUBLE", "DECIMAL");
 
+    private static final String D_SESSION = "Session from the Connect step; empty = the default session when one is open, else the address and token below.";
+
     private static String ws(String url) { return url.replaceAll("/+$", ""); }
     private static HttpJson.Req req(String method, String url, Object token) { return HttpJson.req(P, method, url).bearer(token); }
+
+    // ----- session (Connect / Disconnect) -----
+
+    /** The workspace address and token a step uses: its own, else the session's (renewing a service principal's token). */
+    record Conn(String url, Object token) {}
+
+    static Conn conn(ActionContext ctx, String session, String url, Object token) {
+        ApiSession s = ApiSession.find(ctx, session, "databricks", "databricks");
+        if (s != null && (token == null || token instanceof String t && t.isBlank()) && s.get("expires_at") instanceof Long exp
+                && System.currentTimeMillis() > exp - 60_000 && s.get("client_secret") != null)
+            s = renew(ctx, session, s);
+        String u = ApiSession.require(P, ApiSession.text(s, "workspace_url", url), "workspace address");
+        return new Conn(u, ApiSession.requireSecret(P, ApiSession.value(s, "access_token", token), "access token"));
+    }
+
+    /** A token for a service principal (OAuth machine-to-machine): POST <workspace>/oidc/v1/token, client credentials, scope all-apis. */
+    static Map<String, Object> servicePrincipalToken(ActionContext ctx, String url, String clientId, Object clientSecret) {
+        if (clientId == null || clientId.isBlank()) throw new ActionException(P + ".NO_CLIENT", "The service principal's client id is missing", "Fill in the client id (application id) of the service principal.");
+        if (!(clientSecret instanceof SecureString)) throw new ActionException(P + ".NO_SECRET", "The service principal's secret must come from the vault", "Map client_secret to a Credential.");
+        byte[] form = "grant_type=client_credentials&scope=all-apis".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, Object> r = HttpJson.req(P, "POST", ws(url) + "/oidc/v1/token").basic(clientId.strip(), clientSecret)
+                .bytes(form, "application/x-www-form-urlencoded").timeout(60).send(ctx).map();
+        if (!(r.get("access_token") instanceof String t) || t.isBlank())
+            throw new ActionException(P + ".AUTH_FAILED", "Databricks did not return an access token for the service principal", "Check the client id and secret, and that the service principal may use this workspace.");
+        return r;
+    }
+
+    private static ApiSession renew(ActionContext ctx, String session, ApiSession s) {
+        Map<String, Object> r = servicePrincipalToken(ctx, s.text("workspace_url"), s.text("client_id"), s.get("client_secret"));
+        Map<String, Object> v = new LinkedHashMap<>(s.values());
+        v.put("access_token", new SecureString((String) r.get("access_token"), "databricks/oauth"));
+        v.put("expires_at", expiresAt(r));
+        return ApiSession.open(ctx, session, "databricks", "databricks", v, false);
+    }
+
+    private static long expiresAt(Map<String, Object> tokenAnswer) {
+        long secs = tokenAnswer.get("expires_in") instanceof BigDecimal n ? n.longValue() : 3600;
+        return System.currentTimeMillis() + secs * 1000L;
+    }
+
+    @Action(id = "connect", name = "Connect", category = "Session", capabilities = "network",
+            description = "Sign in to a Databricks workspace once, with a personal access token or a service principal, and keep the sign-in for the later Databricks steps.",
+            panel = "workspace_url, (Sign in with: Personal access token = access_token / OAuth service principal = client_id, client_secret), session | share")
+    @Output(name = "user", type = OoaType.STRING, description = "The user or service principal the session runs as.")
+    public Map<String, Object> connect(ActionContext ctx,
+            @Input(name = "workspace_url", type = OoaType.STRING, pattern = "^https?://", description = D_URL) String url,
+            @Input(name = "access_token", type = OoaType.CREDENTIAL, required = false, description = "Personal access token from the vault.") Object token,
+            @Input(name = "client_id", type = OoaType.STRING, required = false, description = "Client id (application id) of the service principal.") String clientId,
+            @Input(name = "client_secret", type = OoaType.CREDENTIAL, required = false, description = "OAuth secret of the service principal, from the vault.") Object clientSecret,
+            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"databricks\"", description = "Name the later Databricks steps use for this sign-in.") String session,
+            @Input(name = "share", type = OoaType.BOOLEAN, required = false, defaultValue = "false", label = "Agents this one runs may use it",
+                    description = "Let agents started by this one (Run agent) use the session too.") boolean share) {
+        if (url == null || url.isBlank()) throw new ActionException(P + ".NO_SIGN_IN", "The workspace address is missing", "Fill in the workspace address, e.g. https://adb-1234567890123456.7.azuredatabricks.net.");
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("workspace_url", ws(url.strip()));
+        if (clientId != null && !clientId.isBlank()) {
+            Map<String, Object> r = servicePrincipalToken(ctx, url, clientId, clientSecret);
+            v.put("access_token", new SecureString((String) r.get("access_token"), "databricks/oauth"));
+            v.put("client_id", clientId.strip());
+            v.put("client_secret", clientSecret);
+            v.put("expires_at", expiresAt(r));
+        } else {
+            if (!(token instanceof SecureString)) throw new ActionException(P + ".NO_SIGN_IN", "Give a personal access token or a service principal",
+                    "Map access_token to a vault value, or fill in client_id and client_secret of a service principal.");
+            v.put("access_token", token);
+        }
+        Map<String, Object> me = req("GET", ws(url.strip()) + "/api/2.0/preview/scim/v2/Me", v.get("access_token")).send(ctx).map();
+        ApiSession.open(ctx, session, "databricks", "databricks", v, share);
+        Object user = me.get("userName") != null ? me.get("userName") : me.get("displayName");
+        return Out.of("user", user == null ? null : Values.text(user));
+    }
+
+    @Action(id = "disconnect", name = "Disconnect", category = "Session", description = "End a Databricks session opened by Connect; later steps then need their own sign-in.",
+            panel = "session")
+    public Map<String, Object> disconnect(ActionContext ctx,
+            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"databricks\"", description = "Session to end.") String session) {
+        ApiSession.close(ctx, session, "databricks");
+        return Map.of();
+    }
 
     private static String numId(String what, String v) {
         if (v == null || !NUM_ID.matcher(v.trim()).matches()) throw new ActionException(P + ".BAD_ID", "Invalid " + what + " id '" + v + "'", "A " + what + " id is a number, shown in the address of its page.");
