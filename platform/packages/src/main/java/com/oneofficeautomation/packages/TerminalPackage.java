@@ -296,27 +296,75 @@ public final class TerminalPackage {
         return Map.of();
     }
 
-    /** Presses a key (alias, Enter, PF3...) and, for keys that go to the host, waits for the keyboard to unlock (VT: for the host to answer). */
+    /**
+     * Presses a key (a name set with Set key mapping, Enter, PF3...) and, for keys that go to the host, waits for the
+     * keyboard to unlock (VT: for the host to answer). A mapped name may stand for a raw escape sequence or a macro of
+     * text and {keys}.
+     */
     private static void press(Session t, String key, boolean waitForHost, int timeout) {
-        boolean vt = t.isVt();
-        String action = keyAction(t.keyAliases.getOrDefault(key.trim().toUpperCase(Locale.ROOT), key), t);
-        t.cmd(action);
-        if (waitForHost && (vt || !LOCAL_KEYS.contains(action))) t.cmd("Wait(" + Math.max(1, timeout) + ",InputField)");
+        String mapped = t.keyAliases.get(aliasKey(key));
+        for (KeyPart part : mapped != null ? keyParts(mapped, t) : List.of(new KeyPart(null, keyAction(key, t)))) {
+            if (part.text() != null) { t.cmd("String(" + quote(part.text()) + ")"); continue; }
+            t.cmd(part.action());
+            if (waitForHost && (t.isVt() || !LOCAL_KEYS.contains(part.action()))) t.cmd("Wait(" + Math.max(1, timeout) + ",InputField)");
+        }
     }
 
+    /** One piece of a mapped key: text to type, or an engine key action. */
+    record KeyPart(String text, String action) { }
+
+    /** The name a key mapping is kept under: other spellings of a key are one name (Page Up, PAGE_UP, PgUp), and KEY_ in front is dropped. */
+    static String aliasKey(String name) {
+        String u = name == null ? "" : name.trim().toUpperCase(Locale.ROOT);
+        if (u.startsWith("KEY_") && u.length() > 4) u = u.substring(4);
+        return KeyNames.terminal(u);
+    }
+
+    /**
+     * What a mapped key sends: a key name (Enter, PF3), SEQ: or a raw escape sequence starting with \ or ^[ (VT hosts,
+     * e.g. \x1b[11~), or a macro of text and keys in braces, e.g. {Home}{EraseEOF} or menu{Enter}; {{ types a brace.
+     */
+    static List<KeyPart> keyParts(String target, Session t) {
+        String v = target.strip();
+        if (v.startsWith("\\") || v.startsWith("^[")) return List.of(new KeyPart(null, keyAction("SEQ:" + v, t)));
+        if (v.indexOf('{') < 0) return List.of(new KeyPart(null, keyAction(v, t)));
+        List<KeyPart> parts = new ArrayList<>();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '{' && i + 1 < v.length() && v.charAt(i + 1) == '{') { text.append('{'); i++; continue; }
+            if (c == '}' && i + 1 < v.length() && v.charAt(i + 1) == '}') { text.append('}'); i++; continue; }
+            if (c != '{') { text.append(c); continue; }
+            int end = v.indexOf('}', i);
+            if (end < 0) throw new ActionException("TERMINAL.BAD_KEY", "The key macro '" + target + "' has a { without a }", "Write keys in braces, e.g. {Home}{EraseEOF}; {{ types a brace.");
+            if (!text.isEmpty()) { parts.add(new KeyPart(text.toString(), null)); text.setLength(0); }
+            parts.add(new KeyPart(null, keyAction(v.substring(i + 1, end).strip(), t)));
+            i = end;
+        }
+        if (!text.isEmpty()) parts.add(new KeyPart(text.toString(), null));
+        return parts;
+    }
+
+    private static final String D_WAIT_PROMPT = "Wait for the session's prompt (set on Connect; a shell prompt such as $ or # when none is set).";
+    private static final String D_WAIT_WHEN = "When to wait for the text or prompt: after (typing and the key), before, or both.";
+
     @Action(id = "send_text", name = "Type text", category = "Terminal", timeoutSeconds = 120, description = "Type text at a row and column, or at the cursor; Credentials are typed without being logged.",
-            panel = "session, text, [Press a key after typing: press_key], delay_after_ms, [Wait for text afterwards: wait_for_text] | row, column, clear_field, timeout_seconds")
+            panel = "session, text, [Press a key after typing: press_key], delay_after_ms, [Wait for text: wait_for_text], wait_for_prompt, wait_when | row, column, clear_field, timeout_seconds")
     public Map<String, Object> sendText(ActionContext ctx,
             @Input(name = "text", description = "Text, or a Credential variable for passwords.") Object text,
             @Input(name = "row", type = OoaType.NUMBER, required = false, description = "Row (1-based); the cursor position when empty. On VT (SSH) hosts the cursor is moved with arrow keys, which suits full-screen programs.") Integer row,
             @Input(name = "column", type = OoaType.NUMBER, required = false, description = "Column (1-based).") Integer col,
             @Input(name = "clear_field", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Erase the rest of the field first.") boolean clear,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = D_SESSION) String session,
-            @Input(name = "press_key", type = OoaType.STRING, required = false, example = "Enter", description = "Key to press after typing, e.g. Enter or PF8; none when empty.") String pressKey,
+            @Input(name = "press_key", type = OoaType.STRING, required = false, example = "Enter", newStepDefault = "\"Enter\"", description = "Key to press after typing, e.g. Enter or PF8; none when empty.") String pressKey,
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "30", description = D_WAIT) int timeout,
             @Input(name = "delay_after_ms", type = OoaType.NUMBER, required = false, defaultValue = "0", description = "Extra pause after typing (and the key), in milliseconds.") int delay,
-            @Input(name = "wait_for_text", type = OoaType.STRING, required = false, description = "Text that must appear on the screen afterwards (waits up to timeout_seconds); no check when empty.") String waitText) {
+            @Input(name = "wait_for_text", type = OoaType.STRING, required = false, description = "Text that must appear on the screen (waits up to timeout_seconds); no check when empty.") String waitText,
+            @Input(name = "wait_for_prompt", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = D_WAIT_PROMPT) boolean waitPrompt,
+            @Input(name = "wait_when", type = OoaType.STRING, required = false, defaultValue = "\"after\"", enumValues = {"after", "before", "both"}, description = D_WAIT_WHEN) String waitWhen) {
         Session t = s(ctx, session);
+        String when = waitWhen(waitWhen);
+        if (!when.equals("after")) await(ctx, t, session, waitText, waitPrompt, timeout);
         if (row != null && col != null) {
             if (row < 1 || col < 1) throw new ActionException("TERMINAL.BAD_POSITION", "Row and column start at 1", "Give row and column numbers from 1 (the top-left corner is row 1, column 1).");
             t.cmd("MoveCursor(" + (row - 1) + "," + (col - 1) + ")");
@@ -325,8 +373,14 @@ public final class TerminalPackage {
         String v = text instanceof SecureString ss ? ss.reveal() : com.oneofficeautomation.runner.Values.text(text);
         t.cmd("String(" + quote(v) + ")");
         if (pressKey != null && !pressKey.isBlank()) press(t, pressKey, true, timeout);
-        after(ctx, session, delay, waitText, timeout);
+        pause(ctx, delay);
+        if (!when.equals("before")) await(ctx, t, session, waitText, waitPrompt, timeout);
         return Map.of();
+    }
+
+    /** Earlier signature, kept for callers written before the prompt waits. */
+    public Map<String, Object> sendText(ActionContext ctx, Object text, Integer row, Integer col, boolean clear, String session, String pressKey, int timeout, int delay, String waitText) {
+        return sendText(ctx, text, row, col, clear, session, pressKey, timeout, delay, waitText, false, "after");
     }
 
     /** Earlier signature, kept for callers written before press_key and timeout_seconds. */
@@ -335,7 +389,7 @@ public final class TerminalPackage {
     }
 
     @Action(id = "send_key", name = "Press key", category = "Terminal", timeoutSeconds = 120, description = "Press Enter, Tab, Clear, a PF or PA key, and wait for the host to answer.",
-            panel = "session, key, delay_after_ms, [Wait for text afterwards: wait_for_text] | wait_for_host, timeout_seconds, repeat")
+            panel = "session, key, delay_after_ms, [Wait for text: wait_for_text], wait_for_prompt, wait_when | wait_for_host, timeout_seconds, repeat")
     public Map<String, Object> sendKey(ActionContext ctx,
             @Input(name = "key", type = OoaType.STRING, example = "Enter", description = "Enter, Tab, BackTab, Clear, Reset, EraseEOF, EraseInput, Home, Newline, Up, Down, Left, Right, BackSpace, Delete, Insert, FieldEnd, Dup, FieldMark, Attn, SysReq, PF1 to PF24 or PA1 to PA3. 5250 (IBM i) hosts also take FieldExit, Help, Print, PageUp and PageDown (Roll Down and Roll Up), but not PA keys or FieldMark. VT (SSH) hosts also take Escape, End, PageUp, PageDown and Ctrl+letter, e.g. Ctrl+C.") String key,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = D_SESSION) String session,
@@ -343,37 +397,151 @@ public final class TerminalPackage {
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "30", description = D_WAIT) int timeout,
             @Input(name = "repeat", type = OoaType.NUMBER, required = false, defaultValue = "1", description = "How many times to press the key, e.g. 3 x Tab.") int repeat,
             @Input(name = "delay_after_ms", type = OoaType.NUMBER, required = false, defaultValue = "0", description = "Extra pause after the key, in milliseconds.") int delay,
-            @Input(name = "wait_for_text", type = OoaType.STRING, required = false, description = "Text that must appear on the screen after the key (waits up to timeout_seconds); no check when empty.") String waitText) {
+            @Input(name = "wait_for_text", type = OoaType.STRING, required = false, description = "Text that must appear on the screen (waits up to timeout_seconds); no check when empty.") String waitText,
+            @Input(name = "wait_for_prompt", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = D_WAIT_PROMPT) boolean waitPrompt,
+            @Input(name = "wait_when", type = OoaType.STRING, required = false, defaultValue = "\"after\"", enumValues = {"after", "before", "both"}, description = D_WAIT_WHEN) String waitWhen) {
         Session t = s(ctx, session);
         if (repeat < 1 || repeat > 200) throw new ActionException("TERMINAL.BAD_REPEAT", "Repeat must be between 1 and 200", "Set Repeat between 1 and 200.");
+        String when = waitWhen(waitWhen);
+        if (!when.equals("after")) await(ctx, t, session, waitText, waitPrompt, timeout);
         for (int i = 0; i < repeat; i++) press(t, key, waitForHost, timeout);
-        after(ctx, session, delay, waitText, timeout);
+        pause(ctx, delay);
+        if (!when.equals("before")) await(ctx, t, session, waitText, waitPrompt, timeout);
         return Map.of();
+    }
+
+    /** Earlier signature, kept for callers written before the prompt waits. */
+    public Map<String, Object> sendKey(ActionContext ctx, String key, String session, boolean waitForHost, int timeout, int repeat, int delay, String waitText) {
+        return sendKey(ctx, key, session, waitForHost, timeout, repeat, delay, waitText, false, "after");
     }
 
     /** Earlier signature, kept for callers written before the wait options. */
     public Map<String, Object> sendKey(ActionContext ctx, String key, String session) { return sendKey(ctx, key, session, true, 30, 1, 0, null); }
 
     private void after(ActionContext ctx, String session, int delayMs, String waitText, int timeout) {
-        if (delayMs < 0 || delayMs > 600_000) throw new ActionException("TERMINAL.BAD_DELAY", "The delay must be between 0 and 600000 ms", "Set the delay between 0 and 600,000 ms.");
-        if (delayMs > 0) HttpJson.pause(ctx, delayMs);
+        pause(ctx, delayMs);
         if (waitText != null && !waitText.isEmpty()) waitForText(ctx, waitText, Math.max(1, timeout), session, null, null, true, false, true, 500);
     }
 
-    @Action(id = "get_screen", name = "Get screen text", category = "Terminal", idempotent = true, description = "Read the whole screen as text, one line per row.",
-            panel = "session, from_row, to_row | trim_lines")
+    private static void pause(ActionContext ctx, int delayMs) {
+        if (delayMs < 0 || delayMs > 600_000) throw new ActionException("TERMINAL.BAD_DELAY", "The delay must be between 0 and 600000 ms", "Set the delay between 0 and 600,000 ms.");
+        if (delayMs > 0) HttpJson.pause(ctx, delayMs);
+    }
+
+    static String waitWhen(String v) {
+        String w = v == null || v.isBlank() ? "after" : v.strip().toLowerCase(Locale.ROOT);
+        if (!List.of("after", "before", "both").contains(w))
+            throw new ActionException("TERMINAL.BAD_OPTION", "Unknown wait_when '" + v + "'", "Use after, before or both.");
+        return w;
+    }
+
+    /** Waits for the text and then the prompt, when asked (up to timeout seconds each). */
+    private void await(ActionContext ctx, Session t, String session, String waitText, boolean waitPrompt, int timeout) {
+        if (waitText != null && !waitText.isEmpty()) waitForText(ctx, waitText, Math.max(1, timeout), session, null, null, true, false, true, 500);
+        if (waitPrompt) {
+            java.util.regex.Pattern p = t.prompt != null ? t.prompt : SHELL_PROMPT;
+            if (awaitPrompt(ctx, t, p, Math.max(1, timeout), 300) == null)
+                throw new ActionException("TERMINAL.NO_PROMPT", "The prompt " + p.pattern() + " did not appear within " + Math.max(1, timeout) + " s; the cursor line shows '" + beforeCursor(t)[0].strip() + "'",
+                        "Check the previous step reached the expected screen, or change the prompt on Connect.", true);
+        }
+    }
+
+    /** A shell prompt: the text before the cursor ends with $, #, > or %. */
+    static final java.util.regex.Pattern SHELL_PROMPT = java.util.regex.Pattern.compile("[$#>%]\\s*$");
+
+    /** The text before the cursor on its row, and the whole row. */
+    private static String[] beforeCursor(Session t) {
+        List<String> lines = t.cmd("Ascii()");
+        int[] cur = cursor(t);
+        String line = cur[0] >= 1 && cur[0] <= lines.size() ? lines.get(cur[0] - 1) : "";
+        return new String[]{line.substring(0, Math.min(line.length(), Math.max(0, cur[1] - 1))), line};
+    }
+
+    /**
+     * Waits until the text before the cursor matches the prompt and the screen has stayed unchanged quietMs (so a
+     * prompt-like character in the middle of output does not count); the prompt row, or null on time-out.
+     */
+    private static String awaitPrompt(ActionContext ctx, Session t, java.util.regex.Pattern p, double timeout, int quietMs) {
+        long end = System.nanoTime() + (long) (timeout * 1e9);
+        String last = null;
+        long stableSince = System.nanoTime();
+        while (true) {
+            String screen = String.join("\n", t.cmd("Ascii()"));
+            if (!screen.equals(last)) { last = screen; stableSince = System.nanoTime(); }
+            String[] bc = beforeCursor(t);
+            boolean quiet = (System.nanoTime() - stableSince) / 1_000_000 >= quietMs;
+            if (quiet && p.matcher(bc[0]).find()) return bc[1].stripTrailing();
+            if (System.nanoTime() > end) return null;
+            HttpJson.pause(ctx, 100);
+        }
+    }
+
+    @Action(id = "get_screen", name = "Get screen text", category = "Terminal", idempotent = true,
+            description = "Read the screen as text, one line per row: some rows, the last line with text, a rectangle, or the screen with the rows that scrolled off the top.",
+            panel = "session, part, from_row, to_row, from_column, to_column | trim_lines, include_hidden")
     @Output(name = "text", type = OoaType.STRING, description = "Screen text.")
     @Output(name = "lines", type = OoaType.LIST, description = "One item per row.")
     public Map<String, Object> getScreen(ActionContext ctx,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = D_SESSION) String session,
             @Input(name = "trim_lines", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Remove trailing spaces from each row.") boolean trim,
-            @Input(name = "from_row", type = OoaType.NUMBER, required = false, defaultValue = "1", description = "First row to return (1-based).") int fromRow,
-            @Input(name = "to_row", type = OoaType.NUMBER, required = false, defaultValue = "0", description = "Last row to return; 0 for the bottom of the screen.") int toRow) {
-        List<String> all = s(ctx, session).cmd("Ascii()");
-        int from = Math.max(1, fromRow), to = toRow <= 0 ? all.size() : Math.min(toRow, all.size());
+            @Input(name = "from_row", type = OoaType.NUMBER, required = false, defaultValue = "1", visibleWhen = "part=rows|area", description = "First row to return (1-based).") int fromRow,
+            @Input(name = "to_row", type = OoaType.NUMBER, required = false, defaultValue = "0", visibleWhen = "part=rows|area", description = "Last row to return; 0 for the bottom of the screen.") int toRow,
+            @Input(name = "part", type = OoaType.STRING, required = false, defaultValue = "\"rows\"", enumValues = {"rows", "last_line", "area", "scroll_back"},
+                    description = "What to read: rows (from_row to to_row; the whole screen by default), last_line (the lowest row with text), area (rows and columns), or scroll_back (VT hosts: up to 2,000 rows that scrolled off the top, then the screen).") String part,
+            @Input(name = "from_column", type = OoaType.NUMBER, required = false, defaultValue = "1", visibleWhen = "part=area", description = "First column of the area (1-based).") int fromCol,
+            @Input(name = "to_column", type = OoaType.NUMBER, required = false, defaultValue = "0", visibleWhen = "part=area", description = "Last column of the area; 0 for the right edge.") int toCol,
+            @Input(name = "include_hidden", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
+                    description = "Also show the text of hidden (non-display) fields on 3270 and 5250 screens, such as typed passwords; hidden text stays blank otherwise.") boolean includeHidden) {
+        Session t = s(ctx, session);
+        String what = part == null || part.isBlank() ? "rows" : part.strip().toLowerCase(Locale.ROOT);
+        if (!List.of("rows", "last_line", "area", "scroll_back").contains(what))
+            throw new ActionException("TERMINAL.BAD_OPTION", "Unknown part '" + part + "'", "Use rows, last_line, area or scroll_back.");
+        List<String> all;
+        if (what.equals("scroll_back") && t instanceof VtSession v) all = v.screen.linesWithHistory();
+        else if (includeHidden && t instanceof Tn5250Session f) all = f.linesWithHidden();
+        else if (includeHidden && !t.isVt() && !(t instanceof Tn5250Session)) all = bufferLines(buffer(t));
+        else all = t.cmd("Ascii()");
         List<String> rows = new ArrayList<>();
-        for (int i = from - 1; i < to; i++) rows.add(trim ? all.get(i).stripTrailing() : all.get(i));
+        if (what.equals("last_line")) {
+            String last = "";
+            for (int i = all.size() - 1; i >= 0; i--) if (!all.get(i).isBlank()) { last = all.get(i); break; }
+            rows.add(last);
+        } else if (what.equals("scroll_back")) rows.addAll(all);
+        else {
+            int from = Math.max(1, fromRow), to = toRow <= 0 ? all.size() : Math.min(toRow, all.size());
+            for (int i = from - 1; i < to; i++) {
+                String line = all.get(i);
+                if (what.equals("area")) {
+                    int c0 = Math.min(line.length(), Math.max(1, fromCol) - 1), c1 = toCol <= 0 ? line.length() : Math.min(line.length(), toCol);
+                    line = c0 < c1 ? line.substring(c0, c1) : "";
+                }
+                rows.add(line);
+            }
+        }
+        rows.replaceAll(r -> trim ? r.stripTrailing() : r);
         return Map.of("text", String.join("\n", rows), "lines", new ArrayList<Object>(rows));
+    }
+
+    /** Earlier signature, kept for callers written before the part options. */
+    public Map<String, Object> getScreen(ActionContext ctx, String session, boolean trim, int fromRow, int toRow) {
+        return getScreen(ctx, session, trim, fromRow, toRow, "rows", 1, 0, false);
+    }
+
+    /** The screen from ReadBuffer(Ascii) output with every character shown, hidden fields included; field attribute positions are blanks. */
+    static List<String> bufferLines(List<String> rows) {
+        List<String> out = new ArrayList<>(rows.size());
+        for (String row : rows) {
+            StringBuilder b = new StringBuilder();
+            for (String tok : row.trim().split("\\s+")) {
+                if (tok.isEmpty() || tok.startsWith("SA(")) continue;
+                if (tok.startsWith("SF(")) { b.append(' '); continue; }
+                int c;
+                try { c = Integer.parseInt(tok, 16); } catch (NumberFormatException e) { c = '?'; }
+                b.appendCodePoint(c < 32 ? ' ' : c);
+            }
+            out.add(b.toString());
+        }
+        return out;
     }
 
     /** Earlier signature, kept for callers written before the row range options. */
@@ -438,9 +606,9 @@ public final class TerminalPackage {
     @Output(name = "met", type = OoaType.BOOLEAN, description = "True when the condition was met in time (false only when fail_on_timeout is off).")
     public Map<String, Object> waitFor(ActionContext ctx,
             @Input(name = "condition", type = OoaType.STRING, required = false, defaultValue = "\"input_field\"",
-                    enumValues = {"input_field", "unlock", "screen_change", "screen_blank", "cursor_at", "cursor_leaves", "seconds"},
+                    enumValues = {"input_field", "unlock", "screen_change", "screen_blank", "cursor_at", "cursor_leaves", "prompt", "seconds"},
                     description = "input_field: a typeable field is shown; unlock: keyboard unlocked (terminal ready); screen_change: the host sends new output; "
-                            + "screen_blank: the screen is empty; cursor_at / cursor_leaves: the cursor reaches or leaves row and column; seconds: just pause.") String condition,
+                            + "screen_blank: the screen is empty; cursor_at / cursor_leaves: the cursor reaches or leaves row and column; prompt: the session's prompt (set on Connect, else a shell prompt) shows; seconds: just pause.") String condition,
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "30", description = "Maximum wait (the pause length for seconds).") int timeout,
             @Input(name = "fail_on_timeout", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = "Stop with an error on timeout; when off, met is false instead.") boolean failOnTimeout,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = D_SESSION) String session,
@@ -449,6 +617,12 @@ public final class TerminalPackage {
         Session t = s(ctx, session);
         String c = condition == null ? "input_field" : condition;
         if (timeout < 1 || timeout > 3600) throw new ActionException("TERMINAL.BAD_TIMEOUT", "The timeout must be between 1 and 3600 seconds", "Set the timeout between 1 and 3600 seconds.");
+        if (c.equals("prompt")) {
+            java.util.regex.Pattern p = t.prompt != null ? t.prompt : SHELL_PROMPT;
+            if (awaitPrompt(ctx, t, p, timeout, 300) != null) return Map.of("met", true);
+            if (!failOnTimeout) return Map.of("met", false);
+            throw new ActionException("TERMINAL.WAIT_TIMEOUT", "The prompt " + p.pattern() + " did not appear within " + timeout + " s", "Check the previous step reached the expected screen, or change the prompt on Connect.", true);
+        }
         if (Set.of("screen_blank", "cursor_at", "cursor_leaves").contains(c)) {
             if (!c.equals("screen_blank") && (row == null || col == null || row < 1 || col < 1))
                 throw new ActionException("TERMINAL.NO_POSITION", "Give the row and column for " + c, "Rows and columns start at 1.");
@@ -471,7 +645,7 @@ public final class TerminalPackage {
         }
         String what = switch (c) {
             case "input_field" -> "InputField"; case "unlock" -> "Unlock"; case "screen_change" -> "Output"; case "seconds" -> "Seconds";
-            default -> throw new ActionException("TERMINAL.BAD_CONDITION", "Unknown condition '" + condition + "'", "Use input_field, unlock, screen_change, screen_blank, cursor_at, cursor_leaves or seconds.");
+            default -> throw new ActionException("TERMINAL.BAD_CONDITION", "Unknown condition '" + condition + "'", "Use input_field, unlock, screen_change, screen_blank, cursor_at, cursor_leaves, prompt or seconds.");
         };
         try { t.cmd("Wait(" + timeout + "," + what + ")"); }
         catch (ActionException e) {
@@ -584,34 +758,20 @@ public final class TerminalPackage {
     public Map<String, Object> waitForPrompt(ActionContext ctx,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = D_SESSION) String session,
             @Input(name = "prompt", type = OoaType.STRING, required = false, defaultValue = "\"[$#>%]\\\\s*$\"", example = "[$#>]\\s*$",
-                    description = "Regular expression the text before the cursor must end with; a shell prompt ($, #, >, %) when empty.") String prompt,
+                    description = "Regular expression the text before the cursor must end with; when empty, the prompt set on Connect, else a shell prompt ($, #, >, %).") String prompt,
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "30", min = 1, max = 3600, description = "Maximum wait.") double timeout,
             @Input(name = "quiet_ms", type = OoaType.NUMBER, required = false, defaultValue = "300", min = 0, max = 10000, description = "The screen must stay unchanged this long, so a prompt-like character in the middle of output does not count.") int quietMs,
             @Input(name = "fail_on_timeout", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = "Stop with an error on timeout; when off, found is false instead.") boolean failOnTimeout) {
         Session t = s(ctx, session);
         java.util.regex.Pattern p;
-        try { p = java.util.regex.Pattern.compile(prompt == null || prompt.isBlank() ? "[$#>%]\\s*$" : prompt); }
+        try { p = prompt == null || prompt.isBlank() ? (t.prompt != null ? t.prompt : SHELL_PROMPT) : java.util.regex.Pattern.compile(prompt); }
         catch (java.util.regex.PatternSyntaxException e) { throw new ActionException("TERMINAL.BAD_PATTERN", "Invalid prompt pattern: " + e.getDescription(), "Use a regular expression such as [$#>]\\s*$."); }
         if (timeout <= 0 || timeout > 3600) throw new ActionException("TERMINAL.BAD_TIMEOUT", "The timeout must be between 1 and 3600 seconds", "Set the timeout between 1 and 3600 seconds.");
-        long end = System.nanoTime() + (long) (timeout * 1e9);
-        String last = null;
-        long stableSince = System.nanoTime();
-        while (true) {
-            List<String> lines = t.cmd("Ascii()");
-            String screen = String.join("\n", lines);
-            if (!screen.equals(last)) { last = screen; stableSince = System.nanoTime(); }
-            int[] cur = cursor(t);
-            String line = cur[0] >= 1 && cur[0] <= lines.size() ? lines.get(cur[0] - 1) : "";
-            String before = line.substring(0, Math.min(line.length(), Math.max(0, cur[1] - 1)));
-            boolean quiet = (System.nanoTime() - stableSince) / 1_000_000 >= quietMs;
-            if (quiet && p.matcher(before).find()) return Map.of("found", true, "prompt_line", line.stripTrailing());
-            if (System.nanoTime() > end) {
-                if (!failOnTimeout) return Map.of("found", false, "prompt_line", "");
-                throw new ActionException("TERMINAL.NO_PROMPT", "No prompt matching " + p.pattern() + " within " + timeout + " s; the cursor line shows '" + before.strip() + "'",
-                        "Check the command finished, or change the prompt pattern.", true);
-            }
-            HttpJson.pause(ctx, 100);
-        }
+        String line = awaitPrompt(ctx, t, p, timeout, Math.max(0, quietMs));
+        if (line != null) return Map.of("found", true, "prompt_line", line);
+        if (!failOnTimeout) return Map.of("found", false, "prompt_line", "");
+        throw new ActionException("TERMINAL.NO_PROMPT", "No prompt matching " + p.pattern() + " within " + timeout + " s; the cursor line shows '" + beforeCursor(t)[0].strip() + "'",
+                "Check the command finished, or change the prompt pattern.", true);
     }
 
     /** Keys handled by the terminal itself; nothing is sent to the host, so there is nothing to wait for. */
@@ -943,18 +1103,21 @@ public final class TerminalPackage {
         return Map.of();
     }
 
-    @Action(id = "set_key_mapping", name = "Set key mapping", category = "Terminal", description = "Give keys friendly names for this session, e.g. Submit for Enter or Exit for PF3, usable in Press key.",
+    @Action(id = "set_key_mapping", name = "Set key mapping", category = "Terminal",
+            description = "Give keys friendly names, or change what a key sends, for this session: a key (Submit = Enter), a raw escape sequence on VT hosts (PageUp = \\x1b[5~) or a macro of text and {keys}; used by Press key and by the keys of Type text and Set field.",
             panel = "session, mappings")
     @Output(name = "mappings", type = OoaType.DICTIONARY, description = "All names set in this session.")
     public Map<String, Object> setKeyMapping(ActionContext ctx,
-            @Input(name = "mappings", type = OoaType.DICTIONARY, example = "{\"Submit\": \"Enter\", \"Exit\": \"PF3\"}", description = "Name to key, e.g. {\"Submit\": \"Enter\"}; an empty key removes the name.") Map<String, Object> mappings,
+            @Input(name = "mappings", type = OoaType.DICTIONARY, example = "{\"Submit\": \"Enter\", \"F1\": \"\\\\x1b[11~\", \"Clear line\": \"{Home}{EraseEOF}\"}",
+                    description = "Name or key to what it sends: a key, a raw escape sequence starting with \\ (VT hosts), or text with {keys}; an empty value removes the name.") Map<String, Object> mappings,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"terminal\"", description = "Session name.") String session) {
         Session t = s(ctx, session);
         if (mappings != null) for (var e : mappings.entrySet()) {
-            String alias = e.getKey().trim().toUpperCase(Locale.ROOT);
+            String alias = aliasKey(e.getKey());
+            if (alias.isEmpty()) throw new ActionException("TERMINAL.BAD_KEY", "A key mapping needs a name", "Give each mapping a name, e.g. Submit or PageUp.");
             String target = e.getValue() == null ? "" : com.oneofficeautomation.runner.Values.text(e.getValue()).trim();
             if (target.isEmpty()) { t.keyAliases.remove(alias); continue; }
-            keyAction(target, t);
+            keyParts(target, t);   // checked now, so a typo stops this step rather than a later one
             t.keyAliases.put(alias, target);
         }
         return Map.of("mappings", new LinkedHashMap<String, Object>(new TreeMap<>(t.keyAliases)));
