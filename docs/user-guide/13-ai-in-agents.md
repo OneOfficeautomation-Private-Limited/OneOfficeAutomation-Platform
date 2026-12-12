@@ -158,7 +158,8 @@ network.
 agents (agents of other systems that speak the Agent2Agent protocol) for a folder, on **Manage > Connections > Outside
 tools**, with their addresses and tokens. Name them in **outside_tools**, for example `["crm", "quotes"]`; while Studio
 is signed in to One CommandCenter, the field lists the ones you may see (with their kind and folder) to tick, and
-**Other name** adds one that is not listed. You do not
+**Other name** adds one that is not listed. Switch the field to **Variable** to take the names from a list
+variable instead. You do not
 need their addresses or tokens; the step gets them while it runs, and only when your agent is in that folder or below
 it. An MCP server gives the agent the tools the administrator allowed; an A2A agent becomes one tool the agent can send
 messages to and get answers from. To have a person approve their use, name them in **sensitive_tools** as `mcp:NAME` or

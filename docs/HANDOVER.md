@@ -125,7 +125,7 @@ Size: **S** is under a day, **M** is a few days, **L** is a week or more.
 
 | # | Item | Size | Next action |
 |---|---|---|---|
-| A1 | Browser check of the three UI changes in #49 | S | On a test server, check: <ol><li>**Manage > Triggers:** the Details column takes the free width and clips with "…".</li><li>**Queues:** opening a queue puts `?queue=<id>` in the address, a reload opens it again, and closing it removes the key.</li><li>**Studio**, AI agent step, field "Outside tools": tick boxes from the registry, "not in the registry" rows, an Other name with Add, and a variable.</li></ol>Fix anything found, one commit each. |
+| A1 | Browser check of the three UI changes in #49 | S | **Done 8 Dec** on a test server at 1366 x 768 (branch `claude/hanover-doc-pending-69d68c`). <ol><li>**Queues:** pass. Opening a queue puts `?queue=<id>` in the address, a reload opens it again, and Close removes the key.</li><li>**Studio, Outside tools:** pass (registry ticks, "not in the registry", Other with Add, a variable). Two fixes: the field now has the List / Variable switch of the other list fields (`fa6ac928`), and the Details panel's fourth tab (Dependencies) no longer lies over the fields (`3cef1e53`).</li><li>**Manage > Triggers: not solved, see B7.** Details takes the free width and clips with "…" only when the menu is folded. With the menu open the list is about 1,260 px wide in 1,100 px, so it still scrolls sideways.</li></ol> |
 | A2 | Look at Studio's "Suggest" button for the check-in note (4.4) on screen | S | Needs a model connection that answers. Open the check-in dialog, press Suggest, and check two things: the note it writes, and the error text when no model is allowed. |
 | A3 | Delete remote branches that are already in master | S | <ul><li>`feature/notify-me`, `feature/queue-retry-policy` and `feature/schedule-alerts-teams`: `git cherry` shows every change already in master.</li><li>`platform/remove-desktop-assistant` is in master as `4a364746`.</li><li>After #47-#49 merge, their three branches can go too.</li></ul>Ask the owner before deleting. |
 
@@ -139,6 +139,7 @@ Size: **S** is under a day, **M** is a few days, **L** is a week or more.
 | B4 | Menu label: "Model Connections" or "Model connections"? Labels elsewhere use sentence case. | Unchanged. |
 | B5 | Turn on the repository's Dependency graph, so the Dependency review check can pass? | Off, so the check is red. |
 | B6 | The run view's AI calls tab (8 columns) scrolls sideways at 1366 px. | **Decided 6 Dec: leave it scrolling.** No action. |
+| B7 | The Triggers list (10 columns) still scrolls sideways at 1366 px while the menu is open (found in A1). Even with short names the nine fixed columns need about 1,120 px of the 1,100 px there. Choices: leave it scrolling (as B6); cut Trigger and Agent to a short width with the whole name on hover; or drop a column (for example Last problem, which the Status pill already shows on hover). | Scrolls with the menu open; fits with it folded. |
 
 ### C. Parity plan: next phases (each needs marking, then a change list)
 
@@ -186,6 +187,20 @@ These branches are on GitHub with work that is **not** in master. For each one:
 | F6 | Usage review proposals (8 Nov list, items 21-27): <ul><li>copy and clone rules in Public;</li><li>a clear Close on tasks opened from Public;</li><li>tidy tables in agent tabs;</li><li>a short written explanation at the top of each command panel;</li><li>"Disable" wording on the step menu;</li><li>one Open command for files and programs;</li><li>notices that close by themselves, except errors.</li></ul> | M | Check which are already done in master, since later rounds built several. List the rest for the owner. |
 | F7 | 8 Nov item 10: how global values appear in the variable list | S | Research first. |
 | F8 | Document Automation upgrade: next phases | L | Follow the DocFlow handover (`integration/document-intelligence/handover-2026-12-02.md`). Release DocFlow first, then pin it here. |
+
+### H. Portals: owner-only sign-in and "Coming soon" (ON for all four portals since 8 Dec)
+
+The owner asked (6 Dec) for one sign-in in front of docs, downloads, support and store, used only by them, with a
+public "Coming soon" front page. The plan, the owner's answers, what is built and the exact steps left are in
+**`docs/SIGN-IN-GATE.md` on branch `gate/owner-sign-in`**, in each of OneOfficeAutomation-Docs, -Downloads, -Support and -Store (merged into `main` on 8 Dec; the CI test is green in all four).
+The credential is on the owner's PC in `C:\Users\virup\OOA Portal Keys\` (never in a repo).
+
+| # | Item | Size | Next action |
+|---|---|---|---|
+| H1 | Finish the gate in the downloads repo | S | **Done 8 Dec** (Downloads `gate/owner-sign-in`, up to `764bc07`): the deploy step, the push paths, the compare over SSH, the CI job `sign-in-gate` (green: every check passes on nginx 1.24) and a README section. |
+| H2 | Copy it to Docs, Support and Store | S | **Copied 8 Dec**, branch `gate/owner-sign-in` in each (Docs `a0170cc`, Support `0aa8252`, Store `a6eb1c3`); `deploy/vps/gate/` is identical, CI green in all three. **Merged 8 Dec** with the owner's OK: `main` fast-forwarded to the gate branch in all four repos (Docs `a0170cc`, Downloads `764bc07`, Support `0aa8252`, Store `a6eb1c3`). The deploys and CI passed; the Coming soon page is on the server; the sites are still open (sign-in off). Next: H3. |
+| H3 | Owner steps | S | **Done 8 Dec.** The org secret `PORTAL_GATE_HTPASSWD` was added (Actions, Public repositories), the four deploys copied the sign-in file (`Sign-in file: 1 user line(s).`), and the owner ran `gate.sh on` for docs, downloads, support and store as root: `gate.sh status` shows all four ON. |
+| H4 | Check each site in a browser | S | **Signed-out check done 8 Dec:** all four show Coming soon at `/`, `/signin` and content pages answer 401 with the sign-in box, and robots.txt says `Disallow: /`. Left: the owner signs in once on each (`ooa-owner`, password in `C:\Users\virup\OOA Portal Keys\portal-sign-in.txt`). Undo per site: `gate.sh off <app>`. |
 
 ### G. Local housekeeping (only on the machine used so far)
 
