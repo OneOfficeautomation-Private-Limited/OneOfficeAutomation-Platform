@@ -390,7 +390,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `CLI.BAD_RESPONSE` | One CommandCenter answered HTTP … without JSON | Check the address; a proxy or another web server may have answered. | cli |
 | `CLI.NO_KEY` | No API key in the environment variable … | Make a key in One CommandCenter (My account > Your API keys; Repository only for a pipeline), keep it in your pipeline's secret store and give it to the command as …. | cli |
 | `CLI.UNREACHABLE` | Cannot reach One CommandCenter at ……: …<br>Interrupted while waiting for One CommandCenter | Check --url (or OOA_URL), the network and --proxy; for a company certificate give --ca.<br>Run the command again. | cli |
-| `CLI.USAGE` | Migrate from aa or uipath | Run ooa migrate aa <folder> or ooa migrate uipath <folder>. | cli |
+| `CLI.USAGE` | Migrate from json or xaml | Run ooa migrate json <folder> or ooa migrate xaml <folder>. | cli |
 
 ## CLIPBOARD
 
