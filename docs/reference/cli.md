@@ -330,13 +330,17 @@ Check a release's signed manifest and every file it lists.
 ### ooa release sign
 
 ```text
-Usage: ooa release sign [-h] --dir=DIR --key=FILE [--out=FILE] --version=V
+Usage: ooa release sign [-h] --dir=DIR --key=FILE [--out=FILE] [--requires=RULES]
+                        --version=V
 Sign a release folder's manifest (vendor build).
-      --dir=DIR     The release folder.
-  -h, --help        Show this help.
-      --key=FILE    The vendor private key.
-      --out=FILE    The manifest to write.
-      --version=V   The release version.
+      --dir=DIR          The release folder.
+  -h, --help             Show this help.
+      --key=FILE         The vendor private key.
+      --out=FILE         The manifest to write.
+      --requires=RULES   Who may download each file: PATTERN=RULE pairs
+                           separated by ; (rules: public, any-licence,
+                           edition:NAME, feature:CODE; default any-licence).
+      --version=V        The release version.
 ```
 
 ### ooa release templates

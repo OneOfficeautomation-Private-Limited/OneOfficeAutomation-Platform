@@ -3,6 +3,8 @@
 #     [-Highlights "a; b"] [-WhatsNew "a; b"] [-Fixed "a"] [-KnownIssues "a"] [-Upgrade "a"]
 # The optional section lists go into the release text as "**What's new**", "**Fixed**" and so on, one "- " line per item (items split at ";");
 # the downloads site shows them and makes its release documents from them (release notes, deck, upgrade notes).
+# -Requires "PATTERN=RULE;..." sets who may download each file (signed into the manifest; downloads.oneofficeautomation.com
+# checks it against the person's licences): public, any-licence (the default), edition:NAME or feature:CODE.
 #   powershell -ExecutionPolicy Bypass -File scripts\publish-customer-release.ps1 -PageOnly
 # After a release, and alone with -PageOnly, it refreshes the public releases page (Q10): docs\index.html,
 # docs\releases.json and the signed template catalogue docs\templates.json (K7) in that repository, which GitHub Pages
@@ -26,6 +28,9 @@ param(
     [switch]$PageOnly,
     [string]$Repository = "OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build",
     [string]$DownloadsRepository = "OneOfficeautomation-Private-Limited/OneOfficeAutomation-Downloads",
+    # who may download each file from downloads.oneofficeautomation.com, signed into the manifest: PATTERN=RULE pairs
+    # separated by ; with the rules public, any-licence, edition:NAME, feature:CODE. Files no pattern names: any-licence.
+    [string]$Requires = "*-sbom.cdx.json=public;*.cer=public",
     [string]$SigningKey = (Join-Path $env:USERPROFILE "OOA License Keys\private.key")
 )
 $ErrorActionPreference = "Stop"
@@ -107,7 +112,7 @@ New-Item -ItemType Directory $stage | Out-Null
 Copy-Item $zip, $setup $stage
 Copy-Item (Join-Path $platform "cli\build\sbom\sbom.cdx.json") (Join-Path $stage "ooa-$version-sbom.cdx.json")
 $manifest = Join-Path $stage "ooa-$version.manifest.json"
-& $ooa release sign --dir $stage --version $version --key $SigningKey --out $manifest
+& $ooa release sign --dir $stage --version $version --key $SigningKey --out $manifest --requires $Requires
 if ($LASTEXITCODE -ne 0) { throw "Signing the manifest failed" }
 & $ooa release verify $manifest
 if ($LASTEXITCODE -ne 0) { throw "The signed manifest does not check out" }
