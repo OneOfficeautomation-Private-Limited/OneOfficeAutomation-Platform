@@ -25,6 +25,7 @@ param(
     [switch]$Preview,
     [switch]$PageOnly,
     [string]$Repository = "OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build",
+    [string]$DownloadsRepository = "OneOfficeautomation-Private-Limited/OneOfficeAutomation-Downloads",
     [string]$SigningKey = (Join-Path $env:USERPROFILE "OOA License Keys\private.key")
 )
 $ErrorActionPreference = "Stop"
@@ -146,3 +147,16 @@ Write-Host "Download: $($asset.browser_download_url)"
 
 # 6. the public releases page (not for a draft, which customers cannot see yet)
 if (-not $Draft) { Update-ReleasesPage $token }
+
+# 7. tell the downloads site (downloads.oneofficeautomation.com) to rebuild now instead of at its next hourly run.
+# It starts the "Deploy downloads" workflow through its release-published event; needs the same GitHub login to have
+# write access to the Downloads repository. The release is already published, so a failure here only warns.
+if (-not $Draft) {
+    try {
+        Invoke-RestMethod -Method Post -Headers $headers -Uri "https://api.github.com/repos/$DownloadsRepository/dispatches" -ContentType "application/json" `
+            -Body (@{ event_type = "release-published"; client_payload = @{ tag = $tag } } | ConvertTo-Json) | Out-Null
+        Write-Host "Downloads site: rebuild started (live in a few minutes)."
+    } catch {
+        Write-Warning "Downloads site not told ($($_.Exception.Message)). It picks up the release at its next hourly run."
+    }
+}
