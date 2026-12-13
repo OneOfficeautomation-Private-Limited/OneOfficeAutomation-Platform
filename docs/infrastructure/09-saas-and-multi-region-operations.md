@@ -312,7 +312,7 @@ archive, what was left out and why, the runners, and what to check:
 
 Tenants need no licence file. Seats given at creation (or with `seats`) apply; no seats means no limit. The tenant's
 licence state is `subscription`: free seats go to people and runners at first use; when all are used the tenant
-administrator frees one in Administration > Licenses or asks for more.
+administrator frees one in Manage > Licenses or asks for more.
 
 ## 14. Upgrades region by region
 
