@@ -36,20 +36,26 @@ Upgrades need a short downtime of One CommandCenter (no rolling upgrades).
 
 ## 2. Where releases are published
 
-> **Since 2026-10-30** the customer repository is empty: the releases page and template catalogue are offline until the
-> next release is published (releases v0.1.0 and v0.1.1 stay under the repository's Releases). The steps below publish
-> them again.
+Customers download releases from the downloads site, `https://downloads.oneofficeautomation.com`. It lists the
+releases newest first (previews marked), with each file's size and SHA-256 and the release notes, and offers the
+installers only to signed-in people whose licences cover them (scripts use a download key). Checksums appear only for
+releases whose signed manifest checks out; drafts are not listed. Licence files are never published: each customer
+downloads its own `.lic` file from the licenses portal, `https://licenses.oneofficeautomation.com`
+([functional/13](../functional/13-licensing-and-editions.md), section 11), and a new install without one runs the 60-day
+evaluation.
 
-Releases are on the public releases page `https://oneofficeautomation-private-limited.github.io/OneOfficeAutomation-Customer-Build/`, which lists every
-release newest first (previews marked) with each file's download link, size and SHA-256, and `releases.json` for
-scripts. Checksums appear only for releases whose signed manifest checks out; drafts are not listed, and only
-`https` links are made. Licence files are never published; each customer receives its own `.lic` file directly from
-the vendor, and a new install without one runs the 60-day evaluation.
+Behind it, each release is a GitHub release of the public repository
+`OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build`, tagged `v<version>` (a sandbox preview:
+`v<version>-preview`, marked as a pre-release). It holds the signed manifest and the SBOM, so anyone can check a
+download; the installers go to the downloads server's private folder (section 14). That repository also holds the
+customer-facing `README.md`, `INSTALL.md` and `RELEASES.md`, and its GitHub Pages address
+(`https://oneofficeautomation-private-limited.github.io/OneOfficeAutomation-Customer-Build/`) serves the releases list,
+`releases.json` for scripts and the template catalogue. Source code, tests and the vendor's licence tools stay in the
+development repository and are never published.
 
-The files themselves are GitHub releases of the public repository `OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build`, tagged
-`v<version>` (a sandbox preview: `v<version>-preview`, marked as a pre-release). That repository also holds the
-customer-facing `README.md`, `INSTALL.md` and `RELEASES.md` (what changed in each release). Source code, tests and the
-vendor's licence tools stay in the development repository and are never published.
+> **Before 1.0** (December 2026): the earlier releases (v0.1.0 and v0.1.1) were removed from the customer repository,
+> so it has no releases until 1.0.0 is published, and its Pages address forwards to the downloads site. The first
+> publish replaces that forwarding page with the releases list.
 
 ## 3. What a release contains
 
@@ -85,7 +91,7 @@ ooa release verify ooa-1.0.0.manifest.json [--dir C:\downloads]
 
 An edited manifest is refused as a whole (`RELEASE.BAD_SIGNATURE`). Exit code: 0 when no file failed; 2 when a file
 failed, the signature is bad or the manifest is missing. Without an earlier install, compare SHA-256 values from the
-releases page: `certutil -hashfile FILE SHA256` (Windows) or `sha256sum FILE` (Linux).
+downloads site: `certutil -hashfile FILE SHA256` (Windows) or `sha256sum FILE` (Linux).
 
 ## 5. The software bill of materials
 
@@ -289,8 +295,8 @@ Center service with a runner service, and uninstalls it (`scripts\test-msi.ps1`)
 
 ### After publishing
 
-- Tell customers the releases page address; it lists every release.
-- Licence files are never attached to a release: send each customer its own `.lic` file
+- Tell customers the downloads site address, `https://downloads.oneofficeautomation.com`; it lists every release.
+- Licence files are never attached to a release: each customer downloads its own `.lic` file from the licenses portal
   ([functional/13](../functional/13-licensing-and-editions.md), section 11).
 - For a feature release, publish with `-Preview` first, fix what the sandboxes find, then publish the same version
   without `-Preview` three weeks later (or a new fix version if anything changed).
