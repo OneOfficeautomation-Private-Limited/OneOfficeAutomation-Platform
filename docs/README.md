@@ -1,6 +1,6 @@
 # ONEOFFICEAUTOMATION documentation
 
-Documentation for ONEOFFICEAUTOMATION (OOA) 0.2.0: One CommandCenter, OneAgentStudio, OneRunner and the toolkits.
+Documentation for ONEOFFICEAUTOMATION (OOA) 1.0.0: One CommandCenter, OneAgentStudio, OneRunner and the toolkits.
 It is in five collections, each for a different reader. Start with the one that matches what you need to do.
 
 | Collection | For | What it answers |

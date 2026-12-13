@@ -1,6 +1,6 @@
 # ONEOFFICEAUTOMATION functional specification
 
-**Product:** ONEOFFICEAUTOMATION (OOA) 0.2.0, One CommandCenter, OneAgentStudio, OneRunner
+**Product:** ONEOFFICEAUTOMATION (OOA) 1.0.0, One CommandCenter, OneAgentStudio, OneRunner
 **Collection:** Functional (what each feature does, its rules, states, limits, permissions and options)
 
 ## What this covers

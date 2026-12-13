@@ -16,8 +16,8 @@ import java.util.*;
  * Signed release manifests (S6). The vendor signs a list of the release's files (name, size, SHA-256) with the same
  * Ed25519 key that signs licenses; customers check a download against it with the public key built into the product:
  * <pre>
- *   ooa release verify ooa-0.2.0.manifest.json [--dir DOWNLOADS]     everyone: are these the vendor's files, unchanged?
- *   ooa release sign --dir DIST --version 0.2.0 --key private.key [--out FILE] [--requires RULES]   vendor build only
+ *   ooa release verify ooa-1.0.0.manifest.json [--dir DOWNLOADS]     everyone: are these the vendor's files, unchanged?
+ *   ooa release sign --dir DIST --version 1.0.0 --key private.key [--out FILE] [--requires RULES]   vendor build only
  * </pre>
  * The manifest is {format: ooa-release-1, payload: Base64 of the JSON list, signature}; nothing outside the payload is
  * trusted. Each file also carries who may download it (requires: public, any-licence, edition:NAME or feature:CODE),

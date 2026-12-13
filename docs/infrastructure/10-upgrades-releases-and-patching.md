@@ -73,7 +73,7 @@ download matters, install from the setup package.
 With any installed release:
 
 ```
-ooa release verify ooa-0.2.0.manifest.json [--dir C:\downloads]
+ooa release verify ooa-1.0.0.manifest.json [--dir C:\downloads]
 ```
 
 | Output line | Meaning |
@@ -205,7 +205,7 @@ This section is for ONEOFFICEAUTOMATION's own release manager. Customers do not 
 
 ### Publishing a release
 
-1. Raise `version` in `platform\build.gradle.kts` (for example from `0.2.0` to `0.3.0`). The product's own version
+1. Raise `version` in `platform\build.gradle.kts` (for example from `1.0.0` to `1.1.0`). The product's own version
    comes from this line. A version can be published only once: the script refuses a tag that exists already.
 2. Write what changed at the top of `RELEASES.md` in `OneOfficeAutomation-Customer-Build`, then commit and push that repository.
 3. From the `platform` folder run:

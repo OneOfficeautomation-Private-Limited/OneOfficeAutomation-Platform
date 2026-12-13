@@ -3,8 +3,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\build-msi.ps1 [-Wix PATH\wix.exe]
 # The MSI installs for all users into Program Files\ONEOFFICEAUTOMATION, with a Start menu entry, and sets the
 # computer up from its properties (Install-OOA.ps1 -ConfigureOnly), for example:
-#   msiexec /i ooa-0.2.0.msi /qn ROLE=CommandCenter SERVICE=1 PORT=8720 [LISTEN_ADDRESS=0.0.0.0] [DATA_DIR=..]
-#   msiexec /i ooa-0.2.0.msi /qn ROLE=Runner URL=https://ooa.example.com:8720 REGISTRATION_KEY=ooareg_... [RUNNER_NAME=..] [CA_FILE=..] [PROXY=..]
+#   msiexec /i ooa-1.0.0.msi /qn ROLE=CommandCenter SERVICE=1 PORT=8720 [LISTEN_ADDRESS=0.0.0.0] [DATA_DIR=..]
+#   msiexec /i ooa-1.0.0.msi /qn ROLE=Runner URL=https://ooa.example.com:8720 REGISTRATION_KEY=ooareg_... [RUNNER_NAME=..] [CA_FILE=..] [PROXY=..]
 #   ... ROLE=CommandCenter SERVICE=1 DB_SERVER=SQL01 DB_WINDOWS_AUTH=1 SERVICE_ACCOUNT=CORP\ooa-svc$     (SQL Server with Windows sign-in)
 # Double-clicked, it shows a guided install (scripts\msi-wizard.wxs, round 4 B1): the role, Express or Custom, the folder.
 # The UI needs the extension once: wix extension add -g WixToolset.UI.wixext/5.0.2

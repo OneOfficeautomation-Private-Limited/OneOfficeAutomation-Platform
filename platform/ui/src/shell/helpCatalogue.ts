@@ -13,7 +13,7 @@ import { setErrorLinkResolver } from "../components/errorLink";
  * 1. A link set for the key in OVERRIDES below, or in the server's `<data>/config/help-links.json` (read on each start
  *    of a page; changes there need no rebuild), is used as it is.
  * 2. Otherwise the rule builds it: the docs address + version + the key as a path, for example
- *    `https://docs.oneofficeautomation.com/0.2.0/pages/activity` or `.../commands/excel/open-workbook`; the video
+ *    `https://docs.oneofficeautomation.com/1.0.0/pages/activity` or `.../commands/excel/open-workbook`; the video
  *    address + the same path. Every key therefore has both links, and a new page or command gets them on its own.
  * The addresses are placeholders until the documentation and video sites exist (the user's choice on 13 Nov 2026:
  * show the links now, change them later). Settings > Help links (help_docs_base, help_video_base) points them at a

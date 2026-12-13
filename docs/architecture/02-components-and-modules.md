@@ -29,7 +29,7 @@ oneofficeautomation/
 ├─ platform/                    the Java product (all modules)
 │  ├─ settings.gradle.kts       fixed modules + optional modules from gradle.properties
 │  ├─ gradle.properties         ooa.optionalModules=...
-│  ├─ build.gradle.kts          shared settings for every module: Java 21, JUnit 5, version 0.2.0
+│  ├─ build.gradle.kts          shared settings for every module: Java 21, JUnit 5, version 1.0.0
 │  ├─ gradle/libs.versions.toml version catalog (Jackson, networknt, JUnit)
 │  ├─ sdk/ runner/ packages/ packages-*/ adapters-jackson/
 │  ├─ control-room/ agent/ cli/ vendor-tools/
@@ -52,7 +52,7 @@ oneofficeautomation/
 - `settings.gradle.kts` always includes `sdk`, `runner`, `packages`, `adapters-jackson`, `control-room`, `agent`, `cli`
   and `vendor-tools`. It then includes every module named in the `ooa.optionalModules` property.
 - `build.gradle.kts` applies `java-library` to every subproject, sets `group = com.oneofficeautomation` and
-  `version = 0.2.0`, uses a Java 21 toolchain with `--release 21`, UTF-8 sources and JUnit 5.10.3.
+  `version = 1.0.0`, uses a Java 21 toolchain with `--release 21`, UTF-8 sources and JUnit 5.10.3.
 - Tests tagged `load` run only through `gradlew :cli:loadTest`.
 - Tests can run against SQL Server or PostgreSQL instead of H2 with `-Pooa.test.db=...`, `-Pooa.test.db.user` and
   `-Pooa.test.db.password`; each test data folder then gets its own `ooa_t_*` database.

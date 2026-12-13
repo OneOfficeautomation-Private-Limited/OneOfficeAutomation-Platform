@@ -5,7 +5,7 @@
 export const SETTING_HELP: Record<string, string> = {
   // General
   announcement: "A message shown at the top of every page to everyone signed in, for example a maintenance window. Type it and save; clear the box and save to remove it.",
-  help_docs_base: "Where every Docs link in the product points. Each page, dialog and command adds its own path and the version, for example …/0.2.0/pages/activity. Set it to a company's own copy of the documentation when this server has no internet. Empty: the product's documentation site.",
+  help_docs_base: "Where every Docs link in the product points. Each page, dialog and command adds its own path and the version, for example …/1.0.0/pages/activity. Set it to a company's own copy of the documentation when this server has no internet. Empty: the product's documentation site.",
   help_video_base: "Where every Video link points. Each page and command adds its own path, for example …/pages/activity. Set it to a company's own copy of the videos when this server has no internet. Empty: the product's video site.",
   help_release_notes_url: "Where Help > Release notes goes. Empty: the product's release page at this version. Point it at a company's own page, or type off to hide the item, for example on a server with no internet.",
   help_support_url: "Where Help > Get support goes. Empty: the product's support site. Point it at a company's own service desk, or type off to hide the item.",

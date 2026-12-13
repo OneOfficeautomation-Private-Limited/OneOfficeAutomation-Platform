@@ -1,6 +1,6 @@
 # ONEOFFICEAUTOMATION user guides
 
-**Product version:** 0.2.0
+**Product version:** 1.0.0
 **Audience:** everyone who uses ONEOFFICEAUTOMATION (OOA): people who build agents, people who use them in their daily
 work, operators, administrators and the owners of the computers that run agents.
 

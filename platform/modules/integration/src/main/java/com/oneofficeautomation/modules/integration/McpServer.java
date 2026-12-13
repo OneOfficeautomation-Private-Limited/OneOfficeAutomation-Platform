@@ -50,7 +50,7 @@ public final class McpServer {
             return switch (method) {
                 case "initialize" -> result(id, Map.of("protocolVersion", params.get("protocolVersion") instanceof String v ? v : PROTOCOL,
                         "capabilities", Map.of("tools", Map.of("listChanged", false)),
-                        "serverInfo", Map.of("name", "ONEOFFICEAUTOMATION One CommandCenter", "version", "0.2.0"),
+                        "serverInfo", Map.of("name", "ONEOFFICEAUTOMATION One CommandCenter", "version", com.oneofficeautomation.sdk.BuildInfo.VERSION),
                         "instructions", instructions()));
                 case "ping" -> result(id, Map.of());
                 case "tools/list" -> result(id, Map.of("tools", tools(u)));
