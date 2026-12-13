@@ -1,5 +1,8 @@
 # Publishes a customer release of ONEOFFICEAUTOMATION to the public repository OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build.
 #   powershell -ExecutionPolicy Bypass -File scripts\publish-customer-release.ps1 [-Notes "What changed"] [-Draft] [-Preview]
+#     [-Highlights "a; b"] [-WhatsNew "a; b"] [-Fixed "a"] [-KnownIssues "a"] [-Upgrade "a"]
+# The optional section lists go into the release text as "**What's new**", "**Fixed**" and so on, one "- " line per item (items split at ";");
+# the downloads site shows them and makes its release documents from them (release notes, deck, upgrade notes).
 #   powershell -ExecutionPolicy Bypass -File scripts\publish-customer-release.ps1 -PageOnly
 # After a release, and alone with -PageOnly, it refreshes the public releases page (Q10): docs\index.html,
 # docs\releases.json and the signed template catalogue docs\templates.json (K7) in that repository, which GitHub Pages
@@ -13,10 +16,16 @@
 # It signs in with the GitHub account git already uses (Git Credential Manager); nothing is stored or printed.
 param(
     [string]$Notes = "",
+    [string[]]$Highlights = @(),
+    [string[]]$WhatsNew = @(),
+    [string[]]$Fixed = @(),
+    [string[]]$KnownIssues = @(),
+    [string[]]$Upgrade = @(),
     [switch]$Draft,
     [switch]$Preview,
     [switch]$PageOnly,
     [string]$Repository = "OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build",
+    [string]$DownloadsRepository = "OneOfficeautomation-Private-Limited/OneOfficeAutomation-Downloads",
     [string]$SigningKey = (Join-Path $env:USERPROFILE "OOA License Keys\private.key")
 )
 $ErrorActionPreference = "Stop"
@@ -112,8 +121,15 @@ $tag = if ($Preview) { "v$version-preview" } else { "v$version" }
 try { Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$Repository/releases/tags/$tag" | Out-Null; throw "Release $tag exists already in $Repository. Raise the version in platform\build.gradle.kts for a new release." }
 catch { if ($_.Exception.Message -like "Release $tag exists*") { throw } }
 $source = (git -C $platform rev-parse --short HEAD).Trim()
-if (-not $Notes) { $Notes = "See RELEASES.md for what changed." }
-$body = $(if ($Preview) { "ONEOFFICEAUTOMATION $version preview, for sandbox One CommandCenter installations. The general release follows in about three weeks; report problems before then." } else { "ONEOFFICEAUTOMATION $version for customers." }) + "`n`n$Notes`n`n**Install:** download ooa-setup-$version.zip (Java included), unzip it and double-click Install.cmd; for silent installs see README.txt. Check downloads first with: ooa release verify ooa-$version.manifest.json (from an earlier install), or compare the SHA-256 values in it. Or ooa-customer-$version.zip: unzip, double-click START-OOA.cmd (Java 21 needed). Then install your license in Administration > Licenses. Full guide: INSTALL.md.`n`nBuilt from oneofficeautomation@$source."
+# the optional sections, in the order the downloads site reads them
+$sections = @()
+foreach ($s in @(@("Highlights", $Highlights), @("What's new", $WhatsNew), @("Fixed", $Fixed), @("Known issues", $KnownIssues), @("Upgrade", $Upgrade))) {
+    $items = @($s[1] | ForEach-Object { $_ -split ';' } | Where-Object { $_ -and $_.Trim() })
+    if ($items.Count) { $sections += "**$($s[0])**`n" + (($items | ForEach-Object { "- " + $_.Trim() }) -join "`n") }
+}
+if (-not $Notes -and -not $sections.Count) { $Notes = "See RELEASES.md for what changed." }
+$Notes = (@($Notes) + $sections | Where-Object { $_ }) -join "`n`n"
+$body = $(if ($Preview) { "ONEOFFICEAUTOMATION $version preview, for sandbox One CommandCenter installations. The general release follows in about three weeks; report problems before then." } else { "ONEOFFICEAUTOMATION $version for customers." }) + "`n`n$Notes`n`n**Install:** download ooa-setup-$version.zip (Java included), unzip it and double-click Install.cmd; for silent installs see README.txt. Check downloads first with: ooa release verify ooa-$version.manifest.json (from an earlier install), or compare the SHA-256 values in it. Or ooa-customer-$version.zip: unzip, double-click START-OOA.cmd (Java 21 needed). Then install your license in Manage > Licenses. Full guide: INSTALL.md.`n`nBuilt from oneofficeautomation@$source."
 $release = Invoke-RestMethod -Method Post -Headers $headers -Uri "https://api.github.com/repos/$Repository/releases" -ContentType "application/json" `
     -Body (@{ tag_name = $tag; target_commitish = "main"; name = "ONEOFFICEAUTOMATION $version" + $(if ($Preview) { " (sandbox preview)" } else { "" }); body = $body; draft = [bool]$Draft; prerelease = [bool]$Preview } | ConvertTo-Json)
 
@@ -131,3 +147,16 @@ Write-Host "Download: $($asset.browser_download_url)"
 
 # 6. the public releases page (not for a draft, which customers cannot see yet)
 if (-not $Draft) { Update-ReleasesPage $token }
+
+# 7. tell the downloads site (downloads.oneofficeautomation.com) to rebuild now instead of at its next hourly run.
+# It starts the "Deploy downloads" workflow through its release-published event; needs the same GitHub login to have
+# write access to the Downloads repository. The release is already published, so a failure here only warns.
+if (-not $Draft) {
+    try {
+        Invoke-RestMethod -Method Post -Headers $headers -Uri "https://api.github.com/repos/$DownloadsRepository/dispatches" -ContentType "application/json" `
+            -Body (@{ event_type = "release-published"; client_payload = @{ tag = $tag } } | ConvertTo-Json) | Out-Null
+        Write-Host "Downloads site: rebuild started (live in a few minutes)."
+    } catch {
+        Write-Warning "Downloads site not told ($($_.Exception.Message)). It picks up the release at its next hourly run."
+    }
+}
