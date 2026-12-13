@@ -2,7 +2,7 @@
 subprojects {
     apply(plugin = "java-library")
     group = "com.oneofficeautomation"
-    version = "1.0.0"
+    version = "1.0.0-dev"
 
     repositories { mavenCentral() }
 
