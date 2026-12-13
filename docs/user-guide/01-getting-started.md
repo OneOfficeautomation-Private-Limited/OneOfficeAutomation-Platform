@@ -27,7 +27,9 @@ You need:
 
 - A Windows 10 or 11 computer, or Windows Server, where you may install programs. Agents that drive the desktop
   need a Windows runner; One CommandCenter itself also runs on Linux (see [Installation on Linux and in containers](../infrastructure/03-installation-linux-and-containers.md)).
-- One of the install packages from your ONEOFFICEAUTOMATION releases page:
+- One of the install packages from **https://downloads.oneofficeautomation.com**. Sign in with your
+  oneofficeautomation.com account; your licence decides which files you can download (a file outside it shows
+  **Request access**). Scripts download with a download key instead ([Installation on Windows](../infrastructure/02-installation-windows.md#1-packages)).
 
   | Package | Contains | Choose it when |
   | --- | --- | --- |

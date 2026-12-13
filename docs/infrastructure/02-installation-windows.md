@@ -33,6 +33,23 @@ For Windows administrators and software-distribution teams (SCCM, Intune, Group 
 Every package carries `sbom.cdx.json` (CycloneDX software bill of materials). Check a download first with
 `ooa release verify` (see [10. Upgrades](10-upgrades-releases-and-patching.md)).
 
+**Where to get them.** On **https://downloads.oneofficeautomation.com**, signed in with your oneofficeautomation.com
+account. Your licence decides which files you can download: a contact of your company, or your partner, gets the
+files your licences in force (including their grace days) cover. A file outside them shows **Request access**, which
+opens a request in the Licenses portal. The signed manifest and the SBOM of each release are open to everyone signed
+in, and stay on the public GitHub release too, so a download can always be checked.
+
+**Downloading with a script** (build servers, unattended installs): ask your company's contact to make a
+*download key* on your customer page in the Licenses portal (Customers → your company → Download keys). The key is
+shown once. Then:
+
+```
+curl -fLO -H "Authorization: Bearer ooa_dl_<the key>" https://downloads.oneofficeautomation.com/get/v<version>/ooa-setup-<version>.zip
+```
+
+The answer is plain text when a file is refused (`403 Not in the licence of …`, `401 Unknown or revoked download
+key`). Revoke a key on the same page when it is no longer needed; it stops working within 10 minutes.
+
 ## 2. Before you start
 
 - Decide the role of the computer: **One CommandCenter** (the server people sign in to; includes OneAgentStudio) or
