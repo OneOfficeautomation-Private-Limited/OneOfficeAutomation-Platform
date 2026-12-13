@@ -10,7 +10,7 @@ import static com.oneofficeautomation.packages.EnterpriseGapsTest.BASE;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * AA-parity options of the Active Directory toolkit: users found by full name or distinguished name, an optional
+ * More options of the Active Directory toolkit: users found by full name or distinguished name, an optional
  * container for new objects, a plain list result, one property as a plain value, password options on create, and the
  * sign-in and target user from the vault.
  */

@@ -16,10 +16,10 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { runtimeWarning } from "./runtimeRange";
 
 /**
- * Build > Agent Repository, built as AA's public workspace (checked 31 Oct 2026): a folder tree beside the agents in the
+ * Build > Agent Repository, the public workspace (reviewed 31 Oct 2026): a folder tree beside the agents in the
  * chosen folder, each with its latest and live versions, labels and who has it checked out; folder permissions; an
- * agent's inputs, dependencies, recent runs and version history (version, comment, author, date, newest first). From
- * UiPath's packages: two versions compared line by line, the check-in comment as release notes. From Blue Prism:
+ * agent's inputs, dependencies, recent runs and version history (version, comment, author, date, newest first);
+ * two versions compared line by line, the check-in comment as release notes;
  * one published (live) version per agent, set directly or through an approval by someone else. Export, promotion and
  * import, code analysis and the files kept in a folder are in RepoTools.
  */
@@ -238,7 +238,7 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
         <Menu label="Manage" align="end" items={manage} trigger={<button type="button" className="ui-btn ui-btn-secondary" aria-label="Manage">Manage ▾</button>} />
         {create.length > 0 && <Menu label="Create" align="end" items={create} trigger={<button type="button" className="ui-btn ui-btn-primary" aria-label="Create">Create ▾</button>} />}
       </header><PageTabs />
-      {/* AA's one Automation page: Public (agents checked in, to run) and Private (a developer's own workspace,
+      {/* One Automation page: Public (agents checked in, to run) and Private (a developer's own workspace,
           for people who build agents); everyone sees the same page, only what they may open differs */}
       <div className="ov-tabs cc-ins-tabs" role="tablist" aria-label="Where">
         <button type="button" role="tab" className="ov-tab" aria-selected title="One CommandCenter agent repository: agents checked in, to run">Public</button>
@@ -400,7 +400,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
   const pick = picked ? rows.find((r) => r.kind === "step" && r.step.id === picked) : undefined;
   const sel = pick?.kind === "step" ? pick.step : null;
   const crumbs = folderOf(a.path) ? folderOf(a.path).split("/") : [];
-  // as AA (item 21, 9 Nov 2026): the repository is for running and versions. Copies and clones are made in the
+  // item 21, 9 Nov 2026: the repository is for running and versions. Copies and clones are made in the
   // builder's Private workspace (OneAgentStudio); moving a single agent here is for administrators.
   const toStudio = (act: "checkout" | "clone" | "copy") => "../studio/#public/" + act + "/" + encodeURIComponent(a.path);
   const goStudio = (act: "checkout" | "clone" | "copy") => { if (onStudio) onStudio(act); else location.href = toStudio(act); };

@@ -215,7 +215,7 @@ public final class CurrencyPackage {
             java.time.LocalDate day;
             try { day = Values.toDateTime(date).toLocalDate(); }
             catch (OoaException e) { throw new ActionException(P + ".BAD_DATE", "Cannot read " + Values.safeRepr(date) + " as a date", "Use a date such as 2026-03-31."); }
-            if (src.equals("json")) {   // G1 (AA parity): a past day from any rates service that takes the day in its address
+            if (src.equals("json")) {   // G1: a past day from any rates service that takes the day in its address
                 if (url == null || !url.contains("{date}"))
                     throw new ActionException(P + ".DATE_NOT_SUPPORTED", "For a past date the json url needs {date} where the day goes", "For example https://api.example.com/{date}?base=EUR.");
                 r = rates(ctx, "json", url.replace("{date}", day.toString()), path, base, fixed);

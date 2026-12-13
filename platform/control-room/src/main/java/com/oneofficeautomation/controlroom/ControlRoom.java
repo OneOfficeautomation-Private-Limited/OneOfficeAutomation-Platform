@@ -382,7 +382,7 @@ public final class ControlRoom {
     }
 
     /**
-     * Sign-in with Active Directory or LDAP (as AA's Control Room on premises): the directory checks the password. The
+     * Sign-in with Active Directory or LDAP (on premises): the directory checks the password. The
      * first time, a person in a group the groups-to-roles list maps gets an account with that role; others are refused.
      * At every sign-in the groups decide the role again, and someone no longer in a mapped group is refused. Their name
      * and e-mail come from the directory. An account switched off here stays off; lockout counts wrong passwords too.
@@ -433,7 +433,7 @@ public final class ControlRoom {
 
     /**
      * A wrong password or too many wrong codes: after lockout_attempts of them (5 by default; 0: never) the account is
-     * locked for lockout_minutes (15 by default), as AA's and UiPath's lockout settings.
+     * locked for lockout_minutes (15 by default).
      */
     public void countFailedSignIn(Map<String, Object> r, String ip) {
         int attempts = platform.intSetting("lockout_attempts"), minutes = Math.max(1, platform.intSetting("lockout_minutes"));
@@ -514,8 +514,8 @@ public final class ControlRoom {
 
     /**
      * The role an identity provider's groups give (setting sso_group_roles, one "group = role" a line, first match
-     * wins; group names compared without case), or null when no group matches or nothing is set. As UiPath's and AA's
-     * group rules do, the mapping decides the role at every sign-in, so a change of group in the identity provider
+     * wins; group names compared without case), or null when no group matches or nothing is set. The
+     * mapping decides the role at every sign-in, so a change of group in the identity provider
      * reaches One CommandCenter the next time the person signs in.
      */
     public String roleFromGroups(Object groups) {
@@ -882,7 +882,7 @@ public final class ControlRoom {
         audit.record(by.username(), "user.update", "user", (String) r.get("username"), changes, "ok", ip);
     }
 
-    /** Unlocks an account locked after failed sign-ins (as Blue Prism's Unlock); the password stays as it is. */
+    /** Unlocks an account locked after failed sign-ins ; the password stays as it is. */
     public void unlockUser(User by, String userId, String ip) {
         require(by, "users.manage", "manage users");
         Map<String, Object> r = db.one("SELECT username FROM users WHERE id = ?", userId);
@@ -909,7 +909,7 @@ public final class ControlRoom {
     /**
      * Agents the caller may see (folder permissions), optionally in one folder and below, with the caller's access and
      * the version labels. deleted lists deleted agents instead, for recovery. Each also says, for its latest version, where
-     * it can run (platform), its size and the code analysis found (errors and warnings), as AA's Public list shows them.
+     * it can run (platform), its size and the code analysis found (errors and warnings), as the Public list shows them.
      */
     public List<Map<String, Object>> repoList(User by, String q, String folder, boolean deleted) {
         require(by, "repo.view", "view the agent repository");
@@ -999,7 +999,7 @@ public final class ControlRoom {
 
     public Map<String, Object> checkout(User by, String path, String ip) { return checkout(by, path, null, ip); }
 
-    /** Checks an agent out: locks it for the person and gives its latest version, or the version asked for (AA's check-out of a chosen version). */
+    /** Checks an agent out: locks it for the person and gives its latest version, or the version asked for. */
     public Map<String, Object> checkout(User by, String path, Object version, String ip) {
         require(by, "repo.checkin", "check out agents");
         folders.require(by, path, "edit", "check out agents");
@@ -1137,8 +1137,8 @@ public final class ControlRoom {
 
     /**
      * Deletes an agent (it can be recovered). Refused while it is checked out by someone else, or while a schedule,
-     * trigger, work queue, API task or another agent uses it (as AA: remove the references first). The reason, when
-     * given, goes into the audit trail (as Blue Prism asks for one).
+     * trigger, work queue, API task or another agent uses it (remove the references first). The reason, when
+     * given, goes into the audit trail.
      */
     public Map<String, Object> deleteBot(User by, String path, String reason, String ip) {
         require(by, "repo.delete", "delete agents");
@@ -1164,7 +1164,7 @@ public final class ControlRoom {
      * runs it. Refused while someone else has it checked out, or a workflow names it by path.
      */
     public Map<String, Object> moveBot(User by, String path, String toFolder, String ip) {
-        // as AA, builders move agents in their Private workspace before check-in; in the repository only an administrator does
+        // builders move agents in their Private workspace before check-in; in the repository only an administrator does
         require(by, "repo.production", "move agents in the repository");
         Map<String, Object> b = db.one("SELECT locked_by FROM bots WHERE path = ?", path);
         if (b == null) throw notFound("Agent " + path);
@@ -1202,7 +1202,7 @@ public final class ControlRoom {
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> copyBot(User by, String path, String toPath, String ip) {
-        // as AA, a copy is made in the person's Private workspace (OneAgentStudio's Copy to Private); a copy straight into
+        // a copy is made in the person's Private workspace (OneAgentStudio's Copy to Private); a copy straight into
         // the repository is for administrators only (for example while reorganising)
         if (!can(by, "repo.production"))
             throw new OoaException("CR.COPY_TO_PRIVATE", "Copies are made in your Private workspace",
@@ -1641,7 +1641,7 @@ public final class ControlRoom {
         Map<String, Object> dev = db.one("SELECT enabled, last_seen, name FROM devices WHERE id = ?", deviceId);
         if (dev == null) throw notFound("Runner " + deviceId);
         if (!Boolean.TRUE.equals(dev.get("enabled"))) throw new OoaException("CR.DEVICE_DISABLED", "That runner is disabled", "Enable the runner in Run > Runners, or choose another runner.");
-        // Settings: a run for a runner that is offline is refused, rather than waiting for it (AA's "when the default device is down")
+        // Settings: a run for a runner that is offline is refused, rather than waiting for it
         if (!serverlessRun && platform.intSetting("runs_refuse_offline_runner") == 1
                 && (dev.get("last_seen") == null || Instant.parse(dev.get("last_seen").toString()).isBefore(now().minus(Duration.ofMinutes(2)))))
             throw new OoaException("CR.RUNNER_OFFLINE", "The runner " + dev.get("name") + " is offline, so the run was not started", "Start the runner, or choose another runner or a pool.", true, null);
@@ -2180,7 +2180,7 @@ public final class ControlRoom {
         return z.isEmpty() ? "UTC" : z;
     }
 
-    /** Settings: e-mails the person who started a run that failed (AA's "notify me when my bot fails"). */
+    /** Settings: e-mails the person who started a run that failed. */
     List<String> runFailedMail(Map<String, Object> run, Object error) {
         String bot = String.valueOf(run.get("bot_path")).replaceAll("\\.(flow|process)\\.json$", "");
         String why = error instanceof Map<?, ?> e ? String.valueOf(e.get("message")) : error == null ? "No reason was given" : String.valueOf(error);
@@ -2228,8 +2228,8 @@ public final class ControlRoom {
     }
 
     /**
-     * Settings: a trigger whose last trigger_max_failures runs all failed is switched off (paused) with the reason, as
-     * UiPath's "disable a trigger after N failed jobs", so a broken agent does not run again and again.
+     * Settings: a trigger whose last trigger_max_failures runs all failed is switched off (paused) with the reason,
+     * so a broken agent does not run again and again.
      */
     void switchOffFailingTrigger(String triggerId) {
         int most = platform.intSetting("trigger_max_failures");
@@ -2272,7 +2272,7 @@ public final class ControlRoom {
         return rule == null ? null : (String) rule.get("target");
     }
 
-    /** Settings: work items in progress longer than queue_abandon_hours are marked failed as abandoned (UiPath's abandoned items). */
+    /** Settings: work items in progress longer than queue_abandon_hours are marked failed as abandoned. */
     void abandonStaleItems() {
         int hours = platform.intSetting("queue_abandon_hours");
         if (hours <= 0) return;
@@ -2362,7 +2362,7 @@ public final class ControlRoom {
                 audit.record(actor, "agent.calendar", "calendar", cal, Map.of("from_run", runId), "ok", null);
                 return out;
             }
-            case "repo_file" -> {   // G2 (AA parity): a file kept in One CommandCenter, named while the agent runs, read as the run's user
+            case "repo_file" -> {   // G2: a file kept in One CommandCenter, named while the agent runs, read as the run's user
                 String path = args.get("path") instanceof String s ? s.strip() : "";
                 Map<String, Object> f = repoFiles.get(as, path);
                 byte[] b = (byte[]) f.get("content");
@@ -2867,7 +2867,7 @@ public final class ControlRoom {
         audit.record(by.username(), "schedule.update", "schedule", sid, changes, "ok", ip);
     }
 
-    /** The schedules, each with its last run's id and how it ended (as Blue Prism's Scheduler shows the last result). */
+    /** The schedules, each with its last run's id and how it ended. */
     public List<Map<String, Object>> schedules(User by) {
         require(by, "schedules.view", "view schedules");
         List<Map<String, Object>> out = new ArrayList<>();

@@ -14,7 +14,7 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A ready runner installer from One CommandCenter (round 4, A1), as AA's Connect local device: made from the setup
+ * A ready runner installer from One CommandCenter (round 4, A1), as Connect local device: made from the setup
  * package an administrator placed in the data folder, with Install.cmd holding the address and the person's one-time key.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

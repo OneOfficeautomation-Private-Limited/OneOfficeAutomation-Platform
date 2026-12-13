@@ -25,7 +25,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Email options added for AA parity (G5, 21 Nov 2026), against an in-memory SMTP/IMAP server: several folders and *
+ * Email options added (G5, 21 Nov 2026), against an in-memory SMTP/IMAP server: several folders and *
  * patterns, one read-status choice, a "quoted" exact subject, mark read in the loop, more loop fields, local time, steps
  * that act on the loop's current email, Save email named from the subject, and the send options (body type, footer,
  * missing attachments, invalid addresses, character set, reply subject).

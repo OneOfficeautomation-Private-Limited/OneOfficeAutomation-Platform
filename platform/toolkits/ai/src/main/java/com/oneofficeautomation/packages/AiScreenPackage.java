@@ -13,7 +13,7 @@ import java.util.*;
 import java.util.List;
 
 /**
- * Targeting by sight (gap G57, as UiPath's computer vision and AI targeting): find a control on the screen from a plain
+ * Targeting by sight (gap G57, computer vision and AI targeting): find a control on the screen from a plain
  * description ("the blue Submit button under the address", "the Total field") with a vision model, and click it. For
  * screens that have no usable selectors, such as remote desktops, Citrix and canvas-drawn applications.
  * <p>

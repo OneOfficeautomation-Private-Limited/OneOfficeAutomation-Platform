@@ -3,8 +3,7 @@ import type { RetryPolicy } from "../api/client";
 import { Field, Select, TextInput } from "../components";
 
 /**
- * What happens when a step fails (command review C3, 9 Nov 2026), as UiPath's ContinueOnError and Retry Scope and Blue
- * Prism's Recover attempts: stop (a Try around the step, or On error, then handles it) or log it and go on; and trying
+ * What happens when a step fails (command review C3, 9 Nov 2026): stop (a Try around the step, or On error, then handles it) or log it and go on; and trying
  * the step again a few times, waiting between tries, for temporary errors, any error or the errors named. The same
  * fields set the agent's default (Details, with no step selected); a step's own setting wins.
  */

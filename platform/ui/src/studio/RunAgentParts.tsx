@@ -5,7 +5,7 @@ import { TypeBadge, useVars } from "./VariablesPanel";
 import { compatible, holdsType, isInput, isOutput, varRef } from "./variables";
 
 /**
- * The parts of the Run Agent step (14 Nov 2026, items D and E, as AA's Task Bot Run): Find an agent (Browse a folder,
+ * The parts of the Run Agent step (14 Nov 2026, items D and E): Find an agent (Browse a folder,
  * or Search every folder) and Quick map (each input and output of the agent it runs to this agent's variable of the
  * same name and a fitting type, with what will happen shown first).
  */

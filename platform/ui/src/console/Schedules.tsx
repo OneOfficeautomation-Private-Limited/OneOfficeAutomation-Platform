@@ -8,16 +8,14 @@ import { HelpLinks } from "../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Run > Schedules, built as AA's scheduled automations (checked against AA's docs, UiPath's time triggers and Blue
- * Prism's Scheduler, 31 Oct 2026): schedules with what runs, where, how often, the next and last run; filters; for the
- * selected: enable, disable, run now, change owner, delete. Create in AA's order (agent, run-as, runner or pool, then
- * timing with a time zone) with UiPath's and Blue Prism's holiday calendars and rules for missed times and overlaps.
+ * Run > Schedules (reviewed 31 Oct 2026): schedules with what runs, where, how often, the next and last run; filters; for the
+ * selected: enable, disable, run now, change owner, delete. Create in order (agent, run-as, runner or pool, then
+ * timing with a time zone) with holiday calendars and rules for missed times and overlaps.
  * Laid out as the design plan's list pattern (applied 31 Oct 2026): a count, one toolbar, the selected's actions in a
  * bar only while rows are ticked, a ⋯ menu per row.
- * Review round 2 (31 Oct 2026): the last run says how it ended and opens in Agent Activity (as Blue Prism's Scheduler
- * shows the last result); the agent has its icon, as in Automation.
+ * Review round 2 (31 Oct 2026): the last run says how it ended and opens in Agent Activity; the agent has its icon, as in Automation.
  * Gap G35 (5 Nov 2026): monthly schedules (days of the month or the last day, or an ordinal weekday such as the first
- * Monday, every N months; as AA's and Blue Prism's monthly options) and cron expressions (UiPath's advanced triggers),
+ * Monday, every N months) and cron expressions,
  * with the next five times shown while the schedule is made.
  */
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -81,7 +79,7 @@ const HELP: HelpTopic = { title: "Schedules",
     { name: "Monthly", text: "On days of the month (and/or the last day), or on a weekday such as the first Monday or the last Friday, every month "
       + "or every N months. A day a month does not have (31 in April) is skipped, unless you choose to run on the month's last day instead." },
     { name: "Cron", text: "A cron expression: five fields (minute hour day month weekday, such as 0 9 * * MON-FRI) or six to seven Quartz fields "
-      + "as UiPath uses (seconds first, such as 0 0 9 ? * MON#1). Times skipped when clocks go forward run as much later; a time repeated when "
+      + "(seconds first, such as 0 0 9 ? * MON#1). Times skipped when clocks go forward run as much later; a time repeated when "
       + "clocks go back runs once." },
     { name: "Holiday calendars", text: "Named lists of dates, such as public holidays, with the days of the weekend. A schedule that uses a calendar does not run on its dates; "
       + "agents count working days with it (Date and time: Add working days, Count working days, Next working day, Is working day)." },
@@ -252,7 +250,7 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   );
 }
 
-/** Missed times and overlapping runs: the two rules a schedule follows (UiPath's and Blue Prism's options). */
+/** Missed times and overlapping runs: the two rules a schedule follows. */
 function RuleFields({ missed, overlap, onMissed, onOverlap }: { missed: string; overlap: string; onMissed: (v: string) => void; onOverlap: (v: string) => void }) {
   return <div className="cc-grid2">
     <Field label="Times missed while One CommandCenter was down">{(id) => <Select id={id} value={missed} onChange={(e) => onMissed(e.target.value)} options={[{ value: "once", label: "Run once for them" }, { value: "skip", label: "Skip them" }]} />}</Field>
@@ -266,7 +264,7 @@ function startInputs(x: unknown): Record<string, unknown> {
   return x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
 }
 
-/** Create schedule in AA's order: name and agent, run-as, where it runs, then when (with a time zone and holiday calendar). */
+/** Create schedule in order: name and agent, run-as, where it runs, then when (with a time zone and holiday calendar). */
 function NewSchedule({ api, from, defaultTz, runners, pools, onClose, onCreated }: { api: CrApi; from?: Schedule; defaultTz?: string; runners: Runner[]; pools: RunnerPool[];
   onClose: () => void; onCreated: (t: string) => void }) {
   const [agents, setAgents] = useState<string[]>([]);
@@ -585,8 +583,8 @@ function History({ api, id }: { api: CrApi; id: string }) {
 export const weekendText = (w?: string[]) => { const d = w ?? ["SAT", "SUN"]; return d.length ? d.map((x) => x.charAt(0) + x.slice(1).toLowerCase()).join(", ") : "none"; };
 
 /**
- * Holiday calendars: named lists of dates schedules skip (UiPath's non-working days, Blue Prism's calendars). Since gap
- * G34 a calendar also has a weekend (Blue Prism's working week): agents' working-day steps in Date and time skip both.
+ * Holiday calendars: named lists of dates schedules skip. Since gap
+ * G34 a calendar also has a weekend (its working week): agents' working-day steps in Date and time skip both.
  */
 function Calendars({ api, manage, onClose, onNotice }: { api: CrApi; manage: boolean; onClose: () => void; onNotice: (t: string) => void }) {
   const [cals, setCals] = useState<HolidayCalendar[] | null>(null);

@@ -13,8 +13,8 @@ import java.util.*;
 import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
 
 /**
- * Alerts (Monitor > Alerts), as UiPath's real-time monitoring alerts on processes, queues and machines and
- * AA's notifications (checked 31 Oct 2026). A rule watches one condition; the server clock checks the rules once a
+ * Alerts (Monitor > Alerts): real-time monitoring alerts on processes, queues and machines
+ * (31 Oct 2026). A rule watches one condition; the server clock checks the rules once a
  * minute on the leader node. Each condition met raises one alert per subject (a run, an agent, a runner, a queue, a
  * connection) and sends it to the task inbox (user:NAME, role:NAME), to e-mail addresses (Settings > E-mail), to Microsoft
  * Teams (teams:FOLDER/CREDENTIAL/ATTRIBUTE: the Teams Workflows or incoming-webhook address kept in the vault; an Adaptive

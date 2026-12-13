@@ -110,7 +110,7 @@ export type RunTraceData = { run: { id: string; bot_path: string; status: string
 export type RunEvent = { seq: number; type: string; ts?: number | string; stepId?: string; runId?: string; data?: Record<string, unknown> };
 /** A page an optional module adds (Document Automation, for one): where its own pages are. */
 export type ConsolePlugin = { id: string; name: string; description: string; path: string };
-/** A machine running the OneRunner (AA: a device), as GET devices gives it. */
+/** A machine running the OneRunner (a device), as GET devices gives it. */
 export type Runner = { id: string; name: string; hostname?: string; os?: string; agent_version?: string; enabled: boolean;
   status: "online" | "offline" | "disabled"; last_seen?: string | null; registered?: string; registered_by?: string; log_level?: string;
   device_type?: string; session_state?: string | null; after_run?: string; lifespan?: string; up_to_date?: boolean; update_requested?: boolean | string | null;
@@ -129,7 +129,7 @@ export type CrRole = { name: string; builtin: boolean; description?: string | nu
 /** A team: named team:NAME in folder permissions, vault folders and work queues. */
 export type CrTeam = { id: string; name: string; description?: string | null; created?: string; created_by?: string;
   members: { username: string; team_role: "member" | "lead" }[]; used_in?: string[] };
-/** A vault folder (AA: locker) as the caller sees it: their place in it, members, credentials, an external vault link. */
+/** A vault folder (a locker) as the caller sees it: their place in it, members, credentials, an external vault link. */
 export type VaultFolder = { name: string; description?: string | null; owners: string; consumers?: string | null; managers: string[]; participants: string[];
   my_role: "owner" | "manager" | "participant" | "consumer"; can_manage: boolean; created_by?: string;
   external?: { provider: string; url?: string; region?: string; [k: string]: string | undefined } | null;
@@ -206,7 +206,7 @@ export type HelpLinksInfo = { version: string; docs_base?: string; video_base?: 
   release_notes_url?: string; support_url?: string; feedback_url?: string; schema?: number; install_id?: string };
 /** An entry of What's new, in Studio's format. */
 export type ConsoleNewsEntry = { date: string; title: string; text: string; doc?: string };
-/** The fields every item of a queue has (AA's work item template). */
+/** The fields every item of a queue has (its work item template). */
 export type ItemModel = { id: string; name: string; description?: string | null; queues?: number; fields: { name: string; type: "text" | "number" | "boolean" | "date"; required?: boolean; display?: boolean }[] };
 export type GlobalValue = { name: string; value: unknown; changeable: boolean; my_value?: unknown; updated?: string; updated_by?: string;
   /** Checked by the server: text, number, boolean, date, list, record, or any (values made before types). */
@@ -436,7 +436,7 @@ export class CrApi {
   saveTeam(id: string | null, name: string, description: string) { return this.call<{ id: string; name: string }>(id ? "PUT" : "POST", "teams" + (id ? "/" + encodeURIComponent(id) : ""), { name, description }); }
   async deleteTeam(id: string) { await this.call("DELETE", "teams/" + encodeURIComponent(id)); }
   async setTeamMembers(id: string, members: { username: string; role: "member" | "lead" }[]) { await this.call("PUT", "teams/" + encodeURIComponent(id) + "/members", { members }); }
-  // ---- Credential vault: folders (AA's lockers), credentials, people's own values, external vaults, the master key ----
+  // ---- Credential vault: folders (lockers), credentials, people's own values, external vaults, the master key ----
   async vaultFolders() { return (await this.call<{ lockers?: VaultFolder[] }>("GET", "lockers")).lockers ?? []; }
   async vaultRequests() { return (await this.call<{ requests?: VaultRequest[] }>("GET", "vault/requests")).requests ?? []; }
   credential(folder: string, name: string) { return this.call<VaultCredential>("GET", "vault/credential?" + new URLSearchParams({ locker: folder, name })); }
@@ -557,7 +557,7 @@ export class CrApi {
   async deleteTrigger(id: string) { await this.call("DELETE", "triggers/" + encodeURIComponent(id)); }
   /** Phase 3.9: the trigger's firings, newest first (limit, offset, outcome started or failed). */
   triggerHistory(id: string, params: Record<string, string>) { return this.call<TriggerHistory>("GET", "triggers/" + encodeURIComponent(id) + "/history?" + new URLSearchParams(params).toString()); }
-  // ---- Work queues: queues, their items, item models (AA's work item templates), members ----
+  // ---- Work queues: queues, their items, item models (work item templates), members ----
   async queues() { return (await this.call<{ queues?: WorkQueue[] }>("GET", "queues")).queues ?? []; }
   queue(id: string) { return this.call<WorkQueue & { members: { principal: string; member_role: string }[]; model?: ItemModel | null }>("GET", "queues/" + encodeURIComponent(id)); }
   saveQueue(id: string | null, b: Record<string, unknown>) { return this.call<{ id: string }>(id ? "PUT" : "POST", "queues" + (id ? "/" + encodeURIComponent(id) : ""), b); }
@@ -726,7 +726,7 @@ export class CrApi {
   async mySessions() { return (await this.call<{ sessions: MySession[] }>("GET", "me/sessions")).sessions; }
   async endOtherSessions() { return (await this.call<{ ended: number }>("POST", "me/sessions/end-others", {})).ended; }
   myDevices() { return this.call<MyDevices>("GET", "me/devices"); }
-  // stage B (as AA's My settings): edit the profile, choose the default runner, connect this computer, device credentials
+  // stage B (My settings): edit the profile, choose the default runner, connect this computer, device credentials
   updateMyProfile(b: { first_name?: string; last_name?: string; email?: string }) { return this.call<MyProfile>("PUT", "me/profile", b); }
   async runnerChoices() { return (await this.call<{ runners: { id: string; name: string; computer: string }[] }>("GET", "me/runner-choices")).runners; }
   chooseDefaultRunner(deviceId: string) { return this.call<MyDevices>("PUT", "me/default-runner", { device_id: deviceId }); }

@@ -118,12 +118,12 @@ class CorePackage:
     @action("continue", "Continue loop", category="Logic", description="Skip the rest of this pass and start the next pass of the loop; name a loop to continue an outer one.")
     def continue_(self, ctx, **a): _interp()
 
-    @action("run_subflow", "Run subflow", category="Task Bot",
+    @action("run_subflow", "Run subflow", category="Agent",
             description="Run one of this agent's subflows (a named list of steps kept beside the main steps), then carry on; it shares the agent's variables.",
             inputs=[Input("subflow", "String", description="Name of the subflow to run.")])
     def run_subflow(self, ctx, **a): _interp()
 
-    @action("exit_subflow", "Exit subflow", category="Task Bot",
+    @action("exit_subflow", "Exit subflow", category="Agent",
             description="Leave the subflow now; the agent carries on after the step that ran it (Finally steps still run).")
     def exit_subflow(self, ctx, **a): _interp()
 
@@ -136,7 +136,7 @@ class CorePackage:
             inputs=[Input("label", "String", description="Name of the Label to carry on from.")])
     def goto(self, ctx, **a): _interp()
 
-    @action("run_bot", "Run Task Bot", category="Task Bot",
+    @action("run_bot", "Run Agent", category="Agent",
             description="Run another agent with the inputs you give it, and keep the outputs it gives back.",
             inputs=[Input("automation", "String", description="Id of the published automation."),
                     Input("version", "Any", required=False, description="Version number or 'production' (default)."),

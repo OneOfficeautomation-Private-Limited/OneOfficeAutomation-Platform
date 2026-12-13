@@ -16,7 +16,7 @@ import static com.oneofficeautomation.packages.PackagesTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G2 (AA parity, 21 Nov 2026), batch A: an empty table of a size; AA's named date formats; a table saved with no path;
+ * G2 (21 Nov 2026), batch A: an empty table of a size; named date formats; a table saved with no path;
  * the CRITICAL and EMERGENCY levels and the agent's variables in a log line; RSA 2048 keys and a key owner by name or
  * e-mail only; a file from One CommandCenter by its path while the agent runs.
  */

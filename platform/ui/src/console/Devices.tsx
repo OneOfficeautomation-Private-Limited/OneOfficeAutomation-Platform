@@ -13,13 +13,12 @@ const byWhom = (by: string) => by.startsWith("self:") ? by.slice(5) + " (own com
 const PoolScalingDialog = modulePart<{ api: CrApi; pool: RunnerPool; onClose: () => void; onSaved: (t: string) => void }>("pool-scaling");
 
 /**
- * Run > Runners, built as AA's Devices page (checked against AA's live Control Room and docs, UiPath Machines and
- * Blue Prism Resources, 30 Oct 2026): two tabs, Runners and Runner pools. Runners: search in a chosen field, filters,
+ * Run > Runners (reviewed 30 Oct 2026): two tabs, Runners and Runner pools. Runners: search in a chosen field, filters,
  * a column chooser, and for the selected runners: update settings (with CPU and memory limits), update the runner
- * program, maintenance (no new work; runs finish or are stopped, as UiPath's), disable or enable, delete, export. A
+ * program, maintenance (no new work; runs finish or are stopped), disable or enable, delete, export. A
  * runner's details open from its row, with its nickname and description, CPU and memory use, and its logs and a
  * screen picture on request. Pools: runners that share work, with owners and users (roles). Refreshes every 15 s.
- * Review round 2 (31 Oct 2026): the columns shown at first are AA's (status, name, pool, type, users) and what an
+ * Review round 2 (31 Oct 2026): the columns shown at first are the essentials (status, name, pool, type, users) and what an
  * operator watches (running, CPU, version, last seen), so the list fits the screen; the rest are in Columns. A pool is
  * one line (its runners counted, named on hover) with a menu.
  */
@@ -63,7 +62,7 @@ const COLS: Col[] = [
   { key: "program", label: "Program", cell: program },
   { key: "registered", label: "Registered", cell: (d) => when(d.registered) + (d.registered_by ? " by " + byWhom(d.registered_by) : "") },
 ];
-/** The fields the search box can look in, as AA's search chooser. */
+/** The fields the search box can look in. */
 const SEARCH_IN: [string, string][] = [["name", "Runner name"], ["nickname", "Nickname"], ["os", "Platform"], ["users", "Default users"], ["type", "Runner type"], ["lifespan", "Lifespan"], ["pools", "Runner pools"]];
 /** The list in the address (Phase 3.1): #/devices?tab=pools, or #/devices?searchIn=os&q=…&status=online&pool=<id>&group=pool&page=2. */
 const LIST_KEYS = ["tab", "searchIn", "q", "status", "pool", "group", "page"] as const;
@@ -322,7 +321,7 @@ function Pools({ pools, runners, canManage, onOpen, onRunners, onScaling }: { po
   );
 }
 
-/** A runner's details by topic, as AA's device page (General, sessions, logs, program), with its own actions. */
+/** A runner's details by topic (General, sessions, logs, program), with its own actions. */
 function RunnerDetails({ api, runner: d, pools, manage, onClose, onChanged }:
   { api: CrApi; runner: Runner; pools: RunnerPool[]; manage: boolean; onClose: () => void; onChanged: (t: string) => void }) {
   const [name, setName] = useState(d.name);
@@ -434,7 +433,7 @@ function RegisterRunner({ api, onClose }: { api: CrApi; onClose: () => void }) {
   );
 }
 
-/** Round 4 A1, as AA's Connect local device: the runner installer with this address and key in it, when this server has a setup package. */
+/** Round 4 A1, Connect local device: the runner installer with this address and key in it, when this server has a setup package. */
 export function RunnerDownload({ api, runnerKey }: { api: CrApi; runnerKey: string }) {
   const [info, setInfo] = useState<{ available: boolean; why?: string } | null>(null);
   useEffect(() => { api.runnerPackageInfo().then(setInfo, () => setInfo({ available: false })); }, [api]);
@@ -497,7 +496,7 @@ function Maintenance({ runners, onClose, onStart }: { runners: Runner[]; onClose
   );
 }
 
-/** A runner's nickname and description, as on AA's device page. */
+/** A runner's nickname and description, as on the runner's page. */
 function DescribeRunner({ api, runner: d, onChanged }: { api: CrApi; runner: Runner; onChanged: (t: string) => void }) {
   const [nickname, setNickname] = useState(d.nickname ?? "");
   const [description, setDescription] = useState(d.description ?? "");

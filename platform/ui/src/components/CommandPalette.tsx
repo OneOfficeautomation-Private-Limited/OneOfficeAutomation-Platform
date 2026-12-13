@@ -6,7 +6,7 @@ import { usePersistent } from "./usePersistent";
 import "./menu.css";
 
 /**
- * The command palette (UiPath parity, Phase 1.1, 3 Dec 2026): one search over every command Studio has, from the
+ * The command palette (Phase 1.1, 3 Dec 2026): one search over every command Studio has, from the
  * shortcut list, the One CommandCenter menu, the steps toolbar's More menu and the selected step's ⋮ menu. Each command
  * shows its key (keyOf), the search is fuzzy (the letters in order), and the last 5 commands used come first (kept in
  * this browser). The editor hands its menus in with usePaletteCommands while it is open, so the palette always offers

@@ -11,7 +11,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Sessions for the SaaS toolkits (AA parity, 21 Nov 2026): a Connect step names a saved connection, and the toolkit's
+ * Sessions for the SaaS toolkits (21 Nov 2026): a Connect step names a saved connection, and the toolkit's
  * later steps, loops and conditions that choose no connection of their own use it; a step's own connection or value wins.
  */
 class ConnectSessionTest {

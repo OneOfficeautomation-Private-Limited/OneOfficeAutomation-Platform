@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Where an agent can run (AA's Platform column): Windows for desktop and Windows toolkits and VBScript, otherwise any runner. */
+/** Where an agent can run (the Platform column): Windows for desktop and Windows toolkits and VBScript, otherwise any runner. */
 class PlatformsTest {
     @Test void windowsOnlyForDesktopToolkits() {
         assertEquals("Windows", Platforms.of("{\"steps\":[{\"id\":\"s1\",\"action\":\"ooa.desktop_ui/click\"}]}"));

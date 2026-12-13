@@ -36,18 +36,18 @@ const PATHS_DRAG = "application/x-ooa-paths";
 const foundBy = (m: string[]) => m.map((x) => x.replace(/^uses [^/]+\/(.+)$/, (_s, a: string) => "uses " + a.replace(/_/g, " "))).join(", ");
 
 /**
- * The Automation page, in AA's order: pick a folder, press Create, choose the type, then name it. The table lists the
+ * The Automation page, in order: pick a folder, press Create, choose the type, then name it. The table lists the
  * folder's sub-folders and items; they can be selected (Ctrl+click, Shift+click), opened, renamed, copied, cut and
  * pasted, duplicated, dragged onto a folder to move them, and moved to the trash, from the ⋮ menu, a right-click or
  * the keyboard. A search finds items by name, and agents by their description, id, actions and variables too.
- * As in AA, Private is the workspace and Public is One CommandCenter agent repository (publicView).
+ * Private is the workspace and Public is One CommandCenter agent repository (publicView).
  * Review round 2 (1 Nov 2026), in the console's look: the title with what the page is for on hover and a count, a Type
  * filter, one line per item with its kind's mark, a tick box per item, and Copy, Cut, Duplicate, Rename, Delete and
  * Paste in a bar only while items are ticked or copied (no greyed-out buttons).
  */
 /** Each kind's mark, as on Create. */
 const markOf = (n: WorkspaceNode) => ITEM_TYPES.find((t) => n.type === "bot" ? t.kind === (n.kind ?? "TaskBot") : t.kind === (n.type === "script" ? (/\.ps1$/i.test(n.name) ? "script-powershell" : "script-python") : n.type));
-/** Check-in and check-out from the Private list (1 Nov 2026, as AA's Private workspace): each item's status and its actions. */
+/** Check-in and check-out from the Private list (1 Nov 2026, Private workspace): each item's status and its actions. */
 export type RepoHooks = { states: Record<string, RepoState>; onCheckIn: (paths: string[]) => void; onUndo: (local: string, repoPath: string) => void;
   onRevert: (local: string) => void };
 /** What can be checked in: agents, workflows and forms. */
@@ -61,7 +61,7 @@ export const STATUS: Record<RepoState["status"], [string, string]> = {
   edited: ["Edited, not checked out", "Changed, but not checked out: check it out on the Public tab (your changes are kept), then check it in."],
   cloned: ["Cloned", "A read-only copy of an agent in the repository; it follows the repository. Check it out on the Public tab to change it, or copy it to Private."],
 };
-/** The Private list's columns after the name, as AA's; the repository's ones show while signed in to One CommandCenter. */
+/** The Private list's columns after the name; the repository's ones show while signed in to One CommandCenter. */
 const COLUMNS: Column[] = [{ key: "type", label: "Type" }, { key: "status", label: "Status" }, { key: "platform", label: "Platform" }, { key: "version", label: "Version" },
   { key: "label", label: "Label" }, { key: "analysis", label: "Code analysis" }, { key: "size", label: "Size" }, { key: "changed", label: "Last modified" },
   { key: "by", label: "Modified by" }];
@@ -138,7 +138,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
   // Phase 1.9: a folder's README.md above its list; folded, or switched off, as the person last left it
   const [readmeOn, setReadmeOn] = usePersistent("folder.readme", true);
   const [readmeFolded, setReadmeFolded] = usePersistent("folder.readme.folded", false);
-  // the console's Automation page opens this page on its Private tab (../studio/#private; #private/new: Create > Agent), as AA's one Automation page
+  // the console's Automation page opens this page on its Private tab (../studio/#private; #private/new: Create > Agent), as one Automation page
   // #public/checkout/<agent path>, #public/clone/<path> and #public/copy/<path>: the console agent page's Edit, Clone and Copy to Private
   useEffect(() => {
     const [h, act, ...rest] = location.hash.replace("#", "").split("/");
@@ -271,7 +271,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
     const items: MenuItem[] = [];
     if (!many && (n.type === "folder" || OPENS.includes(n.type))) items.push({ key: "open", label: "Open", onSelect: () => open(n) });
     if (!many) items.push({ key: "rename", label: "Rename…", shortcut: keyOf("files.rename"), onSelect: () => setRenaming(n) });
-    // the repository: Check in (several at once, up to 10), Undo check-out and Revert edits, as AA's Private workspace
+    // the repository: Check in (several at once, up to 10), Undo check-out and Revert edits, as in the Private workspace
     const st = repo?.states[n.path];
     if (repo && list.length <= 10 && list.every((p) => canCheckIn(find(tree, p))))
       items.push({ key: "checkin", label: many ? "Check in " + list.length + " items…" : "Check in…", separatorBefore: true, onSelect: () => repo.onCheckIn(list) });

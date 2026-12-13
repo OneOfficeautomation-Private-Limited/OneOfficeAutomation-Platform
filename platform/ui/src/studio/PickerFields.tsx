@@ -32,7 +32,7 @@ export function TimeZoneField({ id, value, local, onCommit }: { id: string; valu
     onChange={(v) => { if (v === VARIABLE) setAsVariable(true); else onCommit(v || undefined); }} />;
 }
 
-/** Common date patterns, as AA's To string offers them; the hint shows today in the pattern. */
+/** Common date patterns, as To string offers them; the hint shows today in the pattern. */
 const PATTERNS = ["dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "dd-MMM-yyyy", "d MMMM yyyy", "MMM d, yyyy", "dd/MM/yyyy HH:mm", "MM/dd/yyyy hh:mm a",
   "yyyy-MM-dd HH:mm:ss", "HH:mm", "hh:mm a", "dd.MM.yyyy", "yyyyMMdd", "EEEE, d MMMM yyyy"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -102,7 +102,7 @@ function ListOrOwn({ id, value, fallback, choices, ownLabel, placeholder, onComm
 
 const DELIMITERS: [string, string][] = [[",", "Comma ( , )"], [";", "Semicolon ( ; )"], ["tab", "Tab"], ["|", "Pipe ( | )"],
   ["regional", "Regional (the runner's list separator)"]];
-/** A delimiter (F2, as AA's Comma, Tab, Regional, Other); the words are read the same by every toolkit. */
+/** A delimiter (F2: Comma, Tab, Regional, Other); the words are read the same by every toolkit. */
 export function DelimiterField(p: { id: string; value: unknown; fallback?: string; onCommit: (v: string | undefined) => void }) {
   return <ListOrOwn {...p} choices={DELIMITERS} ownLabel="Another delimiter or a $variable…" placeholder="~" />;
 }
@@ -110,7 +110,7 @@ export function DelimiterField(p: { id: string; value: unknown; fallback?: strin
 const ENCODINGS: [string, string][] = [["utf-8", "UTF-8"], ["utf-8-bom", "UTF-8 with BOM (for Excel)"], ["ansi", "ANSI (Windows)"], ["unicode", "Unicode (UTF-16 LE)"],
   ["utf-16be", "UTF-16 BE"], ["windows-1252", "Western European (Windows-1252)"], ["iso-8859-1", "Latin-1 (ISO-8859-1)"], ["windows-1251", "Cyrillic (Windows-1251)"],
   ["shift_jis", "Japanese (Shift-JIS)"]];
-/** A text encoding (F3, as AA's list); reading a file can also detect it. */
+/** A text encoding (F3); reading a file can also detect it. */
 export function EncodingField(p: { id: string; value: unknown; fallback?: string; detect: boolean; onCommit: (v: string | undefined) => void }) {
   const choices: [string, string][] = p.detect ? [["auto", "Detect it (byte order mark)"], ...ENCODINGS] : ENCODINGS;
   return <ListOrOwn id={p.id} value={p.value} fallback={p.fallback} onCommit={p.onCommit} choices={choices} ownLabel="Another encoding or a $variable…" placeholder="gb18030" />;

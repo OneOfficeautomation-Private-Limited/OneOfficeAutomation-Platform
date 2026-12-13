@@ -31,7 +31,7 @@ public final class PowerPointPackage {
         boolean readOnly;
         /** Password the file was opened or created with; saves keep the file encrypted. */
         String password;
-        /** G3 (AA parity): the current slide, the one Add slide or Copy slide made last; steps without a slide number use it. */
+        /** G3: the current slide, the one Add slide or Copy slide made last; steps without a slide number use it. */
         XSLFSlide current;
         DeckSession(Path p, XMLSlideShow s) { path = p; ppt = s; }
         @Override public void close() throws IOException { ppt.close(); }
@@ -597,7 +597,7 @@ public final class PowerPointPackage {
             @Input(name = "whole_word", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = D_WHOLE_WORD) boolean wholeWord,
             @Input(name = "occurrence", type = OoaType.STRING, required = false, defaultValue = "\"all\"", enumValues = {"all", "first", "last"}, description = D_OCCURRENCE) String occurrence,
             @Input(name = "replace", type = OoaType.BOOLEAN, required = false, defaultValue = "true", newStepDefault = "false", tone = "danger",
-                    description = "G3 (AA parity): replace what is found (empty replacement removes it); when off the step only counts the matches (the default for new steps).") boolean replace) {
+                    description = "Replace what is found (empty replacement removes it); when off the step only counts the matches (the default for new steps).") boolean replace) {
         if (find == null || find.isEmpty()) throw new ActionException("PPT.EMPTY_FIND", "Text to find is empty", "Give the text to replace.");
         if (!replace) return Map.of("count", BigDecimal.valueOf(hits(targetSlides(s(ctx, session), slide), searchPattern(find, matchCase, wholeWord), occurrence).size()));
         String rep = with == null ? "" : with;
@@ -872,9 +872,9 @@ public final class PowerPointPackage {
             @Input(name = "column_widths", type = OoaType.LIST, required = false,
                     description = "Width of each column in points, in order; the total width is shared equally when empty.") List<Object> columnWidths,
             @Input(name = "height", type = OoaType.NUMBER, required = false, min = 1,
-                    description = "G3 (AA parity): the whole table's height in points, shared by its rows (instead of a row height).") Double height,
+                    description = "The whole table's height in points, shared by its rows (instead of a row height).") Double height,
             @Input(name = "title", type = OoaType.STRING, required = false,
-                    description = "G3 (AA parity): the table's name, read by screen readers and shown in PowerPoint's selection pane.") String title) {
+                    description = "The table's name, read by screen readers and shown in PowerPoint's selection pane.") String title) {
         XSLFSlide sl = slide(s(ctx, session), slide == null ? lastSlide(s(ctx, session)) : slide);
         List<?> cols = (List<?>) table.get("columns");
         List<?> rows = (List<?>) table.get("rows");

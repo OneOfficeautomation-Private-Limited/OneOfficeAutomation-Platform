@@ -8,13 +8,12 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Monitor > Overview: how agents, runners, queues and AI connections are doing now, on one screen, as
- * AA's Operation Manager dashboard, UiPath's Monitoring overview and Blue Prism Hub's Control Room widgets (checked
+ * Monitor > Overview: how agents, runners, queues and AI connections are doing now, on one screen (reviewed
  * 31 Oct 2026). Laid out as the design plan's step 2b (dense and clean): one row of figures with an icon each, what
  * needs attention in one tabbed panel, the latest runs as a table, and short side panels; "all clear" is one line.
  * Each figure opens the page behind it. Only what the viewer may see is shown; it refreshes every 30 seconds.
  * Review round 2 (31 Oct 2026): the latest runs as in Agent Activity (its status pills, the agent icon and version, a row
- * opens the run, the error's message on hover), and the next scheduled runs, as AA's Home and Bots dashboards show them.
+ * opens the run, the error's message on hover), and the next scheduled runs.
  * Item 11 (docs/research/input-help-check.md): no short side panels. Runners, upcoming runs, work queues and AI use are
  * one card each with "View all", which opens their own full page (Runner status, Upcoming runs, Operations > Work
  * queues, AI governance); what is not set up yet stays as a short list.
@@ -62,7 +61,7 @@ export function trouble(d: Runner): string | null {
   return null;
 }
 
-/** A small coloured tile with a white sign, one per kind of thing (AA's object icons). */
+/** A small coloured tile with a white sign, one per kind of thing. */
 type Kind = "alert" | "run" | "ok" | "failed" | "runner" | "queue" | "ai" | "hours";
 const KIND: Record<Kind, [string, ReactNode]> = {
   alert: ["#b42318", <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />],

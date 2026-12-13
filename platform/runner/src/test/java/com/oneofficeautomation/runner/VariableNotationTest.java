@@ -9,7 +9,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Variables written $name$ (as AA writes them, 14 Nov 2026 item F) next to the earlier $name and ${name}: a whole value
+ * Variables written $name$ (14 Nov 2026 item F) next to the earlier $name and ${name}: a whole value
  * keeps its type, $name$ inside text is replaced by the value, a $ without a closing $ stays as typed, and calculations
  * read both forms.
  */

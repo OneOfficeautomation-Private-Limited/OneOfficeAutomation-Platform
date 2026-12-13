@@ -22,9 +22,9 @@ import { TraceWaterfall, subRunLabel } from "./RunTrace";
 import { WhyFailedAnswer, useWhyFailed } from "./WhyFailed";
 
 /**
- * Run > Agent Activity, built as AA's Activity (In progress, Scheduled, Historical), with UiPath Jobs' job details
- * (input and output arguments, the log, why it ended) and Blue Prism's live session log and request-stop (checked
- * against their official docs, 31 Oct 2026). A summary row; tabs: In progress (queued and running, refreshed
+ * Run > Agent Activity (In progress, Scheduled, Historical), with job details
+ * (input and output arguments, the log, why it ended) and a live session log and request-stop (reviewed
+ * 31 Oct 2026). A summary row; tabs: In progress (queued and running, refreshed
  * every 5 seconds), Scheduled (each schedule's next run), Suspended (long-running agents waiting, G36) and Completed (a chosen period, the last 90 days unless
  * changed); filters; a column chooser; selected runs paused, resumed, stopped, run again or exported; a run's view
  * with its progress, steps, log, variables, inputs and outputs and AI calls, followed live while it runs.
@@ -472,7 +472,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
 }
 
 /**
- * Scheduled, as AA's Activity > Scheduled: each schedule's next run, soonest first (schedules that are off last).
+ * Scheduled (Activity > Scheduled): each schedule's next run, soonest first (schedules that are off last).
  * Selected schedules turned on or off, or run now; they are made and changed on the Schedules page.
  */
 function Upcoming({ api, user, agents, onNotice, onStarted }: { api: CrApi; user: CrUser; agents: string[]; onNotice: (t: string) => void; onStarted: (runId: string) => void }) {
@@ -562,7 +562,7 @@ export const stepKey = (run: string | undefined, stepId: string, top: string) =>
 const seconds = (t?: number | string) => typeof t === "number" ? t : t ? Date.parse(t) / 1000 : 0;
 
 /**
- * A run's view, as UiPath's job details and Blue Prism's session log: how it stands (progress, or why it ended and the
+ * A run's view, its job details and session log: how it stands (progress, or why it ended and the
  * fix to try), then its steps, log, variables, inputs and outputs and AI calls. While the run goes on, new events are
  * read every 2 seconds and added (only those after the last one seen).
  */

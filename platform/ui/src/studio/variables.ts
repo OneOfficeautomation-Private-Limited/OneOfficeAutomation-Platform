@@ -237,7 +237,7 @@ export function lastValues(events: RunEvent[] | undefined): Map<string, unknown>
   return last;
 }
 
-/** What each system value holds, in one line, for the Insert a value list (14 Nov 2026, item C, as AA's predefined values). */
+/** What each system value holds, in one line, for the Insert a value list (14 Nov 2026, item C, predefined values). */
 export const SYS_HELP: Record<string, string> = {
   date: "Today's date (yyyy-mm-dd)", time: "The time now (hh:mm:ss)", now: "The date and time now", today: "Today at midnight",
   year: "This year", month: "This month (1 to 12)", day: "Today's day of the month", weekday: "Today's day of the week",
@@ -252,7 +252,7 @@ export const SYS_HELP: Record<string, string> = {
 };
 
 /**
- * How a variable is written in a field: $name$, as AA writes it (14 Nov 2026, item F). The runner also reads the
+ * How a variable is written in a field: $name$ (14 Nov 2026, item F). The runner also reads the
  * earlier $name and ${name}; in text only $name$ (or ${name}) is replaced by the value.
  */
 export const varRef = (name: string) => "$" + name + "$";

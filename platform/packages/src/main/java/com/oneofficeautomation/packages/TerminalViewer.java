@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * G4 (AA parity, 22 Nov 2026): Show terminal opens a window that follows a terminal session's screen (3270, 5250 or
+ * G4 (22 Nov 2026): Show terminal opens a window that follows a terminal session's screen (3270, 5250 or
  * VT) as the agent works, refreshed a few times a second, for a person watching an attended run. It only shows the
  * screen; the agent keeps the keyboard. Hide terminal, the end of the session or closing the window stops it.
  */

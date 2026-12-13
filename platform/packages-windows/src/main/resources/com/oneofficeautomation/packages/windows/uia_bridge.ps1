@@ -801,7 +801,7 @@ public static class Bridge {
                 } finally { if (expanded) CollapseQuietly(e); }
             }
             case "table": return Table(e, Int(req, "max_rows", 10000));
-            // ---- G4 (AA parity): states, grids, lists, menus, sliders, scrolling, tool bars and all text
+            // ---- G4: states, grids, lists, menus, sliders, scrolling, tool bars and all text
             case "get_status": {
                 object p;
                 if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) {
@@ -959,7 +959,7 @@ public static class Bridge {
         }
     }
 
-    /** The whole window as a JPEG at most 960 px wide (base64), with where the control sits in it as fractions, as AA shows a capture. */
+    /** The whole window as a JPEG at most 960 px wide (base64), with where the control sits in it as fractions. */
     static Dictionary<string, object> WindowShot(System.Windows.Rect win, System.Windows.Rect el) {
         if (win.IsEmpty || el.IsEmpty || win.Width < 20 || win.Height < 20 || win.Width > 8000 || win.Height > 8000) return null;
         try {
@@ -1190,7 +1190,7 @@ public static class Bridge {
     /**
      * The processes of the window to record in, found by its exact title (else the first window of the process): the
      * window's own process and those of its child windows (a Store app's content runs in another process than its
-     * frame). The window comes to the front, as AA's recorder does.
+     * frame). The window comes to the front.
      */
     static HashSet<int> RecordTarget(string title, string process) {
         Dictionary<string, object> chosen = null;

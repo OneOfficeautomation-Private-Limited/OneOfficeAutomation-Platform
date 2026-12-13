@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Flow } from "../api/client";
 import { isRef, refName, renameRefs, upgradeRefs, varRef } from "./variables";
 
-describe("variables written $name$ (14 Nov 2026, item F, as AA)", () => {
+describe("variables written $name$ (14 Nov 2026, item F)", () => {
   it("writes and reads every form", () => {
     expect(varRef("total")).toBe("$total$");
     expect(varRef("sys.date")).toBe("$sys.date$");

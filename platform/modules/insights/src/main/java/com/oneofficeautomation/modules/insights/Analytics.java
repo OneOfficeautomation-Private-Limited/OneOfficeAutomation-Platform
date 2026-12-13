@@ -166,7 +166,7 @@ public final class Analytics {
         try { return tz == null || tz.isBlank() ? ZoneOffset.UTC : ZoneId.of(tz); } catch (DateTimeException e) { return ZoneOffset.UTC; }
     }
 
-    /** When runs start (Blue Prism's activity heatmap): runs and failed runs per weekday (Monday first) and hour, in the viewer's time zone. */
+    /** When runs start (an activity heatmap): runs and failed runs per weekday (Monday first) and hour, in the viewer's time zone. */
     public static Map<String, Object> byHour(List<Run> runs, ZoneId zone) {
         long[][] all = new long[7][24], failed = new long[7][24];
         for (Run r : runs) {
@@ -206,7 +206,7 @@ public final class Analytics {
         return out;
     }
 
-    /** Why runs failed, across all agents (AA's top failure reasons): each error code with its runs, agents and last time. */
+    /** Why runs failed, across all agents (the top failure reasons): each error code with its runs, agents and last time. */
     public static List<Map<String, Object>> failureReasons(List<Run> runs) {
         Map<String, List<Run>> g = new HashMap<>();
         for (Run r : runs) if ("failed".equals(r.status())) g.computeIfAbsent(r.errorCode() == null ? "UNKNOWN" : r.errorCode(), k -> new ArrayList<>()).add(r);
@@ -227,7 +227,7 @@ public final class Analytics {
     }
 
     /**
-     * Runner capacity (Blue Prism Hub's utilisation views, AA's Devices dashboard): for the period, each runner's busy
+     * Runner capacity (utilisation): for the period, each runner's busy
      * time (its runs' running time inside the period, a run still going counted up to now), its share of the period and
      * how long its runs waited to start; the share of all enabled runners' time in use per weekday and hour and the busy
      * hours per day (in the time zone tz); how long runs waited to start (average and 95%); and the busy time as full-time
@@ -281,7 +281,7 @@ public final class Analytics {
         }
         for (ZonedDateTime t = from.atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS); t.toInstant().isBefore(to); t = t.plusHours(1))
             slots[t.getDayOfWeek().getValue() - 1][t.getHour()]++;
-        // AA's Devices dashboard: how each runner's runs of the period ended, its last run and its most common error
+        // per runner: how each runner's runs of the period ended, its last run and its most common error
         Map<String, long[]> ends = new HashMap<>();   // device: succeeded, failed, stopped
         Map<String, String> lastRun = new HashMap<>();
         Map<String, Map<String, Long>> errors = new HashMap<>();
@@ -387,7 +387,7 @@ public final class Analytics {
     public static String runnerOf(String actor) { int i = actor.indexOf(" for "); return actor.startsWith("agent:") && i > 0 ? actor.substring(0, i) : actor; }
 
     /**
-     * Audit figures (AA's Audit dashboard): for the period, the audit entries by kind of activity (the part of the action
+     * Audit figures: for the period, the audit entries by kind of activity (the part of the action
      * before the dot), by who, with each one's kind (a person, a runner or the system; a runner once, whoever it acted
      * for), by result and by day (in tz); the people who acted (sign-in attempts with unknown names count too), the
      * sign-ins and failed sign-ins, the busiest day; and the latest entries that failed or were denied. Filters: actor
@@ -469,8 +469,8 @@ public final class Analytics {
     }
 
     /**
-     * Work queue insights (UiPath's queue monitoring and Queues SLA, Blue Prism's queue composition, AA's Workload
-     * dashboard): for each queue the caller may see, the items waiting now, overdue and at risk (waiting more than three
+     * Work queue insights (queue monitoring, service levels and queue composition):
+     * for each queue the caller may see, the items waiting now, overdue and at risk (waiting more than three
      * quarters of the target time), the oldest waiting; for the period, items added and finished, completed and failed,
      * the share finished within the target time, items finished an hour, average handling time (the run's running time)
      * and wait to start, the failures by error code, items added and finished per day (in tz); and the runners needed to
@@ -540,7 +540,7 @@ public final class Analytics {
     }
 
     /**
-     * Value (AA's Center of Excellence dashboard, UiPath Insights' Business ROI): for the period, the hours of manual work
+     * Value (return on investment): for the period, the hours of manual work
      * the agents' successful runs saved (each agent's minutes saved per run, or the default in Settings) and the money
      * (hours x the hourly cost in Settings), per agent and per top folder, per day (in tz), the same totals for the period
      * before, and the hours as full-time people (40 hours a week). A run counts once, so work queues are not counted
@@ -718,7 +718,7 @@ public final class Analytics {
     }
 
     /**
-     * Business > Agents (AA's Business dashboards): every agent the caller may see whose runs in the period returned
+     * Business > Agents: every agent the caller may see whose runs in the period returned
      * outputs, with the outputs' names (KPI-marked first), its runs, the runs that returned a value, and its last run.
      */
     @SuppressWarnings("unchecked")
@@ -763,7 +763,7 @@ public final class Analytics {
     }
 
     /**
-     * An agent's data profile (AA's data profile): for each output it returned in the period, its kind (number, text,
+     * An agent's data profile: for each output it returned in the period, its kind (number, text,
      * yes/no, list or mixed), how often it had a value, its ten most common values and how many different values; for
      * numbers the smallest, largest, average and total, and the total per day (in tz). Also the latest 20 runs' values.
      */

@@ -7,11 +7,10 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Audit Trail, built as AA's Audit log (checked against AA's docs, UiPath's Audit page and Blue
- * Prism's audit log viewer, 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
- * (AA's item types), action, person, result and object; a column chooser; a record's details with the changed values
- * and "more about this object" (UiPath's related records); CSV export of the search; and the hash-chain check, which
- * shows whether history was edited (Blue Prism-style tamper evidence).
+ * Manage > Audit Trail (reviewed 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
+ * (item types), action, person, result and object; a column chooser; a record's details with the changed values
+ * and "more about this object" (related records); CSV export of the search; and the hash-chain check, which
+ * shows whether history was edited (tamper evidence).
  * Laid out as the design plan's step 5 (approved on the canvas 31 Oct 2026): the list pattern with records grouped by
  * day and said in plain words, history checkpoints hidden by default, and a record in a side panel beside the list
  * (Newer / Older, details by name, the run's other records, one-click searches, what seals it).

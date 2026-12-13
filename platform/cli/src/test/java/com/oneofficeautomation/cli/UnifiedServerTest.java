@@ -222,7 +222,7 @@ class UnifiedServerTest {
         Files.writeString(root.resolve("My Bots/Child.flow.json"), "{\"kind\":\"ApiTask\",\"id\":\"child_bot\",\"name\":\"Child\",\"steps\":[]}");
         Map<String, Object> tree = w.tree();
         String treeJson = JsonLite.write(tree);
-        assertTrue(treeJson.contains("\"kind\":\"ApiTask\""), "the tree tells API Tasks from Task Bots");
+        assertTrue(treeJson.contains("\"kind\":\"ApiTask\""), "the tree tells API Tasks from other agents");
         assertTrue(treeJson.contains("\"type\":\"process\"") && treeJson.contains("\"type\":\"document\"") && treeJson.contains("\"modified\""));
 
         // dependencies: the parent calls the child bot, a script, an AI Skill and a data file

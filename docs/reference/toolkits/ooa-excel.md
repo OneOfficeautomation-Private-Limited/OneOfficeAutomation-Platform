@@ -289,7 +289,7 @@ Close the workbook session, saving the changes first when asked.
 
 | Field | Name | Type | Required | Default | Where | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| Save | `save` | Yes/No | No | No | Main | Save the changes to the opened file before closing (on for new steps, as AA). |
+| Save | `save` | Yes/No | No | No | Main | Save the changes to the opened file before closing (on for new steps). |
 | Fail if read only | `fail_if_read_only` | Yes/No | No | Yes | Main | When the workbook was opened read-only, stop with an error instead of saving; false closes it without saving and logs a warning. Shown when: `{"save": ["true"]}` |
 | Session | `session` | Text | No | `excel` | More options | Workbook session. |
 
@@ -927,7 +927,7 @@ Find cells whose content contains (or equals) a text, in the whole sheet or a ra
 | Search by | `search_by` | Text | No | `rows` | Main | Order of the results: rows goes across each row first, columns goes down each column first. One of: `rows`, `columns` |
 | Match case | `match_case` | Yes/No | No | No | Main | Match upper/lower case exactly. |
 | Whole cell | `whole_cell` | Yes/No | No | No | Main | Only match when the whole cell content equals the text. |
-| Start from | `start_from` | Text | No | `top` | More options | G3 (AA parity): where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does. One of: `top`, `active_cell`, `cell`, `end` |
+| Start from | `start_from` | Text | No | `top` | More options | Where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does. One of: `top`, `active_cell`, `cell`, `end` |
 | Start cell | `start_cell` | Text | No |  | More options | The cell the search starts at. Example: `C10`; Shown when: `{"start_from": ["cell"]}` |
 | Look in | `look_in` | Text | No | `values` | More options | values searches the calculated results; formulas searches the formula text of formula cells and the value of the others. One of: `values`, `formulas` |
 | Sheet | `sheet` | Text | No |  | More options | Sheet name; active sheet when empty. |
@@ -1232,7 +1232,7 @@ Replace text in the cells of a sheet or range, optionally matching case or the w
 | Whole cell | `whole_cell` | Yes/No | No | No | Main | Only replace when the whole cell equals the text. |
 | Replace with | `replace_with` | Text | No | (empty) | Main | Replacement text. |
 | First only | `first_only` | Yes/No | No | No | More options | Change only the first matching cell in search order. |
-| Start from | `start_from` | Text | No | `top` | More options | G3 (AA parity): where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does. One of: `top`, `active_cell`, `cell`, `end` |
+| Start from | `start_from` | Text | No | `top` | More options | Where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does. One of: `top`, `active_cell`, `cell`, `end` |
 | Start cell | `start_cell` | Text | No |  | More options | The cell the search starts at. Example: `C10`; Shown when: `{"start_from": ["cell"]}` |
 | Look in | `look_in` | Text | No | `values` | More options | values changes text cells; formulas also changes the formula text of formula cells, e.g. a sheet name inside references. One of: `values`, `formulas` |
 | Sheet | `sheet` | Text | No |  | More options | Sheet name; active sheet when empty. |

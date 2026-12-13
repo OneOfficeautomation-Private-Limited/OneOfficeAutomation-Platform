@@ -111,11 +111,11 @@ export function newStep(action: string, flow: Flow, packages: PackageManifest[])
   for (const [name, prop] of Object.entries(props)) {
     if (action === "core/loop" && name === "iterator") args.iterator = "list";
     else if ((spec?.inputs?.required ?? []).includes(name) && prop.examples?.length) args[name] = prop.examples[0];
-    // a safer default for new steps only (overwrite off, as AA): written into the step, so saved agents keep theirs
+    // a safer default for new steps only (overwrite off): written into the step, so saved agents keep theirs
     else if (prop["x-ooa-new-step-default"] !== undefined) args[name] = prop["x-ooa-new-step-default"];
   }
   if (action === "core/throw" && args.code === undefined) args.code = "BUSINESS.ERROR";   // a business error unless another code is chosen
-  // a new date step works in the runner's own time zone, as AA's dates (command review D1); older steps keep UTC
+  // a new date step works in the runner's own time zone (command review D1); older steps keep UTC
   if (action.startsWith("ooa.datetime/") && "time_zone" in props && args.time_zone === undefined) args.time_zone = "local";
   if (Object.keys(args).length) step.args = args;
   if (action === "core/if") { step.children = []; step.else = []; }
@@ -741,7 +741,7 @@ export function blockIds(flow: Flow): string[] { return allSteps(flow).filter((s
 const STRUCTURE = new Set(["id", "action", "children", "elseIf", "else", "catch", "finally", "cases", "default", "states", "handlers", "disabled", "connection"]);
 
 /**
- * Find and replace (AA's Ctrl+H) in the steps' settings and names: every text in their settings (args, outputs, notes,
+ * Find and replace (Ctrl+H) in the steps' settings and names: every text in their settings (args, outputs, notes,
  * conditions), in the steps given and the steps inside them (all steps when ids is empty). Ids, actions and the
  * structure are never touched. Returns the new agent and how many places changed.
  */

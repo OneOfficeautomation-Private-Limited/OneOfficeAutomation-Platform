@@ -8,7 +8,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Monitor > Value, as AA's Center of Excellence dashboard and UiPath Insights' Business ROI (checked
+ * Monitor > Value (reviewed
  * 31 Oct 2026): the manual work the agents' successful runs saved over a period, in hours and money (the hourly cost and
  * currency in Settings), compared with the period before; per day, per top folder and per agent, with each agent's
  * minutes saved per run (its own, or the default) changed in place by people who may put versions in production.
@@ -47,8 +47,8 @@ const HELP: HelpTopic = { title: "Value",
     { name: "Change savings…", text: "Click an agent, or use its ⋯ menu, to set its own minutes saved, its own cost of an hour and the runs a month "
       + "expected; leave a box empty to use the default. Needs permission to set savings (or to put versions in production)." },
     { name: "Its runs in Agent Activity", text: "Lists the agent's successful runs, the ones counted here." },
-    { name: "This year's goal", text: "A goal in hours or money for the year, with what is saved so far and where this pace ends by 31 December "
-      + "(UiPath's Business ROI). Set it with Set the goal…; needs permission to set savings." },
+    { name: "This year's goal", text: "A goal in hours or money for the year, with what is saved so far and where this pace ends by 31 December. "
+      + "Set it with Set the goal…; needs permission to set savings." },
     { name: "By work queue", text: "Work done through a queue counts each item at the queue's minutes saved and cost of an hour, when they are set, instead of "
       + "its agent's; so an agent working a queue is not counted twice." },
     { name: "Estimated and Actual a month", text: "Estimated: the runs a month expected when the agent was approved, times its minutes saved. Actual: the hours "
@@ -65,7 +65,7 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
   const [editingQueue, setEditingQueue] = useState<Queue | null>(null);
   const [goal, setGoal] = useState(false);
   const can = (p: string) => user.permissions.includes(p);
-  const canAdmin = can("insights.admin");   // savings and the goal (AA's Insight admin)
+  const canAdmin = can("insights.admin");   // savings and the goal
   const canChange = canAdmin || can("repo.production");
 
   const load = useCallback(() => {

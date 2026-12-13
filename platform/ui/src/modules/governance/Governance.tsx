@@ -8,8 +8,8 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Monitor > AI governance, built as AA's AI governance (prompt logs) and UiPath's AI Trust Layer audit (checked against their
- * docs, 31 Oct 2026): every AI model call agents made in a period, by model and by agent, with tokens, what was masked
+ * Monitor > AI governance (prompt logs and audit, reviewed
+ * 31 Oct 2026): every AI model call agents made in a period, by model and by agent, with tokens, what was masked
  * and which tools the AI used. Prompts are never stored, only a fingerprint. Calls export as CSV.
  * Review round 2 (1 Nov 2026): the title row and figures of the other pages, Recent calls, By agent and By model in one
  * full-width tabbed panel, one line per call opening its run, and an agent's row showing that agent's calls.

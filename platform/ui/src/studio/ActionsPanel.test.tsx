@@ -82,7 +82,7 @@ describe("the action library (usage review item 26)", () => {
     expect(names).not.toContain("Open file");
   });
 
-  it("finds an action by its AA command name, on one line, with the matched name in the tooltip (item 5)", () => {
+  it("finds an action by another command name, on one line, with the matched name in the tooltip (item 5)", () => {
     render(<ActionsPanel packages={PACKAGES} onAdd={() => {}} />);
     fireEvent.change(screen.getByRole("textbox", { name: "Search actions" }), { target: { value: "simulate keystrokes" } });
     const action = screen.getAllByRole("button").find((b) => b.classList.contains("st-action"))!;
@@ -106,7 +106,7 @@ describe("the action library (usage review item 26)", () => {
     expect(groups().map((g) => g.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
   });
 
-  it("Down and Enter in the search add the highlighted result (AA's Quick add)", () => {
+  it("Down and Enter in the search add the highlighted result (Quick add)", () => {
     const onAdd = vi.fn();
     render(<ActionsPanel packages={PACKAGES} onAdd={onAdd} />);
     const box = screen.getByRole("textbox", { name: "Search actions" });

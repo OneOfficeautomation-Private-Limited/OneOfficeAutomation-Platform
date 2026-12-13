@@ -12,7 +12,7 @@ import { MyAccountDialog } from "./MyAccount";
 
 /**
  * The console's top bar (design plan, step 1: the skeleton): the product mark and name (where you are moved above the page title in Console A), one
- * search for pages and agents (Ctrl K; a run id opens that run), the open alerts, help and the account menu. As UiPath's header keeps the current location and help, and AA's breadcrumbs lead
+ * search for pages and agents (Ctrl K; a run id opens that run), the open alerts, help and the account menu. The header keeps the current location and help, and the breadcrumbs lead
  * back to the parent.
  */
 const sectionName = (label: string) => label === "AI" ? "AI" : label.charAt(0) + label.slice(1).toLowerCase();
@@ -116,7 +116,7 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
           trigger={<button type="button" className="st-top-icon st-help-menu" aria-label={unseen ? "Help, What's new has new entries" : "Help"} title="Help">
             <Icon name="help" size={16} />{unseen && <span className="st-news-dot" aria-hidden="true" />}</button>} />
         <Menu label="Your account" align="end" title={user.display_name + " · " + (user.roles?.length ? user.roles.join(", ") : user.role)}
-          // round 3, item 9 (as AA's user menu): My account holds the profile, sessions, API keys, password, two-step
+          // round 3, item 9 (the user menu): My account holds the profile, sessions, API keys, password, two-step
           // sign-in and phone notifications; My devices the runners you work with
           items={[{ key: "account", label: "My account", description: "Your profile, roles, licence seat and where you are signed in", onSelect: () => setAccount("profile") },
             { key: "devices", label: "My devices", description: "Your default runner and the runners you work with", onSelect: () => setAccount("devices") },

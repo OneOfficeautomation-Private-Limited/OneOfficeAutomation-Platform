@@ -6,11 +6,11 @@ import com.oneofficeautomation.sdk.OoaException;
 import java.util.*;
 
 /**
- * Device credentials (13 Nov 2026 round 3, item 9 B4), as AA's My settings > Devices > Credentials: the Windows user
+ * Device credentials (13 Nov 2026 round 3, item 9 B4), My settings > Devices > Credentials: the Windows user
  * name and password a person's unattended runs sign in with. Kept encrypted as that person's own vault values (bound to
  * them, in a system vault folder the Credential vault page does not list), never shown back, and sent only to that
  * person's own runners when they ask to check them or to set them as the runner's Windows sign-in. One set for every
- * runner (as AA's Community Edition), or one for a single runner (as AA Cloud). Setting, checking and applying are in
+ * runner (as in Community Edition), or one for a single runner (as in the cloud). Setting, checking and applying are in
  * the Audit Trail; the values never are.
  *
  * The request and the runner's answer use runner_files (kind 'login'): content 'check' or 'apply' while waiting,

@@ -65,7 +65,7 @@ public final class ExchangePackage {
         /** One per session, so Java keeps the NTLM sign-in of a kept-alive connection instead of starting again each call. */
         final Authenticator authenticator;
         final Map<String, String> folderIds = new HashMap<>();
-        /** G4/G5 (AA parity): the server version asked for, and an OAuth access token instead of a password. */
+        /** G4/G5: the server version asked for, and an OAuth access token instead of a password. */
         String version = "Exchange2013";
         SecureString token;
 

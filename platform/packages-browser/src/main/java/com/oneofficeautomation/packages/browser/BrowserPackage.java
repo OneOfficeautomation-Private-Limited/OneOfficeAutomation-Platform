@@ -1652,7 +1652,7 @@ public final class BrowserPackage {
           const keyName = (e) => [e.ctrlKey && 'CTRL', e.altKey && 'ALT', e.metaKey && 'WIN', e.shiftKey && (e.ctrlKey || e.altKey || e.metaKey || e.key.length > 1) && 'SHIFT',
             NAMES[e.key] || e.key.toUpperCase()].filter(Boolean).join('+');
           // keys that are not typing (Enter, Tab, Esc, arrows, page keys, F-keys) and shortcuts (Ctrl or Alt with a key)
-          // are steps of their own, as AA records keystrokes; text typed in the field before is recorded first, in order
+          // are steps of their own; text typed in the field before is recorded first, in order
           document.addEventListener('keydown', (e) => {
             if (window.__ooaRecOff || e.repeat || /^(Control|Alt|Shift|Meta|CapsLock|Dead|Unidentified|Process)$/.test(e.key)) return;
             const t = e.target && e.target.nodeType === 1 ? e.target : document.body;
@@ -2696,8 +2696,8 @@ public final class BrowserPackage {
 
     /**
      * Pictures of a picked or recorded element at this rectangle of the page's view, from one screenshot: the element
-     * ("screenshot", a PNG with a small margin) and the whole view with where the element sits in it ("window_shot"),
-     * as AA shows a capture. Nothing is added when there is no picture to take.
+     * ("screenshot", a PNG with a small margin) and the whole view with where the element sits in it ("window_shot").
+     * Nothing is added when there is no picture to take.
      */
     static void addShots(Page page, Object rect, Map<String, Object> into) {
         if (page == null || !(rect instanceof Map<?, ?> r) || !(r.get("x") instanceof Number x) || !(r.get("y") instanceof Number y)

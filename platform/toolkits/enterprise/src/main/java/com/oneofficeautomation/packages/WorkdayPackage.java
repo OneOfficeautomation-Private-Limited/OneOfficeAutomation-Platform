@@ -446,7 +446,7 @@ public final class WorkdayPackage {
                 "started", text(d, "Initiated_DateTime"), "completed", completed, "done", done);
     }
 
-    // ------------------------------------------------------------------ G6 (AA parity): a session kept by the sign-in step
+    // ------------------------------------------------------------------ G6: a session kept by the sign-in step
 
     private static Map<String, Object> keepSession(ActionContext ctx, String session, boolean share, Map<String, Object> given, Map<String, Object> out) {
         Map<String, Object> v = new LinkedHashMap<>(given);

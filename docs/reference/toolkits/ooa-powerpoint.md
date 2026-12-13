@@ -223,7 +223,7 @@ Replace text on every slide, including tables and grouped shapes, e.g. fill {{na
 | Match case | `match_case` | Yes/No | No | Yes | Main | Match upper/lower case exactly. |
 | Whole word | `whole_word` | Yes/No | No | No | Main | Only match the text as a whole word, not inside a longer word. |
 | Slide | `slide` | Number | No |  | Main; choice Look in = One slide | Only this 1-based slide; all slides when empty. |
-| Replace | `replace` | Yes/No | No | Yes | Main | G3 (AA parity): replace what is found (empty replacement removes it); when off the step only counts the matches (the default for new steps). |
+| Replace | `replace` | Yes/No | No | Yes | Main | Replace what is found (empty replacement removes it); when off the step only counts the matches (the default for new steps). |
 | Replace with | `replace_with` | Text | No | (empty) | Main | Replacement text; empty removes what is found. Shown when: `{"replace": ["true"]}` |
 | Occurrence | `occurrence` | Text | No | `all` | Main | Which occurrences to change, in slide order: all, the first or the last. One of: `all`, `first`, `last` |
 | Session | `session` | Text | No | `powerpoint` | More options | Presentation session. |
@@ -392,11 +392,11 @@ Add a table to a slide from a Data Table, with the column names as an optional b
 | Y | `y` | Number | No | `120` | Main | Top edge in points. |
 | Width | `width` | Number | No | `600` | Main | Total table width in points. |
 | Row height | `row_height` | Number | No |  | Main; choice Height = Of each row | Height of each row in points; twice the font size when empty. |
-| Height | `height` | Number | No |  | Main; choice Height = Of the whole table | G3 (AA parity): the whole table's height in points, shared by its rows (instead of a row height). Range: 1 to  |
+| Height | `height` | Number | No |  | Main; choice Height = Of the whole table | The whole table's height in points, shared by its rows (instead of a row height). Range: 1 to  |
 | Column widths | `column_widths` | List | No |  | Main | Width of each column in points, in order; the total width is shared equally when empty. |
 | Table | `table` | Table | Yes |  | Main | Data to insert. |
 | Include header | `include_header` | Yes/No | No | Yes | Main | Put the column names in a bold first row. |
-| Title | `title` | Text | No |  | Main | G3 (AA parity): the table's name, read by screen readers and shown in PowerPoint's selection pane. |
+| Title | `title` | Text | No |  | Main | The table's name, read by screen readers and shown in PowerPoint's selection pane. |
 | Font size | `font_size` | Number | No | `14` | More options | Font size in points. |
 | Session | `session` | Text | No | `powerpoint` | More options | Presentation session. |
 

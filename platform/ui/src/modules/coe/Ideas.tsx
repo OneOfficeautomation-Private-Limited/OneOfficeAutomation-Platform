@@ -8,7 +8,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Build > Automation ideas (gap G65, after UiPath's Automation Hub): anyone signed in suggests a process to automate
+ * Build > Automation ideas (gap G65): anyone signed in suggests a process to automate
  * and votes for others' ideas; the automation team (Assess automation ideas) scores each one, moves it through the
  * pipeline and links the agent built, so the estimate and the hours actually saved sit side by side.
  */

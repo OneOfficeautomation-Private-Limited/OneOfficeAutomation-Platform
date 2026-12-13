@@ -118,7 +118,7 @@ public final class AwsAiPackage {
         return Out.of("entities", CloudAi.table(List.of("text", "type", "score", "begin_offset", "end_offset"), rows), "count", BigDecimal.valueOf(rows.size()));
     }
 
-    /** I3 (command review, batch 9): AA's AWS Comprehend Key Phrases, on Amazon Comprehend itself. */
+    /** I3 (command review, batch 9): key phrases on Amazon Comprehend. */
     @Action(id = "comprehend_key_phrases", name = "Key phrases", category = "Comprehend (text)", idempotent = true, capabilities = "network",
             description = "Find the main noun phrases of a text, such as \"the monthly invoice\" or \"three new laptops\" (Amazon Comprehend).",
             panel = "session, text, language | min_score")

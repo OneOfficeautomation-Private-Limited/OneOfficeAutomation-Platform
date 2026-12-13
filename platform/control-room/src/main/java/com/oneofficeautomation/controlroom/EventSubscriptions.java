@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static com.oneofficeautomation.controlroom.ControlRoom.*;
 
 /**
- * Event subscriptions (gap G38; UiPath's webhooks, a SIEM or log platform fed with run logs): One CommandCenter posts
+ * Event subscriptions (gap G38; webhooks, a SIEM or log platform fed with run logs): One CommandCenter posts
  * its events, as they happen, to the addresses administrators subscribe (Manage > Event subscriptions).
  * <p>
  * Each event is one JSON POST with an event id (for de-duplication), its type, time and node, and data. With the json

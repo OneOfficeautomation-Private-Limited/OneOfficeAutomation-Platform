@@ -7,14 +7,13 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Run > Work queues, built as AA's Workload queues (checked against AA's docs, UiPath's queues and Blue Prism's work
- * queues, 31 Oct 2026): queues with their agent, pool, items waiting, in progress and done, service level and items past
- * it (UiPath's SLA), processing on or off. A queue opens with its items by status, retry, defer or delete selected,
+ * Run > Work queues (reviewed 31 Oct 2026): queues with their agent, pool, items waiting, in progress and done, service level and items past
+ * it (SLA), processing on or off. A queue opens with its items by status, retry, defer or delete selected,
  * add items (JSON, CSV or Excel), validate items an agent was unsure of, each item's data, result and error; members;
- * export and import of a queue's definition. Work item models are AA's work item templates. Refreshes every 10 seconds.
- * Review round 2 (31 Oct 2026), as AA's View queue: one line per queue (its description on hover); a queue opens as its own
+ * export and import of a queue's definition. Work item models are work item templates. Refreshes every 10 seconds.
+ * Review round 2 (31 Oct 2026), View queue: one line per queue (its description on hover); a queue opens as its own
  * page with Work items (status chips, one line per item, its data in a column of its own), Details and Members.
- * G31 (4 Nov 2026), as UiPath's and Blue Prism's queues: tags on items (filter by tag), the kind of an item's exception
+ * G31 (4 Nov 2026): tags on items (filter by tag), the kind of an item's exception
  * (business or system), unlock, copy and move to another queue, delete finished items, and encrypted item data.
  */
 const STATUS: [string, string][] = [["new", "New"], ["in_progress", "In progress"], ["review", "To validate"], ["retry", "Waiting to retry"], ["success", "Succeeded"], ["failed", "Failed"], ["deferred", "Deferred"]];
@@ -253,7 +252,7 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
   );
 }
 
-/** A queue's own page, as AA's View queue: Work items (status chips, one line per item), Details and Members; its actions on top. */
+/** A queue's own page (View queue): Work items (status chips, one line per item), Details and Members; its actions on top. */
 function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit }: { api: CrApi; id: string; version: number; can: (p: string) => boolean; poolName: (id?: string | null) => string;
   onClose: () => void; onNotice: (t: string) => void; onEdit: (q: WorkQueue) => void }) {
   type Full = Awaited<ReturnType<CrApi["queue"]>>;
@@ -679,7 +678,7 @@ function Validate({ api, queue: x, item: it, onClose, onDone }: { api: CrApi; qu
   );
 }
 
-/** Work item models (AA's work item templates): named fields with types, required and shown in the list. */
+/** Work item models (work item templates): named fields with types, required and shown in the list. */
 function Models({ api, manage, onClose, onNotice }: { api: CrApi; manage: boolean; onClose: () => void; onNotice: (t: string) => void }) {
   const [models, setModels] = useState<ItemModel[] | null>(null);
   const [edit, setEdit] = useState<ItemModel | "new" | null>(null);

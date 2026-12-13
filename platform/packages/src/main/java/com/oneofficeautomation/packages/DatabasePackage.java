@@ -101,13 +101,13 @@ public final class DatabasePackage {
             @Input(name = "read_only", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Open the connection read-only, so the agent cannot change data by mistake: the database enforces it where it can (PostgreSQL, MySQL/MariaDB, Oracle), and otherwise OOA refuses statements that change data.") boolean readOnly,
             @Input(name = "auto_commit", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = "Save each statement at once; false starts in a transaction that needs Commit.") boolean autoCommit,
             @Input(name = "instance", type = OoaType.STRING, required = false, visibleWhen = "database_type=sqlserver", example = "SQLEXPRESS",
-                    description = "G2 (AA parity): a named SQL Server instance on the server.") String instance,
+                    description = "A named SQL Server instance on the server.") String instance,
             @Input(name = "oracle_connect", type = OoaType.STRING, required = false, defaultValue = "\"service\"", enumValues = {"service", "sid", "tns"}, visibleWhen = "database_type=oracle",
-                    description = "G2 (AA parity): what database names for Oracle: a service name, a SID, or a TNS alias from tnsnames.ora (its folder in properties as oracle.net.tns_admin).") String oracleConnect,
+                    description = "What database names for Oracle: a service name, a SID, or a TNS alias from tnsnames.ora (its folder in properties as oracle.net.tns_admin).") String oracleConnect,
             @Input(name = "share", type = OoaType.BOOLEAN, required = false, defaultValue = "false", label = "Agents this one runs may use it",
-                    description = "G2 (AA parity): child agents this one runs may use the connection by its session name.") boolean share,
+                    description = "Child agents this one runs may use the connection by its session name.") boolean share,
             @Input(name = "secrets", type = OoaType.DICTIONARY, required = false, example = "{\"pwd\": {\"$credential\": \"Finance/ERP/password\"}}",
-                    description = "G2 (AA parity): values from the vault for {{name}} places in jdbc_url, e.g. jdbc:sqlserver://db;password={{pwd}}; never logged.") Map<String, Object> secrets) {
+                    description = "Values from the vault for {{name}} places in jdbc_url, e.g. jdbc:sqlserver://db;password={{pwd}}; never logged.") Map<String, Object> secrets) {
         String url = jdbcUrl != null && !jdbcUrl.isBlank() ? fillSecrets(jdbcUrl.strip(), secrets)
                 : jdbcUrl(type, server, port, database, file == null || file.isBlank() ? null : ctx.resolvePath(file).toString(), instance, oracleConnect);
         // the runner ships the MariaDB driver (LGPL), which speaks MySQL's protocol; a jdbc:mysql: address uses it when
@@ -381,9 +381,9 @@ public final class DatabasePackage {
                     description = "The first line read holds the column names, used as database columns when columns is empty.") boolean hasHeader,
             @Input(name = "encoding", type = OoaType.STRING, required = false, defaultValue = "\"utf-8\"", visibleWhen = "source_file!=", description = "Text encoding of the file, e.g. utf-8 or windows-1252.") String encoding,
             @Input(name = "column_map", type = OoaType.DICTIONARY, required = false, example = "{\"Invoice No\": \"invoice_no\", \"Amount\": \"amount\"}",
-                    description = "G2 (AA parity): source column (Data Table or file header) to database column; columns left out are not inserted.") Map<String, Object> columnMap,
+                    description = "Source column (Data Table or file header) to database column; columns left out are not inserted.") Map<String, Object> columnMap,
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "0", min = 0,
-                    description = "G2 (AA parity): cancel a batch the database takes longer than this many seconds over; 0 waits as long as the step allows.") int timeoutSeconds) {
+                    description = "Cancel a batch the database takes longer than this many seconds over; 0 waits as long as the step allows.") int timeoutSeconds) {
         String t = identifier(tableName, "table");
         boolean fromFile = sourceFile != null && !sourceFile.isBlank();
         if (fromFile == (data != null))
@@ -663,9 +663,9 @@ public final class DatabasePackage {
                     description = "Stored procedure whose first result set is written, used instead of sql; parameters are its input values in order.") String procedure,
             @Input(name = "max_rows", type = OoaType.NUMBER, required = false, defaultValue = "0", min = 0, description = "Stop after writing this many rows; 0 writes them all.") int maxRows,
             @Input(name = "append", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
-                    description = "G2 (AA parity): add the rows to the end of the file when it is there (without a second header line).") boolean append,
+                    description = "Add the rows to the end of the file when it is there (without a second header line).") boolean append,
             @Input(name = "skip_when_no_rows", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
-                    description = "G2 (AA parity): make no file when the query gives no rows (path is then empty).") boolean skipWhenNone) {
+                    description = "Make no file when the query gives no rows (path is then empty).") boolean skipWhenNone) {
         boolean byProc = procedure != null && !procedure.isBlank(), bySql = sql != null && !sql.isBlank();
         if (byProc == bySql)
             throw new ActionException("DB.BAD_INPUT", byProc ? "Both sql and procedure are given" : "No SELECT or procedure given", "Fill in either sql or procedure.");

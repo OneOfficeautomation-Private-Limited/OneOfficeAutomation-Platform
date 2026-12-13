@@ -11,9 +11,8 @@ import type { MailAccount, MailConditions } from "../api/cr";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Run > Triggers, built as AA's event triggers (checked against AA's docs, UiPath's queue and Integration Service
- * triggers and Blue Prism, 31 Oct 2026): each trigger with its event, where it listens (a runner, or One CommandCenter,
- * UiPath-style, so no runner waits), its health (listening, paused, error) with the last firing, and Check now for the
+ * Run > Triggers, event triggers (reviewed 31 Oct 2026): each trigger with its event, where it listens (a runner, or One CommandCenter,
+ * so no runner waits), its health (listening, paused, error) with the last firing, and Check now for the
  * One CommandCenter ones. Create in sections: event, its settings, agent, runner and run-as. Refreshes every 30 seconds.
  * Laid out as the design plan's list pattern (applied 31 Oct 2026): a count with errors, chips, a ⋯ menu per row.
  * Review round 2 (31 Oct 2026): one line per trigger, the last problem and the last firing in columns of their own

@@ -311,5 +311,5 @@ True when the captured control can be found now in a Windows application (self-h
 | Field | Name | Type | Required | Default | Where | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | Captured object | `object` | Dictionary | Yes |  | Main | The captured object (from Pick object or OneAgentStudio's desktop capture): window, properties with match and use, path and index. |
-| State | `state` | Text | No | `exists` | Main | G1 (AA parity): what to check besides being there: nothing more, that it can be used (enabled), or that it has the keyboard focus. One of: `exists`, `enabled`, `focused` |
+| State | `state` | Text | No | `exists` | Main | What to check besides being there: nothing more, that it can be used (enabled), or that it has the keyboard focus. One of: `exists`, `enabled`, `focused` |
 | Wait (seconds) | `wait_seconds` | Number | No | `0` | Main | Keep trying this many seconds until it is so; 0 checks once (G4). Range: 0 to 3600 |

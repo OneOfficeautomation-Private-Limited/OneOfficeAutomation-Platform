@@ -12,9 +12,9 @@ import static com.oneofficeautomation.packages.PackagesTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G1 (AA parity, 21 Nov 2026), the last rows: date conditions take a date, a variable or text in a pattern; form fields
+ * G1 (21 Nov 2026), the last rows: date conditions take a date, a variable or text in a pattern; form fields
  * append text and take a vault credential; options come as comma text; dynamic areas append, clear and get a height;
- * Currency's json source takes a past day; new steps of Message box and Prompt for file start as AA's; Run Agent shows
+ * Currency's json source takes a past day; new steps of Message box and Prompt for file get new defaults; Run Agent shows
  * the wait between runs behind a tick.
  */
 class CoreParityG1RestTest {

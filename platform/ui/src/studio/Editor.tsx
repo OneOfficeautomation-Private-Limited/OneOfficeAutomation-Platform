@@ -52,10 +52,10 @@ import { commandKey } from "../shell/helpCatalogue";
 
 /**
  * Actions kept so older agents still run, but no longer offered in the library (usage review item 26): Open file is
- * part of Open program/file, as in AA.
+ * part of Open program/file.
  */
 export const RETIRED_ACTIONS = new Set(["ooa.application/open_file"]);
-/** The AA command name that matched a search, when the action's own name did not. */
+/** The other command name that matched a search, when the action's own name did not. */
 const aaMatch = (id: string, q: string) => q ? AA_NAMES[id]?.find((n) => n.toLowerCase().includes(q)) : undefined;
 /** A name the action had before it was renamed, when it matched a search and its own name did not. */
 const formerMatch = (id: string, q: string) => q ? FORMER_NAMES[id]?.find((n) => n.toLowerCase().includes(q)) : undefined;
@@ -148,12 +148,12 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
     else addAfterSelection(action);
   };
   const total = packages.reduce((n, p) => n + p.actions.length, 0);
-  // a search also finds an action by its AA command name ("Open program/file") or a name it had before; the match is
+  // a search also finds an action by another command name ("Open program/file") or a name it had before; the match is
   // not written under the name (Studio defects 21 Nov 2026, item 5: one line per command), only in its tooltip
   const toolkitHit = (p: PackageManifest) => p.name.toLowerCase().includes(q) || !!FORMER_TOOLKIT_NAMES[p.id]?.some((n) => n.toLowerCase().includes(q));
   const list = packages.map((p) => ({ p, actions: q ? p.actions.filter((a) => a.name.toLowerCase().includes(q) || toolkitHit(p) || !!aaMatch(p.id + "/" + a.id, q) || !!formerMatch(p.id + "/" + a.id, q)) : p.actions }))
     .filter((x) => x.actions.length).sort((a, b) => a.p.name.localeCompare(b.p.name));
-  // the results in the order shown, for the arrow keys in the search (AA's Quick add: Down, Up, Enter)
+  // the results in the order shown, for the arrow keys in the search (Quick add: Down, Up, Enter)
   const results = q ? list.flatMap(({ p, actions }) => actions.map((a) => ({ id: p.id + "/" + a.id, name: a.name }))) : [];
   const [hi, setHi] = useState(0);
   useEffect(() => setHi(0), [q]);
@@ -251,7 +251,7 @@ export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert
           </li>;
         })}
         {onTrigger && (() => {
-          // as AA's editor, the triggers that start the agent sit beside its actions
+          // the triggers that start the agent sit beside its actions
           type Item = [kind: string, label: string, where: "studio" | "server"];
           const all: [string, Item[]][] = [["In this workspace", STUDIO_TRIGGERS.map(([k, l]): Item => [k, l, "studio"])],
             ...TRIGGER_GROUPS.map(([g, ks]): [string, Item[]] => ["One CommandCenter: " + g.toLowerCase() + " (after check-in)", ks.map((k): Item => [k, KINDS[k]?.label ?? k, "server"])])];
@@ -314,7 +314,7 @@ export type StepsClipboard = Clip & { system: boolean };
  * selection, Shift+click (or Shift+Up/Down) a range.
  */
 /**
- * With no step selected, the agent's own settings, as AA's bot properties: its id, by which One CommandCenter's agent
+ * With no step selected, the agent's own settings: its id, by which One CommandCenter's agent
  * repository and Run agent steps know it (each agent needs its own), and its description, which people and AI agents read.
  */
 /** The agent's error handling with a change; empty settings are left out. */
@@ -515,7 +515,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
         const captured = (r.object ?? r) as Captured;
         const type = String((captured.properties ?? []).find((x) => x.name === "ControlType")?.value ?? "");
         const name = String((captured.properties ?? []).find((x) => x.name === "Name")?.value ?? "");
-        // the window goes into a numbered window variable, shared by the steps in that window, as AA's Capture does
+        // the window goes into a numbered window variable, shared by the steps in that window
         const shared = shareDesktopWindow(flow, captured);
         insertSteps(shared.flow, [{ id: "new", action: "ooa.desktop_ui/object_action", args: { object: shared.obj, action: desktopActionFor(captured) },
           note: "Captured " + (type || "control") + (name ? ": " + name.slice(0, 30) : "") }]);
@@ -635,7 +635,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       try { const c = await api.sharedClipboard(); act.paste({ steps: c.steps ?? [], variables: c.variables ?? [] }); } catch { /* nothing shared */ }
     },
     fold: (ids: string[], fold: boolean) => { if (ids.length) onEdit(setFolded(flow, ids, fold)); },
-    /** AA's Enter on a step: the Details panel's Properties, with the cursor in its first field. */
+    /** Enter on a step: the Details panel's Properties, with the cursor in its first field. */
     settings: () => {
       setRightTab("properties"); setRightHidden(false);
       setTimeout(() => rightPanel.current?.querySelector<HTMLElement>("input, select, textarea")?.focus(), 30);
@@ -658,7 +658,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     else openOrFold(id);
   };
   /**
-   * A plain click on a step (14 Nov 2026, item B, as AA's editor): a step not yet chosen is chosen and its Properties
+   * A plain click on a step (14 Nov 2026, item B): a step not yet chosen is chosen and its Properties
    * open in Details; a click on the step already chosen folds Details away, and the next click opens it again.
    */
   const openOrFold = (id: string) => {
@@ -722,7 +722,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     else return;
     ev.preventDefault();
   };
-  // Find in this agent (AA's Ctrl+Shift+F): the steps whose name or settings hold the words are selected; Enter goes to the next
+  // Find in this agent (Ctrl+Shift+F): the steps whose name or settings hold the words are selected; Enter goes to the next
   const [finding, setFinding] = useState<string | null>(null);
   const findBox = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (finding === "") findBox.current?.focus(); }, [finding]);
@@ -907,7 +907,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
         {replacing && <ReplaceDialog flow={flow} selected={chosen} onClose={() => setReplacing(false)}
           onReplace={(next, n) => { onEdit(next); setReplacing(false); onNotice(n + (n === 1 ? " place" : " places") + " changed. " + keyOf("app.undo") + " undoes it."); }} />}
         <section className="st-steps" aria-label="Agent steps" onKeyDown={onKeys} onPaste={onPaste}>
-          {/* review round 2 (1 Nov 2026): one line, icons with their name and shortcut on hover (as AA's editor), the step
+          {/* review round 2 (1 Nov 2026): one line, icons with their name and shortcut on hover, the step
               actions only while steps are selected and Paste only while something is copied; the count is at the list's foot */}
           <div role="toolbar" aria-label="Edit steps" className="st-edit-bar">
             <button type="button" className="st-tool" aria-label="Undo" title={withKey("Undo", "app.undo")} disabled={!canUndo} onClick={onUndo}><Icon name="undo" size={16} /></button>
@@ -1150,7 +1150,7 @@ function GapAdd({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 /** The parts an If or a Try can have, with buttons to add them; each new part is selected so clicked actions go in it. */
-/** Find and replace (AA's Ctrl+H) in the steps' settings: the whole agent or the selected steps; the count shows first. */
+/** Find and replace (Ctrl+H) in the steps' settings: the whole agent or the selected steps; the count shows first. */
 function ReplaceDialog({ flow, selected, onClose, onReplace }: { flow: Flow; selected: string[]; onClose: () => void; onReplace: (next: Flow, count: number) => void }) {
   const [find, setFind] = useState("");
   const [to, setTo] = useState("");
@@ -1195,7 +1195,7 @@ function BlockParts({ step, onAdd }: { step: FlowStep; onAdd: (kind: "elseIf" | 
   return <>
     <h3 className="st-prop-section">Parts</h3>
     <div className="st-row st-pad">
-      {/* G1 (AA parity): another pop-up to deal with, another trigger to watch */}
+      {/* G1: another pop-up to deal with, another trigger to watch */}
       {step.action === "core/interrupt_scope" && <Button kind="secondary" icon="plus" onClick={() => onAdd("handlers")}>Interruption</Button>}
       {triggers && <Button kind="secondary" icon="plus" onClick={() => onAdd("handlers")}>Trigger</Button>}
       {step.action === "core/if" && <>
@@ -1303,7 +1303,7 @@ function CaseValues({ flow, id, k, onEdit }: { flow: Flow; id: string; k: number
 }
 
 /**
- * A handler's settings (G1, AA parity). Watch for interruptions: its name, the condition that shows the interruption
+ * A handler's settings (G1). Watch for interruptions: its name, the condition that shows the interruption
  * (any condition, as for If: a window, an element, an image found), and how often it may respond. A trigger loop: its
  * name, the trigger (a loop type of the Trigger loop toolkit) with its own fields, and the variable for each event.
  * Both: switched off, and moved up or down (handlers are checked from the top).
@@ -1410,8 +1410,8 @@ function OnErrorProperties({ flow, onEdit }: { flow: Flow; onEdit: (next: Flow, 
 }
 
 /**
- * A Catch part's settings in AA's order (usage review item 19, 9 Nov 2026): the errors it catches, whether its steps go
- * on after one of them fails, where the error message and line number go; then ours: the whole error, a screenshot,
+ * A Catch part's settings (usage review item 19, 9 Nov 2026): the errors it catches, whether its steps go
+ * on after one of them fails, where the error message and line number go; then the whole error, a screenshot,
  * and raising the error again after its steps.
  */
 function CatchFields({ flow, id, k, onEdit }: { flow: Flow; id: string; k: number; onEdit: (next: Flow, select?: string[]) => void }) {

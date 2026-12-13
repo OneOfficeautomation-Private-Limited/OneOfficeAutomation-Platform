@@ -30,7 +30,7 @@
 .st-menu.is-mini { width: 56px; align-items: center; padding: 8px 4px; gap: 6px; }
 .st-menu.is-mini .st-menu-fold { width: 40px; justify-content: center; padding: 0; }
 .st-menu.is-mini .st-menu-home { width: 40px; justify-content: center; padding: 0; }
-/* The round ‹ at the menu's foot (27 Nov 2026, as AA's): stays at the bottom left while the menu scrolls */
+/* The round ‹ at the menu's foot (27 Nov 2026): stays at the bottom left while the menu scrolls */
 .st-menu-end { position: sticky; bottom: -8px; display: flex; margin: 8px -6px -8px; padding: 8px 10px 10px; background: var(--ui-frame-2); }
 .st-menu.is-mini .st-menu-end { align-self: stretch; justify-content: center; margin: 8px -4px -8px; padding: 8px 0 10px; }
 .st-menu-round { width: 30px; height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%;
@@ -459,7 +459,7 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-cap-shot img { max-width: 100%; border: 1px solid var(--ui-divider); border-radius: 4px; }
 .st-cap-shot figcaption { font-size: 12px; color: var(--ui-text-2); }
 .st-cap-shot { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-/* the window picture with the element outlined over it, as AA shows a capture (the outline sits on the picture, so its colours do not follow the theme) */
+/* the window picture with the element outlined over it (the outline sits on the picture, so its colours do not follow the theme) */
 .st-cap-win { position: relative; display: block; line-height: 0; }
 .st-cap-win img { display: block; width: 100%; max-width: 100%; }
 .st-cap-win-box { position: absolute; border: 2px solid #e0245e; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; border-radius: 2px; pointer-events: none; }
@@ -575,7 +575,7 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-edit-bar { padding-right: 44px; }
 .st-edit-bar .st-full-btn { position: absolute; top: 4px; right: 6px; }
 /* always the top right corner of the canvas */
-/* Column lines in every table of the product (31 Oct 2026), so cells line up by eye as in AA's and UiPath's grids */
+/* Column lines in every table of the product (31 Oct 2026), so cells line up by eye */
 .st-table th + th, .st-table td + td, .st-cap-table th + th, .st-cap-table td + td { border-left: 1px solid var(--ui-col-line, var(--ui-divider)); }
 /* The menu's console look (find a page, favourites, one section open, Collapse and width at the foot), used by the console and, since 1 Nov 2026, by Studio. */
 .st-menu-home.is-current { background: var(--ui-accent); color: #fff; }
@@ -938,7 +938,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-app:not(.cc-app) .st-menu-entry, .st-app:not(.cc-app) .st-menu-item { color: #ffffff; }
 .st-app:not(.cc-app) .st-menu-entry > svg { opacity: .75; }
 
-/* 13 Nov 2026 round 2, item 2 (M1, like AA): each section a row with its icon and name on a lighter band, one open at
+/* 13 Nov 2026 round 2, item 2 (M1): each section a row with its icon and name on a lighter band, one open at
    a time, pages under a thin guide line; folded to icons, a section's pages show in a fly-out. Same in Studio and the
    console (both menus are .st-menu.is-console). */
 .st-menu.is-console .st-menu-section.is-grouped { margin-top: 2px; padding-top: 0; border-top: 0; }
@@ -992,7 +992,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-action-row:hover > .st-help-links, .st-action-row:focus-within > .st-help-links { opacity: 1; }
 .st-prop-head .st-help-links { margin-top: 2px; }
 
-/* Tool bar rows (14 Nov 2026, item A, as AA's editor bar): every control is --ui-bar-h high and sits on the row's
+/* Tool bar rows (14 Nov 2026, item A): every control is --ui-bar-h high and sits on the row's
    centre line; List and Flow are plain text tabs with an underline, not a boxed switch. tools/check-alignment.js
    measures this on every page. */
 .st-edit-bar { align-items: center; }
@@ -1191,7 +1191,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* Phase 2.7: Debug settings (▾) joined to Debug, in the Debug colour */
 .st-run-more.st-debug-more { background: var(--ui-debug); color: var(--ui-on-debug); border-left-color: rgba(0, 0, 0, .25); }
 .st-run-more.st-debug-more:hover { background: #f0a51c; }
-/* G1 (AA parity, 21 Nov 2026): a value check's options under it, and "keep checking" under the whole condition */
+/* G1 (21 Nov 2026): a value check's options under it, and "keep checking" under the whole condition */
 .st-cond-ticks { display: flex; flex-wrap: wrap; gap: 2px 14px; flex-basis: 100%; font-size: 12px; }
 .st-cond-ticks .st-check-line { margin: 0; }
 .st-cond-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }

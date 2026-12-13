@@ -31,16 +31,16 @@ public final class CodeAnalysis {
         rule("variable_naming", false, "warning", Map.of("pattern", "^[a-z][a-z0-9_]*$"), "Variable names follow the naming pattern");
         rule("unused_variables", true, "warning", Map.of(), "Variables no step uses");
         rule("disabled_steps", true, "warning", Map.of(), "Steps switched off are left in the agent");
-        // command review C8 (9 Nov 2026): AA keeps its Goto for migrated bots only; ours stays, with a hint
+        // command review C8 (9 Nov 2026): Go to stays, with a hint
         rule("go_to", true, "warning", Map.of(), "Go to jumps make an agent hard to follow; prefer Loop, If, Exit loop or a subflow");
         rule("long_waits", true, "warning", Map.of("max_seconds", 600), "Fixed delays longer than the limit");
         rule("max_steps", true, "warning", Map.of("limit", 300), "Very long agents are hard to maintain; split them into child agents");
         rule("max_nesting", true, "warning", Map.of("limit", 6), "Blocks nested deeper than the limit");
-        // G42: captured objects kept once in a shared object repository, and (as Blue Prism enforces) screen steps only in object agents
+        // G42: captured objects kept once in a shared object repository, and screen steps only in object agents
         rule("repository_objects", false, "error", Map.of(), "Web and desktop steps use elements of a shared object repository, not objects captured into the agent");
         rule("ui_in_object_agents", false, "error", Map.of("tag", "object-agent", "toolkits", List.of("ooa.browser/", "ooa.desktop_ui/", "ooa.desktop/", "ooa.window/")),
                 "Only agents with the tag work on screens; process agents call them with Run agent");
-        // G83: connector groups, as Power Automate's data policies: business, blocked, and neutral (data-only) toolkits;
+        // G83: connector groups, as data policies: business, blocked, and neutral (data-only) toolkits;
         // every other toolkit is non-business, and one agent may not use business and non-business toolkits together
         rule("connector_groups", false, "error", Map.of("business", List.of(), "blocked", List.of(), "neutral", neutralToolkits()),
                 "Toolkits are grouped as business, non-business (the rest) and blocked; an agent may not mix business and non-business ones");

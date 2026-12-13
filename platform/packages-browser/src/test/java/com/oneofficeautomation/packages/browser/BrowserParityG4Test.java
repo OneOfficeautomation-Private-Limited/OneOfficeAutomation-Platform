@@ -18,7 +18,7 @@ import static com.oneofficeautomation.packages.browser.CaptureObjectTest.prop;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G4 (AA parity, 22 Nov 2026), web steps: table cells found by their text and clicked three ways, items counted from 1,
+ * G4 (22 Nov 2026), web steps: table cells found by their text and clicked three ways, items counted from 1,
  * expanding, menus by path, children's names and values, typed function arguments, a password typed as plain text
  * warned about, and the default browser read from Windows' setting.
  */

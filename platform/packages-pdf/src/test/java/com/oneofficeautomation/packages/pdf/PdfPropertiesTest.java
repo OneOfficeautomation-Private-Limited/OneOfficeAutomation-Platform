@@ -28,7 +28,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Options added to the PDF actions after comparing them with the equivalent AA actions. */
+/** Options added to the PDF actions. */
 class PdfPropertiesTest {
     private final PdfPackage pdf = new PdfPackage();
     private Path dir;

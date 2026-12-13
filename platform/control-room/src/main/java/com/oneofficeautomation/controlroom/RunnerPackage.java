@@ -15,7 +15,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * A ready runner installer, downloaded from One CommandCenter (14 Nov 2026, round 4 item A1), as AA's Connect local
+ * A ready runner installer, downloaded from One CommandCenter (14 Nov 2026, round 4 item A1), Connect local
  * device: a ZIP of the product with its own Java and an Install.cmd that already holds this One CommandCenter's address
  * and a one-time registration key, so the person unzips it and runs Install.cmd, and the runner registers by itself.
  *

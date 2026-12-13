@@ -83,7 +83,7 @@ export function OutputChooser({ step, output, type, label }: { step: FlowStep; o
 }
 
 /**
- * The variable a value goes into, for the Catch part and On error (usage review items 19 and 20, as AA's "Assign
+ * The variable a value goes into, for the Catch part and On error (usage review items 19 and 20, "Assign
  * exception message to"): the agent's variables that hold the type, or a new one of that type. A Dictionary also goes
  * into an Any variable; text also into an Any variable.
  */
@@ -295,7 +295,7 @@ export function AssignmentsEditor({ step }: { step: FlowStep }) {
 }
 
 /**
- * Run agent (14 Nov 2026, items D and E, as AA's Task Bot Run): which agent (this agent again, an agent of the
+ * Run agent (14 Nov 2026, items D and E): which agent (this agent again, an agent of the
  * workspace chosen in Find an agent, or one named by a variable), a value for each of its inputs (ticked when given),
  * and where each of its outputs is kept; Quick map maps them all to same-name variables after showing what it will do.
  */

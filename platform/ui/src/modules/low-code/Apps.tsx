@@ -8,7 +8,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Build > Apps (gap G67, after UiPath Apps): low-code apps that business people use in the console. An app is pages of
+ * Build > Apps (gap G67): low-code apps that business people use in the console. An app is pages of
  * components (heading, text, fields, buttons, a table of data store records, the last result); a button runs an agent
  * with the fields as inputs, adds a data store record or a work item, or opens another page. Apps act with the rights
  * of the person who published them, so their users need no right to start runs. Making apps needs apps.manage.

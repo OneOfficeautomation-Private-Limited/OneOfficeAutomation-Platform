@@ -92,7 +92,7 @@ public final class DesktopPackage {
     static int[] focusWindow(String window, boolean needBounds) { return focusWindow(window, needBounds, null, null); }
 
     /**
-     * As above, first giving the window the size it had when the point was taken (M2, AA's "Resize window"), so a point
+     * As above, first giving the window the size it had when the point was taken (M2, "Resize window"), so a point
      * measured from its corner still lands on the same control. Both sizes or neither.
      */
     static int[] focusWindow(String window, boolean needBounds, Integer width, Integer height) {

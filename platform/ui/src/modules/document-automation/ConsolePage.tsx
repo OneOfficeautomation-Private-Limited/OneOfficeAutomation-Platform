@@ -10,7 +10,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Build > Document Automation, as in AA's Control Room: a plug-in page. An optional module fills it (it lists itself as a
+ * Build > Document Automation: a plug-in page. An optional module fills it (it lists itself as a
  * ConsolePlugin on the server); without it, the page says what the module does and that it is not installed.
  * Review round 2 (1 Nov 2026): the title row of the other pages (what it does on hover, Installed or Not installed).
  * Item 15 (docs/research/input-help-check.md): a start screen. Open Document Automation on the left under the title,
@@ -64,7 +64,7 @@ export function DocumentAutomation({ api, user }: { api: CrApi; user?: CrUser })
 
   const open = (tab?: string) => plugin ? plugin.path + (tab ? "#/" + tab : "") : "#";
   // fix list 27 Nov, item 3c: once installed, its pages open here in the console's frame (#/docautomation/<page>), as
-  // AA's plug-in pages do; the service's state sits in their header. The start screen stays for "Not installed".
+  // plug-in pages do; the service's state sits in their header. The start screen stays for "Not installed".
   const [docflow] = useState(() => new HttpDocFlowApi());
   if (plugin && user) {
     const tenant = (user as CrUser & { tenant?: string }).tenant;

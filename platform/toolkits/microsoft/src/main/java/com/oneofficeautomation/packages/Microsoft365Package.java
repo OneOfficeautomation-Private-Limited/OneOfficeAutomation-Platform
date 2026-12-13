@@ -151,7 +151,7 @@ public final class Microsoft365Package {
                 row -> (Map<String, Object>) getMail(ctx, tok, String.valueOf(row.get("id")), false, false, mailbox, b).get("email"));
     }
 
-    // ---------------------------------------------------------------- G1 (AA parity): loop types for Teams, the calendar and Excel online
+    // ---------------------------------------------------------------- G1: loop types for Teams, the calendar and Excel online
 
     /** The rows of a command's table, one record a turn. */
     @SuppressWarnings("unchecked")
@@ -1412,9 +1412,9 @@ public final class Microsoft365Package {
             @Input(name = "mailbox", type = OoaType.STRING, required = false, defaultValue = "\"me\"", description = D_MAILBOX) String mailbox,
             @Input(name = "base_url", type = OoaType.STRING, required = false, defaultValue = GRAPH, description = D_BASE) String base,
             @Input(name = "html", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
-                    description = "G3 (AA parity): the note is HTML (bold, links, lists), placed above the original message.") boolean html,
+                    description = "The note is HTML (bold, links, lists), placed above the original message.") boolean html,
             @Input(name = "if_attachment_missing", type = OoaType.STRING, required = false, defaultValue = "\"fail\"", enumValues = {"fail", "skip"},
-                    description = "G3 (AA parity): when a file to attach is not there: stop the step, or send without it (logged).") String ifMissing) {
+                    description = "When a file to attach is not there: stop the step, or send without it (logged).") String ifMissing) {
         ApiSession __ms = ApiSession.find(ctx, null, M365_SESSION, "m365");   // G3: an open Microsoft 365 session signs the step in
         token = ApiSession.value(__ms, "access_token", token);
         base = graphBase(__ms, base);
@@ -1446,9 +1446,9 @@ public final class Microsoft365Package {
             @Input(name = "mailbox", type = OoaType.STRING, required = false, defaultValue = "\"me\"", description = D_MAILBOX) String mailbox,
             @Input(name = "base_url", type = OoaType.STRING, required = false, defaultValue = GRAPH, description = D_BASE) String base,
             @Input(name = "html", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
-                    description = "G3 (AA parity): the note is HTML (bold, links, lists), placed above the original message.") boolean html,
+                    description = "The note is HTML (bold, links, lists), placed above the original message.") boolean html,
             @Input(name = "if_attachment_missing", type = OoaType.STRING, required = false, defaultValue = "\"fail\"", enumValues = {"fail", "skip"},
-                    description = "G3 (AA parity): when a file to attach is not there: stop the step, or send without it (logged).") String ifMissing) {
+                    description = "When a file to attach is not there: stop the step, or send without it (logged).") String ifMissing) {
         ApiSession __ms = ApiSession.find(ctx, null, M365_SESSION, "m365");   // G3: an open Microsoft 365 session signs the step in
         token = ApiSession.value(__ms, "access_token", token);
         base = graphBase(__ms, base);
@@ -1876,7 +1876,7 @@ public final class Microsoft365Package {
         ApiSession __ms = ApiSession.find(ctx, null, M365_SESSION, "m365");   // G3: an open Microsoft 365 session signs the step in
         token = ApiSession.value(__ms, "access_token", token);
         base = graphBase(__ms, base);
-        if (email == null || email.isBlank()) {   // G3 (AA parity): the agent's own rights
+        if (email == null || email.isBlank()) {   // G3: the agent's own rights
             Map<String, Object> me = HttpJson.req(P, "GET", base.replaceAll("/+$", "") + "/me?$select=mail,userPrincipalName").bearer(token).send(ctx).map();
             email = String.valueOf(me.get("mail") != null ? me.get("mail") : me.get("userPrincipalName"));
         }
@@ -4910,7 +4910,7 @@ public final class Microsoft365Package {
         return e.details() != null && e.details().get("status") instanceof Number n ? n.intValue() : 0;
     }
 
-    // ------------------------------------------------------------------ G3 (AA parity): sign in once, open a workbook once
+    // ------------------------------------------------------------------ G3: sign in once, open a workbook once
 
     static final String M365_SESSION = "m365", EXCEL_SESSION = "m365_excel";
     private static final String GRAPH_URL = "https://graph.microsoft.com/v1.0";

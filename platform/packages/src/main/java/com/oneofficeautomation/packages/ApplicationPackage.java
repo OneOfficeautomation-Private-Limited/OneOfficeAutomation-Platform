@@ -118,7 +118,7 @@ public final class ApplicationPackage {
     }
 
     /**
-     * Open program/file (usage review item 26, 9 Nov 2026): AA's one command for both. A program (.exe, .bat, .cmd, .com,
+     * Open program/file (usage review item 26, 9 Nov 2026): one command for both. A program (.exe, .bat, .cmd, .com,
      * or a name such as notepad found on the PATH) starts with its parameters in its start-in folder, as Start program; any
      * other file opens in its default application, as Open file (which stays for older agents but is no longer offered).
      */

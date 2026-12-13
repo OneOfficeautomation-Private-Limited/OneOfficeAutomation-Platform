@@ -96,7 +96,7 @@ Insert text, or HTML (headings, lists, tables, links, formatting and pictures), 
 
 | Field | Name | Type | Required | Default | Where | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| Position | `position` | Text | No | `end` | Main | Where to insert: end, start of the document, after_text, before_text, bookmark, or cursor: where the last Insert text of this session ended (G3, AA's cursor; the end at first). One of: `end`, `start`, `after_text`, `before_text`, `bookmark`, `cursor` |
+| Position | `position` | Text | No | `end` | Main | Where to insert: end, start of the document, after_text, before_text, bookmark, or cursor: where the last Insert text of this session ended (the end at first). One of: `end`, `start`, `after_text`, `before_text`, `bookmark`, `cursor` |
 | Anchor | `anchor` | Text | No |  | Main | Marker text or bookmark name the position refers to. |
 | Text | `text` | Text | Yes |  | Main | Text to insert; line breaks are kept. |
 | As HTML | `as_html` | Yes/No | No | No | Main | The text is HTML: headings, paragraphs, bold/italic/underline, colours and sizes, links, bulleted and numbered lists, tables and pictures (data: URIs or local files) become Word formatting; it always starts in its own paragraph. |

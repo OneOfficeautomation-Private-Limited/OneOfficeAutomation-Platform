@@ -13,7 +13,7 @@ import static com.oneofficeautomation.packages.Microsoft365OptionsTest.q;
 import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G5 (AA parity, 22 Nov 2026), Asana and Azure DevOps against a fake server. */
+/** G5 (22 Nov 2026), Asana and Azure DevOps against a fake server. */
 class AsanaAzureDevOpsG5Test {
     final SecureString tok = new SecureString("tok", "t");
 

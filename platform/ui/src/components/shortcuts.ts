@@ -2,9 +2,9 @@
  * Every keyboard shortcut of OneAgentStudio and One CommandCenter, in one list (item 9, 1 Nov 2026). The key handlers
  * match keys with is(e, id), and menu labels, tooltips and the Keyboard shortcuts dialog show keyOf(id), so a key shown
  * is a key that works (shortcuts.test.ts checks every entry has a handler, and that no label writes a key by hand).
- * Following AA's editor and UiPath's debugger; nothing the browser keeps for itself (Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Tab, F1)
+ * Nothing the browser keeps for itself (Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Tab, F1)
  * is taken, and text fields keep their own keys. Single-character keys ([, ], / and ?) can be switched off per person
- * (WCAG 2.1.4); remapping is not offered, as in AA, UiPath and Blue Prism.
+ * (WCAG 2.1.4); remapping is not offered.
  */
 export type ShortcutApp = "studio" | "console" | "both";
 export type Shortcut = { id: string; keys: string[]; label: string; area: string; app: ShortcutApp;

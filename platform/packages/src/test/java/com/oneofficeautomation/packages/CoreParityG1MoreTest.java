@@ -12,7 +12,7 @@ import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G1 (AA parity, 21 Nov 2026), the rest of the flow and text rows: Script succeeded; Extract text with both markers
+ * G1 (21 Nov 2026), the rest of the flow and text rows: Script succeeded; Extract text with both markers
  * and an exact length; Set item gives what it replaced; a record's key put at or removed from a position; Hide and
  * Show form; Close transaction with a status of your own and every variable; Fill a template from the agent's own
  * variables (never credentials).

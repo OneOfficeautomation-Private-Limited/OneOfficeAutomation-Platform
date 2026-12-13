@@ -1,7 +1,7 @@
 import type { PackageManifest } from "../api/client";
 
 /**
- * Simple mode (G47, as UiPath StudioX): for business users who automate their own Excel, e-mail and browser work. The
+ * Simple mode (G47): for business users who automate their own Excel, e-mail and browser work. The
  * Actions panel shows a short list of everyday toolkits under plain names, and only the basic building blocks of Core.
  * Agents stay ordinary agents: a developer opens the same file with Simple mode off and sees everything.
  */

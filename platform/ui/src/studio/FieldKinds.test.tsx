@@ -141,7 +141,7 @@ describe("fields by kind (items 3 to 9)", () => {
 
   it("Browse… chooses a file on this computer (item 4)", async () => {
     const { onArg, fake } = setup();
-    // pickers (14 Nov 2026): a file field's Browse… asks where first (this computer or One CommandCenter), as AA
+    // pickers (14 Nov 2026): a file field's Browse… asks where first (this computer or One CommandCenter)
     const browse = screen.getAllByRole("button", { name: "Browse…" })[0];
     expect(browse.closest(".ui-path-row")).not.toBeNull();
     fireEvent.keyDown(browse, { key: "Enter" });

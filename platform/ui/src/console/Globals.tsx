@@ -7,9 +7,8 @@ import { varRef } from "../studio/variables";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Shared Global values, built as AA's Global values (checked against AA's docs, UiPath's assets and Blue Prism's
- * environment variables, 31 Oct 2026): each value with its type (text, number, true/false, list or record, as AA's and
- * UiPath's typed values), whether people may set their own (AA's "can be changed"), and your own value. Agents read a
+ * Manage > Shared Global values (reviewed 31 Oct 2026): each value with its type (text, number, true/false, list or
+ * record), whether people may set their own ("can be changed"), and your own value. Agents read a
  * value as $global.name; a person's runs use their own value where they set one.
  * Review round 2 (31 Oct 2026): a menu per value (Edit, Set my own value, Copy the name, Delete asked first), your value on
  * one line, and rows you cannot open shown as such.

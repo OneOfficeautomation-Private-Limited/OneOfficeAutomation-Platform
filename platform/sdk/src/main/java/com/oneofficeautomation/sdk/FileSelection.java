@@ -21,8 +21,8 @@ import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 
 /**
- * Files chosen by name rules instead of one exact path, as a File field's "Name rule" mode (AA's file fields offer a
- * folder plus regular-expression conditions; ours are rules written in words, a regular expression being one kind).
+ * Files chosen by name rules instead of one exact path, as a File field's "Name rule" mode
+ * (rules written in words, a regular expression being one kind).
  * Written in a step as
  * <pre>{"$files": {"folder": "C:\\Invoices", "rules": [{"what": "name", "op": "starts", "value": "INV_"},
  *   {"what": "type", "op": "in", "value": "pdf, xlsx"}], "all": true, "matchCase": false, "subfolders": false}}</pre>

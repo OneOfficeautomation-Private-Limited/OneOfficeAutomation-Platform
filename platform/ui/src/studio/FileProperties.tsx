@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { WorkspaceNode } from "../api/client";
 import { Button, Dialog, Field, Select, TextArea, TextInput } from "../components";
 
-/** Up to 50 characters, as AA's file names; the type ending (.flow.json, .form.json) is kept by the server. */
+/** Up to 50 characters for file names; the type ending (.flow.json, .form.json) is kept by the server. */
 export const NAME_LIMIT = 50;
 
 /** Every folder of the workspace as "Agents › Finance › Monthly", for the Folder choice. */
@@ -15,7 +15,7 @@ function folders(n: WorkspaceNode, out: { value: string; label: string }[] = [],
 }
 
 /**
- * File properties while editing (Studio defects 21 Nov 2026, item 2, as AA's editor: the name at the top left has
+ * File properties while editing (Studio defects 21 Nov 2026, item 2: the name at the top left has
  * Edit): the name (up to 50 characters), the description, and the folder it is in. Save renames and moves the file;
  * Run agent steps keep working because they find an agent by its id, not its file name.
  */

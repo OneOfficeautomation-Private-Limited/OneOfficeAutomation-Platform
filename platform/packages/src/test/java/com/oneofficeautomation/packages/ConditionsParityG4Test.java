@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G4 (AA parity, 22 Nov 2026): conditions that keep trying for some seconds, a program found by its full path, and the
+ * G4 (22 Nov 2026): conditions that keep trying for some seconds, a program found by its full path, and the
  * defaults new steps get (overwrite off for screen captures, special keys read when typing, wait for the window).
  */
 class ConditionsParityG4Test {

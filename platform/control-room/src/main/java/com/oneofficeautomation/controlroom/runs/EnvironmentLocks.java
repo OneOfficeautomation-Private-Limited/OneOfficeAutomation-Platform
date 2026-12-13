@@ -11,7 +11,7 @@ import java.util.*;
 import static com.oneofficeautomation.controlroom.ControlRoom.*;
 
 /**
- * Environment locks (gap G33, after Blue Prism's environment locks): a named lock that only one run holds at a time, so
+ * Environment locks (gap G33): a named lock that only one run holds at a time, so
  * two runners never use the same single-user system together (one SAP login, one shared mailbox session). Agents take,
  * check and give back locks with the Environment locks toolkit; the runner asks One CommandCenter through the Bot Agent.
  * <ul>

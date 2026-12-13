@@ -83,7 +83,7 @@ class ArchitectureTest {
         assertEquals(List.of(), all, "programs are started with argument lists, never through a shell");
     }
 
-    /** visibleWhen: ';' separates conditions and '|' means one of; a comma silently never matches (found twice in the AA-parity merge). */
+    /** visibleWhen: ';' separates conditions and '|' means one of; a comma silently never matches (found twice in one merge). */
     @Test void visibleWhenUsesBarsNotCommas() throws IOException {
         Pattern comma = Pattern.compile("visibleWhen = \"[^\"]*,[^\"]*\"");
         List<String> all = new ArrayList<>();

@@ -109,7 +109,7 @@ class CommunityEditionGapsTest {
         cr.checkin(jane, "Sales/Quote.flow.json", agent("quote", ""), "v1", true, null);
         cr.setLabel(jane, "Sales/Quote.flow.json", "UAT", 1, null);
         Map<String, Object> sch = cr.createSchedule(admin, new HashMap<>(Map.of("name", "q", "bot_path", "Sales/Quote.flow.json", "device_id", device, "kind", "daily", "at_time", "02:00")), null);
-        assertEquals("CR.FORBIDDEN", code(() -> cr.moveBot(jane, "Sales/Quote.flow.json", "Archive", null)));   // builders move in Private (AA)
+        assertEquals("CR.FORBIDDEN", code(() -> cr.moveBot(jane, "Sales/Quote.flow.json", "Archive", null)));   // builders move in Private
         assertEquals("Archive/Quote.flow.json", cr.moveBot(admin, "Sales/Quote.flow.json", "Archive", null).get("path"));
         assertEquals(1, cr.getBot(admin, "Archive/Quote.flow.json", "UAT").get("version"));
         assertEquals("Archive/Quote.flow.json", cr.schedule(admin, (String) sch.get("id")).get("bot_path"));

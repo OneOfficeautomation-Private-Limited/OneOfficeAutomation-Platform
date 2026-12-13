@@ -4,7 +4,7 @@ import java.nio.file.Path;
 
 /**
  * A workbook open in a run's session (the Excel package's), as other packages see it without depending on that package:
- * the Excel desktop steps (G3, AA parity, 22 Nov 2026) use it to run a macro on, or export, the open workbook including
+ * the Excel desktop steps (G3, 22 Nov 2026) use it to run a macro on, or export, the open workbook including
  * changes that are not saved yet.
  */
 public interface OpenWorkbook {

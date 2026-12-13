@@ -7,11 +7,10 @@ import { HelpLinks } from "../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Credential vault, built as AA's Credentials page (checked against AA's docs, UiPath's credential
- * assets and stores, Blue Prism's Credential Manager, 31 Oct 2026): tabs Credentials, Vault folders (AA's lockers)
+ * Manage > Credential vault (reviewed 31 Oct 2026): tabs Credentials, Vault folders (lockers)
  * and My requests (values each person fills in for their own runs). Values are encrypted and never shown again unless
  * marked not secret; agents get them only while running, and every use is audited. A folder can read its values live
- * from a company vault (HashiCorp, Azure Key Vault, AWS Secrets Manager, CyberArk), as UiPath's credential stores.
+ * from a company vault (HashiCorp, Azure Key Vault, AWS Secrets Manager, CyberArk).
  * Laid out as the design plan's list pattern (applied 31 Oct 2026): a count, tabs, one toolbar, Delete in a bar only
  * while rows are ticked, a ⋯ menu per row.
  * Review round 2 (1 Nov 2026): a credential and a vault folder open as their own pages (Attributes, Details, Your values;
@@ -292,7 +291,7 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   );
 }
 
-/** Values each person stores for themselves, asked for by the credentials their runs use (AA's user-provided attributes). */
+/** Values each person stores for themselves, asked for by the credentials their runs use (user-provided attributes). */
 function Requests({ api, requests, onSaved }: { api: CrApi; requests: VaultRequest[]; onSaved: (t: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -487,7 +486,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
   );
 }
 
-/** A vault folder's own page: its credentials, its members by place (AA's owners, managers, participants, consumers), and its company vault link. */
+/** A vault folder's own page: its credentials, its members by place (owners, managers, participants, consumers), and its company vault link. */
 function FolderPage({ api, folder: l, onClose, onOpen, onChanged }: { api: CrApi; folder: VaultFolder; onClose: () => void; onOpen: (name: string) => void; onChanged: (t: string, close: boolean) => void }) {
   const [tab, setTab] = useState<"credentials" | "members" | "external">("credentials");
   const who = useCallback(() => principalDirectory(api), [api]);

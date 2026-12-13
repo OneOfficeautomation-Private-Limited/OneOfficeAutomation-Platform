@@ -11,7 +11,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Shared pieces of the AA-parity release (Studio defects, 21 Nov 2026): text fields take what is typed, files chosen
+ * Shared pieces of the 21 Nov 2026 release (Studio defects): text fields take what is typed, files chosen
  * by name rules, Text inputs that may come from the vault, new-step defaults and tones in the manifest, a wait that
  * wraps any condition, the current loop item, and sessions lent to agents this one runs.
  */

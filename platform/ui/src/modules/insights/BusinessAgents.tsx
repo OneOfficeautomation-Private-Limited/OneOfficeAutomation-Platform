@@ -8,9 +8,8 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Monitor > Business > Agents (item 7 step 2, 1 Nov 2026), as AA's Business dashboards: every agent whose
- * runs return values, each with a page of its own: a dashboard made from its values, its data profile (AA's data
- * profile) and Compare (two agents, or one agent in two periods). "Make my own copy" turns the made dashboard into one
+ * Monitor > Business > Agents (item 7 step 2, 1 Nov 2026), Business dashboards: every agent whose
+ * runs return values, each with a page of its own: a dashboard made from its values, its data profile and Compare (two agents, or one agent in two periods). "Make my own copy" turns the made dashboard into one
  * of the person's dashboards (needs insights.design). Only agents in folders the person may see.
  */
 const CHOICES: DateRangeValue["key"][] = ["today", "yesterday", "7d", "30d", "90d", "365d", "month", "last-month", "custom"];
@@ -197,7 +196,7 @@ function Profile({ prof }: { prof: VariableProfile }) {
   </div>;
 }
 
-/** This agent against another agent, or against itself in the period before (UiPath's and AA's Compare). */
+/** This agent against another agent, or against itself in the period before. */
 function Compare({ api, path, agents, range, stats, prof }: { api: CrApi; path: string; agents: string[]; range: DateRangeValue; stats: AgentStats; prof: VariableProfile }) {
   const [other, setOther] = useState(agents.find((a) => a !== path) ?? path);
   const [when2, setWhen2] = useState<"same" | "before">(agents.some((a) => a !== path) ? "same" : "before");

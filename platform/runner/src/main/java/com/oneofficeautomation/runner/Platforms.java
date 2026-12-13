@@ -3,7 +3,7 @@ package com.oneofficeautomation.runner;
 import java.util.regex.Pattern;
 
 /**
- * Where an agent can run (AA's Platform column, 1 Nov 2026): Windows when one of its steps uses a desktop or Windows
+ * Where an agent can run (the Platform column, 1 Nov 2026): Windows when one of its steps uses a desktop or Windows
  * toolkit (or VBScript), otherwise any runner. Read from the agent's JSON text, so a list of many agents stays quick.
  */
 public final class Platforms {
