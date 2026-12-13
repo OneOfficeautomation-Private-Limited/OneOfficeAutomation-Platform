@@ -231,7 +231,10 @@ What the script does, in order:
 3. Opens both zips and **stops** if either holds the vendor tools (`vendor-tools`), a `private.key` or a `.lic` file.
 4. Copies the two zips and the SBOM (as `ooa-<version>-sbom.cdx.json`) into `cli\build\release-<version>`, signs the
    manifest `ooa-<version>.manifest.json` over them with `ooa release sign` and the vendor key, and checks it at once
-   with `ooa release verify`.
+   with `ooa release verify`. Each file in the manifest carries who may download it from downloads.oneofficeautomation.com
+   (`requires`: `public`, `any-licence`, `edition:<Edition>` or `feature:<code>`), set with `-Requires` (default: the
+   SBOM and certificates `public`, everything else `any-licence`). It is signed with the list, so it cannot be changed
+   afterwards; the downloads site checks it against the person's licences (Licenses portal, entitlements API).
 5. Signs in to GitHub with the credential git already uses.
 6. Creates release `v<version>` (or `v<version>-preview`) on the `main` branch, with install instructions and the short
    commit id of the source it was built from in the release text.

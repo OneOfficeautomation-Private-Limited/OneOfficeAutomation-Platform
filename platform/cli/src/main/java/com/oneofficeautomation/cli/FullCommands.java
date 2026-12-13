@@ -96,7 +96,8 @@ final class FullCommands {
                 .passThrough("ARGS", "--register [--device FILE] | --portal URL [--key FILE] [--device FILE] [--yes] [--dry-run]");
             c.command("release sign", "Sign a release folder's manifest (vendor build).", a -> ReleaseCommand.sign(a.o()))
                 .required("--dir", "DIR", "The release folder.").required("--version", "V", "The release version.")
-                .required("--key", "FILE", "The vendor private key.").opt("--out", "FILE", "The manifest to write.");
+                .required("--key", "FILE", "The vendor private key.").opt("--out", "FILE", "The manifest to write.")
+                .opt("--requires", "RULES", "Who may download each file: PATTERN=RULE pairs separated by ; (rules: public, any-licence, edition:NAME, feature:CODE; default any-licence).");
             c.command("release templates", "Make the signed template catalogue from a folder of templates (vendor build).", a -> ReleaseCommand.templates(a.o()))
                 .required("--dir", "DIR", "The folder with one folder per template (template.json and its agents).")
                 .required("--key", "FILE", "The vendor private key.").required("--out", "FILE", "The catalogue to write (templates.json).");
