@@ -709,10 +709,16 @@ Backups from the command line: `ooa backup now`, `ooa backup list`, and with the
 
 1. Make sure One CommandCenter runs on SQL Server (or PostgreSQL). On the built-in database the page shows the
    **Move to Microsoft SQL Server before licensing** steps instead of the install form.
-2. Copy the **Install id of this One CommandCenter** (`OOA-XXXX-XXXX-XXXX-XXXX`) and send it with your licence request.
-   A licence issued for it works only here.
-3. When the `.lic` file arrives, check it if you like with `bin\ooa.bat license show yourfile.lic`.
-4. Under **Install a license**, choose the **License file** (or paste its text) and press **Install license**.
+2. Copy the **Install id of this One CommandCenter** (`OOA-XXXX-XXXX-XXXX-XXXX`). A licence issued for it works only
+   here.
+3. Ask for the licence in the licenses portal (https://licenses.oneofficeautomation.com): **Licences > Create a
+   licence** walks you through the customer, what you need, the edition, the seats and the dates; paste the install
+   id on the dates step. For a renewal or more seats, open the licence there and choose **Renew or change**. Your
+   partner or the licence team can also ask for it for you.
+4. The request's progress page shows Sent, Approved, Signed and Downloaded, and you get an e-mail when it is
+   approved. Once it is signed, download the `.lic` file from that page or from the licence's page; its SHA-256 is
+   shown there. Check it if you like with `bin\ooa.bat license show yourfile.lic`.
+5. Under **Install a license**, choose the **License file** (or paste its text) and press **Install license**.
    Installing ends the evaluation. A renewal or a file with more seats replaces the old one; seats already given stay.
    A file with fewer seats than are in use is refused until seats are taken back.
 
