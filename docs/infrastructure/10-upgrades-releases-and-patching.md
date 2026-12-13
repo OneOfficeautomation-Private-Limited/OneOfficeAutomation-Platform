@@ -221,6 +221,8 @@ This section is for ONEOFFICEAUTOMATION's own release manager. Customers do not 
 | `-Preview` | Publishes `v<version>-preview` as a GitHub pre-release, the sandbox preview (section 6), about three weeks before the final release of the same version |
 | `-PageOnly` | Only refreshes the releases page and template catalogue |
 | `-SigningKey FILE` | Another place for the vendor key |
+| `-Installers server` / `github` | Where the two zips go. `server` (the default): the downloads server's private folder, handed out only after the licence check; the public GitHub release gets only the manifest and the SBOM. `github`: attached to the GitHub release as before |
+| `-Server USER@HOST`, `-ServerPort N`, `-SshKey FILE` | The downloads server for `-Installers server` (default: the environment variables `OOA_DOWNLOADS_SSH`, `OOA_DOWNLOADS_SSH_PORT` (22), `OOA_DOWNLOADS_SSH_KEY`). The deploy user of the VPS; the key stays on this PC |
 | `-Repository OWNER/NAME` | Another release repository (default `OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build`) |
 
 What the script does, in order:
@@ -235,11 +237,20 @@ What the script does, in order:
    (`requires`: `public`, `any-licence`, `edition:<Edition>` or `feature:<code>`), set with `-Requires` (default: the
    SBOM and certificates `public`, everything else `any-licence`). It is signed with the list, so it cannot be changed
    afterwards; the downloads site checks it against the person's licences (Licenses portal, entitlements API).
-5. Signs in to GitHub with the credential git already uses.
-6. Creates release `v<version>` (or `v<version>-preview`) on the `main` branch, with install instructions and the short
+5. With `-Installers server` (the default), copies the two zips over SSH to `/srv/portals/downloads/files/<tag>/`
+   on the downloads server: each under a hidden name, its SHA-256 checked on the server, then renamed. Nothing is
+   published when this fails.
+6. Signs in to GitHub with the credential git already uses.
+7. Creates release `v<version>` (or `v<version>-preview`) on the `main` branch, with install instructions and the short
    commit id of the source it was built from in the release text.
-7. Uploads `ooa-customer-<version>.zip`, `ooa-setup-<version>.zip`, the manifest and the SBOM.
-8. Unless `-Draft`, refreshes the releases page (below).
+8. Uploads the manifest and the SBOM, and with `-Installers github` also `ooa-customer-<version>.zip` and
+   `ooa-setup-<version>.zip`.
+9. Unless `-Draft`, refreshes the releases page (below) and tells the downloads site to rebuild.
+
+The downloads site lists every file of the signed manifest. A file the GitHub release does not hold (the zips, since
+licence-based downloads step L8) gets only its licence-checked `/get/` link there, and the site's deploy checks that it
+is on the server. The public releases page below lists the manifest and the SBOM of such a release, so customers can
+still check a download.
 
 ### The releases page and template catalogue
 
