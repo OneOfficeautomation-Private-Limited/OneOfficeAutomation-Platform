@@ -105,7 +105,7 @@ It is in five collections, each for a different reader. Start with the one that 
 | --- | --- |
 | [Toolkit reference](reference/toolkits/README.md) | Every toolkit, action, condition and loop type, with every field and result (generated) |
 | [Command-line reference](reference/cli.md) | Every `ooa` command and option (generated) |
-| [Command catalogue](COMMAND_CATALOG.md) | Toolkits compared with the reference product's packages |
+| [The command catalogue (research)](research/COMMAND_CATALOG.md) | Research notes on the toolkits and their status |
 
 The two generated pages are made from the product itself: `ooa manifest` with `research/tools/make-reference.py`, and
 `ooa ... --help` with `research/tools/make-cli-reference.py`. Run them again after a change to toolkits or commands.

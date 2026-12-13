@@ -5,7 +5,7 @@ and how to check and continue. **Start here.** Work through section 5 from top t
 next action.
 
 Older handovers are still useful for their own areas:
-- [research/uipath-parity-2026-12/HANDOVER.md](research/uipath-parity-2026-12/HANDOVER.md): the parity work as it
+- [Parity work handover (research)](research/uipath-parity-2026-12/HANDOVER.md): the parity work as it
   was on 3 Dec. Phases 0-3 are now merged, and this page replaces its "pending" sections.
 - [integration/document-intelligence/handover-2026-12-02.md](integration/document-intelligence/handover-2026-12-02.md):
   the Document Automation (DocFlow) upgrade.
@@ -34,7 +34,7 @@ Older handovers are still useful for their own areas:
 | #48 | `claude/phase4-coding-agents` | Parity Phase 4 (4.1, 4.2, 4.4, 4.6-4.9, 4.11-4.13), three gaps found while planning (G-a to G-c), and three fixes from the browser check. **Database schema 57.** |
 | #49 | `claude/small-fixes-2026-12-06` | Small fixes: <ul><li>user-guide anchors;</li><li>product names out of functional docs 03, 04, 10, 11 and 14;</li><li>the triggers Details column takes the free width;</li><li>an open queue is kept in the page address;</li><li>the AI agents overview counts outside tools;</li><li>Studio lists outside tools from One CommandCenter's registry;</li><li>this handover.</li></ul> |
 
-The parity plan is [research/uipath-parity-2026-12/upgrade-plan.md](research/uipath-parity-2026-12/upgrade-plan.md).
+The parity plan is [the upgrade plan (research)](research/uipath-parity-2026-12/upgrade-plan.md).
 - Phases 0-2 were merged in PR #44 and Phase 3 in PR #46.
 - Each phase has a change list in the same folder. The change list is the agreed scope.
 

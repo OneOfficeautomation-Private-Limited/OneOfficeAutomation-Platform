@@ -150,7 +150,7 @@ ooa.optionalModules=packages-office,packages-email,packages-pdf,packages-browser
 | `packages-windows` | `ooa.window`, `ooa.dll`, `ooa.desktop_ui`, `ooa.java_apps`, `ooa.credential_manager` |
 
 Counted from the annotations in the code: 78 toolkits, 1,044 actions, 47 conditions and 12 loop iterators, before
-`ooa.aws_ec2`. `docs/COMMAND_CATALOG.md` lists every action.
+`ooa.aws_ec2`. The command catalogue (research), `docs/research/COMMAND_CATALOG.md`, lists every action.
 
 ## 7. Technology stack and reasons
 

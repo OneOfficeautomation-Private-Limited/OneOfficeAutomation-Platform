@@ -5,7 +5,7 @@ Status: **approved** (2026-10-29): screens and build decisions (section 7). Buil
 
 ## 1. Goal
 
-Make Studio, then One CommandCenter, as easy to use as the best of AA, UiPath and Blue Prism, without losing what
+Make Studio, then One CommandCenter, as easy to use as possible, without losing what
 works today (strict security policy, offline installs, the shared look, 278 Studio UI checks) and without building
 any screen twice.
 
@@ -75,7 +75,7 @@ seam now means the cloud designer needs no second rebuild.
 The design canvas https://claude.ai/artifact/HafD989gNmovYiwHkHmZrB has four clickable screens, approved on
 2026-10-29: the workbench, Automation with Create, the AI agent editor and the model connection wizard.
 
-**Layout, as in AA's Control Room and bot editor**
+**Layout**
 - The left menu is One CommandCenter's own: Home, then four sections in this order, BUILD (Automation only:
   workflows, forms and the rest are made there with Create and called from agents' steps), MANAGE (Activity, Runners, Schedules and triggers, Work queues, Task inbox), ADMINISTRATION
   (Users and roles, Vault, Audit, Licenses, Settings) and AI (Model connections, Prompt Skills, AI governance). Headings are bold
@@ -83,7 +83,7 @@ The design canvas https://claude.ai/artifact/HafD989gNmovYiwHkHmZrB has four cli
   blue. The menu can be collapsed.
 - Actions on the left; Properties, Variables and Triggers as tabs on the right.
 - Editor tabs: several items open at once (today only one).
-- **Creating an item follows AA's order**: pick the folder in Automation, press Create, choose the type (Agent, AI
+- **Creating an item**: pick the folder in Automation, press Create, choose the type (Agent, AI
   agent, Workflow, Form, Document type, Prompt Skill, API agent, Script), then a short dialog with name, description,
   the folder already filled in, and Start from (blank or a template). Close with X, Esc or Cancel. Templates live only
   here (decided 2026-10-29), not in the menu: the agent blueprints are one shared list, `studio/blueprints.json`,
@@ -133,7 +133,7 @@ Then One CommandCenter, on the same components (V6.1 menu, V6.2, V6.3, V6.4, V6.
 
 | Step | What | Size |
 | --- | --- | --- |
-| C0 | The console's shell beside today's, at `/next/`: sign-in (with the two-step code), the menu by task shared with Studio (`ui/src/shell`), Home. **Done 2026-10-30**: `console.html` is a second page of the same build; One CommandCenter serves it with its own style nonce; pages not rebuilt yet open in today's console from the menu, so nothing is a placeholder. Rebuilt since (2026-10-30, the five changes of the AA comparison): Build > Document Automation (a plug-in page), Agent Runs (AA's Activity: In progress, Completed), sign-in (single sign-on coming back to the page, groups to roles, a new password and two-step setup in the console), and Runners (AA's Devices: search in a chosen field, status and pool filters, columns, settings, program update, out of service and back, delete, details, pools made from selected runners) | M |
+| C0 | The console's shell beside today's, at `/next/`: sign-in (with the two-step code), the menu by task shared with Studio (`ui/src/shell`), Home. **Done 2026-10-30**: `console.html` is a second page of the same build; One CommandCenter serves it with its own style nonce; pages not rebuilt yet open in today's console from the menu, so nothing is a placeholder. Rebuilt since (2026-10-30, five changes from the review): Build > Document Automation (a plug-in page), Agent Runs (In progress, Completed), sign-in (single sign-on coming back to the page, groups to roles, a new password and two-step setup in the console), and Runners (search in a chosen field, status and pool filters, columns, settings, program update, out of service and back, delete, details, pools made from selected runners) | M |
 | C1 | One table for every list, with column filters and saved views (V6.7): runs, runners, queues, tasks | M |
 | C2 | Work for people (V6.2) and bulk approve and reject (V6.8) | L |
 | C3 | Roles in plain words (V6.3) and settings in short pages with search (V6.4) | M |
@@ -162,7 +162,7 @@ outside the workspace and webhook secrets, keep passing whatever the screen):
 | **E5 Run options**: Run from here, Run this step only, with default values | 219-222 | **Done 2026-10-30**: in the step menu, Run from here (the skipped steps' variables take the last run's values at that step), Run from here with default values, and Run this step only; the agent's inputs are asked for first, as for Run |
 | **E6 Web and desktop objects**: Capture, the recorder, the captured object and window editors, anchors, selectors, numbered window and value variables, run in background | 53, 96, 131-152, 182-183, 225-228, 268-269 | **Done 2026-10-30**, with 179: Record (a connected browser tab, a new page or a desktop application, with a live count and Cancel) and Capture (web element or desktop control) on the steps toolbar; the captured object editor (Recapture, Test, Main and Anchor, only the ticked properties at first with readable names, Use and Match per property, your own properties, search by properties, CSS or XPath, which match, ignore case, self-heal, the page); the desktop window with presets (the window with the title, in front, desktop, taskbar), title match, process, program, Resize window and one shared window variable; numbered Window_1, Text_1 and Choice_1 variables from captures and recordings, a $password credential, and the offer to shorten long names from older recordings; Use a selector instead, with its own Capture. A real capture or recording was not run in this check (it opens a browser or waits for keys on the desktop); the server side is Classic's, already tested |
 | **E7 Agents together**: open the agent a Run agent step runs and come back, "Run by", Dependencies, templates, the flow diagram, the assistant, document type to extraction agent, run a script | 106-108, 110-115, 125-128, 271-274 | **Done 2026-10-30**: a Run agent step shows the agent it runs and opens it (step menu, or Open this agent) with a breadcrumb back to the step; an agent says which agents run it (Run by); the Dependencies tab (child agents, scripts, Prompt Skills, files, used by); the flow diagram (List or Flow; If parts side by side, blocks framed, drop on a line); the assistant (Build from a description with a Model Connection, Explain this agent); Create extraction agent from a document type; Run script with its output, and Copy as an agent step. Templates and the AI agent were already in P1 and P5 |
-| **E8 Control Room**: sign in and check in from the Studio | 275-277 | **Done 2026-10-30**: as in AA, the Automation page has Private (the workspace) and Public (One CommandCenter agent repository). Public signs in (or uses the browser's One CommandCenter sign-in when both run together), lists the repository with Check out, Open my copy, Undo check-out and Versions; an open agent has Check in (signs in first when needed, saves, then a new version, live only when ticked). Sign-in errors say what to do |
+| **E8 One CommandCenter**: sign in and check in from the Studio | 275-277 | **Done 2026-10-30**: the Automation page has Private (the workspace) and Public (One CommandCenter agent repository). Public signs in (or uses the browser's One CommandCenter sign-in when both run together), lists the repository with Check out, Open my copy, Undo check-out and Versions; an open agent has Check in (signs in first when needed, saves, then a new version, live only when ticked). Sign-in errors say what to do |
 | **Classic-only options**: theme switch, compact density, dock right, floating or minimised, drag handles to resize panels, the logo | 1-2, 39-49, 94-95, 248-251 | **Done 2026-10-30** (kept by decision): drag the edge of the folders, actions, details and output panels (or focus it and use the arrow keys; a double-click puts it back), sizes remembered in the browser; the output panel at the bottom, on the right, floating (moved by its grip, resized at its corner) or minimised to a bar with the problem count and run state; the Display menu in the top bar for a light or dark theme (on 2026-10-31 reduced to these two choices, the Theme menu; compact density was dropped for simplicity), and a full-screen button at the top right of the canvas. Colours are theme tokens, and tools/check-contrast.mjs checks every text and border pair in both themes by calculation in `npm run check`. Classic's other colour themes and the logo choice were not kept |
 | Library groups by technology | 97, 184-191 | Have (toolkit families) |
 
@@ -177,8 +177,7 @@ The new Studio becomes the default when E1 to E8 and the kept Classic options ar
 - **Architecture**: no screen calls the server except through the API client (`src/api`); no business rules in the screens; no new
   server services.
 - **UI**: each screen reviewed against the V6 study before it is built (a mockup), and in the browser after.
-- **Ease of use before speed** (decided 2026-10-29). Performance may be close to AA's: AA's Control Room loads a
-  script of about 8 MB. Every screen is still measured in CI, and anything slower than these is reported, not
+- **Ease of use before speed** (decided 2026-10-29). Every screen is still measured in CI, and anything slower than these is reported, not
   blocked:
   - Studio opens in under 3 s on a local install.
   - Editors and large libraries (diagrams, code editor) load only when opened.
@@ -190,9 +189,6 @@ The new Studio becomes the default when E1 to E8 and the kept Classic options ar
 - **Translations**: no text outside the catalogue; the catalogue check covers the new screens.
 
 ## 7. Decisions (made 2026-10-29)
-
-AA's Control Room, checked from its public sign-in page, is built the same way: React, built with Vite from npm
-packages, with its own component library.
 
 1. **npm packages**: yes, in `platform/ui` only, on developer machines and in CI. Versions are exact and locked
    (`package-lock.json`, `npm ci`), install scripts are off (`.npmrc`), and CI runs `npm audit` and a licence check

@@ -19,7 +19,7 @@ console where they are changed.
 
 | No. | Document | Subject |
 | --- | --- | --- |
-| 01 | [Agents and automation items](01-agents-and-automation-items.md) | Agents (task bots), headless API agents, scripts, forms, workflows, document intelligence, Prompt Skills; variables and types; inputs and outputs; child agents; triggers inside agents; versions |
+| 01 | [Agents and automation items](01-agents-and-automation-items.md) | Agents, headless API agents, scripts, forms, workflows, document intelligence, Prompt Skills; variables and types; inputs and outputs; child agents; triggers inside agents; versions |
 | 02 | [Toolkits and actions](02-toolkits-and-actions.md) | The toolkit catalogue by area, sessions, saved connections, credentials in steps, More options, conditions, error handling per step |
 | 03 | [Runs, runners and devices](03-runs-runners-and-devices.md) | Run lifecycle and states, priorities, run-as users, run modes, serverless Agent APIs, runner registration, pools, default runners, temporary runners, screen state, after-run actions, updates |
 | 04 | [Schedules and triggers](04-schedules-and-triggers.md) | Schedule kinds, holiday calendars, time zones, trigger kinds, overlaps and missed runs |
@@ -60,7 +60,7 @@ console where they are changed.
 
 - [One CommandCenter and runner: setup and daily use](../user-guide/00-README.md)
 - [Architecture](../architecture/README.md)
-- [Command catalogue](../COMMAND_CATALOG.md) and the generated toolkit reference in [../reference/toolkits/](../reference/toolkits/)
+- [The command catalogue (research)](../research/COMMAND_CATALOG.md) and the generated toolkit reference in [../reference/toolkits/](../reference/toolkits/)
 - [Licensing](13-licensing-and-editions.md)
 - [SaaS service](../infrastructure/09-saas-and-multi-region-operations.md)
 - [Validation report](../VALIDATION_REPORT.md)

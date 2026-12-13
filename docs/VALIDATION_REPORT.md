@@ -1,6 +1,6 @@
 # Validation report: Part 1 (Studio editing, conditions, variables, live runs, Capture, search)
 
-Date: 19 October 2026. Scope: everything delivered in this version. Part 2 (Control Room, Bot Agent, public
+Date: 19 October 2026. Scope: everything delivered in this version. Part 2 (One CommandCenter, Runner, public
 repository with check-in/check-out) gets its own report.
 
 ## Automated results
@@ -46,22 +46,22 @@ repository with check-in/check-out) gets its own report.
   conformance case uses them.
 - Optional modules (including the Capture picker, element actions and the web recorder) compile only on a machine with
   Maven access; they were written against stable library APIs but are first compiled and tested on your laptop.
-- Desktop (Windows UI Automation), Java and SAP recording, and email/window/hotkey triggers need the Bot Agent (Part 2).
+- Desktop (Windows UI Automation), Java and SAP recording, and email/window/hotkey triggers need the Runner (Part 2).
 
 ---
 
-# Validation report: Part 2 (Control Room, Bot Agent, public repository)
+# Validation report: Part 2 (One CommandCenter, Runner, public repository)
 
 ## Automated results
 
 | Suite | Result |
 | --- | --- |
 | All Java tests (Part 1 suites plus the new ones below) | 71 passed, 0 failed |
-| Control Room + Bot Agent end to end (`ControlRoomE2ETest`: real HTTP server, real H2 database, real agent with worker processes) | passed |
-| Studio with Control Room, two developers (`StudioControlRoomTest`) | passed |
-| Control Room console in a browser engine (`control-room/src/test/ui/console.ui.test.js`, against `ooa control-room`) | 21 passed, 0 failed |
-| Studio browser tests (now including the Control Room section) | 99 passed, 0 failed |
-| Architecture rules (now 6, including Control Room and Agent boundaries and parameterised SQL) | 6 of 6 passed |
+| One CommandCenter + Runner end to end (`ControlRoomE2ETest`: real HTTP server, real H2 database, real agent with worker processes) | passed |
+| Studio with One CommandCenter, two developers (`StudioControlRoomTest`) | passed |
+| One CommandCenter console in a browser engine (`control-room/src/test/ui/console.ui.test.js`, against `ooa control-room`) | 21 passed, 0 failed |
+| Studio browser tests (now including the One CommandCenter section) | 99 passed, 0 failed |
+| Architecture rules (now 6, including One CommandCenter and Runner boundaries and parameterised SQL) | 6 of 6 passed |
 | Conformance cases | 15 of 15 passed |
 
 ## What the end-to-end tests prove
@@ -86,8 +86,8 @@ repository with check-in/check-out) gets its own report.
 
 ## Module-level checks
 
-- Control Room depends on neither Studio nor the Bot Agent; the agent talks to Control Room only over HTTP; the Runner is the
-  same in Studio, on agents and in Control Room validation (all enforced by ArchitectureTest).
+- One CommandCenter depends on neither Studio nor the Runner; the Runner talks to One CommandCenter only over HTTP; the run
+  engine is the same in Studio, on runners and in One CommandCenter validation (all enforced by ArchitectureTest).
 - All SQL is constant text with placeholders; values are never concatenated into statements (enforced).
 - Portable SQL: tested on H2 (PostgreSQL mode); PostgreSQL is selected with `--db-url`. During testing a reserved word
   (`value`) was found that H2 rejects and was renamed, which is exactly what the real-database test exists to catch.
@@ -95,7 +95,7 @@ repository with check-in/check-out) gets its own report.
 ## Issues found and fixed during Part 2 validation
 
 1. Column name `value` is reserved in H2: renamed to `json_value`.
-2. Studio returned 400 for Control Room conflicts: it now passes 409 (locked), 403 and 404 through.
+2. Studio returned 400 for One CommandCenter conflicts: it now passes 409 (locked), 403 and 404 through.
 3. Studio webhooks with a wrong secret now return 403 instead of 400.
 
 ## Known limitations (tracked)
@@ -103,12 +103,12 @@ repository with check-in/check-out) gets its own report.
 - SQL Server (2026-10-26): every One CommandCenter test, the end-to-end suites and the console UI test (68 checks) pass on
   SQL Server 2022 Express with `-Pooa.test.db` (see DATABASE.md). PostgreSQL is supported by configuration but was not
   yet run against a real server; run the end-to-end test against PostgreSQL before production.
-- Work queues are still per device (workspace files); central Control Room queues with SLAs come next.
-- Control Room serves plain HTTP; use an HTTPS reverse proxy (IIS, nginx) when other machines connect.
+- Work queues are still per device (workspace files); central One CommandCenter queues with SLAs come next.
+- One CommandCenter serves plain HTTP; use an HTTPS reverse proxy (IIS, nginx) when other machines connect.
 - The agent runs as a scheduled task in the signed-in user's session; unattended auto-login and a Windows service wrapper
   are part of the installer phase.
-- Process Composer / Co-Pilot (forms and human tasks) and the Bot Store remained planned at the time. (Since built:
-  workflows with forms and the Task inbox; the Bot Store is still open.)
+- Forms and human tasks, and a shared library of ready-made agents, remained planned at the time. (Since built:
+  workflows with forms and the Task inbox; the shared library is still open.)
 
 ---
 
@@ -118,11 +118,11 @@ repository with check-in/check-out) gets its own report.
 
 | Item | Result |
 | --- | --- |
-| One address and one-step start | `ooa server` (or `scripts\start-ooa.bat`, or a desktop shortcut) runs Control Room at `/`, Studio at `/studio/` and a self-registering Bot Agent in one window on one port, and opens the browser. Studio reuses the browser's Control Room sign-in. |
+| One address and one-step start | `ooa server` (or `scripts\start-ooa.bat`, or a desktop shortcut) runs One CommandCenter at `/`, Studio at `/studio/` and a self-registering Runner in one window on one port, and opens the browser. Studio reuses the browser's One CommandCenter sign-in. |
 | Colourful designer | Commands grouped into 13 colour-coded categories with icons and a "Recently used" group; canvas steps carry their category colour and icon; If/Loop/Try are drawn as tinted blocks with coloured section labels. |
-| Automation home and typed items | Home list with type filters, search and sort; + Create for Task Bot, API Task, bot from template (7 templates), Form, Process, Document automation, AI Skill and scripts (Python, PowerShell, VBScript, JavaScript), each with its own editor; a Dependencies tab on bots. |
+| Automation home and typed items | Home list with type filters, search and sort; + Create for agent, API agent, agent from template (7 templates), Form, Process, Document automation, Prompt Skill and scripts (Python, PowerShell, VBScript, JavaScript), each with its own editor; a Dependencies tab on bots. |
 | Variables | Grouped pane (inputs, outputs, inside the bot, system, global) with type badges and use counts; an editor with a value editor for every type (Table grid, List and Dictionary rows, DateTime picker, file suggestions, JSON); rename updates every `$name` and `${name}`; `{x}` picker on every command field. Run inputs use the same typed editors. |
-| Control Room | Activity with live progress and the current step, history filters, paging, CSV export, Rerun, and a run details panel (error, timeline, filtered log, download, variables, inputs and outputs); dashboard with a 7-day chart, success rate, failures, most used bots and devices; bot, device and user details; version compare; Run now for schedules; device rename; search, sorting, paging and export on every list. |
+| One CommandCenter | Activity with live progress and the current step, history filters, paging, CSV export, Rerun, and a run details panel (error, timeline, filtered log, download, variables, inputs and outputs); dashboard with a 7-day chart, success rate, failures, most used bots and devices; bot, device and user details; version compare; Run now for schedules; device rename; search, sorting, paging and export on every list. |
 
 ## Automated results
 
@@ -131,14 +131,14 @@ repository with check-in/check-out) gets its own report.
 | All Java tests (Parts 1 and 2 plus the new `UnifiedServerTest`) | 81 passed, 0 failed |
 | `UnifiedServerTest`: one server (redirect, relative assets, health link, shared sign-in, check-in through `/studio`), local agent registers once and runs bots, history filters, paging, rerun, schedule Run now, device rename, dashboard, command names; workspace item types, safe save, rename keeps the type, dependencies and "used by" | passed |
 | Studio browser tests (now including Part 3: home, Create menu, form/process/document/skill/script editors, script run, every template validated, coloured blocks, dependencies, variable editor, picker, rename) | 122 passed, 0 failed (Record and Capture checks skipped where the optional Browser module is installed) |
-| Control Room console in a browser engine (now including the dashboard chart and Activity tabs, filters and export) | 24 passed, 0 failed |
+| One CommandCenter console in a browser engine (now including the dashboard chart and Activity tabs, filters and export) | 24 passed, 0 failed |
 | Manual check in a real browser with `ooa server`: check-in from Studio through the shared sign-in, runs on the local agent, live In progress card, history, run details | passed |
 
 ## Issues found and fixed during Part 3 validation
 
 1. `DatabasePackageTest` used a 20-character column for a 28-character test value: widened (test-only).
 2. Optional parts passed to `replaceChildren` were printed as the text "null": both consoles now skip empty parts.
-3. Switching Control Room sections quickly could let a slow page overwrite the newer one: each visit now renders into its own container, and late timers are not started.
+3. Switching One CommandCenter sections quickly could let a slow page overwrite the newer one: each visit now renders into its own container, and late timers are not started.
 4. Run inputs with allowed values used JSON-encoded option values: now plain values.
 5. `${name}` interpolations were not counted or renamed with their variable: fixed.
 
@@ -148,7 +148,7 @@ repository with check-in/check-out) gets its own report.
   Workflow runs them on One CommandCenter.)
 - Document automation generates an extraction bot for PDF and text files; scanned images need an OCR step first.
 - The PGP test needs the Windows `gpg`; run the Java tests from PowerShell or cmd, not Git Bash.
-- Activity refreshes by polling every 2 to 2.5 seconds; a push channel can replace it when Control Room moves to the production stack.
+- Activity refreshes by polling every 2 to 2.5 seconds; a push channel can replace it when One CommandCenter moves to the production stack.
 
 # Validation report: Part 4 (enterprise look, One-branded agentic naming, feature parity and beyond)
 
@@ -201,7 +201,7 @@ repository with check-in/check-out) gets its own report.
 | Web Capture | Capture records a captured object: every useful property (tag, id, name, class, type, text, label, ARIA label, placeholder, title, role, link and image targets, `data-*` attributes, value), CSS, relative and absolute XPath, iframe path, page, position and a screenshot. Studio shows it as an editable table: Use, Value (may contain `$variables`), Match (equals, not equals, contains, starts with, ends with, wildcard, regex), search by properties/CSS/XPath, index, ignore case, self-heal, page match, Recapture and Test (outlines every match in a real browser). |
 | Element actions | `ooa.browser/element_action` takes the captured object (or a selector): mouse or JavaScript clicks with modifiers and position, middle click, fill or key-by-key typing with delay, clear or append, force, wait after, switch to the captured page; new actions to read all properties, HTML, position, a table or child items, wait to appear/disappear, highlight, drag, upload files and take an element screenshot. Design-time `test_object`. |
 | Desktop Capture | New `ooa.desktop_ui` toolkit (Windows UI Automation): Capture desktop (hover, Ctrl+Shift+C) records Name, AutomationId, ClassName, ControlType and more with match rules, window title/process and index; actions click, type or set text, read properties, select, expand/collapse, toggle, check, invoke, list items, read a grid as a table, wait, coordinates; self-healing across recorded properties. |
-| Property parity with AA (public documentation, own wording) | Five audits compared each action's properties with AA's and added the missing ones as optional inputs (defaults keep existing agents unchanged): data toolkits and core (If, Loop, error handler, child agents), email/Microsoft 365/Google/Slack, system/files/desktop/FTP/window/DLL, enterprise apps and AI, Office/PDF/OCR/image. About 940 new options and 63 new actions; 945 actions in 73 toolkits. Comparison tables: `docs/research/property-gaps/`. |
+| Property review | Five audits reviewed each action's properties and added the missing ones as optional inputs (defaults keep existing agents unchanged): data toolkits and core (If, Loop, error handler, child agents), email/Microsoft 365/Google/Slack, system/files/desktop/FTP/window/DLL, enterprise apps and AI, Office/PDF/OCR/image. About 940 new options and 63 new actions; 945 actions in 73 toolkits. Comparison tables: `docs/research/property-gaps/`. |
 
 ## Automated results
 
@@ -215,7 +215,7 @@ repository with check-in/check-out) gets its own report.
 
 ## Known limitations (tracked)
 
-- Rows in the comparison tables marked as based on package overviews could not be read in full from AA's public pages; spot-check them.
+- Rows in the comparison tables marked as based on package overviews are less certain; spot-check them.
 - Not tested against the real products here: Tesseract OCR, Excel desktop, SAP GUI, mainframe terminals, live cloud tenants (simulated services are used).
 - Desktop Capture cannot see inside Java Swing, SAP GUI, Citrix/RDP sessions or canvas-drawn apps (UI Automation limits); the Ctrl+Shift+C capture key also reaches the app under the pointer.
 - Left out on purpose (reasons in the tables): EWS, .msg export, password-protected zip, NTLM, SNMP v3, ODBC, MP3, terminal types other than 3270, weak PDF encryption.
@@ -362,7 +362,7 @@ several matching tabs now prefer the one in front.
 
 # Validation report: Capture / Recorder / Browser gap list (first round)
 
-| Gap (docs/research/aa-web-capture-recorder.md) | Done |
+| Gap (from the research notes) | Done |
 | --- | --- |
 | Control type of the captured element | `control_type` property (text box, password box, check box, radio button, drop-down list, list, table, button, link, label, image, calendar, slider, file input, tab, menu, tree, element), read by one shared page script |
 | Actions that follow the control type | Studio's action list puts the type's actions first ("For this drop-down list"), the rest under Other actions; readable action names |
@@ -461,7 +461,7 @@ Tests:
 
 # Validation report: platform gaps, first four (lifecycle, repository, run-as users, work queues)
 
-From docs/research/aa-platform-gap-list.md, items 1 to 4.
+From the platform gap list in the research notes, items 1 to 4.
 
 | Gap | Built |
 | --- | --- |
@@ -507,7 +507,7 @@ Tests:
 - **Java suites:** 478 tests and 1 skipped; all pass after one SQL layout fix that the architecture guard caught. `EnterpriseFeaturesTest` (AI governance count) failed once in the full run and passed on its own. It is the same intermittent test noted earlier, outside this change.
 
 
-# Validation report: platform gaps 9 to 14 (tokens, uniform API, scheduler extras, code analysis, process composer, Agent APIs)
+# Validation report: platform gaps 9 to 14 (tokens, uniform API, scheduler extras, code analysis, workflow helpers, Agent APIs)
 
 | Gap | Built |
 | --- | --- |
@@ -515,7 +515,7 @@ Tests:
 | Uniform API | Get one by id for users (with teams and default runner), roles, runner pools, schedules, triggers and runners. Delete a user (refused while they own things; rules naming them are cleaned up). Filters and paging for users (text, role, enabled) and runners (status, text). |
 | Scheduler extras | Run-as users on schedules (with or without a runner of their own) and triggers. Bulk enable, disable and change owner (`POST /api/schedules/bulk`). Edit a trigger's name, owner and run-as user (`PUT /api/triggers/{id}`). |
 | Code analysis | `CodeAnalysis.java`: an 11-rule policy, each rule switchable with its severity and settings. Analysis runs at check-in (blocking errors when enforced), on demand, and on a flow that is not stored. Reports are stored per version; a repository report is available as CSV. |
-| Process composer helpers | Workflow `start_form` (data checked like a submitted form), a reference on workflow runs, get a run by id or reference (with its tasks), and get the start form. |
+| Workflow helpers | Workflow `start_form` (data checked like a submitted form), a reference on workflow runs, get a run by id or reference (with its tasks), and get the start form. |
 | Agent APIs | `ApiTasks.java`: a task per agent with its own token (hash stored, shown once, replaceable), runner or pool, and time limit. A call waits for the result (200) or returns 202 to poll. At most 8 calls wait at once, so the HTTP threads never all wait. |
 | Screens | Agent APIs page (create, address and token shown once with a curl example, switch on/off, new token, delete). Schedules: run-as user, ticks with Enable/Disable/Change owner. Triggers: Edit (name, owner, run as). Users: Delete. Agent Repository: Code analysis (policy, report CSV) and each agent's report. Workflow start: start form fields and reference. |
 
@@ -559,9 +559,9 @@ Tests:
 - **`EnterpriseFeaturesTest`, last cause:** its wait looked for `"status":"success"` anywhere in the run's details. A successful step's event matched before the run itself had finished, so the AI calls were not recorded yet. The test now waits for the run's own status, and it passed three more times on its own. **Java suites:** 487 tests, 0 failed, 1 skipped.
 
 
-# Validation report: Community Edition comparison (8 groups)
+# Validation report: product review (8 groups)
 
-The gaps from `docs/research/aa-community-edition-check.md`, built in our own words and design.
+The gaps from the product review in the research notes, built in our own words and design.
 
 | Group | Built |
 | --- | --- |
