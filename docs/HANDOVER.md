@@ -1,4 +1,4 @@
-# Handover: state and pending items (6 Dec 2026)
+# Handover: state and pending items (6 Dec 2026, releases and licensing updated 13 Dec)
 
 This document is for the next person working on OneOfficeAutomation. It says what is merged, what is still open,
 and how to check and continue. **Start here.** Work through section 5 from top to bottom: each item has a size and a
@@ -47,6 +47,25 @@ The parity plan is [research/uipath-parity-2026-12/upgrade-plan.md](research/uip
 - **The assistant and chat** run as the separate OneChat service. Its contract is in
   [integration/one-chat-contract.md](integration/one-chat-contract.md) and
   [integration/onechat-api.yaml](integration/onechat-api.yaml).
+
+### 2.3 Releases, downloads and licences (13 Dec 2026)
+
+- **Version.** PR #57 set the version to `1.0.0`. Between releases `master` carries a development version
+  (`1.0.0-dev`): the release script refuses to publish one, and the MSI uses only the `1.0.0` part. To publish, set
+  `1.0.0` in `platform/build.gradle.kts`, commit, publish, then set `1.1.0-dev`. Steps:
+  [infrastructure/10](infrastructure/10-upgrades-releases-and-patching.md), section 14. **1.0.0 is not published
+  yet**: the owner publishes it from the vendor PC once development is done.
+- **Customer repository.** `OneOfficeAutomation-Customer-Build` has no releases now (v0.1.0 and v0.1.1 were removed
+  on 13 Dec). Its Pages address forwards to the downloads site until the first publish replaces that page.
+- **Release files.** PRs #54 to #56: the release notes get their sections from the script, each file in the signed
+  manifest carries who may download it, and the installers go to the downloads server's private folder
+  (`-Installers server`), not to GitHub. The downloads site (`https://downloads.oneofficeautomation.com`) checks
+  each download against the person's licences.
+- **Licences.** Customers, partners and staff ask for licences in the licenses portal with **Create a licence**
+  (six steps, then approval, signing on the vendor PC with `ooa license sync`, and download from the portal):
+  [functional/13](functional/13-licensing-and-editions.md), section 11.
+- **Owner-side switches still to do** and support notes for licence-checked downloads: the Docs repository,
+  `docs/LICENCE-DOWNLOADS.md`.
 
 ## 3. Working rules (from the product owner)
 
