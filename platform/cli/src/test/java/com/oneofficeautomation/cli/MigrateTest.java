@@ -14,11 +14,11 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G74: AA Task Bots and UiPath workflows turned into OOA agents that validate and run, with what is left to do. */
+/** G74: JSON bots and XAML workflows from other tools turned into OOA agents that validate and run, with what is left to do. */
 class MigrateTest {
     @TempDir Path w;
 
-    static final String AA = """
+    static final String JSON_BOT = """
         {"nodes": [
           {"uid": "1", "commandName": "comment", "packageName": "Comment", "attributes": [{"name": "comment", "value": {"type": "STRING", "string": "Invoice check"}}]},
           {"uid": "2", "commandName": "assign", "packageName": "String", "returnTo": {"type": "VARIABLE", "variableName": "greeting"},
@@ -46,7 +46,7 @@ class MigrateTest {
 
     static final String XAML = """
         <Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                  xmlns:ui="http://schemas.uipath.com/workflow/activities">
+                  xmlns:ui="http://schemas.example.com/workflow/activities">
           <x:Members>
             <x:Property Name="in_Name" Type="InArgument(x:String)" />
             <x:Property Name="out_Message" Type="OutArgument(x:String)" />
@@ -67,8 +67,8 @@ class MigrateTest {
         """;
 
     @Test @SuppressWarnings("unchecked")
-    void anAaBotBecomesAnAgentThatValidatesAndRuns() {
-        Migrate.Result r = Migrate.fromAa((Map<String, Object>) JsonLite.parse(AA), "Invoice check");
+    void aJsonBotBecomesAnAgentThatValidatesAndRuns() {
+        Migrate.Result r = Migrate.fromJson((Map<String, Object>) JsonLite.parse(JSON_BOT), "Invoice check");
         Map<String, Object> agent = r.agent();
         assertEquals("invoice_check", agent.get("id"));
         assertEquals(List.of(), new FlowValidator(FirstPartyPackages.registry(), null).validate(agent), JsonLite.write(agent));
@@ -84,8 +84,8 @@ class MigrateTest {
         assertEquals("3", String.valueOf(run.outputs().get("count")));
     }
 
-    @Test void aUiPathWorkflowBecomesAnAgentThatValidatesAndRuns() throws Exception {
-        Migrate.Result r = Migrate.fromUiPath(XAML, "Main");
+    @Test void aXamlWorkflowBecomesAnAgentThatValidatesAndRuns() throws Exception {
+        Migrate.Result r = Migrate.fromXaml(XAML, "Main");
         Map<String, Object> agent = r.agent();
         assertEquals(List.of(), new FlowValidator(FirstPartyPackages.registry(), null).validate(agent), JsonLite.write(agent));
         assertEquals(Map.of("TypeInto", 1), r.todoByCommand());
@@ -95,10 +95,10 @@ class MigrateTest {
     }
 
     @Test void theCommandWritesAgentsAndAReport() throws Exception {
-        Path in = Files.createDirectories(w.resolve("aa"));
-        Files.writeString(in.resolve("Invoice check.json"), AA);
+        Path in = Files.createDirectories(w.resolve("json"));
+        Files.writeString(in.resolve("Invoice check.json"), JSON_BOT);
         Files.writeString(in.resolve("broken.json"), "{ not json");
-        assertEquals(0, Migrate.run("aa", in.toString(), w.resolve("out").toString()));
+        assertEquals(0, Migrate.run("json", in.toString(), w.resolve("out").toString()));
         assertTrue(Files.exists(w.resolve("out/Invoice check.flow.json")));
         String report = Files.readString(w.resolve("out/migration-report.json"));
         assertTrue(report.contains("\"todo\":1") && report.contains("broken.json"), report);

@@ -364,7 +364,7 @@
     const keyName = (e) => [e.ctrlKey && "CTRL", e.altKey && "ALT", e.metaKey && "WIN", e.shiftKey && (e.ctrlKey || e.altKey || e.metaKey || e.key.length > 1) && "SHIFT",
       NAMES[e.key] || e.key.toUpperCase()].filter(Boolean).join("+");
     // keys that are not typing (Enter, Tab, Esc, arrows, page keys, F-keys) and shortcuts (Ctrl or Alt with a key) are
-    // steps of their own, as AA records keystrokes; text typed in the field before is recorded first, in order
+    // steps of their own; text typed in the field before is recorded first, in order
     const key = (e) => {
       if (e.repeat || /^(Control|Alt|Shift|Meta|CapsLock|Dead|Unidentified|Process)$/.test(e.key)) return;
       const t = e.target && e.target.nodeType === 1 ? e.target : document.body;

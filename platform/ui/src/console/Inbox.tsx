@@ -7,13 +7,12 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Run > Task inbox, built as AA's Co-Pilot tasks and UiPath's Action Center (checked against their docs and Blue
- * Prism's, 31 Oct 2026): tabs To do and Done; filters by kind, overdue and a search; administrators can see everyone's
+ * Run > Task inbox (reviewed 31 Oct 2026): tabs To do and Done; filters by kind, overdue and a search; administrators can see everyone's
  * tasks. A task opens with its form, approval or notice, the workflow's data, a comment, and Take it / Give back so two
  * people do not work on the same task. The list refreshes every 30 seconds.
  * Laid out as the design plan's step 8 (approved on the canvas 31 Oct 2026): the list pattern with a tile per kind and
  * Overdue as a pill, and a task in a side panel beside the list (where it comes from, what to decide, the actions).
- * Review round 2 (31 Oct 2026), as AA's task list (status, request, reference): one line per task, where it comes from
+ * Review round 2 (31 Oct 2026), a task list (status, request, reference): one line per task, where it comes from
  * (its workflow and the request's reference) and its state in columns of their own, and a row menu.
  */
 type Tab = "open" | "completed";

@@ -11,7 +11,7 @@ import static com.oneofficeautomation.packages.Microsoft365OptionsTest.q;
 import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G5 (AA parity, 22 Nov 2026), SaaS toolkits against a fake server: Slack channels by type and conversations by members, Box folder details, GitHub pull requests by source branch. */
+/** G5 (22 Nov 2026), SaaS toolkits against a fake server: Slack channels by type and conversations by members, Box folder details, GitHub pull requests by source branch. */
 class SaasParityG5Test {
     final SecureString tok = new SecureString("tok", "t");
 

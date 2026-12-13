@@ -6,9 +6,9 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Model Connections, built as AA's Model connections (checked against AA's docs and UiPath's AI Trust Layer, 31 Oct
+ * Manage > Model Connections (reviewed 31 Oct
  * 2026): named connections to an AI model that agents use. Each shows its provider and model, the roles that may use
- * it, its key's vault reference, tokens used this month against the budget (UiPath-style limits), and its privacy
+ * it, its key's vault reference, tokens used this month against the budget (limits), and its privacy
  * settings. Create in sections: model, where it runs and what it costs, key and access, privacy and safety, budget;
  * Test connection before saving.
  * Review round 2 (1 Nov 2026): one line per connection (its description and key reference in full on hover), a menu per

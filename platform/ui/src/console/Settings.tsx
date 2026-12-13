@@ -15,8 +15,7 @@ const OneChatStatus = modulePart<{ api: CrApi; engine: string }>("onechat-status
 const OneChatModelStatus = modulePart<{ api: CrApi }>("onechat-model-status");
 
 /**
- * Manage > Settings, built as AA's Settings (checked against AA's docs, UiPath's tenant and organisation
- * settings and Blue Prism's System settings, 31 Oct 2026): sections down the side, as AA's and UiPath's tabs, each
+ * Manage > Settings (reviewed 31 Oct 2026): sections down the side as tabs, each
  * saved on its own and only with the values changed; a search across every setting (by name, hint or key); and each
  * section's own actions (send a test e-mail or syslog message, sync Git now, back up now, remove old runs now).
  * Laid out as the design plan's step 6 (approved on the canvas 31 Oct 2026): a setting is one row (its name, a short

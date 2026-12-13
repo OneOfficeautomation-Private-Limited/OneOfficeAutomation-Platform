@@ -233,7 +233,7 @@ class DataOptionsTest {
         assertFalse(d.isEqual(ctx(), a, b, true, "UTC"));
         assertTrue(d.isEqual(ctx(), a, b, false, "UTC"));
         assertFalse(d.isEqual(ctx(), a, b, false, "Asia/Kolkata"), "22:30 UTC is the next day in India");
-        // command review D1: "local" is the runner's own time zone, as AA's dates
+        // command review D1: "local" is the runner's own time zone
         java.time.ZoneId here = java.time.ZoneId.systemDefault();
         assertEquals(here, DateTimePackage.zone("local"));
         assertEquals(here, DateTimePackage.zone(" Local "));

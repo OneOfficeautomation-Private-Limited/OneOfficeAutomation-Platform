@@ -662,7 +662,7 @@ public final class Db implements AutoCloseable {
     };
 
     /**
-     * Version 36 (gap G33, Blue Prism's environment locks): a named lock that one run holds at a time, so two runners
+     * Version 36 (gap G33, environment locks): a named lock that one run holds at a time, so two runners
      * never use the same single-user system together. lock_key is the name in lower case (names are compared without
      * case on every engine); the row says which run, runner and person hold it, since when and until when (the lease).
      * Taking a lock is one INSERT, or one conditional UPDATE when the row is there, so the database decides who gets it.

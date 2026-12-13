@@ -20,8 +20,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Options added to the Image recognition, OCR and Excel desktop actions after comparing them with the equivalent AA
- * actions. Screen, Tesseract and Excel are not needed: the tests use image files, the pure helpers and the generated
+ * Options added to the Image recognition, OCR and Excel desktop actions. Screen, Tesseract and Excel are not needed: the tests use image files, the pure helpers and the generated
  * Excel scripts.
  */
 class ImageOcrExcelDesktopPropertiesTest {

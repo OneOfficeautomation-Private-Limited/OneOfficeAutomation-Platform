@@ -14,7 +14,7 @@ and `pools.manage` for runner pools.
 3. [Register a runner](#3-register-a-runner)
 4. [Start it at sign-in or as a service](#4-start-it-at-sign-in-or-as-a-service)
 5. [Proxies and certificates](#5-proxies-and-certificates)
-6. [The runner in One CommandCenter](#6-the-runner-in-the-command-center)
+6. [The runner in One CommandCenter](#6-the-runner-in-one-commandcenter)
 7. [The screen: locked screens and after-run actions](#7-the-screen-locked-screens-and-after-run-actions)
 8. [Default users and the default runner of a person](#default-users-and-the-default-runner-of-a-person)
 9. [Runner pools](#9-runner-pools)

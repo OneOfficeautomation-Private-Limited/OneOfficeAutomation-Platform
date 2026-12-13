@@ -8,8 +8,8 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Operational Insights > Runner capacity, as Blue Prism Hub's utilisation heatmap and FTE comparison and AA's Devices
- * dashboard (checked 31 Oct 2026): how much of the runners' time agents used over a period, how long runs waited for a
+ * Operational Insights > Runner capacity, a utilisation heatmap and FTE comparison
+ * (reviewed 31 Oct 2026): how much of the runners' time agents used over a period, how long runs waited for a
  * runner, when runners are busy (weekday by hour, in the viewer's time zone), busy hours per day, each runner's share
  * and current CPU and memory, and plain advice when runners are short or idle.
  * Review round 2 (1 Nov 2026): the period as a filter with the refresh icon, busy time under an hour in minutes, and each
@@ -130,7 +130,7 @@ export function Capacity({ api, user , title, tabs }: { api: CrApi; user: CrUser
       {!c && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
       {c && <>
         <div className="cc-sums" role="group" aria-label="Figures">
-          {/* AA's Devices dashboard: online, offline and scheduled first */}
+          {/* runners: online, offline and scheduled first */}
           <a className="cc-sum" href="#/devices"><strong>{c.online ?? online}</strong><span>Online now · of {c.enabled_runners} switched on</span></a>
           <a className="cc-sum" href="#/devices"><strong className={c.offline ? "cc-err" : undefined}>{c.offline ?? 0}</strong><span>Offline now</span></a>
           <a className="cc-sum" href="#/schedules"><strong>{c.schedules ?? 0}</strong>

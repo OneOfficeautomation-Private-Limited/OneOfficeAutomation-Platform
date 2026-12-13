@@ -49,13 +49,13 @@ function ConditionTest({ value }: { value: unknown }) {
 }
 
 /**
- * The condition as a tree (usage review C1 and C7, 9 Nov 2026, as AA's If): groups ("All of these" / "Any of these",
- * inside each other as AA's Add group) of checks. A check compares a value ("$total is greater than 1000") or is one of
+ * The condition as a tree (usage review C1 and C7, 9 Nov 2026): groups ("All of these" / "Any of these",
+ * inside each other with Add group) of checks. A check compares a value ("$total is greater than 1000") or is one of
  * the toolkits' conditions (File exists, Window exists, Application is running…) with its own fields, which can be
  * turned round ("is not").
  */
 /**
- * A value compared. opts are the comparison's options as the runner reads them (G1, AA parity): ignoreCase (Match case
+ * A value compared. opts are the comparison's options as the runner reads them (G1): ignoreCase (Match case
  * off), ignoreLineBreaks, includeTime false (Compare the date only), trim; kept as they are when not shown.
  */
 type ValueCheck = { kind: "value"; left: string; op: string; right: string; opts?: Record<string, unknown> };
@@ -135,7 +135,7 @@ const modelValue = (m: Model): unknown => {
   return isObj(v) ? { ...v, waitSeconds: secs } : { expr: v, waitSeconds: secs };
 };
 
-/** "What to check": a value, or a toolkit's condition, grouped by toolkit (AA lists them by kind). */
+/** "What to check": a value, or a toolkit's condition, grouped by toolkit. */
 function whatOptions(packages: PackageManifest[]) {
   const opts: { value: string; label: string; group?: string }[] = [{ value: "", label: "A value (compare it)" }];
   for (const p of [...packages].filter((x) => x.conditions?.length).sort((a, b) => a.name.localeCompare(b.name)))
@@ -206,7 +206,7 @@ export function SpecFields({ args, spec, keyPrefix, onChange }: { args: Record<s
 }
 
 /**
- * Builds a condition in plain words, as AA and UiPath do: groups of checks, "All of these are true" or "Any of these is
+ * Builds a condition in plain words: groups of checks, "All of these are true" or "Any of these is
  * true"; a check compares a value or is a toolkit's condition with its fields. The sentence it makes is shown below.
  * Conditions too rich for the builder (expressions) stay editable as text. Each change is one undo step: text when its
  * field loses focus.
@@ -265,7 +265,7 @@ export function ConditionEditor({ value, onCommit }: { value: unknown; onCommit:
             options={Object.entries(OPS).map(([op, words]) => ({ value: op, label: words }))} />
           {!NO_RIGHT.has(n.op) && <CommitInput key={label + ":r:" + n.right} label="Compared with" want="Any" initial={n.right} placeholder="1000"
             onCommit={(t) => update(path, (x) => ({ ...(x as ValueCheck), right: t }))} />}
-          {/* G1 (AA parity): how text and dates are compared, as ticks under the check */}
+          {/* G1: how text and dates are compared, as ticks under the check */}
           <span className="st-cond-ticks" role="group" aria-label={label + " options"}>
             {([["ignoreCase", "Match case", true], ["ignoreLineBreaks", "Ignore line breaks", false], ["includeTime", "Compare the date only", true]] as const).map(([key, words, inverted]) => {
               const raw = n.opts?.[key];

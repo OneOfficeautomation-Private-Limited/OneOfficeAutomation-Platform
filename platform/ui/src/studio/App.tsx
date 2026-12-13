@@ -225,7 +225,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   // ---- editing: every change keeps the previous flow for Undo ----
   const edit = (next: Flow, select?: string[]) => {
     if (!agent || next === agent.flow) return;   // nothing changed (a drop on itself, a move past the end)
-    // a clone is read-only (AA): it is checked out, or copied to Private, to be changed; a reopened tab waits to load
+    // a clone is read-only: it is checked out, or copied to Private, to be changed; a reopened tab waits to load
     const why = lockedWhy(agent);
     if (why) { setNotice(why); return; }
     patch(agent.path, (t) => ({ ...t, flow: next, past: [...t.past, t.flow].slice(-MAX_UNDO), future: [],
@@ -310,8 +310,8 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     return () => window.removeEventListener("keydown", onKey);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   // the keys of the shortcut list (components/shortcuts.ts): save, undo and redo (outside text fields, which keep their
-  // own undo); run and debug as UiPath's (F5 debug or continue, Ctrl+F5 run, Shift+F5 stop, F10 step over, F11 step into,
-  // Shift+F11 step out), with AA's F6 as step over too; ? shows the Keyboard shortcuts
+  // own undo); run and debug (F5 debug or continue, Ctrl+F5 run, Shift+F5 stop, F10 step over, F11 step into,
+  // Shift+F11 step out), with F6 as step over too; ? shows the Keyboard shortcuts
   const keys = useRef({ save, undo, redo, current, runKey: (_e: KeyboardEvent): boolean => false, shortcuts: () => {}, palette: () => {} });
   keys.current = { save, undo, redo, current, shortcuts: () => setShowKeys(true),
     palette: () => { paletteFrom.current = document.activeElement; setPalette(true); }, runKey: (e: KeyboardEvent) => {
@@ -739,7 +739,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                 onClick={() => backTo(i)}>{t.name} › line {t.line}</button><span aria-hidden="true"> / </span></span>)
             : current ? current.path.split("/").slice(0, -1).map((p, i) => <span key={i}>{p}<span aria-hidden="true"> › </span></span>) : null}
           <span className="st-crumb-current">{current ? current.name : "Agents"}</span>
-          {/* item 2 (21 Nov 2026, as AA's editor): rename, describe or move the open item from its name */}
+          {/* item 2 (21 Nov 2026): rename, describe or move the open item from its name */}
           {current && <button type="button" className="st-crumb-edit" aria-label={"Rename " + current.name} title="File properties: name, description, folder"
             onClick={() => setPropsFor(current.path)}><Icon name="textAa" size={13} /></button>}
           {current && repoStates[current.path] && <span className="st-crumb-state" title={FILE_STATUS[repoStates[current.path].status]?.[1]}>{FILE_STATUS[repoStates[current.path].status]?.[0]}</span>}
@@ -778,7 +778,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   return (
     <div className={embedded ? "st-embedded" : "st-app cc-app st-studio"}>
       {!embedded && <header className="st-top">
-        {/* one One CommandCenter as AA's Control Room: only the editor (the dev canvas) is OneAgentStudio */}
+        {/* one One CommandCenter: only the editor (the dev canvas) is OneAgentStudio */}
         <TopBrand product={current ? "OneAgentStudio" : undefined} />
         {/* the page's own header names it (Agents); the bar names only an open item, as the console's bar */}
         {current ? crumbs : <span className="st-crumbs" />}

@@ -6,10 +6,9 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Licenses, built as AA's Licenses page (checked against AA's docs, UiPath's licence allocation and
- * Blue Prism's licensing, 31 Oct 2026): tabs Overview (the licence, its state and expiry, seats used of purchased with
- * an alert from 80 %, installing a licence file offline), Allocation (seats to people and runners, as AA's device
- * licences and UiPath's user and robot licences) and Usage (90 days, and idle seats to take back, from UiPath's usage).
+ * Manage > Licenses (reviewed 31 Oct 2026): tabs Overview (the licence, its state and expiry, seats used of purchased with
+ * an alert from 80 %, installing a licence file offline), Allocation (seats to people and runners: device
+ * licences and user and robot licences) and Usage (90 days, and idle seats to take back).
  * Laid out as the design plan's list pattern and Overview panels (applied 31 Oct 2026): the licence state in the title
  * row, seats in a panel beside the licence's facts, compact tables.
  * Review round 2 (1 Nov 2026): what each licence type allows on hover (so Seats fits beside the licence at 1366 px),
@@ -183,7 +182,7 @@ export function Licenses({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   );
 }
 
-/** Install a licence file: chosen from disk or pasted (offline, as AA's on-premises licence upload). */
+/** Install a licence file: chosen from disk or pasted (offline, an on-premises licence upload). */
 function InstallLicense({ api, current, onInstalled }: { api: CrApi; current: LicenseInfo | null; onInstalled: () => void }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);

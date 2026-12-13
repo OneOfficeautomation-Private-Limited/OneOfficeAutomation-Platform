@@ -2,7 +2,7 @@ import { actionOutputs, type Flow, type FlowStep, type PackageManifest } from ".
 
 /**
  * A2 (command review, batch 7): "Switch mail service" turns the mail steps of an agent from one service into another
- * (e.g. Exchange or IMAP to Microsoft 365, which Microsoft and AA now ask for), as one change that can be undone.
+ * (e.g. Exchange or IMAP to Microsoft 365, which Microsoft now asks for), as one change that can be undone.
  * Each mail command has its match in the other service; fields are renamed where the services name them differently,
  * values are converted where they differ (read yes/no and status; folders and Gmail labels), and every field is
  * checked against the target toolkit's catalogue. What has no match is left out and listed, never guessed.

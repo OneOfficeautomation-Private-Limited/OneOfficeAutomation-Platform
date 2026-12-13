@@ -82,7 +82,7 @@ public final class DataTablePackage {
                     description = "Comparison; matches takes a regular expression.") String op,
             @Input(name = "value", required = false, visibleWhen = "operator!=empty|not_empty", description = "Value to compare with (not needed for empty/not_empty).") Object value,
             @Input(name = "match_case", type = OoaType.BOOLEAN, required = false, defaultValue = "false", visibleWhen = "operator=eq|ne|contains|not_contains|starts_with|ends_with|matches", description = "Compare text with upper/lower case taken into account.") boolean matchCase,
-            // command review D3 (10 Nov 2026), as UiPath's Filter Data Table: more conditions, all or any, keep or remove, some columns
+            // command review D3 (10 Nov 2026), Filter Data Table: more conditions, all or any, keep or remove, some columns
             @Input(name = "more_conditions", type = OoaType.LIST, required = false, description = "More conditions, each a column, a comparison and a value (column, operator, value, match_case).") List<Object> more,
             @Input(name = "match", type = OoaType.STRING, required = false, defaultValue = "\"all\"", enumValues = {"all", "any"},
                     description = "With more conditions: a row must meet all of them, or any one.") String match,
@@ -598,7 +598,7 @@ public final class DataTablePackage {
     }
 
     /**
-     * G1/G2 (AA parity): the ready-made date formats AA lists, by name, for Change column type: ISO 8601 and RFC 1123 forms.
+     * G1/G2: ready-made date formats, by name, for Change column type: ISO 8601 and RFC 1123 forms.
      * A value with a time zone or offset is turned into UTC, as every DateTime is.
      */
     static final Map<String, java.time.format.DateTimeFormatter> NAMED_FORMATS = Map.ofEntries(
@@ -851,7 +851,7 @@ public final class DataTablePackage {
     public Map<String, Object> writeToFile(ActionContext ctx,
             @Input(name = "table", type = OoaType.TABLE, description = "Table to save.") Map<String, Object> table,
             @Input(name = "path", type = OoaType.FILE, required = false,
-                    description = "Target file, e.g. output/report.csv; a folder keeps the file there; a temporary file in the run's folder when empty (G2, AA's file variable).") String path,
+                    description = "Target file, e.g. output/report.csv; a folder keeps the file there; a temporary file in the run's folder when empty.") String path,
             @Input(name = "format", type = OoaType.STRING, required = false, defaultValue = "\"csv\"", enumValues = {"csv", "json"}, description = "csv or json.") String format,
             @Input(name = "delimiter", type = OoaType.STRING, required = false, defaultValue = "\",\"", visibleWhen = "format=csv", description = "CSV delimiter (one character).") String delimiter,
             @Input(name = "header", type = OoaType.BOOLEAN, required = false, defaultValue = "true", visibleWhen = "format=csv", description = "Write the column names as the first CSV line.") boolean header,

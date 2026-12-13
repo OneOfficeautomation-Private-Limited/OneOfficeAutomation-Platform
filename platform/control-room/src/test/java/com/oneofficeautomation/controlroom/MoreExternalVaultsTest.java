@@ -14,7 +14,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Delinea Secret Server, BeyondTrust Password Safe and ARCON PAM as external vaults (round 4, A3, as AA's list), each
+ * Delinea Secret Server, BeyondTrust Password Safe and ARCON PAM as external vaults (round 4, A3), each
  * against a stand-in that answers as the product's REST API does: sign-in first, then the secret.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

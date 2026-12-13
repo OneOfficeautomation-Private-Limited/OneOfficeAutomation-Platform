@@ -6,8 +6,8 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Operational Insights > Work queue insights, as UiPath's queue monitoring and Queues SLA, Blue Prism's work queue
- * composition and AA's Workload dashboard (checked 31 Oct 2026): for each queue the viewer may see, what waits now,
+ * Operational Insights > Work queue insights: queue monitoring, SLA and work queue
+ * composition (reviewed 31 Oct 2026): for each queue the viewer may see, what waits now,
  * what is overdue or at risk of missing its target time, how many items finished and how fast, the failures by error,
  * and the runners needed to clear what waits within the target time, compared with the runners of its pool.
  * Review round 2 (1 Nov 2026): the period as a filter with the refresh icon; one line per queue that fits at 1366 px

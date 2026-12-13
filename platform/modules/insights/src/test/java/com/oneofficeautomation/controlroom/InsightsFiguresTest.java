@@ -14,8 +14,8 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Operational Insights step 1 (1 Nov 2026): the Audit tab's figures (AA's Audit dashboard) and the Runners tab's
- * figures per runner (AA's Devices dashboard).
+ * Operational Insights step 1 (1 Nov 2026): the Audit tab's figures and the Runners tab's
+ * figures per runner.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class InsightsFiguresTest {

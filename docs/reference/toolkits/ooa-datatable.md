@@ -783,7 +783,7 @@ Save a table as a CSV file or as a JSON list of records, replacing the file.
 | Field | Name | Type | Required | Default | Where | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | Table | `table` | Table | Yes |  | Main | Table to save. |
-| Path | `path` | File path | No |  | Main | Target file, e.g. output/report.csv; a folder keeps the file there; a temporary file in the run's folder when empty (G2, AA's file variable). |
+| Path | `path` | File path | No |  | Main | Target file, e.g. output/report.csv; a folder keeps the file there; a temporary file in the run's folder when empty. |
 | Append | `append` | Yes/No | No | No | Main | Add the rows to the end of an existing CSV file (no header is repeated). Shown when: `{"format": ["csv"]}` |
 | Row delimiter | `row_delimiter` | Text | No |  | Main | Text written after each CSV row instead of the line ending, e.g. \| or ;\n (\n, \r and \t are understood). Example: `|`; Shown when: `{"format": ["csv"]}` |
 | Delimiter | `delimiter` | Text | No | `,` | Main | CSV delimiter (one character). Shown when: `{"format": ["csv"]}` |

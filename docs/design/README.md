@@ -12,7 +12,7 @@ option; where the code went further (later rounds), the code and the docs in `do
 
 | Option | What it is | Picked |
 | --- | --- | --- |
-| [Main](images/Main.png) ([source](source/Main.html)) | Console A: compact, like AA | **Picked** |
+| [Main](images/Main.png) ([source](source/Main.html)) | Console A: compact | **Picked** |
 | [ConsoleB](images/ConsoleB.png) ([source](source/ConsoleB.html)) | Console B: balanced |  |
 | [ConsoleC](images/ConsoleC.png) ([source](source/ConsoleC.html)) | Console C: densest |  |
 
@@ -58,14 +58,14 @@ option; where the code went further (later rounds), the code and the docs in `do
 | Option | What it is | Picked |
 | --- | --- | --- |
 | [HomeH1](images/HomeH1.png) ([source](source/HomeH1.html)) | Home H1: two labelled strips of six equal cells, no icons | **Picked** |
-| [HomeH2](images/HomeH2.png) ([source](source/HomeH2.html)) | Home H2: cards, six per row, label + number + one hint (AA dashboard style) |  |
+| [HomeH2](images/HomeH2.png) ([source](source/HomeH2.html)) | Home H2: cards, six per row, label + number + one hint |  |
 | [HomeH3](images/HomeH3.png) ([source](source/HomeH3.html)) | Home H3: runs as one status bar; platform figures on one line |  |
 
 ## 13 Nov round 2, items 2 + 3: left menu (headings vs pages, everything reachable); the same menu in Studio, beside the page not over it
 
 | Option | What it is | Picked |
 | --- | --- | --- |
-| [MenuM1](images/MenuM1.png) ([source](source/MenuM1.html)) | Menu M1: AA-like groups with icons, one open at a time, rail + fly-outs when collapsed | **Picked** |
+| [MenuM1](images/MenuM1.png) ([source](source/MenuM1.html)) | Menu M1: groups with icons, one open at a time, rail + fly-outs when collapsed | **Picked** |
 | [MenuM2](images/MenuM2.png) ([source](source/MenuM2.html)) | Menu M2: group rail + page panel (two levels, nothing scrolls) |  |
 | [MenuM3](images/MenuM3.png) ([source](source/MenuM3.html)) | Menu M3: everything open, compact rows, group bands |  |
 
@@ -99,7 +99,7 @@ option; where the code went further (later rounds), the code and the docs in `do
 | [MenuS1](images/MenuS1.png) ([source](source/MenuS1.html)) | Menu S1: five sections; Setup as one checklist with a live check per step |  |
 | [MenuS2](images/MenuS2.png) ([source](source/MenuS2.html)) | Menu S2: five sections; Setup in four phases with progress cards | **Picked** |
 
-## 26 Nov: Workflows: built in Studio like AA's process editor (plus our own steps), runs followed in Run > Workflow runs
+## 26 Nov: Workflows: built in Studio with a process editor, runs followed in Run > Workflow runs
 
 | Option | What it is | Picked |
 | --- | --- | --- |

@@ -37,7 +37,7 @@ let timeoutAdvanced = false;
 const bySelectorAsked = new Set<string>();
 
 /**
- * The selected step's settings, with labels beside the fields (as in AA) and help behind an ⓘ: the fields that apply
+ * The selected step's settings, with labels beside the fields and help behind an ⓘ: the fields that apply
  * to what the step does (its action, its kind of loop, a saved connection), then More options, the time-out box,
  * where each result is kept, then a comment. A field commits when it loses focus or on Enter, so typing a word is one
  * undo step, not one per letter. Empty means "not set": the toolkit's default applies.
@@ -128,7 +128,7 @@ export function StepForm({ step, packages, onArg, onNote }:
     if (step.action === "core/set_many" && name === "assignments") return <Field key={step.id + ":assignments"} label={"Assignments" + (req(name) ? " *" : "")}
       info={props[name]?.description}>{() => <AssignmentsEditor step={step} />}</Field>;
     if (step.action === "core/run_bot" && name === "automation") return <RunAgentFields key={step.id + ":agent"} step={step} />;
-    // C5: Exit loop and Continue loop name a loop around them, picked from a list (AA's "Label of loop to break from")
+    // C5: Exit loop and Continue loop name a loop around them, picked from a list ("Label of loop to break from")
     if ((step.action === "core/break" || step.action === "core/continue") && name === "label") {
       const loops = loopLabelsAround(vars?.flow.steps ?? [], step.id);
       const value = typeof step.args?.label === "string" ? String(step.args.label) : "";
@@ -153,9 +153,9 @@ export function StepForm({ step, packages, onArg, onNote }:
         <SessionField id={id} value={step.args?.session} fallback={props[name]?.default as string | undefined} opens={/^(open|connect|create|start|login|log_in|launch|attach|begin)(_|$)/.test(aid ?? "")}
           sessions={knownSessions(vars.flow, pid)} onCommit={(v) => onArg("session", v)} />}</Field>;
     }
-    // C6: Throw error's code from a list of the usual ones, or a code of your own (AA picks an exception from a list)
+    // C6: Throw error's code from a list of the usual ones, or a code of your own
     if (step.action === "core/throw" && name === "code") return <ThrowCode key={step.id + ":code"} value={typeof step.args?.code === "string" ? String(step.args.code) : ""} onCommit={(v) => onArg("code", v)} />;
-    // C9: Delay is Regular (a fixed time) or Random (between two times), as AA's Delay type
+    // C9: Delay is Regular (a fixed time) or Random (between two times)
     if (step.action === "core/delay" && name === "seconds") {
       const random = step.args?.random_max !== undefined && step.args.random_max !== "";
       return <div key={step.id + ":delay"} className="st-delay">
@@ -258,7 +258,7 @@ export function StepForm({ step, packages, onArg, onNote }:
               vars.edit(f);
             }}
               options={[...EACH_KINDS.map((k) => ({ value: k.value, label: k.label })),
-                // the toolkits' loop types by toolkit, as AA's iterator list (C2)
+                // the toolkits' loop types by toolkit, as an iterator list (C2)
                 ...[...packages].filter((p) => p.iterators?.length).sort((a, b) => a.name.localeCompare(b.name))
                   .flatMap((p) => p.iterators!.map((x) => ({ value: p.id + "/" + x.id, label: x.name, group: p.name }))),
                 ...(each || itSpec || !step.args?.iterator ? [] : [{ value: iterator, label: iterator + " (a toolkit's loop type not installed)" }])]} />}</Field>}
@@ -298,7 +298,7 @@ export function StepForm({ step, packages, onArg, onNote }:
           ); })}
         </div>
       </>}
-      {/* C3: what happens when this step fails, as UiPath's ContinueOnError and Retry Scope */}
+      {/* C3: what happens when this step fails: continue on error and retry */}
       {vars && step.action !== "core/comment" && step.action !== "core/label" && step.action !== "core/step" && <>
         <h3 className="st-prop-section">If this step fails</h3>
         <div className="st-prop-fields">
@@ -387,7 +387,7 @@ const choosesExistingFiles = (name: string) =>
 const isNumber = (spec?: FieldSpec) => spec?.["x-ooa-type"] === "Number" || spec?.type === "number";
 /** A Number field as typed: a number, a variable, or anything else as a calculation ({expr}), so "$n - 1" needs no JSON. */
 export function parseValue(text: string, spec?: FieldSpec): unknown {
-  // as AA: what is typed into a Text or File field is text, so 123 stays "123" (it was saved as a number, and the
+  // what is typed into a Text or File field is text, so 123 stays "123" (it was saved as a number, and the
   // check then said the field takes text only); only empty means "not set"
   const t = spec?.["x-ooa-type"];
   if ((t === "String" || t === "File") && !isNumber(spec)) return text === "" ? undefined : text;

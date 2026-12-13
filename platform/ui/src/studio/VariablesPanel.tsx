@@ -51,7 +51,7 @@ const preview = (v: unknown) => plainValue(v, 42);   // lists joined, calculatio
 const usedAs = (v: FlowVariable) => GROUPS.find((g) => g.dir === (v.direction ?? "local"))?.label ?? "";
 
 /**
- * Insert a value (14 Nov 2026, item C, as AA's Insert a value): a preview of the field with the value in it, then the
+ * Insert a value (14 Nov 2026, item C): a preview of the field with the value in it, then the
  * agent's own variables of the field's type first (text takes any), then the platform's system values with what each
  * holds, then the shared $global values; the rest one click away; or make a new variable of that type. A click (or
  * Enter) puts the value in the field.

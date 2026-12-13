@@ -15,8 +15,8 @@ import java.util.*;
 
 /**
  * Studio's connection to Control Room. The session token stays in this Studio process (never in the browser).
- * A checked-out agent lands at the same folder path in the private workspace as in the repository, as AA's check-out
- * does (since 1 Nov 2026; earlier copies under "Control Room/<repository path>" still check in to the right place), and
+ * A checked-out agent lands at the same folder path in the private workspace as in the repository
+ * (since 1 Nov 2026; earlier copies under "Control Room/<repository path>" still check in to the right place), and
  * the mapping is remembered in .ooa/checkouts.json so Check in sends a private copy back to the right repository path.
  */
 final class ControlRoomLink {
@@ -247,7 +247,7 @@ final class ControlRoomLink {
         return Map.of("local", local, "path", repoPath, "version", r.get("version"), "kept", kept, "cloned", cloned);
     }
 
-    // ---------- Clone and Copy to Private (usage review item 21, 9 Nov 2026, as AA's repository) ----------
+    // ---------- Clone and Copy to Private (usage review item 21, 9 Nov 2026) ----------
 
     /**
      * Clone: a read-only copy of the agent's latest version at the same folder path in the private workspace, without
@@ -286,7 +286,7 @@ final class ControlRoomLink {
 
     /**
      * Copy to Private: the agent's latest version becomes a new agent of the person's own (a new id, not linked to the
-     * repository, status New) at the path asked for; the agents it runs come along as at check-out. As AA, the name may
+     * repository, status New) at the path asked for; the agents it runs come along as at check-out. The name may
      * not be one the repository already has in that folder, nor an item already in the workspace.
      */
     @SuppressWarnings("unchecked")
@@ -341,7 +341,7 @@ final class ControlRoomLink {
 
     /**
      * The agents a checked-out agent runs (Run agent steps and an AI agent's tools, found by id in the repository) are
-     * copied into the workspace at their own folder paths when they are not there yet, as AA's check-out clones its
+     * copied into the workspace at their own folder paths when they are not there yet, as check-out clones its
      * dependencies: they are not checked out, so others can still change them. The agents those run come too (up to 50).
      * A private item already at such a path is left as it is; an agent the person may not see is skipped.
      */
@@ -516,7 +516,7 @@ final class ControlRoomLink {
     }
 
     /**
-     * Each private copy linked to the repository, with its state as AA's statuses (1 Nov 2026): checked out to me,
+     * Each private copy linked to the repository, with its state (1 Nov 2026): checked out to me,
      * unchanged or edited; checked in (an unchanged copy, not checked out); edited but not checked out (check it out again
      * to check the changes in: they are kept). An item with no link is new; so is one whose agent left the repository.
      */
@@ -583,7 +583,7 @@ final class ControlRoomLink {
 
     void undoCheckout(String repoPath) { call("POST", "repo/undo-checkout", Map.of("path", repoPath), true); }
 
-    /** The files kept in One CommandCenter's repository that the person may see (command review F1, AA's Control Room files). */
+    /** The files kept in One CommandCenter's repository that the person may see (command review F1, Control Room files). */
     @SuppressWarnings("unchecked")
     List<Object> repoFiles() { return (List<Object>) call("GET", "repo/files", null, true).getOrDefault("files", List.of()); }
 }

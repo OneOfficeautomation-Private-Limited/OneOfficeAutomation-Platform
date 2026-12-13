@@ -148,7 +148,7 @@ public final class LogPackage {
                     description = "Short tag for where the entry comes from, shown in brackets before the message, e.g. [invoice-check].") String source,
             @Input(name = "variables_of_type", type = OoaType.STRING, required = false,
                     enumValues = {"", "all", "String", "Number", "Boolean", "DateTime", "List", "Dictionary", "Table", "Record", "File", "Any"},
-                    description = "G2 (AA parity): also log the agent's variables of this type (all = every variable) after the message; credentials never.") String ofType) {
+                    description = "Also log the agent's variables of this type (all = every variable) after the message; credentials never.") String ofType) {
         String lvl = level(level);
         String up = level == null ? "" : level.strip().toUpperCase(Locale.ROOT);
         String text = (up.equals("CRITICAL") || up.equals("EMERGENCY") ? up + ": " : "") + (message == null ? "" : message);

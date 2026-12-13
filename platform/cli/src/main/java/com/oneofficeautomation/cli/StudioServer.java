@@ -582,7 +582,7 @@ public final class StudioServer {
         } else if (method.equals("GET") && route.equals("windows")) {
             listWindows(ex);
         } else if (method.equals("GET") && route.equals("printers")) {
-            // G2 (AA parity): printer fields choose from the printers of this computer, where OneAgentStudio runs the agent
+            // G2: printer fields choose from the printers of this computer, where OneAgentStudio runs the agent
             List<Object> names = new ArrayList<>();
             for (javax.print.PrintService s : javax.print.PrintServiceLookup.lookupPrintServices(null, null)) names.add(s.getName());
             javax.print.PrintService d = javax.print.PrintServiceLookup.lookupDefaultPrintService();

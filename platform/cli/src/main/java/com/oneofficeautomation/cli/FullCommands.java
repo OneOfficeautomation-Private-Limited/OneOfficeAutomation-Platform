@@ -164,10 +164,10 @@ final class FullCommands {
         c.command("directory start", "Start the directory (config/ooa-directory.properties lists the regions).", a -> RegionCommand.directory(a.o()))
             .opt("--data", "DIR", "Its data folder.").opt("--host", "HOST", "The address to listen on (default 0.0.0.0).").number("--port", "N", "The port (default 8720).");
 
-        // bot migration (G74): AA Task Bots and UiPath workflows to OOA agents, with what is left to do by hand
-        c.command("migrate", "Turn Automation Anywhere bots (JSON) or UiPath workflows (.xaml) into OOA agents, with a report.",
+        // bot migration (G74): bots exported from other automation tools to OOA agents, with what is left to do by hand
+        c.command("migrate", "Turn bots exported from another automation tool (JSON bots or .xaml workflows) into OOA agents, with a report.",
                 a -> Migrate.run(a.pos(0), a.pos(1), a.pos(2)))
-            .param("FROM", "aa or uipath.", "1").param("SOURCE", "A bot file, or a folder of them.", "1")
+            .param("FROM", "json or xaml: the kind of export.", "1").param("SOURCE", "A bot file, or a folder of them.", "1")
             .param("OUT", "The folder for the agents and migration-report.json.", "1");
 
         // Phase 4.1: the agent repository from a build pipeline or a coding agent, with an API key from the environment

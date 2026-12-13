@@ -8,11 +8,11 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Run > Start agents > Agent APIs, built as AA's API tasks (checked against AA's docs and UiPath's API triggers, 31 Oct 2026): an
+ * Run > Start agents > Agent APIs (reviewed 31 Oct 2026): an
  * agent behind its own address and token, for other systems to call like a web service; the call runs the agent and
  * answers with its outputs. Each shows its agent, where it runs (a runner, a pool, or serverless on the Command
  * Center), how long a caller waits, calls and last use. The token is shown once, with an example call.
- * As AA, where an API task is a kind of automation, an agent becomes an Agent API from its menu in Automation too
+ * An Agent API is a kind of automation, so an agent becomes an Agent API from its menu in Automation too
  * (#/apitasks?new=<agent> opens Create with it chosen). Laid out as Automation (review round 2, 31 Oct 2026): the
  * agents' folders on the left, the Agent APIs in one table with their address to copy.
  */

@@ -4,8 +4,7 @@ import { Button, Dialog, Field, Icon, Select, TextInput, Tree, type TreeNode, re
 import { when } from "./ListParts";
 
 /**
- * Agent Repository, part 2 (checked 31 Oct 2026 against AA's Bot Lifecycle Management and code analysis, UiPath's
- * Automation Ops governance (analyzer before publish) and Blue Prism's Release Manager): export agents as a bundle with
+ * Agent Repository, part 2 (reviewed 31 Oct 2026): export agents as a bundle with
  * the agents they call, or promote them straight to another One CommandCenter; import a bundle after seeing what it holds;
  * the code analysis policy and a report for all agents; an agent's own analysis; and the files kept in a folder.
  */
@@ -112,7 +111,7 @@ function Results({ r, label }: { r: ImportResult["results"]; label: string }) {
   </table>;
 }
 
-/** Export ticked agents as a bundle file, or promote them to another One CommandCenter (AA's export, Blue Prism's release). */
+/** Export ticked agents as a bundle file, or promote them to another One CommandCenter. */
 export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: () => void; onNotice: (t: string) => void }) {
   const [agents, setAgents] = useState<RepoAgent[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -168,7 +167,7 @@ export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: 
   );
 }
 
-/** Import a bundle: what it holds first (Blue Prism's conflict check), then each agent's result; nothing is imported unless all pass. */
+/** Import a bundle: what it holds first (a conflict check), then each agent's result; nothing is imported unless all pass. */
 export function ImportAgents({ api, folder, onClose, onDone }: { api: CrApi; folder: string; onClose: () => void; onDone: (m: string) => void }) {
   const [existing, setExisting] = useState<Set<string>>(new Set());
   useEffect(() => { api.repo().then((a) => setExisting(new Set(a.map((x) => x.path))), (e) => reportMinor("the agents already in the repository", e)); }, [api]);
@@ -240,7 +239,7 @@ export function rulesToSave(pol: CodePolicy, text: Record<string, string>) {
 }
 
 /**
- * A code analysis policy's rules (as UiPath's analyzer rules and "before publish"): each rule used or not, its severity
+ * A code analysis policy's rules (checked before publish): each rule used or not, its severity
  * and settings, and whether errors stop check-in. On a policy's own page under Manage > Policies (1 Nov 2026).
  */
 export function CodeRules({ pol, text, edit, onPol, onText }:
@@ -268,7 +267,7 @@ export function CodeRules({ pol, text, edit, onPol, onText }:
 /** The report of every agent against its folder's policy, as CSV. */
 export const codeReportCsv = (api: CrApi) => api.codeAnalysisCsv().then((t) => save("code-analysis.csv", t, "text/csv"));
 
-/** An agent's own analysis (AA shows findings in the bot editor): the latest version's errors and warnings, analysed again on demand. */
+/** An agent's own analysis: the latest version's errors and warnings, analysed again on demand. */
 export function AgentAnalysis({ api, path }: { api: CrApi; path: string }) {
   const [r, setR] = useState<CodeReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -287,7 +286,7 @@ export function AgentAnalysis({ api, path }: { api: CrApi; path: string }) {
   </>;
 }
 
-/** The files kept in a folder (templates, workbooks, lists agents use), with upload, download and delete (AA's files in the public workspace). */
+/** The files kept in a folder (templates, workbooks, lists agents use), with upload, download and delete (files in the public workspace). */
 export function RepoFiles({ api, user, folder, onNotice }: { api: CrApi; user: CrUser; folder: string; onNotice: (t: string) => void }) {
   const [files, setFiles] = useState<RepoFile[] | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);

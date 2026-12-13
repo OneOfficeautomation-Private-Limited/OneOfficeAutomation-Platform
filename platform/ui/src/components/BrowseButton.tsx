@@ -7,7 +7,7 @@ import "./pickers.css";
 export type BrowseSource = { key: string; label: string; description?: string; onSelect: () => void };
 
 /**
- * AA's Browse (pickers, 14 Nov 2026): a button on the right of a file or folder field. With one place to choose from
+ * Browse (pickers, 14 Nov 2026): a button on the right of a file or folder field. With one place to choose from
  * it opens that place; with more, a short menu asks where the file comes from first.
  */
 export function BrowseButton({ sources, label = "Browse…", disabled, list, title }: { sources: BrowseSource[]; label?: string; disabled?: boolean;

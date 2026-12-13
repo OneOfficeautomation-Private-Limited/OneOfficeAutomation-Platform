@@ -7,9 +7,8 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Roles, built as AA's Roles page (checked against AA's docs, UiPath's roles and Blue Prism's user
- * roles, 31 Oct 2026): the roles with their kind, permissions and holders; create, copy (UiPath's clone), delete
- * selected, export. A role opens as a permission matrix grouped by area, as Blue Prism's tree and UiPath's View /
+ * Manage > Roles (reviewed 31 Oct 2026): the roles with their kind, permissions and holders; create, copy, delete
+ * selected, export. A role opens as a permission matrix grouped by area, with View /
  * Run / Manage columns, with the people who hold it. Built-in roles are read-only; copy one to change it.
  * Laid out as the design plan's list pattern and permission matrix (step 4, approved on the canvas 31 Oct 2026):
  * a lock and a one-line summary on built-in roles, a permission bar, a ⋯ menu per row; the matrix with an icon per
@@ -73,7 +72,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "audit.view": { area: "Administration", kind: "admin", label: "See the audit trail" },
   "settings.manage": { area: "Administration", kind: "admin", label: "Change settings" },
 };
-/** Permissions that reach people, secrets or the whole system: marked in the matrix (as AA marks its high-risk ones). */
+/** Permissions that reach people, secrets or the whole system: marked in the matrix as high-risk. */
 const HIGH_RISK = new Set(["users.manage", "settings.manage", "lockers.manage", "repo.production", "repo.permissions", "lifecycle.import", "devices.manage"]);
 const KINDS: [Kind, string][] = [["see", "See"], ["run", "Run"], ["change", "Change"], ["admin", "Administer"]];
 /** The icon tile of each area in the matrix: a short mark on the area's colour (white text at least 4.5:1). */

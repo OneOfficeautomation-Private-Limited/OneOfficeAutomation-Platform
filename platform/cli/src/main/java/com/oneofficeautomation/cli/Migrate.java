@@ -16,12 +16,12 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Bot migration (gap G74): turns Automation Anywhere Task Bots (their JSON content, as the Control Room API or a bot
- * export gives it) and UiPath workflows (.xaml) into OOA agents, with a report of what still needs a person.
+ * Bot migration (gap G74): turns bots exported from other automation tools into OOA agents, with a report of what still
+ * needs a person: JSON bots (a bot's JSON content: nodes, variables and packages) and XAML workflows (.xaml).
  * <ul>
  * <li>Converted: the structure (steps, comments, if / else if / else, loops, try / catch / finally, delays, logs,
- * message boxes as log lines), assignments, and variables with their types and directions. AA's $var$ becomes ${var}
- * (or $var when the whole value is the variable); UiPath's [expression] is kept as an expression to check.</li>
+ * message boxes as log lines), assignments, and variables with their types and directions. A JSON bot's $var$ becomes ${var}
+ * (or $var when the whole value is the variable); a XAML workflow's [expression] is kept as an expression to check.</li>
  * <li>Every command it cannot convert becomes a comment step "TODO migrate: ..." with the command and its settings, in
  * its place, so nothing is lost and Studio's search finds them all. The report counts them by command, which is the
  * work list for the migration.</li>
@@ -40,15 +40,15 @@ final class Migrate {
         }
     }
 
-    // ===================== Automation Anywhere =====================
+    // ===================== JSON bots =====================
 
-    static final Pattern AA_VAR = Pattern.compile("\\$([A-Za-z_][A-Za-z0-9_]*)\\$");
-    static final Map<String, String> AA_TYPES = Map.of("STRING", "String", "NUMBER", "Number", "BOOLEAN", "Boolean", "LIST", "List", "DICTIONARY", "Dictionary",
+    static final Pattern DOLLAR_VAR = Pattern.compile("\\$([A-Za-z_][A-Za-z0-9_]*)\\$");
+    static final Map<String, String> JSON_TYPES = Map.of("STRING", "String", "NUMBER", "Number", "BOOLEAN", "Boolean", "LIST", "List", "DICTIONARY", "Dictionary",
         "TABLE", "Table", "DATETIME", "DateTime", "CREDENTIAL", "Credential", "FILE", "String", "ANY", "Any");
 
-    /** An AA Task Bot's content: {nodes, variables, packages}. */
+    /** A JSON bot's content: {nodes, variables, packages}. */
     @SuppressWarnings("unchecked")
-    static Result fromAa(Map<String, Object> bot, String name) {
+    static Result fromJson(Map<String, Object> bot, String name) {
         Ctx c = new Ctx();
         List<Object> vars = new ArrayList<>();
         for (Object o : (List<Object>) bot.getOrDefault("variables", List.of())) {
@@ -56,14 +56,14 @@ final class Migrate {
             Map<String, Object> nv = new LinkedHashMap<>();
             nv.put("name", String.valueOf(v.get("name")));
             String t = String.valueOf(v.getOrDefault("type", "STRING")).toUpperCase(Locale.ROOT);
-            nv.put("type", AA_TYPES.getOrDefault(t, "Any"));
+            nv.put("type", JSON_TYPES.getOrDefault(t, "Any"));
             boolean in = Boolean.TRUE.equals(v.get("input")), out = Boolean.TRUE.equals(v.get("output"));
             nv.put("direction", in && out ? "in_out" : in ? "input" : out ? "output" : "local");
             if (v.get("defaultValue") instanceof Map<?, ?> dv) { Object d = value(dv, c); if (d != null && !"".equals(d)) nv.put("default", d); }
             vars.add(nv);
         }
         List<Object> steps = aaNodes((List<Object>) bot.getOrDefault("nodes", List.of()), c);
-        return c.result(agent(name, "Migrated from Automation Anywhere", vars, steps));
+        return c.result(agent(name, "Migrated from a JSON bot", vars, steps));
     }
 
     @SuppressWarnings("unchecked")
@@ -160,7 +160,7 @@ final class Migrate {
             case "errorhandler.throw" -> { c.converted++; return step("core/throw", Map.of("code", "BUSINESS.MIGRATED", "message", text(a.get("errorMessage") != null ? a.get("errorMessage") : a.get("message"), c))); }
             case "taskbot.run" -> {
                 c.converted++;
-                c.notes.add("A Task Bot call became Run agent: point it at the migrated agent " + text(a.get("taskbot"), c));
+                c.notes.add("A call to another bot became Run agent: point it at the migrated agent " + text(a.get("taskbot"), c));
                 return step("core/run_bot", Map.of("bot", text(a.get("taskbot"), c), "inputs", Map.of()));
             }
             default -> { }
@@ -174,7 +174,7 @@ final class Migrate {
 
     @SuppressWarnings("unchecked")
     static Object aaCondition(Map<String, Object> a, Ctx c) {
-        // simple conditions: a left value, an operator and a right value (AA's String/Number/Boolean conditions)
+        // simple conditions: a left value, an operator and a right value (String, Number and Boolean conditions)
         Object left = value(a.getOrDefault("sourceValue", a.getOrDefault("source", a.get("leftOperand"))), c);
         Object right = value(a.getOrDefault("targetValue", a.getOrDefault("target", a.get("rightOperand"))), c);
         String op = String.valueOf(value(a.getOrDefault("operator", a.get("condition")), c)).toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
@@ -220,7 +220,7 @@ final class Migrate {
         return step("core/loop", args);
     }
 
-    /** An AA value: text (with $var$), a number, a boolean, a variable, a file. */
+    /** A JSON bot's value: text (with $var$), a number, a boolean, a variable, a file. */
     @SuppressWarnings("unchecked")
     static Object value(Object raw, Ctx c) {
         if (!(raw instanceof Map<?, ?> m0)) return raw;
@@ -232,7 +232,7 @@ final class Migrate {
                 try { yield new java.math.BigDecimal(String.valueOf(x).trim()); }
                 catch (NumberFormatException e) {
                     // a calculation such as $count$ + 1 stays a calculation: {"expr": "$count + 1"}
-                    String conv = AA_VAR.matcher(String.valueOf(x)).replaceAll("\\$$1").trim();
+                    String conv = DOLLAR_VAR.matcher(String.valueOf(x)).replaceAll("\\$$1").trim();
                     yield conv.matches("\\$[A-Za-z_][A-Za-z0-9_]*") ? conv : Map.of("expr", conv);
                 }
             }
@@ -248,21 +248,21 @@ final class Migrate {
         return java.net.URLDecoder.decode(s.substring(8), StandardCharsets.UTF_8);
     }
 
-    /** AA text with $var$: "$x$" alone is the variable; inside text it becomes ${x}. */
+    /** Text with $var$: "$x$" alone is the variable; inside text it becomes ${x}. */
     static Object text(Object raw, Ctx c) {
         if (raw instanceof Map<?, ?>) return value(raw, c);
         String s = raw == null ? "" : String.valueOf(raw);
-        Matcher whole = AA_VAR.matcher(s);
+        Matcher whole = DOLLAR_VAR.matcher(s);
         if (whole.matches()) return "$" + whole.group(1);
-        String out = AA_VAR.matcher(s).replaceAll("\\${$1}");
-        if (out.matches(".*\\$[A-Za-z_][^$]*\\$.*")) c.notes.add("Check the expression " + s + " (AA functions such as $x.String:length$ are not converted)");
+        String out = DOLLAR_VAR.matcher(s).replaceAll("\\${$1}");
+        if (out.matches(".*\\$[A-Za-z_][^$]*\\$.*")) c.notes.add("Check the expression " + s + " (functions such as $x.String:length$ are not converted)");
         return fileText(out);
     }
 
-    // ===================== UiPath =====================
+    // ===================== XAML workflows =====================
 
-    /** A UiPath workflow (.xaml): its Sequence, arguments and variables. */
-    static Result fromUiPath(String xaml, String name) throws Exception {
+    /** A XAML workflow (.xaml): its Sequence, arguments and variables. */
+    static Result fromXaml(String xaml, String name) throws Exception {
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setNamespaceAware(true);
         f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -292,7 +292,7 @@ final class Migrate {
         List<Object> steps = new ArrayList<>();
         for (Element e : children(root)) if (!e.getLocalName().contains(".") && !List.of("Members", "TextExpression.NamespacesForImplementation", "TextExpression.ReferencesForImplementation").contains(e.getLocalName()))
             steps.addAll(uiActivity(e, c));
-        return c.result(agent(name, "Migrated from UiPath", vars, steps));
+        return c.result(agent(name, "Migrated from a XAML workflow", vars, steps));
     }
 
     static String uiType(String t) {
@@ -308,7 +308,7 @@ final class Migrate {
         return "Any";
     }
 
-    /** UiPath's [VB expression] stays an expression; a plain value stays as it is. */
+    /** A [VB expression] stays an expression; a plain value stays as it is. */
     static Object uiExpr(String v, Ctx c) {
         if (v == null) return "";
         String s = v.trim();
@@ -513,14 +513,14 @@ final class Migrate {
 
     // ===================== the command =====================
 
-    /** ooa migrate aa|uipath SOURCE OUT: each bot (a file, or every .json/.xaml in a folder) to OUT/name.flow.json, and OUT/migration-report.json. */
+    /** ooa migrate json|xaml SOURCE OUT: each bot (a file, or every .json/.xaml in a folder) to OUT/name.flow.json, and OUT/migration-report.json. */
     @SuppressWarnings("unchecked")
     static int run(String from, String source, String out) throws Exception {
-        if (!List.of("aa", "uipath").contains(from)) throw new OoaException("CLI.USAGE", "Migrate from aa or uipath", "Run ooa migrate aa <folder> or ooa migrate uipath <folder>.");
+        if (!List.of("json", "xaml").contains(from)) throw new OoaException("CLI.USAGE", "Migrate from json or xaml", "Run ooa migrate json <folder> or ooa migrate xaml <folder>.");
         Path src = Path.of(source), dst = Path.of(out);
         Files.createDirectories(dst);
         List<Path> files = new ArrayList<>();
-        String ext = from.equals("aa") ? ".json" : ".xaml";
+        String ext = "." + from;
         if (Files.isDirectory(src)) try (Stream<Path> s = Files.walk(src)) { s.filter(p -> p.toString().toLowerCase(Locale.ROOT).endsWith(ext)).sorted().forEach(files::add); }
         else files.add(src);
         List<Object> reports = new ArrayList<>();
@@ -530,11 +530,11 @@ final class Migrate {
             String text = Files.readString(f, StandardCharsets.UTF_8);
             Result r;
             try {
-                if (from.equals("aa")) {
+                if (from.equals("json")) {
                     Object j = JsonLite.parse(text);
                     Map<String, Object> bot = j instanceof Map<?, ?> m && m.get("nodes") == null && m.get("content") instanceof Map<?, ?> cm ? (Map<String, Object>) cm : (Map<String, Object>) j;
-                    r = fromAa(bot, base);
-                } else r = fromUiPath(text, base);
+                    r = fromJson(bot, base);
+                } else r = fromXaml(text, base);
             } catch (Exception e) {
                 reports.add(Map.of("source", f.toString(), "error", String.valueOf(e.getMessage())));
                 System.out.println("FAILED  " + f + ": " + e.getMessage());

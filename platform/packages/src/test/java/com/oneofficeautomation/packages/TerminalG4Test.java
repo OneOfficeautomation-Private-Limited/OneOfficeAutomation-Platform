@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G4 (AA parity, 22 Nov 2026), terminals: a VT host over Telnet (options, login and password prompts, the terminal
+ * G4 (22 Nov 2026), terminals: a VT host over Telnet (options, login and password prompts, the terminal
  * type it asks for, a custom device-attributes answer, an ANSI encoding), the last line, a rectangle and the lines that
  * scrolled past, auto-wrap off, the 5250 display models, and the window Show terminal opens.
  */

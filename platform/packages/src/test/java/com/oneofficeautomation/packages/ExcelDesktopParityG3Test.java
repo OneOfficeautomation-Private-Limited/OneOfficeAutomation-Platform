@@ -10,7 +10,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G3 (AA parity, 22 Nov 2026), Excel desktop steps: an open Excel session is found by name and copied (unsaved changes
+ * G3 (22 Nov 2026), Excel desktop steps: an open Excel session is found by name and copied (unsaved changes
  * included) for Excel to work on, the PDF can be numbered when the name is taken, and the active sheet can be exported.
  * Excel itself is not needed: these check what the steps hand to it.
  */

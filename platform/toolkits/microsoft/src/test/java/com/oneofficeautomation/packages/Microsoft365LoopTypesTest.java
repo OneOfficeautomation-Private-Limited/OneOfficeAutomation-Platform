@@ -11,7 +11,7 @@ import static com.oneofficeautomation.packages.Microsoft365GapsTest.ok;
 import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G1 (AA parity, 21 Nov 2026): loop types for teams, channels, channel posts, chats and calendar events, against a fake Graph. */
+/** G1 (21 Nov 2026): loop types for teams, channels, channel posts, chats and calendar events, against a fake Graph. */
 class Microsoft365LoopTypesTest {
     final Microsoft365Package pkg = new Microsoft365Package();
     final SecureString tok = new SecureString("tok-123", "t");

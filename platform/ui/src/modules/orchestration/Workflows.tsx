@@ -11,8 +11,7 @@ import type { Step } from "./flow";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Run > Workflow runs (review round, 26 Nov 2026; until then Build > Workflow), built as AA's Requests and UiPath
- * Maestro's instances: workflows are designed in OneAgentStudio (Build), and here they are started and followed.
+ * Run > Workflow runs (review round, 26 Nov 2026; until then Build > Workflow): workflows are designed in OneAgentStudio (Build), and here they are started and followed.
  * Counts (waiting on a person, late, finished today, failed) filter the list; each run shows the step it is on, who
  * or what it waits on, and when that is due (Late in red). A run opens beside the list with its steps (done, now, to
  * come; a parallel step's branches inside), the diagram coloured the same way, its history, people's tasks and data.

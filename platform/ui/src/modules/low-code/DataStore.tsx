@@ -8,7 +8,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Manage > Data store (gap G66, after UiPath's Data Service and Storage Buckets): entities (tables of business records
+ * Manage > Data store (gap G66): entities (tables of business records
  * whose fields an administrator defines) and storage buckets (file areas runs read and write). Agents use both with
  * the Data store toolkit. data.view sees, data.edit changes records and files, data.manage defines entities and buckets.
  */

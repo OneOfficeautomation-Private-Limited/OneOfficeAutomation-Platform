@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
 
 /**
- * Business data store (gap G66, after UiPath's Data Service and Storage Buckets, and Power Automate's Dataverse):
+ * Business data store (gap G66):
  * <ul>
  * <li><b>Entities</b>: tables of business records (suppliers, cases, price lists) whose fields an administrator
  * defines (text, number, yes/no, date, choice; required or not, unique or not). Agents create, change, read, query and

@@ -12,7 +12,7 @@ import java.util.*;
 import static com.oneofficeautomation.controlroom.ControlRoom.*;
 
 /**
- * Looking after runners (Runners page; checked against AA Devices, UiPath Machines and Blue Prism Resources):
+ * Looking after runners (Runners page):
  * <ul>
  * <li>Maintenance: a runner takes no new work. {@code drain} lets its runs finish; {@code stop} also stops them
  * (after their current step). Runs already queued for it wait until maintenance ends; a pool sends new runs to its

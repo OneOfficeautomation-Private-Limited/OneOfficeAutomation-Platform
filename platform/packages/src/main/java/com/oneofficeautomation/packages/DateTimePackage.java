@@ -41,7 +41,7 @@ public final class DateTimePackage {
         }
     }
 
-    /** A time zone by name; "local" (any case) is the runner's own, as AA's dates are (command review D1, 10 Nov 2026). */
+    /** A time zone by name; "local" (any case) is the runner's own (command review D1, 10 Nov 2026). */
     static ZoneId zone(String z) {
         if (z != null && z.strip().equalsIgnoreCase("local")) return ZoneId.systemDefault();
         try { return ZoneId.of(z == null ? "UTC" : z.strip()); }
@@ -241,7 +241,7 @@ public final class DateTimePackage {
     }
 
     /**
-     * G1 (AA parity): a date given to a date condition: a date, a Date variable, or text typed in the pattern (dd/MM/yyyy,
+     * G1: a date given to a date condition: a date, a Date variable, or text typed in the pattern (dd/MM/yyyy,
      * MM/dd/yyyy HH:mm...); ISO text such as 2026-11-21 needs no pattern.
      */
     static final String D_PATTERN = "Pattern of dates written as text, e.g. dd/MM/yyyy; ISO dates (2026-11-21) and Date variables need none.";

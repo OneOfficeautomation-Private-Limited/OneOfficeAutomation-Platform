@@ -150,7 +150,7 @@ public final class CsvPackage {
         return t;
     }
 
-    // ---------- sessions: Open, Read, Close and the row loop by session (AA parity, 21 Nov 2026) ----------
+    // ---------- sessions: Open, Read, Close and the row loop by session (21 Nov 2026) ----------
 
     static final String DEFAULT_SESSION = "csv";
     private static final String D_DELIM = "Field delimiter: , ; | tab, newline (one value per line), or regional (the Windows list separator: ; when the machine's decimal separator is a comma, otherwise ,).";

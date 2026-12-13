@@ -575,7 +575,7 @@ public final class GitHubPackage {
         return Out.of("status", r.get("status"), "conclusion", r.get("conclusion"), "run", o);
     }
 
-    // ------------------------------------------------------------------ Item 9 (AA parity): sign in once with a saved connection
+    // ------------------------------------------------------------------ Item 9: sign in once with a saved connection
 
     @Action(id = "connect", name = "Connect", category = "Connection",
             description = "Sign in once with a saved connection: the later GitHub steps of this agent use it unless they choose another.",

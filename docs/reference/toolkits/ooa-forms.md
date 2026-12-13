@@ -139,9 +139,9 @@ Replace what a dynamic area on the form shows with new fields, e.g. one line per
 | --- | --- | --- | --- | --- | --- | --- |
 | Name | `name` | Text | Yes |  | Main | Name of the open form (by default the form's id, as given when it was displayed). |
 | Element | `element` | Text | Yes |  | Main | Id of a dynamic area on the form. |
-| How | `how` | Text | No | `replace` | Main | G1 (AA parity): replace the area's fields, add these after them, or empty the area. One of: `replace`, `append`, `clear` |
+| How | `how` | Text | No | `replace` | Main | Replace the area's fields, add these after them, or empty the area. One of: `replace`, `append`, `clear` |
 | Fields | `fields` | List | No |  | Main | Fields as Dictionaries with id, type (text, number, checkbox, dropdown, paragraph, button ...), label and optionally options, default, required, read_only, tooltip. Shown when: `{"how": ["!", "clear"]}` |
-| Height | `height` | Number | No |  | More options | G1 (AA parity): the area's height in pixels; more fields then scroll inside it. As tall as its fields when empty. Range: 40 to  |
+| Height | `height` | Number | No |  | More options | The area's height in pixels; more fields then scroll inside it. As tall as its fields when empty. Range: 40 to  |
 
 **Results**
 
@@ -261,8 +261,8 @@ Change a field's value on the open form.
 | Name | `name` | Text | Yes |  | Main | Name of the open form (by default the form's id, as given when it was displayed). |
 | Element | `element` | Text | Yes |  | Main | Field or button id on the form, as set in the form designer. |
 | Value | `value` | Any | No |  | Main; choice Set it to = A value | New value (text, number, true/false for a checkbox, an option for a drop-down). |
-| Credential | `credential` | Credential (vault) | No |  | Main; choice Set it to = A credential | G1 (AA parity): a credential from the vault for a password field, instead of a value; it never reaches the log. |
-| How | `how` | Text | No | `replace` | More options | G1 (AA parity): replace the field's value, or add the text after what it holds. One of: `replace`, `append` |
+| Credential | `credential` | Credential (vault) | No |  | Main; choice Set it to = A credential | A credential from the vault for a password field, instead of a value; it never reaches the log. |
+| How | `how` | Text | No | `replace` | More options | Replace the field's value, or add the text after what it holds. One of: `replace`, `append` |
 
 *Time limit 60 s; needs: desktop.*
 

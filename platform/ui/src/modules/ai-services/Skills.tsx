@@ -8,12 +8,12 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Build > Prompt Skills, built as AA's AI Skills (checked against AA's docs and UiPath's prompt and agent governance, 31 Oct
+ * Build > Prompt Skills (reviewed 31 Oct
  * 2026): reviewed prompt templates agents run with the Prompt Skills toolkit. Private until shared; every save is a new
  * version with a comment. A skill opens with its instructions, prompt ($name$ for inputs, found by themselves), answer
  * kind, temperature, connection and its versions. Templates give a starting point.
  * Review round 2 (1 Nov 2026): one line per skill (its description on hover), a menu per skill (Open, Copy the name,
- * Delete asked first), and a skill opening as its own page (Prompt; Versions), as AA's skill editor.
+ * Delete asked first), and a skill opening as its own page (Prompt; Versions).
  */
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 /** The input names a prompt uses: $name$, as Studio writes variables, or the older ${name} (both are filled when the skill runs). */

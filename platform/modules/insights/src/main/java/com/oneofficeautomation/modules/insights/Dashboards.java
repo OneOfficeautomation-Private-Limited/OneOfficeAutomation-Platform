@@ -166,7 +166,7 @@ public final class Dashboards {
 
     // ---------- figures ----------
 
-    // ---------- e-mailed on a schedule (Operational Insights step 3; UiPath's scheduled dashboard e-mails) ----------
+    // ---------- e-mailed on a schedule (Operational Insights step 3) ----------
 
     public static final Map<String, DayOfWeek> WEEKDAYS = Map.of("MON", DayOfWeek.MONDAY, "TUE", DayOfWeek.TUESDAY, "WED", DayOfWeek.WEDNESDAY, "THU", DayOfWeek.THURSDAY,
         "FRI", DayOfWeek.FRIDAY, "SAT", DayOfWeek.SATURDAY, "SUN", DayOfWeek.SUNDAY);

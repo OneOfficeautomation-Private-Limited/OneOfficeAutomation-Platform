@@ -7,11 +7,11 @@ import { RunnerDownload } from "./Devices";
 import { modulePart } from "../modules/pages";
 
 /**
- * My account (13 Nov 2026 round 3, item 9, stage A), as AA's user menu: My profile (who you are here, your roles,
+ * My account (13 Nov 2026 round 3, item 9, stage A), from the user menu: My profile (who you are here, your roles,
  * teams and licence seat, how you sign in, where you are signed in now) and My devices (your default runner and the
  * runners you work with, whether each is online). What the account menu held (API keys, password, two-step sign-in,
  * phone notifications) opens from here too.
- * Stage B (as AA's My settings): edit your first name, last name and contact e-mail; Choose your default runner;
+ * Stage B (My settings): edit your first name, last name and contact e-mail; Choose your default runner;
  * Connect to my computer (a one-hour key for your own runner); and Device credentials, the Windows sign-in your
  * unattended runs use, kept encrypted for you alone, checked on a runner (Check) or set as its Windows sign-in after a
  * restart (Use for automatic sign-in).

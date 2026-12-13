@@ -660,7 +660,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-task-from { margin: 0 0 10px; font-size: 12.5px; color: var(--ui-text-2); }
 .cc-task-panel .cc-au-kv, .cc-task-panel .cc-taskform { margin-bottom: 12px; }
 a.cc-btn-link { text-decoration: none; display: inline-flex; align-items: center; }
-/* Automation, AA's way, edge to edge (review round 2, approved on the canvas 31 Oct 2026): a folder tree pane and a
+/* Automation, edge to edge (review round 2, approved on the canvas 31 Oct 2026): a folder tree pane and a
    files-and-folders pane filling the page, split by a line; no floating boxes */
 .cc-explorer { display: flex; flex-direction: column; padding: 0; }
 .cc-explorer > .cc-list-head { padding: 0 16px; }
@@ -701,7 +701,7 @@ span.cc-tree-chev { cursor: default; }
 .cc-tree-pane { min-height: auto; }
 .cc-tree-pane > * { flex-shrink: 0; }
 }
-/* An agent line by line, as AA's View (review round 2, approved on the canvas 31 Oct 2026): it opens as a page in place of the
+/* An agent line by line (review round 2, approved on the canvas 31 Oct 2026): it opens as a page in place of the
    folder panes, read-only, with numbered steps, open and close on blocks, and the chosen line's settings beside them */
 .cc-agent { flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - var(--cc-top-h, 48px)); background: var(--ui-bg); }
 .cc-agent-head { display: flex; align-items: center; gap: 10px; min-height: 52px; flex-shrink: 0; padding: 6px 12px 6px 16px; background: var(--ui-soft); border-bottom: 1px solid var(--ui-border); flex-wrap: wrap; }
@@ -794,7 +794,7 @@ table.cc-cols-fixed th, table.cc-cols-fixed td { overflow: hidden; text-overflow
 .cc-signin-notice { border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-bg); padding: 8px 10px; font-size: 12.5px; max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
 .cc-signin-notice p { margin: 0 0 6px; }
 .cc-signin-note { margin: 0; color: var(--ui-text); font-size: 12.5px; }
-/* AA's one Automation page: Public and Private tabs; Private links to OneAgentStudio, or is off with the reason */
+/* One Automation page: Public and Private tabs; Private links to OneAgentStudio, or is off with the reason */
 a.ov-tab { text-decoration: none; }
 .ov-tab.is-off { color: var(--ui-text-3); cursor: not-allowed; }
 /* SCIM provisioning in Settings > Single sign-on (item 4f) */
@@ -848,7 +848,7 @@ a.ov-tab { text-decoration: none; }
 .cc-group-tab[aria-current="page"] { color: var(--ui-text); font-weight: 600; box-shadow: inset 0 -3px 0 var(--ui-accent); }
 
 /* ---- Option B, step 2 (8 Nov 2026): one set of sizes in the console (not OneAgentStudio) ----
-   Since Console A (improvement list 12 Nov 2026, item 1: dense like AA): 13 px text (12.5 px for hints and secondary
+   Since Console A (improvement list 12 Nov 2026, item 1: dense): 13 px text (12.5 px for hints and secondary
    lines), 14 px icons in buttons and 16 px in icon buttons, 28 px buttons and fields, 30 px table rows, 32 px tabs, one
    tab style, an 18 px page title. */
 .cc-app { --ui-size: 13px; --ui-h: 30px; --ui-bar-h: 30px; --ui-row: 30px; }   /* polish 22 Nov: one control height, 30 px */
@@ -1071,7 +1071,7 @@ body .cc-app .cc-sums button.cc-sum:hover span, body .cc-app .cc-sums a.cc-sum:h
 :root .cc-app .cc-main h2,
 :root .cc-app .cc-main .cc-card > h3:first-child { padding-bottom: 6px; border-bottom: 1px solid var(--ui-line); }
 
-/* Left menu, kept as it is, with section headings set apart from their pages (an idea from AA's menu): headings in
+/* Left menu, kept as it is, with section headings set apart from their pages: headings in
    bold white capitals on their band with the section's coloured icon; pages indented, lighter and medium weight. */
 .cc-app button.st-menu-group-head { height: 32px; color: #ffffff; background: #212a3a; font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; border-radius: 5px; margin-top: 4px; }   /* 14.4:1 */
 .cc-app button.st-menu-group-head .ui-tile { display: inline-flex; }

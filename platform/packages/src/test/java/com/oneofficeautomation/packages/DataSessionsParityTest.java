@@ -12,7 +12,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** AA parity, files family (21 Nov 2026): CSV/TXT, JSON and XML sessions plus their new options. */
+/** Files family (21 Nov 2026): CSV/TXT, JSON and XML sessions plus their new options. */
 class DataSessionsParityTest {
     @TempDir Path tmp;
     final CsvPackage csv = new CsvPackage();

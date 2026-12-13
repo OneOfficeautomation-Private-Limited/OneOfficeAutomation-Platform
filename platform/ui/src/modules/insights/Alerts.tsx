@@ -9,11 +9,11 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Monitor > Alerts, as UiPath's real-time monitoring alerts on processes, queues and machines and AA's
- * notifications (checked 31 Oct 2026). Rules watch one condition each, checked once a minute; an alert goes to the
+ * Monitor > Alerts: real-time monitoring alerts on processes, queues and machines, and
+ * notifications (reviewed 31 Oct 2026). Rules watch one condition each, checked once a minute; an alert goes to the
  * task inbox, e-mail and a webhook. Alerts on a state clear by themselves when it ends; alerts on a failed run stay
  * open until acknowledged. Seeing needs analytics.view; changing rules needs alerts.manage.
- * Review round 2 (31 Oct 2026, with UiPath's Alerts page and AA's Notifications): one line per alert, severity as pills,
+ * Review round 2 (31 Oct 2026): one line per alert, severity as pills,
  * search and filters by state, severity and rule, a row opening what the alert is about, a menu per alert and per rule,
  * and deleting a rule asked first.
  */

@@ -275,7 +275,7 @@ public final class NetworkPackage {
             return switch (name == null ? "string" : name.toLowerCase(Locale.ROOT)) {
                 case "integer" -> INTEGER; case "string" -> OCTETS; case "oid" -> OID; case "ip_address" -> IPADDR;
                 case "counter32" -> COUNTER32; case "gauge32" -> GAUGE32; case "timeticks" -> TIMETICKS; case "counter64" -> COUNTER64;
-                case "hex_string", "decimal_bytes" -> OCTETS; case "null" -> NULL;   // G4 (AA parity)
+                case "hex_string", "decimal_bytes" -> OCTETS; case "null" -> NULL;   // G4
                 default -> throw new ActionException("SNMP.BAD_TYPE", "Unknown value type '" + name + "'", "Use integer, string, hex_string, decimal_bytes, null, oid, ip_address, counter32, gauge32, timeticks or counter64.");
             };
         }

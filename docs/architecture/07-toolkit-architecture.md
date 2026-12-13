@@ -157,7 +157,7 @@ first few) go under More options.
 Input properties may also carry `default`, `enum`, `pattern`, `minimum`, `maximum`, `examples` and
 `x-ooa-visible-when`. Consumers of the manifest: Studio (Actions panel, settings panels, validation), `FlowValidator`,
 the Studio AI assistant, One CommandCenter's Toolkits page and code analysis, `connection-kinds`, MCP tool schemas,
-`ooa manifest`, and `docs/COMMAND_CATALOG.md`.
+`ooa manifest`, and the command catalogue (research), `docs/research/COMMAND_CATALOG.md`.
 
 ## 9. Registry, signing and versions
 
@@ -187,7 +187,7 @@ the Studio AI assistant, One CommandCenter's Toolkits page and code analysis, `c
   added; like the other AWS integrations it signs requests itself with AWS Signature V4 instead of using the AWS SDK.
 
 Adding a first-party toolkit: create the class (in `packages`, or a new optional module for heavy libraries), register
-it, write a test against a local fake server, add the toolkit to `docs/COMMAND_CATALOG.md`, and give it a row in
+it, write a test against a local fake server, add the toolkit to the command catalogue (research), `docs/research/COMMAND_CATALOG.md`, and give it a row in
 `GROUP_LIST` in `studio.js` (otherwise it appears under "More toolkits").
 
 ## 11. Custom signed toolkits

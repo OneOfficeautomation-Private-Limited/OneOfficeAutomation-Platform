@@ -62,7 +62,7 @@ class CoreOptionsTest {
     }
 
     @Test void throwWithoutAMessageSaysItsCode() {
-        // command review C6: the message is optional, as AA's Throw
+        // command review C6: the message of Throw is optional
         RunResult r = run("""
             {"kind":"TaskBot","id":"t","name":"t","variables":[],"steps":[{"id":"x","action":"core/throw","args":{"code":"VALIDATION.FAILED"}}]}""");
         assertEquals("VALIDATION.FAILED", r.error().get("code"));

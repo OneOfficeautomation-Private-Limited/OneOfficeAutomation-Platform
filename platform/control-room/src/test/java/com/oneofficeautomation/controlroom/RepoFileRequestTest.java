@@ -10,7 +10,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G2 (AA parity, 21 Nov 2026): a running agent gets a file kept in One CommandCenter by its path (Get file from One
+ * G2 (21 Nov 2026): a running agent gets a file kept in One CommandCenter by its path (Get file from One
  * CommandCenter), read as the run's user and recorded in the Audit Trail.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

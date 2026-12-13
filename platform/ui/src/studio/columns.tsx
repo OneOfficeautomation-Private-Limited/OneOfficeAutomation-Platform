@@ -2,14 +2,14 @@ import type { RepoFacts } from "../api/client";
 import { Button, Dialog } from "../components";
 
 /**
- * The columns of Automation's Private and Public lists, as AA's (Type, Name, Status, Platform, Version, Label, Code
+ * The columns of Automation's Private and Public lists (Type, Name, Status, Platform, Version, Label, Code
  * analysis, Size, Last modified, Modified by; issue 10, 1 Nov 2026). Some start hidden so a row stays on one line at
  * 1366 px; Columns shows or hides them, remembered per list.
  */
 export type Column = { key: string; label: string };
 
 /**
- * The Public list's columns after the name, the same in One CommandCenter and in the Private workspace (as AA's one
+ * The Public list's columns after the name, the same in One CommandCenter and in the Private workspace (one
  * Automation page, 2 Nov 2026); a search, or subfolders included, adds the folder. Both apps keep one choice of columns.
  */
 export const PUBLIC_COLUMNS: Column[] = [{ key: "type", label: "Type" }, { key: "platform", label: "Platform" }, { key: "latest", label: "Version" },

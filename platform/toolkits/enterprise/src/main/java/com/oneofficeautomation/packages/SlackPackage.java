@@ -369,7 +369,7 @@ public final class SlackPackage {
         return Map.of("workspace", o);
     }
 
-    // ------------------------------------------------------------------ G5 (AA parity): channels by type, conversations by members, loops
+    // ------------------------------------------------------------------ G5: channels by type, conversations by members, loops
 
     static String types(List<Object> types) {
         List<String> ok = List.of("public_channel", "private_channel", "im", "mpim");
@@ -488,7 +488,7 @@ public final class SlackPackage {
         return out;
     }
 
-    // ------------------------------------------------------------------ Item 9 (AA parity): sign in once with a saved connection
+    // ------------------------------------------------------------------ Item 9: sign in once with a saved connection
 
     @Action(id = "connect", name = "Connect", category = "Connection",
             description = "Sign in once with a saved connection: the later Slack steps of this agent use it unless they choose another.",

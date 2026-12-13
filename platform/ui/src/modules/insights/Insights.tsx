@@ -15,9 +15,9 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Operational Insights, item 7 step 1 (1 Nov 2026, design A on the canvas). AA splits Bot Insight into Operations and
+ * Operational Insights, item 7 step 1 (1 Nov 2026, design A on the canvas). Insights split into Operations and
  * Business dashboards, so the menu is Overview · Alerts · Operations · Business. Operations holds Agents (the runs),
- * Runners (capacity, with AA's Devices dashboard figures), Work queues and Audit (AA's Audit dashboard) as tabs, and AI
+ * Runners (capacity, with runner figures), Work queues and Audit (an audit dashboard) as tabs, and AI
  * usage opens AI governance; Business holds Value and Dashboards. The tab is in the address (#/operations?tab=runners),
  * so a tab can be linked to and Back works; the old pages' addresses open their tab (ConsoleApp's MOVED).
  */
@@ -95,7 +95,7 @@ function CountBars({ items, label, onPick, tone }: { items: { key: string; label
     <span className="cc-hbar-value">{x.value}</span></li>)}</ul>;
 }
 
-/** Operations > Audit: AA's Audit dashboard over our Audit Trail. */
+/** Operations > Audit: an audit dashboard over our Audit Trail. */
 function AuditFiguresTab({ api, title, tabs }: { api: CrApi; title: string; tabs: ReactNode }) {
   const [range, setRange] = usePersistent<DateRangeValue>("insights.audit.range", { key: "30d" });
   const [f, setF] = useState<Record<string, string>>({});

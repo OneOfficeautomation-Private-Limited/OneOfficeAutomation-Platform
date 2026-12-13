@@ -560,7 +560,7 @@ public final class FlowValidator {
         catch (OoaException e) { return; }
         if (dynamic || v == null) return;
         boolean ok = switch (in.type()) {
-            // as AA: whatever is typed into a text field is text, so 123 or true written there is shown as "123" / "true"
+            // whatever is typed into a text field is text, so 123 or true written there is shown as "123" / "true"
             case STRING, FILE -> v instanceof String || v instanceof BigDecimal || v instanceof Boolean;
             case NUMBER -> v instanceof BigDecimal;
             case BOOLEAN -> v instanceof Boolean;

@@ -7,7 +7,7 @@ import { menuFold, MENU_TOGGLE } from "./TopBrand";
  * One CommandCenter menu (approved look), used by Studio and the console: the sections (no Home since 26 Nov 2026). A page the app
  * shows itself (`local`) is a button; any other page is a link (`hrefFor`), or plain text when there is nowhere to go.
  * The whole menu folds to a column of icons, and each section opens and closes on its heading; both are remembered.
- * While something is being edited (`editing`) the menu folds, as AA's editor hides the Control Room menu, so the work
+ * While something is being edited (`editing`) the menu folds, so the work
  * keeps its room; it can still be opened, and the person's own choice for the other pages is left as it was.
  * In the console (`console`, the design plan's step 1): a box to find a page, only the current section open (opening
  * another closes it), Collapse at the bottom, and its width set by dragging its edge or with Narrower and Wider (200 to
@@ -17,7 +17,7 @@ import { menuFold, MENU_TOGGLE } from "./TopBrand";
  * no group is an entry of its own. Every section starts open; each folds from its heading and the choice is
  * remembered (usage review item 16, 9 Nov 2026). Since the improvement list of 12 Nov 2026 (item 2) the section of the
  * page on screen folds too when its heading is clicked, like the others; going to a page opens its section again.
- * Since 13 Nov 2026 (round 2, item 2, option M1 chosen on the canvas, like AA's menu): each section is a row with its
+ * Since 13 Nov 2026 (round 2, item 2, option M1 chosen on the canvas): each section is a row with its
  * icon and name on a lighter band; one section is open at a time (the page on screen opens its own), so the whole menu
  * fits without scrolling; folded to icons, pointing at (or clicking) a section's icon shows its pages in a fly-out, so
  * every page is one click away.
@@ -176,7 +176,7 @@ export function CommandMenu({ sections, current, local, onLocal, hrefFor, home, 
           );
         })}
       </>}
-      {/* 27 Nov 2026 (fix list item 1, AA's look): a round ‹ at the menu's foot folds it too, as the ☰ on the top bar does */}
+      {/* 27 Nov 2026 (fix list item 1): a round ‹ at the menu's foot folds it too, as the ☰ on the top bar does */}
       <div className="st-menu-fill" />
       <div className="st-menu-end">
         <button type="button" className="st-menu-round" aria-expanded={!mini} aria-label={mini ? "Expand menu" : "Collapse menu"}

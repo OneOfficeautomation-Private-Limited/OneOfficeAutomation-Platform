@@ -546,7 +546,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.filter((c) => c.method === "POST").every((c) => c.headers?.["X-OOA-Request"] === "1")).toBe(true);
   });
 
-  it("shows the menu in five sections by task (26 Nov 2026); every page opens here, with no OneAgentStudio page (as AA's one Control Room)", async () => {
+  it("shows the menu in five sections by task (26 Nov 2026); every page opens here, with no OneAgentStudio page", async () => {
     render(<ConsoleApp api={fakeServer({ signedIn: { ...admin, setup_menu: true } as typeof admin }).api} />);
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
     for (const s of ["Setup", "Build", "Run", "Manage", "Monitor"]) expect(within(menu).getByText(s)).toBeTruthy();
@@ -572,7 +572,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(await screen.findByRole("menu")).queryByRole("menuitem", { name: /^Classic console/ })).toBeNull();   // one console: the classic one was removed (13 Nov 2026)
   });
 
-  it("lets a person edit their profile, choose their runner, connect their computer and set device credentials, as AA's My settings (round 3, item 9 B)", async () => {
+  it("lets a person edit their profile, choose their runner, connect their computer and set device credentials (round 3, item 9 B)", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     fireEvent.keyDown(await screen.findByRole("button", { name: /^Account: / }), { key: "Enter" });
@@ -594,7 +594,7 @@ describe("rebuilt One CommandCenter console", () => {
 
     await act(async () => { fireEvent.click(within(dlg).getByRole("button", { name: "Connect to my computer" })); });
     expect(await within(dlg).findByText(/agent register --url .* --key ooareg_mine/)).toBeTruthy();
-    // round 4 A1: a ready installer with the address and key in it, as AA's Connect local device
+    // round 4 A1: a ready installer with the address and key in it
     expect((await within(dlg).findByRole("link", { name: "Download the runner installer" })).getAttribute("href")).toBe("/api/runner-package?key=ooareg_mine");
 
     fireEvent.click(within(dlg).getByRole("button", { name: "Set credentials" }));
@@ -608,7 +608,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.method === "POST" && /^me\/devices\/d[12]\/check-login$/.test(c.route))).toBe(true);
   });
 
-  it("shows My account and My devices from the account icon, as AA's user menu (round 3, item 9); API keys and the password open from it", async () => {
+  it("shows My account and My devices from the account icon (round 3, item 9); API keys and the password open from it", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     const account = await screen.findByRole("button", { name: /^Account: / });
@@ -691,7 +691,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Agent Activity as AA's Activity: a summary, In progress and Completed, filters, selected runs stopped or run again, columns, CSV", async () => {
+  it("shows Agent Activity: a summary, In progress and Completed, filters, selected runs stopped or run again, columns, CSV", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.stop", "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agent Activity");
@@ -814,7 +814,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows a run as UiPath's job details: why it ended and the fix, steps, the log with times, variables, inputs, AI calls; Run again opens the new run", async () => {
+  it("shows a run's details: why it ended and the fix, steps, the log with times, variables, inputs, AI calls; Run again opens the new run", async () => {
     location.hash = "#/activity?run=r3";
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
@@ -891,7 +891,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Alerts as UiPath's monitoring alerts: open alerts acknowledged, rules turned off, tested, made for a work queue and deleted", async () => {
+  it("shows Alerts: open alerts acknowledged, rules turned off, tested, made for a work queue and deleted", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "alerts.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Open alerts");
@@ -1035,13 +1035,13 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Operations as AA's operational dashboards: figures against the period before, when runs start, failure reasons, CSVs and an agent's statistics", async () => {
+  it("shows Operations dashboards: figures against the period before, when runs start, failure reasons, CSVs and an agent's statistics", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Runs");
     const figs = await screen.findByRole("group", { name: "Figures" });
     expect(await within(figs).findByText("Runs · +150% on before")).toBeTruthy();
-    // AA's order: all runs, succeeded, in progress, failed, stopped
+    // order: all runs, succeeded, in progress, failed, stopped
     expect(within(figs).getByText(/^Succeeded · \d+% · \+25 points on before$/)).toBeTruthy();
     expect(within(figs).getByText("In progress or waiting")).toBeTruthy();
     expect(within(figs).getByText("Stopped by someone")).toBeTruthy();
@@ -1078,7 +1078,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.route === "analytics/agent" && String((c as { url?: string }).url).includes(dayStartParam(6)))).toBe(true);   // the statistics cover the page's period
   });
 
-  it("shows Operations > Audit as AA's Audit dashboard, and opens the old Insights pages' addresses in their tabs", async () => {
+  it("shows Operations > Audit dashboard, and opens the old Insights pages' addresses in their tabs", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     location.hash = "#/capacity";   // an old address: the Runners tab
     render(<ConsoleApp api={api} />);
@@ -1102,13 +1102,13 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Runner capacity as Blue Prism's utilisation views: time in use, waits, each runner with its pools, when runners are busy, advice when short", async () => {
+  it("shows Runner capacity utilisation: time in use, waits, each runner with its pools, when runners are busy, advice when short", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Runs");
     fireEvent.click(within(await screen.findByRole("tablist", { name: "Operations" })).getByRole("tab", { name: "Runners" }));
     expect(location.hash).toBe("#/operations?tab=runners");
-    const figs = (await screen.findByText("Online now · of 2 switched on")).closest("[role=group]") as HTMLElement;   // AA's Devices dashboard: online, offline, scheduled
+    const figs = (await screen.findByText("Online now · of 2 switched on")).closest("[role=group]") as HTMLElement;   // runners: online, offline, scheduled
     expect(within(figs).getByText("Offline now")).toBeTruthy();
     expect(within(figs).getByText(/^Schedules on · next /)).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Most common errors on runners" })).getByRole("link", { name: "AGENT.LOST" })).toBeTruthy();
@@ -1135,7 +1135,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Work queue insights as UiPath's queue monitoring: waiting, overdue and at risk, speed, runners needed against the pool, and advice", async () => {
+  it("shows Work queue insights: waiting, overdue and at risk, speed, runners needed against the pool, and advice", async () => {
     const { api } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Runs");
@@ -1164,7 +1164,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Value as AA's CoE dashboard: hours and money saved against the period before, by agent and folder in tabs, minutes saved changed in a dialog", async () => {
+  it("shows Value: hours and money saved against the period before, by agent and folder in tabs, minutes saved changed in a dialog", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.production"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Business");
@@ -1192,7 +1192,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await screen.findByText("Saved the savings of Onboard.")).toBeTruthy();
   });
 
-  it("shows Business > Agents as AA's Business dashboards: an agent's own dashboard, data profile and Compare, and a copy as one's own", async () => {
+  it("shows Business > Agents dashboards: an agent's own dashboard, data profile and Compare, and a copy as one's own", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Business");   // Agents is its first tab
@@ -1251,7 +1251,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Agents as AA's one page: Public on the left, Private on the right for people who build agents", async () => {
+  it("shows Agents on one page: Public on the left, Private on the right for people who build agents", async () => {
     render(<ConsoleApp api={fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin"] } as typeof admin }).api} />);
     await go("Agents");
     const where = await screen.findByRole("tablist", { name: "Where" });
@@ -1375,7 +1375,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "dashboards/db1" }));
   });
 
-  it("exports, promotes and imports agents, keeps the code analysis policy and an agent's findings, and the files of a folder (AA's Bot Lifecycle Management)", async () => {
+  it("exports, promotes and imports agents, keeps the code analysis policy and an agent's findings, and the files of a folder", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin", "repo.delete", "lifecycle.export", "lifecycle.import"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agents");
@@ -1505,7 +1505,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(menu).getByRole("button", { name: "Start agents" }).getAttribute("aria-current")).toBe("page");
     expect(within(menu).queryByRole("button", { name: "Triggers" })).toBeNull();   // pages are tabs, not menu entries
     expect(within(menu).queryByText("Favourites")).toBeNull();   // taken out on 1 Nov 2026
-    // round 3 (T1): the menu folds from ☰ on the top bar; its edge still sets the width; since 27 Nov 2026 a round ‹ at its foot folds it too (as AA's)
+    // round 3 (T1): the menu folds from ☰ on the top bar; its edge still sets the width; since 27 Nov 2026 a round ‹ at its foot folds it too
     const foot = within(menu).getByRole("button", { name: "Collapse menu" });
     fireEvent.click(foot);
     expect(menu.className).toContain("is-mini");
@@ -1540,7 +1540,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Runners as AA's Devices: search in a chosen field, filters, settings for selected runners, out of service, details, pools", async () => {
+  it("shows Runners: search in a chosen field, filters, settings for selected runners, out of service, details, pools", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "devices.manage", "pools.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Runner Machines");
@@ -1549,12 +1549,12 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(list).getByText("Finance pool")).toBeTruthy();
     expect(screen.getByText(/1 of 2 online/)).toBeTruthy();
     expect(within(list).getByRole("button", { name: "Actions for Runner B" })).toBeTruthy();   // the list pattern: a menu per row
-    // the first columns are AA's and what an operator watches; the rest wait in Columns, and the version says when an update is out
+    // the first columns are what an operator watches; the rest wait in Columns, and the version says when an update is out
     expect(within(list).queryByRole("columnheader", { name: "Platform" })).toBeNull();
     expect(within(list).queryByRole("columnheader", { name: "Program" })).toBeNull();
     expect(within(within(list).getByText("Runner B").closest("tr")!).getByText(/update available/)).toBeTruthy();
     expect(screen.queryByRole("toolbar", { name: "Runner actions" })).toBeNull();   // the bar shows only while runners are ticked
-    // search in a chosen field (AA's search chooser), then a status filter
+    // search in a chosen field, then a status filter
     fireEvent.change(screen.getByLabelText("Search in"), { target: { value: "os" } });
     fireEvent.change(screen.getByLabelText("Search runners"), { target: { value: "server" } });
     await waitFor(() => expect(within(list).queryByText("Runner A")).toBeNull());
@@ -1571,7 +1571,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "devices", body: { ids: ["d2"], log_level: "warning" } }));
     // above its CPU limit: busy, taking no new work
     expect(within(list).getByText("Busy")).toBeTruthy();
-    // maintenance: no new work; the runs going on now are stopped (as UiPath's), or finish
+    // maintenance: no new work; the runs going on now are stopped, or finish
     fireEvent.click(await within(list).findByLabelText("Select Runner B"));
     fireEvent.click(screen.getByRole("button", { name: "Maintenance" }));
     const mt = await screen.findByRole("dialog", { name: "Maintenance" });
@@ -1630,7 +1630,7 @@ describe("rebuilt One CommandCenter console", () => {
     } finally { globalThis.fetch = real; }
   });
 
-  it("shows Users as AA's Users page: filters, enable or disable selected, details in AA's order with Unlock, create with a one-time password", async () => {
+  it("shows Users: filters, enable or disable selected, details with Unlock, create with a one-time password", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Users");
@@ -1686,7 +1686,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "users/u2/reset-mfa" }));
   });
 
-  it("shows Roles as AA's Roles page in the list pattern: kinds, a permission matrix by area, built-in roles read-only and copied, custom roles saved and deleted", async () => {
+  it("shows Roles in the list pattern: kinds, a permission matrix by area, built-in roles read-only and copied, custom roles saved and deleted", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Roles");
@@ -1747,7 +1747,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Teams as UiPath's groups: leads, members and where each team is used; members changed, a team created", async () => {
+  it("shows Teams: leads, members and where each team is used; members changed, a team created", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Teams");
@@ -1798,7 +1798,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "vault/credential", body: expect.objectContaining({ expires: "2027-01-31" }) }));
   });
 
-  it("shows the Credential vault as AA's: credentials, vault folders, my requests; flags saved, a credential created, members changed", async () => {
+  it("shows the Credential vault: credentials, vault folders, my requests; flags saved, a credential created, members changed", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "lockers.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Credential vault");
@@ -1854,7 +1854,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "vault/my-value", body: { locker: "finance", name: "bank", attribute: "pin", value: "1234" } }));
   });
 
-  it("shows the Audit Trail as AA's audit log: last 24 hours first, filters, a record in full, related records, export, history check", async () => {
+  it("shows the Audit Trail: last 24 hours first, filters, a record in full, related records, export, history check", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Audit Trail");
@@ -1890,7 +1890,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.route === "audit/export")).toBe(true);
   });
 
-  it("shows Licenses as AA's: the licence and seats with a nearly-full alert, allocation to people and runners, idle seats taken back", async () => {
+  it("shows Licenses: the licence and seats with a nearly-full alert, allocation to people and runners, idle seats taken back", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Licenses");
@@ -1926,7 +1926,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "license/assignments", body: { license_type: "developer", principal: "old", assigned: false } }));
   });
 
-  it("shows Policies as AA's: the default and folder policies, a policy's rules saved, a new one for a folder, deleting asked first", async () => {
+  it("shows Policies: the default and folder policies, a policy's rules saved, a new one for a folder, deleting asked first", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Policies");
@@ -2002,7 +2002,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "policies/pol1" }));
   });
 
-  it("shows Settings as AA's: sections, only the changed values saved, a search across settings, a section's own test", async () => {
+  it("shows Settings: sections, only the changed values saved, a search across settings, a section's own test", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Settings");
@@ -2141,7 +2141,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await within(dlg).findByText("No notes.")).toBeTruthy();
   });
 
-  it("shows the Task inbox as AA's task list: one line per task with where it comes from and its state, take it from the row, overdue filter, approve with a comment, a form with a required field", async () => {
+  it("shows the Task inbox: one line per task with where it comes from and its state, take it from the row, overdue filter, approve with a comment, a form with a required field", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Task inbox");
@@ -2180,7 +2180,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await within(await screen.findByRole("table", { name: "Tasks done" })).findByText("Approved")).toBeTruthy();
   });
 
-  it("shows Schedules as AA's: what runs where and when, enable selected, a schedule copied for new timing, a weekly one created in AA's order", async () => {
+  it("shows Schedules: what runs where and when, enable selected, a schedule copied for new timing, a weekly one created", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "schedules.manage", "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Schedules");
@@ -2261,7 +2261,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect((sent.body as Record<string, unknown>).at_time).toBeUndefined();
   });
 
-  it("shows Triggers as AA's event triggers: one line each, where each listens, its health and last problem, Check now; a webhook created shows its secret once", async () => {
+  it("shows event Triggers: one line each, where each listens, its health and last problem, Check now; a webhook created shows its secret once", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "triggers.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Triggers");
@@ -2338,7 +2338,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(Object.keys(sent.body as object)).not.toContain("tenant_id");
   });
 
-  it("shows Work queues as AA's: counts, items past the service level; a queue's own page with status chips, one line per item, details and members; retry, validate, start processing", async () => {
+  it("shows Work queues: counts, items past the service level; a queue's own page with status chips, one line per item, details and members; retry, validate, start processing", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "queues.work", "queues.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Work queues");
@@ -2610,7 +2610,7 @@ describe("rebuilt One CommandCenter console", () => {
       body: { package: "salesforce", description: "", values: { domain: "acme.my.salesforce.com" }, credentials: { token: "sf/api/token" } } }));
   });
 
-  it("shows Agent ToolKits as AA's Packages: versions and usage, a warning before switching off, agents updated to a new version range", async () => {
+  it("shows Agent ToolKits: versions and usage, a warning before switching off, agents updated to a new version range", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agent ToolKits");
@@ -2747,7 +2747,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(screen.getByText(/^Only Invoice intake/)).toBeTruthy();
   });
 
-  it("shows Agent APIs as AA's API tasks: where each runs and its calls; a new one shows its token once with an example call", async () => {
+  it("shows Agent APIs: where each runs and its calls; a new one shows its token once with an example call", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Agent APIs");
@@ -2771,7 +2771,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(t).getByLabelText("Token").textContent).toBe("tok-new");
     expect(within(t).getByText(/curl -X POST/).textContent).not.toContain("tok-new");   // the example never repeats the token
     fireEvent.click(within(t).getByRole("button", { name: "Done" }));
-    // as AA, where an API task is a kind of automation: Automation marks the agent, and its menu leads to its Agent API
+    // an Agent API is a kind of automation: Automation marks the agent, and its menu leads to its Agent API
     await go("Agents");
     const agents = await screen.findByRole("table", { name: "Agents list" });
     const row = (await within(agents).findByText("Invoice intake")).closest("tr")!;
@@ -2843,19 +2843,19 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "templates/share", body: { path: "Finance/Invoice intake.flow.json", name: "Invoice intake", description: "", category: "Finance" } }));
   });
 
-  it("shows Agents as AA's public workspace: a folder tree pane, files and folders, folder permissions, an agent's versions compared, a version asked to go live, a run, approvals, recovery", async () => {
+  it("shows Agents in the public workspace: a folder tree pane, files and folders, folder permissions, an agent's versions compared, a version asked to go live, a run, approvals, recovery", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin", "repo.delete", "repo.permissions", "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agents");
     const list = await screen.findByRole("table", { name: "Agents list" });
     expect(await within(list).findByText("By vic")).toBeTruthy();
-    // AA's columns, the same as the Private workspace's Public tab; the folder because subfolders are included
+    // the columns are the same as the Private workspace's Public tab; the folder because subfolders are included
     expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Folder", "Type", "Version", "Live", "Checked out", "Last modified", "Actions"]);
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
     fireEvent.click(within(await screen.findByRole("group", { name: "Columns shown" })).getByLabelText("Code analysis"));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(within(list).getByRole("columnheader", { name: "Code analysis" })).toBeTruthy();
-    // AA's Automation page: the folder tree pane, and subfolders listed first in the files-and-folders pane
+    // the Automation page: the folder tree pane, and subfolders listed first in the files-and-folders pane
     expect(screen.getByRole("heading", { name: "Agents" })).toBeTruthy();
     expect(within(list).getAllByRole("row").some((r) => r.classList.contains("cc-folder-row"))).toBe(true);
     expect(screen.getByLabelText("Include subfolders")).toBeTruthy();
@@ -2874,7 +2874,7 @@ describe("rebuilt One CommandCenter console", () => {
 
     fireEvent.click(within(list).getByText("Invoice intake"));
     const d = await screen.findByRole("dialog", { name: "Invoice intake" });
-    // the agent line by line, as AA's View: numbered steps, a block that closes, the chosen line's settings
+    // the agent line by line: numbered steps, a block that closes, the chosen line's settings
     const steps = await within(d).findByRole("list", { name: "Steps" });
     expect(within(steps).getByText("Open workbook")).toBeTruthy();
     expect(within(steps).getByText("$total is greater than 1000")).toBeTruthy();

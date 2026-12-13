@@ -24,7 +24,7 @@ Jackson/networknt adapters and the CLI. It passes the same conformance suite as 
 **Optional modules** are listed in `gradle.properties` (`ooa.optionalModules`). If one fails to build on your machine,
 remove it from that line: everything else keeps working and you can keep testing the other commands.
 
-See `../docs/COMMAND_CATALOG.md` for every Automation Anywhere package mapped to its OOA equivalent and status.
+See the command catalogue (research), `../docs/research/COMMAND_CATALOG.md`, for the status of every toolkit.
 
 ## Build and test on Windows (PowerShell)
 
@@ -98,7 +98,7 @@ and drop into If/Loop/Try blocks; command settings generated from package manife
 run console with outputs, errors and run log; JSON view.
 
 Studio (Part 3): an **Automation** home lists everything in the workspace with type filters, search and sorting, and a
-**+ Create** menu makes Task Bots, API Tasks, bots from templates, **Forms** (`*.form.json`, form designer with preview),
+**+ Create** menu makes agents, API Tasks, agents from templates, **Forms** (`*.form.json`, form designer with preview),
 **Processes** (`*.process.json`, stage designer: bot task, human task, approval, decision, notification; they run on One CommandCenter,
 with human tasks in its Task inbox), **Document automations** (`*.doc.json`, fields to extract; generates an AI extraction bot), **AI Skills**
 (`ai-skills/*.json`, prompt editor) and **scripts** (Python, PowerShell, VBScript, JavaScript; code editor with Run).
@@ -144,7 +144,7 @@ agents read them.
   PDF, browser, Windows, databases, REST/SOAP and custom connectors (OpenAPI, Swagger, Postman), and enterprise apps
   (Salesforce, ServiceNow, Jira, Slack, Workday, SAP GUI, Active Directory, terminal, GitHub, Azure DevOps, Asana,
   Zendesk, Okta, Box, DocuSign, Snowflake, Databricks, Kafka), plus generative AI, AI agents and Prompt Skills.
-  See `../docs/COMMAND_CATALOG.md`.
+  See the command catalogue (research), `../docs/research/COMMAND_CATALOG.md`.
 - **One CommandCenter**: agent repository, Agent Activity, runners and runner pools, schedules with holiday calendars,
   triggers, work queues, Workflow with a Task inbox, Credential vault with external vaults, shared values, users,
   custom roles, API keys, single sign-on, AI governance, an MCP server for AI assistants, and the Audit Trail.

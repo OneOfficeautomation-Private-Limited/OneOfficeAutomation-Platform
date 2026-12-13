@@ -9,7 +9,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G4 (AA parity, 22 Nov 2026), SNMP: values as hex or text, a log file, walking past the subtree, and byte value types. */
+/** G4 (22 Nov 2026), SNMP: values as hex or text, a log file, walking past the subtree, and byte value types. */
 class SnmpG4Test {
     @SuppressWarnings("unchecked")
     @Test void hexTextLogScopeAndByteTypes() throws Exception {

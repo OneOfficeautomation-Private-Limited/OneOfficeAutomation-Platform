@@ -35,7 +35,7 @@ export type FieldSpec = {
   "x-ooa-visible-when"?: Record<string, unknown[]>;
   /** Names the input had before it was renamed; Studio moves a value under one to the current name. */
   "x-ooa-former-names"?: string[];
-  /** The value a new step gets (AA's safer default); saved steps keep "default". */
+  /** The value a new step gets (the safer default); saved steps keep "default". */
   "x-ooa-new-step-default"?: unknown;
   /** How a ticked Yes/No looks: danger (replaces or removes), add (creates or adds) or plain. */
   "x-ooa-tone"?: "danger" | "add" | "plain";
@@ -99,7 +99,7 @@ export type FlowStep = {
   /** Switch: the cases, tried in order (a case value is a value to compare, or a condition when match is expression), and the default steps. */
   cases?: { values?: unknown[]; children?: FlowStep[] }[]; default?: FlowStep[];
   /**
-   * G1 (AA parity): Watch for interruptions (core/interrupt_scope) and a trigger loop (core/loop over "triggers") hold
+   * G1: Watch for interruptions (core/interrupt_scope) and a trigger loop (core/loop over "triggers") hold
    * handlers: each with its own steps, run when its condition (when) becomes true, or for each event of its trigger.
    */
   handlers?: FlowHandler[];
@@ -120,7 +120,7 @@ export type Breakpoint = { step: string; enabled?: boolean; condition?: string; 
 /** A named list of steps inside an agent, run by a Run subflow step; it shares the agent's variables. */
 export type Subflow = { name: string; description?: string; steps: FlowStep[] };
 export type Flow = { kind: string; id: string; name: string; description?: string; tags?: string[]; variables?: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError; ui?: FlowUi;
-  /** Files kept in One CommandCenter that go to the runner with the agent, at the same path (F1, AA's Control Room files). */
+  /** Files kept in One CommandCenter that go to the runner with the agent, at the same path (F1, server files). */
   files?: string[];
   /** The agent's default when a step fails outside a Try (C3): stop or continue, and trying actions again. */
   errorHandling?: { default?: "stop" | "continue"; retry?: RetryPolicy } };
@@ -214,11 +214,11 @@ export type OutsideToolEntry = { name: string; kind: string; folder: string | nu
 /** One CommandCenter link: signed in or not, and when Studio and One CommandCenter run together, the browser's own sign-in. */
 export type CrStatus = { connected: boolean; url?: string | null; user?: { username: string } | null; sameServer?: boolean };
 /** An agent in One CommandCenter agent repository (the public one): its latest version, and who has it checked out. */
-/** The repository's facts for a list's columns (AA's Public list): labels, code analysis, platform, size, who changed it last. */
+/** The repository's facts for a list's columns (the Public list): labels, code analysis, platform, size, who changed it last. */
 export type RepoFacts = { labels?: { label: string; version: number }[]; analysis?: { errors: number; warnings: number }; platform?: "Windows" | "Any";
   size?: number; updated?: string; updated_by?: string };
 export type RepoAgent = { path: string; latest_version: number; production_version?: number | null; locked_by?: string | null } & RepoFacts;
-/** A private copy's state against the repository, as AA's statuses (1 Nov 2026). "linked": signed out, so the locks are not known. */
+/** A private copy's state against the repository (statuses, 1 Nov 2026). "linked": signed out, so the locks are not known. */
 export type RepoState = { status: "new" | "linked" | "checked_out" | "checked_out_edited" | "checked_in" | "edited" | "cloned"; path: string; locked_by?: string;
   latest_version?: number; production_version?: number | null } & RepoFacts;
 /** A file kept in One CommandCenter's repository. */
@@ -449,11 +449,11 @@ export class StudioApi {
   crCheckout(path: string, version?: number) {
     return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[] }>("POST", "cr/checkout", version ? { path, version } : { path });
   }
-  /** The files kept in One CommandCenter that the person may see (F1: AA's Control Room files). */
+  /** The files kept in One CommandCenter that the person may see (F1: server files). */
   async crFiles() { return (await this.call<{ files?: RepoFile[] }>("GET", "cr/files")).files ?? []; }
-  /** Clone: a read-only private copy that follows the repository (AA's Clone); check it out to change it. */
+  /** Clone: a read-only private copy that follows the repository; check it out to change it. */
   crClone(path: string) { return this.call<{ local: string; path: string; version: number }>("POST", "cr/clone", { path }); }
-  /** Copy to Private: the agent's latest version becomes a new agent of your own at "to" (AA's Copy). */
+  /** Copy to Private: the agent's latest version becomes a new agent of your own at "to". */
   crCopy(path: string, to: string) { return this.call<{ local: string; from: string; version: number; cloned?: string[] }>("POST", "cr/copy", { path, to }); }
   /** Each private copy linked to the repository, with its state (checked out, edited, checked in …); unlinked items are new. */
   crStates() { return this.call<{ states: Record<string, RepoState>; connected: boolean }>("GET", "cr/states"); }

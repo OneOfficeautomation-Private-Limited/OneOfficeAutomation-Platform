@@ -15,7 +15,7 @@ import static com.oneofficeautomation.controlroom.ControlRoom.*;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 
 /**
- * Work queue upgrades (gap G31, 4 Nov 2026), as UiPath's and Blue Prism's queues: tags on items, unlock, delete by
+ * Work queue upgrades (gap G31, 4 Nov 2026): tags on items, unlock, delete by
  * filter, copy and move to another queue, a reference that is unique in its queue, business exceptions apart from
  * system ones, item data encrypted at rest with the vault's key, and the commands agents send for central queues
  * (ooa.workload with central on, relayed by the runner).

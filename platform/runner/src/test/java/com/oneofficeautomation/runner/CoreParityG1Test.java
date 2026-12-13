@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * AA parity, group G1 (21 Nov 2026): comparison ticks, Session is open, Child agent succeeded, Run agent repeated for a
+ * Group G1 (21 Nov 2026): comparison ticks, Session is open, Child agent succeeded, Run agent repeated for a
  * time, a record's column by position, Watch for interruptions and the trigger loop with several handlers.
  */
 class CoreParityG1Test {

@@ -28,9 +28,9 @@ public final class StringPackage {
             @Input(name = "until", type = OoaType.STRING, required = false, defaultValue = "\"marker\"", enumValues = {"marker", "end_of_line", "end_of_text"},
                     description = "Where the result ends when the 'before' marker is empty or not found: as before (marker), at the end of the line, or at the end of the text.") String until,
             @Input(name = "markers", type = OoaType.STRING, required = false, defaultValue = "\"either\"", enumValues = {"either", "both"},
-                    description = "G1 (AA parity): with both markers given, whether either one found is enough, or both must be found (else the marker is missing).") String markers,
+                    description = "With both markers given, whether either one found is enough, or both must be found (else the marker is missing).") String markers,
             @Input(name = "length_mode", type = OoaType.STRING, required = false, defaultValue = "\"up_to\"", enumValues = {"up_to", "exactly"}, visibleWhen = "max_length!=",
-                    description = "G1 (AA parity): keep up to max_length characters, or exactly that many (a shorter result counts as not found).") String lengthMode) {
+                    description = "Keep up to max_length characters, or exactly that many (a shorter result counts as not found).") String lengthMode) {
         String both = markers == null || markers.isBlank() ? "either" : markers.strip(), lmode = lengthMode == null || lengthMode.isBlank() ? "up_to" : lengthMode.strip();
         if (!List.of("either", "both").contains(both)) throw new ActionException("STRING.BAD_OPTION", "Unknown markers option '" + markers + "'", "Use either or both.");
         if (!List.of("up_to", "exactly").contains(lmode)) throw new ActionException("STRING.BAD_OPTION", "Unknown length option '" + lengthMode + "'", "Use up_to or exactly.");
@@ -765,7 +765,7 @@ public final class StringPackage {
             @Input(name = "if_missing", type = OoaType.STRING, required = false, defaultValue = "\"keep\"", enumValues = {"keep", "empty", "error"},
                     description = "A place without a value: keep {name}, leave it empty, or fail with STRING.MISSING_VALUE.") String ifMissing,
             @Input(name = "from_agent", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
-                    description = "G1 (AA parity): also fill $name$ places with the agent's own variables now, for a text read while the agent runs (from a file or a web page). Credentials are never filled in.") boolean fromAgent) {
+                    description = "Also fill $name$ places with the agent's own variables now, for a text read while the agent runs (from a file or a web page). Credentials are never filled in.") boolean fromAgent) {
         String t = template == null ? "" : template;
         if (values == null && !fromAgent)
             throw new ActionException("STRING.NO_VALUES", "Give the values to fill in", "Fill in values, or tick 'from the agent's variables'.");

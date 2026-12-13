@@ -8,8 +8,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Monitor > Dashboards, rebuilt from today's console with AA's Bot Insight custom dashboards and UiPath
- * Insights' templates in mind (checked 31 Oct 2026): dashboards of widgets over the KPIs agents record and over the
+ * Monitor > Dashboards, rebuilt from today's console (reviewed 31 Oct 2026): dashboards of widgets over the KPIs agents record and over the
  * runs, kept to oneself or shared; ready-made dashboards to start from; widgets made in a form (or as JSON) and shown as
  * a number, bars, a line, a table or a pie; a CSV of each widget; any dashboard one may see copied as one's own.
  * Review round 2 (1 Nov 2026): a one-line toolbar (the dashboard, whose it is, a menu with Edit, Copy as mine and Delete
@@ -104,7 +103,7 @@ export function Dashboards({ api, user, onNotice , title, tabs }: { api: CrApi; 
     addEventListener("afterprint", done);
     window.print();
   };
-  const design = user.permissions.includes("insights.design");   // make and share dashboards (AA's Insight designer)
+  const design = user.permissions.includes("insights.design");   // make and share dashboards
   const more = cur ? [...(design && cur.can_edit ? [{ key: "edit", label: "Edit", onSelect: () => setEditing({ d: cur }) }] : []),
     ...(design ? [{ key: "copy", label: "Copy as mine", onSelect: () => setEditing({ d: cur, copy: true }) }] : []),
     { key: "print", label: "Print or save as PDF", onSelect: print },
@@ -257,7 +256,7 @@ const whenText = (m: DashMail) => (m.every === "day" ? "Each day" : m.every === 
   + " at " + m.at_time + " (" + m.time_zone + ")";
 const at = (t?: string | null) => t ? new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
-/** A dashboard e-mailed on a schedule: its schedules (send now, stop) and a new one (UiPath's scheduled dashboard e-mails). */
+/** A dashboard e-mailed on a schedule: its schedules (send now, stop) and a new one. */
 function MailDialog({ api, user, d, onClose, onNotice }: { api: CrApi; user: CrUser; d: CustomDashboard; onClose: () => void; onNotice: (t: string) => void }) {
   const [list, setList] = useState<DashMail[] | null>(null);
   const [x, setX] = useState({ recipients: "", every: "week", weekday: "MON", at_time: "08:00", time_zone: user.default_time_zone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });

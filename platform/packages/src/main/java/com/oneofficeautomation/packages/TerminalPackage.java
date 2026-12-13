@@ -487,7 +487,7 @@ public final class TerminalPackage {
 
     /** As above; VT hosts also take Escape, End, PageUp, PageDown and Ctrl+letter (e.g. Ctrl+C), but not the 3270-only keys. */
     static String keyAction(String key, boolean vt) {
-        String k = KeyNames.terminal(key);   // K1: Page Up, PAGE_UP, PgUp, Del, Return, AA's KEY_ENTER...
+        String k = KeyNames.terminal(key);   // K1: Page Up, PAGE_UP, PgUp, Del, Return, KEY_ENTER...
         if (vt) {
             if (k.startsWith("SEQ:")) return "Seq(" + HexFormat.of().formatHex(escapeSequence(key.trim().substring(4)).getBytes(StandardCharsets.UTF_8)) + ")";
             if (k.matches("ALT\\s*[+-]\\s*\\S")) return "Seq(" + HexFormat.of().formatHex(("\033" + key.trim().substring(key.trim().length() - 1)).getBytes(StandardCharsets.UTF_8)) + ")";

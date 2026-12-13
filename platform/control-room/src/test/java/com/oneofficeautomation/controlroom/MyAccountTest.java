@@ -9,7 +9,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * My account (13 Nov 2026 round 3, item 9, stage A), as AA's user menu: a person sees their own profile, where they are
+ * My account (13 Nov 2026 round 3, item 9, stage A), the user menu: a person sees their own profile, where they are
  * signed in (and signs out everywhere else, recorded in the Audit Trail), and the runners they work with.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -59,9 +59,9 @@ class MyAccountTest {
 
     static String code(Runnable r) { try { r.run(); return "ok"; } catch (com.oneofficeautomation.sdk.OoaException e) { return e.code(); } }
 
-    /** Stage B, as AA's My settings: edit the profile, choose the default runner, connect this computer, device credentials. */
+    /** Stage B, My settings: edit the profile, choose the default runner, connect this computer, device credentials. */
     @Test @SuppressWarnings("unchecked")
-    void stageBAsAasMySettings() {
+    void stageBMySettings() {
         // a runner (bot_runner) person, with the two new permissions by role
         ControlRoom.User rita = person("rita", "bot_runner");
         ControlRoom.User me = rita;

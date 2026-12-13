@@ -22,8 +22,8 @@ import java.net.URI;
 import java.util.*;
 
 /**
- * Sign-in with Active Directory or another LDAP directory (Settings item 4f, 1 Nov 2026), as AA's Control Room does
- * on premises: passwords stay in the directory. A service account (ldap_bind_dn, its password from the vault in
+ * Sign-in with Active Directory or another LDAP directory (Settings item 4f, 1 Nov 2026), on
+ * premises: passwords stay in the directory. A service account (ldap_bind_dn, its password from the vault in
  * ldap_bind_password_ref) finds the person under ldap_base_dn with ldap_user_filter ({0} is what they typed); their
  * password is checked by binding as them. Their groups (memberOf, or groups listing them as member; with
  * ldap_nested_groups, AD's nested groups too) give the role through the groups-to-roles list shared with single sign-on.

@@ -9,15 +9,14 @@ import { HelpLinks } from "../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Users, built as AA's Users page (checked against AA's docs and live Control Room, UiPath's accounts
- * and Blue Prism's user management, 31 Oct 2026): search in a chosen field, status and role filters, a column chooser;
- * for the selected people: enable, disable, delete, export. A person's details open from their row, in AA's order
- * (general details, roles, default runner), with Blue Prism's Unlock and the password and two-step resets. Create
+ * Manage > Users (reviewed 31 Oct 2026): search in a chosen field, status and role filters, a column chooser;
+ * for the selected people: enable, disable, delete, export. A person's details open from their row, in order
+ * (general details, roles, default runner), with Unlock and the password and two-step resets. Create
  * user shows the temporary password once; they choose their own at the first sign-in.
  * Laid out as the design plan's list pattern (step 3, approved on the canvas): a title row with a count, one toolbar
  * (search, filter chips, Columns, Export, refresh), Enable / Disable / Delete in a blue bar only while rows are ticked,
  * a compact table with one status pill style and a ⋯ menu per row, and a pager under it.
- * Review round 2 (1 Nov 2026): a person opens as their own page (Details; Sign-in and security), as AA's user page, and
+ * Review round 2 (1 Nov 2026): a person opens as their own page (Details; Sign-in and security), and
  * resetting a password or two-step sign-in asks first, from the list and from the page.
  */
 type Col = { key: string; label: string; cell: (u: CrPerson, runner: string) => string };
@@ -45,7 +44,7 @@ const COLS: Col[] = [
   { key: "created", label: "Created", cell: (u) => when(u.created) },
   { key: "description", label: "Description", cell: (u) => u.description ?? "" },
 ];
-/** The fields the search box can look in, as AA's search chooser. */
+/** The fields the search box can look in. */
 const SEARCH_IN: [string, string][] = [["any", "Any field"], ["username", "User name"], ["name", "Name"], ["email", "E-mail"], ["description", "Description"]];
 /** Group by, one line each (Phase 3.1); Role is the main role. */
 const USER_GROUPS: GroupChoice<CrPerson>[] = [
@@ -331,7 +330,7 @@ function AskBar({ ask, onYes, onNo }: { ask: Ask; onYes: () => void; onNo: () =>
     <Button kind="danger" onClick={onYes}>Reset</Button><Button kind="plain" onClick={onNo}>Cancel</Button></div>;
 }
 
-/** A person's own page, as AA's user page: their details, roles and default runner to change; then sign-in and security. */
+/** A person's own page: their details, roles and default runner to change; then sign-in and security. */
 function UserPage({ api, id, self, roles, runners, onClose, onChanged, onPassword }:
   { api: CrApi; id: string; self: string; roles: string[]; runners: Runner[] | null; onClose: () => void; onChanged: (t: string) => void;
     onPassword: (username: string, password: string) => void }) {

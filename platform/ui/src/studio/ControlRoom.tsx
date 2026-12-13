@@ -86,7 +86,7 @@ const FOLDER_ICON = (sel: boolean) => <span style={{ color: sel ? "#ffffff" : "#
 
 /**
  * The Public tab of the Automation page: One CommandCenter agent repository, laid out as the Private tab (since 1 Nov
- * 2026, as AA's Public workspace mirrors Private): the folders on the left, the chosen folder's sub-folders and agents on
+ * 2026, Public mirrors Private): the folders on the left, the chosen folder's sub-folders and agents on
  * the right. Check out an agent to get a private copy at the same folder path in the workspace (others cannot check it
  * in meanwhile); check it back in from the agent's Check in button. A search looks through every folder.
  */
@@ -94,7 +94,7 @@ const FOLDER_ICON = (sel: boolean) => <span style={{ color: sel ? "#ffffff" : "#
 export type RepoRequest = { act: "checkout" | "clone" | "copy"; path: string };
 
 /**
- * Copy to Private (AA's Copy): the agent's latest version becomes a new agent of your own, in your Private workspace, at
+ * Copy to Private: the agent's latest version becomes a new agent of your own, in your Private workspace, at
  * the name and folder chosen; nothing changes in the repository. Names stay unique across Public and Private.
  */
 export function CopyToPrivate({ api, path, onClose, onCopied }: { api: StudioApi; path: string; onClose: () => void; onCopied: (local: string, note: string) => void }) {
@@ -322,7 +322,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
 }
 
 /**
- * An agent the checked-in agent runs, for the dependency review (as AA's Review dependencies): a new one goes in with
+ * An agent the checked-in agent runs, for the dependency review (Review dependencies): a new one goes in with
  * it (it cannot run without it), one checked out to the person may go in too, and one already in the repository is shown.
  */
 export type CheckInDep = { path: string; name: string; status: string };

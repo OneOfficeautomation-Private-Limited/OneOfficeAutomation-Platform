@@ -73,13 +73,13 @@ class StudioControlRoomTest {
             assertEquals(1, ((Number) in1.get("version")).intValue(), String.valueOf(in1));
             List<Object> bots = (List<Object>) call(sb, "GET", "/api/cr/repo", null, null).get("bots");
             assertEquals("My Bots/Invoice bot.flow.json", ((Map<String, Object>) bots.get(0)).get("path"));
-            // the repository's facts for AA's columns: where it can run, its size, and the code analysis of its latest version
+            // the repository's facts for the list's columns: where it can run, its size, and the code analysis of its latest version
             assertEquals("Any", ((Map<String, Object>) bots.get(0)).get("platform"));
             assertTrue(((Number) ((Map<String, Object>) bots.get(0)).get("size")).intValue() > 0);
             assertEquals("alice", ((Map<String, Object>) bots.get(0)).get("updated_by"));
 
             Map<String, Object> co = call(sb, "POST", "/api/cr/checkout", Map.of("path", "My Bots/Invoice bot.flow.json"), null);
-            assertEquals("My Bots/Invoice bot.flow.json", co.get("local"), "checked out to the same folder path, as AA's check-out");
+            assertEquals("My Bots/Invoice bot.flow.json", co.get("local"), "checked out to the same folder path");
             assertTrue(Files.exists(wsB.resolve("My Bots/Invoice bot.flow.json")), "checked-out copy lands in Bob's private workspace");
             Map<String, Object> blocked = call(sa, "POST", "/api/cr/checkout", Map.of("path", "My Bots/Invoice bot.flow.json"), null);
             assertEquals(409, blocked.get("_status"));
@@ -87,7 +87,7 @@ class StudioControlRoomTest {
             assertEquals("CR.NOT_CHECKED_OUT", ((Map<String, Object>) call(sa, "POST", "/api/cr/checkin", Map.of("local", "My Bots/Invoice bot.flow.json", "comment", "x"), null).get("error")).get("code"));
 
             Path bobCopy = wsB.resolve("My Bots/Invoice bot.flow.json");
-            assertEquals("checked_out", stateOf(sb, "My Bots/Invoice bot.flow.json"), "AA's statuses: checked out to Bob, unchanged");
+            assertEquals("checked_out", stateOf(sb, "My Bots/Invoice bot.flow.json"), "status: checked out to Bob, unchanged");
             Files.writeString(bobCopy, Files.readString(bobCopy).replace("\"v1\"", "\"draft\""));
             assertEquals("checked_out_edited", stateOf(sb, "My Bots/Invoice bot.flow.json"));
             // Revert edits: the copy goes back to the checked-out version
@@ -158,7 +158,7 @@ class StudioControlRoomTest {
             assertEquals("checked_out", stateOf(sb, "Shared/Main.flow.json"));
             assertEquals("checked_in", stateOf(sb, "Shared/Child.flow.json"), "the copied agent is not checked out");
 
-            // Clone (AA): a read-only private copy that does not lock the agent and follows the repository
+            // Clone: a read-only private copy that does not lock the agent and follows the repository
             Files.createDirectories(wsA.resolve("Team"));
             Files.writeString(wsA.resolve("Team/Report.flow.json"), bot.replace("invoice_bot", "report_bot").replace("Invoice bot", "Report"));
             assertEquals(200, call(sa, "POST", "/api/cr/checkin", Map.of("local", "Team/Report.flow.json", "comment", "report"), null).get("_status"));
@@ -173,7 +173,7 @@ class StudioControlRoomTest {
             assertEquals(200, call(sa, "POST", "/api/cr/checkin", Map.of("local", "Team/Report.flow.json", "comment", "v2"), null).get("_status"));
             assertEquals("cloned", stateOf(sb, "Team/Report.flow.json"));
             assertTrue(Files.readString(wsB.resolve("Team/Report.flow.json")).contains("report v2"), "the clone follows the repository's latest version");
-            // Copy to Private (AA): a new agent of Bob's own, with its own id; names stay unique across Public and Private
+            // Copy to Private: a new agent of Bob's own, with its own id; names stay unique across Public and Private
             assertEquals("STUDIO.NAME_TAKEN", ((Map<String, Object>) call(sb, "POST", "/api/cr/copy", Map.of("path", "Team/Report.flow.json", "to", "Team/Report"), null).get("error")).get("code"));
             assertEquals("STUDIO.BAD_NAME", ((Map<String, Object>) call(sb, "POST", "/api/cr/copy", Map.of("path", "Team/Report.flow.json", "to", "Mine/CON"), null).get("error")).get("code"));
             Map<String, Object> cp = call(sb, "POST", "/api/cr/copy", Map.of("path", "Team/Report.flow.json", "to", "Mine/Report copy"), null);
@@ -186,7 +186,7 @@ class StudioControlRoomTest {
             assertEquals(200, call(sb, "POST", "/api/cr/checkout", Map.of("path", "Team/Report.flow.json"), null).get("_status"));
             assertEquals("checked_out", stateOf(sb, "Team/Report.flow.json"));
 
-            // F1: the files kept in One CommandCenter, as Studio's file fields list them (AA's Control Room files)
+            // F1: the files kept in One CommandCenter, as Studio's file fields list them (Control Room files)
             assertEquals(200, call(crUrl, "PUT", "/api/repo/files?path=Templates/rates.csv", "a,b", aliceToken).get("_status"));
             List<Object> repoFiles = (List<Object>) call(sb, "GET", "/api/cr/files", null, null).get("files");
             assertTrue(repoFiles.stream().anyMatch(f -> "Templates/rates.csv".equals(((Map<String, Object>) f).get("path"))), String.valueOf(repoFiles));

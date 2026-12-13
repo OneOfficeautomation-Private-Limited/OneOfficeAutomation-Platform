@@ -18,7 +18,7 @@ function show(step: FlowStep, variables = [{ name: "customer", type: "String" }]
   return { state, again };
 }
 
-describe("Run Agent (14 Nov 2026, items D and E, as AA's Task Bot Run)", () => {
+describe("Run Agent (14 Nov 2026, items D and E)", () => {
   afterEach(cleanup);
 
   it("shows the chosen agent by folder and name, never its file name", () => {

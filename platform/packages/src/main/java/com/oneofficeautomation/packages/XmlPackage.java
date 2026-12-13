@@ -27,7 +27,7 @@ public final class XmlPackage {
         try { return Files.readString(p); } catch (IOException e) { throw new ActionException("FILE.IO_ERROR", e.getMessage(), "Check that the file or folder exists, is not open in another program, and that the runner's account may read and write it.", true); }
     }
 
-    // ---------- sessions: Start session, End session and the session field of later steps (AA parity, 21 Nov 2026) ----------
+    // ---------- sessions: Start session, End session and the session field of later steps (21 Nov 2026) ----------
 
     static final String DEFAULT_SESSION = "xml";
     private static final String D_SESSION = "Work on the XML of this session (Start session) instead of a file or text; changes stay in the session until End session saves them.";

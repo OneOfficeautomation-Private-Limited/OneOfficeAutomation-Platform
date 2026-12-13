@@ -841,7 +841,7 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
     // ===================== its tasks, in the kernel's Task inbox =====================
 
     /**
-     * A workflow task's workflow (its name), the run's reference and the stage bar, as AA's task list shows them; for
+     * A workflow task's workflow (its name), the run's reference and the stage bar, as the task list shows them; for
      * an approval its own button labels and whether a rejection needs a reason.
      */
     public Map<String, Object> describe(Map<String, Object> task, Map<Object, Map<String, Object>> runs) {

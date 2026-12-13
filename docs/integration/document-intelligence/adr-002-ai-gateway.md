@@ -13,9 +13,8 @@ Three parts of the product call AI models today, each in its own way:
 | One Chat | Its own calls to Anthropic and OpenAI, plus its own small model | Its own settings | None shared |
 
 So the same rules (allowed models, masking, budgets, region, audit) are applied three ways, or not at all, and every
-new provider or model has to be added up to three times. The leading products route every AI call through one
-gateway (UiPath AI Trust Layer, model connections in ABBYY and Automation Anywhere, model aliases in Azure Content
-Understanding; LiteLLM as an open-source example).
+new provider or model has to be added up to three times. Routing every AI call through one gateway applies the
+rules once, for every caller.
 
 ## Decision
 

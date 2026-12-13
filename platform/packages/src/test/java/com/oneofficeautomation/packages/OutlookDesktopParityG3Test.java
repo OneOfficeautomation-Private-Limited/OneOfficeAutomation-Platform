@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * G3 (AA parity, 22 Nov 2026), Outlook desktop against the stand-in Outlook of {@link OutlookDesktopPackageTest}: the
+ * G3 (22 Nov 2026), Outlook desktop against the stand-in Outlook of {@link OutlookDesktopPackageTest}: the
  * mailbox named once, delete/move/save every email the filters find, save one email, a folder check, copies, files and
  * HTML on reply and forward, attachments saved over, and the loop's new filters.
  */

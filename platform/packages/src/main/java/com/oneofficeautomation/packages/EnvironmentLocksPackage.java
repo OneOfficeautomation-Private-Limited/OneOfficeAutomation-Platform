@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
- * Environment locks (gap G33, after Blue Prism's environment locks): a named lock that only one run holds at a time,
+ * Environment locks (gap G33): a named lock that only one run holds at a time,
  * so two agents never use the same single-user system together, such as one SAP login or one shared mailbox session.
  * <p>
  * With One CommandCenter the locks are kept there and shared by every runner; the Bot Agent relays each request and

@@ -14,7 +14,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Commands added after comparing the web use cases with AA: click method, waits on conditions, element text, any-of, lists, pages. */
+/** Commands added for the web use cases: click method, waits on conditions, element text, any-of, lists, pages. */
 class BrowserCommandsTest {
     static final String PAGE = """
         <html><head><title>Shop</title></head><body>

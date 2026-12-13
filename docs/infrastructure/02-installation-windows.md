@@ -184,7 +184,7 @@ code 5. Run setup again with `-DocFlow` to retry.
 
 ## 4a. MSI: the guided install (Express and Custom)
 
-Double-clicking `ooa-<version>.msi` (added 14 Nov 2026) shows a guided install, as AA's installer does:
+Double-clicking `ooa-<version>.msi` (added 14 Nov 2026) shows a guided install:
 
 1. **What is this computer for?** One CommandCenter, a Runner, or Files only (set the computer up later).
 2. One CommandCenter: **Express** (a Windows service on port 8720 with the built-in evaluation database) or

@@ -130,7 +130,7 @@ public final class ActionContext {
     /**
      * Where a step saves a file: the path given; inside it when it is a folder (or ends with / or \), under
      * {@code fileName}; or, when no path is given, in this run's temporary folder, so a later step can use the path the
-     * step returns (as AA's file variables, without choosing a folder). The parent folder is created.
+     * step returns (without choosing a folder). The parent folder is created.
      */
     public Path outputPath(String given, String fileName) {
         String safe = fileName == null || fileName.isBlank() ? "file" : fileName.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").strip();
@@ -158,7 +158,7 @@ public final class ActionContext {
     public static final String SHARED_SESSIONS = "\u0000shared";
 
     /**
-     * Lets agents that this agent runs (Run agent) use the named session, as AA's global sessions: they find it under
+     * Lets agents that this agent runs (Run agent) use the named session, as global sessions: they find it under
      * the same name and leave it open when they end. Without it a child only gets sessions with "same session" on.
      */
     @SuppressWarnings("unchecked")
@@ -209,7 +209,7 @@ public final class ActionContext {
     }
 
     /**
-     * G4 (AA parity): checks again every 300 ms until the check is true or the seconds have passed (0 checks once);
+     * G4: checks again every 300 ms until the check is true or the seconds have passed (0 checks once);
      * a stopped run ends the wait. Conditions use it for their "keep trying" option.
      */
     public boolean keepTrying(double seconds, java.util.function.BooleanSupplier check) {

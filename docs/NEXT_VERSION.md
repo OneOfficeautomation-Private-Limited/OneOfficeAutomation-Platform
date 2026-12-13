@@ -9,13 +9,13 @@ session: what the draft contains, what is still open, and how to run and test it
 
 ONEOFFICEAUTOMATION is One CommandCenter, OneAgentStudio, and the OneRunner. They are started together on this PC by
 `platform/scripts/start-ooa.bat`. The code layout is described in [ONEOFFICEAUTOMATION architecture collection](architecture/README.md), and every
-command is listed in [COMMAND_CATALOG.md](COMMAND_CATALOG.md).
+command is listed in [the command catalogue (research)](research/COMMAND_CATALOG.md).
 
-This version adds the results of a full comparison with Automation Anywhere (AA) Community Edition:
+This version adds the results of a review against 26 use cases:
 
-- **26 use cases built in both products.** The cases are P1–P6 (public websites), W1–W10 (local demo web apps),
-  D1–D5 (desktop) and O1–O5 (Office, mail, REST, AI). Ours are in `examples/use-cases/`; AA's are in the AA folder
-  **Bots\Use cases**. See [research/use-cases.md](research/use-cases.md).
+- **26 use cases built as agents.** The cases are P1–P6 (public websites), W1–W10 (local demo web apps),
+  D1–D5 (desktop) and O1–O5 (Office, mail, REST, AI). They are in `examples/use-cases/`.
+  See [research/use-cases.md](research/use-cases.md).
 - **Command-by-command review.** The step tables for every case are in
   [research/use-case-command-review.md](research/use-case-command-review.md).
 - **The gap list, with what was fixed.** See [research/use-case-gaps.md](research/use-case-gaps.md). In short:
@@ -51,7 +51,6 @@ The details are in [research/use-case-gaps.md](research/use-case-gaps.md).
 | O25 / F2 | Excel: SharePoint and OneDrive paths |
 | O11 | **Done 2026-10-30**: a desktop capture or recording puts the window in a numbered window variable (`$Window_1`), shared by every step in that window |
 | Sessions | Excel and Word steps should fill in the open session by themselves, instead of custom session names |
-| AA side | 9 of 16 web cases pass with Capture in AA. P2–P6, W4 and W9 fail on AA limits (id-only DOM XPaths, tables, off-screen elements, password boxes). A real recording of the failing elements would finish them |
 
 ## Run and test
 
@@ -72,8 +71,5 @@ The details are in [research/use-case-gaps.md](research/use-case-gaps.md).
   Classic Studio's `studio.js` was removed on 2026-10-30.
 - **Java signatures:** new action inputs go at the end of the Java method, with an unannotated overload keeping the
   old signature for existing callers.
-- **AA:** the user signs in. Only the use-case bots in **Bots\Use cases** may be changed, and AA behaviour is
-  described in our own words. An AA run is tied to the open editor page: navigating, a dialog or resizing the page
-  cancels it.
-- **W cases:** W1–W10 open the demo pages in `C:\Users\virup\OOA Workspace\Use cases\site`. For AA they need
+- **W cases:** W1–W10 open the demo pages in `C:\Users\virup\OOA Workspace\Use cases\site`. To serve them over HTTP, use
   `python -m http.server 8781 --bind 127.0.0.1 --directory "<that folder>"`.

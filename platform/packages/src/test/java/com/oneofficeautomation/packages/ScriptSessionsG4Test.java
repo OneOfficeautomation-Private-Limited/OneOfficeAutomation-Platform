@@ -10,7 +10,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G4 (AA parity, 22 Nov 2026): Python, JavaScript and VBScript sessions that keep what one step defines for the next,
+ * G4 (22 Nov 2026): Python, JavaScript and VBScript sessions that keep what one step defines for the next,
  * and a .NET assembly session with objects kept by name, typed and named arguments and Read assembly. Each part is
  * skipped when its interpreter is not installed.
  */

@@ -722,7 +722,7 @@ public final class Runner {
                 String name = e.getKey();
                 Map<String, Object> v = e.getValue();
                 boolean isInput = java.util.Arrays.asList("input", "in_out").contains(v.get("direction"));
-                // as AA (14 Nov 2026): an input given as nothing (null, or empty text for a type that is not text) counts
+                // 14 Nov 2026: an input given as nothing (null, or empty text for a type that is not text) counts
                 // as not given: its default applies, and only a Required one stops the run
                 if (isInput && inputs.containsKey(name) && !givenEmpty(inputs.get(name), (String) v.get("type"))) {
                     Object val = inputs.get(name);
@@ -746,7 +746,7 @@ public final class Runner {
                             v.get("description") != null ? (String) v.get("description") : "Provide a " + v.get("type") + " value for '" + name + "'.");
                 }
             }
-            // as AA: a variable with no value starts empty for its type (text "", an empty list, dictionary or table, No),
+            // a variable with no value starts empty for its type (text "", an empty list, dictionary or table, No),
             // so steps that read it carry on; a Number or a date stays empty until something sets it
             for (var e : declared.entrySet()) {
                 String name = e.getKey(), type = String.valueOf(e.getValue().get("type"));
@@ -1155,7 +1155,7 @@ public final class Runner {
                     Object fix = resolve(a.get("suggested_fix"));
                     Object details = resolve(a.get("details"));
                     boolean retryable = Boolean.TRUE.equals(Values.coerce(resolve(a.get("retryable")), "Boolean", "retryable"));
-                    // the message is optional, as AA's Throw (command review C6): without one, the code says what happened
+                    // the message of Throw is optional (command review C6): without one, the code says what happened
                     String code = Values.text(resolve(a.get("code")));
                     Object msg = resolve(a.get("message"));
                     String message = msg == null || Values.text(msg).isBlank() ? "Error " + code : Values.text(msg);

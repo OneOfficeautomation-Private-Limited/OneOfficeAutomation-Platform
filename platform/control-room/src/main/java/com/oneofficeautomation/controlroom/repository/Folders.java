@@ -128,8 +128,8 @@ public final class Folders {
     }
 
     /**
-     * A check-in into a folder the repository does not have yet makes it, and every missing folder above it, as AA's
-     * check-in does with the Create folder permission: here that is edit access, as for New folder, which check-in has
+     * A check-in into a folder the repository does not have yet makes it, and every missing folder above it; the
+     * permission needed is edit access, as for New folder, which check-in has
      * already required. Each made folder is recorded in the Audit Trail as made by that check-in.
      */
     public void makeForCheckIn(User by, String agentPath, String ip) {

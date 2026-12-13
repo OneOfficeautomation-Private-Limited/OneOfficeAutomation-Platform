@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * K6 (command review, batch 10): Active Directory over LDAPS and StartTLS with a certificate from the company's own CA
- * (here a self-signed one), trusted through ca_file; AA's LDAP://host/base address form.
+ * (here a self-signed one), trusted through ca_file; the LDAP://host/base address form.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ActiveDirectoryTlsTest {
@@ -77,7 +77,7 @@ class ActiveDirectoryTlsTest {
             ActionException e = assertThrows(ActionException.class, () -> ad.connect(c1, ldaps, "CN=admin,DC=acme,DC=test", new SecureString("pw", "t"), null, "ad", 5, 10, true, false, null));
             assertEquals("AD.CERTIFICATE_NOT_TRUSTED", e.code(), e.getMessage());
             ad.connect(c1, ldaps, "CN=admin,DC=acme,DC=test", new SecureString("pw", "t"), null, "ad", 5, 10, true, false, ca.toString());
-            assertEquals(1, count(ad, c1), "LDAPS with the CA file, base DN from AA's address form");
+            assertEquals(1, count(ad, c1), "LDAPS with the CA file, base DN from the LDAP://host/base address");
 
             ActionContext c2 = ctx();
             ad.connect(c2, "ldap://127.0.0.1:" + ldap.getListenPort("starttls"), "CN=admin,DC=acme,DC=test", new SecureString("pw", "t"), "DC=acme,DC=test", "ad", 5, 10, true, true, ca.toString());

@@ -7,8 +7,8 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Platform > Templates (review round, 26 Nov 2026; until then Build > Agent Templates), built as AA's Bot Store
- * and UiPath's Marketplace (checked 31 Oct 2026): the administrators' template library. Ready-made agents from
+ * Manage > Platform > Templates (review round, 26 Nov 2026; until then Build > Agent Templates; reviewed
+ * 31 Oct 2026): the administrators' template library. Ready-made agents from
  * ONEOFFICEAUTOMATION and, where the service allows, shared in your region; Install into a folder (agents already
  * there are kept); a signed catalogue file for One CommandCenter without internet access. Developers use templates from
  * Create > Start from > Template and share theirs with "Share as template..." on an agent's row menu in Build > Agents.

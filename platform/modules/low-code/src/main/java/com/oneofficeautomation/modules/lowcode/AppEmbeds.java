@@ -22,8 +22,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Apps embedded in other web pages (gap G68, after AA's Automation Co-Pilot for Salesforce and ServiceNow, and Teams
- * tabs): an app maker makes an embed link for an app, naming the sites allowed to show it in a frame (Salesforce,
+ * Apps embedded in other web pages (gap G68, for pages such as Salesforce, ServiceNow
+ * and Teams tabs): an app maker makes an embed link for an app, naming the sites allowed to show it in a frame (Salesforce,
  * ServiceNow, an intranet). The link is /embed/&lt;id&gt;#k=&lt;key&gt;:
  * <ul>
  * <li>The key is in the URL's fragment, which browsers never send to servers or in Referer headers; the page sends

@@ -1,7 +1,7 @@
 """Governance building blocks used by the agent runtime and One CommandCenter:
 
 AuditLog    append-only, hash-chained audit events (NFR-011, FR-CC-ADM007)
-Policy      permissions x scopes, like AA custom roles (FR-CC-ADM004); OPA/Rego in production
+Policy      permissions x scopes, as custom roles (FR-CC-ADM004); OPA/Rego in production
 Repository  immutable automation versions with production pointer and check-in
             comments (FR-CC-AUT004/005); PostgreSQL in production"""
 from __future__ import annotations

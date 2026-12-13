@@ -82,7 +82,7 @@ export function desktopWindowVariable(flow: Flow, w: DesktopWindow, description?
 }
 
 /**
- * After a desktop capture: the object's window goes into a window variable, as Capture does in AA, so steps in the same
+ * After a desktop capture: the object's window goes into a window variable, so steps in the same
  * window share it. A preset window (the one in front, the desktop, the taskbar) or one without a title stays in the step.
  */
 export function shareDesktopWindow(flow: Flow, obj: Captured): { flow: Flow; obj: Captured; name?: string } {

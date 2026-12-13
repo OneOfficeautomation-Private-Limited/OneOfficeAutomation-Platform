@@ -758,7 +758,7 @@ public final class ControlRoomServer {
                 else if (m.equals("GET") && route.equals("me/sessions")) sendJson(ex, 200, Map.of("sessions", cr.myAccount.sessions(u, token(ex))));
                 else if (m.equals("POST") && route.equals("me/sessions/end-others")) sendJson(ex, 200, Map.of("ended", cr.myAccount.signOutOthers(u, token(ex), ip)));
                 else if (m.equals("GET") && route.equals("me/devices")) sendJson(ex, 200, cr.myAccount.devices(u));
-                // stage B (as AA's My settings): edit the profile, choose the default runner, connect this computer, device credentials
+                // stage B (My settings): edit the profile, choose the default runner, connect this computer, device credentials
                 else if (m.equals("PUT") && route.equals("me/profile")) { cr.myAccount.updateProfile(u, map(body(ex)), ip); sendJson(ex, 200, cr.myAccount.profile(u)); }
                 else if (m.equals("GET") && route.equals("me/runner-choices")) sendJson(ex, 200, Map.of("runners", cr.myAccount.runnerChoices(u)));
                 else if (m.equals("PUT") && route.equals("me/default-runner")) { cr.myAccount.chooseDefault(u, (String) map(body(ex)).get("device_id"), ip); sendJson(ex, 200, cr.myAccount.devices(u)); }

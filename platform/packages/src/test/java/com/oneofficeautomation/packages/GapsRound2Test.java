@@ -14,7 +14,7 @@ import java.util.*;
 import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Second round of Automation Anywhere gap items (calendar, logging, capture, services, JSON schema and more). */
+/** Second round of gap items (calendar, logging, capture, services, JSON schema and more). */
 class GapsRound2Test {
     static String code(org.junit.jupiter.api.function.Executable e) { return assertThrows(ActionException.class, e).code(); }
     @SuppressWarnings("unchecked") static Map<String, Object> m(Object o) { return (Map<String, Object>) o; }

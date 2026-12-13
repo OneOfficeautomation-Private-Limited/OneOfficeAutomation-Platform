@@ -64,9 +64,9 @@ the tenant's address name.
 
 | Permission | Roles that have it | Allows |
 | --- | --- | --- |
-| `docs.view` | viewer, bot runner, bot creator, admin | See processes, documents, document types, reference data, engines |
-| `docs.review` | bot runner, bot creator, admin | Review documents (Task inbox and the review screen) |
-| `docs.manage` | bot creator, admin | Add documents; change processes, document types, reference data; Test lab |
+| `docs.view` | viewer, Agent operator, Agent builder, admin | See processes, documents, document types, reference data, engines |
+| `docs.review` | Agent operator, Agent builder, admin | Review documents (Task inbox and the review screen) |
+| `docs.manage` | Agent builder, admin | Add documents; change processes, document types, reference data; Test lab |
 | `docs.engines` | admin (or a custom role) | Engines, routing, cloud opt-in, engine keys |
 
 **Folders.** A process can be put in a platform folder (the folders of the Agent repository). That folder's

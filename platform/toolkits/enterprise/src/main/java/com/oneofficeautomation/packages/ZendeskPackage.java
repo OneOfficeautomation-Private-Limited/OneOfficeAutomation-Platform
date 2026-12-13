@@ -705,7 +705,7 @@ public final class ZendeskPackage {
 
     public Map<String, Object> listTicketFields(ActionContext ctx, String site, String email, Object apiToken, Object oauth) { return listTicketFields(ctx, site, email, apiToken, oauth, null); }
 
-    // ------------------------------------------------------------------ Item 9 (AA parity): sign in once with a saved connection
+    // ------------------------------------------------------------------ Item 9: sign in once with a saved connection
 
     @Action(id = "connect", name = "Connect", category = "Connection",
             description = "Sign in once with a saved connection: the later Zendesk steps of this agent use it unless they choose another.",

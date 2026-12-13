@@ -152,8 +152,8 @@ Commands:
                        md section 12).
   directory          The global directory of a SaaS service with several
                        regions.
-  migrate            Turn Automation Anywhere bots (JSON) or UiPath workflows (.
-                       xaml) into OOA agents, with a report.
+  migrate            Turn bots exported from another automation tool (JSON bots
+                       or .xaml workflows) into OOA agents, with a report.
   repo               One CommandCenter's agent repository from a build
                        pipeline, with an API key from the environment
                        (OOA_API_KEY).
@@ -330,16 +330,16 @@ Check a release's signed manifest and every file it lists.
 ### ooa release sign
 
 ```text
-Usage: ooa release sign [-h] --dir=DIR --key=FILE [--out=FILE] [--requires=RULES]
-                        --version=V
+Usage: ooa release sign [-h] --dir=DIR --key=FILE [--out=FILE]
+                        [--requires=RULES] --version=V
 Sign a release folder's manifest (vendor build).
       --dir=DIR          The release folder.
   -h, --help             Show this help.
       --key=FILE         The vendor private key.
       --out=FILE         The manifest to write.
       --requires=RULES   Who may download each file: PATTERN=RULE pairs
-                           separated by ; (rules: public, any-licence,
-                           edition:NAME, feature:CODE; default any-licence).
+                           separated by ; (rules: public, any-licence, edition:
+                           NAME, feature:CODE; default any-licence).
       --version=V        The release version.
 ```
 
@@ -1014,9 +1014,9 @@ Start the directory (config/ooa-directory.properties lists the regions).
 
 ```text
 Usage: ooa migrate [-h] FROM SOURCE OUT
-Turn Automation Anywhere bots (JSON) or UiPath workflows (.xaml) into OOA
-agents, with a report.
-      FROM     aa or uipath.
+Turn bots exported from another automation tool (JSON bots or .xaml workflows)
+into OOA agents, with a report.
+      FROM     json or xaml: the kind of export.
       SOURCE   A bot file, or a folder of them.
       OUT      The folder for the agents and migration-report.json.
   -h, --help   Show this help.

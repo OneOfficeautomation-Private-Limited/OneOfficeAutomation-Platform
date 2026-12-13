@@ -127,8 +127,8 @@ export function CollectionField({ id, name, type, value, onCommit, apply }: Fiel
 // ------------------------------------------------------------------ files and folders
 
 /**
- * A path typed in (with the variable list), or chosen with Browse… on its right, as AA's file fields (pickers, 14 Nov
- * 2026): on this computer, or (files) one kept in One CommandCenter (F1, as AA's Control Room file), which is also added
+ * A path typed in (with the variable list), or chosen with Browse… on its right (pickers, 14 Nov
+ * 2026): on this computer, or (files) one kept in One CommandCenter (F1), which is also added
  * to the agent's files, so the runner gets it before the run.
  */
 export function FileField({ id, name, value, fallback, onCommit, apply, folder, rules = false }: FieldProps & { folder: boolean; rules?: boolean }) {
@@ -393,7 +393,7 @@ export function isWindowTitle(action: string, name: string, spec?: { "x-ooa-labe
  * open on this computer. The title has the whole width; the picker sits under it (U1), so a long title stays readable.
  */
 /**
- * A printer by name (G2, AA parity): typed or a $variable, or chosen from the printers of this computer, the default
+ * A printer by name (G2): typed or a $variable, or chosen from the printers of this computer, the default
  * marked. On a runner the same name must exist there.
  */
 export function PrinterField({ id, name, value, fallback, onCommit, apply }: Omit<FieldProps, "apply"> & { apply?: FieldProps["apply"] }) {

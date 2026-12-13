@@ -4,7 +4,7 @@ import { branchesOf, jumps, meta, numbers, STEP_TYPES, str, typeLabel, type Step
 /**
  * A workflow drawn as a diagram (review round, 26 Nov 2026, design A on the canvas): Start, then the steps top to bottom,
  * numbered; a Parallel step's branches side by side, joined below; a decision's ways as labelled chips, each pointing
- * to the step it goes to (hovering or selecting one marks that step, as AA marks a Go to's target); End. The same
+ * to the step it goes to (hovering or selecting one marks that step, as a Go to's target); End. The same
  * drawing serves Studio's editor (steps to select, places to drop new ones) and Run > Workflow runs (each step coloured
  * by what happened in the run).
  */

@@ -150,7 +150,7 @@ public final class Platform {
         DEFAULTS.put("mcp_oauth_scope", "");
         DEFAULTS.put("outbound_proxy", "");
         DEFAULTS.put("outbound_proxy_bypass", "");
-        // sign-in and security, as AA's, UiPath's and Blue Prism's (Settings item 4, 1 Nov 2026)
+        // sign-in and security (Settings item 4, 1 Nov 2026)
         DEFAULTS.put("password_needs_mixed_case", 0);   // upper- and lower-case letters
         DEFAULTS.put("password_needs_symbol", 0);       // a character that is not a letter or digit
         DEFAULTS.put("password_min_days", 0);           // days before a new password may be changed again

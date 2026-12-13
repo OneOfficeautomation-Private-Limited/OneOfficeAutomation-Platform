@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * G4 (AA parity, 22 Nov 2026): a Python, Node.js, VBScript or .NET (PowerShell) process kept running for the steps of a
+ * G4 (22 Nov 2026): a Python, Node.js, VBScript or .NET (PowerShell) process kept running for the steps of a
  * run, so what one step defines (variables, functions, loaded modules, objects) is there for the next. A small host
  * program reads one request at a time from standard input and answers with one line that starts with a marker; whatever
  * the code printed before it is the step's output. Closed with its process tree when the run ends or by Close session.

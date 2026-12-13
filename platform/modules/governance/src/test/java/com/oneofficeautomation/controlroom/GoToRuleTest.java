@@ -10,7 +10,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Command review C8 (9 Nov 2026): Go to stays, with a hint (AA keeps its Goto for migrated bots only). */
+/** Command review C8 (9 Nov 2026): Go to stays, with a hint. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GoToRuleTest {
     Db db; ControlRoom cr;

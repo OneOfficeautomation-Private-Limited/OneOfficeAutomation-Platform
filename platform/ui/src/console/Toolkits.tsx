@@ -6,13 +6,12 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Agent ToolKits, built as AA's Packages (checked against AA's docs, UiPath's libraries and feeds, and Blue
- * Prism's objects, 31 Oct 2026): each toolkit with its versions (default first), actions, how many agents use it and
- * whether it is on. Switching off warns how many agents stop (AA warns the same). A toolkit opens with the agents that
- * use it and the version range each requires, and updates them to a new range (AA's "update bots to the default
- * version"). Your own toolkits are signed jars from trusted publishers.
+ * Manage > Agent ToolKits (reviewed 31 Oct 2026): each toolkit with its versions (default first), actions, how many agents use it and
+ * whether it is on. Switching off warns how many agents stop. A toolkit opens with the agents that
+ * use it and the version range each requires, and updates them to a new range (such as the default
+ * version). Your own toolkits are signed jars from trusted publishers.
  * Review round 2 (31 Oct 2026): one line per toolkit (its id on hover), switching only from the menu, a toolkit opening as
- * its own page (as AA's package View: Agents that use it, Details), and Stop trusting and deleting a version asked first.
+ * its own page (Agents that use it, Details), and Stop trusting and deleting a version asked first.
  */
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.flow\.json$/, "");
 const folderOf = (p: string) => p.split("/").slice(0, -1).join("/");

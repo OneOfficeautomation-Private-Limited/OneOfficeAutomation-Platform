@@ -237,7 +237,7 @@ describe("new Studio", () => {
     expect(await screen.findByRole("dialog", { name: /Rename Finance/ })).toBeTruthy();   // that folder, not the one chosen in the tree
   });
 
-  it("chooses the lists' columns as AA's: Platform, Label, Code analysis, Size, Modified by", async () => {
+  it("chooses the lists' columns: Platform, Label, Code analysis, Size, Modified by", async () => {
     const { api } = fakeServer();
     await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
     render(<App api={api} />);
@@ -265,7 +265,7 @@ describe("new Studio", () => {
     expect(row.textContent).toContain("Agent");
   });
 
-  it("creates in AA's order: folder, then Create, then the type, then the name", async () => {
+  it("creates in this order: folder, then Create, then the type, then the name", async () => {
     const { api, created } = fakeServer();
     render(<App api={api} />);
     const tree = await screen.findByRole("tree", { name: "Folders" });
@@ -349,7 +349,7 @@ describe("new Studio", () => {
     expect((screen.getByLabelText("path") as HTMLInputElement).value).toBe("$workbook");
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Variables" }));
     expect(await screen.findByText("$workbook$")).toBeTruthy();
-    // with no step selected, Properties has the agent's own id and description (AA's bot properties)
+    // with no step selected, Properties has the agent's own id and description
     fireEvent.keyDown(steps, { key: "Escape" });
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Properties" }));
     fireEvent.click(await screen.findByRole("button", { name: "Change the id…" }));   // under Advanced, changed only on purpose
@@ -621,7 +621,7 @@ describe("new Studio", () => {
     expect(saved.steps[1].children[0].args.message).toMatch(/\$note/);
   });
 
-  it("opens a step's Properties on a click and folds Details on a second click of the same step, as AA's editor", async () => {
+  it("opens a step's Properties on a click and folds Details on a second click of the same step", async () => {
     render(<App api={fakeServer().api} />);
     const steps = await openIntake();
     const toggle = () => screen.getByRole("button", { name: /^(Show|Hide) details$/ });
@@ -711,7 +711,7 @@ describe("new Studio", () => {
     fireEvent.click(stepButton(steps, "Open workbook"));
     addFromLibrary(/^Core/, "Run agent");
     await chooseAgent("Look up order");
-    fireEvent.click(await screen.findByLabelText("Give a value for order_id"));   // ticked first, as in AA
+    fireEvent.click(await screen.findByLabelText("Give a value for order_id"));   // ticked first
     const input = await screen.findByLabelText("Input order_id");
     fireEvent.change(input, { target: { value: "1001" } });
     fireEvent.blur(input);
@@ -1001,7 +1001,7 @@ describe("new Studio", () => {
     expect(await screen.findByText("Stopped at a step", {}, { timeout: 3000 })).toBeTruthy();
   });
 
-  it("has AA's editor keys: fold with [ and ], every breakpoint off with Shift+F9, find with Ctrl+Shift+F, Enter to the settings", async () => {
+  it("has the editor keys: fold with [ and ], every breakpoint off with Shift+F9, find with Ctrl+Shift+F, Enter to the settings", async () => {
     render(<App api={fakeServer().api} />);
     const steps = await openIntake();
     fireEvent.click(stepButton(steps, "Loop"));
@@ -1056,7 +1056,7 @@ describe("new Studio", () => {
     expect(labels2).toEqual(expect.arrayContaining(["Open Properties", "Open Triggers", "Open Dependencies"]));
   });
 
-  it("lists the triggers beside the actions, as AA's editor: a workspace trigger opens Details, One CommandCenter's its Create trigger", async () => {
+  it("lists the triggers beside the actions: a workspace trigger opens Details, One CommandCenter's its Create trigger", async () => {
     render(<App api={fakeServer().api} />);
     await openIntake();
     fireEvent.click(screen.getByRole("button", { name: /^Triggers/ }));
@@ -1432,7 +1432,7 @@ describe("new Studio", () => {
     fireEvent.change(screen.getByLabelText("Other error codes"), { target: { value: "BUSINESS.ERROR" } });
     fireEvent.blur(screen.getByLabelText("Other error codes"));
     expect(within(steps).getByRole("button", { name: "Catch FILE_NOT_FOUND, BUSINESS.ERROR" })).toBeTruthy();
-    // item 19: AA's Catch fields in AA's order, each variable field a choice of variables with + New variable
+    // item 19: the Catch fields in order, each variable field a choice of variables with + New variable
     const labels = ["Anything not found", "On error, continue with the next step", "Keep the error message in", "Keep the line number in", "Keep the whole error in",
       "Take a screenshot when it catches an error", "Raise the error again after these steps"];
     const at = labels.map((l) => screen.getByLabelText(new RegExp("^" + l)));
@@ -1716,7 +1716,7 @@ describe("new Studio", () => {
     await captureWeb(steps);
     expect(created).toContainEqual({ capture: { url: "https://example.com/", browser: "edge" } });
     expect(await screen.findByText("Example")).toBeTruthy();   // the page it was captured on
-    // the window as it was, with the element outlined, as AA shows a capture; it opens larger
+    // the window as it was, with the element outlined; it opens larger
     expect(screen.getByRole("img", { name: /^The window when it was captured/ })).toBeTruthy();
     expect((document.querySelector(".st-cap-win-box") as HTMLElement).style.left).toBe("10%");
     expect(screen.getByRole("img", { name: "Captured element" })).toBeTruthy();
@@ -1985,7 +1985,7 @@ describe("new Studio", () => {
     expect(await screen.findByRole("form", { name: "Sign in to One CommandCenter" })).toBeTruthy();
   });
 
-  it("shows each private item's status as AA's, and checks in, undoes a check-out and reverts edits from the list", async () => {
+  it("shows each private item's status, and checks in, undoes a check-out and reverts edits from the list", async () => {
     const { api, created } = fakeServer();
     await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); await api.crCheckout("Finance/Invoice intake.flow.json"); });
     render(<App api={api} />);
@@ -2044,7 +2044,7 @@ describe("new Studio", () => {
     expect(within(dialog).getByText(/as ravi/)).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("What changed"), { target: { value: "Adds a note" } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /Make this the live version/ }));
-    // the review of the agents it runs (AA's Review dependencies): a new one goes in with it, first
+    // the review of the agents it runs (Review dependencies): a new one goes in with it, first
     const review = within(dialog).getByRole("group", { name: "Agents it runs" });
     const lookup = within(review).getByRole("checkbox") as HTMLInputElement;
     expect(lookup.checked && lookup.disabled).toBe(true);
@@ -2154,7 +2154,7 @@ describe("new Studio", () => {
     expect(localStorage.getItem("ooa.studio.display.singleKeys")).toBe("false");
   });
 
-  it("asks which window to record in, as AA does: browser tabs, application windows, and browsers that are not connected", async () => {
+  it("asks which window to record in: browser tabs, application windows, and browsers that are not connected", async () => {
     const { api, created, setWindows } = fakeServer();
     setWindows([
       { source: "browser", title: "Search - Firefox tab", url: "https://www.example.com/search", browser: "firefox", tab_id: 1, connector: true },

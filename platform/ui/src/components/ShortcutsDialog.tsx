@@ -4,7 +4,7 @@ import { usePersistent } from "./usePersistent";
 import { keyOf, shortcutsFor } from "./shortcuts";
 
 /**
- * The Keyboard shortcuts dialog (? or the Help menu), grouped by area, as AA's editor lists its shortcuts. It holds the
+ * The Keyboard shortcuts dialog (? or the Help menu), grouped by area. It holds the
  * per-person switch for single-character shortcuts (WCAG 2.1.4), kept in this browser.
  */
 export function ShortcutsDialog({ app, onClose }: { app: "studio" | "console"; onClose: () => void }) {

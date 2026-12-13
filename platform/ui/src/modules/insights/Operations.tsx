@@ -10,8 +10,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Monitor > Operations, rebuilt from today's console with AA's Bot Insight operational dashboards, UiPath
- * Monitoring and Blue Prism Hub's utilisation heatmap in mind (checked 31 Oct 2026): how agents ran over a period, for
+ * Monitor > Operations, rebuilt from today's console (reviewed 31 Oct 2026): how agents ran over a period, for
  * all agents or one runner, agent or way of starting; each figure compared with the period before; when runs start
  * (weekday by hour, in the viewer's time zone); why runs failed; the agents that run most, take longest and fail most;
  * each runner and way of starting; a CSV of each list; an agent's statistics with its output profile.
@@ -121,7 +120,7 @@ export function Operations({ api, user, tabs, part = "lists" }: { api: CrApi; us
       {!o && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
       {o && t && <>
         <div className="cc-sums" role="group" aria-label="Figures">
-          {/* AA's Bots dashboard order: all runs, then succeeded, in progress, failed and stopped */}
+          {/* order: all runs, then succeeded, in progress, failed and stopped */}
           <a className="cc-sum" href={activity({})}><strong>{t.runs.toLocaleString()}</strong><span>Runs · {change(t.runs, p?.runs) || label}</span></a>
           <a className="cc-sum" href={activity({ status: "success" })}><strong>{t.success.toLocaleString()}</strong>
             <span>Succeeded · {rate(t.success_rate)}{p && p.success_rate != null && t.success_rate != null ? " · " + change(t.success_rate, p.success_rate, true) : ""}</span></a>
@@ -200,7 +199,7 @@ function StatTable<R extends RunStats>({ rows, first, cell, label, extra = [] }:
   </table></div>;
 }
 
-/** Runs per week (from Monday, the latest 8), each bar split by how its runs ended, as AA's weekly status chart. */
+/** Runs per week (from Monday, the latest 8), each bar split by how its runs ended (a weekly status chart). */
 function WeekBars({ days }: { days: OpsData["by_day"] }) {
   const pad = (n: number) => String(n).padStart(2, "0");
   const weeks = new Map<string, { label: string; success: number; failed: number; stopped: number; runs: number }>();
@@ -234,7 +233,7 @@ function Bars({ items, label }: { items: { label: string; value: number; bad?: n
   </li>)}</ul>;
 }
 
-/** Weekday by hour, darker where more runs start; a cell with failed runs is outlined (Blue Prism's activity heatmap). */
+/** Weekday by hour, darker where more runs start; a cell with failed runs is outlined (an activity heatmap). */
 function Heatmap({ h }: { h: NonNullable<OpsData["by_hour"]> }) {
   const max = Math.max(1, ...h.runs.flat());
   const level = (n: number) => n === 0 ? 0 : Math.min(4, Math.ceil(4 * n / max));
@@ -253,7 +252,7 @@ function Heatmap({ h }: { h: NonNullable<OpsData["by_hour"]> }) {
   </div>;
 }
 
-/** An agent's statistics for the period: totals, errors, runners and its output profile (AA's Bot Insight Profile dashboard). */
+/** An agent's statistics for the period: totals, errors, runners and its output profile. */
 function AgentStatistics({ api, path, range, label, onClose }: { api: CrApi; path: string; range: DateRangeValue; label: string; onClose: () => void }) {
   const [a, setA] = useState<AgentStats | null>(null);
   const [vp, setVp] = useState<VariableProfile | null>(null);

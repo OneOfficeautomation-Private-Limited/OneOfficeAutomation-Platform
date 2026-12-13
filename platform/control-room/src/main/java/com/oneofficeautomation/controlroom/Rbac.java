@@ -16,7 +16,7 @@ public final class Rbac {
 
     private static final Map<String, Set<String>> PERMS = Map.of(
             "viewer", Set.of("repo.view", "runs.view", "devices.view", "schedules.view", "triggers.view", "globals.view", "queues.view"),
-            // devices.choose_own and devices.register_own (13 Nov 2026 round 3, item 9 B): as AA's Bot Runner and Bot Creator,
+            // devices.choose_own and devices.register_own (13 Nov 2026 round 3, item 9 B): for bot_runner and bot_creator,
             // a person picks their own default runner and connects their own computer as a runner (My devices)
             "bot_runner", Set.of("repo.view", "runs.view", "runs.start", "runs.stop", "devices.view", "schedules.view", "triggers.view", "globals.view",
                     "queues.view", "queues.work", "devices.choose_own", "devices.register_own"),

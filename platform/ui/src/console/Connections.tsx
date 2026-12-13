@@ -8,8 +8,8 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Connections, after UiPath's Integration Service connections (checked against its docs; AA keeps a connector's
- * sign-in in the Credential vault, which is how secrets are held here too; 31 Oct 2026): a connector's address and
+ * Manage > Connections (a connector's sign-in is kept in the Credential vault, as all
+ * secrets are here; reviewed 31 Oct 2026): a connector's address and
  * settings kept once, chosen by name on agent steps. Each shows its toolkit, settings and which secrets come from the
  * vault, with a filter by toolkit. Secrets are never typed here: a connection keeps only vault references.
  * Review round 2 (31 Oct 2026): one line per connection (its description on hover), a menu per connection (Edit, Copy the

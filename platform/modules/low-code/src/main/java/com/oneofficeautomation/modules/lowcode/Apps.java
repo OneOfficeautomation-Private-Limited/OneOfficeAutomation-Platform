@@ -14,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Low-code apps (gap G67, after UiPath Apps and Power Apps): pages of components, made in Build > Apps, that business
+ * Low-code apps (gap G67): pages of components, made in Build > Apps, that business
  * people use in the console (Apps menu) without opening Studio. Components: heading, text, input fields, buttons,
  * a table of data store records, and the last result. A button does one action: run an agent with the fields as its
  * inputs (and show its outputs), add a data store record, add a work queue item, or open another page.

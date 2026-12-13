@@ -99,9 +99,9 @@ public final class InsightsPackage {
             @Input(name = "values", type = OoaType.DICTIONARY, required = false, description = "Business values to record, e.g. {\"amount\": 120, \"supplier\": \"Acme\"}; leave out sensitive fields. Credentials are refused.") Map<String, Object> values,
             @Input(name = "outcome", type = OoaType.STRING, required = false, defaultValue = "\"success\"", enumValues = {"success", "failure", "business_exception"}, description = "How the transaction ended.") String outcome,
             @Input(name = "status", type = OoaType.STRING, required = false, example = "Partially paid",
-                    description = "G1 (AA parity): a status in your own words (or from a variable), recorded instead of the outcome when given.") String status,
+                    description = "A status in your own words (or from a variable), recorded instead of the outcome when given.") String status,
             @Input(name = "include_variables", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
-                    description = "G1 (AA parity): also record every variable of the agent (credentials never), after the values listed.") boolean includeVariables) {
+                    description = "Also record every variable of the agent (credentials never), after the values listed.") boolean includeVariables) {
         String k = txKey(name);
         if (!(ctx.sessions().remove(k) instanceof Transaction t))
             throw new ActionException("INSIGHTS.NOT_OPEN", "Transaction '" + name + "' was not opened", "Add Open transaction with the same name before this step.");
