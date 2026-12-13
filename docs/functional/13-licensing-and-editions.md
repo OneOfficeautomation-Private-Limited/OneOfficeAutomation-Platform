@@ -221,21 +221,39 @@ refuses to publish a package that holds it, a `private.key` or a `.lic` file
 
 ### Licensing a customer
 
-1. **Agree the terms**: the customer's name, the end date, the grace days (default 14, at most 90) and the seats
-   (Developer, Citizen Developer, Attended Runner, Unattended Runner).
-2. **Get the install id** from the customer (Manage > Licenses shows it, `OOA-XXXX-XXXX-XXXX-XXXX`). A licence
-   for "any installation" is only for trials or a customer who cannot send one.
-3. **Issue the file**, with License Studio or the command line (below).
-4. **Check it**: `ooa license show FILE` prints the terms and checks the signature, or use License Studio's
-   **Check a file** tab.
-5. **Send the `.lic` file** to the customer, with the download address of the releases page if they do not have the
-   product yet. The file holds no secret; any change to it breaks the signature.
-6. **Renewal or more seats**: issue a new file with the new terms and the same customer name. Installing it replaces
-   the old one; seats already given stay assigned. A file with fewer seats than are in use is refused until the
-   customer takes seats back.
+Licences are asked for, approved and delivered in the licenses portal (https://licenses.oneofficeautomation.com).
+Staff, partners and the customer's own contacts use the same steps.
 
-Keep the issued files: each holds its own terms, so the files are the record of what was issued. License Studio keeps
-a copy of each in `issued` next to the key.
+1. **Ask for it**: in the portal, **Licences > Create a licence** (also a tile on the home page, the **Create a
+   licence** button on the requests list, and **Renew or change** on a licence's page). Six short steps:
+   - **Customer**: only the customers you may ask for are listed.
+   - **What you need**: a new licence, a renewal, more seats, a trial extension or
+     an edition change. For a renewal or a change, choose
+     the licence it replaces; its terms fill in the next steps.
+   - **Edition**, then **Seats** (Developer, Citizen Developer, Attended Runner, Unattended Runner and the others).
+   - **Dates**: start, length (1 month to 3 years) or an end date, the grace days (default 14, at most 90) and the
+     install id. Leave the install id empty for a licence that works on any installation (for trials, or a customer
+     who cannot send one). The customer finds it on Manage > Licenses, `OOA-XXXX-XXXX-XXXX-XXXX`.
+   - **Review**: every answer with a **Change** link, notes printed in the file, and a message for the licence team.
+   Nothing is sent before the last step. An unfinished wizard is kept for 30 days under **Not finished yet**.
+2. **Approval**: a licence manager approves or declines it. A type listed in the portal's two-person setting needs two
+   different approvers. The person who asked gets an e-mail either way.
+3. **Signing**: on the vendor's PC, `ooa license sync` signs the approved requests with the vendor key and uploads
+   the files (below). The key never goes to the server.
+4. **Download**: the request's progress page (Sent, Approved, Signed, Downloaded) moves on by itself; the `.lic` file
+   and its SHA-256 are on that page and on the licence's page. The file holds no secret; any change to it breaks the
+   signature.
+5. **Install**: an administrator adds the file on Manage > Licenses (see the administrator's guide). The product
+   itself is downloaded from https://downloads.oneofficeautomation.com.
+6. **Renewal or more seats**: start again with **Renew or change** on the licence's page. The new file replaces the
+   old one when it is installed; seats already given stay assigned. A file with fewer seats than are in use is refused
+   until the customer takes seats back.
+
+The portal's register keeps every licence issued, with its terms and history.
+
+**Without the portal** (offline or by hand), issue the file with License Studio or the command line (below), check it
+with `ooa license show FILE` or License Studio's **Check a file** tab, and send it to the customer. License Studio
+keeps a copy of each file in `issued` next to the key.
 
 ### License Studio
 
