@@ -17,6 +17,8 @@ param(
 $ErrorActionPreference = "Stop"
 $platform = Split-Path -Parent $PSScriptRoot
 $version = ([regex]'version = "([^"]+)"').Match((Get-Content (Join-Path $platform "build.gradle.kts") -Raw)).Groups[1].Value
+# Windows Installer takes numbers only: a development version such as 1.0.0-dev is 1.0.0 inside the MSI (the file name keeps -dev)
+$msiVersion = ($version -split '-')[0]
 if (-not $Source) {
     Push-Location $platform
     try { & .\gradlew.bat :cli:installSetupDist --console=plain -q; if ($LASTEXITCODE -ne 0) { throw "The build failed" } } finally { Pop-Location }
@@ -59,7 +61,7 @@ $unconfigure = "&quot;$ps&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[
 
 $wxs = @"
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="ONEOFFICEAUTOMATION" Manufacturer="ONEOFFICEAUTOMATION" Version="$version" UpgradeCode="5D636A94-CAEF-4BB5-A14E-8DD07D1EC2F8" Scope="perMachine">
+  <Package Name="ONEOFFICEAUTOMATION" Manufacturer="ONEOFFICEAUTOMATION" Version="$msiVersion" UpgradeCode="5D636A94-CAEF-4BB5-A14E-8DD07D1EC2F8" Scope="perMachine">
     <SummaryInformation Description="ONEOFFICEAUTOMATION $version (One CommandCenter, OneAgentStudio and runner, with Java)" />
     <MajorUpgrade DowngradeErrorMessage="A newer ONEOFFICEAUTOMATION is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />

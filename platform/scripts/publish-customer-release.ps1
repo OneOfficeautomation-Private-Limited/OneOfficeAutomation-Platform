@@ -120,6 +120,8 @@ if ($PageOnly) {
 # 1. version and build
 $version = ([regex]'version = "([^"]+)"').Match((Get-Content (Join-Path $platform "build.gradle.kts") -Raw)).Groups[1].Value
 if (-not $version) { throw "No version found in platform\build.gradle.kts" }
+# a development version (1.0.0-dev) is never published: set the release version first
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "platform\build.gradle.kts says version $version, a development version. Set the release version (for example 1.0.0) and commit it, then run this again." }
 Write-Host "Building the customer zip for version $version ..."
 Push-Location $platform
 try { & .\gradlew.bat :cli:customerDistZip :cli:setupDistZip :cli:sbom :cli:installDist --console=plain -q; if ($LASTEXITCODE -ne 0) { throw "The build failed" } } finally { Pop-Location }
