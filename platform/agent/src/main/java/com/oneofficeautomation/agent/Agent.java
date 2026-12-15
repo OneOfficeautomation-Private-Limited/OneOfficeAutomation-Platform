@@ -176,12 +176,24 @@ public final class Agent {
         Path lib = Updater.lib();
         try {
             if (lib == null || !DesktopSession.WINDOWS) { log("info", "One CommandCenter offers update " + u.get("version") + ", but this runner is not an installation on Windows; update it by hand"); return; }
-            log("Updating to " + u.get("version") + " (build " + u.get("build") + ") from One CommandCenter");
-            Updater.stage(lib, new Updater.Source() {
-                public Map<String, Object> manifest() { return client.getJson("update/manifest"); }
-                public byte[] file(String name) { return client.getBytes("update/file?name=" + java.net.URLEncoder.encode(name, StandardCharsets.UTF_8)); }
-            });
-            if (active != null) { log("warning", "A run started while updating; the update waits for the next heartbeat"); Updater.deleteTree(lib.getParent().resolve("update")); return; }
+            Path home = lib.getParent();
+            if (Updater.heldFor(home, u.get("build"))) return;   // waits for OneAgentStudio to close, as logged before
+            // staged earlier and held for OneAgentStudio: the files are there and checked again, nothing is downloaded
+            if (!Updater.staged(home, u.get("build"))) {
+                log("Updating to " + u.get("version") + " (build " + u.get("build") + ") from One CommandCenter");
+                Updater.stage(lib, new Updater.Source() {
+                    public Map<String, Object> manifest() { return client.getJson("update/manifest"); }
+                    public byte[] file(String name) { return client.getBytes("update/file?name=" + java.net.URLEncoder.encode(name, StandardCharsets.UTF_8)); }
+                });
+            }
+            if (active != null) { log("warning", "A run started while updating; the update waits for the next heartbeat"); Updater.deleteTree(home.resolve("update")); return; }
+            // OneAgentStudio open from this installation (its studio.lock): restarting would take its files away, so the
+            // update waits, staged, until Studio is closed; the next heartbeat tries again
+            switch (Updater.holdForStudio(home, u.get("build"))) {
+                case NEW -> { log("The update waits until OneAgentStudio is closed"); return; }
+                case STILL -> { return; }
+                case NO -> { }
+            }
             stopping = true;
             String task = System.getProperty("ooa.runner.task");
             Updater.launch(lib.getParent(), task);
