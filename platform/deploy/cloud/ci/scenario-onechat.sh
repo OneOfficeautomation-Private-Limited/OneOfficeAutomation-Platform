@@ -3,6 +3,7 @@
 # stand-in model server (ci/onechat-standin) in place of OneChat's private code and model.
 # Never run it on a real server: it sets up the 'dev' environment in test mode with OneChat switched on.
 #   sudo scenario-onechat.sh ZIP     ZIP: a customer zip or setup package of the product
+# (Output is read whole before grep -q: with pipefail, grep -q leaving early fails the writer with a broken pipe.)
 # Checks: set-up without a pack, a pack refused for a wrong SHA-256 or links, a pack taken into use, local only and only
 # with its token, the product's user reaches it, a pack that never becomes ready is undone, going back to an older
 # pack, backup and restore of its data, a product deploy does not depend on it, no outgoing traffic.
@@ -52,9 +53,11 @@ same "$(systemctl is-enabled ooa-onechat-dev)" enabled "OneChat's service is set
 same "$(stat -c %a /etc/ooa-cloud/dev/onechat.env)" 600 "its token is root only"
 [[ "$(token)" =~ ^[0-9a-f]{64}$ ]] || fail "no token was made"
 ok "a token was made"
-nft list table inet ooa_cloud_dev | grep -q '8765' || fail "the product may not reach OneChat's port"
+out="$(nft list table inet ooa_cloud_dev)"
+grep -q '8765' <<< "$out" || fail "the product may not reach OneChat's port"
 ok "the product may reach OneChat"
-oc status | grep -q "OneChat model: pack , service" || fail "status without a pack: $(oc status)"
+out="$(oc status)"
+grep -q "OneChat model: pack , service" <<< "$out" || fail "status without a pack: $out"
 ok "status says no pack"
 if oc check 5 > /dev/null; then fail "check passed with no pack"; fi
 ok "check fails with no pack"
@@ -92,10 +95,12 @@ same "$(code -H "Authorization: Bearer $(token)" http://127.0.0.1:8765/v1/models
 ask | jq -e '.choices[0].message.content | fromjson | .steps | length > 0' > /dev/null || fail "no flow came back"
 ok "a flow comes back"
 same "$(runuser -u ooa-dev -- curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/health)" 200 "the product's user reaches OneChat"
-gate "status dev" | grep -q "OneChat model: pack 2026-12-01-s1" || fail "the status report does not show OneChat"
+out="$(gate "status dev")"
+grep -q "OneChat model: pack 2026-12-01-s1" <<< "$out" || fail "the status report does not show OneChat"
 ok "the status report shows OneChat"
-oc connection | grep -q 'Base URL:  http://127.0.0.1:8765/v1' || fail "the connection details"
-if oc connection | grep -q "$(token)"; then fail "the connection details print the token"; fi
+out="$(oc connection)"
+grep -q 'Base URL:  http://127.0.0.1:8765/v1' <<< "$out" || fail "the connection details"
+if grep -q "$(token)" <<< "$out"; then fail "the connection details print the token"; fi
 ok "the connection details name the token's place, not the token"
 endgroup
 
