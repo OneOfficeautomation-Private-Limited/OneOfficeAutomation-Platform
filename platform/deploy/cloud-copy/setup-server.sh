@@ -15,6 +15,8 @@ export DEBIAN_FRONTEND=noninteractive
 say "Programs: Java 21, PostgreSQL, unzip"
 apt-get update -qq
 apt-get install -y -qq openjdk-21-jre-headless postgresql unzip curl openssl nginx > /dev/null
+# named, because another Java may be this computer's default
+JAVA21="$(ls -d /usr/lib/jvm/java-21-openjdk-* | head -n 1)"; [ -x "$JAVA21/bin/java" ] || { bad "Java 21 was not installed."; exit 1; }
 systemctl enable --now postgresql > /dev/null 2>&1 || true
 
 say "Users"
@@ -46,6 +48,7 @@ OOA_DB_USER=$DBUSER
 OOA_DB_PASSWORD=$DBPASS
 OOA_OPERATOR_TOKEN_SHA256=$(printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1)
 OOA_INSTALL_DIR=$BASE/current
+JAVA_HOME=$JAVA21
 JAVA_OPTS=-Xmx1g -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true
 CONF
   # the password goes in on standard input, so no process list shows it

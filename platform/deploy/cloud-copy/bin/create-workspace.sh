@@ -9,7 +9,7 @@ NAME="${1:-}"; COMPANY="${2:-}"; SEATS="${3:-developer=2,attended_runner=2,unatt
 umask 077
 OUT="$BASE/shared/first-sign-in-$NAME.txt"
 [ ! -e "$OUT" ] || { bad "$OUT is there already."; exit 1; }
-OOA_OP_TOKEN="$(cat "$BASE/shared/operator-token")" "$BASE/current/bin/ooa" region tenant create \
+JAVA_HOME="$(setting JAVA_HOME)" OOA_OP_TOKEN="$(cat "$BASE/shared/operator-token")" "$BASE/current/bin/ooa" region tenant create \
   --url http://127.0.0.1:8720 --token-env OOA_OP_TOKEN --slug "$NAME" --name "$COMPANY" --seats "$SEATS" > "$OUT" || { cat "$OUT" >&2; rm -f "$OUT"; exit 1; }
 say "Workspace ready: https://$NAME.$(setting OOA_DOMAIN)"
 say "The one-time password is in $OUT"
