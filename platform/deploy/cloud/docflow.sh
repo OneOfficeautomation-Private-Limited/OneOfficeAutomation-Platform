@@ -127,7 +127,7 @@ SQL
         systemctl restart "$DF_SERVICE"
         check || die "DocFlow is not healthy after its settings changed; see journalctl -u $DF_SERVICE"
     fi
-    say "Document Automation set up: DocFlow on 127.0.0.1:$DF_PORT, version ${v:-$(current_version)}"
+    say "Document Automation set up: DocFlow on 127.0.0.1:$DF_PORT, version $(current_version || true)"; if [[ -z "$(current_version)" ]]; then say "   its version comes with the first deploy"; fi
 }
 
 # wanted RELEASE_DIR: the version pinned in docflow-compat.properties inside the release's Document Automation module
@@ -139,32 +139,35 @@ wanted() {
     if [[ -n "$v" ]]; then valid_version "$v"; echo "$v"; fi
 }
 
+# A Python environment works only where it was made, so the version is built in its own folder and marked ready last
 prepare() {
     local v="$1" dir tmp tops
     valid_version "$v"
     dir="$DF_RELEASES/$v"
     if [[ -f "$dir/.ready" ]]; then return 0; fi
     say "DocFlow $v: downloading and building (the running version keeps serving)"
-    tmp="$DF_RELEASES/.build-$v"
+    [[ "$(current_version)" != "$v" ]] || systemctl stop "$DF_SERVICE" || true
+    tmp="$DF_RELEASES/.download-$v"
     rm -rf "$dir" "$tmp"
-    install -d -m 755 "$tmp"
-    curl -fsSL --max-time 300 "$DF_SOURCE/v$v.tar.gz" -o "$tmp/src.tar.gz" || { rm -rf "$tmp"; die "DocFlow v$v could not be downloaded"; }
+    install -d -m 755 "$tmp" "$dir"
+    fail_prepare() { rm -rf "$tmp" "$dir"; die "$1"; }
+    curl -fsSL --max-time 300 "$DF_SOURCE/v$v.tar.gz" -o "$tmp/src.tar.gz" || fail_prepare "DocFlow v$v could not be downloaded"
     tar -xzf "$tmp/src.tar.gz" -C "$tmp" --no-same-owner
     rm -f "$tmp/src.tar.gz"
     mapfile -t tops < <(find "$tmp" -mindepth 1 -maxdepth 1 -type d)
     if [[ ${#tops[@]} -ne 1 || ! -f "${tops[0]}/requirements.txt" || ! -d "${tops[0]}/docauto" ]]; then
-        rm -rf "$tmp"; die "DocFlow v$v is not laid out as expected"
+        fail_prepare "DocFlow v$v is not laid out as expected"
     fi
-    if [[ -n "$(find "${tops[0]}" -type l -print -quit)" ]]; then rm -rf "$tmp"; die "DocFlow v$v holds links; refused"; fi
-    [[ "$(tr -d '\r\n ' < "${tops[0]}/VERSION" 2>/dev/null)" == "$v" ]] || { rm -rf "$tmp"; die "DocFlow v$v says it is another version"; }
-    mv "${tops[0]}" "$tmp/src"
-    python3 -m venv "$tmp/venv"
-    PIP_DISABLE_PIP_VERSION_CHECK=1 "$tmp/venv/bin/pip" install -q --no-cache-dir -r "$tmp/src/requirements.txt" \
-        || { rm -rf "$tmp"; die "DocFlow v$v: its Python packages could not be installed"; }
-    chown -R root:root "$tmp"
-    chmod -R u=rwX,go=rX "$tmp"
-    touch "$tmp/.ready"
-    mv "$tmp" "$dir"
+    if [[ -n "$(find "${tops[0]}" -type l -print -quit)" ]]; then fail_prepare "DocFlow v$v holds links; refused"; fi
+    [[ "$(tr -d '\r\n ' < "${tops[0]}/VERSION" 2>/dev/null)" == "$v" ]] || fail_prepare "DocFlow v$v says it is another version"
+    mv "${tops[0]}" "$dir/src"
+    rm -rf "$tmp"
+    python3 -m venv "$dir/venv"
+    PIP_DISABLE_PIP_VERSION_CHECK=1 "$dir/venv/bin/pip" install -q --no-cache-dir -r "$dir/src/requirements.txt" \
+        || fail_prepare "DocFlow v$v: its Python packages could not be installed"
+    chown -R root:root "$dir"
+    chmod -R u=rwX,go=rX "$dir"
+    touch "$dir/.ready"
     say "DocFlow $v is ready to use"
 }
 
@@ -188,7 +191,7 @@ prune() {
     local keep v d
     keep=" $(current_version) "
     for d in $(backup_dirs); do if [[ -f "$d/docflow.version" ]]; then keep+="$(tr -d '\r\n ' < "$d/docflow.version") "; fi; done
-    for v in $(find "$DF_RELEASES" -mindepth 1 -maxdepth 1 -type d ! -name '.build-*' -printf '%T@ %f\n' | sort -rn | awk '{print $2}' | tail -n +"$((DF_KEEP + 1))"); do
+    for v in $(find "$DF_RELEASES" -mindepth 1 -maxdepth 1 -type d ! -name '.download-*' -printf '%T@ %f\n' | sort -rn | awk '{print $2}' | tail -n +"$((DF_KEEP + 1))"); do
         if [[ "$keep" != *" $v "* ]]; then rm -rf "${DF_RELEASES:?}/$v"; say "   DocFlow $v removed (no backup needs it)"; fi
     done
 }
@@ -246,7 +249,7 @@ restore() {
 
 status() {
     echo "Document Automation (DocFlow): version $(current_version || true), service $(systemctl is-active "$DF_SERVICE" 2>/dev/null || true)"
-    echo "  versions on the server: $(find "$DF_RELEASES" -mindepth 1 -maxdepth 1 -type d ! -name '.build-*' -printf '%f ' 2>/dev/null || true)"
+    echo "  versions on the server: $(find "$DF_RELEASES" -mindepth 1 -maxdepth 1 -type d ! -name '.download-*' -printf '%f ' 2>/dev/null || true)"
 }
 
 case "$verb" in

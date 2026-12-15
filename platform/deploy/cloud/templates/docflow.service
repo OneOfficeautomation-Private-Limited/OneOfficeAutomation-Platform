@@ -20,7 +20,7 @@ Environment=DOCAUTO_PLATFORM_URL=@T_PLATFORM_URL@
 Environment=PYTHONUNBUFFERED=1
 # outgoing connections to private and internal addresses are refused (docflow-egress.nft)
 ExecStartPre=+/usr/sbin/nft -f @T_ETC@/docflow-egress.nft
-ExecStart=@T_DF_ROOT@/current/venv/bin/uvicorn docauto.api.app:app --host 127.0.0.1 --port @T_DF_PORT@
+ExecStart=@T_DF_ROOT@/current/venv/bin/python -m uvicorn docauto.api.app:app --host 127.0.0.1 --port @T_DF_PORT@
 WorkingDirectory=@T_DF_ROOT@/current/src
 Restart=on-failure
 RestartSec=10
