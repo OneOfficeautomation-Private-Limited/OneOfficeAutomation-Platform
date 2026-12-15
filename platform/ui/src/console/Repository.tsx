@@ -240,7 +240,8 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
         {!studio && <OpenStudioLink />}
         <Menu label="Manage" align="end" items={manage} trigger={<button type="button" className="ui-btn ui-btn-secondary" aria-label="Manage">Manage ▾</button>} />
         {create.length > 0 && <Menu label="Create" align="end" items={create} trigger={<button type="button" className="ui-btn ui-btn-primary" aria-label="Create">Create ▾</button>} />}
-      </header>{!studio && <OpenStudioHint />}<PageTabs />
+        {!studio && <OpenStudioHint />}
+      </header><PageTabs />
       {/* One Automation page: Public (agents checked in, to run) and Private (a developer's own workspace,
           for people who build agents); everyone sees the same page, only what they may open differs */}
       <div className="ov-tabs cc-ins-tabs" role="tablist" aria-label="Where">

@@ -11,5 +11,5 @@ export function OpenStudioLink() {
 
 /** The short line beside the link; {@code connect}: on My devices, where Connect to my computer gives the runner. */
 export function OpenStudioHint({ connect = false }: { connect?: boolean }) {
-  return <p className="cc-list-hint">Start OneAgentStudio from the Start menu first; it comes with the runner{connect ? " (Connect to my computer gives you the runner)" : ""}.</p>;
+  return <p className="cc-list-hint cc-studio-hint">Start OneAgentStudio from the Start menu first; it comes with the runner{connect ? " (Connect to my computer gives you the runner)" : ""}.</p>;
 }
