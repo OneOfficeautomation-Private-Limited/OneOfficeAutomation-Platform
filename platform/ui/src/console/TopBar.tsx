@@ -61,8 +61,8 @@ export function Breadcrumb({ user, page, onPage }: { user: CrUser; page: string;
   </nav>;
 }
 
-export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePassword, onTwoStep }: { api: CrApi; user: CrUser; page: string; onChangePassword: () => void; onTwoStep: () => void;
-  onPage: (id: string) => void; onSignOut: () => void; onShortcuts: () => void }) {
+export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePassword, onTwoStep, studio }: { api: CrApi; user: CrUser; page: string; onChangePassword: () => void; onTwoStep: () => void;
+  onPage: (id: string) => void; onSignOut: () => void; onShortcuts: () => void; /** OneAgentStudio served here (for My devices, S1) */ studio?: boolean }) {
   const can = (p: string) => user.permissions.includes(p);
   const [alerts, setAlerts] = useState<number | null>(null);
   const [phone, setPhone] = useState(false);
@@ -133,7 +133,7 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
       </Dialog>}
       {phone && <PhoneNotificationsDialog api={api} onClose={() => setPhone(false)} />}
       {keys && <ApiKeysDialog api={api} onClose={() => setKeys(false)} />}
-      {account && <MyAccountDialog api={api} startTab={account} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
+      {account && <MyAccountDialog api={api} startTab={account} studio={studio} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
         onPassword={() => { setAccount(null); onChangePassword(); }} onTwoStep={() => { setAccount(null); onTwoStep(); }} onPhone={() => { setAccount(null); setPhone(true); }} />}
     </header>
   );

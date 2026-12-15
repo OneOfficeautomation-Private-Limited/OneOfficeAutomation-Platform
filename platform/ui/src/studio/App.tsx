@@ -19,6 +19,7 @@ import { displayName } from "./itemTypes";
 import { CommandMenu, type StudioView } from "./CommandMenu";
 import { ActionsPanel, AgentView, SHOW_PROBLEMS_EVENT, type StepsClipboard } from "./Editor";
 import { StatusBar } from "./StatusBar";
+import { UpdateNotice } from "./UpdateNotice";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
 import { SnippetsPanel } from "./Snippets";
 import { isFinished, type LiveRun } from "./RunPanel";
@@ -809,6 +810,8 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       {error && <Notice kind="error" text={error} onClose={() => setError(null)} />}
       {notice && !error && <Notice text={notice} onClose={() => setNotice(null)} />}
       <MinorNotices />
+      {/* S1: the runner's update waits until OneAgentStudio on its own is closed */}
+      {!embedded && <UpdateNotice api={api} waitingAtStart={!!info?.update_waiting} unsaved={tabs.filter(isDirty).map((t) => t.name)} />}
 
       <Wrap><div className={embedded ? "st-body st-embedded-body" : "st-body"}>
         {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={info?.controlRoom ?? null} onView={(v) => { setView(v); setActive(null); }} />}

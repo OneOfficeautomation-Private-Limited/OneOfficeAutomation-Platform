@@ -236,7 +236,8 @@ export type ChangeOutline = {
 /** A check-in: the new version, and whether it became live or waits for approval first. */
 export type CheckIn = { path: string; version: number; local: string; production: boolean; production_request?: unknown };
 
-export type StudioInfo = { product: string; edition: string; workspace: string; controlRoom: string | null };
+/** update_waiting (S1): this computer's runner has an update ready that waits until OneAgentStudio is closed. */
+export type StudioInfo = { product: string; edition: string; workspace: string; controlRoom: string | null; update_waiting?: boolean };
 
 /** The kinds of item that "Create" makes, as the Studio API names them. */
 /** AiAgent is an agent file made from the AI agent template (one Run AI agent step); see studio/aiAgent.ts. */
@@ -273,6 +274,8 @@ export class StudioApi {
   }
 
   info() { return this.call<StudioInfo>("GET", "info"); }
+  /** Update now (S1): OneAgentStudio on its own closes, so the runner's waiting update can go in. */
+  close() { return this.call<{ closing: boolean }>("POST", "close"); }
   async tree() { return (await this.call<{ tree: WorkspaceNode }>("GET", "tree")).tree; }
   async packages() { return (await this.call<{ packages: PackageManifest[] }>("GET", "packages")).packages; }
   async bot(path: string) { return (await this.call<{ flow: Flow }>("GET", "bot?path=" + encodeURIComponent(path))).flow; }

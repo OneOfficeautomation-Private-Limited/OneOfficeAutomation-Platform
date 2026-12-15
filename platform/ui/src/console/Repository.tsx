@@ -12,6 +12,7 @@ import { ShareTemplate } from "./ShareTemplate";
 import { NotifyMeDialog } from "../modules/insights/NotifyMe";
 import { HelpLinks } from "../shell/HelpLinks";
 import { varRef } from "../studio/variables";
+import { OpenStudioHint, OpenStudioLink } from "./OpenStudio";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { runtimeWarning } from "./runtimeRange";
 
@@ -235,9 +236,11 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
         <HelpButton topic={HELP} /><PageIntro k="page:automation" />
         {agents && <span className="cc-list-count">{total("")} agent{total("") === 1 ? "" : "s"} · {folders.length} folder{folders.length === 1 ? "" : "s"}{toDecide ? " · " + toDecide + " to approve" : ""}</span>}
         <span className="ov-fill" />
+        {/* Studio step S1: OneAgentStudio is not served here; it runs on the person's own computer */}
+        {!studio && <OpenStudioLink />}
         <Menu label="Manage" align="end" items={manage} trigger={<button type="button" className="ui-btn ui-btn-secondary" aria-label="Manage">Manage ▾</button>} />
         {create.length > 0 && <Menu label="Create" align="end" items={create} trigger={<button type="button" className="ui-btn ui-btn-primary" aria-label="Create">Create ▾</button>} />}
-      </header><PageTabs />
+      </header>{!studio && <OpenStudioHint />}<PageTabs />
       {/* One Automation page: Public (agents checked in, to run) and Private (a developer's own workspace,
           for people who build agents); everyone sees the same page, only what they may open differs */}
       <div className="ov-tabs cc-ins-tabs" role="tablist" aria-label="Where">

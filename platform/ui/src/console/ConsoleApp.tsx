@@ -151,7 +151,7 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
 
   return (
     <div className="st-app cc-app">
-      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => setChanging(true)} onTwoStep={() => setTwoStep(true)} />
+      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => setChanging(true)} onTwoStep={() => setTwoStep(true)} studio={studio} />
       {showKeys && <ShortcutsDialog app="console" onClose={() => setShowKeys(false)} />}
       {user.announcement && <div className="st-notice" role="status"><span>{user.announcement}</span></div>}
       {user.license_banner && <div className="st-alert" role="alert"><span>{user.license_banner}</span></div>}

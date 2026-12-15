@@ -613,6 +613,36 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.method === "POST" && /^me\/devices\/d[12]\/check-login$/.test(c.route))).toBe(true);
   });
 
+  it("offers Open OneAgentStudio on Agents and My devices only where this server does not serve Studio (S1)", async () => {
+    for (const studio of [false, true]) {
+      location.hash = "#/automation";
+      const { api } = fakeServer({ signedIn: admin, studio });
+      render(<ConsoleApp api={api} />);
+      await screen.findByRole("heading", { name: "Agents" });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });   // the health check has answered
+      const link = screen.queryByRole("link", { name: "Open OneAgentStudio" });
+      if (studio) expect(link).toBeNull();
+      else {
+        expect(link?.getAttribute("href")).toBe("http://localhost:8710/");
+        expect(link?.getAttribute("target")).toBe("_blank");
+        expect(link?.getAttribute("rel")).toContain("noopener");
+        expect(screen.getByText(/Start OneAgentStudio from the Start menu first; it comes with the runner/)).toBeTruthy();
+      }
+      fireEvent.keyDown(screen.getByRole("button", { name: /^Account: / }), { key: "Enter" });
+      fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^My devices/ }));
+      const dlg = await screen.findByRole("dialog", { name: "My account" });
+      await within(dlg).findByRole("button", { name: "Connect to my computer" });
+      const mine = within(dlg).queryByRole("link", { name: "Open OneAgentStudio" });
+      if (studio) expect(mine).toBeNull();
+      else {
+        expect(mine?.getAttribute("href")).toBe("http://localhost:8710/");
+        expect(within(dlg).getByText(/Connect to my computer gives you the runner/)).toBeTruthy();
+      }
+      cleanup();
+    }
+    location.hash = "";
+  });
+
   it("shows My account and My devices from the account icon (round 3, item 9); API keys and the password open from it", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
