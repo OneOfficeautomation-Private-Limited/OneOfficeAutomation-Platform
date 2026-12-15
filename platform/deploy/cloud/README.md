@@ -86,12 +86,38 @@ All of them are in `/usr/local/lib/ooa-cloud/`. Only one update, restore or back
 6. Switch on the automatic deploy: repository variable `OOA_CLOUD_DEV_DEPLOY` = `on` (Settings > Secrets and variables >
    Actions > Variables). Until then a merge to master deploys nothing; any other value switches it off again.
 
+## Document Automation
+
+Switched on with `OOA_DOCFLOW=on` (on in `env/dev.env`; off when unset). `docflow.sh` runs one DocFlow beside the
+environment for all its workspaces; DocFlow keeps each workspace's documents, processes and routing apart, and a
+workspace cannot point Document Automation anywhere else.
+
+- **Its own parts**: Linux user `ooa-docflow-ENV`, service `ooa-docflow-ENV` on `127.0.0.1:8085`, PostgreSQL database
+  `docflow_ENV`, folder `/srv/ooa-cloud/ENV/docflow/` (one Python environment per version, `current`, `data`), memory
+  and CPU limits, and its own outgoing-traffic rules (`templates/docflow-egress.nft`: no private or metadata addresses).
+- **Secrets** in `/etc/ooa-cloud/ENV/docflow.env` (root only): the service token, the database password and
+  `DOCAUTO_FILE_KEY`, which encrypts stored documents. **Copy `DOCAUTO_FILE_KEY` into the password manager**: backups
+  do not hold it.
+- **The product finds it** through a systemd drop-in (`ooa-cloud-ENV.service.d/docflow.conf`) that sets
+  `OOA_DOCFLOW_URL` and `OOA_DOCFLOW_TOKEN`; the product's own unit is unchanged. Browsers never see DocFlow or its token.
+- **Version**: each deploy reads `pinned` from `docflow-compat.properties` inside the release and, when it differs,
+  downloads that tag of DocFlow's repository and builds it while the old one still serves; the switch happens with
+  the product's. DocFlow runs in managed mode, so it never updates itself.
+- **Backups, undo, rollback and restore** include its database, files and version: an undone update brings the
+  previous DocFlow back with its data.
+- **Checks**: after each switch DocFlow must answer `/health` (its database included) as the expected version, or the
+  update is undone like any other.
+
+To switch it off again: `OOA_DOCFLOW=off` in `/etc/ooa-cloud/ENV/settings.env`, run `setup.sh ENV`, then
+`systemctl disable --now ooa-docflow-ENV` and remove the drop-in. Its data stays until removed by hand.
+
 ## Tests
 
 `.github/workflows/cloud-scripts.yml` runs ShellCheck and `ci/scenario.sh` whenever these files change: a throwaway
 Ubuntu machine set up in test mode (plain HTTP, `NAME.dev.cloud.test`), the gate and what it refuses, a first deploy,
 workspaces through nginx, a broken update that is undone, a good update, backup and restore, a rollback, a branch
-try-out and back, the nightly backup, the holding page and the outgoing-traffic rules. Never run `scenario.sh` on a
+try-out and back, the nightly backup, the holding page and the outgoing-traffic rules. `ci/scenario-docflow.sh`
+does the same with Document Automation switched on. Never run `scenario.sh` on a
 real server.
 
 ## Limits
