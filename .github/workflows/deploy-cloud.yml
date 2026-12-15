@@ -8,6 +8,8 @@
 #     back-to-master   end a branch try-out
 #     rollback         the version before the live one, with the data from before it (work done since is lost)
 # The server backs up first, checks every workspace after the switch and undoes a version that is not healthy.
+# Switched off until the server is set up: the automatic deploy runs only when the repository variable
+# OOA_CLOUD_DEV_DEPLOY is "on" (Settings > Secrets and variables > Actions > Variables); running it by hand works either way.
 # The deployment key (environment dev-cloud, secret OOA_CLOUD_DEPLOY_KEY) may only run gate.sh on the server; the
 # repository is public, so the jobs run only in this repository and only from master's CI or by someone who may push.
 name: Deploy to the cloud (Dev)
@@ -46,7 +48,8 @@ jobs:
     if: >-
       github.repository == 'OneOfficeautomation-Private-Limited/OneOfficeAutomation-Platform' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       (vars.OOA_CLOUD_DEV_DEPLOY == 'on' &&
+        github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     environment: dev-cloud

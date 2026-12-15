@@ -17,6 +17,8 @@ ExecStart=@T_ROOT@/current/bin/ooa region start --data @T_ROOT@/data --host 127.
 WorkingDirectory=@T_ROOT@/data
 Restart=on-failure
 RestartSec=10
+# Java ends with 143 when systemd stops it: a normal stop, not a failure
+SuccessExitStatus=143
 TimeoutStartSec=120
 TimeoutStopSec=60
 # its share of the server, so the website keeps the rest

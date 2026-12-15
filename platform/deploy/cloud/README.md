@@ -83,6 +83,8 @@ All of them are in `/usr/local/lib/ooa-cloud/`. Only one update, restore or back
 4. GitHub: environment **dev-cloud** (Settings > Environments), deployment branches limited to `master`, secret
    `OOA_CLOUD_DEPLOY_KEY` = the private half of the deployment key. `VPS_HOST` and `VPS_KNOWN_HOSTS` are organisation secrets.
 5. **Actions > Deploy to the cloud (Dev) > Run workflow > deploy-master**, then `workspace.sh dev create NAME "Company"`.
+6. Switch on the automatic deploy: repository variable `OOA_CLOUD_DEV_DEPLOY` = `on` (Settings > Secrets and variables >
+   Actions > Variables). Until then a merge to master deploys nothing; any other value switches it off again.
 
 ## Tests
 

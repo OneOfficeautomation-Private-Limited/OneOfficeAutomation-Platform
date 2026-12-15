@@ -104,6 +104,9 @@ saved="$("$lib/backup.sh" dev now | sed -n 's|.*backups/||p')"
 same "$(names)" "owner " "marker deleted"
 "$lib/backup.sh" dev restore "$saved" --yes
 same "$(names)" "marker owner " "the restore brings marker back"
+same "$("$lib/workspace.sh" dev list | awk '$1 == "marker" {print $2}')" active "marker is active after the restore"
+[[ -f /etc/nginx/ooa-cloud-dev.d/marker.conf ]] || fail "marker's nginx site is not back after the restore: $(ls /etc/nginx/ooa-cloud-dev.d)"
+ok "marker's nginx site is back"
 same "$(via_nginx marker /api/health/ready)" 200 "marker is ready after the restore"
 endgroup
 
