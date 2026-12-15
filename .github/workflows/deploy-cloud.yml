@@ -1,0 +1,151 @@
+# Deploys the product to our own hosted Dev environment (platform/deploy/cloud/README.md).
+#   After CI passes on a push to master, the setup package of that commit is built and goes live. Nothing happens when
+#   only documents changed, or when a newer commit is already on master (its own CI run deploys it).
+#   By hand (Actions > Deploy to the cloud (Dev) > Run workflow):
+#     deploy-master    the newest master commit
+#     try-branch       a branch, after a backup; back-to-master, or the next deploy from master, ends the try-out and
+#                      puts back the data from before it
+#     back-to-master   end a branch try-out
+#     rollback         the version before the live one, with the data from before it (work done since is lost)
+# The server backs up first, checks every workspace after the switch and undoes a version that is not healthy.
+# The deployment key (environment dev-cloud, secret OOA_CLOUD_DEPLOY_KEY) may only run gate.sh on the server; the
+# repository is public, so the jobs run only in this repository and only from master's CI or by someone who may push.
+name: Deploy to the cloud (Dev)
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [deploy-master, try-branch, back-to-master, rollback]
+        default: deploy-master
+      branch:
+        description: The branch to try (only with try-branch)
+        type: string
+        default: ""
+
+concurrency:
+  group: deploy-cloud-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  OOA_ENV: dev
+  DEPLOY_USER: ooa-deploy
+
+jobs:
+  plan:
+    name: What to deploy
+    if: >-
+      github.repository == 'OneOfficeautomation-Private-Limited/OneOfficeAutomation-Platform' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    environment: dev-cloud
+    timeout-minutes: 10
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      sha: ${{ steps.plan.outputs.sha }}
+      id: ${{ steps.plan.outputs.id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Connect to the server
+        env:
+          KEY: ${{ secrets.OOA_CLOUD_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: bash platform/deploy/cloud/ci/ssh-setup.sh
+      - name: Decide
+        id: plan
+        env:
+          ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy-master' }}
+          BRANCH: ${{ inputs.branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: bash platform/deploy/cloud/ci/plan.sh
+
+  build:
+    name: Setup package (Windows, with its own Java for runners)
+    needs: plan
+    if: needs.plan.outputs.action == 'deploy'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: platform/ui/package-lock.json
+      - name: Build the setup package
+        shell: pwsh
+        working-directory: platform
+        run: |
+          ./gradlew.bat :cli:setupDistZip --console=plain
+          if ($LASTEXITCODE -ne 0) { throw "the build failed" }
+          $zip = Get-ChildItem cli/build/distributions/ooa-setup-*.zip | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $a = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
+          try { $names = $a.Entries.FullName } finally { $a.Dispose() }
+          $bad = $names | Where-Object { $_ -match "vendor-tools|private\.key|\.lic$" }
+          if ($bad) { throw "The setup package holds vendor files: $($bad -join ', ')" }
+          foreach ($need in "bin/ooa", "bin/ooa.bat", "runtime/bin/java.exe", "Install-OOA.ps1") {
+            if (-not ($names | Where-Object { $_ -like "*/$need" })) { throw "The setup package lacks $need" }
+          }
+          Write-Host "Setup package OK: $($zip.Name), $([math]::Round($zip.Length / 1MB)) MB"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: ooa-setup
+          path: platform/cli/build/distributions/ooa-setup-*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: Deploy
+    needs: [plan, build]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.action != 'none' &&
+      needs.plan.outputs.action != '' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: dev-cloud
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - name: Setup package
+        if: needs.plan.outputs.action == 'deploy'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: ooa-setup
+          path: ${{ runner.temp }}/package
+      - name: Connect to the server
+        env:
+          KEY: ${{ secrets.OOA_CLOUD_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: bash platform/deploy/cloud/ci/ssh-setup.sh
+      - name: Deploy, check, undo when not healthy
+        env:
+          ACTION: ${{ needs.plan.outputs.action }}
+          ID: ${{ needs.plan.outputs.id }}
+          PACKAGE_DIR: ${{ runner.temp }}/package
+        run: bash platform/deploy/cloud/ci/deploy.sh

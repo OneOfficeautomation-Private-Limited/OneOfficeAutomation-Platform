@@ -1,0 +1,40 @@
+# One CommandCenter cloud region, environment @T_ENV@ (written by platform/deploy/cloud/setup.sh; change the template)
+[Unit]
+Description=One CommandCenter cloud (@T_ENV@): workspaces at NAME.@T_DOMAIN@
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@T_USER@
+Group=@T_USER@
+EnvironmentFile=@T_ETC@/ooa.env
+Environment=JAVA_HOME=@T_JAVA_HOME@
+Environment="JAVA_OPTS=-Xmx@T_HEAP@ -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
+# outgoing connections to private and internal addresses are refused (egress.nft)
+ExecStartPre=+/usr/sbin/nft -f @T_ETC@/egress.nft
+ExecStart=@T_ROOT@/current/bin/ooa region start --data @T_ROOT@/data --host 127.0.0.1 --port @T_PORT@
+WorkingDirectory=@T_ROOT@/data
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+TimeoutStopSec=60
+# its share of the server, so the website keeps the rest
+MemoryMax=@T_MEMORY_MAX@
+CPUQuota=@T_CPU_QUOTA@
+TasksMax=4096
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=@T_ROOT@/data
+
+[Install]
+WantedBy=multi-user.target
