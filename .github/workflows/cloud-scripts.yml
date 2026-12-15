@@ -50,22 +50,27 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+          cache: gradle
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4; the new Studio (platform/ui) is built by npm inside the Gradle build
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: platform/ui/package-lock.json
-      - name: Customer zip
+      - name: Customer package (as the container job builds it)
         working-directory: platform
-        run: ./gradlew :cli:customerDistZip --console=plain
-      - name: Scenario
         run: |
-          zip="$(ls platform/cli/build/distributions/ooa-customer-*.zip | head -n 1)"
-          sudo bash platform/deploy/cloud/ci/scenario.sh "$zip"
+          chmod +x gradlew
+          ./gradlew :cli:installCustomerDist --console=plain
+          cd cli/build/install
+          zip -qr "$RUNNER_TEMP/ooa-customer-ci.zip" ooa-customer
+          ls -la "$RUNNER_TEMP/ooa-customer-ci.zip"
+      - name: Scenario
+        run: sudo bash platform/deploy/cloud/ci/scenario.sh "$RUNNER_TEMP/ooa-customer-ci.zip"
       - name: The service's log
         if: failure()
         run: |
+          # the last lines also as an annotation, readable without signing in
+          echo "::error title=Service log::$(sudo journalctl -u ooa-cloud-dev -n 40 --no-pager -o cat 2>/dev/null | cut -c1-200 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
           sudo journalctl -u ooa-cloud-dev -n 300 --no-pager || true
           sudo cat /srv/ooa-cloud/dev/deploys.log || true
           sudo ls -la /srv/ooa-cloud/dev /srv/ooa-cloud/dev/backups || true

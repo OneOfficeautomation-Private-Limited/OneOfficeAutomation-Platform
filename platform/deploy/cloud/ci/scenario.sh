@@ -16,6 +16,8 @@ A=m-aaaaaaaaaaa1 B=m-bbbbbbbbbbb2 C=m-ccccccccccc3 D=b-ddddddddddd4
 work="$(mktemp -d)"
 checks=0
 
+# a failing command shows as an annotation on the run, readable without signing in to see the log
+trap 'echo "::error::scenario.sh line $LINENO failed: $BASH_COMMAND"' ERR
 group() { echo "::group::$*"; }
 endgroup() { echo "::endgroup::"; }
 fail() { echo "::error::FAILED: $*"; exit 1; }
@@ -24,7 +26,7 @@ same() { [[ "$1" == "$2" ]] || fail "$3: expected '$2', got '$1'"; ok "$3"; }
 # what the deployment key sends, run the way sshd runs its forced command
 gate() { sudo -u ooa-deploy env SSH_ORIGINAL_COMMAND="$*" sudo -n "$lib/gate.sh"; }
 current() { gate "current dev"; }
-upload() { gate "upload dev $1 $(sha256sum "$2" | cut -d' ' -f1)" < "$2"; }
+upload() { local sum; sum="$(sha256sum "$2" | cut -d' ' -f1)"; gate "upload dev $1 $sum" < "$2"; }
 names() { "$lib/workspace.sh" dev list | awk '{print $1}' | sort | tr '\n' ' '; }
 via_nginx() { curl -s -o /dev/null -w '%{http_code}' -H "Host: $1.$domain" "http://127.0.0.1$2"; }
 

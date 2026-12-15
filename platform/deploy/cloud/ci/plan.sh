@@ -26,8 +26,9 @@ case "$ACTION" in
         fi
         ;;
     try-branch)
-        [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] && git check-ref-format --branch "$BRANCH" > /dev/null \
-            || die "'$BRANCH' is not a branch name"
+        if ! [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || ! git check-ref-format --branch "$BRANCH" > /dev/null; then
+            die "'$BRANCH' is not a branch name"
+        fi
         [[ "$BRANCH" != master ]] || die "use deploy-master for master"
         git fetch -q origin "refs/heads/$BRANCH" || die "there is no branch '$BRANCH'"
         sha="$(git rev-parse FETCH_HEAD)"
