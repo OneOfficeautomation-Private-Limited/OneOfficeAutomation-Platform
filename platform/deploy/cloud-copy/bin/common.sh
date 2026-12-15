@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the cloud copy's scripts (sourced, not run). See ../README.md.
 set -euo pipefail
 
