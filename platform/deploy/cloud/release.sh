@@ -102,6 +102,12 @@ deploy() {
         check_health 300 || die "$id is live but not healthy"
         return 0
     fi
+    # the Document Automation version this release is tested with, built while the old one still serves
+    local df=""
+    if docflow_on; then
+        df="$(docflow wanted "$OOA_RELEASES/$id")"
+        if [[ -n "$df" ]]; then docflow prepare "$df"; fi
+    fi
     say "updating '$OOA_ENV' from ${cur:-nothing} to $id"
     systemctl stop "$OOA_SERVICE" || true
     dir=""
@@ -111,7 +117,9 @@ deploy() {
         if [[ "$cur" == m-* && "$id" == b-* ]]; then unpin_backups; touch "$dir/keep"; fi
     fi
     switch_to "$id"
-    if start_and_check; then
+    if [[ -n "$df" ]] && ! docflow use "$df"; then
+        say "Document Automation $df did not start"
+    elif start_and_check; then
         log_deploy "ok ${cur:-none} -> $id"
         prune_backups
         prune_releases
@@ -170,6 +178,8 @@ status() {
     done
     echo "Last updates:"
     tail -n 5 "$OOA_DEPLOY_LOG" 2>/dev/null | sed 's/^/  /' || true
+    if docflow_on; then docflow status || true; fi
+    if onechat_on; then onechat status || true; fi
     if systemctl is-active --quiet "$OOA_SERVICE"; then check_health 20 || true; fi
 }
 

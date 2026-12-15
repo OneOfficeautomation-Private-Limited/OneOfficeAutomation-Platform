@@ -1,8 +1,13 @@
 # Tests the scripts that run our hosted environment (platform/deploy/cloud/README.md) when they change:
 #   lint      ShellCheck over every script
+#   package   the customer package, built once for the three tests below
 #   scenario  a throwaway Ubuntu machine set up in test mode: the deployment key's gate, a first deploy, workspaces
 #             through nginx, a broken update that is undone, a good update, backup and restore, a rollback, a branch
 #             try-out and back, the nightly backup, the holding page and the outgoing-traffic rules (ci/scenario.sh)
+#   docflow   the same with Document Automation switched on: DocFlow at the pinned version, a document read for one
+#             workspace, backup and restore, an undone update, its outgoing traffic (ci/scenario-docflow.sh)
+#   onechat   OneChat's model server with a stand-in model: packs checked, taken into use, undone, older pack back,
+#             token, backup and restore of its data, no outgoing traffic (ci/scenario-onechat.sh)
 name: Cloud scripts
 
 on:
@@ -36,12 +41,13 @@ jobs:
           persist-credentials: false
       - name: ShellCheck
         working-directory: platform/deploy/cloud
-        run: shellcheck --version && shellcheck -x *.sh ci/*.sh
+        run: shellcheck --version && shellcheck -x *.sh ci/*.sh tools/*.sh
 
-  scenario:
-    name: Set-up, updates, undo, restore (throwaway Ubuntu)
+  package:
+    # built once and shared: three builds at once got "429 Too Many Requests" from Maven Central
+    name: Customer package (as the container job builds it)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
@@ -64,6 +70,27 @@ jobs:
           cd cli/build/install
           zip -qr "$RUNNER_TEMP/ooa-customer-ci.zip" ooa-customer
           ls -la "$RUNNER_TEMP/ooa-customer-ci.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: ooa-customer-ci
+          path: ${{ runner.temp }}/ooa-customer-ci.zip
+          retention-days: 3
+          if-no-files-found: error
+
+  scenario:
+    name: Set-up, updates, undo, restore (throwaway Ubuntu)
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - name: The customer package built once for the three tests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: ooa-customer-ci
+          path: ${{ runner.temp }}
       - name: Scenario
         shell: bash
         run: sudo bash platform/deploy/cloud/ci/scenario.sh "$RUNNER_TEMP/ooa-customer-ci.zip" 2>&1 | tee "$RUNNER_TEMP/scenario.log"
@@ -74,5 +101,63 @@ jobs:
           echo "::error title=Scenario output::$(grep -v -e '^::' -e '^[A-Z][a-z][a-z] [ 0-9][0-9] ' "$RUNNER_TEMP/scenario.log" 2>/dev/null | tail -n 30 | cut -c1-120 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
           echo "::error title=Service log::$(sudo journalctl -u ooa-cloud-dev -n 40 --no-pager -o cat 2>/dev/null | cut -c1-200 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
           sudo journalctl -u ooa-cloud-dev -n 300 --no-pager || true
+          sudo cat /srv/ooa-cloud/dev/deploys.log || true
+          sudo ls -la /srv/ooa-cloud/dev /srv/ooa-cloud/dev/backups || true
+
+  docflow:
+    name: Document Automation in the cloud (throwaway Ubuntu)
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - name: The customer package built once for the three tests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: ooa-customer-ci
+          path: ${{ runner.temp }}
+      - name: Scenario
+        shell: bash
+        run: sudo bash platform/deploy/cloud/ci/scenario-docflow.sh "$RUNNER_TEMP/ooa-customer-ci.zip" 2>&1 | tee "$RUNNER_TEMP/scenario.log"
+      - name: The service's log
+        if: failure()
+        run: |
+          # the last lines also as annotations (GitHub keeps 4 KB of each), readable without signing in
+          echo "::error title=Scenario output::$(grep -v -e '^::' -e '^[A-Z][a-z][a-z] [ 0-9][0-9] ' "$RUNNER_TEMP/scenario.log" 2>/dev/null | tail -n 30 | cut -c1-120 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          echo "::error title=Service log::$(sudo journalctl -u ooa-cloud-dev -n 40 --no-pager -o cat 2>/dev/null | cut -c1-200 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          echo "::error title=DocFlow log::$(sudo journalctl -u ooa-docflow-dev -n 30 --no-pager -o cat 2>/dev/null | cut -c1-120 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          sudo journalctl -u ooa-cloud-dev -n 300 --no-pager || true
+          sudo journalctl -u ooa-docflow-dev -n 300 --no-pager || true
+          sudo cat /srv/ooa-cloud/dev/deploys.log || true
+          sudo ls -la /srv/ooa-cloud/dev /srv/ooa-cloud/dev/backups || true
+
+  onechat:
+    name: OneChat model in the cloud, stand-in model (throwaway Ubuntu)
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - name: The customer package built once for the three tests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: ooa-customer-ci
+          path: ${{ runner.temp }}
+      - name: Scenario
+        shell: bash
+        run: sudo bash platform/deploy/cloud/ci/scenario-onechat.sh "$RUNNER_TEMP/ooa-customer-ci.zip" 2>&1 | tee "$RUNNER_TEMP/scenario.log"
+      - name: The service's log
+        if: failure()
+        run: |
+          # the last lines also as annotations (GitHub keeps 4 KB of each), readable without signing in
+          echo "::error title=Scenario output::$(grep -v -e '^::' -e '^[A-Z][a-z][a-z] [ 0-9][0-9] ' "$RUNNER_TEMP/scenario.log" 2>/dev/null | tail -n 30 | cut -c1-120 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          echo "::error title=Service log::$(sudo journalctl -u ooa-cloud-dev -n 40 --no-pager -o cat 2>/dev/null | cut -c1-200 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          echo "::error title=OneChat log::$(sudo journalctl -u ooa-onechat-dev -n 30 --no-pager -o cat 2>/dev/null | cut -c1-120 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          sudo journalctl -u ooa-cloud-dev -n 300 --no-pager || true
+          sudo journalctl -u ooa-onechat-dev -n 300 --no-pager || true
           sudo cat /srv/ooa-cloud/dev/deploys.log || true
           sudo ls -la /srv/ooa-cloud/dev /srv/ooa-cloud/dev/backups || true

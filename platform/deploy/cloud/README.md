@@ -86,12 +86,68 @@ All of them are in `/usr/local/lib/ooa-cloud/`. Only one update, restore or back
 6. Switch on the automatic deploy: repository variable `OOA_CLOUD_DEV_DEPLOY` = `on` (Settings > Secrets and variables >
    Actions > Variables). Until then a merge to master deploys nothing; any other value switches it off again.
 
+## Document Automation
+
+Switched on with `OOA_DOCFLOW=on` (on in `env/dev.env`; off when unset). `docflow.sh` runs one DocFlow beside the
+environment for all its workspaces; DocFlow keeps each workspace's documents, processes and routing apart, and a
+workspace cannot point Document Automation anywhere else.
+
+- **Its own parts**: Linux user `ooa-docflow-ENV`, service `ooa-docflow-ENV` on `127.0.0.1:8085`, PostgreSQL database
+  `docflow_ENV`, folder `/srv/ooa-cloud/ENV/docflow/` (one Python environment per version, `current`, `data`), memory
+  and CPU limits, and its own outgoing-traffic rules (`templates/docflow-egress.nft`: no private or metadata addresses).
+- **Secrets** in `/etc/ooa-cloud/ENV/docflow.env` (root only): the service token, the database password and
+  `DOCAUTO_FILE_KEY`, which encrypts stored documents. **Copy `DOCAUTO_FILE_KEY` into the password manager**: backups
+  do not hold it.
+- **The product finds it** through a systemd drop-in (`ooa-cloud-ENV.service.d/docflow.conf`) that sets
+  `OOA_DOCFLOW_URL` and `OOA_DOCFLOW_TOKEN`; the product's own unit is unchanged. Browsers never see DocFlow or its token.
+- **Version**: each deploy reads `pinned` from `docflow-compat.properties` inside the release and, when it differs,
+  downloads that tag of DocFlow's repository and builds it while the old one still serves; the switch happens with
+  the product's. DocFlow runs in managed mode, so it never updates itself.
+- **Backups, undo, rollback and restore** include its database, files and version: an undone update brings the
+  previous DocFlow back with its data.
+- **Checks**: after each switch DocFlow must answer `/health` (its database included) as the expected version, or the
+  update is undone like any other.
+
+To switch it off again: `OOA_DOCFLOW=off` in `/etc/ooa-cloud/ENV/settings.env`, run `setup.sh ENV`, then
+`systemctl disable --now ooa-docflow-ENV` and remove the drop-in. Its data stays until removed by hand.
+
+## OneChat model
+
+Studio's assistant can write agents with OneChat's own flow-writing model. `onechat.sh` runs OneChat's model server
+beside an environment when `OOA_ONECHAT=on` (Dev: on); the product never depends on it, and a workspace whose model
+connection fails falls back to its other model (Settings > AI assistants > Studio assistant).
+
+- **Parts**: Linux user `ooa-onechat-ENV`, service `ooa-onechat-ENV` on 127.0.0.1:8765 (`OOA_ONECHAT_PORT`), folder
+  `/srv/ooa-cloud/ENV/onechat/` (`packs/`, `current`, `data/`), memory and CPU limits (`OOA_ONECHAT_MEMORY_MAX`,
+  `OOA_ONECHAT_CPU_QUOTA`: one CPU). **No outgoing traffic at all** (`templates/onechat-egress.nft`): the model needs
+  no network, and it cannot pass a request to an outside AI service around the platform's AI controls.
+- **Token**: every model call needs `OOA_ASSISTANT_TOKEN` from `/etc/ooa-cloud/ENV/onechat.env` (root only, made once).
+  It can be made again at any time (delete the line, run setup, update the workspaces' connections): nothing is
+  encrypted with it.
+- **Packs**: OneChat's repository is private and its model lives on Google Drive, so the server never downloads them.
+  A pack is built on the computer where the model is, with `tools/onechat-pack.sh` (OneChat's tracked code at a commit,
+  the nanochat code, the model's tokenizer and checkpoints, the flow schema), copied to `/srv/ooa-cloud/ENV/incoming/`
+  and installed: `onechat.sh ENV install PACK SHA256`. Before use it is checked: SHA-256, layout, no links, and every
+  weight a real number (a training run that went wrong leaves NaN everywhere and still loads). A pack that does not
+  become ready is undone: the one before keeps serving. `onechat.sh ENV use VERSION` goes back to an older pack; the
+  last 3 and any a backup names are kept.
+- **A workspace uses it** through a model connection: `onechat.sh ENV connection` prints what to enter (Settings >
+  Model connections: OpenAI-compatible, `http://127.0.0.1:8765/v1`, model `ooa-flow-assistant`, the token as its key;
+  then Settings > AI assistants > Studio assistant > Model). Every workspace of the environment shares the one token:
+  right for Dev, where the owner is the only user; before customers each workspace needs its own (open item).
+- **Backups** hold its data (`data/`: feedback for training) and the pack's name; the pack itself is not backed up
+  (it is rebuilt from its sources).
+- **Switch off**: `OOA_ONECHAT=off` in `/etc/ooa-cloud/ENV/settings.env`, run `setup.sh ENV`, then
+  `systemctl disable --now ooa-onechat-ENV`.
+
 ## Tests
 
 `.github/workflows/cloud-scripts.yml` runs ShellCheck and `ci/scenario.sh` whenever these files change: a throwaway
 Ubuntu machine set up in test mode (plain HTTP, `NAME.dev.cloud.test`), the gate and what it refuses, a first deploy,
 workspaces through nginx, a broken update that is undone, a good update, backup and restore, a rollback, a branch
-try-out and back, the nightly backup, the holding page and the outgoing-traffic rules. Never run `scenario.sh` on a
+try-out and back, the nightly backup, the holding page and the outgoing-traffic rules. `ci/scenario-docflow.sh`
+does the same with Document Automation switched on, and `ci/scenario-onechat.sh` with OneChat and a stand-in model
+server (`ci/onechat-standin/`) in place of OneChat's private code and model. Never run `scenario.sh` on a
 real server.
 
 ## Limits

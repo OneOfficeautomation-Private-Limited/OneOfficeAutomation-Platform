@@ -1,0 +1,14 @@
+# Outgoing connections of OneChat's model server in the cloud (@T_ENV@), user @T_USER@ (uid @T_UID@): none. The model
+# runs on this server and needs no network; answers to the calls it receives still go out. This also keeps it from
+# sending a request to an outside AI service (its escalation option), which would pass by the platform's AI controls.
+# Loaded each time the service starts (written by onechat.sh).
+table inet ooa_onechat_@T_ENV@
+delete table inet ooa_onechat_@T_ENV@
+table inet ooa_onechat_@T_ENV@ {
+    chain output {
+        type filter hook output priority 0; policy accept;
+        meta skuid != @T_UID@ accept
+        ct state established,related accept
+        counter reject
+    }
+}
