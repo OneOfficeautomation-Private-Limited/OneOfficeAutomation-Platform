@@ -1,0 +1,40 @@
+# The cloud copy of One CommandCenter (installed by setup-server.sh). It shares the server with the website and portals,
+# so it has its own user, a read-only system, and fixed memory and processor limits.
+[Unit]
+Description=ONEOFFICEAUTOMATION cloud copy
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=ooa-product
+Group=ooa-product
+EnvironmentFile=/srv/ooa-product/shared/product.env
+ExecStart=/srv/ooa-product/current/bin/ooa region start --host 127.0.0.1 --port 8720 --data /srv/ooa-product/data
+Restart=on-failure
+RestartSec=10
+# Java ends with 143 when systemd stops it
+SuccessExitStatus=143
+TimeoutStopSec=60
+
+MemoryMax=2560M
+CPUQuota=100%
+TasksMax=1024
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/srv/ooa-product/data
+# the website's and portals' files are not there for this service at all
+InaccessiblePaths=-/srv/ooa -/srv/portals
+# Nothing on private networks (docs/infrastructure/09, Egress rules). Only this computer (database, name look-ups) and the internet.
+IPAddressAllow=localhost
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

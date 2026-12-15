@@ -1,0 +1,45 @@
+# Tries the cloud copy's scripts for real on a throwaway Ubuntu 24.04 machine (the server's system): set-up, a good
+# update, a broken one that also changes the database, going back by hand, a nightly backup, and what GitHub's key may
+# not do (platform/deploy/cloud-copy/test.sh). Runs when the scripts change.
+name: Cloud copy scripts
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["platform/deploy/cloud-copy/**", ".github/workflows/cloud-copy-test.yml", ".github/workflows/deploy-cloud.yml"]
+
+concurrency:
+  group: cloud-copy-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: Update, break, go back, restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: platform/ui/package-lock.json
+      - name: Look for mistakes in the scripts
+        run: shellcheck -x -S warning -e SC1091,SC2034,SC2045,SC2046 platform/deploy/cloud-copy/*.sh platform/deploy/cloud-copy/bin/*.sh
+      - name: Build the setup package
+        working-directory: platform
+        run: |
+          chmod +x gradlew
+          ./gradlew :cli:setupDistZip --console=plain
+      - name: Try everything
+        run: sudo bash platform/deploy/cloud-copy/test.sh "$(ls "$PWD"/platform/cli/build/distributions/ooa-setup-*.zip)"

@@ -1,0 +1,133 @@
+# The cloud copy: every change that is merged to master and passes CI goes live on our own server by itself
+# (platform/deploy/cloud-copy/README.md). Nothing happens until the repository variable CLOUD_COPY is "on".
+#   plan      asks the server what is live; a change to documents only is not deployed
+#   package   builds the setup package on Windows: the server and the people's PCs run the same files
+#   deploy    sends it; the server backs up, starts it, checks it, and puts the old release and data back when it is not well
+#   rollback  by hand (Run workflow > rollback): the release before, with the data of that moment; work done since leaves the live copy
+# This repository is public: the jobs run only for a push to our own master, and the secrets belong to the environment
+# "cloud-copy", which only master may use.
+name: Deploy the cloud copy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy: the newest master. rollback: the release before, with its data (work done since is taken out of the live copy; a backup is kept)"
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+
+concurrency:
+  group: cloud-copy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: What is live
+    if: >-
+      vars.CLOUD_COPY == 'on' && github.ref == 'refs/heads/master' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.action == 'deploy') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloud-copy
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      needed: ${{ steps.plan.outputs.needed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - &ssh
+        name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.CLOUD_COPY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.CLOUD_COPY_KNOWN_HOSTS }}
+          SSH_TO: ${{ secrets.CLOUD_COPY_HOST }}
+        shell: bash
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_cloud && chmod 600 ~/.ssh/id_cloud
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          printf 'Host cloud-copy\n  HostName %s\n  User ooa-cloud-deploy\n  IdentityFile ~/.ssh/id_cloud\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "$SSH_TO" > ~/.ssh/config
+      - name: Compare with what is live
+        id: plan
+        run: |
+          NEW=$(git rev-parse HEAD); LIVE=$(ssh cloud-copy status | tr -d '\r\n')
+          echo "Live: $LIVE. New: $NEW."
+          NEEDED=yes
+          if [[ "$LIVE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$LIVE^{commit}" 2>/dev/null; then
+            if git merge-base --is-ancestor "$NEW" "$LIVE"; then NEEDED=no; echo "This or a newer commit is live already."
+            elif git diff --quiet "$LIVE" "$NEW" -- platform contracts ':!platform/deploy' ':!platform/docker'; then NEEDED=no; echo "Nothing in the product changed."; fi
+          fi
+          echo "commit=$NEW" >> "$GITHUB_OUTPUT"; echo "needed=$NEEDED" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Build the setup package
+    needs: plan
+    if: needs.plan.outputs.needed == 'yes'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "22"
+      - name: Build (CI has tested this commit)
+        working-directory: platform
+        run: ./gradlew.bat :cli:setupDistZip --console=plain
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: cloud-copy-package
+          path: platform/cli/build/distributions/ooa-setup-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  deploy:
+    name: Make it live
+    needs: [plan, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: cloud-copy
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: cloud-copy-package
+      - *ssh
+      - name: Send and activate
+        env:
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -- ooa-setup-*.zip; [ $# = 1 ]
+          ssh cloud-copy "upload $COMMIT $(sha256sum "$1" | cut -d' ' -f1)" < "$1"
+          ssh cloud-copy "deploy $COMMIT"
+
+  rollback:
+    name: Go back one release
+    if: vars.CLOUD_COPY == 'on' && github.event_name == 'workflow_dispatch' && inputs.action == 'rollback' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: cloud-copy
+    steps:
+      - *ssh
+      - name: Go back
+        run: ssh cloud-copy rollback
