@@ -5,7 +5,7 @@
 # Safe to run again: it never replaces secrets, data or releases, only programs, settings and these scripts.
 #   --deploy-key-file FILE   the public half of the deployment key (GitHub Actions); it may only run gate.sh
 #   --test                   a throwaway test server (CI): workspaces at NAME.ENV.cloud.test over plain HTTP, no certificates;
-#                            Document Automation only when OOA_TEST_DOCFLOW=on
+#                            Document Automation only when OOA_TEST_DOCFLOW=on, OneChat when OOA_TEST_ONECHAT=on
 set -euo pipefail
 src="$(dirname "$(readlink -f "$0")")"
 # shellcheck source=lib.sh
@@ -31,7 +31,7 @@ os_id="$(. /etc/os-release && echo "${ID:-}")"
 
 if (( test_mode )); then
     install -d -m 700 "/etc/ooa-cloud/$env"
-    printf 'OOA_TEST_MODE=1\nOOA_DOMAIN=%s.cloud.test\nOOA_DOCFLOW=%s\n' "$env" "${OOA_TEST_DOCFLOW:-off}" > "/etc/ooa-cloud/$env/settings.env"
+    printf 'OOA_TEST_MODE=1\nOOA_DOMAIN=%s.cloud.test\nOOA_DOCFLOW=%s\nOOA_ONECHAT=%s\n' "$env" "${OOA_TEST_DOCFLOW:-off}" "${OOA_TEST_ONECHAT:-off}" > "/etc/ooa-cloud/$env/settings.env"
 fi
 load_env "$env"
 DEPLOY_USER=ooa-deploy
@@ -75,7 +75,7 @@ say "4/10 scripts to $OOA_INSTALLED_LIB"
 if [[ "$src" != "$OOA_INSTALLED_LIB" ]]; then
     rm -rf "$OOA_INSTALLED_LIB.new"
     install -d -m 755 "$OOA_INSTALLED_LIB.new"
-    cp -r "$src/lib.sh" "$src/setup.sh" "$src/release.sh" "$src/backup.sh" "$src/workspace.sh" "$src/gate.sh" "$src/docflow.sh" \
+    cp -r "$src/lib.sh" "$src/setup.sh" "$src/release.sh" "$src/backup.sh" "$src/workspace.sh" "$src/gate.sh" "$src/docflow.sh" "$src/onechat.sh" \
           "$src/README.md" "$src/env" "$src/templates" "$OOA_INSTALLED_LIB.new/"
     chown -R root:root "$OOA_INSTALLED_LIB.new"
     chmod -R u=rwX,go=rX "$OOA_INSTALLED_LIB.new"
@@ -137,9 +137,10 @@ say "8/10 systemd service $OOA_SERVICE and its nightly backup"
 T_ENV="$OOA_ENV"; T_ROOT="$OOA_ROOT"; T_ETC="$OOA_ETC"; T_USER="$OOA_USER"; T_PORT="$OOA_PORT"; T_DOMAIN="$OOA_DOMAIN"
 T_HEAP="$OOA_HEAP"; T_MEMORY_MAX="$OOA_MEMORY_MAX"; T_CPU_QUOTA="$OOA_CPU_QUOTA"; T_BACKUP_AT="$OOA_BACKUP_AT"
 T_UID="$(id -u "$OOA_USER")"; T_NGINX_DIR="$OOA_NGINX_DIR"; T_DEPLOY_USER="$DEPLOY_USER"
-# local ports the program may reach: its database, itself and, when switched on, Document Automation
+# local ports the program may reach: its database, itself and, when switched on, Document Automation and OneChat
 T_LOCAL_PORTS="5432, $OOA_PORT"
 if docflow_on; then T_LOCAL_PORTS+=", $OOA_DOCFLOW_PORT"; fi
+if onechat_on; then T_LOCAL_PORTS+=", $OOA_ONECHAT_PORT"; fi
 unit="/etc/systemd/system/$OOA_SERVICE.service"
 old_unit="$(cat "$unit" 2> /dev/null || true)"
 render "$src/templates/ooa-cloud.service" T_ENV T_DOMAIN T_USER T_ETC T_JAVA_HOME T_HEAP T_ROOT T_PORT T_MEMORY_MAX T_CPU_QUOTA > "$unit"
@@ -199,6 +200,13 @@ if docflow_on; then
     "$T_LIB/docflow.sh" "$OOA_ENV" setup
 else
     say "10/10 Document Automation: switched off (OOA_DOCFLOW=on switches it on)"
+fi
+# ---- 10b. OneChat's model (only when switched on; its pack is installed by hand) ------------------------------------
+if onechat_on; then
+    say "10b OneChat model"
+    "$T_LIB/onechat.sh" "$OOA_ENV" setup
+else
+    say "10b OneChat model: switched off (OOA_ONECHAT=on switches it on)"
 fi
 
 if (( new_master )); then

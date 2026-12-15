@@ -179,6 +179,7 @@ status() {
     echo "Last updates:"
     tail -n 5 "$OOA_DEPLOY_LOG" 2>/dev/null | sed 's/^/  /' || true
     if docflow_on; then docflow status || true; fi
+    if onechat_on; then onechat status || true; fi
     if systemctl is-active --quiet "$OOA_SERVICE"; then check_health 20 || true; fi
 }
 
