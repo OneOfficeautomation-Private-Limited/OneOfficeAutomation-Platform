@@ -41,6 +41,11 @@ load_env() {
     OOA_DOCFLOW_PORT="${OOA_DOCFLOW_PORT:-8085}"
     OOA_DOCFLOW_MEMORY_MAX="${OOA_DOCFLOW_MEMORY_MAX:-1536M}"
     OOA_DOCFLOW_CPU_QUOTA="${OOA_DOCFLOW_CPU_QUOTA:-100%}"
+    # OneChat's model server beside it (onechat.sh): off unless switched on
+    OOA_ONECHAT="${OOA_ONECHAT:-off}"
+    OOA_ONECHAT_PORT="${OOA_ONECHAT_PORT:-8765}"
+    OOA_ONECHAT_MEMORY_MAX="${OOA_ONECHAT_MEMORY_MAX:-2G}"
+    OOA_ONECHAT_CPU_QUOTA="${OOA_ONECHAT_CPU_QUOTA:-100%}"
     : "${OOA_REGION:?}" "${OOA_DOMAIN:?}" "${OOA_PORT:?}" "${OOA_BACKUPS_KEEP:?}" "${OOA_RELEASES_KEEP:?}"
 }
 
@@ -81,6 +86,11 @@ workspaces() { operator_api GET /api/operator/tenants | jq -r '.tenants[] | sele
 # Document Automation is switched on for this environment (docflow.sh does the rest)
 docflow_on() { [[ "$OOA_DOCFLOW" == on ]]; }
 docflow() { "$OOA_LIB_DIR/docflow.sh" "$OOA_ENV" "$@"; }
+
+# OneChat's model is switched on for this environment (onechat.sh does the rest). Deploys never wait for it: the
+# product works without it (Studio's assistant falls back to its other model)
+onechat_on() { [[ "$OOA_ONECHAT" == on ]]; }
+onechat() { "$OOA_LIB_DIR/onechat.sh" "$OOA_ENV" "$@"; }
 
 http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || true; }
 
@@ -127,6 +137,7 @@ backup_create() {
     tar -C "$OOA_ROOT" --exclude=data/logs --warning=no-file-changed -czf "$dir/data.tar.gz" data || rc=$?
     if (( rc > 1 )); then rm -rf "$dir"; die "the data folder backup failed"; fi
     if docflow_on && ! docflow backup "$dir" >&2; then rm -rf "$dir"; die "the Document Automation backup failed"; fi
+    if onechat_on && ! onechat backup "$dir" >&2; then rm -rf "$dir"; die "the OneChat data backup failed"; fi
     {
         echo "release=$(current_id)"
         echo "label=$label"
@@ -153,6 +164,7 @@ backup_restore() {
     fi
     rm -rf "$OOA_ROOT/data.restoring"
     if docflow_on; then docflow restore "$dir" || die "Document Automation could not be restored from $dir"; fi
+    if onechat_on; then onechat restore "$dir" || say "OneChat's data came back, but its model is not ready; see onechat.sh $OOA_ENV status"; fi
 }
 
 # Newest first
