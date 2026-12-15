@@ -70,8 +70,8 @@ jobs:
       - name: The service's log
         if: failure()
         run: |
-          # the last lines also as annotations, readable without signing in
-          echo "::error title=Scenario output::$(grep -v '^::' "$RUNNER_TEMP/scenario.log" 2>/dev/null | tail -n 60 | cut -c1-200 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          # the last lines also as annotations (GitHub keeps 4 KB of each), readable without signing in
+          echo "::error title=Scenario output::$(grep -v -e '^::' -e '^[A-Z][a-z][a-z] [ 0-9][0-9] ' "$RUNNER_TEMP/scenario.log" 2>/dev/null | tail -n 30 | cut -c1-120 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
           echo "::error title=Service log::$(sudo journalctl -u ooa-cloud-dev -n 40 --no-pager -o cat 2>/dev/null | cut -c1-200 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
           sudo journalctl -u ooa-cloud-dev -n 300 --no-pager || true
           sudo cat /srv/ooa-cloud/dev/deploys.log || true

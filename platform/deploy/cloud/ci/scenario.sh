@@ -29,6 +29,19 @@ current() { gate "current dev"; }
 upload() { local sum; sum="$(sha256sum "$2" | cut -d' ' -f1)"; gate "upload dev $1 $sum" < "$2"; }
 names() { "$lib/workspace.sh" dev list | awk '{print $1}' | sort | tr '\n' ' '; }
 via_nginx() { curl -s -o /dev/null -w '%{http_code}' -H "Host: $1.$domain" "http://127.0.0.1$2"; }
+# a site just written takes effect once nginx has reloaded: tries for up to 10 s, and says what nginx serves when it fails
+site_ready() {
+    local code i
+    for i in $(seq 1 20); do
+        code="$(via_nginx "$1" /api/health/ready)"
+        if [[ "$code" == 200 ]]; then ok "$1 is ready through nginx after a restore (try $i)"; return; fi
+        sleep 0.5
+    done
+    fail "$1 is not ready through nginx after a restore: got $code; location $(curl -s -o /dev/null -w '%{redirect_url}' -H "Host: $1.$domain" http://127.0.0.1/api/health/ready);" \
+        "sites $(find /etc/nginx/ooa-cloud-dev.d -name '*.conf' -printf '%f ');" \
+        "nginx serves $(nginx -T 2>/dev/null | grep -E '^\s*server_name' | tr -s ' ' | tr '\n' ' ');" \
+        "direct $(curl -s -o /dev/null -w '%{http_code}' -H "Host: $1.$domain" http://127.0.0.1:8720/api/health/ready)"
+}
 
 group "Set-up, twice (the second run changes nothing it should keep)"
 ssh-keygen -q -t ed25519 -N '' -C ci-deploy -f "$work/deploy"
@@ -105,9 +118,9 @@ same "$(names)" "owner " "marker deleted"
 "$lib/backup.sh" dev restore "$saved" --yes
 same "$(names)" "marker owner " "the restore brings marker back"
 same "$("$lib/workspace.sh" dev list | awk '$1 == "marker" {print $2}')" active "marker is active after the restore"
-[[ -f /etc/nginx/ooa-cloud-dev.d/marker.conf ]] || fail "marker's nginx site is not back after the restore: $(ls /etc/nginx/ooa-cloud-dev.d)"
+[[ -f /etc/nginx/ooa-cloud-dev.d/marker.conf ]] || fail "marker's nginx site is not back after the restore: $(find /etc/nginx/ooa-cloud-dev.d -name '*.conf' -printf '%f ')"
 ok "marker's nginx site is back"
-same "$(via_nginx marker /api/health/ready)" 200 "marker is ready after the restore"
+site_ready marker
 endgroup
 
 group "Rollback by hand"
