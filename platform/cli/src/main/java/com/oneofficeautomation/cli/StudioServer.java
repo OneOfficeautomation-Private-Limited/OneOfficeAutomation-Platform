@@ -56,6 +56,12 @@ public final class StudioServer {
     private String base = "";
     /** Control Room on the same server (`ooa server`), used to connect Studio automatically; null when standalone. */
     private String sameServerControlRoom;
+    /** The installation `ooa studio` runs from, when on its own (its lock file, StudioLock); null otherwise. */
+    private Path installHome;
+    /** The One CommandCenter address `ooa studio --url` offers in the Connect form; null for the usual choice. */
+    private String offeredUrl;
+    /** Ends this process after POST /api/close (a test replaces it). */
+    Runnable exit = () -> System.exit(0);
 
     StudioServer(Path workspace, int port, Path examples) throws IOException {
         this.ws = new Workspace(workspace);
@@ -91,6 +97,12 @@ public final class StudioServer {
         } catch (OoaException | IOException e) { /* a help for coding assistants, never a reason for a sign-in to fail */ }
     }
 
+    /** Studio on its own from an installation: tells whether the runner holds an update until Studio is closed. */
+    StudioServer installedAt(Path home) { this.installHome = home; return this; }
+
+    /** The One CommandCenter address offered in the Connect form (ooa studio --url); never a password. */
+    StudioServer offerUrl(String url) { this.offeredUrl = ControlRoomLink.checkedUrl(url); return this; }
+
     void start() throws IOException {
         HttpServer server;
         try { server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0); }
@@ -124,6 +136,7 @@ public final class StudioServer {
     private void startServices() {
         FirstPartyPackages.warmUp();   // e.g. PDF's font list, so the first PDF step run here does not wait for it
         cr = new ControlRoomLink(ws);
+        if (offeredUrl != null) cr.offer(offeredUrl);
         triggers = new TriggerService(ws, (botPath, inputs) -> runFile(botPath, inputs));
         triggers.start();
     }
@@ -210,7 +223,15 @@ public final class StudioServer {
             info.put("edition", "preview");
             info.put("workspace", workspace.toString());
             info.put("controlRoom", sameServerControlRoom == null ? null : "/");
+            if (StudioLock.updateWaiting(installHome)) info.put("update_waiting", true);
             sendJson(ex, 200, info);
+        } else if (route.equals("close")) {
+            // Update now (S1, item 6): Studio on its own closes so the runner's waiting update can go in. Only a POST
+            // from Studio's own page (handle() refuses other sites and other computers); Studio never closes by itself.
+            if (!method.equals("POST")) throw new OoaException("STUDIO.METHOD", "Closing needs a POST", "Use Update now in OneAgentStudio.");
+            if (!base.isEmpty()) throw new OoaException("STUDIO.NOT_ALONE", "OneAgentStudio is part of One CommandCenter here and does not close on its own", "Stop ONEOFFICEAUTOMATION from its window instead.");
+            sendJson(ex, 200, Map.of("closing", true));
+            Thread.ofVirtual().start(() -> { try { Thread.sleep(500); } catch (InterruptedException ignored) { } exit.run(); });
         } else if (method.equals("GET") && route.equals("blueprints")) {
             // agents to start from (Create > Start from), shared by both Studios
             try (InputStream in = StudioServer.class.getResourceAsStream("/studio/blueprints.json")) {

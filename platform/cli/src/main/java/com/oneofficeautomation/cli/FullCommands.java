@@ -23,6 +23,8 @@ final class FullCommands {
         c.command("studio", "Start OneAgentStudio on its own (http://localhost:8710).", a -> Ooa.studio(a.o()))
             .opt("--workspace", "DIR", "The workspace (default: ~/OOA Workspace).")
             .number("--port", "N", "The port (default 8710).")
+            .flag("--open", "Open the browser at OneAgentStudio; when it is running already, only open the browser.")
+            .opt("--url", "URL", "The One CommandCenter address to offer when connecting (default: the last one used, else this computer's runner's).")
             .flag("--no-agents-md", "Do not write AGENTS.md and CLAUDE.md for coding assistants into the workspace.");
         database(c.command("control-room", "Start One CommandCenter (http://localhost:8720).", a -> Ooa.controlRoom(a.o()))
             .number("--port", "N", "The port (default 8720).")

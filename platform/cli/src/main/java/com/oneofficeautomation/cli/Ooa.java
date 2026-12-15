@@ -41,7 +41,24 @@ public final class Ooa {
     static int studio(Map<String, String> o) throws Exception {
         Path workspace = Path.of(o.getOrDefault("workspace", Path.of(System.getProperty("user.home"), "OOA Workspace").toString()));
         int port = Integer.parseInt(o.getOrDefault("port", "8710"));
-        new StudioServer(workspace, port, Path.of("../examples/refund")).agentsMd(!o.containsKey("no-agents-md"), null).start();
+        boolean open = o.containsKey("open");
+        // --open (the Start menu's OneAgentStudio): a Studio already on this port is simply shown again
+        if (open && StudioOpen.running(port)) {
+            System.out.println("OneAgentStudio is already running: opening " + StudioOpen.address(port));
+            StudioOpen.browser.accept(StudioOpen.address(port));
+            return 0;
+        }
+        StudioServer studio = new StudioServer(workspace, port, Path.of("../examples/refund")).agentsMd(!o.containsKey("no-agents-md"), null);
+        if (o.containsKey("url")) studio.offerUrl(o.get("url"));
+        Path home = StudioLock.installHome();
+        if (home != null) studio.installedAt(home);
+        studio.start();
+        // the lock tells this installation's runner to hold an update until Studio is closed (see StudioLock)
+        if (home != null) {
+            try { StudioLock.write(home, port); }
+            catch (java.io.IOException e) { System.out.println("  (Could not write " + home.resolve(StudioLock.FILE) + ": " + e.getMessage() + ")"); }
+        }
+        if (open) StudioOpen.browser.accept(StudioOpen.address(port));
         Thread.currentThread().join();
         return 0;
     }
