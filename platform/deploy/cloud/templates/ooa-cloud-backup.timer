@@ -1,0 +1,11 @@
+# Nightly backup of the One CommandCenter cloud, environment @T_ENV@
+[Unit]
+Description=One CommandCenter cloud (@T_ENV@): nightly backup
+
+[Timer]
+OnCalendar=@T_BACKUP_AT@
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

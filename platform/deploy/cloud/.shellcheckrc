@@ -1,0 +1,7 @@
+# ShellCheck settings for the cloud scripts (cloud-scripts.yml)
+# render() in lib.sh reads the T_* template variables by name, and lib.sh's settings are used by the scripts that source it
+disable=SC2034
+# the requests to the server's gate are built here, on the client, on purpose
+disable=SC2029
+# /etc/os-release exists only on the server
+disable=SC1091
