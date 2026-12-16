@@ -69,6 +69,11 @@ describe("variables as a table (Phase 1.7)", () => {
       ["$name$", "String", "Input", "Yes", "Ada", "", "1"],
       ["$rows$", "List", "Inside", "", "", "", "unused"],
       ["$total$", "Number", "Output", "", "", "42", "2"]]);
+    // A5: in a narrow panel the name may be shortened, so its full text is on hover; values keep to their box
+    const name = screen.getByRole("button", { name: "Change $name$" });
+    expect(name.classList.contains("st-var-name")).toBe(true);
+    expect(name.getAttribute("title")).toBe("$name$");
+    expect(screen.getByText("Ada").classList.contains("st-var-val")).toBe(true);
     cleanup();
     renderPanel();
     expect(screen.getByRole("radio", { name: "Table" }).getAttribute("aria-checked")).toBe("true");   // kept in the browser

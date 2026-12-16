@@ -1353,10 +1353,14 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-var-th { width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ui-text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .st-var-th:hover { background: var(--ui-row-hover); }
 .st-var-table tbody tr { cursor: pointer; }
-.st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* A5: a table cell ignores max-width, so the value sits in a box that does keep to it */
+.st-var-val { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 /* Phase 2.13: in a narrow Details panel the table scrolls sideways inside its box (its width never widens the panel)
    and the Name column stays in place */
-.st-var-table-wrap { width: 0; min-width: 100%; max-width: 100%; }
+.st-var-table-wrap { width: 0; min-width: 100%; max-width: 100%; container-type: inline-size; }
+/* A5: the frozen Name column takes at most about 40% of a narrow panel (the full name shows on hover), so the other
+   columns stay in view and scroll beside it */
+.st-var-name { display: inline-block; max-width: max(96px, 40cqw); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
 .st-var-table tbody tr { background: var(--ui-bg); }
 .st-var-table tbody tr:hover { background: var(--ui-row-hover); }
 .st-var-table th:first-child, .st-var-table td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: inset -1px 0 0 var(--ui-border); }
