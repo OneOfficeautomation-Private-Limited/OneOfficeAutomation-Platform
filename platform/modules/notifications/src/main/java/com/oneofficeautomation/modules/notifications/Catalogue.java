@@ -18,9 +18,10 @@ public final class Catalogue {
 
     /**
      * Who may be told: agent (may see the agent, and runs), runners (manages runner machines), monitor (sees Monitor's
-     * alerts), admins (changes Settings), vault (manages vault folders), queues (sees queues). The person's permissions and folders decide, when the list is read, so a change of role applies at once.
+     * alerts), admins (changes Settings), vault (manages vault folders), queues (sees queues), people (only the people
+     * and roles a notification names, as a Notify me notice; any notification may also name people, N4). The person's permissions and folders decide, when the list is read, so a change of role applies at once.
      */
-    public static final List<String> AUDIENCES = List.of("agent", "runners", "monitor", "admins", "vault", "queues");
+    public static final List<String> AUDIENCES = List.of("agent", "runners", "monitor", "admins", "vault", "queues", "people");
 
     /** One catalogued event. */
     public record Event(String type, String label, String severity, String audience) { }
@@ -40,6 +41,8 @@ public final class Catalogue {
         add("run.waiting", "A run has waited long for a runner", "warning", "agent");
         add("schedule.missed", "A schedule did not start", "error", "agent");
         add("queue.overdue", "Queue items are overdue", "warning", "queues");
+        // N4: what a person asked to be told with Notify me (heard as alert.raised from a personal rule)
+        add("notice.mine", "A notice you asked for (Notify me)", "warning", "people");
     }
 
     private static void add(String type, String label, String severity, String audience) {

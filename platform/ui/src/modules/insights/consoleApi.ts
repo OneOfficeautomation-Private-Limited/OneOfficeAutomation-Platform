@@ -73,7 +73,7 @@ export type MyNotice = { id: string; name: string; kind: "run_failed" | "run_suc
 
 declare module "../../api/cr" {
   interface CrApi {
-    /** Be told in one's own task inbox when the agent's runs fail, succeed or either, or when one run ends. */
+    /** Be told (in the bell, or one's own task inbox when its list is off) when the agent's runs fail, succeed or either, or when one run ends. */
     notifyMe(target: { agent: string; on: "failure" | "success" | "either" } | { run: string }): Promise<{ ids: string[]; notices: MyNotice[] }>;
     myNotices(): Promise<MyNotice[]>;
     removeNotice(id: string): Promise<void>;
@@ -87,6 +87,8 @@ declare module "../../api/cr" {
     setAlertRuleEnabled(id: string, enabled: boolean): Promise<void>;
     deleteAlertRule(id: string): Promise<void>;
     testAlertRule(id: string): Promise<{
+      /** N4: told in the bell (the bell's list is on). */
+      bell?: string[];
       inbox?: string[];
       emailed?: string[];
       not_emailed?: string[];

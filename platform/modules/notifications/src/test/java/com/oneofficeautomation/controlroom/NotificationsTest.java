@@ -289,6 +289,47 @@ class NotificationsTest {
         }
     }
 
+    /**
+     * N4: an alert rule's named people and roles are told in the bell (also when they could not otherwise see it); a
+     * Notify me notice only its owner; alerts already in Task inboxes move to the bell once, other notification tasks stay.
+     */
+    @Test @Order(9) @SuppressWarnings("unchecked")
+    void namedPeopleAndNoticesReachTheBellAndInboxAlertsMoveOnce() {
+        cr.platform.updateSettings(admin, Map.of("notifications_on", 1), null);
+        // a rule naming vera (a viewer: no Monitor, may not open Secret) about a Secret agent
+        cr.events.emit("alert.raised", Map.of("alert_id", "al_n4a", "rule", "Payroll late", "severity", "warning", "subject", "Payroll",
+                "bot_path", "Secret/Payroll.flow.json", "to", List.of("user:vera", "nonsense")));
+        // carl's own Notify me notice
+        cr.events.emit("alert.raised", Map.of("alert_id", "al_n4b", "rule", "Pay fails", "severity", "warning", "subject", "Pay",
+                "bot_path", "Finance/Pay.flow.json", "to", List.of("user:carl"), "personal", true, "link", "#/activity?run=run_x"));
+        n.drain();
+        List<String> veras = list(vera, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
+        assertTrue(veras.contains("Alert: Payroll late (Payroll)"), veras.toString());
+        assertFalse(veras.contains("Notice: Pay fails (Pay)"));
+        Map<String, Object> notice = list(carl, Map.of("limit", "50")).stream().filter(x -> "Notice: Pay fails (Pay)".equals(x.get("title"))).findFirst().orElseThrow();
+        assertEquals("notice.mine", notice.get("event"));
+        assertEquals("#/activity?run=run_x", notice.get("link"));
+        // others who may see Pay are not told about carl's own notice
+        assertFalse(list(admin, Map.of("limit", "50")).stream().anyMatch(x -> "Notice: Pay fails (Pay)".equals(x.get("title"))));
+
+        // the move: an alert task for role:viewer moves; a workflow's notification task stays
+        db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, data, assignee, status, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "task_n4a", null, null, "notification", "Critical alert: Disk full", "The disk is full", JsonLite.write(Map.of("alert_id", "al_old", "link", "#/devices")),
+                "role:viewer", "open", Instant.now().minusSeconds(600));
+        db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, data, assignee, status, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "task_n4b", "wf_1", "s1", "notification", "Step done", "A workflow step", "{}", "user:vera", "open", Instant.now());
+        assertEquals(1, n.moveInboxAlerts());
+        assertEquals(0, n.moveInboxAlerts(), "once");
+        Map<String, Object> moved = list(vera, Map.of("limit", "50")).stream().filter(x -> "Alert: Disk full".equals(x.get("title"))).findFirst().orElseThrow();
+        assertEquals("critical", moved.get("severity"));
+        assertEquals("#/devices", moved.get("link"));
+        assertEquals("completed", db.one("SELECT status FROM human_tasks WHERE id = 'task_n4a'").get("status"));
+        assertEquals("moved_to_bell", db.one("SELECT outcome FROM human_tasks WHERE id = 'task_n4a'").get("outcome"));
+        assertEquals("open", db.one("SELECT status FROM human_tasks WHERE id = 'task_n4b'").get("status"));
+        // a person can turn their notices off in the app like any event
+        assertTrue(n.preferences.mine(carl).get("events").toString().contains("notice.mine"));
+    }
+
     private Object withMailOf(ControlRoom.User u) {
         return Map.of("mail", n.mailings.mine(u));
     }

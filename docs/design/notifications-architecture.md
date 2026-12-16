@@ -99,3 +99,9 @@ at once, e-mail summary) -> read state per person.** Custom thresholds are a sep
 3. **N3 E-mail summary** (daily or hourly) and new events: licence and saved-credential expiry, job stuck pending,
    trigger switched off by failures.
 4. **N4 Move Notify me** into subscriptions and alerts out of the Task inbox (with a one-time move of existing ones).
+   Built 16 Dec 2026 (module 1.3.0, its schema version 4: `notifications.recipients`). While the bell's list is on, an
+   alert rule's `user:` and `role:` recipients and every Notify me notice reach the bell instead of a Task inbox task
+   (the insights module reads `notifications_on`; it never calls this module). A rule's alert names its people, who see
+   it besides the people who may see its agent or Monitor; a Notify me notice is event `notice.mine`, for its owner
+   only. Alert tasks already in Task inboxes move to the bell for the same people (the tasks are completed with outcome
+   `moved_to_bell`); workflow and chat notification tasks stay. With the list off, the Task inbox is used as before.
