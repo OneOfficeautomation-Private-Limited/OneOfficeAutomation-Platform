@@ -228,9 +228,9 @@ input, with **Edit as JSON** for those who prefer it.
 
 Every page has a **? Help** button after its title: it opens a help panel that explains each part of the page. The
 **?** in the top bar opens the Help menu (see [Getting help](#getting-help)). After it comes one
-line saying what the page does, then **Docs** (the documentation, in a new tab) and **Video** (how to use it, played
-beside the page). Dialogs, Settings sections and each agent command have the same two links, and an error with a code
-has **Learn more**.
+line saying what the page does, then **Docs** (the documentation) and **Video** (how to use it), both in a new tab.
+Anything not written or filmed yet opens a **Coming soon** page with links to the rest of the documentation. Dialogs,
+Settings sections and each agent command have the same two links, and an error with a code has **Learn more**.
 
 ### Getting help
 

@@ -56,6 +56,20 @@ class HelpLinksTest {
         Files.delete(file);
     }
 
+    /** G1 (16 Dec 2026): links go through the docs site's link service and videos open in a new tab, unless set otherwise. */
+    @Test void linkModeAndVideoOpenWithDefaultsAndOnlyKnownValues() {
+        Map<String, Object> first = server.helpLinks(admin);
+        assertEquals("service", first.get("link_mode"));
+        assertEquals("tab", first.get("video_open"));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("help_link_mode", "proxy"), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("help_video_open", "window"), null)));
+        cr.platform.updateSettings(admin, Map.of("help_link_mode", "direct", "help_video_open", "panel"), null);
+        Map<String, Object> own = server.helpLinks(admin);
+        assertEquals("direct", own.get("link_mode"));
+        assertEquals("panel", own.get("video_open"));
+        cr.platform.updateSettings(admin, Map.of("help_link_mode", "service", "help_video_open", "tab"), null);
+    }
+
     /** Phase 3.10: the Help menu's release notes, support and feedback addresses: ours while empty, a company's own, or off. */
     @Test void helpMenuAddressesWithDefaultsAndOff() {
         Map<String, Object> first = server.helpLinks(admin);

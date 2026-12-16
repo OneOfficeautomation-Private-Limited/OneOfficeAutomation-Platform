@@ -81,6 +81,11 @@ const SECTIONS: Section[] = [
     { title: "Help links", settings: [
       { key: "help_docs_base", label: "Documentation address", hint: "Where every Docs link points. Empty: the product's documentation.", kind: "text", placeholder: "https://docs.example.com/ooa/" },
       { key: "help_video_base", label: "Video address", hint: "Where every Video link points. Empty: the product's videos.", kind: "text", placeholder: "https://videos.example.com/ooa/" },
+      // G1 (16 Dec 2026): links go through the docs site's link service by default; Video opens in a new tab
+      { key: "help_link_mode", label: "How links are made", hint: "Link service: the docs site finds each page or video, or shows Coming soon. Direct: the address plus the page's path.", kind: "select",
+        options: [["service", "Link service (recommended)"], ["direct", "Direct addresses"]] },
+      { key: "help_video_open", label: "Video opens in", hint: "The side panel works with direct addresses only.", kind: "select",
+        options: [["tab", "A new tab"], ["panel", "The side panel"]] },
       // Phase 3.10: the Help menu's other items; off hides one
       { key: "help_release_notes_url", label: "Release notes address", hint: "Help > Release notes. Empty: the product's release page. off: hidden.", kind: "text", placeholder: "https://intranet.example.com/ooa/releases" },
       { key: "help_support_url", label: "Support address", hint: "Help > Get support. Empty: the product's support site. off: hidden.", kind: "text", placeholder: "https://servicedesk.example.com/" },

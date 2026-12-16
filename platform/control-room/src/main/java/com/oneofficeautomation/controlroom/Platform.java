@@ -165,6 +165,13 @@ public final class Platform {
         // addresses. A company without internet points these at its own copy of the documentation and videos.
         DEFAULTS.put("help_docs_base", "");
         DEFAULTS.put("help_video_base", "");
+        // G1 (16 Dec 2026): how the links are made. service: every link goes by key to the docs site's link service
+        // (<docs address>/go?k=<key>), which opens the page or video or shows Coming soon, so links change there without
+        // a product release; direct: the old rule (<docs address><version>/<path>, <video address><path>), for a copy
+        // that has no link service. Video opens in a new tab, or in the side panel (direct addresses only: the link
+        // service cannot be shown inside the product).
+        DEFAULTS.put("help_link_mode", "service");
+        DEFAULTS.put("help_video_open", "tab");
         // the Help menu's other addresses (Phase 3.10): empty: our portal pages; off: the item is hidden (offline or private installs)
         DEFAULTS.put("help_release_notes_url", "");
         DEFAULTS.put("help_support_url", "");
@@ -226,6 +233,9 @@ public final class Platform {
     }
 
     static final List<String> ENVIRONMENT_COLOURS = List.of("blue", "green", "amber", "red", "grey");
+    /** help_link_mode and help_video_open (G1, 16 Dec 2026): the first of each is the default. */
+    static final List<String> HELP_LINK_MODES = List.of("service", "direct");
+    static final List<String> HELP_VIDEO_OPEN = List.of("tab", "panel");
 
     /** The allowed range of each number setting (the console uses the same limits). */
     static final Map<String, long[]> RANGES = Map.ofEntries(
@@ -461,6 +471,8 @@ public final class Platform {
                         if (!t.isEmpty() && !t.matches("(?i)^https?://[^\\s/]+(:\\d+)?(/\\S*)?$"))
                             throw new OoaException("CR.BAD_INPUT", "Not a One CommandCenter address: " + t, "List addresses such as https://cc-prod.example.com, separated by commas");
                 if (k.equals("environment_label") && s.length() > 30) throw new OoaException("CR.BAD_INPUT", "The environment name is at most 30 characters");
+                if (k.equals("help_link_mode") && !HELP_LINK_MODES.contains(s)) throw new OoaException("CR.BAD_INPUT", "How help links are made is one of " + HELP_LINK_MODES);
+                if (k.equals("help_video_open") && !HELP_VIDEO_OPEN.contains(s)) throw new OoaException("CR.BAD_INPUT", "Where a video opens is one of " + HELP_VIDEO_OPEN);
                 if (k.equals("environment_colour") && !ENVIRONMENT_COLOURS.contains(s)) throw new OoaException("CR.BAD_INPUT", "The environment colour is one of " + ENVIRONMENT_COLOURS);
                 if (k.equals("trusted_proxies")) IpAllowList.parse(s);
                 if (k.equals("ip_allow_list")) {

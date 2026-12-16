@@ -1269,6 +1269,8 @@ public final class ControlRoomServer {
         out.put("version", ControlRoom.VERSION);   // the documentation of the release people are on
         out.put("docs_base", String.valueOf(cr.platform.setting("help_docs_base")).trim());
         out.put("video_base", String.valueOf(cr.platform.setting("help_video_base")).trim());
+        out.put("link_mode", String.valueOf(cr.platform.setting("help_link_mode")));   // service or direct (G1)
+        out.put("video_open", String.valueOf(cr.platform.setting("help_video_open")));  // tab or panel
         out.put("release_notes_url", cr.platform.helpAddress("help_release_notes_url"));
         out.put("support_url", cr.platform.helpAddress("help_support_url"));
         out.put("feedback_url", cr.platform.helpAddress("help_feedback_url"));

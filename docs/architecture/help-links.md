@@ -24,14 +24,28 @@ menu has none.
 
 1. A link set for the key is used as it is: first the server's `<data>/config/help-links.json`, then `OVERRIDES` in
    `platform/ui/src/shell/helpCatalogue.ts`.
-2. Otherwise one rule builds it: **docs address + version + path** and **video address + path**, where the path comes
-   from the key: `page:activity` → `pages/activity`, `command:excel.open-workbook` → `commands/excel/open-workbook`,
-   `error:RUN.INPUT_MISSING` → `errors/run-input-missing`. So a new page or command has both links on its own.
+2. Otherwise, with the **link service** (the default since 16 Dec 2026, G1): **docs address +
+   `go?k=<key>&v=<version>&kind=doc|video`** (and `&t=<name on screen>` where the link has one). The docs site's link
+   service (docs repository: `apps/docs/links/`, its README "Help links") looks the key up in a table made at each docs
+   build: every key's page from `help-keys.json`, plus `apps/docs/links/links.json` edited by hand (videos, moved
+   pages, pages not ready, names). It opens the page or the video, or shows its own **Coming soon** page with the name,
+   a link to the docs and a search. So a link is changed on the docs site, with no product release. A development
+   build's version (`1.0.0-dev`) opens the latest docs.
+3. With **direct addresses** (`help_link_mode` = `direct`, for a copy without the link service): **docs address +
+   version + path** and **video address + path**, where the path comes from the key: `page:activity` →
+   `pages/activity`, `command:excel.open-workbook` → `commands/excel/open-workbook`, `error:RUN.INPUT_MISSING` →
+   `errors/run-input-missing`. So a new page or command has both links on its own.
 
-The addresses are `https://docs.oneofficeautomation.com/` and `https://videos.oneofficeautomation.com/` (placeholders
-until those sites exist). **Settings > General > Help links** (`help_docs_base`, `help_video_base`) points them at a
-company's own copy, for servers with no internet access. The version is the server's (`/api/help-links`), so people on
-an older release open that release's documentation.
+Both open in a **new tab**. `help_video_open` = `panel` plays Video in a panel beside the page instead; it works with
+direct addresses only (the docs site does not let itself be shown inside another site), so with the link service
+Video always opens in a new tab.
+
+The docs address is `https://docs.oneofficeautomation.com/` (public since 16 Dec 2026); the video address
+`https://videos.oneofficeautomation.com/` is used with direct addresses only. **Settings > General > Help links**
+(`help_docs_base`, `help_video_base`, `help_link_mode`, `help_video_open`) points them at a company's own copy, for
+servers with no internet access; a copy of the docs build has `/go` too. The version is the server's
+(`/api/help-links`, which also sends `link_mode` and `video_open`). Docs paths of guides (What's new's `doc`) drop the
+file's number, as the docs site does: `user-guide/05-operators-guide` opens `user-guide/operators-guide`.
 
 ## The Help menu (Phase 3.10, 5 Dec 2026)
 
@@ -41,7 +55,7 @@ unchanged (it already has What's new).
 
 | Item | Address | Setting (empty: the default; `off`: the item is hidden) |
 | --- | --- | --- |
-| User guide | the docs rule above, key `page:user-guide` | `help_docs_base` |
+| User guide | as above, key `page:user-guide` | `help_docs_base` |
 | Release notes | `https://downloads.oneofficeautomation.com/releases/index.html#v<version>` (the downloads portal's release page, at this version's entry) | `help_release_notes_url` |
 | Get support | `https://support.oneofficeautomation.com/` | `help_support_url` |
 | Send feedback | `https://support.oneofficeautomation.com/tickets/new` (the support portal's request form; it asks to sign in) | `help_feedback_url` |
