@@ -37,7 +37,9 @@ as a runner. Run it through Install.cmd. Without -Silent it asks for anything no
                                windows (or windows:http://host:port): through Windows' web stack, signing in to a
                                proxy that accepts only Windows sign-in (NTLM, Kerberos) as the runner's Windows user
   -Service                     run the runner as a Windows service (only agents that need no screen); default: it starts
-                               when the user signs in, for agents that use the screen
+                               when the user signs in, for agents that use the screen, and the browser connector is set
+                               up for the user (the extension is then loaded once in the browser: Load unpacked)
+  A runner comes with OneAgentStudio: the Start menu entry OneAgentStudio (START-STUDIO.cmd) opens it in the browser.
   Both:
   -NoShortcuts                 no Start menu entries
   -NoStart                     do not start anything after installing
@@ -183,6 +185,11 @@ try {
         $shell = New-Object -ComObject WScript.Shell
         if ($Role -eq "CommandCenter" -and -not $Service) {
             $l = $shell.CreateShortcut((Join-Path $folder "ONEOFFICEAUTOMATION.lnk")); $l.TargetPath = Join-Path $InstallDir "START-OOA.cmd"; $l.WorkingDirectory = $InstallDir; $l.Save()
+        }
+        # a runner comes with OneAgentStudio, to build agents on this computer (START-STUDIO.cmd opens it in the browser)
+        if ($Role -eq "Runner") {
+            $l = $shell.CreateShortcut((Join-Path $folder "OneAgentStudio.lnk")); $l.TargetPath = Join-Path $InstallDir "START-STUDIO.cmd"; $l.WorkingDirectory = $InstallDir
+            $l.Description = "Start OneAgentStudio and open it in the browser"; $l.Save()
         }
         $l = $shell.CreateShortcut((Join-Path $folder "Uninstall ONEOFFICEAUTOMATION.lnk")); $l.TargetPath = "powershell.exe"
         $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$InstallDir\Uninstall-OOA.ps1`""; $l.Save()
@@ -407,8 +414,15 @@ if ($Role -eq "CommandCenter") {
     } else {
         if ((Ooa @("agent", "install-task")) -ne 0) { Fail 2 "The runner could not be set to start at sign-in (see $log)." }
         if (-not $NoStart) { try { Start-ScheduledTask -TaskName "OOA Runner"; Log "Runner started." } catch { Log "Warning: start the runner by signing out and in again ($($_.Exception.Message))" } }
+        # the browser connector for this user (web steps in Edge and Chrome); the runner works without it
+        $connector = $false
+        try { $connector = (Ooa @("browser-connector", "install")) -eq 0 } catch { Log "Warning: $($_.Exception.Message)" }
+        if (-not $connector) { Log "Warning: the browser connector could not be set up (see above); set it up later with: bin\ooa.bat browser-connector install" }
     }
     Log "Runner installed and registered with $Url."
+    if ($connector) {
+        Log "One step is left for web automation: in Edge (edge://extensions) or Chrome (chrome://extensions) turn on Developer mode, choose Load unpacked and pick the folder $(Join-Path $InstallDir 'browser-extension')."
+    }
 }
 foreach ($svc in $restart) { if ($svc) { Start-Service -Name $svc -ErrorAction SilentlyContinue; Log "Started the service $svc again" } }
 if ($DocFlow -and -not $docflowOk) { Log "Done, but Document Automation is not set up (see above). One CommandCenter works without it; run setup again with -DocFlow to retry."; exit 5 }

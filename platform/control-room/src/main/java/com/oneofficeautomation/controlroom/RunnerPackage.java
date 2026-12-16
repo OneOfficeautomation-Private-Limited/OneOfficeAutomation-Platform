@@ -124,9 +124,11 @@ final class RunnerPackage {
         }
     }
 
-    /** Not for a runner: the old Install.cmd, Document Automation, and anything that is data rather than the product. */
+    /** Not for a runner: the old Install.cmd, Document Automation, and anything that is data rather than the product
+     * (also OneAgentStudio's studio.lock and a staged update, which belong to this computer). */
     static boolean skip(String rel) {
         String r = rel.toLowerCase(Locale.ROOT);
-        return r.equals("install.cmd") || r.startsWith("docflow/") || r.startsWith("data/") || r.startsWith("logs/") || r.endsWith(".log") || r.equals("master.key");
+        return r.equals("install.cmd") || r.startsWith("docflow/") || r.startsWith("data/") || r.startsWith("logs/") || r.endsWith(".log") || r.equals("master.key")
+            || r.equals("studio.lock") || r.startsWith("update/");
     }
 }

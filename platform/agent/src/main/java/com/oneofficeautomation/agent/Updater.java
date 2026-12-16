@@ -92,6 +92,59 @@ final class Updater {
         new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     }
 
+    /**
+     * OneAgentStudio's lock file, written by {@code ooa studio} running on its own from this installation (cli module,
+     * StudioLock); a contract between the two, keep both comments alike:
+     * <pre>
+     *   &lt;install&gt;/studio.lock   {"pid": 1234, "port": 8710, "started": "2026-12-15T09:00:00Z"}
+     * </pre>
+     * pid is Studio's process, port its address on this computer, started when it began (ISO-8601, UTC). Studio removes
+     * it when it ends; a lock whose pid is no longer alive is stale and counts as none. True while a live Studio holds it.
+     */
+    static boolean studioOpen(Path home) {
+        Path lock = home.resolve("studio.lock");
+        try {
+            if (!Files.isRegularFile(lock)) return false;
+            if (!(com.oneofficeautomation.sdk.JsonLite.parse(Files.readString(lock)) instanceof Map<?, ?> m) || !(m.get("pid") instanceof Number pid)) return false;
+            return ProcessHandle.of(pid.longValue()).map(ProcessHandle::isAlive).orElse(false);
+        } catch (Exception e) { return false; }
+    }
+
+    /** The marker that an update is staged and waits until OneAgentStudio is closed (Studio's GET /api/info shows it). */
+    static Path waitingMarker(Path home) { return home.resolve("update").resolve("waiting"); }
+
+    /** Whether an update is held for OneAgentStudio: NO (go ahead), NEW (held from now on), STILL (held before). */
+    enum Hold { NO, NEW, STILL }
+
+    /**
+     * Holds a staged update while a live OneAgentStudio uses this installation ({@link #studioOpen}): the staged files are
+     * kept and update/waiting (holding the build) marks them, so Studio offers Update now. With Studio closed the marker
+     * goes and the update may go ahead.
+     */
+    static Hold holdForStudio(Path home, Object build) throws java.io.IOException {
+        Path marker = waitingMarker(home);
+        if (!studioOpen(home)) { Files.deleteIfExists(marker); return Hold.NO; }
+        if (Files.isRegularFile(marker) && Files.readString(marker).trim().equals(String.valueOf(build))) return Hold.STILL;
+        Files.createDirectories(marker.getParent());
+        Files.writeString(marker, String.valueOf(build), StandardCharsets.UTF_8);
+        return Hold.NEW;
+    }
+
+    /** True while this build is staged and held for a live OneAgentStudio: checked cheaply on every heartbeat, nothing hashed. */
+    static boolean heldFor(Path home, Object build) {
+        Path marker = waitingMarker(home);
+        try {
+            return build != null && Files.isRegularFile(marker) && Files.readString(marker).trim().equals(String.valueOf(build))
+                && Files.isDirectory(home.resolve("update").resolve("lib")) && studioOpen(home);
+        } catch (Exception e) { return false; }
+    }
+
+    /** True when update/lib already holds this build (staged earlier, then held for Studio): no download is needed. */
+    static boolean staged(Path home, Object build) {
+        Path lib = home.resolve("update").resolve("lib");
+        return build != null && Files.isDirectory(lib) && String.valueOf(build).equals(build(lib));
+    }
+
     static void deleteTree(Path p) throws Exception {
         if (!Files.exists(p)) return;
         try (var w = Files.walk(p)) { for (Path x : w.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(x); }

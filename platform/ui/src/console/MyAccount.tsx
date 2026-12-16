@@ -4,6 +4,7 @@ import { Button, Dialog, Field, Select, Tabs, TabPanel, TextInput } from "../com
 import { HelpLinks } from "../shell/HelpLinks";
 import { when } from "./ListParts";
 import { RunnerDownload } from "./Devices";
+import { OpenStudioHint, OpenStudioLink } from "./OpenStudio";
 import { modulePart } from "../modules/pages";
 
 /**
@@ -22,8 +23,9 @@ const statusWords: Record<string, string> = { online: "Online", offline: "Offlin
 /** My account > AI assistants (S2, 20 Nov 2026): the One Chat module's part, there only with that module. */
 const AssistantPrefs = modulePart<{ api: CrApi; onNotice: (t: string) => void; onError: (e: unknown) => void }>("assistant-prefs");
 
-export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep, onPhone, startTab = "profile" }:
-  { api: CrApi; onClose: () => void; onApiKeys: () => void; onPassword: () => void; onTwoStep: () => void; onPhone: () => void; startTab?: "profile" | "devices" | "assistants" }) {
+export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep, onPhone, startTab = "profile", studio }:
+  { api: CrApi; onClose: () => void; onApiKeys: () => void; onPassword: () => void; onTwoStep: () => void; onPhone: () => void; startTab?: "profile" | "devices" | "assistants";
+    /** Whether this server serves OneAgentStudio itself; false shows Open OneAgentStudio (S1), unknown shows nothing. */ studio?: boolean }) {
   const [tab, setTab] = useState<"profile" | "devices" | "assistants">(startTab);
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [sessions, setSessions] = useState<MySession[] | null>(null);
@@ -115,7 +117,9 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
             <div className="cc-my-actions">
               {devices.can_choose && <Button kind="secondary" onClick={choose}>Choose default runner</Button>}
               {devices.can_connect && <Button kind="secondary" onClick={() => api.connectKey().then((k) => setConnect({ key: k.key }), fail)}>Connect to my computer</Button>}
+              {studio === false && <OpenStudioLink />}
             </div>
+            {studio === false && <OpenStudioHint connect={devices.can_connect} />}
             {choices && <div className="cc-my-form" role="group" aria-label="Choose default runner">
               <Field label="Default runner">{(id) => <Select id={id} value={chosen} onChange={(e) => setChosen(e.target.value)}
                 options={[{ value: "", label: "Choose a runner" }, ...choices.map((c) => ({ value: c.id, label: c.name + (c.computer ? " (" + c.computer + ")" : "") }))]} />}</Field>

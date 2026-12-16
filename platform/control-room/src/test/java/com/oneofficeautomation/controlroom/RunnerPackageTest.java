@@ -75,6 +75,9 @@ class RunnerPackageTest {
         assertTrue(RunnerPackage.skip("Install.cmd"));
         assertTrue(RunnerPackage.skip("DocFlow/config/local.env"));
         assertTrue(RunnerPackage.skip("data/master.key"));
+        assertTrue(RunnerPackage.skip("studio.lock"), "OneAgentStudio's lock belongs to this computer");
+        assertTrue(RunnerPackage.skip("update/lib/cli-0.2.1.jar"));
+        assertFalse(RunnerPackage.skip("START-STUDIO.cmd"));
         assertFalse(RunnerPackage.skip("lib/control-room-0.2.0.jar"));
     }
 }

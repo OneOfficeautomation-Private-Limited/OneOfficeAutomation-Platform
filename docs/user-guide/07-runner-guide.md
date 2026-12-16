@@ -107,7 +107,12 @@ account):
    ```
 
 2. Setup installs the product with its own Java, registers the runner and sets it to start when this user signs in.
-3. Add `-Service` (as administrator) to make it a service runner instead.
+   It also sets up the browser connector for this user (`bin\ooa.bat browser-connector install`) and adds
+   **OneAgentStudio** to the Start menu, to build agents on this computer. One step is left for web automation, and
+   the end of the log names it: in Edge or Chrome turn on **Developer mode**, choose **Load unpacked** and pick the
+   install's `browser-extension` folder (see the [Browser connector guide](08-browser-connector-guide.md)). If the
+   connector cannot be set up, setup logs a warning and the runner is installed anyway.
+3. Add `-Service` (as administrator) to make it a service runner instead (no browser connector is set up then).
 
 Exit codes: 0 installed, 1 a parameter is missing or wrong, 2 the install failed, 3 administrator rights needed, 4 the
 prerequisite check failed. The log is `%TEMP%\ooa-install.log`.
@@ -311,6 +316,10 @@ Remove temporary runners after this many hours without contact** (8 by default),
 download the files it needs, check every checksum, swap its program folder and start again: a service is restarted by
 Windows, a signed-in runner by its task. The bundled Java is not updated this way. A runner installed for all users
 but started at a user's sign-in may not be allowed to write to Program Files: update it with the MSI instead.
+While OneAgentStudio, started from the Start menu of the same installation, is open, the update waits with its files
+ready: Studio shows **An update is ready** with **Update now**, and the runner tries again at each heartbeat until
+Studio is closed. If the program folder cannot be swapped (files still locked), the runner starts again on its old
+version and the next update tries again.
 
 **Toolkits.** Each runner reports its toolkits (shown in its details). A run that needs a toolkit or version the
 runner lacks fails at once with `RUN.TOOLKIT_MISSING`, naming what is missing. Custom toolkits travel with the run;

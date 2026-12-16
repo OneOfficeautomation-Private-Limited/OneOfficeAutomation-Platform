@@ -42,10 +42,40 @@ final class ControlRoomLink {
 
     private Path stateFile(String name) { return ws.root.resolve(".ooa").resolve(name); }
 
-    private String lastUrl() {
+    /** The address offered with ooa studio --url (S1, item 3); it comes before the others. */
+    private volatile String offered;
+
+    void offer(String crUrl) { offered = checkedUrl(crUrl); }
+
+    /** A One CommandCenter address as given with --url, without a trailing slash; refused when it is not one. */
+    static String checkedUrl(String crUrl) {
+        if (crUrl == null || !crUrl.matches("^https?://[A-Za-z0-9.\\-:\\[\\]]+(/.*)?$"))
+            throw new OoaException("STUDIO.BAD_URL", "Not a One CommandCenter address: " + crUrl, "Give it as http://host:port or https://host, for example https://ooa.example.com:8720.");
+        return crUrl.replaceAll("/+$", "");
+    }
+
+    private String lastUrl() { return lastUrl(com.oneofficeautomation.agent.Agent.defaultConfig()); }
+
+    /**
+     * The address offered in the Connect form: the one given with --url, else the last one used here
+     * (.ooa/controlroom.json), else the One CommandCenter this computer's runner is registered with, else this computer's.
+     */
+    String lastUrl(Path runnerConfig) {
+        if (offered != null) return offered;
         try { Path f = stateFile("controlroom.json"); if (Files.exists(f)) return String.valueOf(((Map<?, ?>) JsonLite.parse(Files.readString(f))).get("url")); }
         catch (Exception ignored) { }
-        return "http://localhost:8720";
+        String runner = runnerUrl(runnerConfig);
+        return runner != null ? runner : "http://localhost:8720";
+    }
+
+    /** The "url" of a runner registration (~/.ooa-agent/agent.json), or null when there is none or it cannot be read. */
+    static String runnerUrl(Path runnerConfig) {
+        try {
+            if (runnerConfig == null || !Files.isRegularFile(runnerConfig)) return null;
+            if (JsonLite.parse(Files.readString(runnerConfig)) instanceof Map<?, ?> m && m.get("url") instanceof String u && u.matches("^https?://\\S+$"))
+                return u.replaceAll("/+$", "");
+        } catch (Exception ignored) { }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

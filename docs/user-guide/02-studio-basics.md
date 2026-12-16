@@ -48,12 +48,23 @@ Besides agents, the workspace holds **forms**, **workflows**, **document intelli
    agents in). You can also go to **http://localhost:8720/studio/** in Chrome or Edge.
    - If One CommandCenter runs on the same computer, your private workspace uses the sign-in you already have there.
    - If Studio runs on its own, the window that started it shows its address (`Open: http://localhost:<port>`).
+   - If One CommandCenter runs on a server, OneAgentStudio runs on your own computer: it comes with the runner.
+     Start **OneAgentStudio** from the Start menu (or `START-STUDIO.cmd` in the install folder). It opens
+     **http://localhost:8710/** in your browser; started again while it runs, it only opens the browser. One
+     CommandCenter shows **Open OneAgentStudio** on **Build > Agents** and in **My account > My devices** for this.
+     When you connect Studio to One CommandCenter, the address is filled in with the one your runner uses.
 3. The **Automation** page opens on your **Private** tab.
 4. Click an agent (or make one with **Create ▾**). It opens in **OneAgentStudio**, the editor.
 
 **What you see:** the same top bar and menu as everywhere in One CommandCenter. The top bar says **One
 CommandCenter** on the Automation page and changes to **OneAgentStudio** only while an agent or other item is open in
 the editor; the browser tab then shows the item's name. Close the item to come back to the Automation page.
+
+**Runner updates while Studio is open.** An update of the runner on your computer also replaces OneAgentStudio's
+program files, so it waits while OneAgentStudio (started from the Start menu) is open. Studio then shows **An update is
+ready**: save your work and select **Update now**. Studio closes, the runner updates and starts again; reopen
+OneAgentStudio from the Start menu a minute later. Studio never closes by itself, and asks first if an agent has
+unsaved changes.
 
 > **Tip:** Studio only answers browsers on the same computer. Opening it from another machine gives
 > "OneAgentStudio is only available on this computer". This is on purpose: your workspace is private.
