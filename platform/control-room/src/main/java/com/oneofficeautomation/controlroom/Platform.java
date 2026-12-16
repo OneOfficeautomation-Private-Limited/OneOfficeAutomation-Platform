@@ -2223,9 +2223,9 @@ public final class Platform {
         cr.require(by, "connections.manage", "manage model connections");
         String provider = String.valueOf(c.get("provider"));
         if (!PROVIDERS.contains(provider)) throw new OoaException("CR.BAD_INPUT", "Provider must be one of " + PROVIDERS);
+        checkModelAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")), "The model");   // before the key is read
         String keyRef = c.get("key_ref") instanceof String k && !k.isBlank() ? k.trim() : null;
         String key = keyRef == null ? null : cr.credentialForUser(by, keyRef, "connection_test");
-        checkModelAddress((String) c.get("base_url"), "The model");
         Map<String, Object> r = com.oneofficeautomation.packages.ModelProbe.test(provider, (String) c.get("model"), (String) c.get("base_url"), key);
         cr.audit.record(by.username(), "connection.test", "connection", String.valueOf(c.getOrDefault("name", "")), Map.of("provider", provider, "ok", r.get("ok")), Boolean.TRUE.equals(r.get("ok")) ? "ok" : "failed", ip);
         return r;
