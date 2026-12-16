@@ -30,6 +30,8 @@ include("orchestration")
 project(":orchestration").projectDir = file("modules/orchestration")
 include("notifications")
 project(":notifications").projectDir = file("modules/notifications")
+include("preferences")
+project(":preferences").projectDir = file("modules/preferences")
 include("feedback")
 project(":feedback").projectDir = file("modules/feedback")
 

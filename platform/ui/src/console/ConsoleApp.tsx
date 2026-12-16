@@ -34,6 +34,7 @@ import { Breadcrumb, EnvironmentLabel, TopBar } from "./TopBar";
 import { listKeys } from "./listKeys";
 import { Vault } from "./Vault";
 import { loadHelpConfig } from "../shell/helpCatalogue";
+import { applyPreferences, loadPreferences, NO_PREFERENCES } from "../shell/preferences";
 import { usePageBadges } from "../shell/pageBadges";
 import { HelpLinks } from "../shell/HelpLinks";
 
@@ -70,6 +71,12 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   const [editing, setEditing] = useState(false);   // an item open in the Private workspace: the menu folds, as Studio's
   const [studioApi] = useState(() => new StudioApi(new URL("../studio/api/", location.href).toString()));
   useEffect(() => { if (user) loadHelpConfig(); }, [user]);   // where Docs and Video point (round 3, item 6)
+  // G4: the person's text size, density, language of dates, time zone and clock; signed out, the browser's own
+  useEffect(() => {
+    if (!user) { applyPreferences(NO_PREFERENCES); return; }
+    if (typeof api.request !== "function") return;
+    loadPreferences(api, user.id).then((r) => applyPreferences(r.prefs), () => {});
+  }, [user?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const badgeOf = usePageBadges(user?.id ?? null, page);   // New and Preview in the menu, per person (Phase 3.10)
   // 14 Nov 2026: a click in the menu always opens the page fresh, at its list, even when it is the page already open
   // with an agent, a run or a person shown (it used to stay on that view, which felt stuck)

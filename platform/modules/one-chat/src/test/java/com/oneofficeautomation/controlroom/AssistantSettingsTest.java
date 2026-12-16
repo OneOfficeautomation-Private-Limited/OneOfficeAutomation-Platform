@@ -115,7 +115,7 @@ class AssistantSettingsTest {
 
     @Test void everySettingIsChecked() {
         for (Map<String, Object> bad : List.of(Map.<String, Object>of("chat_temperature", "1.5"), Map.<String, Object>of("studio_temperature", "warm"),
-                Map.<String, Object>of("chat_max_tokens", 50), Map.<String, Object>of("studio_max_tokens", 9000), Map.<String, Object>of("chat_language", "xx"),
+                Map.<String, Object>of("chat_max_tokens", 50), Map.<String, Object>of("studio_max_tokens", 9000), Map.<String, Object>of("chat_language", "x1; drop"),
                 Map.<String, Object>of("chat_models", "company,nowhere"), Map.<String, Object>of("studio_connection", "nowhere"),
                 Map.<String, Object>of("chat_skills", "secret_draft"), Map.<String, Object>of("studio_own_instructions", 2)))
             assertThrows(OoaException.class, () -> cr.platform.updateSettings(admin, bad, null), String.valueOf(bad));
@@ -133,6 +133,12 @@ class AssistantSettingsTest {
         AssistantSettings.Effective e = a.effective(jane, "chat");
         assertEquals("other", e.connection());
         assertEquals("de", e.language());
+        // G4: another language by its name ("Other"), told to the model as that name
+        a.savePrefs(jane, "chat", Map.of("model", "other", "language", "Portuguese", "instructions", "Amounts in euros."), null);
+        assertEquals("Portuguese", a.effective(jane, "chat").language());
+        assertEquals("Portuguese", AssistantSettings.languageName("Portuguese"));
+        assertEquals("German", AssistantSettings.languageName("de"));
+        assertThrows(OoaException.class, () -> a.savePrefs(jane, "chat", Map.of("language", "<script>"), null));
         assertTrue(e.instructions().contains("Amounts in euros."), e.instructions());
         assertEquals("company", a.effective(val, "chat").connection(), "someone else keeps the default");
 

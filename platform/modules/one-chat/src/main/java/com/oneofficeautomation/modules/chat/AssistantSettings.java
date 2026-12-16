@@ -26,6 +26,14 @@ public final class AssistantSettings {
         m.put("en", "English"); m.put("de", "German"); m.put("fr", "French"); m.put("es", "Spanish"); m.put("ja", "Japanese");
         LANGUAGES = Collections.unmodifiableMap(m);
     }
+    /** G4: any other language, by its name ("Portuguese", "Bahasa Indonesia"): letters, spaces, brackets and dashes. */
+    static final java.util.regex.Pattern OTHER_LANGUAGE = java.util.regex.Pattern.compile("[\\p{L}][\\p{L} ()'\\-]{1,39}");
+
+    /** Whether a value is a language: one of the list's keys, or another language's name (G4: "Other"). */
+    public static boolean isLanguage(String v) { return LANGUAGES.containsKey(v) || (v != null && OTHER_LANGUAGE.matcher(v).matches()); }
+
+    /** A language's name for the model: the list's name for a key, else the name itself (another language). */
+    public static String languageName(String v) { return v == null ? null : LANGUAGES.getOrDefault(v, v); }
     /** The longest instructions, company or personal (the settings store keeps texts of up to 2,000 characters). */
     static final int MAX_TEXT = 2000;
 
@@ -59,8 +67,8 @@ public final class AssistantSettings {
                 if (n < 100 || n > 8000) throw new OoaException("CR.BAD_INPUT", "The longest answer is from 100 to 8000 tokens");
             });
             ctx.defineSetting(p + "language", "", (v, saas) -> {
-                if (!v.isEmpty() && !LANGUAGES.containsKey(v))
-                    throw new OoaException("CR.BAD_INPUT", "The answer language is empty (the person's console language) or one of " + String.join(", ", LANGUAGES.keySet()));
+                if (!v.isEmpty() && !isLanguage(v))
+                    throw new OoaException("CR.BAD_INPUT", "The answer language is empty (the person's console language), one of " + String.join(", ", LANGUAGES.keySet()) + ", or another language's name");
             });
             ctx.defineSetting(p + "instructions", "", (v, saas) -> {
                 if (v.length() > MAX_TEXT) throw new OoaException("CR.BAD_INPUT", "Company instructions are at most " + MAX_TEXT + " characters");
@@ -231,7 +239,7 @@ public final class AssistantSettings {
         if (!model.isEmpty() && !modelsFor(u, area).contains(model))
             throw new OoaException("CR.BAD_INPUT", "You may not choose the model " + model, "Choose one your administrator allows in Settings > AI assistants.");
         if (!language.isEmpty()) {
-            if (!LANGUAGES.containsKey(language)) throw new OoaException("CR.BAD_INPUT", "The answer language is one of " + String.join(", ", LANGUAGES.keySet()));
+            if (!isLanguage(language)) throw new OoaException("CR.BAD_INPUT", "The answer language is one of " + String.join(", ", LANGUAGES.keySet()) + ", or another language's name (letters only)");
             if (!setting(area + "_language").isEmpty()) throw new OoaException("CR.BAD_INPUT", "Your administrator has set the answer language", "Leave it as it is.");
         }
         if (instructions.length() > MAX_TEXT) throw new OoaException("CR.BAD_INPUT", "Your instructions are at most " + MAX_TEXT + " characters");
@@ -304,7 +312,7 @@ public final class AssistantSettings {
         String fixed = setting(area + "_language");
         if (!fixed.isEmpty()) return fixed;
         String mine = prefs(u.username(), area).get("language");
-        return LANGUAGES.containsKey(mine) ? mine : null;
+        return isLanguage(mine) ? mine : null;
     }
 
     /**

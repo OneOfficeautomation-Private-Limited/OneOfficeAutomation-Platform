@@ -1216,3 +1216,24 @@ body .cc-app .cc-sums .cc-sum > span { white-space: normal; overflow: visible; t
 .cc-group-chev { width: 12px; text-align: center; }
 .cc-group-n { margin-left: 4px; padding: 0 7px; border-radius: 9px; border: 1px solid var(--ui-field); background: var(--ui-bg); color: var(--ui-text); font-weight: 600; }
 .cc-pager-note::before { content: "·"; margin-right: 8px; }
+
+/* My account > Appearance (G4, 16 Dec 2026; shell/preferences.ts): text size zooms the console's page (pop-ups allow
+   for it: components/placePopup.ts rootZoom), density sets the height of list and table rows. Standard sets nothing. */
+html[data-text-size="small"] { zoom: 0.92; }
+html[data-text-size="large"] { zoom: 1.1; }
+html[data-text-size="larger"] { zoom: 1.25; }
+html[data-density="compact"] .cc-app, html[data-density="compact"] .ui-dialog { --ui-row: 26px; --cc-row-h: 26px; }
+html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui-row: 36px; --cc-row-h: 38px; }
+
+/* My account (G4): one height for every tab, so switching tabs does not resize the dialog; buttons in groups */
+.ui-dialog.cc-my-dialog .ui-dialog-body { height: min(560px, calc(100vh - 180px)); overflow-y: auto; }
+.cc-my-groups { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 12px 0; }
+.cc-my-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cc-my-group h4 { margin: 0 4px 0 0; font-size: var(--ui-font-sm, 12px); font-weight: 600; color: var(--ui-text-2); }
+.cc-my-perms summary { cursor: pointer; }
+.cc-my-perms ul { margin: 6px 0 0; padding-left: 18px; columns: 2; font-size: var(--ui-font-sm, 12px); }
+.cc-my-prefs { display: flex; flex-direction: column; gap: 10px; max-width: 460px; }
+.cc-ws-list { list-style: none; margin: 8px 0; padding: 0; }
+.cc-ws-list li { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--ui-border); }
+.cc-ws-open { display: flex; align-items: flex-end; gap: 8px; margin: 12px 0; }
+.cc-ws-open > :first-child { flex: 1; }
