@@ -50,6 +50,15 @@ export interface AppNotification {
   alert_id?: string | null; created: string; cleared?: string | null; read: boolean;
 }
 export interface NotificationList { enabled: boolean; notifications?: AppNotification[]; unread?: number; more?: boolean }
+/** How a person is told about one event (G2 N2): in the app, e-mail at once, in the summary; locked by an administrator. */
+export interface NotificationChoice { in_app: boolean; email_now: boolean; summary: boolean; locked: boolean; from: "default" | "workspace" | "role" | "person" }
+export type NotificationChannel = "in_app" | "email_now" | "summary";
+export interface NotificationPrefs { events: ({ event: string; label: string; severity: AppNotification["severity"] } & NotificationChoice)[]; channels: NotificationChannel[]; may_set_defaults: boolean }
+export interface NotificationDefaults {
+  events: { event: string; label: string; severity: AppNotification["severity"]; catalogue: NotificationChoice }[];
+  rows: ({ scope: "workspace" | "role"; role: string | null; event: string; updated?: string; updated_by?: string } & NotificationChoice)[];
+  channels: NotificationChannel[];
+}
 /** An alert a rule raised: open, acknowledged (seen) or cleared (its state ended, or its rule was deleted). */
 export type Alert = { id: string; rule_id: string; rule_name?: string; kind: AlertKind; subject: string; subject_label?: string; message: string; severity: "warning" | "critical";
   status: "open" | "acknowledged" | "cleared"; raised: string; cleared?: string | null; acknowledged?: string | null; acknowledged_by?: string | null; link?: string | null;
@@ -776,6 +785,12 @@ export class CrApi {
   notifications(params: Record<string, string>) { return this.call<NotificationList>("GET", "notifications?" + new URLSearchParams(params).toString()); }
   notificationCount() { return this.call<{ enabled: boolean; unread?: number }>("GET", "notifications/count"); }
   readNotifications(b: { ids?: string[]; all?: boolean }) { return this.call<{ read: number }>("POST", "notifications/read", b); }
+  notificationPrefs() { return this.call<NotificationPrefs>("GET", "notifications/preferences"); }
+  setNotificationPref(b: { event: string; reset?: boolean } & Partial<Record<NotificationChannel, boolean>>) { return this.call<NotificationPrefs>("PUT", "notifications/preferences", b); }
+  notificationDefaults() { return this.call<NotificationDefaults>("GET", "notifications/preferences/defaults"); }
+  setNotificationDefault(b: { scope: "workspace" | "role"; role?: string; event: string; locked?: boolean; reset?: boolean } & Partial<Record<NotificationChannel, boolean>>) {
+    return this.call<NotificationDefaults>("PUT", "notifications/preferences/defaults", b);
+  }
   async queueInsights(params: Record<string, string>) { return (await this.call<{ queues?: QueueInsight[] }>("GET", "analytics/queues?" + new URLSearchParams(params).toString())).queues ?? []; }
   /** Minutes of manual work one successful run of the agent saves; null uses the default in Settings. */
   async setMinutesSaved(path: string, minutes: number | null) { await this.call("POST", "repo/roi", { path, minutes_saved: minutes }); }

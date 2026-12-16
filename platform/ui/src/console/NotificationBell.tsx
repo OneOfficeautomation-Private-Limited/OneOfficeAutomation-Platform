@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppNotification, CrApi, CrUser } from "../api/cr";
 import { Icon } from "../components";
+import { NotificationPreferences } from "./NotificationPreferences";
 
 /**
  * The bell (G2 N1, 16 Dec 2026; docs/design/notifications-architecture.md): for everyone, a panel with their own
@@ -31,6 +32,7 @@ export function NotificationBell({ api, user }: { api: CrApi; user: CrUser }) {
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [more, setMore] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [settings, setSettings] = useState(false);   // N2: the cog's dialog
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -93,6 +95,8 @@ export function NotificationBell({ api, user }: { api: CrApi; user: CrUser }) {
             <button type="button" aria-pressed={filter === "attention"} onClick={() => setFilter("attention")}>Needs attention</button>
           </div>
           {unread > 0 && <button type="button" className="cc-notify-link" onClick={readAll}>Mark all as read</button>}
+          <button type="button" className="st-top-icon cc-notify-cog" aria-label="Notification settings" title="Notification settings"
+            onClick={() => { setOpen(false); setSettings(true); }}><Icon name="gear" size={14} /></button>
         </div>
         {failed && <p className="cc-notify-none" role="alert">Notifications could not be loaded. <button type="button" className="cc-notify-link" onClick={() => loadList()}>Try again</button></p>}
         {!failed && items == null && <p className="cc-notify-none">Loading…</p>}
@@ -113,6 +117,7 @@ export function NotificationBell({ api, user }: { api: CrApi; user: CrUser }) {
           {can("analytics.view") && <a href="#/alerts" onClick={() => setOpen(false)}>See all alerts</a>}
         </div>
       </div>}
+      {settings && <NotificationPreferences api={api} onClose={() => { setSettings(false); api.notificationCount().then((r) => setUnread(r.unread ?? 0), () => {}); }} />}
     </div>
   );
 }

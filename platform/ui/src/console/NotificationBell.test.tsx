@@ -80,3 +80,57 @@ describe("NotificationBell (G2 N1)", () => {
     expect(ago("2026-12-14T12:00:00Z", now)).toBe("2 d ago");
   });
 });
+
+describe("Notification settings (G2 N2)", () => {
+  afterEach(cleanup);
+  const prefs = (over: Record<string, unknown> = {}) => ({
+    channels: ["in_app", "email_now", "summary"], may_set_defaults: false,
+    events: [
+      { event: "run.failed", label: "A run failed", severity: "error", in_app: true, email_now: false, summary: true, locked: false, from: "default", ...over },
+      { event: "runner.offline", label: "A runner stopped reporting", severity: "critical", in_app: true, email_now: true, summary: false, locked: true, from: "workspace" }],
+  });
+
+  it("the cog shows each event's ways of being told; a change is saved at once and a locked one cannot be changed", async () => {
+    const api = fakeApi({
+      notificationPrefs: vi.fn().mockResolvedValue(prefs()),
+      setNotificationPref: vi.fn().mockResolvedValue(prefs({ in_app: false, from: "person" })),
+    });
+    render(<NotificationBell api={api} user={user(["runs.view"])} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications: 2 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notification settings" }));
+    const table = await screen.findByRole("table", { name: "How you are told" });
+    expect(table).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "For everyone" })).toBeNull();
+    const locked = screen.getByRole("checkbox", { name: "A runner stopped reporting: E-mail at once" }) as HTMLInputElement;
+    expect(locked.checked).toBe(true);
+    expect(locked.disabled).toBe(true);
+    expect(screen.getByText("Your administrator (locked)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "A run failed: In the app" }));
+    expect(api.setNotificationPref).toHaveBeenCalledWith({ event: "run.failed", in_app: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the default for A run failed" }));
+    expect(api.setNotificationPref).toHaveBeenLastCalledWith({ event: "run.failed", reset: true });
+  });
+
+  it("administrators set defaults for everyone or a role, and lock them", async () => {
+    const defaults = { channels: ["in_app", "email_now", "summary"],
+      events: [{ event: "run.failed", label: "A run failed", severity: "error", catalogue: { in_app: true, email_now: false, summary: true, locked: false, from: "default" } }],
+      rows: [] };
+    const api = fakeApi({
+      notificationPrefs: vi.fn().mockResolvedValue({ ...prefs(), may_set_defaults: true }),
+      notificationDefaults: vi.fn().mockResolvedValue(defaults),
+      setNotificationDefault: vi.fn().mockResolvedValue({ ...defaults, rows: [{ scope: "role", role: "viewer", event: "run.failed", in_app: true, email_now: false, summary: true, locked: true, from: "role" }] }),
+      roles: vi.fn().mockResolvedValue([{ name: "viewer", builtin: true }]),
+    });
+    render(<NotificationBell api={api} user={user(["runs.view", "settings.manage"])} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications: 2 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notification settings" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "For everyone" }));
+    expect(await screen.findByRole("table", { name: "Defaults for everyone" })).toBeTruthy();
+    expect(screen.getByText("Product default")).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("option", { name: "Role: viewer" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Settings for"), { target: { value: "viewer" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "A run failed: locked" }));
+    expect(api.setNotificationDefault).toHaveBeenCalledWith({ scope: "role", role: "viewer", event: "run.failed", in_app: true, email_now: false, summary: true, locked: true });
+    expect(await screen.findByText(/Set here/)).toBeTruthy();
+  });
+});
