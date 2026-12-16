@@ -2,6 +2,8 @@
 # Tests plan.sh and deploy.sh with a stand-in ssh (B4): a connection that fails (ssh's exit 255) is tried three times
 # and then stops the job with a clear message; a request that fails is not retried; a working server deploys.
 # Run from the repository root: bash platform/deploy/cloud/ci/test-ci-scripts.sh
+# The checks are written in single quotes on purpose: check() evaluates them after each run.
+# shellcheck disable=SC2016
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
