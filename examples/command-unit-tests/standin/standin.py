@@ -382,7 +382,13 @@ def jira(h: H, m, path, q):
     if path in ("/rest/api/3/search/jql", "/rest/api/2/search"):
         b = h.body() if m == "POST" else q
         jql = b.get("jql", "")
-        conds = re.findall(r'(\w+)\s*=\s*"?([^"\s]+)"?', jql)
+        # simple "field = value AND ..." conditions, read without a pattern that long input could slow down
+        conds = []
+        for part in re.split(r"\s+AND\s+", jql[:4000], flags=re.I):
+            k, eq, v = part.partition("=")
+            k, v = k.strip(), (v.split() or [""])[0].strip('"')
+            if eq and k.isidentifier() and v:
+                conds.append((k, v))
         with LOCK:
             found = [i for i in issues if all((v in i["fields"].get("labels", [])) if k == "labels" else
                                               (i["key"].split("-")[0] == v if k == "project" else str(i["fields"].get(k, "")) == v) for k, v in conds)]
@@ -1169,9 +1175,12 @@ def ai(h: H, m, path, q):
     msgs = b.get("messages", [])
     system = " ".join(str(x.get("content", "")) for x in msgs if x.get("role") == "system")
     user = "\n".join(str(x.get("content", "")) for x in msgs if x.get("role") == "user")
-    fm = re.search(r"Extract these fields from the user's text: (\{.*?\})\. Reply", system, re.S)
-    if fm:
-        fields = json.loads(fm.group(1))
+    # found with plain string search (a lazy match over the whole prompt can be slow on long input)
+    head = "Extract these fields from the user's text: "
+    at = system.find(head)
+    end = system.find("}. Reply", at) if at >= 0 else -1
+    if at >= 0 and end >= 0:
+        fields = json.loads(system[at + len(head):end + 1])
         values, conf = {}, {}
         for k in fields:
             label = AI_LABELS.get(k, k.replace("_", " "))
