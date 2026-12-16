@@ -30,6 +30,8 @@ include("orchestration")
 project(":orchestration").projectDir = file("modules/orchestration")
 include("notifications")
 project(":notifications").projectDir = file("modules/notifications")
+include("feedback")
+project(":feedback").projectDir = file("modules/feedback")
 
 // Toolkit groups (docs/architecture/13-modules.md, phase 5), each in platform/toolkits/<group>
 include("toolkits-microsoft")

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { commandKey, DEFAULT_DOCS_BASE, DEFAULT_FEEDBACK, DEFAULT_RELEASE_NOTES, DEFAULT_SUPPORT, DEFAULT_VIDEO_BASE, docLink, helpLinks, helpMenuLinks, helpPath, setHelpConfig, videoOpensIn } from "./helpCatalogue";
+import { commandKey, DEFAULT_DOCS_BASE, DEFAULT_FEEDBACK, DEFAULT_RELEASE_NOTES, DEFAULT_SUPPORT, DEFAULT_VIDEO_BASE, docLink, helpLinks, helpMenuLinks, helpPath, setHelpConfig, userGuideLink, videoOpensIn } from "./helpCatalogue";
 import { MENU_SECTIONS } from "./menu";
 import { PAGE_INTROS } from "./PageIntro";
 import { errorLink } from "../components/errorLink";
@@ -53,8 +53,15 @@ describe("help links (13 Nov 2026 round 3, item 6)", () => {
   });
 
   it("gives the Help menu's release notes, support and feedback addresses: the server's, ours when it sends none, none for off (Phase 3.10)", () => {
-    setHelpConfig({ version: "0.3.0" });   // an older server: our addresses, release notes at this version's entry
+    // G3: with no address, the link service's menu keys (the docs site's /go table says where they go)
+    setHelpConfig({ version: "0.3.0" });
+    expect(helpMenuLinks()).toEqual({ releaseNotes: DEFAULT_DOCS_BASE + "go?k=menu%3Arelease-notes&v=0.3.0&kind=doc",
+      support: DEFAULT_DOCS_BASE + "go?k=menu%3Asupport&v=0.3.0&kind=doc", feedback: DEFAULT_DOCS_BASE + "go?k=menu%3Afeedback&v=0.3.0&kind=doc" });
+    expect(userGuideLink()).toBe(DEFAULT_DOCS_BASE + "go?k=menu%3Auser-guide&v=0.3.0&kind=doc");
+    // direct links (a server with no internet points them at its own copy): our addresses, release notes at this version's entry
+    setHelpConfig({ version: "0.3.0", link_mode: "direct" });
     expect(helpMenuLinks()).toEqual({ releaseNotes: DEFAULT_RELEASE_NOTES + "#v0.3.0", support: DEFAULT_SUPPORT, feedback: DEFAULT_FEEDBACK });
+    expect(userGuideLink()).toBe(DEFAULT_DOCS_BASE + "0.3.0/pages/user-guide");
     setHelpConfig({ version: "0.3.0", release_notes_url: "https://intranet.example.com/ooa/releases", support_url: "off", feedback_url: " OFF " });
     expect(helpMenuLinks()).toEqual({ releaseNotes: "https://intranet.example.com/ooa/releases", support: undefined, feedback: undefined });
     expect([DEFAULT_RELEASE_NOTES, DEFAULT_SUPPORT, DEFAULT_FEEDBACK].every((u) => u.startsWith("https://"))).toBe(true);

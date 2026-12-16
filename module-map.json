@@ -228,6 +228,18 @@
       ]
     },
     {
+      "id": "feedback",
+      "name": "Feedback",
+      "layer": 3,
+      "description": "Help > Send feedback as a short form (G3, 16 Dec 2026): files a request on the support portal through its REST API with a service key that is the server's (OOA_FEEDBACK_KEY, OOA_FEEDBACK_ORG), with the version, page and workspace attached; at most 5 a person an hour. Without the key, its setting off, or this module, the console opens the Help menu's feedback address instead. Calls no other module. Gradle project :feedback.",
+      "paths": [
+        "platform/modules/feedback/**"
+      ],
+      "dependsOn": [
+        "kernel"
+      ]
+    },
+    {
       "id": "ai-services",
       "name": "AI services",
       "layer": 3,
