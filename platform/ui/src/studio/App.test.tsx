@@ -645,7 +645,7 @@ describe("new Studio", () => {
     fireEvent.click(stepButton(steps, "Open workbook"));
     const row = stepButton(steps, "Open workbook").closest("li")!;
     expect(within(row).queryByRole("link", { name: /^Docs for / })).toBeNull();
-    expect(screen.getByRole("link", { name: /^Docs for Open workbook/ }).getAttribute("href")).toMatch(/commands\/ooa\/excel\/open$/);   // in Details
+    expect(screen.getByRole("link", { name: /^Docs for Open workbook/ }).getAttribute("href")).toMatch(/\/go\?k=command%3Aooa\.excel\.open&/);   // in Details, through the link service (G1)
     fireEvent.contextMenu(stepButton(steps, "Open workbook"));
     const menu = await screen.findByRole("menu");
     expect(within(menu).queryByRole("menuitem", { name: /^Docs for this command/ })).toBeNull();
@@ -2243,7 +2243,7 @@ describe("new Studio", () => {
     const panel = screen.getByRole("region", { name: "Problems" });
     expect(within(panel).getByText("Default rules: not signed in")).toBeTruthy();
     const chip = within(panel).getByRole("link", { name: "empty_catch" });
-    expect(chip.getAttribute("href")).toMatch(/rules\/empty-catch$/);
+    expect(chip.getAttribute("href")).toMatch(/\/go\?k=rule%3Aempty_catch&/);
     expect(within(panel).getByLabelText("Problems by severity").textContent).toContain("2 warnings");
     fireEvent.change(within(panel).getByLabelText("Show severity"), { target: { value: "error" } });
     expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
@@ -2361,7 +2361,7 @@ describe("new Studio", () => {
     expect(entries.map((e) => e.querySelector("strong")?.textContent)).toEqual(["Command palette", "Older thing"]);
     expect(within(entries[0]).getByText("New")).toBeTruthy();   // newer than the last date seen
     expect(within(entries[1]).queryByText("New")).toBeNull();
-    expect(within(entries[0]).getByRole("link", { name: "Read more about Command palette" }).getAttribute("href")).toMatch(/\/user-guide\/02-studio-basics$/);
+    expect(within(entries[0]).getByRole("link", { name: "Read more about Command palette" }).getAttribute("href")).toMatch(/\/user-guide\/studio-basics$/);
     expect(localStorage.getItem("ooa.studio.whatsnew.seen")).toBe(JSON.stringify("2026-12-03"));
     fireEvent.click(within(d).getAllByRole("button", { name: "Close" }).at(-1)!);
     expect(screen.getByRole("button", { name: "Help" }).querySelector(".st-news-dot")).toBeNull();
