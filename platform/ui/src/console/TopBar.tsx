@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ConsoleNewsEntry, CrApi, CrUser, Environment, HelpLinksInfo } from "../api/cr";
+import type { ConsoleNewsEntry, CrApi, CrUser, Environment, FeedbackKinds, HelpLinksInfo } from "../api/cr";
 import { Button, Dialog, Icon, is, keyOf, Menu, type MenuItem } from "../components";
 import { TopBrand } from "../shell/TopBrand";
 import { canSee, groupOf, MENU_SECTIONS } from "../shell/menu";
-import { helpLinks, setHelpConfig, useHelpMenuLinks } from "../shell/helpCatalogue";
+import { setHelpConfig, useHelpMenuLinks, userGuideLink } from "../shell/helpCatalogue";
 import { usePersonal } from "../shell/personal";
 import { WhatsNewDialog, hasUnseen, newestFirst } from "../studio/WhatsNew";
 import { PhoneNotificationsDialog } from "./PhoneNotifications";
@@ -12,6 +12,7 @@ import { MyAccountDialog } from "./MyAccount";
 import { NotificationBell } from "./NotificationBell";
 import { rememberWorkspace } from "../shell/workspaces";
 import { SwitchWorkspaceDialog } from "./SwitchWorkspace";
+import { SendFeedbackDialog } from "./SendFeedback";
 
 /**
  * The console's top bar (design plan, step 1: the skeleton): the product mark and name (where you are moved above the page title in Console A), one
@@ -79,6 +80,9 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
   const [newsFrom, setNewsFrom] = useState<string | null>(null);
   const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+  // G3: Send feedback as a form when the server has the support portal's key; null: open the feedback address
+  const [feedbackKinds, setFeedbackKinds] = useState<FeedbackKinds | null>(null);
+  const [feedback, setFeedback] = useState(false);
   const links = useHelpMenuLinks();
   useEffect(() => {
     api.helpLinks().then((h) => { setInfo(h); setHelpConfig(h); }, () => {});
@@ -92,7 +96,11 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
     try { await navigator.clipboard.writeText(text); setCopied({ text, ok: true }); }
     catch { setCopied({ text, ok: false }); setShowDetails(true); }   // no clipboard here (an http address): show it to copy by hand
   };
-  const guide = helpLinks("page:user-guide").doc;
+  useEffect(() => {
+    if (typeof api.feedbackForm !== "function") return;
+    api.feedbackForm().then((f) => setFeedbackKinds(f.form && f.kinds && Object.keys(f.kinds).length ? f.kinds : null), () => setFeedbackKinds(null));
+  }, [api]);
+  const guide = userGuideLink();
   const helpItems: MenuItem[] = [
     // 14 Nov usability round, item 9: the user guide from the ? menu, not only from each page
     ...(guide ? [{ key: "guide", label: "User guide", description: "How to use One CommandCenter and OneAgentStudio, step by step", onSelect: () => openTab(guide) }] : []),
@@ -100,8 +108,9 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
     ...(links.releaseNotes ? [{ key: "notes", label: "Release notes", description: "Every change in this version, on the release page", onSelect: () => openTab(links.releaseNotes!) }] : []),
     { key: "keys", label: "Keyboard shortcuts", description: "Every key, and single-key shortcuts on or off", shortcut: keyOf("app.shortcuts"), onSelect: onShortcuts },
     ...(links.support ? [{ key: "support", label: "Get support", description: "Help pages and how to reach the support team", separatorBefore: true, onSelect: () => openTab(links.support!) }] : []),
-    ...(links.feedback ? [{ key: "feedback", label: "Send feedback", description: "Tell us what to fix or add", separatorBefore: !links.support, onSelect: () => openTab(links.feedback!) }] : []),
-    { key: "details", label: "Copy support details", description: "Version, page, time and browser, to paste into a support request", separatorBefore: !links.support && !links.feedback, onSelect: () => { copyDetails(); } }];
+    ...(feedbackKinds || links.feedback ? [{ key: "feedback", label: "Send feedback", description: "Tell us what to fix or add", separatorBefore: !links.support,
+      onSelect: () => { if (feedbackKinds) setFeedback(true); else openTab(links.feedback!); } }] : []),
+    { key: "details", label: "Copy support details", description: "Version, page, time and browser, to paste into a support request", separatorBefore: !links.support && !links.feedback && !feedbackKinds, onSelect: () => { copyDetails(); } }];
   return (
     <header className="st-top cc-top">
       <TopBrand />
@@ -132,6 +141,7 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
         <pre className="cc-codes" aria-label="Support details text">{copied.text}</pre>
       </Dialog>}
       {switching && <SwitchWorkspaceDialog current={user.tenant ?? ""} accountUrl={user.account_url} onClose={() => setSwitching(false)} />}
+      {feedback && feedbackKinds && <SendFeedbackDialog api={api} kinds={feedbackKinds} onClose={() => setFeedback(false)} />}
       {phone && <PhoneNotificationsDialog api={api} onClose={() => setPhone(false)} />}
       {keys && <ApiKeysDialog api={api} onClose={() => setKeys(false)} />}
       {account && <MyAccountDialog api={api} startTab={account} studio={studio} user={user} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}

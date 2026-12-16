@@ -72,10 +72,23 @@ class HelpLinksTest {
 
     /** Phase 3.10: the Help menu's release notes, support and feedback addresses: ours while empty, a company's own, or off. */
     @Test void helpMenuAddressesWithDefaultsAndOff() {
+        cr.platform.updateSettings(admin, Map.of("help_docs_base", "", "help_link_mode", "service"), null);   // whatever another test left
         Map<String, Object> first = server.helpLinks(admin);
-        assertEquals("https://downloads.oneofficeautomation.com/releases/index.html#v" + ControlRoom.VERSION, first.get("release_notes_url"), "this version's entry");
-        assertEquals("https://support.oneofficeautomation.com/", first.get("support_url"));
-        assertEquals("https://support.oneofficeautomation.com/tickets/new", first.get("feedback_url"));
+        // G3: empty, through the link service's menu keys (the docs site's /go table says where they go)
+        String v = java.net.URLEncoder.encode(ControlRoom.VERSION, java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("https://docs.oneofficeautomation.com/go?k=menu%3Arelease-notes&v=" + v + "&kind=doc", first.get("release_notes_url"));
+        assertEquals("https://docs.oneofficeautomation.com/go?k=menu%3Asupport&v=" + v + "&kind=doc", first.get("support_url"));
+        assertEquals("https://docs.oneofficeautomation.com/go?k=menu%3Afeedback&v=" + v + "&kind=doc", first.get("feedback_url"));
+        // direct links: the built-in addresses, release notes at this version's entry
+        cr.platform.updateSettings(admin, Map.of("help_link_mode", "direct"), null);
+        Map<String, Object> direct = server.helpLinks(admin);
+        assertEquals("https://downloads.oneofficeautomation.com/releases/index.html#v" + ControlRoom.VERSION, direct.get("release_notes_url"), "this version's entry");
+        assertEquals("https://support.oneofficeautomation.com/", direct.get("support_url"));
+        assertEquals("https://support.oneofficeautomation.com/tickets/new", direct.get("feedback_url"));
+        // an own docs address: its /go
+        cr.platform.updateSettings(admin, Map.of("help_link_mode", "service", "help_docs_base", "https://intranet.example.com/ooa-docs"), null);
+        assertEquals("https://intranet.example.com/ooa-docs/go?k=menu%3Asupport&v=" + v + "&kind=doc", server.helpLinks(admin).get("support_url"));
+        cr.platform.updateSettings(admin, Map.of("help_docs_base", ""), null);
 
         assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("help_support_url", "support.example.com"), null)));
         assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("help_feedback_url", "javascript:alert(1)"), null)));
@@ -86,7 +99,7 @@ class HelpLinksTest {
         assertEquals("off", own.get("release_notes_url"));
         assertEquals("off", cr.platform.setting("help_feedback_url"));
         cr.platform.updateSettings(admin, Map.of("help_support_url", "", "help_feedback_url", "", "help_release_notes_url", ""), null);
-        assertEquals("https://support.oneofficeautomation.com/", server.helpLinks(admin).get("support_url"), "empty again: ours again");
+        assertEquals("https://docs.oneofficeautomation.com/go?k=menu%3Asupport&v=" + v + "&kind=doc", server.helpLinks(admin).get("support_url"), "empty again: ours again");
     }
 
     /** Phase 3.10 (P9): what Copy support details needs; the installation id only for administrators and people who manage users. */

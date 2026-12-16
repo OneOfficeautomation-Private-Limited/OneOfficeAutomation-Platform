@@ -271,6 +271,9 @@ export class HttpError extends Error {
 
 export class HttpDocFlowApi implements DocFlowApi {
   constructor(private readonly base = "/api/docflow", private readonly fetcher: typeof fetch = (...a) => fetch(...a)) {}
+  /** A1: DocFlow's admin settings are asked for only by people who may change engines (docs.engines); unknown: ask. */
+  private mayManageEngines = true;
+  setMayManageEngines(may: boolean): void { this.mayManageEngines = may; }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const form = body instanceof FormData;
@@ -715,7 +718,9 @@ export class HttpDocFlowApi implements DocFlowApi {
     const [prov, costs, settings, conns] = await Promise.all([
       this.call<{ providers: DfProvider[] }>("GET", "/providers"), this.call<DfCosts>("GET", "/costs"),
       // routing details are for people who may change engines; everyone else still sees the opt-in from /costs
-      this.call<{ defaults: DfSetting[]; engines?: Record<string, { fields: { key: string; value?: unknown }[] }> }>("GET", "/admin/settings").catch(() => null),
+      this.mayManageEngines
+        ? this.call<{ defaults: DfSetting[]; engines?: Record<string, { fields: { key: string; value?: unknown }[] }> }>("GET", "/admin/settings").catch(() => null)
+        : Promise.resolve(null),
       this.engineConnections().catch(() => null),
     ]);
     const v = (k: string, d: string) => settings?.defaults.find((s) => s.key === k)?.value ?? d;
