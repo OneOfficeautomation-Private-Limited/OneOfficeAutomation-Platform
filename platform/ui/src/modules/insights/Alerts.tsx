@@ -236,7 +236,7 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + r.name} items={ruleMenu(r)} /></td>
                 </tr>
               ))}
-              {rules && !rules.length && <tr className="is-static"><td colSpan={8} className="cc-none">No alert rules yet.{manage ? " Make one with New alert rule." : ""}</td></tr>}
+              {rules && !rules.length && <tr className="is-static"><td colSpan={8} className="cc-none">No alert rules yet.{manage ? " Make one with Create alert rule." : ""}</td></tr>}
             </tbody>
           </table>
         </div></div>

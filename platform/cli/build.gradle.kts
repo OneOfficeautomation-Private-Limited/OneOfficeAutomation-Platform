@@ -31,6 +31,7 @@ dependencies {
     implementation(project(":orchestration"))
     implementation(project(":integration"))
     implementation(project(":insights"))
+    implementation(project(":notifications"))
     implementation(project(":governance"))
     implementation(project(":one-chat"))
     implementation(project(":low-code"))

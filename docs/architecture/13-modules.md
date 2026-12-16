@@ -42,7 +42,7 @@ Five layers; a module uses only modules in lower layers and the kernel:
 | 0 Foundation | `sdk`, `runner`, `adapters-jackson`, contracts |
 | 1 Toolkits | `packages` (core) and `packages-*`, and the toolkit groups in `platform/toolkits/<group>` (microsoft, google, enterprise, cloud-data, ai, ...), each found with `ServiceLoader` (`ToolkitGroup`) since phase 5 |
 | 2 Command Center kernel | sign-in, users, roles, folders, repository, runs and dispatch, audit, vault, settings, database, cluster, licensing, tenants, and the module contract |
-| 3 Feature modules | document-automation, one-chat, orchestration, governance, insights, ai-services, low-code, coe, runner-management, integration, enterprise-ops |
+| 3 Feature modules | document-automation, one-chat, orchestration, governance, insights, notifications, ai-services, low-code, coe, runner-management, integration, enterprise-ops |
 | 4 Applications and packaging | `cli` and Studio, `agent` (the runner), the UI shell, installers, containers, Helm |
 
 `module-map.json` at the repository root says which module owns every file. The most specific path wins, so a
@@ -86,6 +86,7 @@ What a module adds, in `start`:
 | Requests before sign-in | `publicRoute(prefix, handler)` | sends `/api/{prefix}/...` to it; the module checks its own credential (low-code's embed key) |
 | A page other sites may frame | `embeddablePage(path, origins)` | serves the console page at `/{path}/{id}` with frame-ancestors from the module; an unknown id is 404 |
 | Runs that end | `onRunEnded(listener)` | tells it after the kernel's own follow-up (One Chat tells the chat at once) |
+| The kernel's events | `onEvent(listener)` | tells it every event as it happens (`run.failed`, `runner.offline`, `alert.raised`...: the types of Event subscriptions), whether or not anything outside subscribed; the listener only queues (notifications) |
 | Task inbox stages | `taskStage(stage, rules)` | asks it before such a task is completed and tells it the decision (One Chat's R3 approvals) |
 | Objects for others | `provide(type, object)` | finds it with `Modules.service(type)` (tests, and other modules through a kernel interface) |
 | Check-in rules | `checkinListener(listener)` | asks it before a version is stored (it may refuse) and tells it afterwards (governance's code analysis) |

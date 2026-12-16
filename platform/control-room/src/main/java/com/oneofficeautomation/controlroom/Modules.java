@@ -38,6 +38,7 @@ public final class Modules {
     public final List<ModuleContext.TemplatePart> templateParts = new CopyOnWriteArrayList<>();
     final Map<String, ModuleContext.JobPart> jobParts = new LinkedHashMap<>();
     final List<ModuleContext.RunEnded> runEnded = new CopyOnWriteArrayList<>();
+    final List<ModuleContext.EventListener> eventListeners = new CopyOnWriteArrayList<>();
     final Map<String, ModuleContext.TaskStage> taskStages = new LinkedHashMap<>();
     final List<ModuleContext.CheckinListener> checkins = new CopyOnWriteArrayList<>();
     volatile ModuleContext.ProductionGate productionGate;
@@ -149,6 +150,11 @@ public final class Modules {
     /** Tells the modules a run ended; one module failing does not stop the others. */
     void runEnded(Map<String, Object> run, String status, Map<String, Object> result) {
         for (ModuleContext.RunEnded l : runEnded) try { l.ended(run, status, result); } catch (RuntimeException ignored) { /* the module's own clock catches up */ }
+    }
+
+    /** Tells the modules about a kernel event; a listener that fails is skipped, the event's work goes on. */
+    void event(String type, Map<String, Object> data) {
+        for (ModuleContext.EventListener l : eventListeners) try { l.event(type, data); } catch (RuntimeException ignored) { /* events never fail the work they describe */ }
     }
 
     /** The task kind rules a module registered, or null for the kernel's own kinds. */
@@ -279,6 +285,7 @@ public final class Modules {
         }
         public void embeddablePage(String path, FrameOrigins origins) { claim(embeddablePages, path, origins, "the page /" + path + "/"); }
         public void onRunEnded(RunEnded listener) { runEnded.add(listener); }
+        @Override public void onEvent(EventListener listener) { eventListeners.add(listener); }
         public void taskStage(String stage, TaskStage rules) { claim(taskStages, stage, rules, "the task stage " + stage); }
         public void checkinListener(CheckinListener listener) { checkins.add(listener); }
         public void productionGate(ProductionGate gate) {

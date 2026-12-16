@@ -60,6 +60,8 @@ const SECTIONS: Section[] = [
   { id: "general", title: "General", mark: "G", colour: "#2f6fde", about: "What everyone sees, and the address of this One CommandCenter.", groups: [
     { title: "For everyone", settings: [
       { key: "announcement", label: "Announcement", hint: "Shown to everyone at the top of the page. Empty: none.", kind: "area", placeholder: "Maintenance on Saturday 10:00–12:00 UTC" },
+      // G2 N1: the bell's list for everyone (the notifications module); off, the bell shows the open alerts as before
+      { key: "notifications_on", label: "Notifications", hint: "The bell lists failed runs, silent runners and alerts, for the people who may see them.", kind: "check" },
       { key: "public_url", label: "Public address", hint: "Of this One CommandCenter, for sign-in redirects and links in e-mails.", kind: "text", placeholder: "https://ooa.example.com" }] },
     { title: "This environment", settings: [
       { key: "environment_label", label: "Environment name", hint: "Shown in the top bar and on the sign-in page. Empty: none.", kind: "text", placeholder: "Production" },
@@ -298,6 +300,7 @@ const SECTIONS: Section[] = [
       { key: "ai_feedback_retention_days", label: "Keep feedback on AI answers for", hint: "365 at first; 0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "ai_enabled", label: "AI in agents", hint: "Off: every AI step fails with AI.DISABLED.", kind: "check" },
       { key: "ai_log_content", label: "Keep AI prompts and answers", hint: "Off: only the model, tokens and time are kept. On: also the prompt and answer, masked.", kind: "check" },
+      { key: "notification_retention_days", label: "Keep notifications for", hint: "1 to 3650.", unit: "days", kind: "number", min: 1, max: 3650 },
       { key: "work_item_retention_days", label: "Keep finished work-queue items for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "runner_usage_retention_days", label: "Keep runners' CPU and memory history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "trigger_history_retention_days", label: "Keep trigger history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 }] },

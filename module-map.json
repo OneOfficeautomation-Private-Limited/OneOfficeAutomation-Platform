@@ -216,6 +216,18 @@
       ]
     },
     {
+      "id": "notifications",
+      "name": "Notifications",
+      "layer": 3,
+      "description": "The bell's list for everyone (G2 N1, 16 Dec 2026): the kernel's events (failed runs, runners, alerts) kept as notifications and shown to the people who may see what they are about, read per person. Hears events through ModuleContext.onEvent; calls no other module. The bell itself is the console's (console/NotificationBell.tsx) and falls back to the open alerts without this module. Gradle project :notifications.",
+      "paths": [
+        "platform/modules/notifications/**"
+      ],
+      "dependsOn": [
+        "kernel"
+      ]
+    },
+    {
       "id": "ai-services",
       "name": "AI services",
       "layer": 3,

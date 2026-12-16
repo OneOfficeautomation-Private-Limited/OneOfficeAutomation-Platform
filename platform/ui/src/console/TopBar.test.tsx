@@ -11,7 +11,7 @@ const LINKS: HelpLinksInfo = { version: "0.3.0", schema: 55, release_notes_url: 
   support_url: "https://support.example.com/", feedback_url: "https://support.example.com/tickets/new" };
 
 function bar(links: HelpLinksInfo = LINKS, news: ConsoleNewsEntry[] = NEWS) {
-  const api = { helpLinks: vi.fn(async () => links), whatsNew: vi.fn(async () => news), agents: async () => [] } as unknown as CrApi;
+  const api = { helpLinks: vi.fn(async () => links), whatsNew: vi.fn(async () => news), agents: async () => [], notificationCount: async () => ({ enabled: false }) } as unknown as CrApi;
   const onShortcuts = vi.fn();
   render(<TopBar api={api} user={user} page="activity" onPage={() => {}} onSignOut={() => {}} onShortcuts={onShortcuts} onChangePassword={() => {}} onTwoStep={() => {}} />);
   return { api, onShortcuts };

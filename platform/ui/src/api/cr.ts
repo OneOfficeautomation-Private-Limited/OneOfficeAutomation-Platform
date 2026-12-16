@@ -44,6 +44,12 @@ export type CodeReport = { path: string; version: number; errors: number; warnin
 /** A file kept in the repository (a template, workbook or list agents use); runners receive it before a run. */
 export type RepoFile = { path: string; size: number; sha256?: string; content_type?: string; updated?: string; updated_by?: string; version: number; folder: string; access: string };
 export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised" | "schedule_missed";
+/** A notification in the bell (G2 N1): about a run, a runner or an alert; read is this person's own. */
+export interface AppNotification {
+  id: string; event: string; severity: "critical" | "error" | "warning" | "info" | "success"; title: string; message?: string | null; link?: string | null;
+  alert_id?: string | null; created: string; cleared?: string | null; read: boolean;
+}
+export interface NotificationList { enabled: boolean; notifications?: AppNotification[]; unread?: number; more?: boolean }
 /** An alert a rule raised: open, acknowledged (seen) or cleared (its state ended, or its rule was deleted). */
 export type Alert = { id: string; rule_id: string; rule_name?: string; kind: AlertKind; subject: string; subject_label?: string; message: string; severity: "warning" | "critical";
   status: "open" | "acknowledged" | "cleared"; raised: string; cleared?: string | null; acknowledged?: string | null; acknowledged_by?: string | null; link?: string | null;
@@ -766,6 +772,10 @@ export class CrApi {
   // ---- Alerts: rules checked once a minute, and the alerts they raised ----
   /** A page of alerts (limit, offset); more says a next page exists (Phase 3.1). */
   alerts(params: Record<string, string>) { return this.call<{ alerts: Alert[]; open: number; more?: boolean }>("GET", "alerts?" + new URLSearchParams(params).toString()); }
+  // ---- Notifications (G2 N1): the bell's list, each person's own; enabled false = switched off or not installed ----
+  notifications(params: Record<string, string>) { return this.call<NotificationList>("GET", "notifications?" + new URLSearchParams(params).toString()); }
+  notificationCount() { return this.call<{ enabled: boolean; unread?: number }>("GET", "notifications/count"); }
+  readNotifications(b: { ids?: string[]; all?: boolean }) { return this.call<{ read: number }>("POST", "notifications/read", b); }
   async queueInsights(params: Record<string, string>) { return (await this.call<{ queues?: QueueInsight[] }>("GET", "analytics/queues?" + new URLSearchParams(params).toString())).queues ?? []; }
   /** Minutes of manual work one successful run of the agent saves; null uses the default in Settings. */
   async setMinutesSaved(path: string, minutes: number | null) { await this.call("POST", "repo/roi", { path, minutes_saved: minutes }); }

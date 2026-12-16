@@ -85,9 +85,10 @@ public final class EventSubscriptions {
         return false;
     }
 
-    /** Queues an event for the subscriptions that take it; never fails and never waits. */
+    /** Tells the modules (ModuleContext.onEvent), then queues the event for the subscriptions that take it; never fails and never waits. */
     public void emit(String type, Map<String, Object> data) {
         try {
+            if (cr.modules != null) cr.modules.event(type, data);
             if (!wanted(type)) return;
             Event e = new Event(id("evt"), type, now().toString(), new LinkedHashMap<>(data));
             if (!inbox.offer(e)) { dropped.incrementAndGet(); return; }

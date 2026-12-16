@@ -344,6 +344,9 @@ public interface ModuleContext {
     /** Told when a run (or a chain of suspended and resumed runs) ends: success, failed or stopped. */
     @FunctionalInterface interface RunEnded { void ended(Map<String, Object> run, String status, Map<String, Object> result); }
 
+    /** A kernel event: its type (run.failed...) and its data, as Manage > Event subscriptions sends them. */
+    @FunctionalInterface interface EventListener { void event(String type, Map<String, Object> data); }
+
     /** Task inbox tasks of a stage a module opens (One Chat's R3 approvals), whatever their kind. */
     interface TaskStage {
         /** Refuses (OoaException) a person completing the task, such as approving their own request. */
@@ -526,6 +529,14 @@ public interface ModuleContext {
 
     /** Tells the module when runs end (after the kernel's own follow-up: work items, KPIs, workflows). */
     void onRunEnded(RunEnded listener);
+
+    /**
+     * The kernel's events as they happen (the types of Manage > Event subscriptions: run.failed, runner.offline,
+     * alert.raised...), whether or not anything outside subscribed to them (notifications, G2 N1, 16 Dec 2026). Called in
+     * the thread that caused the event, sometimes inside a database transaction: the listener only queues the event
+     * for its own worker; it never blocks, waits or touches the database.
+     */
+    void onEvent(EventListener listener);
 
     /** Tasks whose stage the module owns (One Chat: chat_approval). */
     void taskStage(String stage, TaskStage rules);
