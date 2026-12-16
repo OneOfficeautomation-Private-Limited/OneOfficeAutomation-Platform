@@ -1816,9 +1816,11 @@ public final class Platform {
         Map<String, Object> lic = cr.licensing.status(by);
         String state = String.valueOf(lic.get("state"));
         boolean licensed = List.of("active", "expiring", "grace", "expired").contains(state);
+        boolean cloud = state.equals("subscription");   // a cloud workspace: the seats come with the subscription, no license file
         m.put("edition", licensed ? lic.getOrDefault("edition", "Enterprise") + " (licensed to " + lic.getOrDefault("customer", "?") + ")"
+            : cloud ? "Cloud subscription"
             : state.startsWith("evaluation") ? "Evaluation (" + Licensing.EVALUATION_DAYS + " days, until " + lic.get("evaluation_ends") + ")" : "Unlicensed (no license installed)");
-        m.put("limits", licensed || state.startsWith("evaluation") ? "seats per license type; see Manage > Licenses" : "none until a license is installed");
+        m.put("limits", licensed || cloud || state.startsWith("evaluation") ? "seats per license type; see Manage > Licenses" : "none until a license is installed");
         m.put("license", lic);
         m.put("users", cr.count("SELECT COUNT(*) AS n FROM users WHERE enabled = TRUE"));
         m.put("runners", cr.count("SELECT COUNT(*) AS n FROM devices WHERE enabled = TRUE"));
