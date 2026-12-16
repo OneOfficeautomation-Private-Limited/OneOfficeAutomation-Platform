@@ -421,7 +421,8 @@ public final class MailAccounts {
         Map<String, Object> a = find(idOrName);
         if (a == null) throw new OoaException("MAIL.NOT_SET_UP", "The mail account '" + idOrName + "' is not there any more", "Choose another mail account for notification e-mails in Manage > Settings.");
         Map<String, Object> can = sending(a);
-        if (!Boolean.TRUE.equals(can.get("can_send"))) throw new OoaException("MAIL.NOT_SET_UP", "The mail account '" + a.get("name") + "' cannot send: " + can.get("why"));
+        if (!Boolean.TRUE.equals(can.get("can_send"))) throw new OoaException("MAIL.NOT_SET_UP", "The mail account '" + a.get("name") + "' cannot send: " + can.get("why"),
+                "Give it an outgoing server in Manage > Mail accounts, or choose another account for notification e-mails in Manage > Settings.");
         String actor = "mail-account:" + a.get("id");
         try {
             if (signIn(a).equals("microsoft_app")) {
