@@ -24,10 +24,12 @@ public final class Notifications {
 
     private final ModuleContext ctx;
     private final Db db;
+    /** Each person's choices (N2): an event they turned off for the app is left out of their list and count. */
+    public final Preferences preferences;
     private final ArrayBlockingQueue<Map.Entry<String, Map<String, Object>>> queue = new ArrayBlockingQueue<>(QUEUE);
     final AtomicLong dropped = new AtomicLong();
 
-    public Notifications(ModuleContext ctx) { this.ctx = ctx; this.db = ctx.db(); }
+    public Notifications(ModuleContext ctx) { this.ctx = ctx; this.db = ctx.db(); this.preferences = new Preferences(ctx); }
 
     /** Switched on (Settings > General > Notifications)? Off: nothing is kept and the bell works as before. */
     public boolean enabled() { return !"0".equals(String.valueOf(ctx.setting("notifications_on"))); }
@@ -116,26 +118,29 @@ public final class Notifications {
                 + (attention ? " WHERE n.severity IN ('critical', 'error')" : "") + " ORDER BY n.created DESC, n.id DESC LIMIT " + SCAN;
         List<Map<String, Object>> out = new ArrayList<>();
         boolean more = false;
+        Set<String> hidden = preferences.hiddenInApp(u);
         for (Map<String, Object> n : db.query(sql, u.username())) {
-            if (!visible(u, n)) continue;
+            if (hidden.contains(String.valueOf(n.get("event"))) || !visible(u, n)) continue;
             if (out.size() >= limit) { more = true; break; }
             Map<String, Object> m = new LinkedHashMap<>();
             for (String k : List.of("id", "event", "severity", "title", "message", "link", "alert_id", "created", "cleared")) m.put(k, n.get(k) == null ? null : n.get(k) instanceof String s ? s : String.valueOf(n.get(k)));
             m.put("read", n.get("read_at") != null);
             out.add(m);
         }
-        return Map.of("enabled", true, "notifications", out, "unread", unread(u), "more", more);
+        return Map.of("enabled", true, "notifications", out, "unread", unread(u, hidden), "more", more);
     }
 
     /** How many notifications this person has not read (cleared ones do not count), up to the newest SCAN. */
-    public int unread(User u) {
+    public int unread(User u) { return unread(u, preferences.hiddenInApp(u)); }
+
+    private int unread(User u, Set<String> hidden) {
         int n = 0;
-        for (Map<String, Object> row : unreadRows(u)) if (visible(u, row)) n++;
+        for (Map<String, Object> row : unreadRows(u)) if (!hidden.contains(String.valueOf(row.get("event"))) && visible(u, row)) n++;
         return n;
     }
 
     private List<Map<String, Object>> unreadRows(User u) {
-        return db.query("SELECT n.id, n.audience, n.bot_path FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.username = ? "
+        return db.query("SELECT n.id, n.event, n.audience, n.bot_path FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.username = ? "
                 + "WHERE r.notification_id IS NULL AND n.cleared IS NULL ORDER BY n.created DESC, n.id DESC LIMIT " + SCAN, u.username());
     }
 

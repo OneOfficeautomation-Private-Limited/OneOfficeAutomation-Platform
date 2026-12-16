@@ -79,6 +79,12 @@ at once, e-mail summary) -> read state per person.** Custom thresholds are a sep
    Raise alert step). Schedule missed, queue overdue and AI budget arrive through alert rules until they get events of
    their own (N3).
 2. **N2 Preferences:** the cog (per event: in the app, e-mail at once, summary), role defaults, administrator lock.
+   Built 16 Dec 2026 (module version 1.1.0, its schema version 2): table `notification_prefs` (scope workspace, role
+   or person; three channels; a lock on workspace and role rows). Levels: the catalogue's default (in the app always,
+   e-mail at once for critical, the summary for errors and warnings) -> everyone's -> the person's roles (a channel is
+   on when any role turns it on) -> the person, unless a lock stops it. API: GET/PUT `/api/notifications/preferences`,
+   and for `settings.manage` GET/PUT `/api/notifications/preferences/defaults` (audited). The bell leaves out the
+   events a person turned off in the app; the e-mail channels are used from N3.
 3. **N3 E-mail summary** (daily or hourly) and new events: licence and saved-credential expiry, job stuck pending,
    trigger switched off by failures.
 4. **N4 Move Notify me** into subscriptions and alerts out of the Task inbox (with a one-time move of existing ones).
