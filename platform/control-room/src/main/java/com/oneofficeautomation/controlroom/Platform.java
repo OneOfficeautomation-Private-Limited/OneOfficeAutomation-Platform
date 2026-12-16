@@ -115,7 +115,8 @@ public final class Platform {
         DEFAULTS.put("max_sessions_per_user", 5);
         DEFAULTS.put("password_min_length", 12);
         DEFAULTS.put("block_executable_uploads", 0);
-        DEFAULTS.put("mfa_required", 0);
+        DEFAULTS.put("mfa_required", 0);                // 3 (G4): required for the roles in mfa_required_roles
+        DEFAULTS.put("mfa_required_roles", "");
         DEFAULTS.put("production_approval", 0);
         DEFAULTS.put("runner_auto_update", 0);
         DEFAULTS.put("runner_cpu_max", 0);          // a runner above this CPU use (%) takes no new work; 0: no limit
@@ -271,7 +272,7 @@ public final class Platform {
         Map.entry("max_sessions_per_user", new long[] { 1, 50 }),
         Map.entry("password_min_length", new long[] { 12, 64 }),
         Map.entry("block_executable_uploads", new long[] { 0, 1 }),
-        Map.entry("mfa_required", new long[] { 0, 2 }),
+        Map.entry("mfa_required", new long[] { 0, 3 }),
         Map.entry("production_approval", new long[] { 0, 1 }),
         Map.entry("runner_auto_update", new long[] { 0, 1 }),
         Map.entry("runner_cpu_max", new long[] { 0, 100 }),
@@ -335,10 +336,20 @@ public final class Platform {
     private volatile Map<String, Object> cached;
     private volatile long cachedAt;
 
+    /**
+     * Defaults that differ on the cloud (a workspace of a region): two-step sign-in required for administrators (G4,
+     * 16 Dec 2026). An administrator may still change it; on-premises the plain default stays.
+     */
+    static final Map<String, Object> CLOUD_DEFAULTS = Map.of("mfa_required", 1);
+
+    /** The default of a setting here: the cloud's when this is a cloud workspace, else the plain one. */
+    public Object defaultOf(String name) { return cr.tenant != null && CLOUD_DEFAULTS.containsKey(name) ? CLOUD_DEFAULTS.get(name) : DEFAULTS.get(name); }
+
     public Map<String, Object> settings() {
         Map<String, Object> c = cached;
         if (c != null && System.currentTimeMillis() - cachedAt < 5000) return new LinkedHashMap<>(c);
         Map<String, Object> out = new LinkedHashMap<>(DEFAULTS);
+        if (cr.tenant != null) out.putAll(CLOUD_DEFAULTS);
         // only the settings people may change; internal rows (the evaluation start) stay out of view
         for (Map<String, Object> r : db.query("SELECT name, json_value FROM settings")) if (DEFAULTS.containsKey((String) r.get("name"))) out.put((String) r.get("name"), JsonLite.parse((String) r.get("json_value")));
         cached = out; cachedAt = System.currentTimeMillis();
@@ -503,6 +514,16 @@ public final class Platform {
                     for (String role : ControlRoom.parseGroupRoles(s).values())
                         if (!Rbac.ROLES.contains(role) && db.one("SELECT name FROM roles WHERE name = ?", role) == null)
                             throw new OoaException("CR.BAD_INPUT", "The groups-to-roles list names a role that does not exist: " + role);
+                if (k.equals("mfa_required_roles") && !s.isEmpty()) {   // G4: the roles that must use two-step sign-in
+                    List<String> roles = new ArrayList<>();
+                    for (String role : s.split("[,;\\s]+")) {
+                        if (role.isEmpty() || roles.contains(role)) continue;
+                        if (!Rbac.ROLES.contains(role) && db.one("SELECT name FROM roles WHERE name = ?", role) == null)
+                            throw new OoaException("CR.BAD_INPUT", "The two-step sign-in roles name a role that does not exist: " + role);
+                        roles.add(role);
+                    }
+                    s = String.join(",", roles);
+                }
                 if (k.equals("sso_default_role") && !s.isEmpty() && !Rbac.ROLES.contains(s) && db.one("SELECT name FROM roles WHERE name = ?", s) == null)
                     throw new OoaException("CR.BAD_INPUT", "Setting 'sso_default_role' names a role that does not exist: " + s);
                 v = s;
@@ -781,7 +802,7 @@ public final class Platform {
             Map<String, Object> changes = new LinkedHashMap<>();
             for (var e : clean.entrySet()) {
                 Map<String, Object> old = db.one("SELECT json_value FROM settings WHERE name = ?", e.getKey());
-                Object was = old == null ? DEFAULTS.get(e.getKey()) : JsonLite.parse((String) old.get("json_value"));
+                Object was = old == null ? defaultOf(e.getKey()) : JsonLite.parse((String) old.get("json_value"));
                 Map<String, Object> wasNow = new LinkedHashMap<>();
                 wasNow.put("was", was);
                 wasNow.put("now", e.getValue());

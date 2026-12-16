@@ -10,6 +10,8 @@ import { PhoneNotificationsDialog } from "./PhoneNotifications";
 import { ApiKeysDialog } from "./ApiKeys";
 import { MyAccountDialog } from "./MyAccount";
 import { NotificationBell } from "./NotificationBell";
+import { rememberWorkspace } from "../shell/workspaces";
+import { SwitchWorkspaceDialog } from "./SwitchWorkspace";
 import { SendFeedbackDialog } from "./SendFeedback";
 
 /**
@@ -68,6 +70,9 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
   const [phone, setPhone] = useState(false);
   const [keys, setKeys] = useState(false);
   const [account, setAccount] = useState<"profile" | "devices" | null>(null);
+  // G4: on the cloud, other workspaces this browser has opened, and the person's account on the company website
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => { if (user.tenant) rememberWorkspace(); }, [user.tenant]);
   // Phase 3.10: the Help menu's addresses and support details (for this person), and What's new with what they have seen
   const [info, setInfo] = useState<HelpLinksInfo | null>(null);
   const [news, setNews] = useState<ConsoleNewsEntry[]>([]);
@@ -122,6 +127,8 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
           // sign-in and phone notifications; My devices the runners you work with
           items={[{ key: "account", label: "My account", description: "Your profile, roles, licence seat and where you are signed in", onSelect: () => setAccount("profile") },
             { key: "devices", label: "My devices", description: "Your default runner and the runners you work with", onSelect: () => setAccount("devices") },
+            ...(user.tenant ? [{ key: "switch", label: "Switch workspace", description: "Open another workspace you use", separatorBefore: true, onSelect: () => setSwitching(true) },
+              ...(user.account_url ? [{ key: "website", label: "Your OneOfficeAutomation account", description: "Your workspaces, sign-in and details on the company website", onSelect: () => openTab(user.account_url!) }] : [])] : []),
             { key: "out", label: "Sign out", separatorBefore: true, onSelect: onSignOut }]} trigger={<button type="button" className="cc-user" aria-label={"Account: " + user.display_name} title={user.display_name}>
           {/* item 1 (A2): the person's initials in a round badge, then their name (the name gives way on narrow screens) */}
           <span className="cc-user-badge" aria-hidden="true">{initials(user.display_name)}</span><span className="cc-user-name" aria-hidden="true">{user.display_name}</span></button>} />
@@ -133,10 +140,11 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
         <p className="cc-list-hint">{copied.ok ? "Copied. Read it, then paste it into your support request." : "Copying did not work here: select the text and copy it."}</p>
         <pre className="cc-codes" aria-label="Support details text">{copied.text}</pre>
       </Dialog>}
+      {switching && <SwitchWorkspaceDialog current={user.tenant ?? ""} accountUrl={user.account_url} onClose={() => setSwitching(false)} />}
       {feedback && feedbackKinds && <SendFeedbackDialog api={api} kinds={feedbackKinds} onClose={() => setFeedback(false)} />}
       {phone && <PhoneNotificationsDialog api={api} onClose={() => setPhone(false)} />}
       {keys && <ApiKeysDialog api={api} onClose={() => setKeys(false)} />}
-      {account && <MyAccountDialog api={api} startTab={account} studio={studio} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
+      {account && <MyAccountDialog api={api} startTab={account} studio={studio} user={user} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
         onPassword={() => { setAccount(null); onChangePassword(); }} onTwoStep={() => { setAccount(null); onTwoStep(); }} onPhone={() => { setAccount(null); setPhone(true); }} />}
     </header>
   );
