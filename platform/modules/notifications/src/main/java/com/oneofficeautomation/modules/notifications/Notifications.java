@@ -29,7 +29,16 @@ public final class Notifications {
     private final ArrayBlockingQueue<Map.Entry<String, Map<String, Object>>> queue = new ArrayBlockingQueue<>(QUEUE);
     final AtomicLong dropped = new AtomicLong();
 
-    public Notifications(ModuleContext ctx) { this.ctx = ctx; this.db = ctx.db(); this.preferences = new Preferences(ctx); }
+    /** N3: e-mail at once and the summaries. */
+    public final Mailings mailings;
+    /** N3: the events found by looking (licences, credentials, waiting runs, missed schedules, overdue queue items). */
+    public final Checks checks;
+
+    public Notifications(ModuleContext ctx) {
+        this.ctx = ctx; this.db = ctx.db(); this.preferences = new Preferences(ctx);
+        this.mailings = new Mailings(ctx, this);
+        this.checks = new Checks(ctx, this);
+    }
 
     /** Switched on (Settings > General > Notifications)? Off: nothing is kept and the bell works as before. */
     public boolean enabled() { return !"0".equals(String.valueOf(ctx.setting("notifications_on"))); }
@@ -61,7 +70,7 @@ public final class Notifications {
                 if (run == null) return;
                 String bot = (String) run.get("bot_path");
                 String why = errorText(run.get("error"), str(d.get("error_code")));
-                insert(type, ev.severity(), "Run failed: " + agentName(bot), why, "#/activity?run=" + runId, runId, bot, "agent", null);
+                keep(type, ev.severity(), "Run failed: " + agentName(bot), why, "#/activity?run=" + runId, runId, bot, "agent", null);
             }
             case "runner.offline" -> {
                 String id = str(d.get("runner_id"));
@@ -69,7 +78,7 @@ public final class Notifications {
                 // one open notice per runner: it stays until the runner is back
                 if (db.one("SELECT id FROM notifications WHERE event = 'runner.offline' AND subject = ? AND cleared IS NULL", id) != null) return;
                 String name = Objects.requireNonNullElse(str(d.get("name")), id);
-                insert(type, ev.severity(), "Runner stopped reporting: " + name, "Runs wait for it, or go to another runner of its pool.",
+                keep(type, ev.severity(), "Runner stopped reporting: " + name, "Runs wait for it, or go to another runner of its pool.",
                         "#/devices?runner=" + id, id, null, "runners", null);
             }
             case "runner.online" -> {
@@ -78,23 +87,27 @@ public final class Notifications {
                 int n = db.update("UPDATE notifications SET cleared = ? WHERE event = 'runner.offline' AND subject = ? AND cleared IS NULL", ControlRoom.now(), id);
                 if (n == 0) return;   // back after a restart, not after a notice: nothing to say
                 String name = Objects.requireNonNullElse(str(d.get("name")), id);
-                insert(type, ev.severity(), "Runner back: " + name, null, "#/devices?runner=" + id, id, null, "runners", null);
+                keep(type, ev.severity(), "Runner back: " + name, null, "#/devices?runner=" + id, id, null, "runners", null);
             }
             case "alert.raised" -> {
                 String severity = "critical".equals(d.get("severity")) ? "critical" : "warning";
                 String bot = str(d.get("bot_path"));
                 String rule = Objects.requireNonNullElse(str(d.get("rule")), "Alert");
                 String subject = str(d.get("subject"));
-                insert(type, severity, "Alert: " + rule + (subject == null || subject.equals(rule) ? "" : " (" + subject + ")"), str(d.get("message")),
+                keep(type, severity, "Alert: " + rule + (subject == null || subject.equals(rule) ? "" : " (" + subject + ")"), str(d.get("message")),
                         "#/alerts", str(d.get("alert_id")), bot, bot == null ? "monitor" : "agent", str(d.get("alert_id")));
             }
             default -> { }
         }
     }
 
-    private void insert(String event, String severity, String title, String message, String link, String subject, String bot, String audience, String alertId) {
+    /** Keeps one notification, then e-mails it at once to the people who chose that (N3); returns its id. */
+    String keep(String event, String severity, String title, String message, String link, String subject, String bot, String audience, String alertId) {
+        String id = ControlRoom.id("ntf");
         db.update("INSERT INTO notifications (id, event, severity, title, message, link, subject, bot_path, audience, alert_id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                ControlRoom.id("ntf"), event, severity, cut(title, 300), cut(message, 1000), link, cut(subject, 400), bot, audience, alertId, ControlRoom.now());
+                id, event, severity, cut(title, 300), cut(message, 1000), link, cut(subject, 400), bot, audience, alertId, ControlRoom.now());
+        mailings.later(id);
+        return id;
     }
 
     // ---------- who sees what ----------
@@ -105,6 +118,9 @@ public final class Notifications {
             case "agent" -> n.get("bot_path") != null && ctx.can(u, "runs.view") && ctx.mayView(u, (String) n.get("bot_path"));
             case "runners" -> ctx.can(u, "devices.manage");
             case "monitor" -> ctx.can(u, "analytics.view");
+            case "admins" -> ctx.can(u, "settings.manage");
+            case "vault" -> ctx.can(u, "lockers.manage");
+            case "queues" -> ctx.can(u, "queues.view");
             default -> false;
         };
     }

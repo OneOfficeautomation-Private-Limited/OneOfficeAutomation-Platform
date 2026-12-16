@@ -112,7 +112,7 @@ public final class ControlRoom {
     public final Metrics metrics;
     final Saml saml;
     public final Backups backups;
-    final Mailer mailer;
+    public final Mailer mailer;
 
     /**
      * Readiness for load balancers and monitoring: the database answers and holds the schema this release needs, the

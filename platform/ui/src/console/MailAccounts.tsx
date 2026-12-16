@@ -113,6 +113,10 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
   const [port, setPort] = useState(String(s.port ?? ""));
   const [ssl, setSsl] = useState(s.ssl !== false);
   const [user, setUser] = useState(String(s.user ?? ""));
+  // N3: the outgoing server, when the vendor's is not the one (notification e-mails go out through it)
+  const [smtpHost, setSmtpHost] = useState(String(s.smtp_host ?? ""));
+  const [smtpPort, setSmtpPort] = useState(String(s.smtp_port ?? ""));
+  const [smtpSecurity, setSmtpSecurity] = useState(String(s.smtp_security ?? ""));
   const [secret, setSecret] = useState<string | null>(account?.secret_ref ?? null);
   const [refs, setRefs] = useState<VaultRef[] | null | undefined>(undefined);
   const [ms, setMs] = useState<{ id: string; account: string } | null>(account?.ms_signin ? { id: account.ms_signin, account: account.signed_in_as ?? account.address } : null);
@@ -146,6 +150,7 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
   }, [address, api, account]);
   const imapHost = p?.regions?.find((r) => r.id === region)?.host ?? p?.imap?.host ?? "";
   const needsHost = p?.kind === "imap" && !imapHost;
+  const smtpDefault = p?.regions?.find((r) => r.id === region)?.smtp ?? p?.smtp?.host ?? "";
   const valid = !!p && !!name.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address.trim())
     && (method === "microsoft" ? !!ms : method === "microsoft_app" ? !!tenant.trim() && !!client.trim() && !!secret : !!secret && (!needsHost || !!host.trim()));
   const save = async () => {
@@ -153,7 +158,8 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
     const b: Record<string, unknown> = { name: name.trim(), provider: p.id, address: address.trim(), sign_in: method, allowed };
     if (method === "microsoft") { b.ms_signin = ms?.id; b.mailbox = shared.trim(); }
     else if (method === "microsoft_app") { b.tenant_id = tenant.trim(); b.client_id = client.trim(); b.secret_ref = secret; }
-    else { b.secret_ref = secret; b.region = region || null; b.host = host.trim() || null; b.port = port.trim() ? Number(port) : null; b.ssl = ssl; b.user = user.trim() || null; }
+    else { b.secret_ref = secret; b.region = region || null; b.host = host.trim() || null; b.port = port.trim() ? Number(port) : null; b.ssl = ssl; b.user = user.trim() || null;
+      b.smtp_host = smtpHost.trim() || null; b.smtp_port = smtpPort.trim() ? Number(smtpPort) : null; b.smtp_security = smtpSecurity || null; }
     setSaving(true);
     try { const a = await api.saveMailAccount(account?.id ?? null, b); onSaved(a, (account ? "Saved the mail account " : "Added the mail account ") + a.name + "."); }
     catch (e) { setError(message(e)); } finally { setSaving(false); }
@@ -197,6 +203,10 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
             <Field label="Port">{(id) => <TextInput id={id} type="number" value={port} placeholder={String(p.imap?.port ?? 993)} onChange={(e) => setPort(e.target.value)} />}</Field>
             <Field label="User name">{(id) => <TextInput id={id} value={user} placeholder={address || "the address"} onChange={(e) => setUser(e.target.value)} />}</Field>
             <label className="st-check-line"><input type="checkbox" checked={ssl} onChange={(e) => setSsl(e.target.checked)} /> SSL/TLS (port 993); off only on a trusted network</label>
+            <Field label="Outgoing server (SMTP)" hint="For notification e-mails sent through this account.">{(id) => <TextInput id={id} value={smtpHost} placeholder={smtpDefault || "smtp.example.com"} onChange={(e) => setSmtpHost(e.target.value)} />}</Field>
+            <Field label="Outgoing port">{(id) => <TextInput id={id} type="number" value={smtpPort} placeholder={String(p.smtp?.port ?? 587)} onChange={(e) => setSmtpPort(e.target.value)} />}</Field>
+            <Field label="Outgoing security">{(id) => <Select id={id} value={smtpSecurity} onChange={(e) => setSmtpSecurity(e.target.value)}
+              options={[{ value: "", label: "As the vendor's (" + (p.smtp?.security ?? "starttls") + ")" }, { value: "starttls", label: "STARTTLS" }, { value: "ssl", label: "SSL/TLS" }, { value: "none", label: "None (trusted network only)" }]} />}</Field>
           </div> : <p className="st-muted">Server {imapHost}, port {p.imap?.port ?? 993}, SSL/TLS, user name {address || "the address"}. <button type="button" className="st-link" onClick={() => setAdvanced(true)}>Show advanced settings</button></p>}
         </>}
       </div>}

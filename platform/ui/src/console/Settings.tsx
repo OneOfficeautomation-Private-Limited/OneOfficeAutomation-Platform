@@ -30,12 +30,12 @@ type Kind = "text" | "number" | "area" | "check" | "select" | "roles" | "pick" |
  * One Model Connections or the shared Prompt Skills); empty is what an empty pick means.
  */
 type Setting = { key: string; label: string; hint?: string; unit?: string; kind: Kind; min?: number; max?: number; step?: number; placeholder?: string;
-  options?: [string, string][]; source?: "connections" | "skills"; empty?: string };
+  options?: [string, string][]; source?: "connections" | "skills" | "mailSenders"; empty?: string };
 type Group = { title: string; settings: Setting[] };
 /** A tab of a section (AI assistants, S2 20 Nov 2026): its own groups and its own Save. It shows only when its settings exist on the server. */
 type Tab = { id: string; title: string; mark: string; colour: string; note?: string; groups: Group[] };
 type Section = { id: string; title: string; about: string; mark: string; colour: string; groups: Group[]; tabs?: Tab[] };
-type Choices = { connections: [string, string][]; skills: [string, string][] };
+type Choices = { connections: [string, string][]; skills: [string, string][]; mailSenders: [string, string][] };
 
 /** One Chat's tool rules (S3): always (with each tool's own risk rules), ask first, never. */
 const TOOL_RULES: [string, string][] = [["always", "Always"], ["ask", "Ask first"], ["never", "Never"]];
@@ -63,6 +63,16 @@ const SECTIONS: Section[] = [
       // G2 N1: the bell's list for everyone (the notifications module); off, the bell shows the open alerts as before
       { key: "notifications_on", label: "Notifications", hint: "The bell lists failed runs, silent runners and alerts, for the people who may see them.", kind: "check" },
       { key: "public_url", label: "Public address", hint: "Of this One CommandCenter, for sign-in redirects and links in e-mails.", kind: "text", placeholder: "https://ooa.example.com" }] },
+    // G2 N3: notification e-mails go through one of the workspace's mail accounts; none picked, none are sent
+    { title: "Notification e-mails", settings: [
+      { key: "notification_mail_account", label: "Send through", hint: "A mail account from Manage › Connections › Mail accounts.", kind: "pick", source: "mailSenders", empty: "None: no notification e-mails" },
+      { key: "notification_summary_default", label: "Summary e-mail", hint: "For people who have not chosen; each person can change theirs from the bell's cog.", kind: "select", options: [["daily", "Every day"], ["hourly", "Every hour"], ["off", "Off"]] },
+      { key: "notification_summary_hour", label: "Daily summary at", hint: "0 to 23, in the time zone for new schedules (else the server's).", unit: ":00", kind: "number", min: 0, max: 23 },
+      { key: "notification_licence_days", label: "Licence expiring: say it", hint: "0 = off.", unit: "days before", kind: "number", min: 0, max: 365 },
+      { key: "notification_credential_days", label: "Saved credential expiring: say it", hint: "0 = off.", unit: "days before", kind: "number", min: 0, max: 365 },
+      { key: "notification_waiting_run_minutes", label: "Run waiting for a runner: say it after", hint: "0 = off.", unit: "minutes", kind: "number", min: 0, max: 10080 },
+      { key: "notification_schedule_late_minutes", label: "Schedule did not start: say it after", hint: "0 = off.", unit: "minutes", kind: "number", min: 0, max: 10080 },
+      { key: "notification_queue_overdue", label: "Queue items overdue", hint: "Items waiting longer than their queue's time limit; once a day per queue.", kind: "check" }] },
     { title: "This environment", settings: [
       { key: "environment_label", label: "Environment name", hint: "Shown in the top bar and on the sign-in page. Empty: none.", kind: "text", placeholder: "Production" },
       { key: "environment_colour", label: "Environment colour", kind: "select", options: [["blue", "Blue"], ["green", "Green"], ["amber", "Amber"], ["red", "Red"], ["grey", "Grey"]] },
@@ -350,7 +360,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   useEffect(() => { const on = () => { setSectionState(sectionInAddress()); setTabState(tabInAddress()); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [choices, setChoices] = useState<Choices>({ connections: [], skills: [] });
+  const [choices, setChoices] = useState<Choices>({ connections: [], skills: [], mailSenders: [] });
 
   const load = useCallback(async () => {
     try { const s = await api.settings(); const m = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, str(v)])); setSaved(m); setForm(m); setError(null); }
@@ -361,10 +371,17 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   const assistants = !!saved && "chat_models" in saved;
   useEffect(() => {
     if (!assistants) return;
-    api.request<{ connections: { name: string; provider: string; model: string }[]; skills: { name: string; description: string }[] }>("GET", "assistants/options").then((o) => setChoices({
+    api.request<{ connections: { name: string; provider: string; model: string }[]; skills: { name: string; description: string }[] }>("GET", "assistants/options").then((o) => setChoices((c) => ({ ...c,
       connections: o.connections.map((c) => [c.name, c.name + " (" + c.provider + (c.model ? ", " + c.model : "") + ")"]),
-      skills: o.skills.map((s) => [s.name, s.name + (s.description ? " · " + s.description : "")]) }), (e) => reportMinor("the AI assistants' choices", e));
+      skills: o.skills.map((s) => [s.name, s.name + (s.description ? " · " + s.description : "")]) })), (e) => reportMinor("the AI assistants' choices", e));
   }, [api, assistants]);
+  // N3: the mail accounts notification e-mails may go through (the notifications module's; without it the row is not there)
+  const notifyMail = !!saved && "notification_mail_account" in saved;
+  useEffect(() => {
+    if (!notifyMail) return;
+    api.request<{ accounts: { id: string; name: string; address: string; can_send: boolean; why?: string }[] }>("GET", "notifications/mail").then((o) => setChoices((c) => ({ ...c,
+      mailSenders: o.accounts.map((a) => [a.id, a.name + " (" + a.address + ")" + (a.can_send ? "" : " · cannot send: " + (a.why ?? ""))]) })), (e) => reportMinor("the mail accounts", e));
+  }, [api, notifyMail]);
   /** A setting the server has (a module's settings are there only with the module). */
   const has = (x: Setting) => !saved || x.key in saved;
   const tabsOf = (s: Section) => (s.tabs ?? []).filter((t) => t.groups.some((g) => g.settings.some(has)));
