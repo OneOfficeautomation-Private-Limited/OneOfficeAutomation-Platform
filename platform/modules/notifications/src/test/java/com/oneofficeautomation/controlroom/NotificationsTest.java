@@ -1,6 +1,7 @@
 package com.oneofficeautomation.controlroom;
 
 import com.oneofficeautomation.modules.notifications.Notifications;
+import com.oneofficeautomation.modules.notifications.Preferences;
 import com.oneofficeautomation.packages.FirstPartyPackages;
 import com.oneofficeautomation.sdk.JsonLite;
 import org.junit.jupiter.api.*;
@@ -138,5 +139,59 @@ class NotificationsTest {
         failedRun("Finance/Pay.flow.json");
         assertEquals(all + 1, ((Number) cr.count("SELECT COUNT(*) AS n FROM notifications")).intValue());
         assertThrows(Exception.class, () -> cr.platform.updateSettings(admin, Map.of("notification_retention_days", 0), null));
+    }
+
+    /** N2: each person's choices from the bell's cog, the workspace's and roles' defaults, and an administrator's lock. */
+    @Test @Order(7) @SuppressWarnings("unchecked")
+    void preferencesHideEventsAndAdministratorsSetDefaultsAndLocks() {
+        cr.platform.updateSettings(admin, Map.of("notifications_on", 1), null);
+        failedRun("Finance/Pay.flow.json");
+        Preferences p = n.preferences;
+        // the catalogue's defaults: in the app always; e-mail at once for critical; the summary for errors and warnings
+        Map<String, Object> mine = p.mine(carl);
+        Map<String, Object> runFailed = ((List<Map<String, Object>>) mine.get("events")).stream().filter(e -> e.get("event").equals("run.failed")).findFirst().orElseThrow();
+        assertEquals(List.of(true, false, true, false, "default"), List.of(runFailed.get("in_app"), runFailed.get("email_now"), runFailed.get("summary"), runFailed.get("locked"), runFailed.get("from")));
+        assertEquals(true, p.forPerson(carl).get("runner.offline").emailNow());
+        assertEquals(false, mine.get("may_set_defaults"));
+
+        // carl turns failed runs off in the app: they leave his list and count, not vera's
+        int before = n.unread(carl);
+        assertTrue(before > 0);
+        p.setMine(carl, Map.of("event", "run.failed", "in_app", false));
+        assertTrue(list(carl, Map.of()).stream().noneMatch(x -> "run.failed".equals(x.get("event"))));
+        assertEquals(0, n.unread(carl));
+        assertTrue(list(vera, Map.of()).stream().anyMatch(x -> "run.failed".equals(x.get("event"))));
+        assertEquals("person", p.forPerson(carl).get("run.failed").from());
+        // a channel left out keeps its value
+        assertEquals(true, p.forPerson(carl).get("run.failed").summary());
+        p.setMine(carl, Map.of("event", "run.failed", "reset", true));
+        assertEquals("default", p.forPerson(carl).get("run.failed").from());
+        assertEquals(before, n.unread(carl));
+
+        // only administrators set defaults; a role's default applies to its people
+        assertEquals("CR.FORBIDDEN", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.setDefault(carl, Map.of("event", "run.failed"), null)).code());
+        assertEquals("CR.FORBIDDEN", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.defaults(vera)).code());
+        p.setDefault(admin, Map.of("scope", "role", "role", "viewer", "event", "run.failed", "email_now", true), null);
+        assertEquals(true, p.forPerson(vera).get("run.failed").emailNow());
+        assertEquals("role", p.forPerson(vera).get("run.failed").from());
+        assertEquals(false, p.forPerson(carl).get("run.failed").emailNow(), "carl is not a viewer");
+        assertEquals("CR.BAD_INPUT", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.setDefault(admin, Map.of("scope", "role", "role", "nobody", "event", "run.failed"), null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.setMine(carl, Map.of("event", "no.such"))).code());
+
+        // the workspace locks failed runs off in the app: nobody can turn them back on
+        p.setMine(carl, Map.of("event", "run.failed", "in_app", true, "email_now", true));
+        p.setDefault(admin, Map.of("scope", "workspace", "event", "run.failed", "in_app", false, "locked", true), null);
+        Preferences.Choice c = p.forPerson(carl).get("run.failed");
+        assertEquals(List.of(false, true, "workspace"), List.of(c.inApp(), c.locked(), c.from()), "the lock wins over carl's own choice");
+        assertEquals("CR.FORBIDDEN", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> p.setMine(carl, Map.of("event", "run.failed", "in_app", true))).code());
+        assertTrue(list(vera, Map.of()).stream().noneMatch(x -> "run.failed".equals(x.get("event"))));
+        Map<String, Object> d = p.defaults(admin);
+        assertEquals(2, ((List<Object>) d.get("rows")).size());
+        assertEquals("ok", db.one("SELECT result FROM audit WHERE action = 'notification.defaults' ORDER BY seq DESC LIMIT 1").get("result"));
+
+        // the lock removed: carl's own choice counts again
+        p.setDefault(admin, Map.of("scope", "workspace", "event", "run.failed", "reset", true), null);
+        assertEquals("person", p.forPerson(carl).get("run.failed").from());
+        assertEquals(true, p.forPerson(carl).get("run.failed").inApp());
     }
 }

@@ -19,10 +19,12 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>What it adds: /api/notifications (list, count, read), its tables notifications and notification_reads, the
  * settings notifications_on and notification_retention_days, a worker that writes the heard events, and an hourly
- * clean-up on the leader. Switched off (notifications_on = 0) or left out, the bell works as before.
+ * clean-up on the leader. N2 adds notification_prefs: each person's choices per event (in the app, e-mail at once,
+ * in the summary), with defaults for the workspace and each role and an administrator's lock (Preferences).
+ * Switched off (notifications_on = 0) or left out, the bell works as before.
  */
 public final class NotificationsModule implements CommandCenterModule {
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = "1.1.0";
 
     /** One small daemon thread for the process: it writes the heard events of every One CommandCenter in it. */
     private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -35,7 +37,7 @@ public final class NotificationsModule implements CommandCenterModule {
     public String name() { return "Notifications"; }
     public String version() { return VERSION; }
 
-    /** Version 1: one row per notification, and who has read it. */
+    /** Version 1: one row per notification, and who has read it. Version 2 (N2): the preferences. */
     public List<List<String>> schema() {
         return List.of(List.of(
                 "CREATE TABLE notifications (id VARCHAR(40) PRIMARY KEY, event VARCHAR(60) NOT NULL, severity VARCHAR(10) NOT NULL, title VARCHAR(300) NOT NULL, "
@@ -44,7 +46,10 @@ public final class NotificationsModule implements CommandCenterModule {
                 "CREATE INDEX notifications_created ON notifications (created)",
                 "CREATE INDEX notifications_subject ON notifications (event, subject)",
                 "CREATE TABLE notification_reads (notification_id VARCHAR(40) NOT NULL, username VARCHAR(80) NOT NULL, read_at TIMESTAMP NOT NULL, "
-                        + "PRIMARY KEY (notification_id, username))"));
+                        + "PRIMARY KEY (notification_id, username))"),
+                List.of("CREATE TABLE notification_prefs (scope VARCHAR(10) NOT NULL, scope_key VARCHAR(80) NOT NULL, event VARCHAR(60) NOT NULL, "
+                        + "in_app BOOLEAN NOT NULL, email_now BOOLEAN NOT NULL, summary BOOLEAN NOT NULL, locked BOOLEAN NOT NULL, "
+                        + "updated TIMESTAMP NOT NULL, updated_by VARCHAR(80), PRIMARY KEY (scope, scope_key, event))"));
     }
 
     public void start(ModuleContext ctx) {
@@ -72,6 +77,11 @@ public final class NotificationsModule implements CommandCenterModule {
             Object out;
             if (m.equals("GET") && route.isEmpty()) out = notifications.list(u, ctx.query(ex));
             else if (m.equals("GET") && route.equals("count")) out = notifications.enabled() ? Map.of("enabled", true, "unread", notifications.unread(u)) : Map.of("enabled", false);
+            // N2: each person's choices from the bell's cog, and the administrators' defaults and locks
+            else if (m.equals("GET") && route.equals("preferences")) out = notifications.preferences.mine(u);
+            else if (m.equals("PUT") && route.equals("preferences")) out = notifications.preferences.setMine(u, ctx.jsonBody(ex));
+            else if (m.equals("GET") && route.equals("preferences/defaults")) out = notifications.preferences.defaults(u);
+            else if (m.equals("PUT") && route.equals("preferences/defaults")) out = notifications.preferences.setDefault(u, ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && route.equals("read")) {
                 Map<String, Object> b = ctx.jsonBody(ex);
                 out = notifications.markRead(u, b.get("ids") instanceof List<?> l ? l : List.of(), Boolean.TRUE.equals(b.get("all")));
