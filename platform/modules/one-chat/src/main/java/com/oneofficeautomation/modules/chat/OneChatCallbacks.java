@@ -164,6 +164,7 @@ final class OneChatCallbacks {
         out.put("tenant", tokens.tenant());
         out.put("area", area);
         out.put("language", settings.language(u, area));
+        out.put("language_name", AssistantSettings.languageName(settings.language(u, area)));   // G4: another language is its name
         Map<String, Object> may = new LinkedHashMap<>();
         may.put("view_runs", ctx.can(u, "runs.view"));
         may.put("start_runs", ctx.can(u, "runs.start"));

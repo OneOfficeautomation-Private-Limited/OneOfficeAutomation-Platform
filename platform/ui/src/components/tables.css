@@ -16,7 +16,7 @@
 :root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table) > thead > tr > th :is(a, button:not(.cc-col-filter), svg) { color: #ffffff; }
 :root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table) > thead > tr > th .cc-col-filter { color: #ffffff; }
 :root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table) > thead > tr > th .cc-col-filter:hover { color: var(--ui-text); }
-:root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table) > tbody > tr > :is(td, th) { height: 31px; box-sizing: border-box; }
+:root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table) > tbody > tr > :is(td, th) { height: var(--cc-row-h, 31px); box-sizing: border-box; }
 :root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table) > tbody > tr > th[scope="row"] { font-weight: 600; color: var(--ui-text); text-align: start; }
 :root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table):not(.cc-heat) > tbody > tr:nth-child(even) > :is(td, th) { background: var(--ui-soft); }
 :root :is(.cc-app, .ui-dialog) table:not(.cc-bare):not(.cc-chat-table):not(.cc-heat) > tbody > tr:hover > :is(td, th) { background: var(--ui-row-hover); }

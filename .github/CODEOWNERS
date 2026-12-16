@@ -35,6 +35,7 @@
 /platform/ui/src/modules/coe/** @VirupakshaPrabhu
 /platform/modules/ai-services/** @VirupakshaPrabhu
 /platform/modules/integration/** @VirupakshaPrabhu
+/platform/modules/preferences/** @VirupakshaPrabhu
 /platform/toolkits/cloud-data/** @VirupakshaPrabhu
 /platform/toolkits/enterprise/** @VirupakshaPrabhu
 /platform/modules/notifications/** @VirupakshaPrabhu

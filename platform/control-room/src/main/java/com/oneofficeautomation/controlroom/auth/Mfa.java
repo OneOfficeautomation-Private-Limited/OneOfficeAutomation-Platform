@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * HMAC-SHA1, 30-second steps, one step of clock drift either way), or a one-time recovery code. The secret is kept
  * encrypted with the vault key; recovery codes only as SHA-256 hashes. A code is accepted once (the last used step is
  * remembered). Setting {@code mfa_required}: 0 optional, 1 required for administrators, 2 required for everyone who
- * signs in with a password. People who sign in through single sign-on are left to the identity provider; API keys are
+ * signs in with a password, 3 (G4) required for the roles in {@code mfa_required_roles}; on the cloud it is 1 until an
+ * administrator changes it. People who sign in through single sign-on are left to the identity provider; API keys are
  * not affected.
  */
 public final class Mfa {
@@ -41,7 +42,13 @@ public final class Mfa {
     boolean requiredFor(User u) {
         if (u.sso()) return false;
         int level = cr.platform.intSetting("mfa_required");
-        return level >= 2 || (level == 1 && (u.role().equals("admin") || cr.permissionsOf(u).contains("settings.manage")));
+        if (level == 3) {
+            Set<String> roles = new HashSet<>();
+            for (String r : String.valueOf(cr.platform.setting("mfa_required_roles")).split(",")) if (!r.isBlank()) roles.add(r.trim());
+            for (String r : cr.rolesOf(u.username(), u.role())) if (roles.contains(r)) return true;
+            return false;
+        }
+        return level == 2 || (level == 1 && (u.role().equals("admin") || cr.permissionsOf(u).contains("settings.manage")));
     }
 
     /** True when the setting requires two-step sign-in for this person and they have not set it up yet. */

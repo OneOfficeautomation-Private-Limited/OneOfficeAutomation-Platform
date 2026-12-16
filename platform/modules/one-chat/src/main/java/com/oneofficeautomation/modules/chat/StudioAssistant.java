@@ -106,7 +106,7 @@ final class StudioAssistant {
         settings.checkAllowance(u, "studio");
         Map<String, Object> c = onechat.connection(u, e.connection());
         String modelName = c != null && OneChatModelCheck.isOneChat(c) ? OneChatModelCheck.withMode(String.valueOf(ctx.setting("studio_onechat_mode"))) : null;
-        String language = e.language() == null ? null : AssistantSettings.LANGUAGES.get(e.language());
+        String language = AssistantSettings.languageName(e.language());
         List<Map<String, Object>> messages = List.of(Map.of("role", "system", "content", ChangeNote.system(first, language)), Map.of("role", "user", "content", prompt));
         Map<String, Object> r = model.call(u, e.connection(), modelName, messages, List.of(), ChangeNote.PURPOSE, e.temperature(),
                 Math.min(e.maxTokens(), 1000), e.maskPii(), Math.min(e.timeoutSeconds(), 90), "Studio assistant");
@@ -119,7 +119,7 @@ final class StudioAssistant {
         settings.checkAllowance(u, "studio");
         StringBuilder sys = new StringBuilder(system);
         if (!e.instructions().isEmpty()) sys.append("\n\n").append(e.instructions());
-        if (e.language() != null) sys.append("\n\nWrite step names and notes in ").append(AssistantSettings.LANGUAGES.get(e.language()))
+        if (e.language() != null) sys.append("\n\nWrite step names and notes in ").append(AssistantSettings.languageName(e.language()))
                 .append("; keep command names, variable names and values as they are.");
         List<Map<String, Object>> messages = List.of(Map.of("role", "system", "content", sys.toString()), Map.of("role", "user", "content", prompt));
         // S6 (design A): a OneChat model gets the mode as its model name; when it fails, the fallback connection may answer
