@@ -1392,12 +1392,14 @@ public final class BrowserPackage {
     }
 
     @Action(id = "switch_tab", name = "Switch tab", category = "Browser", capabilities = "browser", description = "Make another tab current, by number (0 = first) or by title text; new tabs opened by links are included.",
-            panel = "(Find the tab: By position = index / By title = title_contains) | session")
+            panel = "(Find the tab: By position = index / By title = title_contains) | session, wait_seconds")
     @Output(name = "title", type = OoaType.STRING, description = "Title of the tab now current.")
     public Map<String, Object> switchTab(ActionContext ctx,
             @Input(name = "index", type = OoaType.NUMBER, required = false, description = "Tab number, starting at 0; -1 for the newest.") Integer index,
             @Input(name = "title_contains", type = OoaType.STRING, required = false, description = "Pick the first tab whose title contains this text.") String title,
-            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"browser\"", description = "Session name.") String session) {
+            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"browser\"", description = "Session name.") String session,
+            @Input(name = "wait_seconds", type = OoaType.NUMBER, required = false, defaultValue = "5", min = 0, max = 120,
+                    description = "How long to wait for the tab to appear, for a tab a link is still opening.") Double waitSeconds) {
         if (tab(ctx, session) != null) {
             ExtensionBridge.TabSession t = tab(ctx, session);
             @SuppressWarnings("unchecked")
@@ -1414,14 +1416,32 @@ public final class BrowserPackage {
             return Map.of("title", String.valueOf(pick.get("title")), "count", BigDecimal.valueOf(same.size()));
         }
         BrowserSession bs = s(ctx, session);
-        List<Page> pages = bs.context.pages();
-        Page target = null;
-        if (title != null && !title.isBlank()) for (Page p : pages) if (p.title().toLowerCase(Locale.ROOT).contains(title.toLowerCase(Locale.ROOT))) { target = p; break; }
-        if (target == null && index != null) { int i = index < 0 ? pages.size() + index : index; if (i >= 0 && i < pages.size()) target = pages.get(i); }
-        if (target == null) throw new ActionException("BROWSER.NO_TAB", "No matching tab among " + pages.size() + " open tab(s)", "Check the tab number or title text.");
+        // A4: a tab a link opened (target=_blank) joins the context's page list only once the browser's events are read,
+        // which happens on the next call to the browser; so ask once first, and keep asking for a while when no tab matches
+        long until = System.currentTimeMillis() + (long) (1000 * Math.max(0, Math.min(120, waitSeconds == null ? 5 : waitSeconds)));
+        List<Page> pages;
+        Page target;
+        int seen = -1;
+        while (true) {
+            try { bs.page.waitForTimeout(seen < 0 ? 150 : 250); } catch (PlaywrightException ignored) { }   // reads pending events
+            pages = bs.context.pages();
+            target = pickPage(pages, title, index);
+            // the newest tab (-1) is right only once no further tab is arriving: one more look when the count just grew
+            if (target != null && (index == null || index >= 0 || pages.size() == seen)) break;
+            if (target == null && System.currentTimeMillis() >= until) break;
+            if (target != null && System.currentTimeMillis() >= until) break;
+            seen = pages.size();
+        }
+        if (target == null) throw new ActionException("BROWSER.NO_TAB", "No matching tab among " + pages.size() + " open tab(s)", "Check the tab number or title text, or wait longer (wait_seconds).");
         target.bringToFront();
         bs.page = target;
         return Map.of("title", target.title(), "count", BigDecimal.valueOf(pages.size()));
+    }
+
+    private static Page pickPage(List<Page> pages, String title, Integer index) {
+        if (title != null && !title.isBlank()) for (Page p : pages) if (p.title().toLowerCase(Locale.ROOT).contains(title.toLowerCase(Locale.ROOT))) return p;
+        if (index != null) { int i = index < 0 ? pages.size() + index : index; if (i >= 0 && i < pages.size()) return pages.get(i); }
+        return null;
     }
 
     @Action(id = "close", name = "Close browser", category = "Browser", description = "Close the browser session.",
