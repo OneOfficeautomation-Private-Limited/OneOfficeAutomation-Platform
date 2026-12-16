@@ -67,6 +67,7 @@ export function DocumentAutomation({ api, user }: { api: CrApi; user?: CrUser })
   // plug-in pages do; the service's state sits in their header. The start screen stays for "Not installed".
   const [docflow] = useState(() => new HttpDocFlowApi());
   if (plugin && user) {
+    docflow.setMayManageEngines(user.permissions.includes("docs.engines"));
     const tenant = (user as CrUser & { tenant?: string }).tenant;
     return <App api={docflow} embedded user={user.display_name || user.username} tenants={tenant ? [tenant] : []}
       status={service ? <>

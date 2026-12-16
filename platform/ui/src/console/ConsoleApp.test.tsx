@@ -2257,12 +2257,17 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.change(within(c).getByLabelText("Which"), { target: { value: "first" } });
     fireEvent.change(within(c).getByLabelText("Weekday"), { target: { value: "MON" } });
     fireEvent.change(within(c).getByLabelText("Every (months)"), { target: { value: "3" } });
-    const next = await within(c).findByRole("list", { name: "Next runs" });
-    await waitFor(() => expect(within(next).getAllByRole("listitem")).toHaveLength(2));
-    expect(within(next).getByText("Mon, 7 Dec 2026 09:00")).toBeTruthy();
-    expect(within(next).getByText("holiday, skipped")).toBeTruthy();
+    await within(c).findByRole("list", { name: "Next runs" });
+    // A9: the preview is fetched after a short pause, so the earlier (days of the month) preview may still be shown
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ route: "schedules/preview", body: expect.objectContaining({ kind: "monthly", rule: "weekday=first MON;every=3" }) })));
+    await waitFor(() => expect(within(within(c).getByRole("list", { name: "Next runs" })).getByText("Mon, 7 Dec 2026 09:00")).toBeTruthy());
+    const shown = within(c).getByRole("list", { name: "Next runs" });
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(shown).getByText("holiday, skipped")).toBeTruthy();
+    // Create is enabled once the agent list has loaded (slow on CI's machines)
+    await waitFor(() => expect((within(c).getByRole("button", { name: "Create schedule" }) as HTMLButtonElement).disabled).toBe(false));
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Create schedule" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "schedules", body: expect.objectContaining({ name: "First Monday", kind: "monthly", rule: "weekday=first MON;every=3", at_time: "08:30" }) }));
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "schedules", body: expect.objectContaining({ name: "First Monday", kind: "monthly", rule: "weekday=first MON;every=3", at_time: "08:30" }) })));
 
     // a cron expression: a wrong one says what is wrong before saving
     fireEvent.click(screen.getByRole("button", { name: "Create schedule" }));

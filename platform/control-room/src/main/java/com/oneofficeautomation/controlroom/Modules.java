@@ -231,7 +231,16 @@ public final class Modules {
         public List<String> rolesOf(String username, String role) { return cr.rolesOf(username, role); }
         public boolean roleExists(String role) { return cr.roleExists(role); }
         public String onlineRunner() { return cr.platform.onlineRunner(); }
-        public Map<String, Object> modelConnectionsFor(List<String> roles) { return cr.platform.connectionsForJob(roles); }
+        public Map<String, Object> modelConnectionsFor(List<String> roles) {
+            // B1: modules call models from the server itself, so on the cloud a connection to an internal address is left out
+            Map<String, Object> all = new LinkedHashMap<>(cr.platform.connectionsForJob(roles));
+            if (cr.tenant != null && all.get("connections") instanceof List<?> l) {
+                List<Object> kept = new ArrayList<>();
+                for (Object c : l) if (!(c instanceof Map<?, ?> m) || cr.platform.modelAddressAllowed(castMap(m))) kept.add(c);
+                all.put("connections", kept);
+            }
+            return all;
+        }
         public List<Map<String, Object>> adminTools(User u) { return new AdminTools(cr).tools(u); }
         public Map<String, Object> runAdminTool(User u, String id, Map<String, Object> inputs, String ip) { return new AdminTools(cr).run(u, id, inputs, ip); }
         public List<Map<String, Object>> toolkitManifests() { return cr.toolkitManifests(); }
@@ -335,4 +344,7 @@ public final class Modules {
             if (map.putIfAbsent(key, value) != null) throw new IllegalStateException("Module " + module + " registers " + what + ", which another module has");
         }
     }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> castMap(Map<?, ?> m) { return (Map<String, Object>) m; }
 }

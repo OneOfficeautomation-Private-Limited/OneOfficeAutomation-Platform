@@ -1,6 +1,7 @@
 import { AHEAD, BACK, RANGE_NAMES, resolveRange, type RangeKey } from "../components/rangeRules";
 import { DURATION_CHIPS, EMPTY, columnKind, columnUnit, parseCellDate, passes, type ColumnFilter, type ColumnKind } from "./columnFilters";
 import "./tableTools.css";
+import { rootZoom } from "../components/placePopup";
 
 /**
  * Column tools for every table in the console (review round 2, 31 Oct 2026): drag a column's right edge to widen or
@@ -266,9 +267,10 @@ export function enableTableTools(root: Document | HTMLElement = document): () =>
       else if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && (e.target as HTMLInputElement).type !== "checkbox") { e.preventDefault(); setFilter(t, i, panel.read()); finish(); }
     });
     document.body.append(pop);
-    const r = button.getBoundingClientRect(), w = pop.offsetWidth || 280, h = pop.offsetHeight || 340;
-    pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - h - 8)) + "px";
-    pop.style.left = Math.max(8, Math.min(r.left - 8, window.innerWidth - w - 8)) + "px";
+    const z = rootZoom();   // G4 text size
+    const r = button.getBoundingClientRect(), w = (pop.offsetWidth || 280) * z, h = (pop.offsetHeight || 340) * z;
+    pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - h - 8)) / z + "px";
+    pop.style.left = Math.max(8, Math.min(r.left - 8, window.innerWidth - w - 8)) / z + "px";
     panel.focus.focus();
   };
 

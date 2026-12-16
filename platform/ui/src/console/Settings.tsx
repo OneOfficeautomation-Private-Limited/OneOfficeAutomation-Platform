@@ -32,12 +32,12 @@ type Kind = "text" | "number" | "area" | "check" | "select" | "roles" | "pick" |
  * One Model Connections or the shared Prompt Skills); empty is what an empty pick means.
  */
 type Setting = { key: string; label: string; hint?: string; unit?: string; kind: Kind; min?: number; max?: number; step?: number; placeholder?: string;
-  options?: [string, string][]; source?: "connections" | "skills"; empty?: string };
+  options?: [string, string][]; source?: "connections" | "skills" | "roles"; empty?: string };
 type Group = { title: string; settings: Setting[] };
 /** A tab of a section (AI assistants, S2 20 Nov 2026): its own groups and its own Save. It shows only when its settings exist on the server. */
 type Tab = { id: string; title: string; mark: string; colour: string; note?: string; groups: Group[] };
 type Section = { id: string; title: string; about: string; mark: string; colour: string; groups: Group[]; tabs?: Tab[] };
-type Choices = { connections: [string, string][]; skills: [string, string][] };
+type Choices = { connections: [string, string][]; skills: [string, string][]; roles: [string, string][] };
 
 /** One Chat's tool rules (S3): always (with each tool's own risk rules), ask first, never. */
 const TOOL_RULES: [string, string][] = [["always", "Always"], ["ask", "Ask first"], ["never", "Never"]];
@@ -119,7 +119,9 @@ const SECTIONS: Section[] = [
       { key: "api_key_max_days", label: "Longest an API key may last", hint: "0 = up to 730 days, or no end.", unit: "days", kind: "number", min: 0, max: 730 }] },
     { title: "Two-step sign-in", settings: [
       { key: "mfa_required", label: "Two-step sign-in", hint: "A code from an authenticator app as well as the password.", kind: "select",
-        options: [["0", "Optional (each person decides)"], ["1", "Required for administrators"], ["2", "Required for everyone with a password"]] }] },
+        options: [["0", "Optional (each person decides)"], ["1", "Required for administrators"], ["2", "Required for everyone with a password"], ["3", "Required for the roles chosen below"]] },
+      // G4: per role; on the cloud administrators must until this is changed
+      { key: "mfa_required_roles", label: "Roles that must use it", hint: "Used when Two-step sign-in is Required for the roles chosen below. People in any of these roles set it up at their next sign-in.", kind: "multi", source: "roles" }] },
     { title: "Network", settings: [
       { key: "ip_allow_list", label: "IP allow list", hint: "Addresses or CIDR ranges, separated by commas. Empty: every address.", kind: "area", placeholder: "10.0.0.0/8, 203.0.113.7" },
       { key: "trusted_proxies", label: "Trusted proxies", hint: "Load balancers whose X-Forwarded-For names the client.", kind: "area", placeholder: "10.0.5.10, 10.0.6.0/24" }] },
@@ -366,7 +368,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   useEffect(() => { const on = () => { setSectionState(sectionInAddress()); setTabState(tabInAddress()); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [choices, setChoices] = useState<Choices>({ connections: [], skills: [] });
+  const [choices, setChoices] = useState<Choices>({ connections: [], skills: [], roles: Object.entries(ROLE_NAMES) });
 
   const load = useCallback(async () => {
     try { const s = await api.settings(); const m = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, str(v)])); setSaved(m); setForm(m); setError(null); }
@@ -377,10 +379,15 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   const assistants = !!saved && "chat_models" in saved;
   useEffect(() => {
     if (!assistants) return;
-    api.request<{ connections: { name: string; provider: string; model: string }[]; skills: { name: string; description: string }[] }>("GET", "assistants/options").then((o) => setChoices({
+    api.request<{ connections: { name: string; provider: string; model: string }[]; skills: { name: string; description: string }[] }>("GET", "assistants/options").then((o) => setChoices((c) => ({ ...c,
       connections: o.connections.map((c) => [c.name, c.name + " (" + c.provider + (c.model ? ", " + c.model : "") + ")"]),
-      skills: o.skills.map((s) => [s.name, s.name + (s.description ? " · " + s.description : "")]) }), (e) => reportMinor("the AI assistants' choices", e));
+      skills: o.skills.map((s) => [s.name, s.name + (s.description ? " · " + s.description : "")]) as [string, string][] })), (e) => reportMinor("the AI assistants' choices", e));
   }, [api, assistants]);
+  // the roles to choose from (built-in and custom), for the two-step sign-in roles (G4)
+  useEffect(() => {
+    if (typeof api.roles !== "function") return;
+    api.roles().then((rs) => { if (rs.length) setChoices((c) => ({ ...c, roles: rs.map((r) => [r.name, ROLE_NAMES[r.name] ?? r.name] as [string, string]) })); }, () => {});
+  }, [api]);
   /** A setting the server has (a module's settings are there only with the module). */
   const has = (x: Setting) => !saved || x.key in saved;
   const tabsOf = (s: Section) => (s.tabs ?? []).filter((t) => t.groups.some((g) => g.settings.some(has)));
@@ -432,7 +439,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
       const all: [string, string][] = [...list, ...on.filter((n) => !list.some(([k]) => k === n)).map((n) => [n, n + " (not found)"] as [string, string])];
       control = all.length ? <span className="cc-set-chips" role="group" aria-label={x.label}>{all.map(([k, l]) => <label key={k} className="cc-set-chip">
           <input type="checkbox" checked={on.includes(k)} onChange={(e) => set((e.target.checked ? [...on, k] : on.filter((o) => o !== k)).join(","))} />{l}</label>)}</span>
-        : <span className="cc-set-hint">{x.source === "connections" ? "No One Model Connections yet: add them in AI › One Model Connections." : "No shared Prompt Skills yet: share them in Build › Prompt Skills."}</span>;
+        : <span className="cc-set-hint">{x.source === "roles" ? "No roles yet." : x.source === "connections" ? "No One Model Connections yet: add them in AI › One Model Connections." : "No shared Prompt Skills yet: share them in Build › Prompt Skills."}</span>;
     } else {
       control = <TextInput id={id} aria-describedby={hintId} className={x.kind === "number" ? "cc-set-num" : undefined} type={x.kind === "number" ? "number" : "text"}
         min={x.min} max={x.max} step={x.step} value={v} placeholder={x.placeholder} onChange={(e) => set(e.target.value)} />;

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ConsoleNewsEntry, CrApi, CrUser, Environment, HelpLinksInfo } from "../api/cr";
+import type { ConsoleNewsEntry, CrApi, CrUser, Environment, FeedbackKinds, HelpLinksInfo } from "../api/cr";
 import { Button, Dialog, Icon, is, keyOf, Menu, type MenuItem } from "../components";
 import { TopBrand } from "../shell/TopBrand";
 import { canSee, groupOf, MENU_SECTIONS } from "../shell/menu";
-import { helpLinks, setHelpConfig, useHelpMenuLinks } from "../shell/helpCatalogue";
+import { setHelpConfig, useHelpMenuLinks, userGuideLink } from "../shell/helpCatalogue";
 import { usePersonal } from "../shell/personal";
 import { WhatsNewDialog, hasUnseen, newestFirst } from "../studio/WhatsNew";
 import { PhoneNotificationsDialog } from "./PhoneNotifications";
@@ -12,6 +12,9 @@ import { MyAccountDialog } from "./MyAccount";
 import { NotificationBell } from "./NotificationBell";
 import { modulePart } from "../modules/pages";
 import { settingsIndex } from "./Settings";
+import { rememberWorkspace } from "../shell/workspaces";
+import { SwitchWorkspaceDialog } from "./SwitchWorkspace";
+import { SendFeedbackDialog } from "./SendFeedback";
 
 /** G5: the search module's search (every source a switch); without it, the search for pages and agents below. */
 const GlobalSearch = modulePart<{ api: CrApi; user: CrUser; onPage: (id: string) => void; onAction?: (id: string) => void; settings?: () => ReturnType<typeof settingsIndex> }>("global-search");
@@ -72,6 +75,9 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
   const [phone, setPhone] = useState(false);
   const [keys, setKeys] = useState(false);
   const [account, setAccount] = useState<"profile" | "devices" | null>(null);
+  // G4: on the cloud, other workspaces this browser has opened, and the person's account on the company website
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => { if (user.tenant) rememberWorkspace(); }, [user.tenant]);
   // Phase 3.10: the Help menu's addresses and support details (for this person), and What's new with what they have seen
   const [info, setInfo] = useState<HelpLinksInfo | null>(null);
   const [news, setNews] = useState<ConsoleNewsEntry[]>([]);
@@ -79,6 +85,9 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
   const [newsFrom, setNewsFrom] = useState<string | null>(null);
   const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+  // G3: Send feedback as a form when the server has the support portal's key; null: open the feedback address
+  const [feedbackKinds, setFeedbackKinds] = useState<FeedbackKinds | null>(null);
+  const [feedback, setFeedback] = useState(false);
   const links = useHelpMenuLinks();
   useEffect(() => {
     api.helpLinks().then((h) => { setInfo(h); setHelpConfig(h); }, () => {});
@@ -92,7 +101,11 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
     try { await navigator.clipboard.writeText(text); setCopied({ text, ok: true }); }
     catch { setCopied({ text, ok: false }); setShowDetails(true); }   // no clipboard here (an http address): show it to copy by hand
   };
-  const guide = helpLinks("page:user-guide").doc;
+  useEffect(() => {
+    if (typeof api.feedbackForm !== "function") return;
+    api.feedbackForm().then((f) => setFeedbackKinds(f.form && f.kinds && Object.keys(f.kinds).length ? f.kinds : null), () => setFeedbackKinds(null));
+  }, [api]);
+  const guide = userGuideLink();
   const helpItems: MenuItem[] = [
     // 14 Nov usability round, item 9: the user guide from the ? menu, not only from each page
     ...(guide ? [{ key: "guide", label: "User guide", description: "How to use One CommandCenter and OneAgentStudio, step by step", onSelect: () => openTab(guide) }] : []),
@@ -100,8 +113,9 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
     ...(links.releaseNotes ? [{ key: "notes", label: "Release notes", description: "Every change in this version, on the release page", onSelect: () => openTab(links.releaseNotes!) }] : []),
     { key: "keys", label: "Keyboard shortcuts", description: "Every key, and single-key shortcuts on or off", shortcut: keyOf("app.shortcuts"), onSelect: onShortcuts },
     ...(links.support ? [{ key: "support", label: "Get support", description: "Help pages and how to reach the support team", separatorBefore: true, onSelect: () => openTab(links.support!) }] : []),
-    ...(links.feedback ? [{ key: "feedback", label: "Send feedback", description: "Tell us what to fix or add", separatorBefore: !links.support, onSelect: () => openTab(links.feedback!) }] : []),
-    { key: "details", label: "Copy support details", description: "Version, page, time and browser, to paste into a support request", separatorBefore: !links.support && !links.feedback, onSelect: () => { copyDetails(); } }];
+    ...(feedbackKinds || links.feedback ? [{ key: "feedback", label: "Send feedback", description: "Tell us what to fix or add", separatorBefore: !links.support,
+      onSelect: () => { if (feedbackKinds) setFeedback(true); else openTab(links.feedback!); } }] : []),
+    { key: "details", label: "Copy support details", description: "Version, page, time and browser, to paste into a support request", separatorBefore: !links.support && !links.feedback && !feedbackKinds, onSelect: () => { copyDetails(); } }];
   return (
     <header className="st-top cc-top">
       <TopBrand />
@@ -121,6 +135,8 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
           // sign-in and phone notifications; My devices the runners you work with
           items={[{ key: "account", label: "My account", description: "Your profile, roles, licence seat and where you are signed in", onSelect: () => setAccount("profile") },
             { key: "devices", label: "My devices", description: "Your default runner and the runners you work with", onSelect: () => setAccount("devices") },
+            ...(user.tenant ? [{ key: "switch", label: "Switch workspace", description: "Open another workspace you use", separatorBefore: true, onSelect: () => setSwitching(true) },
+              ...(user.account_url ? [{ key: "website", label: "Your OneOfficeAutomation account", description: "Your workspaces, sign-in and details on the company website", onSelect: () => openTab(user.account_url!) }] : [])] : []),
             { key: "out", label: "Sign out", separatorBefore: true, onSelect: onSignOut }]} trigger={<button type="button" className="cc-user" aria-label={"Account: " + user.display_name} title={user.display_name}>
           {/* item 1 (A2): the person's initials in a round badge, then their name (the name gives way on narrow screens) */}
           <span className="cc-user-badge" aria-hidden="true">{initials(user.display_name)}</span><span className="cc-user-name" aria-hidden="true">{user.display_name}</span></button>} />
@@ -132,9 +148,11 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
         <p className="cc-list-hint">{copied.ok ? "Copied. Read it, then paste it into your support request." : "Copying did not work here: select the text and copy it."}</p>
         <pre className="cc-codes" aria-label="Support details text">{copied.text}</pre>
       </Dialog>}
+      {switching && <SwitchWorkspaceDialog current={user.tenant ?? ""} accountUrl={user.account_url} onClose={() => setSwitching(false)} />}
+      {feedback && feedbackKinds && <SendFeedbackDialog api={api} kinds={feedbackKinds} onClose={() => setFeedback(false)} />}
       {phone && <PhoneNotificationsDialog api={api} onClose={() => setPhone(false)} />}
       {keys && <ApiKeysDialog api={api} onClose={() => setKeys(false)} />}
-      {account && <MyAccountDialog api={api} startTab={account} studio={studio} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
+      {account && <MyAccountDialog api={api} startTab={account} studio={studio} user={user} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
         onPassword={() => { setAccount(null); onChangePassword(); }} onTwoStep={() => { setAccount(null); onTwoStep(); }} onPhone={() => { setAccount(null); setPhone(true); }} />}
     </header>
   );

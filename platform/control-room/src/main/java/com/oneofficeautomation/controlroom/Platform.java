@@ -41,10 +41,28 @@ public final class Platform {
             "help_support_url", "https://support.oneofficeautomation.com/",
             "help_feedback_url", "https://support.oneofficeautomation.com/tickets/new");
 
-    /** A Help menu address as people get it: the setting, or the built-in address when it is empty; "off" stays "off". */
+    /** The link service's key of each Help menu address (G3, 16 Dec 2026): the docs site's /go table says where it goes. */
+    static final Map<String, String> HELP_MENU_KEYS = Map.of(
+            "help_release_notes_url", "menu:release-notes", "help_support_url", "menu:support", "help_feedback_url", "menu:feedback");
+    static final String DEFAULT_DOCS_BASE = "https://docs.oneofficeautomation.com/";
+
+    /**
+     * A Help menu address as people get it: the setting; when it is empty, the docs site's link service for the item
+     * (help_link_mode "service", the default: go?k=menu:...&v=VERSION, so the address changes on the docs site without
+     * a release; Release notes opens the release page at this version, or at its top, the latest release), or the
+     * built-in address with help_link_mode "direct". "off" stays "off".
+     */
     public String helpAddress(String key) {
         String s = String.valueOf(setting(key) == null ? "" : setting(key)).trim();
-        return s.isEmpty() ? HELP_MENU_ADDRESSES.get(key) : s;
+        if (!s.isEmpty()) return s;
+        if (!"direct".equals(String.valueOf(setting("help_link_mode"))) && HELP_MENU_KEYS.containsKey(key)) {
+            String base = String.valueOf(setting("help_docs_base") == null ? "" : setting("help_docs_base")).trim();
+            if (base.isEmpty()) base = DEFAULT_DOCS_BASE;
+            if (!base.endsWith("/")) base += "/";
+            return base + "go?k=" + java.net.URLEncoder.encode(HELP_MENU_KEYS.get(key), java.nio.charset.StandardCharsets.UTF_8)
+                    + "&v=" + java.net.URLEncoder.encode(ControlRoom.VERSION, java.nio.charset.StandardCharsets.UTF_8) + "&kind=doc";
+        }
+        return HELP_MENU_ADDRESSES.get(key);
     }
 
     /** Defaults for settings an administrator can change. */
@@ -97,7 +115,8 @@ public final class Platform {
         DEFAULTS.put("max_sessions_per_user", 5);
         DEFAULTS.put("password_min_length", 12);
         DEFAULTS.put("block_executable_uploads", 0);
-        DEFAULTS.put("mfa_required", 0);
+        DEFAULTS.put("mfa_required", 0);                // 3 (G4): required for the roles in mfa_required_roles
+        DEFAULTS.put("mfa_required_roles", "");
         DEFAULTS.put("production_approval", 0);
         DEFAULTS.put("runner_auto_update", 0);
         DEFAULTS.put("runner_cpu_max", 0);          // a runner above this CPU use (%) takes no new work; 0: no limit
@@ -253,7 +272,7 @@ public final class Platform {
         Map.entry("max_sessions_per_user", new long[] { 1, 50 }),
         Map.entry("password_min_length", new long[] { 12, 64 }),
         Map.entry("block_executable_uploads", new long[] { 0, 1 }),
-        Map.entry("mfa_required", new long[] { 0, 2 }),
+        Map.entry("mfa_required", new long[] { 0, 3 }),
         Map.entry("production_approval", new long[] { 0, 1 }),
         Map.entry("runner_auto_update", new long[] { 0, 1 }),
         Map.entry("runner_cpu_max", new long[] { 0, 100 }),
@@ -317,10 +336,20 @@ public final class Platform {
     private volatile Map<String, Object> cached;
     private volatile long cachedAt;
 
+    /**
+     * Defaults that differ on the cloud (a workspace of a region): two-step sign-in required for administrators (G4,
+     * 16 Dec 2026). An administrator may still change it; on-premises the plain default stays.
+     */
+    static final Map<String, Object> CLOUD_DEFAULTS = Map.of("mfa_required", 1);
+
+    /** The default of a setting here: the cloud's when this is a cloud workspace, else the plain one. */
+    public Object defaultOf(String name) { return cr.tenant != null && CLOUD_DEFAULTS.containsKey(name) ? CLOUD_DEFAULTS.get(name) : DEFAULTS.get(name); }
+
     public Map<String, Object> settings() {
         Map<String, Object> c = cached;
         if (c != null && System.currentTimeMillis() - cachedAt < 5000) return new LinkedHashMap<>(c);
         Map<String, Object> out = new LinkedHashMap<>(DEFAULTS);
+        if (cr.tenant != null) out.putAll(CLOUD_DEFAULTS);
         // only the settings people may change; internal rows (the evaluation start) stay out of view
         for (Map<String, Object> r : db.query("SELECT name, json_value FROM settings")) if (DEFAULTS.containsKey((String) r.get("name"))) out.put((String) r.get("name"), JsonLite.parse((String) r.get("json_value")));
         cached = out; cachedAt = System.currentTimeMillis();
@@ -485,6 +514,16 @@ public final class Platform {
                     for (String role : ControlRoom.parseGroupRoles(s).values())
                         if (!Rbac.ROLES.contains(role) && db.one("SELECT name FROM roles WHERE name = ?", role) == null)
                             throw new OoaException("CR.BAD_INPUT", "The groups-to-roles list names a role that does not exist: " + role);
+                if (k.equals("mfa_required_roles") && !s.isEmpty()) {   // G4: the roles that must use two-step sign-in
+                    List<String> roles = new ArrayList<>();
+                    for (String role : s.split("[,;\\s]+")) {
+                        if (role.isEmpty() || roles.contains(role)) continue;
+                        if (!Rbac.ROLES.contains(role) && db.one("SELECT name FROM roles WHERE name = ?", role) == null)
+                            throw new OoaException("CR.BAD_INPUT", "The two-step sign-in roles name a role that does not exist: " + role);
+                        roles.add(role);
+                    }
+                    s = String.join(",", roles);
+                }
                 if (k.equals("sso_default_role") && !s.isEmpty() && !Rbac.ROLES.contains(s) && db.one("SELECT name FROM roles WHERE name = ?", s) == null)
                     throw new OoaException("CR.BAD_INPUT", "Setting 'sso_default_role' names a role that does not exist: " + s);
                 v = s;
@@ -763,7 +802,7 @@ public final class Platform {
             Map<String, Object> changes = new LinkedHashMap<>();
             for (var e : clean.entrySet()) {
                 Map<String, Object> old = db.one("SELECT json_value FROM settings WHERE name = ?", e.getKey());
-                Object was = old == null ? DEFAULTS.get(e.getKey()) : JsonLite.parse((String) old.get("json_value"));
+                Object was = old == null ? defaultOf(e.getKey()) : JsonLite.parse((String) old.get("json_value"));
                 Map<String, Object> wasNow = new LinkedHashMap<>();
                 wasNow.put("was", was);
                 wasNow.put("now", e.getValue());
@@ -2126,6 +2165,8 @@ public final class Platform {
             throw new OoaException("CR.BAD_INPUT", "The data region uses letters, digits, spaces and . _ ( ) / , ' & - (up to 60)", "For example European Union, India or On premises.");
         String fallback = c.get("fallback") == null ? null : blankToNull(String.valueOf(c.get("fallback")).strip());
         checkFallbacks(name, fallback, roles);
+        checkModelAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")), "The model");
+        checkModelAddress(analyzer, "The personal-data analyzer");
         if (db.update("UPDATE model_connections SET provider = ?, model = ?, base_url = ?, key_ref = ?, description = ?, allowed_roles = ?, model_type = ?, monthly_tokens = ?, calls_per_minute = ?, calls_per_run = ?, pii_analyzer_url = ?, content_check = ?, "
                         + "region = ?, data_region = ?, fallback = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
                 provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
@@ -2185,6 +2226,35 @@ public final class Platform {
     }
 
     /**
+     * B1: on the cloud (a tenant), a model connection's address and its personal-data analyzer must be on the public
+     * internet, so a workspace cannot reach the server's own network through the model client. The server's operator
+     * (never a workspace) may allow named internal hosts, for a model run next to the cloud, with
+     * OOA_AI_ALLOWED_INTERNAL_HOSTS (or -Dooa.ai.allowed.internal.hosts): host names separated by commas. On-premises
+     * installs are not checked.
+     */
+    public void checkModelAddress(String url, String what) {
+        if (cr.tenant == null || url == null || url.isBlank()) return;
+        if (allowedInternalModelHosts().contains(NetGuard.hostOf(url))) return;
+        NetGuard.check(cr, url, what);
+    }
+
+    /** The same check as a yes or no, for lists of connections handed to callers on the server. */
+    public boolean modelAddressAllowed(Map<String, Object> connection) {
+        try {
+            if (connection.get("base_url") instanceof String u) checkModelAddress(u, "The model");
+            if (connection.get("pii_analyzer_url") instanceof String u) checkModelAddress(u, "The personal-data analyzer");
+            return true;
+        } catch (OoaException e) { return false; }
+    }
+
+    static Set<String> allowedInternalModelHosts() {
+        String v = System.getProperty("ooa.ai.allowed.internal.hosts", System.getenv("OOA_AI_ALLOWED_INTERNAL_HOSTS"));
+        Set<String> hosts = new HashSet<>();
+        if (v != null) for (String h : v.split("[,;\\s]+")) if (!h.isBlank()) hosts.add(h.trim().toLowerCase(Locale.ROOT));
+        return hosts;
+    }
+
+    /**
      * Tries a connection (saved or as typed in the dialog) with one very small request. The key is read from the vault
      * for this request only.
      */
@@ -2192,6 +2262,7 @@ public final class Platform {
         cr.require(by, "connections.manage", "manage model connections");
         String provider = String.valueOf(c.get("provider"));
         if (!PROVIDERS.contains(provider)) throw new OoaException("CR.BAD_INPUT", "Provider must be one of " + PROVIDERS);
+        checkModelAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")), "The model");   // before the key is read
         String keyRef = c.get("key_ref") instanceof String k && !k.isBlank() ? k.trim() : null;
         String key = keyRef == null ? null : cr.credentialForUser(by, keyRef, "connection_test");
         Map<String, Object> r = com.oneofficeautomation.packages.ModelProbe.test(provider, (String) c.get("model"), (String) c.get("base_url"), key);

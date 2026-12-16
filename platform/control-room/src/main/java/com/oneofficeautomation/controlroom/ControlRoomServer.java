@@ -208,7 +208,7 @@ public final class ControlRoomServer {
                 case "CR.LOCKED", "CR.CONFLICT", "CR.NOT_CHECKED_OUT", "CR.DUPLICATE_ID", "CR.IN_USE", "CR.DELETED", "CR.LICENSE_LIMIT", "LICENSE.TOO_FEW_SEATS" -> 409;
                 case "CR.POLICY_VIOLATION" -> 422;
                 case "CR.LOCKED_OUT", "CR.RATE_LIMITED", "AI.PERSON_LIMIT", "AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.RATE_LIMITED" -> 429;
-                case "DOCS.UNAVAILABLE", "DOCS.TOKEN", "ONECHAT.UNREACHABLE", "ONECHAT.NOT_AVAILABLE", "ONECHAT.ERROR" -> 502;
+                case "DOCS.UNAVAILABLE", "DOCS.TOKEN", "ONECHAT.UNREACHABLE", "ONECHAT.NOT_AVAILABLE", "ONECHAT.ERROR", "FEEDBACK.UNREACHABLE" -> 502;
                 // the AI gateway (4.0): AI switched off, a request too large, and the model provider failing
                 case "AI.DISABLED", "AI.MODEL_NOT_ALLOWED" -> 403;
                 case "AI.TOO_LARGE", "CR.TOO_LARGE" -> 413;
@@ -1350,6 +1350,8 @@ public final class ControlRoomServer {
 
     /** Files of the rebuilt console (platform/ui's console.html and its assets, built into /studio-next/ with Studio's). */
     private static final java.util.regex.Pattern NEXT_FILE = java.util.regex.Pattern.compile("^assets/[A-Za-z0-9._-]+\\.(js|css|svg|woff2|png)$");
+    /** A built file named with its content hash (name-XXXXXXXX.ext, as the console's build names them). */
+    static final java.util.regex.Pattern HASHED_FILE = java.util.regex.Pattern.compile("^assets/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8}\\.(js|css|svg|woff2|png)$");
     private static final java.security.SecureRandom NONCES = new java.security.SecureRandom();
 
     /**
@@ -1389,6 +1391,9 @@ public final class ControlRoomServer {
                         + "'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
             }
             ex.getResponseHeaders().set("Content-Type", page ? "text/html; charset=utf-8" : TYPES.getOrDefault(file.substring(file.lastIndexOf('.') + 1), "application/octet-stream"));
+            // A11: a built file's name carries a hash of its content, so the browser may keep it; the page never is kept.
+            // A reload during a deploy then fetches only the page, not every file again from a server that is restarting.
+            if (!page && HASHED_FILE.matcher(file).matches()) ex.getResponseHeaders().set("Cache-Control", "max-age=31536000, immutable");
             writeBody(ex, 200, b);
         }
     }
