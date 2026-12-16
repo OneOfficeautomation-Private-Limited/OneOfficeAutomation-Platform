@@ -12,6 +12,7 @@ values and `$variable` references; Credential fields take a credential from the 
 | --- | --- | --- | --- | --- | --- |
 | [Core](core.md) | `core` | 24 | 2 | 0 | Control flow, variables and runtime built-ins. |
 | [.NET, Java and COM](ooa-dotnet.md) | `ooa.dotnet` | 10 | 1 | 0 | Run inline C# or VB.NET code, and call methods of .NET assemblies, COM objects and Java classes. |
+| [A2A agents](ooa-a2a.md) | `ooa.a2a` | 3 | 0 | 0 | Read the card of an outside agent and send it messages over the Agent2Agent (A2A) protocol, version 1.0. |
 | [Active Directory](ooa-active_directory.md) | `ooa.active_directory` | 39 | 0 | 0 | Create, change, move and delete users, groups, computers and organizational units, reset passwords and manage group membership in Active Directory or LDAP. |
 | [AI Agents](ooa-ai_agent.md) | `ooa.ai_agent` | 1 | 0 | 0 | Run an AI agent that works toward a goal using your agents as tools, with approvals and limits. |
 | [AI screen (vision)](ooa-ai_screen.md) | `ooa.ai_screen` | 4 | 0 | 0 | Find and click controls on the screen from a plain description, with a vision model. |
@@ -113,4 +114,4 @@ values and `$variable` references; Credential fields take a credential from the 
 | [XML](ooa-xml.md) | `ooa.xml` | 11 | 0 | 1 | Query and change XML with XPath, convert to dictionaries and validate against XSD. |
 | [Zendesk](ooa-zendesk.md) | `ooa.zendesk` | 25 | 0 | 0 | Handle Zendesk Support tickets, comments, users, organizations, groups, attachments and views. |
 
-In all: 102 toolkits, 1439 actions, 68 conditions and 31 loop types.
+In all: 103 toolkits, 1442 actions, 68 conditions and 31 loop types.

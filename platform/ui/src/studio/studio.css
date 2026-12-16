@@ -8,7 +8,7 @@
 .st-logo svg { display: block; height: 20px; width: auto; }
 .st-crumbs { color: var(--ui-frame-text-2); display: flex; align-items: center; gap: 4px; }
 .st-crumb-current { color: var(--ui-frame-text); font-weight: 600; }
-.st-search { flex: 0 1 420px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
+.st-search { flex: 0 1 560px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
   background: var(--ui-bg); color: var(--ui-text-2); }
 .st-search input { flex: 1; border: 0; outline: none; background: transparent; color: var(--ui-text); }
 .st-top-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; flex-wrap: wrap; }
@@ -30,6 +30,13 @@
 .st-menu.is-mini { width: 56px; align-items: center; padding: 8px 4px; gap: 6px; }
 .st-menu.is-mini .st-menu-fold { width: 40px; justify-content: center; padding: 0; }
 .st-menu.is-mini .st-menu-home { width: 40px; justify-content: center; padding: 0; }
+/* The round ‹ at the menu's foot (27 Nov 2026): stays at the bottom left while the menu scrolls */
+.st-menu-end { position: sticky; bottom: -8px; display: flex; margin: 8px -6px -8px; padding: 8px 10px 10px; background: var(--ui-frame-2); }
+.st-menu.is-mini .st-menu-end { align-self: stretch; justify-content: center; margin: 8px -4px -8px; padding: 8px 0 10px; }
+.st-menu-round { width: 30px; height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%;
+  border: 1px solid #8592a8; background: transparent; color: var(--ui-frame-text); cursor: pointer; }
+.st-menu-round:hover { background: rgba(255, 255, 255, .1); }
+.st-menu-round:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 .st-menu-mini { width: 40px; height: 40px; border: 0; border-radius: var(--ui-radius); background: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .st-menu-mini:hover { background: rgba(255, 255, 255, .08); }
 .st-menu-items { list-style: none; margin: 0 0 0 18px; padding: 0 0 0 6px; border-left: 1px solid var(--ui-frame-guide); display: flex; flex-direction: column; gap: 1px; }
@@ -119,6 +126,10 @@ button.st-marker-row { cursor: pointer; }
 .st-pill { flex: none; padding: 1px 8px; border-radius: 10px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 11px; font-weight: 700; white-space: nowrap; }
 /* the agents a checked-in agent runs, reviewed in the Check in dialog */
 .st-deps { border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 4px 10px 8px; margin: 12px 0 0; }
+/* Phase 4.4: Suggest beside "What changed"; without it, the reason behind an (i) */
+.st-suggest-row { display: flex; align-items: center; gap: 6px; }
+.st-suggest-row .ui-input { flex: 1; min-width: 0; }
+.st-suggest-off { display: inline-flex; align-items: center; justify-content: center; cursor: help; }
 .st-deps legend { font-weight: 600; padding: 0 4px; }
 /* a private item's state against the repository (Status column, 1 Nov 2026): the console's pill colours */
 .st-status.is-checked_out { background: var(--ui-ok-bg); color: var(--ui-ok-text); }
@@ -165,6 +176,20 @@ button.st-marker-row { cursor: pointer; }
 .st-problem-list li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--ui-divider); }
 .st-problem-list li .st-check { margin-left: 0; }
 .st-problem-list li span:nth-child(2) { flex: 1; }
+/* Phase 2.8: severity labels, rule chips (each a link to the rule's help), the filter row and the rules used */
+.st-sev { flex: none; padding: 1px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+.st-sev.is-error { background: var(--ui-error-bg); color: var(--ui-error-text); }
+.st-sev.is-warning { background: #fff6db; color: var(--ui-warning-text); }
+.st-sev.is-info { background: #e8f0fc; color: #1f56b8; }
+.st-rule-chip { flex: none; padding: 0 7px; border: 1px solid var(--ui-border); border-radius: 9px; font: 11px/18px var(--ui-mono, monospace);
+  color: var(--ui-accent-text); text-decoration: none; }
+.st-rule-chip:hover, .st-rule-chip:focus-visible { text-decoration: underline; outline: none; box-shadow: var(--ui-focus); }
+.st-problems-tools { flex-wrap: wrap; }
+.st-problems-source { margin-left: auto; font-size: 12px; color: var(--ui-text-2); }
+.st-problems-filter { flex-wrap: wrap; gap: 6px 8px; padding-top: 0; }
+.st-problems-filter .ui-input { width: auto; min-width: 130px; height: 26px; }
+.st-problems-counts { display: inline-flex; gap: 4px; }
+.st-status-btn.is-warn { color: var(--ui-warning-text); font-weight: 600; }
 .st-more { padding: 0 12px 8px; border-bottom: 1px solid var(--ui-divider); }
 .st-more summary { cursor: pointer; padding: 8px 0; font-weight: 600; color: var(--ui-accent-text); }
 .st-more .st-prop-fields { padding: 4px 0 0; border: 0; }
@@ -232,8 +257,20 @@ button.st-marker-row { cursor: pointer; }
 .st-run-error { margin: 6px 0; color: var(--ui-error-text); }
 .st-values th { width: 35%; font-family: var(--ui-mono); color: var(--ui-variable); font-weight: 600; }
 .st-values td, .st-values th { padding: 6px 12px; height: auto; vertical-align: top; word-break: break-word; }
+/* Phase 2.6: Watch and Evaluate */
+.st-eval-error { color: var(--ui-error-text); }
+.st-eval-result { margin: 0; }
+.st-values td.st-watch-tools { width: 1%; white-space: nowrap; text-align: right; padding: 2px 8px; }
+.st-debug-values .st-row-tight .ui-input, .st-watch .st-row-tight .ui-input { flex: 1; min-width: 0; }
 .st-step.is-running { background: var(--ui-running-bg); box-shadow: inset 4px 0 0 var(--ui-debug); }
 .st-bp { display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: #b91c1c; margin-right: 5px; vertical-align: 1px; }
+/* Phase 2.5: switched off (hollow), with a condition or hit count ("?"), a logpoint (diamond) */
+.st-bp.is-off { background: transparent; box-shadow: inset 0 0 0 1.5px #b91c1c; }
+.st-bp.is-condition { width: 11px; height: 11px; color: #ffffff; font-size: 9px; line-height: 11px; text-align: center; font-weight: 700; vertical-align: 0; }
+.st-bp.is-log { width: 8px; height: 8px; border-radius: 1px; transform: rotate(45deg); }
+.st-bp-table td { padding: 2px 8px; vertical-align: middle; }
+.st-bp-table .ui-input { width: 100%; min-width: 80px; }
+.st-bp-table td.st-bp-hit { width: 90px; }
 /* triggers */
 .st-trigger-list { list-style: none; margin: 0; padding: 0 12px; }
 .st-trigger-list li { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); display: flex; flex-direction: column; gap: 4px; }
@@ -322,6 +359,8 @@ span.st-var-main { cursor: default; }
 button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-var-text { min-width: 0; display: flex; flex-direction: column; }
 .st-var-meta { font-size: 12px; color: var(--ui-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Phase 2.12: the lock beside a private variable */
+.st-var-private { display: inline-flex; vertical-align: -1px; margin-left: 4px; color: var(--ui-text-2); }
 .st-uses { margin-left: auto; flex: none; font-size: 12px; color: var(--ui-text-2); }
 .st-uses.is-none { font-style: italic; }
 .st-var-note { padding: 2px 12px 6px; margin: 0; font-size: 12px; }
@@ -350,7 +389,14 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-source-note { font-size: 12px; }
 .st-source-value { min-width: 0; }
 .st-row-tight > .st-var-field { flex: 1; min-width: 0; }
-.st-fs-places { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.st-actions-tools { display: flex; justify-content: flex-end; padding: 0 8px 4px; }
+.st-folders .ui-panel-bar .ui-tree-tool span { display: none; }
+.st-fs-places { display: flex; flex-direction: column; padding: 4px; overflow-y: auto; }
+.st-fs-place { display: flex; align-items: flex-start; gap: 6px; min-height: 28px; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--ui-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.st-fs-place:hover { background: var(--ui-row-hover); }
+.ui-picker-list .st-fs-where { margin: 0; padding: 4px 8px; border-bottom: 1px solid var(--ui-border); }
+.ui-picker-list .st-fs-list { border: 0; border-radius: 0; max-height: none; }
+.ui-picker-list .st-fs-item { height: 30px; font-size: 12.5px; border-bottom: 1px solid var(--ui-border); border-radius: 0; }
 .st-fs-where { margin-bottom: 6px; min-width: 0; }
 .st-fs-where .ui-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-fs-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
@@ -413,7 +459,7 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-cap-shot img { max-width: 100%; border: 1px solid var(--ui-divider); border-radius: 4px; }
 .st-cap-shot figcaption { font-size: 12px; color: var(--ui-text-2); }
 .st-cap-shot { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-/* the window picture with the element outlined over it, as AA shows a capture (the outline sits on the picture, so its colours do not follow the theme) */
+/* the window picture with the element outlined over it (the outline sits on the picture, so its colours do not follow the theme) */
 .st-cap-win { position: relative; display: block; line-height: 0; }
 .st-cap-win img { display: block; width: 100%; max-width: 100%; }
 .st-cap-win-box { position: absolute; border: 2px solid #e0245e; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; border-radius: 2px; pointer-events: none; }
@@ -511,8 +557,9 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .is-out-right > .ui-splitter { display: none; }
 }
 /* Theme menu (light or dark) in the top bar */
-.st-top-icon { width: var(--ui-h); height: var(--ui-h); flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #6b7890;
-  border-radius: var(--ui-radius); background: transparent; color: var(--ui-frame-text); cursor: pointer; }
+.st-top-icon { width: var(--ui-h); height: var(--ui-h); flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent;
+  border-radius: var(--ui-radius); background: transparent; color: #ffffff; cursor: pointer; }   /* plain white icons on the bar (item 1, A2) */
+.st-top-icon:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
 .st-top-icon:hover, .st-top-icon[data-state="open"] { background: var(--ui-frame-line); }
 .st-menu-tick { width: 16px; text-align: center; font-weight: 700; color: var(--ui-accent-text); }
 /* Record / Capture: which window */
@@ -528,7 +575,7 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-edit-bar { padding-right: 44px; }
 .st-edit-bar .st-full-btn { position: absolute; top: 4px; right: 6px; }
 /* always the top right corner of the canvas */
-/* Column lines in every table of the product (31 Oct 2026), so cells line up by eye as in AA's and UiPath's grids */
+/* Column lines in every table of the product (31 Oct 2026), so cells line up by eye */
 .st-table th + th, .st-table td + td, .st-cap-table th + th, .st-cap-table td + td { border-left: 1px solid var(--ui-col-line, var(--ui-divider)); }
 /* The menu's console look (find a page, favourites, one section open, Collapse and width at the foot), used by the console and, since 1 Nov 2026, by Studio. */
 .st-menu-home.is-current { background: var(--ui-accent); color: #fff; }
@@ -744,9 +791,6 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-tool-text.is-cap { color: #0f5f59; }     /* 7.5:1 */
 .st-tool-text.is-rec { color: #b42318; }     /* 6.6:1 */
 .st-tool-text .st-rec-dot { width: 7px; height: 7px; margin: 0; }
-:root[data-theme="dark"] .st-tool-text.is-ai { color: #c4b5fd; }
-:root[data-theme="dark"] .st-tool-text.is-cap { color: #5eead4; }
-:root[data-theme="dark"] .st-tool-text.is-rec { color: #fca5a5; }
 .st-common-switch { display: flex; margin: 8px 10px 0; padding: 2px; border-radius: var(--ui-radius); background: var(--ui-soft); border: 1px solid var(--ui-divider); }
 .st-common-switch button { flex: 1; height: 24px; border: 0; border-radius: 5px; background: transparent; color: var(--ui-text-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .st-common-switch button[aria-checked="true"] { background: var(--ui-bg); color: var(--ui-accent-text); font-weight: 700; box-shadow: 0 1px 2px rgba(15, 20, 29, .25); }
@@ -776,7 +820,8 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* ---- Studio's own menu in the Console A look (improvement list 12 Nov 2026, item 3; 13 Nov 2026) ----
    Sections as bold white capitals with a coloured tile on a line of their own; their pages smaller and lighter under the
    guide line (11.1:1); the open page dark blue with a blue edge (10.3:1); a 44 px top bar, as in the console. */
-.st-app:not(.cc-app) .st-top { min-height: 44px; }
+.st-app:not(.cc-app) .st-top { min-height: 56px; }
+.cc-app .st-top { min-height: 56px; }
 .st-app:not(.cc-app) .st-menu-home { height: 30px; font-size: 13px; }
 .st-app:not(.cc-app) .st-menu-section { margin-top: 2px; padding-top: 2px; }
 .st-app:not(.cc-app) .st-menu-heading { height: 30px; padding: 0 6px 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #ffffff; }
@@ -841,7 +886,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-tool-group { display: inline-flex; align-items: stretch; height: 26px; border: 1px solid #7d8797; border-radius: 5px; overflow: hidden; flex: none; }
 .st-tool-group .st-tool-text, .st-tool-group > [data-state] { height: 100%; border: 0; border-radius: 0; border-right: 1px solid #c3cad5; padding: 0 10px; color: #17202b; background: #ffffff; }
 .st-tool-group > :last-child, .st-tool-group > :last-child .st-tool-text { border-right: 0; }
-.st-tool-group .st-tool-text:hover, .st-tool-group .st-tool-text[data-state="open"] { background: #eef3fb; }
+.st-tool-group .st-tool-text:hover, .st-tool-group .st-tool-text[data-state="open"] { background: var(--ui-row-hover); }
 .st-tool-group .st-tool-text > svg { color: #353e4c; }
 .st-tool-group .st-tool-text.is-ai > svg { color: #6d28d9; }
 .st-tool-group .st-tool-busy { padding: 0 10px; border-right: 1px solid #c3cad5; background: #fdecec; color: #9f1239; font-size: 11.5px; font-weight: 600; }
@@ -893,7 +938,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-app:not(.cc-app) .st-menu-entry, .st-app:not(.cc-app) .st-menu-item { color: #ffffff; }
 .st-app:not(.cc-app) .st-menu-entry > svg { opacity: .75; }
 
-/* 13 Nov 2026 round 2, item 2 (M1, like AA): each section a row with its icon and name on a lighter band, one open at
+/* 13 Nov 2026 round 2, item 2 (M1): each section a row with its icon and name on a lighter band, one open at
    a time, pages under a thin guide line; folded to icons, a section's pages show in a fly-out. Same in Studio and the
    console (both menus are .st-menu.is-console). */
 .st-menu.is-console .st-menu-section.is-grouped { margin-top: 2px; padding-top: 0; border-top: 0; }
@@ -915,14 +960,13 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 
 /* 13 Nov 2026 round 3 (T1): ☰ folds the menu; the company logo on a white plate; the company name centred in the free
    space of the bar, hidden where the bar is narrow. The same bar in the console, Studio and Document Automation. */
-.st-top .st-brand.st-brand-t1, .cc-app .cc-top .st-brand.st-brand-t1 { width: auto; flex: none; gap: 10px; }
-.st-top-fold { border-color: transparent; background: transparent; color: #c9d6ea; }
-.st-top-fold:hover { background: rgba(255, 255, 255, .1); color: #ffffff; }
-.st-brand-plate { display: inline-flex; align-items: center; height: 32px; padding: 2px 8px; border-radius: 6px; background: #ffffff; }
-.st-brand-plate img { height: 28px; width: auto; display: block; }
-.st-brand-product { color: #ffffff; font-size: 15px; font-weight: 600; white-space: nowrap; }
-.st-company { flex: 1 1 auto; min-width: 0; text-align: center; color: #b8c4d6; font-size: 13px; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1100px) { .st-company { visibility: hidden; } }
+/* item 1 of the fix list of 27 Nov, round 2 (A2): round ‹, the logo with white lettering, a thin line, the product name */
+.st-top .st-brand.st-brand-a2 { width: auto; flex: none; gap: 12px; font-size: 14px; }
+.st-top-fold:hover { color: #ffffff; }
+.st-brand-logo { height: 44px; width: auto; display: block; flex: none; }
+.st-brand-line { width: 1px; height: 28px; flex: none; background: #46536b; }
+.st-brand-product { color: #ffffff; font-size: 14px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 760px) { .st-brand-line, .st-brand-product { display: none; } }
 
 /* 13 Nov 2026 round 3, items 5 and 6: one line after each page's title and ⓘ: what the page does (extra small, still
    7:1 on white), then Docs and Video; the video plays in a panel beside the page */
@@ -948,7 +992,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-action-row:hover > .st-help-links, .st-action-row:focus-within > .st-help-links { opacity: 1; }
 .st-prop-head .st-help-links { margin-top: 2px; }
 
-/* Tool bar rows (14 Nov 2026, item A, as AA's editor bar): every control is --ui-bar-h high and sits on the row's
+/* Tool bar rows (14 Nov 2026, item A): every control is --ui-bar-h high and sits on the row's
    centre line; List and Flow are plain text tabs with an underline, not a boxed switch. tools/check-alignment.js
    measures this on every page. */
 .st-edit-bar { align-items: center; }
@@ -968,7 +1012,9 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-items-tools .ui-icon-btn, .st-items-bar .ui-icon-btn { width: var(--ui-bar-h); }
 .st-var-field > .st-x-btn { height: auto; align-self: stretch; }
 /* Insert a value (14 Nov 2026, item C): a title bar, the field as it will read, then the list with each value's type */
-.st-vp { width: min(380px, 92vw); }
+.st-vp { width: min(380px, 92vw); display: flex; flex-direction: column; }
+.st-vp > * { flex: none; }
+.st-vp > .st-vp-list { flex: 0 1 auto; min-height: 60px; }
 .st-vp-top { display: flex; align-items: center; justify-content: space-between; margin: -2px 0 6px; }
 .st-vp-top strong { font-size: 13px; }
 .st-vp-top .st-x-btn { width: var(--ui-bar-h); height: var(--ui-bar-h); display: inline-flex; align-items: center; justify-content: center; }
@@ -993,17 +1039,6 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-run-input .ui-field-control { margin: 4px 0 0 24px; }
 .st-run-name { font-weight: 600; }
 .st-check-row { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.st-finder-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.st-finder-top .ui-input { flex: 1; height: var(--ui-bar-h); }
-.st-finder-tabs .st-seg-btn { height: var(--ui-bar-h); }
-.st-finder-body { display: grid; grid-template-columns: 220px 1fr; gap: 10px; height: 360px; }
-.st-finder-body.is-search { grid-template-columns: 1fr; }
-.st-finder-tree, .st-finder-list { overflow: auto; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
-.st-finder-tree { padding: 4px; }
-.st-finder-list .st-table { width: 100%; }
-.st-finder-list tbody tr { cursor: pointer; }
-.st-finder-list tbody tr.is-selected { background: var(--ui-selected); }
-.st-finder-empty { padding: 10px; margin: 0; }
 .st-qmap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .st-qmap-list { max-height: 340px; overflow: auto; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: 4px; }
 .st-qmap-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; }
@@ -1138,15 +1173,6 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-actions .st-group:focus-visible { box-shadow: var(--ui-focus); outline: none; }
 
 /* ---- Find an agent: fills the resizable dialog, a draggable divider, long names on hover (item 11) ---- */
-.ui-dialog.is-resizable .st-finder { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.ui-dialog.is-resizable .st-finder-body { flex: 1; min-height: 0; }
-.ui-dialog.is-resizable .st-finder-tree { resize: horizontal; overflow: auto; min-width: 160px; max-width: 70%; }
-.ui-dialog.is-resizable .st-finder-list { overflow: auto; }
-.st-finder-tree .ui-tree-item { white-space: nowrap; }
-.st-finder-chosen { margin-right: auto; font-size: 12px; color: var(--ui-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
-.ui-dialog.is-resizable .st-finder-body { height: auto; grid-template-columns: auto 1fr; }
-.ui-dialog.is-resizable .st-finder-body.is-search { grid-template-columns: 1fr; }
-.ui-dialog.is-resizable .st-finder-tree { width: 230px; box-sizing: border-box; }
 
 /* ---- Item 2: rename from the name at the top left, the file's state beside it, a tab menu (21 Nov 2026) ---- */
 .st-crumb-edit { border: 0; background: transparent; color: var(--ui-frame-text-2); cursor: pointer; padding: 2px 4px; border-radius: 4px; display: inline-flex; align-items: center; }
@@ -1162,7 +1188,10 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
   background: var(--ui-run); color: #ffffff; font-size: 11px; cursor: pointer; padding: 0; }
 .st-run-more:hover { background: #166338; }
 .st-run-more:focus-visible { outline: none; box-shadow: var(--ui-focus); }
-/* G1 (AA parity, 21 Nov 2026): a value check's options under it, and "keep checking" under the whole condition */
+/* Phase 2.7: Debug settings (▾) joined to Debug, in the Debug colour */
+.st-run-more.st-debug-more { background: var(--ui-debug); color: var(--ui-on-debug); border-left-color: rgba(0, 0, 0, .25); }
+.st-run-more.st-debug-more:hover { background: #f0a51c; }
+/* G1 (21 Nov 2026): a value check's options under it, and "keep checking" under the whole condition */
 .st-cond-ticks { display: flex; flex-wrap: wrap; gap: 2px 14px; flex-basis: 100%; font-size: 12px; }
 .st-cond-ticks .st-check-line { margin: 0; }
 .st-cond-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
@@ -1182,7 +1211,7 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
  * control height, dark table headers with column and row lines, and menu headings set apart from their pages.
  * Light theme only. Contrast: text 19.8:1 / 15.1:1 / 10.9:1, blue 8.6:1, borders 3.1:1 (as the console's block).
  * ==================================================================================================================== */
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) {
+:root .st-app:not(.cc-app) {
   --ui-font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
   --ui-text: #0a0a0a; --ui-text-2: #262626; --ui-text-3: #3d3d3d;
   --ui-border: #8a93a2; --ui-line: #5c6575; --ui-divider: #b4bcc8; --ui-col-line: #b4bcc8; --ui-field: #5c6575;
@@ -1192,44 +1221,44 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
   --ui-h: 30px; --ui-bar-h: 30px;
   font-family: var(--ui-font); font-size: 14px; font-weight: 500; color: var(--ui-text);
 }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-top { border-bottom: 3px solid #0b6ba3; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .ui-btn-primary:hover:not(:disabled) { background: #063a5a; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-page-head h1 { font-size: 22px; font-weight: 700; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main a:not(.ui-btn) { color: var(--ui-accent-text); }
+:root .st-app:not(.cc-app) .st-top { border-bottom: 3px solid #0b6ba3; }
+:root .st-app:not(.cc-app) .ui-btn-primary:hover:not(:disabled) { background: #063a5a; }
+:root .st-app:not(.cc-app) .st-page-head h1 { font-size: 22px; font-weight: 700; }
+:root .st-app:not(.cc-app) .st-main a:not(.ui-btn) { color: var(--ui-accent-text); }
 
 /* The agent editor stays dense: 13.5 px in the step list and the Actions, Properties and Variables panels */
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-actions, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-steps, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-step { font-size: 13.5px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .ui-input, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right select, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .ui-search-select-field,
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-actions .st-panel-search .ui-input { height: var(--ui-h); font-size: 13px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right textarea.ui-input, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .ui-textarea { height: auto; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .ui-field-label, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right label { font-size: 13px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .ui-field-hint, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .st-prop-about { font-size: 12.5px; color: var(--ui-text-2); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .st-prop-head strong { font-size: 14px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right [role="tab"] { height: var(--ui-h); font-size: 13px; }
+:root .st-app:not(.cc-app) .st-actions, :root .st-app:not(.cc-app) .st-right, :root .st-app:not(.cc-app) .st-steps, :root .st-app:not(.cc-app) .st-step { font-size: 13.5px; }
+:root .st-app:not(.cc-app) .st-right .ui-input, :root .st-app:not(.cc-app) .st-right select, :root .st-app:not(.cc-app) .st-right .ui-search-select-field,
+:root .st-app:not(.cc-app) .st-actions .st-panel-search .ui-input { height: var(--ui-h); font-size: 13px; }
+:root .st-app:not(.cc-app) .st-right textarea.ui-input, :root .st-app:not(.cc-app) .st-right .ui-textarea { height: auto; }
+:root .st-app:not(.cc-app) .st-right .ui-field-label, :root .st-app:not(.cc-app) .st-right label { font-size: 13px; }
+:root .st-app:not(.cc-app) .st-right .ui-field-hint, :root .st-app:not(.cc-app) .st-right .st-prop-about { font-size: 12.5px; color: var(--ui-text-2); }
+:root .st-app:not(.cc-app) .st-right .st-prop-head strong { font-size: 14px; }
+:root .st-app:not(.cc-app) .st-right [role="tab"] { height: var(--ui-h); font-size: 13px; }
 
 /* Controls: one height */
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .ui-btn, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .ui-input:not(textarea), :root:not([data-theme="dark"]) .st-app:not(.cc-app) select, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .ui-search-select-field, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-page-tab { height: var(--ui-h); }
+:root .st-app:not(.cc-app) .ui-btn, :root .st-app:not(.cc-app) .ui-input:not(textarea), :root .st-app:not(.cc-app) select, :root .st-app:not(.cc-app) .ui-search-select-field, :root .st-app:not(.cc-app) .st-page-tab { height: var(--ui-h); }
 
 /* Selected tabs: the purple underline */
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-tab.is-active { border-bottom-color: #7148c9; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-page-tab[aria-selected="true"] { border-bottom-color: #7148c9; color: var(--ui-text); font-weight: 700; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) [role="tab"][aria-selected="true"] { box-shadow: inset 0 -3px 0 #7148c9; font-weight: 700; }
+:root .st-app:not(.cc-app) .st-tab.is-active { border-bottom-color: #7148c9; }
+:root .st-app:not(.cc-app) .st-page-tab[aria-selected="true"] { border-bottom-color: #7148c9; color: var(--ui-text); font-weight: 700; }
+:root .st-app:not(.cc-app) [role="tab"][aria-selected="true"] { box-shadow: inset 0 -3px 0 #7148c9; font-weight: 700; }
 
 /* Tables: a dark header, column and row lines, stripes and an outline */
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main table { border-collapse: collapse; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main table:not(.st-bare) { outline: 1px solid var(--ui-border); outline-offset: -1px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main thead th { background: #1c2840; color: #ffffff; font-weight: 700; border-bottom: 0; height: 34px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main thead th + th { border-left: 1px solid #4a5874; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main thead th button, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main thead th a, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main thead th svg { color: #ffffff; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main tbody td { border-bottom: 1px solid var(--ui-divider); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main tbody td + td, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main tbody th + td { border-left: 1px solid var(--ui-col-line); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main tbody tr:nth-child(even) > td { background: var(--ui-soft); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-main tbody tr:hover > td { background: var(--ui-row-hover); }
+:root .st-app:not(.cc-app) .st-main table { border-collapse: collapse; }
+:root .st-app:not(.cc-app) .st-main table:not(.st-bare) { outline: 1px solid var(--ui-border); outline-offset: -1px; }
+:root .st-app:not(.cc-app) .st-main thead th { background: #1c2840; color: #ffffff; font-weight: 700; border-bottom: 0; height: 34px; }
+:root .st-app:not(.cc-app) .st-main thead th + th { border-left: 1px solid #4a5874; }
+:root .st-app:not(.cc-app) .st-main thead th button, :root .st-app:not(.cc-app) .st-main thead th a, :root .st-app:not(.cc-app) .st-main thead th svg { color: #ffffff; }
+:root .st-app:not(.cc-app) .st-main tbody td { border-bottom: 1px solid var(--ui-divider); }
+:root .st-app:not(.cc-app) .st-main tbody td + td, :root .st-app:not(.cc-app) .st-main tbody th + td { border-left: 1px solid var(--ui-col-line); }
+:root .st-app:not(.cc-app) .st-main tbody tr:nth-child(even) > td { background: var(--ui-soft); }
+:root .st-app:not(.cc-app) .st-main tbody tr:hover > td { background: var(--ui-row-hover); }
 
 /* Panels: a clear outline and a line under each panel title */
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-actions { border-right-color: var(--ui-border); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right { border-left-color: var(--ui-border); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-right .st-prop-head, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-panel-head { border-bottom: 1px solid var(--ui-line); }
+:root .st-app:not(.cc-app) .st-actions { border-right-color: var(--ui-border); }
+:root .st-app:not(.cc-app) .st-right { border-left-color: var(--ui-border); }
+:root .st-app:not(.cc-app) .st-right .st-prop-head, :root .st-app:not(.cc-app) .st-panel-head { border-bottom: 1px solid var(--ui-line); }
 
 /* Left menu: headings in bold white capitals with their coloured icon, pages lighter and indented */
 .st-app:not(.cc-app) .st-menu-heading { color: #ffffff; background: #212a3a; font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; padding: 8px 8px; margin-top: 4px; }   /* 14.4:1 */
@@ -1240,12 +1269,198 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-app:not(.cc-app) .st-menu-item.is-current { background: #24406f; color: #ffffff; font-weight: 700; box-shadow: inset 3px 0 0 #4d8dff; border-radius: 0 5px 5px 0; }   /* 10.3:1 */
 
 /* Pieces that set their own colours */
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-page-desc { color: var(--ui-text-2); font-size: 13px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-help-link { color: var(--ui-accent-text); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .ui-tree-label, :root:not([data-theme="dark"]) .st-app:not(.cc-app) h1, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-folders strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .ui-panel-toggle { width: var(--ui-h); height: var(--ui-h); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-group-name, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-seg-btn, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-advanced > summary { font-size: 13px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-count { font-size: 12px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-tool-label { font-size: 12.5px; }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-prop-section { font-size: 12px; color: var(--ui-text); }
-:root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-tool-text, :root:not([data-theme="dark"]) .st-app:not(.cc-app) .st-seg-btn { height: var(--ui-h); }
+:root .st-app:not(.cc-app) .st-page-desc { color: var(--ui-text-2); font-size: 13px; }
+:root .st-app:not(.cc-app) .st-help-link { color: var(--ui-accent-text); }
+:root .st-app:not(.cc-app) .ui-tree-label, :root .st-app:not(.cc-app) h1, :root .st-app:not(.cc-app) .st-folders strong { color: var(--ui-text); }
+:root .st-app:not(.cc-app) .ui-panel-toggle { width: var(--ui-h); height: var(--ui-h); }
+:root .st-app:not(.cc-app) .st-group-name, :root .st-app:not(.cc-app) .st-seg-btn, :root .st-app:not(.cc-app) .st-advanced > summary { font-size: 13px; }
+:root .st-app:not(.cc-app) .st-count { font-size: 12px; }
+:root .st-app:not(.cc-app) .st-tool-label { font-size: 12.5px; }
+:root .st-app:not(.cc-app) .st-prop-section { font-size: 12px; color: var(--ui-text); }
+:root .st-app:not(.cc-app) .st-tool-text, :root .st-app:not(.cc-app) .st-seg-btn { height: var(--ui-h); }
+
+/* S6 (design A): OneChat's mode in the assistant dialog, chosen per request */
+.st-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.st-mode-row > span:first-child { font-weight: 600; }
+.st-seg-btn.is-on { background: #e3edfb; color: #174ba6; font-weight: 700; }
+/* Studio inside the console's Agents page, Private tab (fix list 27 Nov, item 3b, option P1): it fills the page below the
+   breadcrumb; the editor's name and Save / Run / Check in sit in a light bar above the open items */
+.cc-main:has(> .st-embedded) { display: flex; flex-direction: column; overflow: hidden; }
+.st-embedded { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.st-embedded-body { flex: 1; min-height: 0; }
+/* Studio on its own uses the console's classes too (one look), but keeps its own scrolling */
+.st-studio > .st-body > .st-main.cc-main { overflow: visible; background: var(--ui-bg); }
+.st-editbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 44px; padding: 4px 12px; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg); }
+.st-editbar .st-crumbs { flex: 1 1 280px; min-width: 0; color: var(--ui-text); }
+.st-editbar .st-crumbs .st-crumb-current { color: var(--ui-text); }
+.st-editbar .st-top-actions { margin-left: auto; }
+/* the Agents header, in the console and in Studio: the console's page margin */
+.st-agents-head { padding: 0 16px; flex: none; }
+.st-page > .ov-tabs { flex: none; }
+/* layout fixes 27 Nov, item 6: the Details panel's tabs wrap onto a second row in a narrow panel instead of the last one being cut off */
+.st-right .ui-tabs > .ui-tab-list { flex-wrap: wrap; overflow-x: visible; }
+/* ...and the bar grows to two rows: in the panel's column it would otherwise shrink back to one row's height (its
+   min-height), and the second row (Dependencies, at 1366 px) would lie over the step's fields */
+.st-right .ui-tabs > .ui-tab-list { flex-shrink: 0; }
+/* Phase 1.3: the "+" between two step cards, on the line between them; shown on hover of the card below it or on keyboard
+   focus (white on --ui-accent 4.7:1, the accent on white 4.7:1). The place the next action goes, above the action list. */
+.st-step-list > li { position: relative; }
+.st-gap-add { position: absolute; z-index: 3; top: -9px; left: 38px; width: 18px; height: 18px; padding: 0; display: inline-flex;
+  align-items: center; justify-content: center; border: 1px solid var(--ui-accent); border-radius: 50%; background: var(--ui-accent);
+  color: #ffffff; cursor: pointer; opacity: 0; transition: opacity .1s; }
+.st-step-row:hover > .st-gap-add, .st-step-list > li:hover > .st-gap-add, .st-gap-add:hover, .st-gap-add:focus-visible { opacity: 1; }
+.st-gap-add:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.st-add-place { display: flex; align-items: center; gap: 6px; margin: 0 8px 4px; padding: 2px 4px 2px 8px; border-radius: var(--ui-radius);
+  background: var(--ui-selected); color: var(--ui-text); font-size: 12px; flex: none; }
+.st-add-place > span { flex: 1; min-width: 0; }
+.st-add-place .ui-icon-btn { width: 22px; height: 22px; }
+/* Phase 1.4: the star on an action (shown on hover or focus, always when on; --ui-text-2 4.5:1+ on every surface, on in
+   --ui-warning-text), and the toolkit after an action in Favourites and Recent */
+.st-action-row { display: flex; align-items: center; }
+.st-action-row > .st-action { flex: 1; min-width: 0; }
+.st-fav { flex: none; width: 22px; height: 22px; margin-right: 2px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent; color: var(--ui-text-2); cursor: pointer; opacity: 0; }
+.st-action-row:hover > .st-fav, .st-fav:focus-visible, .st-fav.is-on { opacity: 1; }
+.st-fav:hover, .st-fav:focus-visible { border-color: var(--ui-accent); background: var(--ui-bg); }
+.st-fav.is-on { color: var(--ui-warning-text); }
+.st-fav.is-on svg { fill: currentColor; }
+.st-action-kit { color: var(--ui-text-2); }
+/* Phase 1.5: the status bar along the bottom of Studio on its own: white with a line above it (text --ui-text-2, problems
+   --ui-error-text, both checked at 4.5:1+ on --ui-bg and --ui-row-hover); the path is cut with "…" first */
+.st-status { flex: none; display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.st-status-item { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.st-status-path { flex: 0 1 auto; min-width: 0; }
+.st-status-text { overflow: hidden; text-overflow: ellipsis; }
+.st-status-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ui-text-3); flex: none; }
+.st-status-dot.is-on { border-color: var(--ui-ok-text); background: var(--ui-ok-text); }
+.st-status-item.is-unsaved { color: var(--ui-text); font-weight: 600; }
+.st-status-btn { flex: none; height: 20px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent;
+  color: inherit; font: inherit; cursor: pointer; }
+.st-status-btn:hover { background: var(--ui-row-hover); border-color: var(--ui-border); }
+.st-status-btn.is-bad { color: var(--ui-error-text); font-weight: 600; }
+.st-status-end { margin-left: auto; }
+/* Phase 1.6: the Output panel's Timing tab: numbers to the right; a row goes to its step */
+.st-timing th, .st-timing td { padding: 4px 12px; height: auto; }
+.st-timing th:not(:first-child), .st-timing td:not(:first-child) { text-align: right; width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-timing tbody tr { cursor: pointer; }
+/* Phase 1.7: the variables as a table (List / Table in the Variables tab): headings sort, a row opens the variable */
+.st-var-bar .st-seg { align-self: center; }
+.st-var-table-wrap { overflow-x: auto; padding: 0 0 8px; }
+.st-var-table { font-size: 12.5px; }
+.st-var-table th, .st-var-table td { padding: 3px 8px; height: auto; white-space: nowrap; }
+.st-var-table th { padding: 0; }
+.st-var-th { width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--ui-text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.st-var-th:hover { background: var(--ui-row-hover); }
+.st-var-table tbody tr { cursor: pointer; }
+.st-var-val { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* Phase 2.13: in a narrow Details panel the table scrolls sideways inside its box (its width never widens the panel)
+   and the Name column stays in place */
+.st-var-table-wrap { width: 0; min-width: 100%; max-width: 100%; }
+.st-var-table tbody tr { background: var(--ui-bg); }
+.st-var-table tbody tr:hover { background: var(--ui-row-hover); }
+.st-var-table th:first-child, .st-var-table td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: inset -1px 0 0 var(--ui-border); }
+.st-var-table td:first-child { background: inherit; }
+/* Phase 1.9: a folder's README.md above its list, folded from its header; the README switch in the list tools */
+.st-readme { border-bottom: 1px solid var(--ui-border); background: var(--ui-bg); }
+.st-readme-head { display: flex; align-items: center; gap: 6px; min-height: var(--ui-bar-h, 30px); padding: 2px 8px; }
+.st-readme-fold { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; font: inherit; font-weight: 600;
+  color: var(--ui-text); cursor: pointer; border-radius: var(--ui-radius); }
+.st-readme-fold:hover { background: var(--ui-row-hover); }
+.st-readme-fold:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.st-readme-body { max-height: 40vh; overflow: auto; padding: 2px 16px 10px 30px; }
+.st-readme-switch { font-size: 12.5px; color: var(--ui-text); }
+/* Phase 1.9: Help > What's new, and the dot on Help while there are entries not seen yet */
+.st-help-menu { position: relative; }
+.st-news-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 1.5px #ffffff; }
+.st-news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.st-news-item { padding: 8px 0; border-bottom: 1px solid var(--ui-divider); }
+.st-news-item:last-child { border-bottom: 0; }
+.st-news-item p { margin: 2px 0 0; color: var(--ui-text); }
+.st-news-item a { color: var(--ui-accent-text); }
+.st-news-head { display: flex; align-items: center; gap: 8px; }
+.st-news-date { margin-left: auto; color: var(--ui-text-2); font-size: 12px; white-space: nowrap; }
+/* Phase 1.10: skeleton rows while the workspace loads, and the thin bar on a reopened tab until it is ready */
+.st-skel-head { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border-bottom: 1px solid var(--ui-border); }
+.st-skel-tree { flex: 0 0 240px; padding: 8px 0; border-right: 1px solid var(--ui-border); }
+.st-skel-list { flex: 1; min-width: 0; padding: 4px 0; }
+.st-skel-row { display: flex; align-items: center; gap: 24px; height: 32px; padding: 0 12px; border-bottom: 1px solid var(--ui-divider); }
+.st-skel-tree .st-skel-row { border-bottom: 0; height: 28px; }
+.st-skel-bar { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #e3e8ef 0%, #eef2f6 50%, #e3e8ef 100%);
+  background-size: 200% 100%; animation: st-skel 1.4s ease-in-out infinite; }
+@keyframes st-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.st-loading-bar { position: relative; display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 2px 12px 4px; font-size: 12px;
+  color: var(--ui-text); background: var(--ui-running-bg); border-bottom: 1px solid var(--ui-border); overflow: hidden; }
+.st-loading-line { position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--ui-accent); animation: st-loading 1.2s ease-in-out infinite; }
+@keyframes st-loading { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .st-skel-bar, .st-loading-line { animation: none; } .st-loading-line { left: 0; width: 100%; } }
+/* Phase 2.1: Comfortable or Compact steps (More > Step list, Ctrl+Alt+D). Compact: rows 36 -> 28 px, part headings 28 -> 22 px,
+   indent 22 -> 16 px, the step's own tools 28 -> 22 px (still 22 px to click), Flow view boxes by the same ratio (about 0.78).
+   Only sizes change, so every colour pair stays as checked. */
+.st-agent-wrap { --st-indent: 22px; }
+.st-guides { background: repeating-linear-gradient(to right, transparent 0 calc(var(--st-indent, 22px) / 2 - 1px),
+  var(--ui-guide) calc(var(--st-indent, 22px) / 2 - 1px) calc(var(--st-indent, 22px) / 2), transparent calc(var(--st-indent, 22px) / 2) var(--st-indent, 22px)); }
+.st-agent-wrap.is-compact { --ui-step: 28px; --st-indent: 16px; }
+.is-compact .st-section { height: 22px; }
+.is-compact .st-step { gap: 6px; }
+.is-compact .st-step-tools { top: 3px; }
+.is-compact .st-step-tools .ui-icon-btn { width: 22px; height: 22px; }
+.is-compact .st-step-tools .st-run-here, .is-compact .st-step-tools .st-add-here { height: 22px; padding: 0 6px; }
+.is-compact .st-fnode { width: 204px; gap: 6px; padding: 3px 8px; }
+.is-compact .st-fline { height: 17px; }
+.is-compact .st-fbranches { gap: 12px; margin-top: 6px; padding: 6px; }
+.is-compact .st-fframe { gap: 6px; margin-top: 6px; padding: 6px 9px; }
+/* Phase 2.2: a step's inputs as pills (name in --ui-text-2, value in --ui-text, both on --ui-bg, as checked by
+   check-contrast; the pill keeps its white on a hovered or selected row), and the thin End row closing a block (text
+   --ui-text-2 on --ui-bg; 22 px to click). */
+.st-sum-pills { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; }
+.st-sum-pill { flex: 0 1 auto; min-width: 0; max-width: 240px; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
+  border: 1px solid var(--ui-divider); border-radius: 10px; background: var(--ui-bg); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.st-sum-k { flex: none; color: var(--ui-text-2); }
+.st-sum-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ui-text); font-weight: 600; }
+.st-sum-pill.is-out .st-sum-v { font-family: var(--ui-mono); font-weight: 500; }
+.st-sum-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); }
+.st-sum-more { flex: none; font-size: 12px; color: var(--ui-text-2); }
+.is-compact .st-sum-pill { height: 18px; padding: 0 6px; }
+.st-step-end { width: 100%; height: 22px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 4px; border: 0; border-bottom: 1px solid var(--ui-divider);
+  background: var(--ui-bg); color: var(--ui-text-2); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.st-step-end:hover { background: var(--ui-row-hover); color: var(--ui-text); }
+.st-step-end.is-block-selected { background: var(--ui-selected); color: var(--ui-text); }
+.st-step-end-n { width: 30px; flex: none; }
+.st-step-end .st-guides { align-self: stretch; }
+/* Phase 2.3: the selected step's empty required inputs on its card, under its title (the row's own selected colour; labels
+   --ui-text on --ui-selected, checked by check-contrast; fields 24 px high, links 22 px to click). */
+.st-inline-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 3px 12px 5px 74px; background: var(--ui-selected);
+  border-bottom: 1px solid var(--ui-accent); font-size: 12.5px; }
+.st-inline-field { flex: 0 1 300px; min-width: 200px; }
+.st-inline-field .ui-field-beside { grid-template-columns: auto minmax(120px, 1fr); gap: 6px; }
+.st-inline-field .ui-field-label > label, .st-inline-label { color: var(--ui-text); font-size: 12.5px; white-space: nowrap; }
+.st-inline-field .ui-input, .st-inline-field select { height: 24px; font-size: 12.5px; padding: 0 6px; }
+.st-inline-field.is-details { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; }
+.st-inline-fields .st-link { min-height: 22px; }
+/* Phase 2.4: the editor's own zoom (80-150 %) of the List and Flow views, and the overview strip at the right of the List.
+   Marks on --ui-soft, each at least 3:1 (non-text): blocks --ui-field, problems #dc2626 (4.4:1), breakpoints #7f1d1d
+   (9.5:1), the run's step --ui-accent; each mark is 22 px to click through its ::before. */
+.st-step-list, .st-flow { zoom: var(--st-zoom, 1); }
+.st-zoom { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.st-zoom-box.ui-input { width: 70px; height: var(--ui-bar-h); padding: 0 4px; font-size: 12.5px; }
+.st-overview { position: relative; flex: none; width: 10px; background: var(--ui-soft); border-left: 1px solid var(--ui-divider); }
+.st-overview-mark { position: absolute; left: 1px; right: 1px; min-height: 4px; padding: 0; border: 0; border-radius: 2px; cursor: pointer; }
+.st-overview-mark::before { content: ""; position: absolute; inset: -9px -6px; }
+.st-overview-mark.is-block { left: 1px; right: 5px; background: var(--ui-field); }
+.st-overview-mark.is-problem { background: #dc2626; z-index: 1; }
+.st-overview-mark.is-breakpoint { background: #7f1d1d; z-index: 2; }
+/* like the mark on the line: hollow when off, a white dot for a condition or hit count, a diamond for a logpoint */
+.st-overview-mark.is-bp-off { background: transparent; box-shadow: inset 0 0 0 1.5px #7f1d1d; }
+.st-overview-mark.is-bp-condition { background: radial-gradient(circle, #ffffff 0 1.5px, #7f1d1d 2px); }
+.st-overview-mark.is-bp-log { background: transparent; }
+.st-overview-mark.is-bp-log::after { content: ""; position: absolute; inset: 0; background: #7f1d1d; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.st-overview-mark.is-current { background: var(--ui-accent); z-index: 3; }
+.st-overview-mark:hover, .st-overview-mark:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+/* under the block's icon (24 px wide), a corner from its middle to the label */
+.st-step-end-mark { flex: none; align-self: flex-start; width: 13px; height: 11px; margin-left: 11px; border-left: 2px solid var(--ui-guide);
+  border-bottom: 2px solid var(--ui-guide); border-bottom-left-radius: 4px; }
+
+/* Phase 2.10: the Actions panel's Toolkits and Snippets tabs, compact */
+.st-actions-tabs { height: 30px; flex: none; }
+.st-snippets { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }

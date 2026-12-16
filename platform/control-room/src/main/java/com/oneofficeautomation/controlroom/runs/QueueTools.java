@@ -15,7 +15,7 @@ import static com.oneofficeautomation.controlroom.ControlRoom.*;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 
 /**
- * Work queue upgrades (gap G31, 4 Nov 2026), as UiPath's and Blue Prism's queues: tags on items, unlock, delete by
+ * Work queue upgrades (gap G31, 4 Nov 2026): tags on items, unlock, delete by
  * filter, copy and move to another queue, a reference that is unique in its queue, business exceptions apart from
  * system ones, item data encrypted at rest with the vault's key, and the commands agents send for central queues
  * (ooa.workload with central on, relayed by the runner).
@@ -367,6 +367,7 @@ public final class QueueTools {
                 String error = JsonLite.write(Map.of("code", kind.equals("business") ? "QUEUE.BUSINESS_EXCEPTION" : "QUEUE.SYSTEM_EXCEPTION", "message", String.valueOf(r.getOrDefault("error", ""))));
                 db.update("UPDATE queue_items SET status = ?, error = ?, error_kind = ?, updated = ?, finished = ? WHERE id = ?",
                         again ? "retry" : "failed", error, kind, now(), again ? null : now(), itemId);
+                p.afterFailure(itemId, qid, ((Number) i.get("attempts")).intValue(), again ? "retry" : "failed");   // the queue's wait, or its dead-letter queue
                 Map<String, Object> ev = item(itemId, qid, null, again ? "retry" : "failed");
                 ev.put("error_kind", kind);
                 cr.events.emit("queue.item_finished", ev);
@@ -451,11 +452,11 @@ public final class QueueTools {
             Instant t = now();
             List<Object> params = new ArrayList<>(List.of(qid, t));
             String where = tagFilter("tags", tags, params);
-            Map<String, Object> i = db.one("SELECT id FROM queue_items WHERE queue_id = ? AND (status IN ('new', 'retry') OR (status = 'deferred' AND defer_until <= ?))" + where
+            Map<String, Object> i = db.one("SELECT id FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))" + where
                     + " ORDER BY priority DESC, created LIMIT 1", params.toArray());
             if (i == null) return Map.of("found", false);
             if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, run_id = ?, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
-                    + "AND (status IN ('new', 'retry') OR (status = 'deferred' AND defer_until <= ?))", runId, deviceId, now(), i.get("id"), t) != 1) continue;
+                    + "AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))", runId, deviceId, now(), i.get("id"), t) != 1) continue;
             Map<String, Object> row = db.one("SELECT * FROM queue_items WHERE id = ?", i.get("id"));
             Map<String, Object> ev = item((String) row.get("id"), qid, (String) row.get("reference"), "in_progress");
             if (runId != null) ev.put("run_id", runId);

@@ -13,6 +13,10 @@ export type Source = "upload" | "folder" | "email" | "bot" | "split";
 export interface ProcessSummary {
   id: string; name: string; folder: string; docType: string; state: "live" | "draft"; version: number;
   today: number; review: number; processing: number; failed: number; done: number; straightThrough: number;
+  /** Rejected by a person (counted apart from failed, which the engines could not read). */
+  rejected?: number;
+  /** Straight through, as counts: documents that needed no person, of every document read so far (DocFlow's stpRate). */
+  straight?: number; processed?: number;
   lastDocument: string; lastTime: string; sources: Source[]; deliversTo: string[];
 }
 
@@ -37,22 +41,48 @@ export interface Language { code: string; name: string; engines: string[]; insta
 export interface DocumentRow {
   id: string; processId: string; name: string; pages: string; supplier: string; invoice: string; total: string;
   time: string; source: Source; sourceLabel: string; status: DocStatus; note: string; engine: string; confidence: number | null;
+  /** Every value read, as text, by field name (the process page shows the columns a person chooses). */
+  values?: Record<string, string>;
+  /** The document type it was read as (Try again reads it as this type again). */
+  docTypeId?: string | null;
+  /** Rejected by a person (shown as failed, but never read again by Try again). */
+  rejected?: boolean;
 }
 
 /** A box on a page: 0–1 of the page's width and height, from its top-left corner. */
 export interface Box { x: number; y: number; w: number; h: number }
 /**
  * Where a value is printed (DocFlow's grounding). grounded: false = the value was not found on the page; null = not
- * checked (empty). groundedBy: "ocr" (the page's words), "qr" (the e-invoice QR code), "einvoice-xml" (no place on a page).
+ * checked (empty). groundedBy: "ocr" (the page's words), "qr" (the e-invoice QR code), "einvoice-xml" (no place on a page),
+ * "image" (DocFlow 4.2: an AI engine read it from the page image, page known, in no line of the text; a person checks it).
  */
-export interface Place { page: number | null; bbox: Box | null; grounded: boolean | null; groundedBy?: "ocr" | "qr" | "einvoice-xml" | null }
+export interface Place { page: number | null; bbox: Box | null; grounded: boolean | null; groundedBy?: "ocr" | "qr" | "einvoice-xml" | "image" | null }
 export interface RowPlace extends Place { cells: Record<string, Place> }
 /**
  * Why a field needs the reviewer (DocFlow's review reasons and the process's rules): reason in plain words; kind: DocFlow's
  * reason (low_confidence, required_missing, validation, not_grounded, rule...); suggestion: a value that makes the checks pass.
  */
 export interface ReviewFlag { reason: string; kind?: string; suggestion?: string }
-export interface ReviewField { id: string; label: string; value: string; confidence: number; flagged?: ReviewFlag; place?: Place }
+/**
+ * Where a value was read (DocFlow's evidence, document model v2, 1 Dec 2026): the line it came from, quoted, with the
+ * value's words marked; their boxes on the page (page images only); in a table, the table, row and cell.
+ */
+export interface Evidence {
+  lineId: string; line: number; page: number | null; text: string; mark: [number, number] | null; boxes: Box[];
+  table?: number; row?: number; cellId?: string; cellMark?: [number, number] | null;
+  /** The engine or model that read it. */
+  engine?: string;
+}
+export interface ReviewField { id: string; label: string; value: string; confidence: number; flagged?: ReviewFlag; place?: Place;
+  /** Where it was read; null when no line was cited. inferred: worked out, not printed on the document. */
+  evidence?: Evidence | null; inferred?: boolean;
+  /** The model or engine that read it, when DocFlow says (4.0+). */
+  readBy?: string }
+/** A file read as a file (Office, HTML, e-mail, text): its text as numbered lines, headings and tables, for the review screen. */
+export type TextBlock =
+  | { kind: "line"; id: string; no: number; text: string; heading?: boolean }
+  | { kind: "table"; id: string; from: number; to: number; rows: { id: string; cells: { id: string; text: string; header?: boolean }[] }[] };
+export interface TextView { fileKind: string; blocks: TextBlock[] }
 export type TableRow = Record<string, string>;
 /** A table field (line items): its columns, the rows read, and where the table and each row are on the pages. */
 export interface ReviewTable {
@@ -62,18 +92,24 @@ export interface ReviewTable {
 export interface ReviewCheck { text: string; passed: boolean; detail: string }
 /** One value of the e-invoice QR code compared with what was read from the page. */
 export interface EInvoiceCheck { field: string; label: string; qr: string; read: string; result: "match" | "mismatch" | "differs" | "filled" }
-/** E-invoice data DocFlow read: the invoice's own XML (ZATCA), or a QR code on the page (ZATCA or India GST). */
-export interface EInvoice { source: "einvoice-xml" | "zatca-qr" | "gst-qr" | string; values: Record<string, string>; checks: EInvoiceCheck[] }
+/** E-invoice data DocFlow read: the invoice's own XML, or a QR code on the page. standard: which (UBL, CII, a QR code...), in words. */
+export interface EInvoice { source: "einvoice-xml" | string; standard?: string; values: Record<string, string>; checks: EInvoiceCheck[] }
+/** An e-invoice standard DocFlow reads: "xml" replaces reading the page, "qr" checks what was read. */
+export interface EInvoiceStandard { id: string; name: string; kind: "xml" | "qr" }
 /** A page of the document: its number (as places name it), its image and its size in pixels when known. */
 export interface ReviewPage { number: number; image: string; width?: number; height?: number }
 export interface ReviewTask {
   /** docTypeId: the document type's id (DocType.id), when the document has one. */
   documentId: string; processId?: string; docTypeId?: string; status: DocStatus; reviewedBy?: string; name: string; processName: string; docType: string; cameIn: string; dueIn: string; targetHours: number; position: number; of: number;
+  /** How long past its review time it is (hours; 0 or absent: not late). */
+  overdueHours?: number;
   /** The review tasks before and after this one in the waiting list (Previous task, Next task); absent at either end. */
   previousId?: string; nextId?: string;
   engineTrail: string; pages: ReviewPage[];
   /** The page's text, shown only when there is no page image (an e-invoice XML on its own). */
   pageLines: { text: string; mark?: "flag" | "ok"; bold?: boolean }[];
+  /** A file without page images (Word, Excel, HTML, e-mail, text): shown as a document instead of pages (DocFlow 4.0). */
+  textView?: TextView;
   fields: ReviewField[]; tables: ReviewTable[]; checks: ReviewCheck[]; einvoice: EInvoice | null;
   /** Why the whole document needs review, not one field (document confidence, a failed check, type not recognised). */
   documentReasons: string[];
@@ -81,12 +117,69 @@ export interface ReviewTask {
 /** What a reviewer sends back: text fields as typed, and table fields (only those changed) as rows. */
 export type ReviewValues = Record<string, string | TableRow[]>;
 
+/**
+ * One step in a value's history (DocFlow 4.1): read by an engine, read again, filled by a lookup, corrected or approved
+ * by a person; field null: the whole document (rejected, a reviewer's note). by: the engine (and model) or the person,
+ * in words; at: when (ISO), null when not known (a history worked out for a document read before 4.1).
+ */
+export interface ValueEvent {
+  field: string | null; event: "read" | "re-read" | "filled" | "corrected" | "approved" | "rejected" | "note";
+  value: string; previous?: string; confidence?: number | null; by: string; page?: number | null; grounded?: boolean | null;
+  note?: string; at: string | null; derived?: boolean;
+}
+/** One engine call made for a document: the step in words, the engine, its model, pages, where it ran, its cost in credits. */
+export interface EngineCall { step: string; engine: string; model?: string; pages: number | null; credits: number | null; local: boolean; ai: boolean; at: string }
+/** A document's history: every value, oldest first, and the engines that read it. derived: worked out (read before 4.1). */
+export interface ValueHistory { values: ValueEvent[]; calls: EngineCall[]; derived: boolean }
+
+/** Why DocFlow held a file at intake (safe intake, DocFlow 4.1); DocFlow's own words are in HeldFile.message. */
+export type HeldReason = "executable" | "type_mismatch" | "macros" | "archive_bomb" | "nested_archive" | "password" | "active_content"
+  | "malware" | "scan_failed" | (string & {});
+/**
+ * A file DocFlow held at intake before reading it (DocFlow 4.1): held now, or released or deleted by a person
+ * (decidedBy, decidedAt; documentId: what a released file became). canRelease: false for a program or a PDF that needs
+ * a password, which cannot be read anyway.
+ */
+export interface HeldFile {
+  id: string; fileName: string; processId: string | null; processName: string | null; cameIn: string; at: string;
+  reason: HeldReason; reasonText: string; message: string; size: number; status: "held" | "released" | "deleted";
+  decidedBy?: string; decidedAt?: string; documentId?: string; canRelease: boolean;
+}
+/** A file of an upload that DocFlow held at intake, and why. */
+export interface HeldUpload { fileName: string; message: string }
+/** Reasons whose files cannot be read even when released. */
+export const NOT_RELEASABLE: readonly string[] = ["executable", "password"];
+
+/**
+ * A DocFlow plug-in (plug-in contract 2.0, GET /api/docs/v2/plugins, DocFlow 4.0): what it does (kind), how it runs
+ * (inside DocFlow or as its own service), whether it works offline, its licence and cost, whether it masks personal
+ * data itself, a service's address and when it was last checked, and the manifest's notes.
+ */
+export interface Plugin {
+  id: string; name: string; kind: string; engineKind?: string; version?: string; vendor?: string; contractVersion?: string;
+  runtime: string; offline: boolean; runsLocally?: boolean; license?: string | null; optionPack?: string; capabilities?: string[];
+  inputs?: string[]; outputs?: string[]; costUnit?: string; costPerUnit?: Record<string, number>; masksPersonalData?: boolean;
+  endpoint?: string | null; checkedAt?: string | null; notes?: string; available: boolean; reason?: string;
+}
+
 export type EngineStatus = "ready" | "optin" | "setup";
-export interface Engine { id: string; name: string; does: string; status: EngineStatus; runs: "server" | "cloud"; price: string; free: boolean; key: string }
-export interface EngineOption { id: "onecore" | "oneconnect" | "onemind"; name: string; description: string; color: string; engines: Engine[] }
+export interface Engine { id: string; name: string; does: string; status: EngineStatus; runs: "server" | "cloud"; price: string; free: boolean; key: string;
+  /** What it can do, as DocFlow says (classify, extract_schema, ocr_printed...); unknown for older DocFlow. */
+  can?: string[];
+  /** The model it runs, as set in its own settings (the self-hosted model's model id, such as qwen3:8b); absent when not set. */
+  model?: string }
+export interface EngineOption { id: "onecore" | "oneconnect" | "onemind" | "other"; name: string; description: string; color: string; engines: Engine[] }
 /** One setting of an engine (its address, key, model…), as DocFlow's settings describe it. Secrets come back masked. */
-export interface EngineField { key: string; label: string; type: string; value: string; help?: string; options?: string[]; placeholder?: string }
-export interface Routing { cloudOptIn: boolean; retryBelow: number; localRetry: string; cloudEngine: string }
+/** I-4: the Model connection each AI engine takes its key from (choices), the connections that may be chosen, and the providers each engine takes. */
+export interface EngineConnections { choices: Record<string, string>; connections: { name: string; provider: string; model?: string | null }[]; fits: Record<string, string[]> }
+export interface EngineField { key: string; label: string; type: string; value: string; help?: string; options?: string[]; suggestions?: string[]; placeholder?: string }
+/** ocr / extraction: the engines that read every page and the fields by default (DocFlow's defaults; a process may choose its own). */
+export interface Routing { cloudOptIn: boolean; retryBelow: number; localRetry: string; cloudEngine: string; ocr?: string; extraction?: string;
+  /** The engine that recognises document types and splits batches (DocFlow 3.4.0); "" = the words on the page. */
+  classify?: string;
+  /** DocFlow 4.2: when the rules leave fields to a person, the engine that reads the document again ("" = off); absent
+   * with an older DocFlow. */
+  secondRead?: string }
 /** Claude's models: the one that reads the fields, and the one that re-reads a document that would go to review (null: off). */
 export interface ClaudeModels { model: string; escalationModel: string | null }
 /** "claude-haiku-5-5" → "Claude Haiku 5.5". */
@@ -96,17 +189,26 @@ export function modelName(id: string): string {
 }
 
 /** DocFlow's kinds of check (rules); `params` are DocFlow's own settings for that kind. */
-export type RuleType = "duplicate" | "lookup" | "ksa_vat" | "threshold" | "required" | "expression";
-export interface Check { id: string; on: boolean; name: string; kind: string; test: string; ifFails: "review" | "reject" | "warn"; type: RuleType; params: Record<string, unknown> }
-export type DeliveryType = "excel" | "folder" | "webhook" | "start_bot";
+export type RuleType = "duplicate" | "lookup" | "ksa_vat" | "tax" | "threshold" | "required" | "expression" | "pattern" | "date_range";
+export interface Check { id: string; on: boolean; name: string; kind: string; test: string; ifFails: "review" | "reject" | "warn" | "route" | "notify"; type: RuleType; params: Record<string, unknown> }
+export type DeliveryType = "excel" | "folder" | "webhook" | "start_bot" | "email" | "cloud_storage";
 /** Where results go. target: the folder or Excel path, the webhook address, or the bot to start. */
-export interface Delivery { id: string; type: DeliveryType; name: string; enabled: boolean; target: string; on: string[]; pool?: string }
+/** method and headers: a web address delivery's HTTP method (POST by default) and its own headers (an API key header...). */
+export interface Delivery { id: string; type: DeliveryType; name: string; enabled: boolean; target: string; on: string[]; pool?: string;
+  method?: "POST" | "PUT" | "PATCH"; headers?: Record<string, string>;
+  /** Folder deliveries: also save a searchable PDF (the text read is under the page images, so it can be searched and copied). */
+  searchablePdf?: boolean;
+  /** Folder deliveries: also save the document's text and tables as Markdown (for search and Knowledge bases). */
+  saveText?: boolean;
+  /** E-mail and cloud storage settings beyond the target: subject, provider, region, endpoint, prefix, accessKey,
+   * secretRef (a vault reference), files (original, json, markdown). */
+  extra?: Record<string, unknown> }
 /**
  * A process's email inbox, read by the Command Center: IMAP (kind "email") or Microsoft 365 (kind "outlook"), as email
  * triggers. Secrets are vault references (folder/credential/attribute). Keys are DocFlow's, as stored.
  */
 export interface EmailInbox {
-  enabled: boolean; kind: "email" | "outlook"; host?: string; port?: number; ssl?: boolean; username?: string; password_ref?: string;
+  enabled: boolean; kind: "email" | "outlook" | "gmail" | "pop3"; host?: string; port?: number; ssl?: boolean; username?: string; password_ref?: string;
   mailbox?: string; tenant_id?: string; client_id?: string; client_secret_ref?: string; mail_folder?: string;
   from_contains?: string; subject_contains?: string; interval_seconds?: number;
   /** DA-1: read with "Sign in with Microsoft": the sign-in's id, and the account Microsoft confirmed (set by the server). */
@@ -118,9 +220,24 @@ export interface MsSignInStart { id: string; userCode: string; verificationUri: 
 export type MsSignInState = { status: "pending" } | { status: "signed_in"; account: string } | { status: "failed"; message: string };
 export interface ProcessSettings {
   inputFolder: string; pollSeconds: number; classifyMode: "single" | "auto"; split: boolean; extraction: string;
+  /** A document that fits no type: a person chooses (review), kept as an Other document, or rejected. */
+  whenNoType?: "review" | "other" | "reject";
+  /** Every-file-is-this-type processes: check each document looks like it (its recognition words). */
+  checkType?: boolean;
+  /** Most to spend a month on cloud and AI engines (price currency); reached, the process reads on this server. null: no limit. */
+  monthlyBudget?: number | null;
+  /** An engine per document type (type id -> engine id); the others use extraction. */
+  extractionByType?: Record<string, string>;
   fieldConfidence: number; slaHours: number; email: EmailInbox | null;
-  /** Read e-invoice data (ZATCA XML, QR codes) before OCR; on by default. */
+  /** Read e-invoice data (XML, QR codes) before OCR; on by default. */
   einvoiceFirst: boolean;
+  /** The e-invoice standards read (EInvoiceStandard ids); empty: every one DocFlow knows. */
+  einvoiceStandards?: string[];
+  /** People may add documents on the screens (on by default); agents, e-mail and folders are not affected. */
+  upload?: boolean;
+  /** How much goes to a person (DocFlow 3.4.1): values under the thresholds, every document, or none for confidence alone.
+   *  undefined: the DocFlow in use does not have it (only the thresholds then). */
+  reviewMode?: ReviewMode;
   /** Stricter (or looser) review thresholds for single fields: {field name: 0–1}, over fieldConfidence. */
   fieldThresholds: Record<string, number>;
 }
@@ -133,12 +250,37 @@ export interface ProcessDesign {
   stages: { name: string; summary: string; done: boolean }[];
   settings: ProcessSettings; deliveries: Delivery[];
   /** The fields its document types read, for checks to test. */
-  fields: { name: string; label: string }[];
+  /** kind: number (amounts, numbers, percentages), date, or text; unknown: offered everywhere. */
+  fields: { name: string; label: string; kind?: FieldKind }[];
 }
 
 export const RULE_KIND: Record<RuleType, string> = {
-  duplicate: "Duplicate", lookup: "Reference data lookup", ksa_vat: "KSA VAT (ZATCA)", threshold: "Amount threshold", required: "Required fields", expression: "Arithmetic",
+  duplicate: "Duplicate", lookup: "Reference data lookup", tax: "Tax check", ksa_vat: "Tax check (Saudi Arabia)", threshold: "Amount threshold",
+  required: "Required fields", expression: "Arithmetic", pattern: "Format of a field", date_range: "Date check",
 };
+/** Tax check presets as DocFlow has them (GET /df/tax-presets); used when DocFlow does not list them. */
+export const TAX_PRESETS: { id: string; name: string }[] = [
+  { id: "custom", name: "Own rates and format" }, { id: "eu", name: "EU VAT (any member state, standard and reduced rates)" },
+  { id: "uk", name: "United Kingdom VAT" }, { id: "germany", name: "Germany VAT" }, { id: "france", name: "France VAT" },
+  { id: "india-gst", name: "India GST" }, { id: "ksa", name: "Saudi Arabia VAT" }, { id: "uae", name: "UAE VAT" }, { id: "bahrain", name: "Bahrain VAT" },
+  { id: "oman", name: "Oman VAT" }, { id: "australia", name: "Australia GST" }, { id: "new-zealand", name: "New Zealand GST" },
+  { id: "singapore", name: "Singapore GST" }, { id: "canada", name: "Canada GST/HST" }, { id: "japan", name: "Japan consumption tax" },
+];
+
+/** A number as people type it, in any common style: 1,000 · 1.000,50 · 1 000,5 · 1'000.50 → 1000 / 1000.5. NaN when it is none. */
+export function parseAmount(text: unknown): number {
+  let s = String(text ?? "").trim().replace(/[\s'’\u00a0]/g, "");
+  if (!s) return NaN;
+  const last = Math.max(s.lastIndexOf(","), s.lastIndexOf("."));
+  if (last >= 0) {
+    const seps = s.match(/[.,]/g) ?? [];
+    const tail = s.length - last - 1;
+    // one kind of separator before exactly 3 digits (1,000 or 1.000.000) is grouping; otherwise the last one is the decimal mark
+    const grouping = new Set(seps).size === 1 && tail === 3 && (seps.length > 1 || s[last] === ",");
+    s = grouping ? s.replace(/[.,]/g, "") : s.slice(0, last).replace(/[.,]/g, "") + "." + s.slice(last + 1);
+  }
+  return /^[-+]?\d*\.?\d+$/.test(s) ? Number(s) : NaN;
+}
 
 /** What a check tests, in words, from its kind and settings. */
 export function ruleTest(type: RuleType, p: Record<string, unknown>): string {
@@ -147,9 +289,12 @@ export function ruleTest(type: RuleType, p: Record<string, unknown>): string {
   switch (type) {
     case "expression": return t(p.expression);
     case "lookup": return `${t(p.field)} is in "${t(p.table)}" (${t(p.column)})`;
-    case "threshold": return `${t(p.field)} ${t(p.op ?? ">")} ${t(p.value)}`;
+    case "threshold": return p.op === "between" || p.op === "outside" ? `${t(p.field)} ${p.op} ${t(p.value)} and ${t(p.value2)}` : `${t(p.field)} ${t(p.op ?? ">")} ${t(p.value)}`;
     case "duplicate": return `Same ${list(p.fields)} seen before`;
-    case "ksa_vat": return "15-digit VAT number starting and ending with 3; VAT is 15%; totals add up";
+    case "ksa_vat": return "Saudi VAT number format; VAT is 15%; totals add up";
+    case "tax": return `${TAX_PRESETS.find((x) => x.id === (p.preset ?? "custom"))?.name ?? t(p.preset)}${p.rates ? "; rates " + t(p.rates) : ""}; tax id format; totals add up`;
+    case "pattern": return p.format ? `${t(p.field)} must be ${t(p.format)}` : `${t(p.field)} matches ${t(p.pattern)}`;
+    case "date_range": return `${t(p.field)}${p.notFuture ? " not in the future" : ""}${p.notOlderThanDays ? `, at most ${t(p.notOlderThanDays)} days old` : ""}`;
     case "required": return list(p.fields);
   }
 }
@@ -178,20 +323,59 @@ export function stagesOf(d: Pick<ProcessDesign, "settings" | "deliveries" | "che
   ];
 }
 
-export type FieldType = "Text" | "Date" | "Amount" | "Number" | "Table" | "Choice";
-/** A field a document type reads. key: its name in results and checks; aliases: other labels it has on pages; learned: labels picked up from reviews. */
-export interface DocTypeField { key: string; label: string; aliases: string[]; type: FieldType; required: boolean; regex: string; learned: string[] }
-/** id is "" for a type not saved yet (a new one, or one proposed from samples). */
+/** Step 8: what a process would do with a document (DocFlow 3.4.1, POST df/flows/{id}/try). */
+export interface ProcessTryResult {
+  status: string; doctypeId: string | null; doctypeName: string; fields: Record<string, unknown>; confidence: Record<string, number | null>;
+  flags: { rule: string; message: string; action: string }[]; reviewReasons: { reason: string; message: string }[];
+  warnings: string[]; deliveries: string[]; live: boolean; error?: string | null;
+}
+/** Step 7: one delivery sent (a test, or a document going out). */
+export interface DeliveryResult { delivery: string; type: string; ok: boolean; detail: string }
+export interface DeliveryLogRow { delivery: string; type: string; ok: boolean; detail: string; ts: string; documentId: string }
+/** Step 6: how much goes to review (DocFlow 3.4.1). */
+export type ReviewMode = "unsure" | "all" | "none";
+/** What a check may compare a field with (step 5): a number, a date, or text. */
+export type FieldKind = "number" | "date" | "text";
+export type FieldType = "Text" | "Date" | "Date and time" | "Amount" | "Number" | "Percentage" | "Yes/No" | "Ticked" | "Signed"
+  | "Choice" | "Several choices" | "Email" | "Phone" | "Address" | "Table" | "Group";
+/** How a field is read: copied as printed, worked out from the whole document (a summary, "is it overdue?"), or a choice picked. */
+export type FieldMethod = "copy" | "work-out" | "pick";
+/** What a failed format check does: send to review (error), only note it (warn), or nothing (off). */
+export type CheckStrictness = "error" | "warn" | "off";
+/**
+ * A field a document type reads. key: its name in results and checks; aliases: other labels it has on pages; learned:
+ * labels picked up from reviews. description: what the field is, in plain words (AI reading follows it); choices and
+ * choiceNotes: a Choice field's values and what each means; allowOther: a value outside the choices is kept, not an
+ * error; writeAs: how the value is written in results (a date pattern, "2 decimals", "UPPER"...). dfType: DocFlow's own
+ * type name, kept so a type the screens do not know is never changed by saving.
+ */
+export interface DocTypeField {
+  key: string; label: string; aliases: string[]; type: FieldType; required: boolean; regex: string; learned: string[];
+  description?: string; method?: FieldMethod; choices?: string[]; choiceNotes?: Record<string, string>; allowOther?: boolean;
+  strictness?: CheckStrictness; writeAs?: string; dfType?: string;
+}
+/** id is "" for a type not saved yet (a new one, or one proposed from samples). description: what the type is, for people and AI recognising it. */
 export interface DocType {
   id: string; name: string; origin: "built-in" | "made-here"; meta: string; keywords: string[]; languages: string[]; usedBy: string[]; fields: DocTypeField[];
+  description?: string;
+  /** How numeric dates of this type are written (DMY, MDY, YMD) and its decimal mark ("." or ","); "" = the server's setting. */
+  dateOrder?: string; decimalMark?: string;
+  /** Teaching examples: approved documents whose right values AI reading sees (document ids). */
+  examples?: string[];
 }
 
 /** A reference table: any columns, as uploaded. Its rows are loaded on demand (refTableRows). */
-export interface RefTable { id: string; name: string; rows: number; meta: string; columns: string[]; updated?: string; usedBy?: string[] }
+export interface RefTable { id: string; name: string; rows: number; meta: string; columns: string[]; updated?: string; usedBy?: string[];
+  /** When it was last uploaded (ISO), for "is it still current?". */
+  updatedAt?: string }
+/** What a table upload would give (DocFlow 3.4.2), before anything is saved. */
+export interface RefPreview { columns: string[]; rowCount: number; rows: RefRow[] }
 export type RefRow = Record<string, string | number | boolean | null>;
 
 export interface DayCount { label: string; straight: number; reviewed: number }
 export interface Overview {
+  /** straightCount, processed: the counts behind straightThrough (every document read so far); rejected: by a person. */
+  straightCount?: number; processed?: number; rejected?: number;
   today: number; straightThrough: number; waiting: number; overdue: number; failed: number; pagesThisMonth: number; cloudCost: number;
   /** Whether pages may go to cloud engines (the dashboard shows the cloud cost only then). */
   cloudOptIn: boolean;
@@ -199,7 +383,19 @@ export interface Overview {
   readBy: { label: string; share: number }[];
 }
 
-export interface TestResult { field: string; a: string; aConf: string; b: string; bConf: string; check: string; differs: boolean }
+/** How well a process reads, from its reviewed documents (DocFlow GET /df/flows/{id}/accuracy). Shares are 0-1. */
+export interface Accuracy {
+  documents: number; finished: number; reviewed: number; measured: number; straightThrough: number | null; reviewLevel: number;
+  fields: { name: string; label: string; seen: number; corrected: number; correctedShare: number }[];
+  levels: { level: number; straightThrough: number | null; wrongPassed: number | null; fields: number }[];
+}
+/** Improve with AI: clearer field instructions proposed from what a test run read wrong (nothing saved yet). */
+export interface Improvement {
+  runId: string; docType: string; engine?: string;
+  proposals: { name: string; label: string; current: string; proposed: string; wrong: number; examples: { right: unknown; read: unknown }[] }[];
+}
+/** key: the field's name (field is its label). */
+export interface TestResult { field: string; key?: string; a: string; aConf: string; b: string; bConf: string; check: string; differs: boolean }
 /** A Test lab run: the field rows, and per engine its time, page confidence, whether it would go to review (or why it could not run). */
 export interface TestRun { rows: TestResult[]; runs: { engine: string; seconds: number; confidence: number | null; review: boolean; readBy: string; error?: string }[] }
 
@@ -218,6 +414,8 @@ export interface ComboResult extends Combo {
   fieldAccuracy?: number | null; byField?: Record<string, number>; straightThrough?: number | null; reviewRate?: number | null;
   wronglyAutoApproved?: number; wronglyAutoApprovedRate?: number | null; charAccuracy?: number | null; credits?: number;
   costUsd?: number; costPer1000PagesUsd?: number | null; costKnown?: boolean; secondsPerPage?: number | null; p95Seconds?: number | null;
+  /** DocFlow 4.0: the combination under way (documents: read so far, of documentsPlanned), or one a Stop cut short. */
+  inProgress?: boolean; documentsPlanned?: number; stopped?: boolean;
 }
 /** One document read by one combination: each field's right value (want), what was read (got) and whether it matches. */
 export interface SetRunRow extends Combo {
@@ -227,8 +425,10 @@ export interface SetRunRow extends Combo {
 }
 /** A run of a test set: running until every combination is done (rows only on a single run). */
 export interface SetRun {
-  id: string; setId: string; status: "running" | "completed" | "failed" | string; combos: Combo[]; results: ComboResult[];
+  id: string; setId: string; status: "running" | "stopping" | "stopped" | "completed" | "failed" | string; combos: Combo[]; results: ComboResult[];
   error: string | null; createdAt: string; finishedAt: string | null; rows?: SetRunRow[];
+  /** Who started it (DocFlow 4.0, the person the Command Center named). */
+  startedBy?: string | null;
 }
 /** docType: the document type's id. items only on a single set. */
 export interface TestSet {
@@ -248,7 +448,7 @@ export interface FolderRoots { limited: boolean; roots: FolderRoot[]; outside: {
 export interface FolderEntry { name: string; path: string; waiting: number; watchedBy: FolderUse[] }
 export interface FolderListing {
   path: string; name: string; root: { name: string; path: string }; parent: string | null;
-  access: FolderAccess; waiting: number; watchedBy: FolderUse[]; folders: FolderEntry[]; truncated: boolean;
+  access: FolderAccess; waiting: number; watchedBy: FolderUse[]; folders: FolderEntry[]; truncated: boolean; shownMax?: number;
 }
 export const NO_FOLDER_LIST: FolderRoots = { limited: false, roots: [], outside: [] };
 
@@ -280,7 +480,9 @@ export function inFolder(path: string, folder: string): boolean {
 
 /** docType is a document type id (DocType.id). */
 /** email: the person will set up the inbox next (in the builder's step 2, Document ingestion). */
-export interface NewProcess { name: string; docType: string; folder: string; watchedFolder?: string; pollSeconds?: number; email?: boolean; fromBot: boolean }
+/** docType ANY_TYPE: the process recognises each document's type itself (every type DocFlow has). */
+export const ANY_TYPE = "*any";
+export interface NewProcess { name: string; docType: string; folder: string; upload?: boolean; watchedFolder?: string; pollSeconds?: number; email?: boolean; fromBot: boolean }
 
 export interface DocFlowApi {
   /**
@@ -288,17 +490,42 @@ export interface DocFlowApi {
    * client has none: the Command Center takes the tenant from the address the person signed in at.
    */
   setTenant?(tenant: string): void;
-  overview(): Promise<Overview>;
+  /** days: how many days the per-day chart covers (14 by default). */
+  overview(days?: number): Promise<Overview>;
   processes(): Promise<ProcessSummary[]>;
   /** Every process with its set-up and activity, in one go (the Overview table). */
   processTable(): Promise<ProcessRow[]>;
-  documents(processId: string): Promise<DocumentRow[]>;
-  addDocuments(files: File[], processId: string | "auto", folder: string): Promise<{ processId: string }>;
+  /** This month's estimated cloud and AI spend of a process, its budget and whether it reads on this server only now. */
+  processSpend(processId: string): Promise<{ spend: number; budget: number | null; currency: string; localOnly: boolean }>;
+  /** How well a process reads: corrections per field, straight-through share, what each review level would do. */
+  accuracy(processId: string): Promise<Accuracy>;
+  /** The newest documents of a process, at most limit (200 by default). */
+  documents(processId: string, limit?: number): Promise<DocumentRow[]>;
+  /** held: files DocFlow 4.1 held at intake (only when several were sent; one file alone is refused with the reason). */
+  addDocuments(files: File[], processId: string | "auto", folder: string): Promise<{ processId: string; held?: HeldUpload[] }>;
+  /** DocFlow 4.1: files held at intake, held now and released or deleted, newest first; [] with an older DocFlow. */
+  heldFiles?(): Promise<HeldFile[]>;
+  /** Reads a held file as it came in, into its process; the document it became. */
+  releaseHeld?(id: string): Promise<{ documentId?: string }>;
+  /** Deletes a held file; the record of who deleted it stays. */
+  deleteHeld?(id: string): Promise<void>;
   createProcess(p: NewProcess): Promise<{ id: string }>;
   /** The platform folders a new process can go in (where the person may edit). */
   folders(): Promise<string[]>;
   /** DA-1: the vault values the person may use (folder/credential/attribute), for pickers instead of typing references. */
   vaultRefs(): Promise<{ ref: string; label: string }[]>;
+  /** Step 7: sends the last finished document through one saved delivery now (DocFlow's delivery test). */
+  testDelivery(processId: string, deliveryId: string): Promise<DeliveryResult[]>;
+  /** Step 7: what the process's deliveries sent, newest first. */
+  deliveryLog(processId: string): Promise<DeliveryLogRow[]>;
+  /** Step 7: the agents a "Start an agent" delivery can start (their paths in the agent repository). */
+  agentPaths(): Promise<string[]>;
+  /** Step 7: the runner pools an agent can run on. */
+  runnerPools(): Promise<{ id: string; name: string }[]>;
+  /** Step 7: whether the person has a default runner (null: not known here), for "Your default runner". */
+  hasDefaultRunner(): Promise<boolean | null>;
+  /** Step 8: a dry run of the saved process on one document (DocFlow 3.4.1); nothing is kept, reviewed or sent. */
+  tryInProcess(processId: string, file: File): Promise<ProcessTryResult>;
   /** DA-1: whether "Sign in with Microsoft" is offered for email inboxes (a Microsoft app is set up). */
   msSignInReady(): Promise<boolean>;
   /** Starts "Sign in with Microsoft": the person types the code at Microsoft; then ask msSignInPoll until it is done. */
@@ -307,7 +534,8 @@ export interface DocFlowApi {
   /** DA-1: the folders processes may use; NO_FOLDER_LIST when none are listed or DocFlow is older than 3.2.0. */
   folderRoots(): Promise<FolderRoots>;
   /** The folders inside one of them (never files). */
-  folderList(path: string): Promise<FolderListing>;
+  /** q: only folders whose name has these words. */
+  folderList(path: string, q?: string): Promise<FolderListing>;
   /** A new folder inside one of them; returns it. */
   folderCreate(path: string, name: string): Promise<FolderListing>;
   /** What a list being edited would give, saving nothing (administrators). */
@@ -322,20 +550,31 @@ export interface DocFlowApi {
   deleteMailRule(id: string): Promise<void>;
   tryMailRule(account: string, conditions: MailConditions, rule?: string): Promise<MailTry>;
   reviewTask(documentId: string): Promise<ReviewTask>;
+  /** The document's original file (Open the original, for files shown as text); absent where there is no file. */
+  documentFileUrl?(documentId: string): string;
+  /** DocFlow 4.1: the document's history (every value, the engines that read it); null with an older DocFlow. */
+  valueHistory?(documentId: string): Promise<ValueHistory | null>;
   /** Saves the review; `next` is the next document waiting in the same process, if any. */
-  completeReview(documentId: string, fields: ReviewValues, decision: "approve" | "reject"): Promise<{ next?: string }>;
+  /** note: the reviewer's reason (why it was rejected), kept with the document. */
+  completeReview(documentId: string, fields: ReviewValues, decision: "approve" | "reject", note?: string): Promise<{ next?: string }>;
   /** Reads the document again as another type; it may then need review again. */
   changeDocType(documentId: string, docTypeId: string): Promise<{ documentId: string; needsReview: boolean }>;
   /** Where Export downloads a process's results (done and approved documents). */
   exportUrl(processId: string, format: "xlsx" | "csv"): string;
   /** claude: the models Claude uses, when DocFlow says (shown where Claude is set up). */
-  engines(): Promise<{ routing: Routing; options: EngineOption[]; claude?: ClaudeModels }>;
+  engines(): Promise<{ routing: Routing; options: EngineOption[]; claude?: ClaudeModels; prices?: PriceList }>;
   saveRouting(r: Routing): Promise<void>;
   /** Runs a tiny real request through one engine. */
   testEngine(id: string): Promise<{ ok: boolean; message: string }>;
+  /** Every plug-in DocFlow knows (Engines > Plug-ins); a service plug-in is checked again when this is asked. */
+  plugins(): Promise<Plugin[]>;
   engineSettings(id: string): Promise<EngineField[]>;
   /** Server-wide engine settings (keys, addresses); only for the server's administrators. */
   saveEngineSettings(values: Record<string, string>): Promise<void>;
+  /** I-4: which Model connection each AI engine takes its key from, and the connections that fit. */
+  engineConnections(): Promise<EngineConnections>;
+  /** I-4: chooses (an empty name: clears) an engine's Model connection; DocFlow then loads its engines again. */
+  saveEngineConnection(engine: string, connection: string): Promise<void>;
   processDesign(id: string): Promise<ProcessDesign>;
   /** Saves stages, checks and deliveries; DocFlow counts a new version when anything changed. */
   saveProcess(d: ProcessDesign): Promise<ProcessDesign>;
@@ -346,16 +585,22 @@ export interface DocFlowApi {
   /** A table's rows (up to `limit`), for the preview and for downloading it. */
   refTableRows(id: string, limit?: number): Promise<RefRow[]>;
   /** Adds a table from a CSV or Excel file; a table with the same name is replaced. */
-  uploadRefTable(file: File, name: string): Promise<{ id: string }>;
+  /** replaceId: the table to replace (its name may change); without it a table with the same name is replaced. */
+  uploadRefTable(file: File, name: string, replaceId?: string, headerRow?: number): Promise<{ id: string }>;
+  /** The columns and first rows a file would give, saving nothing (DocFlow 3.4.2). */
+  previewRefTable(file: File, headerRow?: number): Promise<RefPreview>;
   deleteRefTable(id: string): Promise<void>;
   /** Reads the file as the document type with engine A (and B), side by side. Nothing is kept. */
-  runTest(file: File, docTypeId: string, engineA: string, engineB: string | null): Promise<TestRun>;
+  /** compare: "pages" (page-reading engines) or "fields" (field-reading engines; DocFlow 3.4.2). */
+  runTest(file: File, docTypeId: string, engineA: string, engineB: string | null, compare?: "pages" | "fields"): Promise<TestRun>;
   saveDocType(t: DocType): Promise<DocType>;
   deleteDocType(id: string): Promise<void>;
   /** Proposes a document type (not saved) from 1 to 3 sample files. */
   suggestDocType(files: File[]): Promise<DocType>;
   /** The languages document types can use: the offered ones first, then the others the engines know. */
   languages(): Promise<Language[]>;
+  /** The e-invoice standards DocFlow reads. */
+  einvoiceStandards(): Promise<EInvoiceStandard[]>;
   /** The languages offered for document types (administrators: Engines, Languages). */
   saveOfferedLanguages(codes: string[]): Promise<void>;
 
@@ -363,6 +608,13 @@ export interface DocFlowApi {
   testSets(docType?: string): Promise<TestSet[]>;
   /** A test set with its items. */
   testSet(id: string): Promise<TestSet>;
+  /** Split a scanned batch again: the pages of each part and its type (null: recognise it). */
+  resplit(documentId: string, parts: { pages: number[]; docType: string | null }[]): Promise<void>;
+  /** Teaching examples of a document type: add an approved document, or remove one. */
+  addTeachingExample(docTypeId: string, documentId: string): Promise<void>;
+  removeTeachingExample(docTypeId: string, documentId: string): Promise<void>;
+  /** Improve with AI: clearer instructions for the fields the test run (the last one by default) read wrong. */
+  improveInstructions(setId: string, runId?: string): Promise<Improvement>;
   createTestSet(name: string, docType: string, description?: string): Promise<TestSet>;
   updateTestSet(id: string, name: string, description: string): Promise<TestSet>;
   deleteTestSet(id: string): Promise<void>;
@@ -381,6 +633,8 @@ export interface DocFlowApi {
   setRuns(setId: string, limit?: number): Promise<SetRun[]>;
   /** A run with its rows; poll it while it is running. */
   setRun(setId: string, runId: string): Promise<SetRun>;
+  /** Stop a running run after the document being read; what is done is kept and the run ends Stopped (DocFlow 4.0). */
+  stopSetRun(setId: string, runId: string): Promise<SetRun>;
 }
 
 /* ------------------------------------------------------------------ sample data (from the approved designs) */
@@ -425,7 +679,8 @@ const DOCUMENTS: DocumentRow[] = [
   doc({ id: "batch_0930_3", processId: "smart-inbox", name: "Part 3 of batch_0930.pdf", pages: "pages 5–7", status: "review", time: "10:31", source: "split",
     sourceLabel: "Split from batch", confidence: 61, note: "Choose a document type" }),
   doc({ id: "contract", processId: "smart-inbox", name: "contract_signed.pdf", pages: "12 pages", status: "failed", time: "09:15",
-    sourceLabel: "Upload · Omar Haddad", engine: "—", note: "PDF is password-protected" }),
+    sourceLabel: "Upload · Omar Haddad", engine: "—", note: "PDF is password-protected", docTypeId: "contract" }),
+  doc({ id: "rejected_1", processId: "smart-inbox", name: "flyer.pdf", status: "failed", rejected: true, time: "08:40", note: "Rejected by Sara: Not a document we process", docTypeId: "invoice" }),
   doc({ id: "img_2231", processId: "expense-claims", name: "IMG_2231.jpg", status: "processing", time: "10:12", source: "bot",
     sourceLabel: "Bot · Portal download", engine: "Reading page 1…" }),
   doc({ id: "dn_118", processId: "deliveries", name: "Part 2 of batch_0930.pdf", pages: "pages 3–4", status: "done", time: "10:31", source: "split",
@@ -457,11 +712,17 @@ const ENGINES: EngineOption[] = [
     { id: "azure-di", name: "Azure Document Intelligence", does: "Read, layout, prebuilt invoice", status: "optin", runs: "cloud", price: "$1.50 · $10 prebuilt", free: false, key: "Vault: not set" },
     { id: "google-docai", name: "Google Document AI", does: "OCR, form parser", status: "optin", runs: "cloud", price: "$1.50", free: false, key: "Vault: not set" },
     { id: "aws-textract", name: "AWS Textract", does: "Text, tables, expenses", status: "optin", runs: "cloud", price: "$1.50 · $10 expenses", free: false, key: "Vault: not set" },
+    { id: "azure-content-understanding", can: ["classify", "split"], name: "Azure Content Understanding", does: "Recognises and splits whole files", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Vault: not set" },
+    { id: "google-docai-split", can: ["classify", "split"], name: "Google Document AI splitter", does: "Recognises and splits whole files", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Vault: not set" },
+    { id: "aws-bda", can: ["classify", "split"], name: "Amazon Bedrock Data Automation", does: "Recognises and splits whole files", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Vault: not set" },
     { id: "abbyy", name: "ABBYY", does: "Depends on your ABBYY product", status: "setup", runs: "cloud", price: "Contract", free: false, key: "—" }] },
   { id: "onemind", name: "OneMind", description: "AI reads the fields of any document", color: "#b0307e", engines: [
-    { id: "claude", name: "Claude (Anthropic)", does: "Claude Haiku 5.5 reads the fields; Claude Sonnet 5.5 re-reads documents that would go to review", status: "optin", runs: "cloud", price: "$0.8", free: false, key: "Model connection: not set" },
-    { id: "llm-cloud", name: "Cloud AI API", does: "Any OpenAI-compatible service", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Model connection: not set" },
-    { id: "llm-local", name: "Self-hosted model", does: "Your own server, nothing leaves", status: "setup", runs: "server", price: "Free", free: true, key: "—" }] },
+    { id: "claude", can: ["extract_schema", "classify"], name: "Claude (Anthropic)", does: "Claude Haiku 5.5 reads the fields; Claude Sonnet 5.5 re-reads documents that would go to review", status: "optin", runs: "cloud", price: "$0.8", free: false, key: "Model connection: not set" },
+    { id: "gemini", can: ["extract_schema", "classify"], name: "Google Gemini", does: "Gemini through Google AI Studio or Vertex AI", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Not set" },
+    { id: "bedrock", can: ["extract_schema", "classify"], name: "Amazon Bedrock", does: "Claude, Nova and other models in your AWS account", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Not set" },
+    { id: "azure-openai", can: ["extract_schema", "classify"], name: "Azure OpenAI", does: "A model deployed in your Azure resource", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Not set" },
+    { id: "llm-cloud", can: ["extract_schema", "classify"], name: "Cloud AI API", does: "Any OpenAI-compatible service", status: "optin", runs: "cloud", price: "Depends", free: false, key: "Model connection: not set" },
+    { id: "llm-local", can: ["extract_schema", "classify"], name: "Self-hosted model", does: "Your own server, nothing leaves", status: "setup", runs: "server", price: "Free", free: true, key: "—" }] },
 ];
 
 const DESIGN_CHECKS: Check[] = [
@@ -477,17 +738,17 @@ const DESIGN_BASE = {
   id: "supplier-invoices-ksa", name: "Supplier invoices KSA", state: "draft" as const, version: 1, folder: "Finance / Accounts payable", docType: "Supplier invoice",
   docTypeIds: ["supplier-invoice"], checks: DESIGN_CHECKS,
   settings: { inputFolder: "\\\\scan01\\invoices\\ksa", pollSeconds: 30, classifyMode: "single" as const, split: false, extraction: "auto", fieldConfidence: 0.85, slaHours: 24,
-    email: null as EmailInbox | null, einvoiceFirst: true, fieldThresholds: {} as Record<string, number> },
+    email: null as EmailInbox | null, einvoiceFirst: true, fieldThresholds: {} as Record<string, number>, reviewMode: "unsure" as ReviewMode },
   deliveries: [] as Delivery[],
-  fields: [["invoice_number", "Invoice number"], ["invoice_date", "Invoice date"], ["supplier_name", "Supplier"], ["supplier_vat", "Supplier VAT no."],
-    ["subtotal", "Subtotal"], ["vat_amount", "VAT amount"], ["total", "Total"]].map(([name, label]) => ({ name, label })),
+  fields: ([["invoice_number", "Invoice number", "text"], ["invoice_date", "Invoice date", "date"], ["supplier_name", "Supplier", "text"], ["supplier_vat", "Supplier VAT no.", "text"],
+    ["subtotal", "Subtotal", "number"], ["vat_amount", "VAT amount", "number"], ["total", "Total", "number"]] as [string, string, FieldKind][]).map(([name, label, kind]) => ({ name, label, kind })),
 };
 const DESIGN: ProcessDesign = { ...DESIGN_BASE, stages: stagesOf(DESIGN_BASE, (id) => id) };
 
 const f = (key: string, label: string, aliases: string[], type: FieldType, required: boolean, regex = "", learned: string[] = []): DocTypeField =>
   ({ key, label, aliases, type, required, regex, learned });
 const DOC_TYPES: DocType[] = [
-  { id: "supplier-invoice", name: "Supplier invoice", origin: "built-in", meta: "Built in · 2 processes", keywords: ["Tax invoice", "فاتورة ضريبية", "VAT No"],
+  { id: "supplier-invoice", name: "Supplier invoice", description: "A bill from a supplier asking for payment for goods or services, with an invoice number, dates, amounts and tax.", origin: "built-in", meta: "Built in · 2 processes", keywords: ["Tax invoice", "فاتورة ضريبية", "VAT No"],
     languages: ["en", "ar"], usedBy: ["AP invoices", "Supplier invoices KSA"], fields: [
       f("invoice_number", "Invoice number", ["Invoice No", "رقم الفاتورة"], "Text", true, "INV-\\d{4}-\\d+", ["Inv #"]),
       f("invoice_date", "Invoice date", ["Date", "تاريخ الفاتورة"], "Date", true),
@@ -497,15 +758,15 @@ const DOC_TYPES: DocType[] = [
       f("vat_amount", "VAT amount", ["VAT 15%", "VAT", "ضريبة القيمة المضافة"], "Amount", false),
       f("total", "Total", ["Grand Total", "الإجمالي"], "Amount", true, "", ["Amount due"]),
       f("line_items", "Line items", ["Description", "Qty", "Amount"], "Table", false)] },
-  { id: "receipt", name: "Receipt", origin: "built-in", meta: "Built in · Expense claims", keywords: ["Receipt", "Total"], languages: ["en"], usedBy: ["Expense claims"],
+  { id: "receipt", name: "Receipt", description: "Proof of a payment already made, from a shop or service, with the date, the seller and the total paid.", origin: "built-in", meta: "Built in · Expense claims", keywords: ["Receipt", "Total"], languages: ["en"], usedBy: ["Expense claims"],
     fields: [f("merchant_name", "Merchant", [], "Text", true), f("total", "Total", [], "Amount", true)] },
-  { id: "delivery-note", name: "Delivery note", origin: "built-in", meta: "Built in · Deliveries", keywords: ["Delivery note", "GRN"], languages: ["en"], usedBy: ["Deliveries"],
+  { id: "delivery-note", name: "Delivery note", description: "A note that comes with delivered goods, listing what was delivered and how many, for checking against the order.", origin: "built-in", meta: "Built in · Deliveries", keywords: ["Delivery note", "GRN"], languages: ["en"], usedBy: ["Deliveries"],
     fields: [f("note_number", "Delivery note number", [], "Text", true)] },
-  { id: "credit-note", name: "Credit note", origin: "built-in", meta: "Built in · not used", keywords: ["Credit note"], languages: ["en"], usedBy: [],
+  { id: "credit-note", name: "Credit note", description: "A document from a supplier that reduces what we owe, usually for returned goods or a corrected invoice.", origin: "built-in", meta: "Built in · not used", keywords: ["Credit note"], languages: ["en"], usedBy: [],
     fields: [f("credit_note_number", "Credit note number", [], "Text", true)] },
-  { id: "customs", name: "Customs declaration", origin: "made-here", meta: "Made here · not used", keywords: ["Declaration", "HS code"], languages: ["en", "ar"], usedBy: [],
+  { id: "customs", name: "Customs declaration", description: "A form declaring goods that cross a border, with their codes, values and origin, for customs clearance.", origin: "made-here", meta: "Made here · not used", keywords: ["Declaration", "HS code"], languages: ["en", "ar"], usedBy: [],
     fields: [f("declaration_number", "Declaration number", [], "Text", true), f("hs_code", "HS code", [], "Text", false)] },
-  { id: "bank-statement", name: "Bank statement", origin: "made-here", meta: "Made here · not used", keywords: ["Statement", "IBAN"], languages: ["en"], usedBy: [],
+  { id: "bank-statement", name: "Bank statement", description: "A list of a bank account's payments in and out over a period, with the opening and closing balance.", origin: "made-here", meta: "Made here · not used", keywords: ["Statement", "IBAN"], languages: ["en"], usedBy: [],
     fields: [f("iban", "IBAN", [], "Text", true)] },
 ];
 
@@ -517,7 +778,7 @@ const SUPPLIER_ROWS: RefRow[] = [
 ].map(([code, name, vat, country, status]) => ({ code, name, vat, country, status }));
 
 const REF_TABLES: RefTable[] = [
-  { id: "suppliers", name: "Suppliers", rows: 412, meta: "Used by 2 processes · 1 Nov", columns: ["code", "name", "vat", "country", "status"], updated: "1 Nov 2026",
+  { id: "suppliers", name: "Suppliers", rows: 412, meta: "Used by 2 processes · 1 Nov", columns: ["code", "name", "vat", "country", "status"], updated: "1 Nov 2026", updatedAt: "2026-07-01T09:00:00Z",
     usedBy: ["AP invoices", "Supplier invoices KSA"] },
   { id: "purchase-orders", name: "Purchase orders", rows: 1208, meta: "Used by 1 process · today 06:00", columns: ["po_number", "supplier", "amount"], usedBy: ["AP invoices"] },
   { id: "cost-centres", name: "Cost centres", rows: 36, meta: "Not used by any check", columns: ["code", "name"] },
@@ -611,28 +872,48 @@ function sampleRun(id: string, setId: string, items: TestSetItem[], combos: Comb
 export class SampleApi implements DocFlowApi {
   private processesData = copy(PROCESSES);
   private documentsData = copy(DOCUMENTS);
-  private routing: Routing = { cloudOptIn: false, retryBelow: 0.85, localRetry: "paddleocr", cloudEngine: "" };
+  private routing: Routing = { cloudOptIn: false, retryBelow: 0.85, localRetry: "paddleocr", cloudEngine: "", classify: "", secondRead: "" };
   readonly reviews: { documentId: string; fields: ReviewValues; decision: string }[] = [];
   /** The tenant chosen at the top; the sample data is the same for every tenant. */
   tenant = "";
   setTenant(tenant: string) { this.tenant = tenant; }
   private claude: ClaudeModels = { model: "claude-haiku-5-5", escalationModel: "claude-sonnet-5-5" };
 
-  async overview() { return { ...copy(OVERVIEW), cloudOptIn: this.routing.cloudOptIn }; }
-  async processes() { return copy(this.processesData); }
+  async overview(_days = 14) { return { ...copy(OVERVIEW), cloudOptIn: this.routing.cloudOptIn }; }
+  async processes() {
+    return copy(this.processesData).map((p) => ({ ...p, straight: p.straight ?? Math.round(p.done * p.straightThrough / 100), processed: p.processed ?? p.done + p.review + (p.rejected ?? 0) }));
+  }
   async processTable(): Promise<ProcessRow[]> {
     const name = (id: string) => ENGINES.flatMap((o) => o.engines).find((e) => e.id === id)?.name ?? id;
     return Promise.all(this.processesData.map(async (p) => {
       const d = await this.processDesign(p.id);
       const inbox = p.id === INBOX_ID;
       const a = ACTIVITY[p.id] ?? { month: p.today, overdue: 0, at: p.lastTime };
-      return { ...copy(p), isInbox: inbox, docTypes: inbox ? [] : d.docType.split(", ").filter(Boolean),
+      return { ...copy(p), straight: p.straight ?? Math.round(p.done * p.straightThrough / 100), processed: p.processed ?? p.done + p.review + (p.rejected ?? 0), isInbox: inbox, docTypes: inbox ? [] : d.docType.split(", ").filter(Boolean),
         classifyMode: inbox ? "auto" as const : d.settings.classifyMode, extraction: d.settings.extraction === "auto" ? "Default engine" : name(d.settings.extraction),
         checksOn: d.checks.filter((c) => c.on).length, checks: d.checks.length, fieldConfidence: d.settings.fieldConfidence, slaHours: d.settings.slaHours,
         month: a.month, overdue: a.overdue, lastAt: a.at ? todayAt(a.at) : null };
     }));
   }
-  async documents(processId: string) { return copy(this.documentsData.filter((d) => d.processId === processId)); }
+  async resplit(_d: string, _p: { pages: number[]; docType: string | null }[]) { /* sample screens split nothing */ }
+  async addTeachingExample(_t: string, _d: string) { /* sample screens keep no examples */ }
+  async removeTeachingExample(_t: string, _d: string) { /* sample screens keep no examples */ }
+
+  async improveInstructions(_setId: string): Promise<Improvement> {
+    return { runId: "r1", docType: "supplier-invoice", engine: "Claude", proposals: [{ name: "vat_amount", label: "VAT amount", current: "",
+      proposed: "The tax amount on the totals line labelled VAT, not the tax rate and not a line item's tax.", wrong: 2, examples: [{ right: "6,257.13", read: "15" }] }] };
+  }
+
+  async processSpend(_processId: string) { return { spend: 12.4, budget: null, currency: "USD", localOnly: false }; }
+
+  async accuracy(_processId: string): Promise<Accuracy> {
+    return { documents: 120, finished: 110, reviewed: 40, measured: 480, straightThrough: 0.64, reviewLevel: 0.85,
+      fields: [{ name: "vat_amount", label: "VAT amount", seen: 40, corrected: 6, correctedShare: 0.15 }, { name: "supplier_name", label: "Supplier", seen: 40, corrected: 3, correctedShare: 0.075 },
+        { name: "invoice_number", label: "Invoice number", seen: 40, corrected: 1, correctedShare: 0.025 }],
+      levels: [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 0.99].map((level, i) => ({ level, straightThrough: 0.95 - i * 0.08, wrongPassed: Math.max(0, 0.06 - i * 0.007), fields: 400 - i * 30 })) };
+  }
+
+  async documents(processId: string, limit = 200) { return copy(this.documentsData.filter((d) => d.processId === processId).slice(0, limit)); }
   async addDocuments(files: File[], processId: string | "auto") {
     const target = processId === "auto" ? "smart-inbox" : processId;
     files.forEach((f, i) => this.documentsData.unshift(doc({ id: "new_" + Date.now() + "_" + i, processId: target, name: f.name, status: "processing",
@@ -642,6 +923,24 @@ export class SampleApi implements DocFlowApi {
     return { processId: target };
   }
   async folders() { return ["Finance/Accounts payable", "Finance/Expenses", "Operations/Goods received", "Shared/Unsorted"]; }
+  private sent: DeliveryLogRow[] = [];
+  async testDelivery(_processId: string, deliveryId: string) {
+    const d = this.designs[_processId]?.deliveries.find((x) => x.id === deliveryId) ?? DESIGN.deliveries.find((x) => x.id === deliveryId);
+    const r = { delivery: d?.name ?? deliveryId, type: d?.type ?? "webhook", ok: true, detail: d?.target ? "sent to " + d.target : "sent" };
+    this.sent = [{ ...r, ts: new Date().toISOString(), documentId: "sample" }, ...this.sent];
+    return [r];
+  }
+  async deliveryLog(_processId: string) { return copy(this.sent); }
+  async tryInProcess(processId: string, _file: File): Promise<ProcessTryResult> {
+    const d = this.designs[processId] ?? DESIGN;
+    return { status: "validation", doctypeId: d.docTypeIds[0] ?? null, doctypeName: d.docType, live: d.state === "live", warnings: [],
+      fields: { invoice_number: "INV-2026-0042", total: 1150 }, confidence: { invoice_number: 0.97, total: 0.62 },
+      flags: [], reviewReasons: [{ reason: "low_confidence", message: "Total is 62% sure; 85% is needed" }],
+      deliveries: d.deliveries.filter((x) => x.enabled).map((x) => x.name) };
+  }
+  async agentPaths() { return ["Finance/Post invoice to ERP.flow.json", "Finance/Upload to SharePoint.flow.json", "Shared/Send to SFTP.flow.json"]; }
+  async runnerPools() { return [{ id: "finance", name: "Finance runners" }, { id: "night", name: "Night shift" }]; }
+  async hasDefaultRunner() { return true; }
   async vaultRefs() { return [{ ref: "mail/invoices/password", label: "mail · invoices · password" }, { ref: "m365/app/secret", label: "m365 · app · secret" }]; }
   private msPolls = 0;
   async msSignInReady() { return true; }
@@ -661,14 +960,14 @@ export class SampleApi implements DocFlowApi {
     return { limited: roots.length > 0, roots, outside };
   }
   async folderRoots() { return this.sampleRoots(this.allowed); }
-  async folderList(path: string): Promise<FolderListing> {
+  async folderList(path: string, q = ""): Promise<FolderListing> {
     const root = parseFolderList(this.allowed).find((r) => inFolder(path, r.path));
     if (!root) throw new Error(`'${path}' is not one of the folders processes may use`);
     if (!(path in this.tree)) throw new Error(`Folder not found: ${path}`);
     const atRoot = path === root.path;
     return { path, name: atRoot ? root.name : path.slice(path.lastIndexOf("\\") + 1), root, parent: atRoot ? null : path.slice(0, path.lastIndexOf("\\")),
       access: "ok", waiting: this.waiting[path] ?? 0, watchedBy: this.watched[path] ?? [], truncated: false,
-      folders: this.tree[path].map((n) => { const p = path + "\\" + n; return { name: n, path: p, waiting: this.waiting[p] ?? 0, watchedBy: this.watched[p] ?? [] }; }) };
+      folders: this.tree[path].filter((n) => !q || n.toLowerCase().includes(q.toLowerCase())).map((n) => { const p = path + "\\" + n; return { name: n, path: p, waiting: this.waiting[p] ?? 0, watchedBy: this.watched[p] ?? [] }; }) };
   }
   async folderCreate(path: string, name: string) {
     await this.folderList(path);
@@ -722,18 +1021,32 @@ export class SampleApi implements DocFlowApi {
     return { ...copy(REVIEW), documentId, name: d?.name ?? REVIEW.name, docTypeId: "supplier-invoice", ...place,
       ...(approved ? { status: "done" as const, reviewedBy: "you", documentReasons: [] } : {}) };
   }
-  async completeReview(documentId: string, fields: ReviewValues, decision: "approve" | "reject") {
+  async valueHistory(_documentId: string): Promise<ValueHistory | null> { return copy(SAMPLE_HISTORY); }
+  private held = copy(SAMPLE_HELD);
+  async heldFiles(): Promise<HeldFile[]> { return copy(this.held); }
+  async releaseHeld(id: string) {
+    this.held = this.held.map((h) => h.id === id ? { ...h, status: "released" as const, decidedBy: "you", decidedAt: new Date().toISOString(), documentId: "scan_0457" } : h);
+    return { documentId: "scan_0457" };
+  }
+  async deleteHeld(id: string) {
+    this.held = this.held.map((h) => h.id === id ? { ...h, status: "deleted" as const, decidedBy: "you", decidedAt: new Date().toISOString() } : h);
+  }
+  async completeReview(documentId: string, fields: ReviewValues, decision: "approve" | "reject", _note?: string) {
     this.reviews.push({ documentId, fields, decision });
     const d = this.documentsData.find((x) => x.id === documentId);
     if (d) { d.status = decision === "approve" ? "done" : "failed"; d.note = decision === "approve" ? "Approved by you" : "Rejected by you"; }
     return { next: this.documentsData.find((x) => x.status === "review" && x.processId === d?.processId && x.id !== documentId)?.id };
   }
-  async changeDocType(documentId: string) { return { documentId, needsReview: true }; }
+  async changeDocType(documentId: string) {
+    this.documentsData = this.documentsData.map((d) => d.id === documentId ? { ...d, status: "done" as const, note: "" } : d);
+    return { documentId, needsReview: false };
+  }
   exportUrl(processId: string) {
     const rows = this.documentsData.filter((d) => d.processId === processId && d.status === "done");
     return "data:text/csv;charset=utf-8," + encodeURIComponent(["Document,Supplier,Invoice,Total", ...rows.map((d) => [d.name, d.supplier, d.invoice, d.total].join(","))].join("\r\n"));
   }
   async testEngine(id: string) { return { ok: true, message: `${id}: the engine read the test page` }; }
+  async plugins(): Promise<Plugin[]> { return copy(SAMPLE_PLUGINS); }
   async engineSettings(id: string): Promise<EngineField[]> {
     if (id === "claude") return [{ key: "CLAUDE_API_KEY", label: "Anthropic API key", type: "secret", value: "" },
       { key: "CLAUDE_MODEL", label: "Model", type: "select", value: this.claude.model, options: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
@@ -746,9 +1059,21 @@ export class SampleApi implements DocFlowApi {
   async saveEngineSettings(values: Record<string, string>) {
     if (values.CLAUDE_MODEL) this.claude = { model: values.CLAUDE_MODEL, escalationModel: values.CLAUDE_ESCALATION_MODEL === "none" ? null : values.CLAUDE_ESCALATION_MODEL ?? this.claude.escalationModel };
   }
+  private connectionsData: EngineConnections = {
+    choices: {},
+    connections: [{ name: "claude-prod", provider: "anthropic", model: "claude-haiku-5-5" }, { name: "openai-prod", provider: "openai", model: "gpt-4.1" }],
+    fits: { claude: ["anthropic"], gemini: ["google_vertex"], bedrock: ["aws_bedrock"], "azure-openai": ["azure_openai"], "llm-cloud": ["openai", "openai_compatible"], "llm-local": ["openai_compatible"] },
+  };
+  async engineConnections() { return copy(this.connectionsData); }
+  async saveEngineConnection(engine: string, connection: string) {
+    const choices = { ...this.connectionsData.choices };
+    if (connection) choices[engine] = connection; else delete choices[engine];
+    this.connectionsData = { ...this.connectionsData, choices };
+  }
   async engines() {
     const options = copy(ENGINES);
     if (this.routing.cloudOptIn) options.forEach((o) => o.engines.forEach((e) => { if (e.status === "optin") e.status = "setup"; }));
+    options.forEach((o) => o.engines.forEach((e) => { const c = this.connectionsData.choices[e.id]; if (c) e.key = "Model connection: " + c; }));
     return { routing: { ...this.routing }, options, claude: { ...this.claude } };
   }
   async saveRouting(r: Routing) { this.routing = { ...r }; }
@@ -791,6 +1116,13 @@ export class SampleApi implements DocFlowApi {
       fields: [f("invoice_number", "Invoice number", [], "Text", true), f("invoice_date", "Invoice date", [], "Date", true), f("total", "Total", [], "Amount", true)] };
   }
   private offered = ["en", "ar"];
+  async einvoiceStandards(): Promise<EInvoiceStandard[]> {
+    return [{ id: "ubl", name: "UBL 2.1 XML (Peppol, EN 16931, XRechnung UBL, ZATCA, and others)", kind: "xml" },
+      { id: "cii", name: "CII XML (Factur-X, ZUGFeRD, XRechnung CII)", kind: "xml" }, { id: "zatca-qr", name: "Saudi Arabia ZATCA QR code", kind: "qr" },
+      { id: "gst-qr", name: "India GST e-invoice QR code", kind: "qr" }, { id: "swiss-qr", name: "Swiss QR-bill", kind: "qr" },
+      { id: "epc-qr", name: "SEPA payment QR code (EPC, GiroCode)", kind: "qr" }];
+  }
+
   async languages(): Promise<Language[]> {
     const all = LANGUAGES.map((l) => ({ ...l, engines: [...l.engines], offered: this.offered.includes(l.code) }));
     return [...this.offered.map((c) => all.find((l) => l.code === c)).filter((l): l is Language => !!l), ...all.filter((l) => !l.offered)];
@@ -801,10 +1133,17 @@ export class SampleApi implements DocFlowApi {
   }
   private tables = copy(REF_TABLES);
   async refTables() { return copy(this.tables); }
-  async refTableRows(id: string) { return id === "suppliers" ? copy(SUPPLIER_ROWS) : []; }
-  async uploadRefTable(file: File, name: string) {
+  async refTableRows(id: string, limit = 200) { return id === "suppliers" ? copy(SUPPLIER_ROWS).slice(0, limit) : []; }
+  async previewRefTable(file: File, headerRow = 1): Promise<RefPreview> {
+    const lines = (await file.text()).split(/\r?\n/).filter(Boolean).map((l) => l.split(","));
+    const columns = headerRow ? lines[headerRow - 1] ?? [] : (lines[0] ?? []).map((_, i) => "col" + (i + 1));
+    const body = lines.slice(headerRow ? headerRow : 0);
+    return { columns, rowCount: body.length, rows: body.slice(0, 5).map((r) => Object.fromEntries(columns.map((c, i) => [c, r[i] ?? ""]))) };
+  }
+  async uploadRefTable(file: File, name: string, replaceId?: string) {
     const title = name.trim() || file.name.replace(/\.[^.]+$/, "");
-    const id = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "table";
+    const same = this.tables.find((t) => t.name.toLowerCase() === title.toLowerCase());
+    const id = replaceId ?? same?.id ?? ((title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "table") + (this.tables.length ? "-" + this.tables.length : ""));
     this.tables = [...this.tables.filter((t) => t.id !== id), { id, name: title, rows: 0, meta: "Not used by any check", columns: [], updated: "now" }];
     return { id };
   }
@@ -924,7 +1263,69 @@ export class SampleApi implements DocFlowApi {
     if (r.pending) this.runsData[at] = sampleRun(r.id, setId, this.items.filter((i) => i.setId === setId), r.combos, await this.readyEngine(), r.createdAt);
     return copy(this.runsData[at]);
   }
+  async stopSetRun(setId: string, runId: string) {
+    const at = this.runsData.findIndex((r) => r.setId === setId && r.id === runId);
+    if (at < 0) throw new Error(`unknown run '${runId}'`);
+    const r = this.runsData[at];
+    // the sample reads at once: a run not looked at yet stops before its first document
+    if (r.pending) this.runsData[at] = { ...r, status: "stopped", pending: false, finishedAt: new Date().toISOString() };
+    return copy({ ...this.runsData[at], pending: undefined });
+  }
 }
+
+const OFFICE = ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/html", "application/vnd.ms-outlook"];
+const DOC = "application/vnd.oneoffice.document+json", FIELDS = "application/vnd.oneoffice.fields+json";
+/** The plug-ins of the sample data, as DocFlow 4.0 lists them. */
+/** The sample document's history: what the engines read, a lookup, and nothing decided yet (it waits for review). */
+const SAMPLE_HISTORY: ValueHistory = {
+  derived: false,
+  values: [
+    { field: "supplier", event: "read", value: "Red Sea Print House", confidence: 0.96, by: "Rules extractor", page: 1, grounded: true, at: "2026-12-01T10:40:12Z" },
+    { field: "invoice_number", event: "read", value: "INV-2026-3944", confidence: 0.92, by: "Rules extractor", page: 1, grounded: true, at: "2026-12-01T10:40:12Z" },
+    { field: "vat_amount", event: "read", value: "6,287.13", confidence: 0.61, by: "Rules extractor", page: null, grounded: false, note: "not found on the page", at: "2026-12-01T10:40:12Z" },
+    { field: "total", event: "read", value: "47,971.34", confidence: 0.97, by: "Rules extractor", page: 2, grounded: true, at: "2026-12-01T10:40:12Z" },
+    { field: "supplier_vat", event: "filled", value: "318609139099603", previous: "318609139099608", confidence: 1, by: "Supplier list (process check)", note: "from a lookup table", at: "2026-12-01T10:40:13Z" },
+  ],
+  calls: [
+    { step: "Read the page", engine: "Tesseract", pages: 2, credits: 0, local: true, ai: false, at: "2026-12-01T10:40:05Z" },
+    { step: "Read the page again", engine: "PaddleOCR", pages: 1, credits: 0, local: true, ai: false, at: "2026-12-01T10:40:09Z" },
+    { step: "Read the fields", engine: "Rules extractor", pages: 2, credits: 0, local: true, ai: false, at: "2026-12-01T10:40:12Z" },
+  ],
+};
+
+/** Files the sample DocFlow held at intake. */
+const SAMPLE_HELD: HeldFile[] = [
+  { id: "q1", fileName: "INV-88412.pdf", processId: "ap-invoices", processName: "AP invoices", cameIn: "by e-mail", at: "2026-12-01T08:15:00Z", reason: "executable",
+    reasonText: "It is a program, not a document", message: "It is a program, not a document: a Windows program", size: 421_888, status: "held", canRelease: false },
+  { id: "q2", fileName: "Order form 2026.docx", processId: "ap-invoices", processName: "AP invoices", cameIn: "from a folder", at: "2026-12-01T07:52:00Z", reason: "macros",
+    reasonText: "An Office file with macros", message: "An Office file with macros", size: 90_112, status: "held", canRelease: true },
+  { id: "q3", fileName: "invoice-scan-17.pdf", processId: "ap-invoices", processName: "AP invoices", cameIn: "by upload", at: "2026-11-28T09:30:00Z", reason: "active_content",
+    reasonText: "The PDF has JavaScript or starts a program", message: "The PDF has JavaScript or starts a program", size: 204_800, status: "released",
+    decidedBy: "Omar Ali", decidedAt: "2026-11-28T10:02:00Z", documentId: "scan_0457", canRelease: true },
+];
+
+const SAMPLE_PLUGINS: Plugin[] = [
+  { id: "text-files", name: "Text files", kind: "reader", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", inputs: ["text/plain", "text/csv", "application/json", "text/markdown", "message/rfc822"],
+    outputs: [DOC], costPerUnit: {}, masksPersonalData: false, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "docling", name: "Docling reader", kind: "reader", runtime: "http", offline: true, runsLocally: true, license: "MIT", inputs: OFFICE, outputs: [DOC], costPerUnit: {},
+    masksPersonalData: false, endpoint: "http://127.0.0.1:8087", available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0",
+    notes: "Runs as its own service: hosts/docling in the DocFlow folder (windows/docling-host.bat, or the docling-host service in docker-compose.yml). PDFs and images stay with the other readers." },
+  { id: "pdf-text", name: "PDF text layer", kind: "reader", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", inputs: ["application/pdf"], outputs: [DOC],
+    costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "tesseract", name: "Tesseract OCR", kind: "reader", runtime: "inprocess", offline: true, runsLocally: true, license: "Apache-2.0", inputs: ["application/pdf", "image/*"],
+    outputs: [DOC], costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "builtin-rules", name: "Rules", kind: "extractor", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", inputs: [DOC], outputs: [FIELDS],
+    costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "llm-local", name: "Local AI model", kind: "extractor", runtime: "inprocess", offline: true, runsLocally: true, license: "Built in", capabilities: ["extract_schema", "classify"],
+    inputs: [DOC], outputs: [FIELDS], costPerUnit: {}, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "ooa-ai", name: "AI through One CommandCenter", kind: "extractor", runtime: "inprocess", offline: false, runsLocally: true, license: "Built in", capabilities: ["extract_schema", "classify"],
+    inputs: [DOC], outputs: [FIELDS], costUnit: "token", costPerUnit: {}, masksPersonalData: true, available: true, checkedAt: "2026-12-01T10:41:00Z", contractVersion: "2.0" },
+  { id: "azure-di", name: "Azure Document Intelligence", kind: "reader", runtime: "inprocess", offline: false, runsLocally: false, license: "Commercial", inputs: ["application/pdf", "image/*"],
+    outputs: [DOC], costPerUnit: { layout: 5 }, available: false, reason: "cloud opt-in is off", contractVersion: "2.0" },
+  { id: "claude", name: "Claude", kind: "extractor", runtime: "inprocess", offline: false, runsLocally: false, license: "Commercial", inputs: [DOC], outputs: [FIELDS],
+    costUnit: "token", costPerUnit: { extract_schema: 1 }, available: false, reason: "no API key", contractVersion: "2.0" },
+];
 
 /** A test set as SampleApi keeps it (counts and the last run are worked out). */
 type SetHead = Omit<TestSet, "itemCount" | "lastRun" | "items">;
@@ -937,11 +1338,22 @@ export const EXTRACT_PER_1000: Record<string, number> = {
   "claude-opus-5-5": 32, "claude-sonnet-5-5": 16, "claude-haiku-5-5": 0.8,
 };
 
-export function estimate(pages: number, cloudShare: number, fieldShare: number, cloudOcr: string, extraction: string) {
+/** Prices per 1,000 pages as DocFlow has them (its list prices, or the administrator's own), in DocFlow's currency. */
+export interface PriceList { currency: string; ocr: Record<string, number>; extract: Record<string, number> }
+/** The list prices above, in US dollars: used when DocFlow gives none (the sample screens, an older DocFlow). */
+export const LIST_PRICES: PriceList = { currency: "USD", ocr: CLOUD_OCR_PER_1000, extract: EXTRACT_PER_1000 };
+
+export function estimate(pages: number, cloudShare: number, fieldShare: number, cloudOcr: string, extraction: string, prices: PriceList = LIST_PRICES) {
   const cloudPages = Math.round(pages * cloudShare);
   const fieldPages = Math.round(pages * fieldShare);
-  const ocr = (CLOUD_OCR_PER_1000[cloudOcr] ?? 0) * cloudPages / 1000;
-  const fields = (EXTRACT_PER_1000[extraction] ?? 0) * fieldPages / 1000;
-  return { localPages: pages - cloudPages, cloudPages, fieldPages, ocr, fields, total: Math.round((ocr + fields) * 100) / 100,
-    ocrRate: CLOUD_OCR_PER_1000[cloudOcr] ?? 0, fieldRate: EXTRACT_PER_1000[extraction] ?? 0 };
+  const ocrRate = prices.ocr[cloudOcr] ?? 0, fieldRate = prices.extract[extraction] ?? 0;
+  const ocr = ocrRate * cloudPages / 1000;
+  const fields = fieldRate * fieldPages / 1000;
+  return { localPages: pages - cloudPages, cloudPages, fieldPages, ocr, fields, total: Math.round((ocr + fields) * 100) / 100, ocrRate, fieldRate };
+}
+
+/** An amount in the price currency, written the way the person's browser writes money. */
+export function money(v: number, currency = "USD") {
+  try { return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v); }
+  catch { return `${currency} ${v.toFixed(2)}`; }
 }

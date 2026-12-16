@@ -35,7 +35,7 @@ export type FieldSpec = {
   "x-ooa-visible-when"?: Record<string, unknown[]>;
   /** Names the input had before it was renamed; Studio moves a value under one to the current name. */
   "x-ooa-former-names"?: string[];
-  /** The value a new step gets (AA's safer default); saved steps keep "default". */
+  /** The value a new step gets (the safer default); saved steps keep "default". */
   "x-ooa-new-step-default"?: unknown;
   /** How a ticked Yes/No looks: danger (replaces or removes), add (creates or adds) or plain. */
   "x-ooa-tone"?: "danger" | "add" | "plain";
@@ -68,7 +68,9 @@ export type PackageManifest = { id: string; name: string; version: string; descr
 
 /** A variable: in_out is both an input and an output; local (or none) is a working value inside the agent. */
 export type FlowVariable = { name: string; type: string; direction?: "input" | "output" | "in_out" | "local"; default?: unknown; description?: string;
-  required?: boolean; enum?: unknown[]; kpi?: boolean };
+  required?: boolean; enum?: unknown[]; kpi?: boolean;
+  /** Phase 2.12: the value is masked in logs, events, debug views and run history. */
+  private?: boolean };
 /** A saved connection: a connector's address and settings, with vault references (folder/credential/attribute) for its secrets. */
 export type SavedConnection = { name: string; package: string; description?: string; values?: Record<string, unknown>; credentials?: Record<string, string> };
 /** A custom connector made from an OpenAPI, Swagger or Postman file (in the workspace's connectors folder). */
@@ -97,7 +99,7 @@ export type FlowStep = {
   /** Switch: the cases, tried in order (a case value is a value to compare, or a condition when match is expression), and the default steps. */
   cases?: { values?: unknown[]; children?: FlowStep[] }[]; default?: FlowStep[];
   /**
-   * G1 (AA parity): Watch for interruptions (core/interrupt_scope) and a trigger loop (core/loop over "triggers") hold
+   * G1: Watch for interruptions (core/interrupt_scope) and a trigger loop (core/loop over "triggers") hold
    * handlers: each with its own steps, run when its condition (when) becomes true, or for each event of its trigger.
    */
   handlers?: FlowHandler[];
@@ -109,11 +111,16 @@ export type FlowState = { name: string; description?: string; final?: boolean; e
 /** A way out of a state: taken when its condition is true (always, without one); its steps run on the way to state `to`. */
 export type FlowTransition = { to: string; when?: unknown; steps?: FlowStep[] };
 /** How the agent is shown, kept apart from what it does: folded blocks (as Classic Studio keeps them). */
-export type FlowUi = { collapsed?: string[]; breakpoints?: string[]; [key: string]: unknown };
+export type FlowUi = { collapsed?: string[]; breakpoints?: (string | Breakpoint)[]; [key: string]: unknown };
+/**
+ * A breakpoint with options (Phase 2.5): switched off (kept, skipped), a condition that must be true, the hit it stops
+ * on, or a log message (a logpoint: writes to the run log, with $name$ filled in, and does not stop).
+ */
+export type Breakpoint = { step: string; enabled?: boolean; condition?: string; hitCount?: number; log?: string };
 /** A named list of steps inside an agent, run by a Run subflow step; it shares the agent's variables. */
 export type Subflow = { name: string; description?: string; steps: FlowStep[] };
 export type Flow = { kind: string; id: string; name: string; description?: string; tags?: string[]; variables?: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError; ui?: FlowUi;
-  /** Files kept in One CommandCenter that go to the runner with the agent, at the same path (F1, AA's Control Room files). */
+  /** Files kept in One CommandCenter that go to the runner with the agent, at the same path (F1, server files). */
   files?: string[];
   /** The agent's default when a step fails outside a Try (C3): stop or continue, and trying actions again. */
   errorHandling?: { default?: "stop" | "continue"; retry?: RetryPolicy } };
@@ -127,10 +134,29 @@ export type RetryPolicy = { max?: number; backoff?: "fixed" | "exponential"; del
 export type FlowOnError = { as?: string; message_to?: string; line_to?: string; steps: FlowStep[]; then?: "fail" | "succeed"; screenshot?: boolean | string };
 
 /** An agent to start from (Create > Start from): its variables and steps are copied into the new agent. */
+/** One entry of Help > What's new (Phase 1.9): when, what, one line, and a docs page (a path under the docs address). */
+export type WhatsNewEntry = { date: string; title: string; text: string; doc?: string };
+/** Phase 2.10: a named group of steps to insert again, with the variables they use. */
+export type Snippet = { name: string; description?: string; steps: FlowStep[]; variables: FlowVariable[]; builtIn?: boolean };
+/** Phase 2.11: a Run agent step in a caller that maps a renamed input (inputs) or output (output_map); clash when the new name is already there. */
+export type RenameIoKey = { where: "inputs" | "output_map"; from: string; to: string; clash: boolean };
+export type RenameIoCaller = { path: string; name: string; steps: { step: string; line: number; keys: RenameIoKey[] }[]; readOnly?: string };
+export type RenameIoResult = { callers: RenameIoCaller[]; repositoryOnly: { path: string; folder: string }[];
+  changed?: { path: string; keys: number }[]; skipped?: { path: string; why: string }[] };
 export type Blueprint = { id: string; name: string; description: string; variables: FlowVariable[]; steps: FlowStep[]; subflows?: Subflow[]; onError?: FlowOnError };
 
 /** Something the check on save found: the step, the field, what is wrong and how to fix it. */
-export type Problem = { stepId?: string; path?: string; message: string; suggestedFix?: string };
+export type Problem = { stepId?: string; path?: string; message: string; suggestedFix?: string;
+  /** Phase 2.8: the code analysis rule that found it (empty_catch, …); schema problems have none. */
+  rule?: string;
+  /** Phase 2.8: how serious; schema problems are errors. */
+  severity?: "error" | "warning" | "info" };
+/** Phase 2.8: code analysis of an agent for the Problems tab (POST cr/analyze). */
+export type CodeAnalysisReport = { violations: { rule: string; severity: string; step?: string | null; message: string }[];
+  /** The policy used: the folder's when signed in, else the default. */
+  policy?: string;
+  /** False: run here with the built-in rules, because Studio is not signed in to One CommandCenter. */
+  signed_in: boolean };
 
 /** One thing a run reported: a step started, finished or failed, a log line, a variable set, the run ended. */
 export type RunEvent = { seq: number; type: string; stepId?: string | null; ts?: string; data?: Record<string, unknown> };
@@ -140,15 +166,23 @@ export type RunResult = { status: string; outputs?: Record<string, unknown>; err
 /** Where a debugged run is stopped, and the values it holds there. */
 export type DebugState = { stepId: string; action: string; reason?: string; variables?: Record<string, unknown>;
   /** The agent it stopped in (its id) and how deep: 0 the agent being debugged, 1 an agent it runs, and so on. */
-  automation?: string; depth?: number };
+  automation?: string; depth?: number;
+  /** Stopped by Break when a step fails (Phase 2.7): the step's error, masked; the reason then starts "step failed". */
+  error?: { code?: string; message?: string; fix?: string } };
 export type RunState = { run_id: string; state: string; debug?: DebugState; elapsed_ms: number; events: RunEvent[]; result?: RunResult };
+/** One expression worked out at a pause (Phase 2.6): its value, or why it could not be. */
+export type EvalResult = { expression: string; value?: unknown; error?: { code: string; message: string } };
 /**
  * How a run starts: debugging (with breakpoints), from a step (start_at) or only one step (only_step); the skipped
  * steps' variables take the values the last run here had at that step, unless carry_over is false (their defaults).
  */
 /** run_window (item 1, 21 Nov 2026): the run window on the desktop for a run that is not debugged; false or absent: none. */
 export type RunWindowSize = "small" | "medium" | "large";
-export type RunOptions = { debug?: boolean; breakpoints?: string[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
+export type RunOptions = { debug?: boolean; breakpoints?: (string | Breakpoint)[]; stopAtStart?: boolean; start_at?: string; only_step?: string; carry_over?: boolean;
+  /** Debug only: a one-time breakpoint on this step (the step menu's Run to here, Phase 1.6). */
+  run_to?: string;
+  /** Debug settings (Phase 2.7), debug runs only: a wait before each step, outlined UI targets, a stop when a step fails. */
+  step_delay_ms?: number; highlight_targets?: boolean; break_on_failure?: boolean;
   run_window?: false | { size: RunWindowSize } };
 /** One handler of Watch for interruptions (when, max_times) or of a trigger loop (trigger, args, as). */
 export type FlowHandler = { name?: string; when?: unknown; max_times?: number; trigger?: string; args?: Record<string, unknown>; as?: string; disabled?: boolean; children?: FlowStep[] };
@@ -174,24 +208,36 @@ export type Proposal = { steps?: FlowStep[]; variables?: FlowVariable[]; notes?:
  */
 export type ModelConnection = { name: string; provider: string; model?: string; base_url?: string; api_key_env?: string; api_key?: { $credential: string }; description?: string };
 export type ModelConnections = { default: string; connections: ModelConnection[] };
+/** An outside tool (MCP server or A2A agent) in One CommandCenter's registry, as Studio's picker gets it: no address. */
+export type OutsideToolEntry = { name: string; kind: string; folder: string | null; description?: string | null; enabled: boolean };
 
 /** One CommandCenter link: signed in or not, and when Studio and One CommandCenter run together, the browser's own sign-in. */
 export type CrStatus = { connected: boolean; url?: string | null; user?: { username: string } | null; sameServer?: boolean };
 /** An agent in One CommandCenter agent repository (the public one): its latest version, and who has it checked out. */
-/** The repository's facts for a list's columns (AA's Public list): labels, code analysis, platform, size, who changed it last. */
+/** The repository's facts for a list's columns (the Public list): labels, code analysis, platform, size, who changed it last. */
 export type RepoFacts = { labels?: { label: string; version: number }[]; analysis?: { errors: number; warnings: number }; platform?: "Windows" | "Any";
   size?: number; updated?: string; updated_by?: string };
 export type RepoAgent = { path: string; latest_version: number; production_version?: number | null; locked_by?: string | null } & RepoFacts;
-/** A private copy's state against the repository, as AA's statuses (1 Nov 2026). "linked": signed out, so the locks are not known. */
+/** A private copy's state against the repository (statuses, 1 Nov 2026). "linked": signed out, so the locks are not known. */
 export type RepoState = { status: "new" | "linked" | "checked_out" | "checked_out_edited" | "checked_in" | "edited" | "cloned"; path: string; locked_by?: string;
   latest_version?: number; production_version?: number | null } & RepoFacts;
 /** A file kept in One CommandCenter's repository. */
 export type RepoFile = { path: string; folder?: string; size?: number; updated?: string; updated_by?: string; version?: number };
 export type RepoVersion = { version: number; author: string; created: string; comment?: string };
+/**
+ * Phase 4.4: what Suggest sends for a "What changed" note: steps, variables and settings by name (a step also by its
+ * command, a changed one with its changed fields' names), never a value.
+ */
+export type ChangeOutline = {
+  steps: { change: "added" | "removed" | "moved" | "changed"; name: string; action: string; fields?: string[] }[];
+  variables: { change: "added" | "removed" | "changed"; name: string; fields?: string[] }[];
+  settings: string[];
+};
 /** A check-in: the new version, and whether it became live or waits for approval first. */
 export type CheckIn = { path: string; version: number; local: string; production: boolean; production_request?: unknown };
 
-export type StudioInfo = { product: string; edition: string; workspace: string; controlRoom: string | null };
+/** update_waiting (S1): this computer's runner has an update ready that waits until OneAgentStudio is closed. */
+export type StudioInfo = { product: string; edition: string; workspace: string; controlRoom: string | null; update_waiting?: boolean };
 
 /** The kinds of item that "Create" makes, as the Studio API names them. */
 /** AiAgent is an agent file made from the AI agent template (one Run AI agent step); see studio/aiAgent.ts. */
@@ -228,6 +274,8 @@ export class StudioApi {
   }
 
   info() { return this.call<StudioInfo>("GET", "info"); }
+  /** Update now (S1): OneAgentStudio on its own closes, so the runner's waiting update can go in. */
+  close() { return this.call<{ closing: boolean }>("POST", "close"); }
   async tree() { return (await this.call<{ tree: WorkspaceNode }>("GET", "tree")).tree; }
   async packages() { return (await this.call<{ packages: PackageManifest[] }>("GET", "packages")).packages; }
   async bot(path: string) { return (await this.call<{ flow: Flow }>("GET", "bot?path=" + encodeURIComponent(path))).flow; }
@@ -240,7 +288,11 @@ export class StudioApi {
   runState(id: string, after: number) { return this.call<RunState>("GET", "runs/" + id + "?after=" + after); }
   runControl(id: string, what: "stop" | "pause" | "resume") { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/" + what); }
   debug(id: string, command: DebugCommand) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/debug", { command }); }
-  setBreakpoints(id: string, ids: string[]) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/breakpoints", { ids }); }
+  setBreakpoints(id: string, ids: (string | Breakpoint)[]) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/breakpoints", { ids }); }
+  /** Phase 2.6: works out expressions at the pause, read-only; values come masked as Debug values are. */
+  async evaluate(id: string, expressions: string[]) { return (await this.call<{ results: EvalResult[] }>("POST", "runs/" + id + "/evaluate", { expressions })).results; }
+  /** Changes a variable while the debugged run is stopped (credentials are refused). */
+  setDebugVariable(id: string, name: string, value: unknown) { return this.call<{ ok: boolean }>("POST", "runs/" + id + "/variable", { name, value }); }
   async triggers() { return (await this.call<{ triggers: Trigger[] }>("GET", "triggers")).triggers; }
   /** Replaces every trigger of the workspace (the server checks each one: folder, schedule, secret). */
   async saveTriggers(list: Trigger[]) { return (await this.call<{ triggers: Trigger[] }>("PUT", "triggers", list)).triggers; }
@@ -274,6 +326,8 @@ export class StudioApi {
   }
   /** The problems the server finds in an agent, without saving it. */
   async validate(flow: Flow) { return (await this.call<{ problems?: Problem[] }>("POST", "validate", flow)).problems ?? []; }
+  /** Phase 2.8: code analysis of an agent, under its folder's policy when signed in (path: where it is in the workspace). */
+  analyze(flow: Flow, path?: string) { return this.call<CodeAnalysisReport>("POST", "cr/analyze", path ? { flow, path } : { flow }); }
   /** A formula's result with the given variable values (Calculate, Set Yes/No); variables it needs that have no value are listed instead. */
   formulaPreview(expr: string, variables: Record<string, unknown>) {
     return this.call<FormulaPreview>("POST", "formula/preview", { expr, variables });
@@ -328,12 +382,27 @@ export class StudioApi {
   addToRepository(b: { repository: string; application: string; screen: string; name: string; description?: string; object: unknown; replace?: boolean }) {
     return this.call<ObjectRef>("POST", "objects/add", b);
   }
-  assistantBuild(prompt: string, connection: string, flow: Flow) { return this.call<Proposal>("POST", "assistant/build", { prompt, connection, flow }); }
+  assistantBuild(prompt: string, connection: string, flow: Flow, mode?: string) { return this.call<Proposal>("POST", "assistant/build", { prompt, connection, flow, ...(mode ? { mode } : {}) }); }
+  /** S6: signed in, whether One CommandCenter's Studio assistant uses a OneChat model and the mode it starts on. */
+  assistantInfo() { return this.call<{ via: "cc" | "studio"; onechat_model?: boolean; mode?: string; connection?: string | null }>("GET", "assistant/info"); }
+  /** S6: what the person did with a suggestion; One CommandCenter passes it to the OneChat model only when its Settings allow. */
+  assistantFeedback(request: string, verdict: "inserted" | "discarded", p: Proposal) {
+    return this.call<{ sent: boolean; reason?: string }>("POST", "assistant/feedback", { request, verdict, variables: p.variables ?? [], steps: p.steps ?? [] });
+  }
+  /** Phase 4.4: whether Suggest may be offered in the check-in dialog, and why not (One CommandCenter's answer while signed in). */
+  describeChangeInfo() { return this.call<{ available: boolean; reason?: string; via?: "cc" | "studio" }>("GET", "assistant/describe-change"); }
+  /** Phase 4.4: one or two sentences (at most 300 characters) for "What changed", from the change's outline. */
+  describeChange(o: ChangeOutline & { agent: string; first: boolean }) { return this.call<{ note: string; via?: "cc" | "studio" }>("POST", "assistant/describe-change", o); }
+  /** Phase 4.13: thumbs up or down on the assistant's suggestion; One CommandCenter keeps it while Studio is signed in. */
+  aiFeedback(b: { rating: 1 | -1; comment?: string; ref: string; question?: string; answer?: string }) {
+    return this.call<{ sent: boolean; reason?: string }>("POST", "ai/feedback", b);
+  }
   async agents() { return (await this.call<{ agents: AgentSummary[] }>("GET", "agents")).agents; }
   modelConnections() { return this.call<ModelConnections>("GET", "model-connections"); }
   saveModelConnections(c: ModelConnections) { return this.call<ModelConnections>("PUT", "model-connections", c); }
 
   async blueprints() { return (await this.call<{ blueprints: Blueprint[] }>("GET", "blueprints")).blueprints; }
+  async whatsNew() { return (await this.call<{ entries: WhatsNewEntry[] }>("GET", "whats-new")).entries ?? []; }
   /** Moves an item or folder to the workspace's .trash folder (it can be moved back); returns where it went. */
   async remove(path: string) { return (await this.call<{ path: string }>("POST", "files/delete", { path })).path; }
   /** Renames a file or folder; an item keeps its type (Invoice stays Invoice.form.json). Gives the new path. */
@@ -352,16 +421,42 @@ export class StudioApi {
   }
   crDisconnect() { return this.call<CrStatus>("POST", "cr/disconnect"); }
   /** The repository's agents (matching q), and which workspace file is the private copy of which repository agent. */
+  /** The repository's folders, empty ones too; an older One CommandCenter without them gives none. */
+  /** The outside tools in One CommandCenter the person may see, for the AI agent step's picker; none when not signed in. */
+  async crOutsideTools(): Promise<OutsideToolEntry[]> {
+    const r = await this.call<{ tools?: OutsideToolEntry[] }>("GET", "cr/outside-tools").catch(() => ({ tools: [] as OutsideToolEntry[] }));
+    return r.tools ?? [];
+  }
+  async crFolders(): Promise<string[]> {
+    const r = await this.call<{ folders?: { path: string }[] }>("GET", "cr/folders").catch(() => ({ folders: [] as { path: string }[] }));
+    return (r.folders ?? []).map((f) => f.path).filter(Boolean);
+  }
   async crRepo(q = "") { const r = await this.call<{ bots?: RepoAgent[]; mapping?: Record<string, string> }>("GET", "cr/repo?q=" + encodeURIComponent(q)); return { agents: r.bots ?? [], mapping: r.mapping ?? {} }; }
   async crVersions(path: string) { return (await this.call<{ versions?: RepoVersion[] }>("GET", "cr/versions?path=" + encodeURIComponent(path))).versions ?? []; }
+  /**
+   * Phase 2.11: an agent's input or output renamed. Without apply, the callers' Run agent steps that map the old name;
+   * with apply, those in `only` are rewritten and saved (open tabs are left to the editor).
+   */
+  renameIo(body: { path: string; from: string; to: string; apply?: boolean; only?: string[] }) {
+    return this.call<RenameIoResult>("POST", "refactor/rename-io", body);
+  }
+  /** Phase 2.10: the snippets that ship with Studio (builtIn), then the workspace's own (.ooa/snippets). */
+  async snippets() { return (await this.call<{ snippets?: Snippet[] }>("GET", "snippets")).snippets ?? []; }
+  /** Saves a snippet in the workspace; one with the same name is replaced only with replace. */
+  saveSnippet(s: Snippet & { replace?: boolean }) { return this.call<{ saved: string }>("PUT", "snippets", s); }
+  deleteSnippet(name: string) { return this.call<{ deleted: string }>("DELETE", "snippets?name=" + encodeURIComponent(name)); }
+  /** One version's file from the repository, read only (Phase 2.9: versions compared step by step). */
+  crVersion(path: string, version: number | "latest" | "production") {
+    return this.call<{ path: string; version: number; flow: Flow }>("GET", "cr/version?path=" + encodeURIComponent(path) + "&version=" + encodeURIComponent(String(version)));
+  }
   crCheckout(path: string, version?: number) {
     return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[] }>("POST", "cr/checkout", version ? { path, version } : { path });
   }
-  /** The files kept in One CommandCenter that the person may see (F1: AA's Control Room files). */
+  /** The files kept in One CommandCenter that the person may see (F1: server files). */
   async crFiles() { return (await this.call<{ files?: RepoFile[] }>("GET", "cr/files")).files ?? []; }
-  /** Clone: a read-only private copy that follows the repository (AA's Clone); check it out to change it. */
+  /** Clone: a read-only private copy that follows the repository; check it out to change it. */
   crClone(path: string) { return this.call<{ local: string; path: string; version: number }>("POST", "cr/clone", { path }); }
-  /** Copy to Private: the agent's latest version becomes a new agent of your own at "to" (AA's Copy). */
+  /** Copy to Private: the agent's latest version becomes a new agent of your own at "to". */
   crCopy(path: string, to: string) { return this.call<{ local: string; from: string; version: number; cloned?: string[] }>("POST", "cr/copy", { path, to }); }
   /** Each private copy linked to the repository, with its state (checked out, edited, checked in …); unlinked items are new. */
   crStates() { return this.call<{ states: Record<string, RepoState>; connected: boolean }>("GET", "cr/states"); }

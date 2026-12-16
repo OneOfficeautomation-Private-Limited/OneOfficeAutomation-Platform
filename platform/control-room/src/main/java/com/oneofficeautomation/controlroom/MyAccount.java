@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * My account (13 Nov 2026 round 3, item 9, stage A), as AA's user menu: a person's own profile, where they are signed
+ * My account (13 Nov 2026 round 3, item 9, stage A), the user menu: a person's own profile, where they are signed
  * in, and the runners they work with. Everyone may see their own; nothing here needs a permission and nothing is stored
  * beyond what users, sessions, teams, licence seats and runners already hold. Signing out other sessions is recorded in
  * the Audit Trail.
@@ -20,8 +20,8 @@ final class MyAccount {
     static final String SELF = "self:";
 
     /**
-     * Stage B1, as AA's Edit profile: a person changes their own first name, last name and contact e-mail (the same
-     * checks as Administration > Users: one address belongs to one person). Accounts from single sign-on or a directory
+     * Stage B1, Edit profile: a person changes their own first name, last name and contact e-mail (the same
+     * checks as Manage > Users: one address belongs to one person). Accounts from single sign-on or a directory
      * keep what the provider says.
      */
     void updateProfile(ControlRoom.User u, Map<String, Object> changes, String ip) {
@@ -53,7 +53,7 @@ final class MyAccount {
         cr.audit.record(u.username(), "user.profile", "user", u.username(), done, "ok", ip);
     }
 
-    /** Stage B2, as AA's Default device > Choose: the runners a person may pick (switched on; single-user ones nobody else has). */
+    /** Stage B2, Default device > Choose: the runners a person may pick (switched on; single-user ones nobody else has). */
     List<Map<String, Object>> runnerChoices(ControlRoom.User u) {
         cr.require(u, "devices.choose_own", "choose your own runner");
         List<Map<String, Object>> out = new ArrayList<>();
@@ -80,7 +80,7 @@ final class MyAccount {
     }
 
     /**
-     * Stage B3, as AA's Connect local device: a one-hour, one-time key for the person's own computer. The runner it
+     * Stage B3, Connect local device: a one-hour, one-time key for the person's own computer. The runner it
      * registers is theirs (their local runner) and, if they have none, their default runner (ControlRoom.registerDevice).
      */
     Map<String, Object> connectKey(ControlRoom.User u, String ip) {

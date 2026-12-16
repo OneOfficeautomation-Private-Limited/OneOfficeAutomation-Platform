@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G4 (AA parity, 22 Nov 2026): Reach a goal with several goals one after another, each with its result, a failed one stopping the rest. */
+/** G4 (22 Nov 2026): Reach a goal with several goals one after another, each with its result, a failed one stopping the rest. */
 class WebAgentGoalsG4Test {
     @SuppressWarnings("unchecked")
     @Test void severalGoalsInOneStep() throws Exception {

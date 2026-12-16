@@ -1,0 +1,44 @@
+# OneChat's flow-writing model for the One CommandCenter cloud, environment @T_ENV@ (written by onechat.sh; change the template)
+[Unit]
+Description=OneChat model server for the cloud (@T_ENV@)
+After=network-online.target
+
+[Service]
+Type=simple
+User=@T_USER@
+Group=@T_USER@
+# OOA_ASSISTANT_TOKEN: the model routes need it (root only)
+EnvironmentFile=@T_SECRETS@
+# OC_EXTRA: --fake-model for a stand-in pack (written by onechat.sh)
+EnvironmentFile=@T_RUN@
+Environment=PYTHONUNBUFFERED=1
+# one CPU's worth (CPUQuota): more threads only wait for each other
+Environment=OMP_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+# no outgoing connections at all (onechat-egress.nft)
+ExecStartPre=+/usr/sbin/nft -f @T_ETC@/onechat-egress.nft
+ExecStart=@T_OC_ROOT@/current/venv/bin/python -I @T_OC_ROOT@/current/onechat/assistant/app.py --host 127.0.0.1 --port @T_OC_PORT@ --model-dir @T_OC_ROOT@/current/model/nanochat_base --nanochat @T_OC_ROOT@/current/nanochat --platform @T_OC_ROOT@/current/platform --data-dir @T_OC_ROOT@/data $OC_EXTRA
+WorkingDirectory=@T_OC_ROOT@/current/onechat
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+TimeoutStopSec=30
+# its share of the server, so the product, DocFlow and the website keep theirs
+MemoryMax=@T_MEMORY_MAX@
+CPUQuota=@T_CPU_QUOTA@
+TasksMax=256
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=@T_OC_ROOT@/data
+
+[Install]
+WantedBy=multi-user.target

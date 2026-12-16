@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CredentialExpiry, CrApi, CrUser, VaultCredential, VaultFolder, VaultRequest, VaultStatus } from "../api/cr";
-import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, Select, TextInput, type HelpTopic, PageError } from "../components";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Administration > Credential vault, built as AA's Credentials page (checked against AA's docs, UiPath's credential
- * assets and stores, Blue Prism's Credential Manager, 31 Oct 2026): tabs Credentials, Vault folders (AA's lockers)
+ * Manage > Credential vault (reviewed 31 Oct 2026): tabs Credentials, Vault folders (lockers)
  * and My requests (values each person fills in for their own runs). Values are encrypted and never shown again unless
  * marked not secret; agents get them only while running, and every use is audited. A folder can read its values live
- * from a company vault (HashiCorp, Azure Key Vault, AWS Secrets Manager, CyberArk), as UiPath's credential stores.
+ * from a company vault (HashiCorp, Azure Key Vault, AWS Secrets Manager, CyberArk).
  * Laid out as the design plan's list pattern (applied 31 Oct 2026): a count, tabs, one toolbar, Delete in a bar only
  * while rows are ticked, a ⋯ menu per row.
  * Review round 2 (1 Nov 2026): a credential and a vault folder open as their own pages (Attributes, Details, Your values;
@@ -147,7 +147,7 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   const shown = useMemo(() => {
     const text = (f.q ?? "").trim().toLowerCase();
     return rows.filter((r) => (!text || (key(r) + " " + r.attributes.join(" ") + " " + r.userAttrs.join(" ") + " " + r.owner).toLowerCase().includes(text))
-      && (!f.folder || r.folder.name === f.folder) && (!f.mine || r.userAttrs.some((a) => !r.mine.includes(a))) && (!f.expiry || needsCare(r.exp)));
+      && choiceHas(f.folder, r.folder.name) && (!f.mine || r.userAttrs.some((a) => !r.mine.includes(a))) && (!f.expiry || needsCare(r.exp)));
   }, [rows, f]);
   const chosen = rows.filter((r) => selected.includes(key(r)));
   const canDelete = (r: CredRow) => writer(r.folder) || (r.folder.my_role === "participant" && r.owner === user.username);
@@ -183,14 +183,14 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-vault-title">
       <header className="cc-list-head">
-        <h1 id="cc-vault-title">Credential vault</h1>
+        <PageTitle id="cc-vault-title" name="Credential vault" />
         <HelpButton topic={HELP} /><PageIntro k="page:credentials" />
         {folders && <span className="cc-list-count">{rows.length} credential{rows.length === 1 ? "" : "s"} · {folders.length} vault folder{folders.length === 1 ? "" : "s"}{missing ? " · " + missing + " need your own value" : ""}{expired ? " · " + expired + " expired" : ""}{soon ? " · " + soon + " expiring soon" : ""}</span>}
         <span className="ov-fill" />
         {can("lockers.manage") && <Button kind="secondary" onClick={() => setDialog({ kind: "key" })}>Vault key</Button>}
         {tab === "folders" && (can("lockers.manage") || can("lockers.own")) && <Button kind="primary" onClick={() => setDialog({ kind: "create-folder" })}>Create vault folder</Button>}
         {tab === "credentials" && canCreateCredential && <Button kind="primary" onClick={() => setDialog({ kind: "create-credential" })}>Create credential</Button>}
-      </header>
+      </header><PageTabs />
       <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Credential vault">
         {([["credentials", "Credentials", rows.length], ["folders", "Vault folders", folders?.length ?? 0], ["requests", "My requests", requests.length]] as const).map(([t, l, n]) =>
           <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { setTab(t); setSelected([]); }}>{l}{folders && <span className="ov-cnt">{n}</span>}</button>)}
@@ -201,8 +201,7 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
         <div className="cc-list-tools">
           <div className="cc-list-filters" role="group" aria-label="Filters">
             <span className="cc-list-search"><TextInput type="search" aria-label="Search credentials" placeholder="Search credentials, attributes, owners" value={f.q ?? ""} onChange={(e) => setF({ ...f, q: e.target.value })} /></span>
-            <span className={"cc-chip" + (f.folder ? " is-on" : "")}><Select aria-label="Vault folder" value={f.folder ?? ""} onChange={(e) => setF({ ...f, folder: e.target.value })}
-              options={[{ value: "", label: "Folder: Any" }, ...(folders ?? []).map((x) => ({ value: x.name, label: "Folder: " + x.name }))]} /></span>
+            <ChoiceFilter label="Folder" value={choicesOf(f.folder)} onChange={(v) => setF({ ...f, folder: choiceText(v) })} options={(folders ?? []).map((x) => ({ value: x.name, label: x.name }))} />
             <label className={"cc-chip-check" + (f.mine ? " is-on" : "")}><input type="checkbox" checked={!!f.mine} onChange={(e) => setF({ ...f, mine: e.target.checked ? "1" : "" })} /> Needs my own value</label>
             <label className={"cc-chip-check" + (f.expiry ? " is-on" : "")}><input type="checkbox" checked={!!f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.checked ? "1" : "" })} /> Expired or expiring</label>
             {filtered && <Button kind="plain" onClick={() => setF({})}>Clear filters</Button>}
@@ -292,7 +291,7 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   );
 }
 
-/** Values each person stores for themselves, asked for by the credentials their runs use (AA's user-provided attributes). */
+/** Values each person stores for themselves, asked for by the credentials their runs use (user-provided attributes). */
 function Requests({ api, requests, onSaved }: { api: CrApi; requests: VaultRequest[]; onSaved: (t: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -487,7 +486,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
   );
 }
 
-/** A vault folder's own page: its credentials, its members by place (AA's owners, managers, participants, consumers), and its company vault link. */
+/** A vault folder's own page: its credentials, its members by place (owners, managers, participants, consumers), and its company vault link. */
 function FolderPage({ api, folder: l, onClose, onOpen, onChanged }: { api: CrApi; folder: VaultFolder; onClose: () => void; onOpen: (name: string) => void; onChanged: (t: string, close: boolean) => void }) {
   const [tab, setTab] = useState<"credentials" | "members" | "external">("credentials");
   const who = useCallback(() => principalDirectory(api), [api]);

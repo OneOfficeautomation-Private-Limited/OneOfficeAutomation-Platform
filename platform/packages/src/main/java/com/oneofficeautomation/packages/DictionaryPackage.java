@@ -19,7 +19,7 @@ public final class DictionaryPackage {
             @Input(name = "value", required = false, description = "Value.") Object value,
             @Input(name = "only_if_missing", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Keep the existing value when the key is already there.") boolean onlyIfMissing,
             @Input(name = "position", type = OoaType.NUMBER, required = false, min = 0,
-                    description = "G1 (AA parity): where a new key goes, counted from 0 (0 = first); at the end when empty. A key already there keeps its place.") Integer position) {
+                    description = "Where a new key goes, counted from 0 (0 = first); at the end when empty. A key already there keeps its place.") Integer position) {
         Map<String, Object> out = new LinkedHashMap<>(dict);
         boolean existed = out.containsKey(key);
         Object prev = out.get(key);
@@ -73,7 +73,7 @@ public final class DictionaryPackage {
             @Input(name = "key", type = OoaType.STRING, required = false, description = "Key to remove.") String key,
             @Input(name = "fail_if_missing", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Fail with DICT.KEY_NOT_FOUND when the key is not there.") boolean failIfMissing,
             @Input(name = "position", type = OoaType.NUMBER, required = false, min = 0,
-                    description = "G1 (AA parity): remove the key at this place, counted from 0, instead of naming it.") Integer position) {
+                    description = "Remove the key at this place, counted from 0, instead of naming it.") Integer position) {
         Map<String, Object> out = new LinkedHashMap<>(dict);
         if ((key == null || key.isEmpty()) && position == null)
             throw new ActionException("DICT.NO_KEY", "Give the key to remove, or its position", "Fill in the key, or the position counted from 0.");

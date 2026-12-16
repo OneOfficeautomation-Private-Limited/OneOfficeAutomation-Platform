@@ -28,6 +28,8 @@ Start (zip without the installer, ooa-customer-<version>.zip)
   Double-click START-OOA.cmd. Your browser opens http://localhost:8720.
   The first time, sign in as admin with the one-time password shown in the window, then choose your own password.
   This zip needs Java 21 or later installed; the setup package above brings its own.
+  START-STUDIO.cmd starts OneAgentStudio on its own (http://localhost:8710) and opens it; a runner installed with
+  Install.cmd has it in the Start menu as OneAgentStudio.
 
 Evaluation and license
   Without a license the product runs as a 60-day evaluation, counted from the first start, for 2 developers,

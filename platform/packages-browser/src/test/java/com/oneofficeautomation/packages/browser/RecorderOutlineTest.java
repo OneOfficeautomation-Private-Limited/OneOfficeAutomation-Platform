@@ -62,7 +62,7 @@ class RecorderOutlineTest {
             p.waitForTimeout(600);
             assertEquals("rgb(163, 113, 237)", p.evaluate("document.getElementById('__ooa_hl').style.borderColor"));
 
-            // and the whole view with where the element sits in it, as AA shows a capture
+            // and the whole view with where the element sits in it
             Map<String, Object> ws = (Map<String, Object>) BrowserPackage.capturedObject(events.get(0)).get("window_shot");
             assertTrue(String.valueOf(ws.get("image")).startsWith("/9j/"), "a JPEG");
             double left = ((Number) ws.get("left")).doubleValue(), width = ((Number) ws.get("width")).doubleValue();

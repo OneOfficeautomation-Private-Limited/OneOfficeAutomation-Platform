@@ -33,7 +33,7 @@ import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.util.*;
 
-/** Read and write .xlsx workbooks without Microsoft Office (Apache POI), the equivalent of AA's Excel basic package. */
+/** Read and write .xlsx workbooks without Microsoft Office (Apache POI). */
 @OoaPackage(id = "ooa.excel", name = "Excel", version = "1.0.0",
         description = "Read and write .xlsx workbooks without Microsoft Office installed.")
 public final class ExcelPackage {
@@ -58,12 +58,12 @@ public final class ExcelPackage {
         boolean header = true;
         /** Opened with skip_hidden_sheets: hidden sheets are left out of lists and counts and cannot be used by name. */
         boolean skipHidden;
-        /** G3 (AA parity): opened from a .csv or .txt file; Save writes it back as text with this delimiter. */
+        /** G3: opened from a .csv or .txt file; Save writes it back as text with this delimiter. */
         Character csvDelimiter;
         WorkbookSession(Path path, Workbook wb) { this.path = path; this.wb = wb; }
         @Override public void close() throws IOException { wb.close(); }
 
-        // G3 (AA parity): the Excel desktop steps work on the open workbook through OpenWorkbook
+        // G3: the Excel desktop steps work on the open workbook through OpenWorkbook
         @Override public Path file() { return path; }
         @Override public String activeSheet() { return wb.getSheetName(wb.getActiveSheetIndex()); }
         @Override public void writeCopy(Path target) { writeFile(this, target, null); }
@@ -284,7 +284,7 @@ public final class ExcelPackage {
         String pw = OfficeCrypto.secret(password);
         Workbook wb;
         Character csv = null;
-        if (isCsv(p) && Files.exists(p)) {   // G3 (AA parity): a CSV or text file opens as a workbook of one sheet
+        if (isCsv(p) && Files.exists(p)) {   // G3: a CSV or text file opens as a workbook of one sheet
             String text = readCsvText(p);
             csv = guessDelimiter(text);
             wb = csvWorkbook(text, csv, stem(p));
@@ -733,7 +733,7 @@ public final class ExcelPackage {
             @Input(name = "search_by", type = OoaType.STRING, required = false, defaultValue = "\"rows\"", enumValues = {"rows", "columns"},
                     description = "Order of the results: rows goes across each row first, columns goes down each column first.") String searchBy,
             @Input(name = "start_from", type = OoaType.STRING, required = false, defaultValue = "\"top\"", enumValues = {"top", "active_cell", "cell", "end"},
-                    description = "G3 (AA parity): where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does.") String startFrom,
+                    description = "Where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does.") String startFrom,
             @Input(name = "start_cell", type = OoaType.STRING, required = false, visibleWhen = "start_from=cell", example = "C10", description = "The cell the search starts at.") String startCell) {
         WorkbookSession s = session(ctx, session);
         FormulaEvaluator ev = evaluator(s);
@@ -880,7 +880,7 @@ public final class ExcelPackage {
             panel = "save, fail_if_read_only | session")
     public Map<String, Object> close(ActionContext ctx,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"excel\"", description = "Workbook session.") String session,
-            @Input(name = "save", type = OoaType.BOOLEAN, required = false, defaultValue = "false", newStepDefault = "true", description = "Save the changes to the opened file before closing (on for new steps, as AA).") boolean save,
+            @Input(name = "save", type = OoaType.BOOLEAN, required = false, defaultValue = "false", newStepDefault = "true", description = "Save the changes to the opened file before closing (on for new steps).") boolean save,
             @Input(name = "fail_if_read_only", type = OoaType.BOOLEAN, required = false, defaultValue = "true", visibleWhen = "save=true",
                     description = "When the workbook was opened read-only, stop with an error instead of saving; false closes it without saving and logs a warning.") boolean failIfReadOnly) {
         session = ctx.sessionNameOrOnly(session, "excel", WorkbookSession.class);
@@ -2889,7 +2889,7 @@ public final class ExcelPackage {
                     description = "Search order: rows goes across each row first, columns goes down each column first; matters with first_only.") String searchBy,
             @Input(name = "first_only", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Change only the first matching cell in search order.") boolean firstOnly,
             @Input(name = "start_from", type = OoaType.STRING, required = false, defaultValue = "\"top\"", enumValues = {"top", "active_cell", "cell", "end"},
-                    description = "G3 (AA parity): where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does.") String startFrom,
+                    description = "Where the search starts: the top of the sheet, the active cell, a given cell (start_cell), or the end (searching backwards); it goes round to the start, as Excel does.") String startFrom,
             @Input(name = "start_cell", type = OoaType.STRING, required = false, visibleWhen = "start_from=cell", example = "C10", description = "The cell the search starts at.") String startCell) {
         if (find == null || find.isEmpty()) throw new ActionException("EXCEL.EMPTY_FIND", "Text to find is empty", "Give the text to replace.");
         WorkbookSession s = session(ctx, session);

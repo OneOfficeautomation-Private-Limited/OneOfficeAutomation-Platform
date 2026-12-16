@@ -36,20 +36,26 @@ Upgrades need a short downtime of One CommandCenter (no rolling upgrades).
 
 ## 2. Where releases are published
 
-> **Since 2026-10-30** the customer repository is empty: the releases page and template catalogue are offline until the
-> next release is published (releases v0.1.0 and v0.1.1 stay under the repository's Releases). The steps below publish
-> them again.
+Customers download releases from the downloads site, `https://downloads.oneofficeautomation.com`. It lists the
+releases newest first (previews marked), with each file's size and SHA-256 and the release notes, and offers the
+installers only to signed-in people whose licences cover them (scripts use a download key). Checksums appear only for
+releases whose signed manifest checks out; drafts are not listed. Licence files are never published: each customer
+downloads its own `.lic` file from the licenses portal, `https://licenses.oneofficeautomation.com`
+([functional/13](../functional/13-licensing-and-editions.md), section 11), and a new install without one runs the 60-day
+evaluation.
 
-Releases are on the public releases page `https://oneofficeautomation-private-limited.github.io/OneOfficeAutomation-Customer-Build/`, which lists every
-release newest first (previews marked) with each file's download link, size and SHA-256, and `releases.json` for
-scripts. Checksums appear only for releases whose signed manifest checks out; drafts are not listed, and only
-`https` links are made. Licence files are never published; each customer receives its own `.lic` file directly from
-the vendor, and a new install without one runs the 60-day evaluation.
+Behind it, each release is a GitHub release of the public repository
+`OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build`, tagged `v<version>` (a sandbox preview:
+`v<version>-preview`, marked as a pre-release). It holds the signed manifest and the SBOM, so anyone can check a
+download; the installers go to the downloads server's private folder (section 14). That repository also holds the
+customer-facing `README.md`, `INSTALL.md` and `RELEASES.md`, and its GitHub Pages address
+(`https://oneofficeautomation-private-limited.github.io/OneOfficeAutomation-Customer-Build/`) serves the releases list,
+`releases.json` for scripts and the template catalogue. Source code, tests and the vendor's licence tools stay in the
+development repository and are never published.
 
-The files themselves are GitHub releases of the public repository `OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build`, tagged
-`v<version>` (a sandbox preview: `v<version>-preview`, marked as a pre-release). That repository also holds the
-customer-facing `README.md`, `INSTALL.md` and `RELEASES.md` (what changed in each release). Source code, tests and the
-vendor's licence tools stay in the development repository and are never published.
+> **Before 1.0** (December 2026): the earlier releases (v0.1.0 and v0.1.1) were removed from the customer repository,
+> so it has no releases until 1.0.0 is published, and its Pages address forwards to the downloads site. The first
+> publish replaces that forwarding page with the releases list.
 
 ## 3. What a release contains
 
@@ -73,7 +79,7 @@ download matters, install from the setup package.
 With any installed release:
 
 ```
-ooa release verify ooa-0.2.0.manifest.json [--dir C:\downloads]
+ooa release verify ooa-1.0.0.manifest.json [--dir C:\downloads]
 ```
 
 | Output line | Meaning |
@@ -85,7 +91,7 @@ ooa release verify ooa-0.2.0.manifest.json [--dir C:\downloads]
 
 An edited manifest is refused as a whole (`RELEASE.BAD_SIGNATURE`). Exit code: 0 when no file failed; 2 when a file
 failed, the signature is bad or the manifest is missing. Without an earlier install, compare SHA-256 values from the
-releases page: `certutil -hashfile FILE SHA256` (Windows) or `sha256sum FILE` (Linux).
+downloads site: `certutil -hashfile FILE SHA256` (Windows) or `sha256sum FILE` (Linux).
 
 ## 5. The software bill of materials
 
@@ -99,7 +105,7 @@ check its version with `runtime\bin\java -version`.
    production.
 2. Export your agents from production (Export / promote, with the agents they call) and import them into the
    sandbox.
-3. Run your agent tests (Build > Agent tests) for a quick pass or fail, and your own checks.
+3. Run your main agents by hand on the sandbox's runners, and your own checks.
 4. Report problems. Three weeks later the same version is published as final (or a fix version if something
    changed).
 
@@ -205,8 +211,10 @@ This section is for ONEOFFICEAUTOMATION's own release manager. Customers do not 
 
 ### Publishing a release
 
-1. Raise `version` in `platform\build.gradle.kts` (for example from `0.2.0` to `0.3.0`). The product's own version
+1. Raise `version` in `platform\build.gradle.kts` (for example from `1.0.0` to `1.1.0`). The product's own version
    comes from this line. A version can be published only once: the script refuses a tag that exists already.
+   Between releases the line carries a development version such as `1.0.0-dev`. The script refuses to publish one:
+   set the release version (`1.0.0`) and commit it first, and after publishing set the next one (`1.1.0-dev`).
 2. Write what changed at the top of `RELEASES.md` in `OneOfficeAutomation-Customer-Build`, then commit and push that repository.
 3. From the `platform` folder run:
    ```
@@ -221,6 +229,8 @@ This section is for ONEOFFICEAUTOMATION's own release manager. Customers do not 
 | `-Preview` | Publishes `v<version>-preview` as a GitHub pre-release, the sandbox preview (section 6), about three weeks before the final release of the same version |
 | `-PageOnly` | Only refreshes the releases page and template catalogue |
 | `-SigningKey FILE` | Another place for the vendor key |
+| `-Installers server` / `github` | Where the two zips go. `server` (the default): the downloads server's private folder, handed out only after the licence check; the public GitHub release gets only the manifest and the SBOM. `github`: attached to the GitHub release as before |
+| `-Server USER@HOST`, `-ServerPort N`, `-SshKey FILE` | The downloads server for `-Installers server` (default: the environment variables `OOA_DOWNLOADS_SSH`, `OOA_DOWNLOADS_SSH_PORT` (22), `OOA_DOWNLOADS_SSH_KEY`). The deploy user of the VPS; the key stays on this PC |
 | `-Repository OWNER/NAME` | Another release repository (default `OneOfficeautomation-Private-Limited/OneOfficeAutomation-Customer-Build`) |
 
 What the script does, in order:
@@ -231,12 +241,24 @@ What the script does, in order:
 3. Opens both zips and **stops** if either holds the vendor tools (`vendor-tools`), a `private.key` or a `.lic` file.
 4. Copies the two zips and the SBOM (as `ooa-<version>-sbom.cdx.json`) into `cli\build\release-<version>`, signs the
    manifest `ooa-<version>.manifest.json` over them with `ooa release sign` and the vendor key, and checks it at once
-   with `ooa release verify`.
-5. Signs in to GitHub with the credential git already uses.
-6. Creates release `v<version>` (or `v<version>-preview`) on the `main` branch, with install instructions and the short
+   with `ooa release verify`. Each file in the manifest carries who may download it from downloads.oneofficeautomation.com
+   (`requires`: `public`, `any-licence`, `edition:<Edition>` or `feature:<code>`), set with `-Requires` (default: the
+   SBOM and certificates `public`, everything else `any-licence`). It is signed with the list, so it cannot be changed
+   afterwards; the downloads site checks it against the person's licences (Licenses portal, entitlements API).
+5. With `-Installers server` (the default), copies the two zips over SSH to `/srv/portals/downloads/files/<tag>/`
+   on the downloads server: each under a hidden name, its SHA-256 checked on the server, then renamed. Nothing is
+   published when this fails.
+6. Signs in to GitHub with the credential git already uses.
+7. Creates release `v<version>` (or `v<version>-preview`) on the `main` branch, with install instructions and the short
    commit id of the source it was built from in the release text.
-7. Uploads `ooa-customer-<version>.zip`, `ooa-setup-<version>.zip`, the manifest and the SBOM.
-8. Unless `-Draft`, refreshes the releases page (below).
+8. Uploads the manifest and the SBOM, and with `-Installers github` also `ooa-customer-<version>.zip` and
+   `ooa-setup-<version>.zip`.
+9. Unless `-Draft`, refreshes the releases page (below) and tells the downloads site to rebuild.
+
+The downloads site lists every file of the signed manifest. A file the GitHub release does not hold (the zips, since
+licence-based downloads step L8) gets only its licence-checked `/get/` link there, and the site's deploy checks that it
+is on the server. The public releases page below lists the manifest and the SBOM of such a release, so customers can
+still check a download.
 
 ### The releases page and template catalogue
 
@@ -275,8 +297,8 @@ Center service with a runner service, and uninstalls it (`scripts\test-msi.ps1`)
 
 ### After publishing
 
-- Tell customers the releases page address; it lists every release.
-- Licence files are never attached to a release: send each customer its own `.lic` file
+- Tell customers the downloads site address, `https://downloads.oneofficeautomation.com`; it lists every release.
+- Licence files are never attached to a release: each customer downloads its own `.lic` file from the licenses portal
   ([functional/13](../functional/13-licensing-and-editions.md), section 11).
 - For a feature release, publish with `-Preview` first, fix what the sandboxes find, then publish the same version
   without `-Preview` three weeks later (or a new fix version if anything changed).

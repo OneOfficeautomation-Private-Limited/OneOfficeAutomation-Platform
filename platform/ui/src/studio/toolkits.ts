@@ -149,7 +149,24 @@ export function allInstalled(steps: FlowStep[], packages: PackageManifest[]): bo
  * other part (Else if, Else, Catch, Finally), which can be selected and dropped on.
  */
 export type StepRow = { kind: "step"; n: number; depth: number; step: FlowStep; folded: boolean; hidden: number }
-  | { kind: "section"; depth: number; label: string; stepId: string; part: Part };
+  | { kind: "section"; depth: number; label: string; stepId: string; part: Part }
+  /** Phase 2.2: the thin closing row of a block ("End If"); not a step, n is the block's line. */
+  | { kind: "end"; depth: number; label: string; stepId: string; n: number };
+
+/**
+ * What stepRows draws besides the steps (Phase 2.2): ends adds an End row after each If, Loop, While, Try and Switch;
+ * showElse lists the Ifs whose Else is drawn though it has no steps (an empty Else is not drawn otherwise).
+ */
+export type RowOptions = { ends?: boolean; showElse?: ReadonlySet<string> };
+
+/** The closing row's words for a block that has one: "End If", "End Loop", "End While", "End Try", "End Switch". */
+export function endLabel(step: FlowStep): string | undefined {
+  if (step.action === "core/if") return "End If";
+  if (step.action === "core/loop") return step.args?.iterator === "while" ? "End While" : "End Loop";
+  if (step.action === "core/try") return "End Try";
+  if (step.action === "core/switch") return "End Switch";
+  return undefined;
+}
 
 /**
  * A handler's heading (G1): Watch for interruptions "Pop-up: when Window exists", a trigger loop "Invoices: each event of
@@ -171,20 +188,21 @@ export function handlerText(step: FlowStep, k: number, packages: PackageManifest
 const countSteps = (s: FlowStep): number => innerLists(s).reduce((n, l) => n + l.reduce((m, x) => m + 1 + countSteps(x), 0), 0);
 
 /** Flattens the steps for the numbered view, in the order they run. Line numbers count the steps of folded blocks too. */
-export function stepRows(steps: FlowStep[], folded: Set<string> = new Set(), first = 0, packages: PackageManifest[] = []): StepRow[] {
+export function stepRows(steps: FlowStep[], folded: Set<string> = new Set(), first = 0, packages: PackageManifest[] = [], opts: RowOptions = {}): StepRow[] {
   const rows: StepRow[] = [];
   let n = first;
   const walk = (list: FlowStep[] | undefined, depth: number) => {
     for (const s of list ?? []) {
       const fold = folded.has(s.id) && innerLists(s).length > 0;
       const hidden = fold ? countSteps(s) : 0;
-      rows.push({ kind: "step", n: ++n, depth, step: s, folded: fold, hidden });
+      const line = ++n;
+      rows.push({ kind: "step", n: line, depth, step: s, folded: fold, hidden });
       if (fold) { n += hidden; continue; }
       walk(s.children, depth + 1);
       const sec = (label: string, part: Part, inner: FlowStep[] | undefined) => { rows.push({ kind: "section", depth: depth + 1, label, stepId: s.id, part }); walk(inner, depth + 1); };
       (s.handlers ?? []).forEach((h, k) => sec(handlerText(s, k, packages), `handlers:${k}`, h.children));
       (s.elseIf ?? []).forEach((b, k) => sec("Else if " + conditionText(b.condition), `elseIf:${k}`, b.children));
-      if (s.else) sec("Else", "else", s.else);
+      if (s.else?.length || (s.else && opts.showElse?.has(s.id))) sec("Else", "else", s.else);   // an empty Else is not drawn (Phase 2.2)
       (s.catch ?? []).forEach((c, k) => sec(c.codes?.length ? "Catch " + c.codes.join(", ") : "Catch (any error)", `catch:${k}`, c.children));
       if (s.finally) sec("Finally (always)", "finally", s.finally);
       (s.cases ?? []).forEach((c, k) => sec(caseText(c.values, s.args?.match), `cases:${k}`, c.children));
@@ -197,6 +215,8 @@ export function stepRows(steps: FlowStep[], folded: Set<string> = new Set(), fir
           walk(t.steps, depth + 2);
         });
       });
+      const end = opts.ends ? endLabel(s) : undefined;
+      if (end) rows.push({ kind: "end", depth, label: end, stepId: s.id, n: line });
     }
   };
   walk(steps, 0);
@@ -207,11 +227,11 @@ export function stepRows(steps: FlowStep[], folded: Set<string> = new Set(), fir
  * The rows of the whole agent: its steps, then its error handler's (On error), numbered on from the last line as the
  * runner numbers them; handlerFrom is where the handler's rows start.
  */
-export function agentRows(flow: Flow, folded: Set<string> = new Set(), packages: PackageManifest[] = []): { rows: StepRow[]; handlerFrom: number } {
-  const main = stepRows(flow.steps, folded, 0, packages);
+export function agentRows(flow: Flow, folded: Set<string> = new Set(), packages: PackageManifest[] = [], opts: RowOptions = {}): { rows: StepRow[]; handlerFrom: number } {
+  const main = stepRows(flow.steps, folded, 0, packages, opts);
   if (!flow.onError) return { rows: main, handlerFrom: main.length };
   const lines = flow.steps.reduce((n, s) => n + 1 + countSteps(s), 0);
-  return { rows: [...main, ...stepRows(flow.onError.steps ?? [], folded, lines, packages)], handlerFrom: main.length };
+  return { rows: [...main, ...stepRows(flow.onError.steps ?? [], folded, lines, packages, opts)], handlerFrom: main.length };
 }
 
 // Comparisons in words, as Classic Studio wrote them, so a step reads the same as before.
@@ -299,25 +319,36 @@ export function transitionText(ts: { to?: string; when?: unknown }[], j: number,
   return to + (j === 0 ? " (always)" : " otherwise");
 }
 
-/** A short, readable summary of a step's settings:conditions as sentences, then the first values, then the outputs. */
+/**
+ * One part of a step's summary (Phase 2.2): an input by its name and value ("path", "$workbook"), a sentence with no name
+ * (a condition, a loop, the step's note), or where the outputs are kept (out, "→ $count").
+ */
+export type SummaryPart = { name?: string; value: string; out?: boolean };
+
+/** A short, readable summary of a step's settings: conditions as sentences, then the first values, then the outputs. */
 export function summarize(step: FlowStep, packages: PackageManifest[] = []): string {
-  if (step.note) return step.note;
+  return summaryParts(step, packages).map((p) => p.name ? p.name + ": " + p.value : p.value).join(" · ");
+}
+
+/** The summary in parts, for the step cards' pills; summarize() joins the same parts into the text form. */
+export function summaryParts(step: FlowStep, packages: PackageManifest[] = []): SummaryPart[] {
+  if (step.note) return [{ value: step.note }];
   if (step.action === "core/state_machine") {
     const n = step.states?.length ?? 0;
-    return n + (n === 1 ? " state" : " states") + (n ? ", starts in " + startState(step) : "");
+    return [{ value: n + (n === 1 ? " state" : " states") + (n ? ", starts in " + startState(step) : "") }];
   }
   // a loop over a toolkit's loop type says it in words: "Each file in folder (C:/In) → $file" (C2)
   if (step.action === "core/loop" && typeof step.args?.iterator === "string" && step.args.iterator.includes("/")) {
     const [pid, iid] = step.args.iterator.split("/");
     const name = packages.find((p) => p.id === pid)?.iterators?.find((x) => x.id === iid)?.name ?? step.args.iterator;
     const args = Object.values(isObj(step.args.iterator_args) ? step.args.iterator_args : {}).filter((v) => v !== undefined && v !== "").map((v) => plainValue(v, 40));
-    return name + (args.length ? " (" + args.join(", ") + ")" : "") + (typeof step.args.as === "string" && step.args.as ? " → $" + step.args.as : "");
+    return [{ value: name + (args.length ? " (" + args.join(", ") + ")" : "") + (typeof step.args.as === "string" && step.args.as ? " → $" + step.args.as : "") }];
   }
   if (step.action === "core/set_many" && Array.isArray(step.args?.assignments))
-    return (step.args!.assignments as { variable?: string; value?: unknown }[]).map((r) => varRef((r.variable ?? "?")) + " = " + plainValue(r.value)).join(" · ");
-  const parts = Object.entries(step.args ?? {}).filter(([, v]) => v !== "" && v != null).slice(0, 3)
-    .map(([k, v]) => k === "condition" ? conditionText(v, packages) : `${k.replace(/_/g, " ")}: ${plainValue(v)}`);
+    return (step.args!.assignments as { variable?: string; value?: unknown }[]).map((r) => ({ value: varRef((r.variable ?? "?")) + " = " + plainValue(r.value) }));
+  const parts: SummaryPart[] = Object.entries(step.args ?? {}).filter(([, v]) => v !== "" && v != null).slice(0, 3)
+    .map(([k, v]) => k === "condition" ? { value: conditionText(v, packages) } : { name: k.replace(/_/g, " "), value: plainValue(v) });
   const out = Object.values(step.out ?? {});
-  if (out.length) parts.push("→ $" + out.join(", $"));
-  return parts.join(" · ");
+  if (out.length) parts.push({ value: "→ $" + out.join(", $"), out: true });
+  return parts;
 }

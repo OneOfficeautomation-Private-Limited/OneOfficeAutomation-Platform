@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { displayName } from "./itemTypes";
-import { conditionText, describeAction, plainValue, stepRows, summarize, toolkitMark } from "./toolkits";
+import { conditionText, describeAction, plainValue, stepRows, summarize, summaryParts, toolkitMark } from "./toolkits";
 
 const packages = [{ id: "ooa.excel", name: "Excel", version: "1.0.0", actions: [{ id: "open", name: "Open workbook" }] }];
 
@@ -14,6 +14,37 @@ describe("steps view", () => {
     expect(rows.map((r) => r.kind === "step" ? `${r.n}:${r.step.id}@${r.depth}` : `[${r.label}]@${r.depth}`)).toEqual([
       "1:a@0", "2:t@0", "3:b@1", "[Catch (any error)]@1", "4:c@1", "[Finally (always)]@1", "5:d@1", "6:i@0", "7:e@1", "[Else]@1", "8:f@1",
     ]);
+  });
+
+  it("closes If, Loop, While, Try and Switch with an End row when asked, and hides an empty Else (Phase 2.2)", () => {
+    const steps = [
+      { id: "i", action: "core/if", children: [{ id: "a", action: "core/log" }], else: [] },
+      { id: "w", action: "core/loop", args: { iterator: "while" }, children: [{ id: "t", action: "core/try", children: [{ id: "b", action: "core/log" }], catch: [{ children: [] }] }] },
+      { id: "l", action: "core/loop", children: [] },
+      { id: "s", action: "core/switch", cases: [{ values: ["x"], children: [] }] },
+      { id: "g", action: "core/step", children: [{ id: "c", action: "core/log" }] },
+    ];
+    const show = (rows: ReturnType<typeof stepRows>) => rows.map((r) => r.kind === "step" ? `${r.n}:${r.step.id}@${r.depth}` : r.kind === "end" ? `<${r.label} of ${r.n}>@${r.depth}` : `[${r.label}]@${r.depth}`);
+    expect(show(stepRows(steps, new Set(), 0, [], { ends: true }))).toEqual([
+      "1:i@0", "2:a@1", "<End If of 1>@0",   // the empty Else is not drawn
+      "3:w@0", "4:t@1", "5:b@2", "[Catch (any error)]@2", "<End Try of 4>@1", "<End While of 3>@0",
+      "6:l@0", "<End Loop of 6>@0",
+      "7:s@0", "[Case “x”]@1", "<End Switch of 7>@0",
+      "8:g@0", "9:c@1",   // a step group has no End row
+    ]);
+    // without ends (the console's read-only view) there are none; an Else asked for is drawn while empty; a folded block has no End
+    expect(show(stepRows(steps.slice(0, 1)))).toEqual(["1:i@0", "2:a@1"]);
+    expect(show(stepRows(steps.slice(0, 1), new Set(), 0, [], { ends: true, showElse: new Set(["i"]) }))).toEqual(["1:i@0", "2:a@1", "[Else]@1", "<End If of 1>@0"]);
+    expect(show(stepRows(steps.slice(0, 1), new Set(["i"]), 0, [], { ends: true }))).toEqual(["1:i@0"]);
+  });
+
+  it("gives a step's summary in parts for the pills, the same words as the text (Phase 2.2)", () => {
+    const open = { id: "x", action: "ooa.excel/open", args: { path: "$workbook", sheet: "", password: { source: "credential", name: "xl" } }, out: { table: "invoices" } };
+    expect(summaryParts(open)).toEqual([{ name: "path", value: "$workbook" }, { name: "password", value: "credential xl" }, { value: "→ $invoices", out: true }]);
+    expect(summarize(open)).toBe("path: $workbook · password: credential xl · → $invoices");
+    expect(summaryParts({ id: "i", action: "core/if", args: { condition: { op: "empty", left: "$order" } } })).toEqual([{ value: "$order is empty" }]);
+    expect(summaryParts({ id: "x", action: "core/log", note: "Say hello", args: { message: "hi" } })).toEqual([{ value: "Say hello" }]);
+    expect(summaryParts({ id: "x", action: "core/log" })).toEqual([]);
   });
 
   it("names actions in plain words and marks them by toolkit", () => {

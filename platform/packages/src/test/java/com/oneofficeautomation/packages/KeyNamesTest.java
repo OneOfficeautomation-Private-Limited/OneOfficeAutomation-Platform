@@ -20,7 +20,7 @@ class KeyNamesTest {
         assertEquals("DESKTOP.BAD_KEY", assertThrows(ActionException.class, () -> DesktopPackage.parseKeys("CTRL+WIBBLE")).code());
     }
 
-    @Test void terminalKeysTakeOtherSpellingsAndAaNames() {
+    @Test void terminalKeysTakeOtherSpellingsAndKeyNames() {
         assertEquals("Enter", TerminalPackage.keyAction("KEY_ENTER", false));
         assertEquals("Tab", TerminalPackage.keyAction("NEXTFIELD", false));
         assertEquals("Delete", TerminalPackage.keyAction("Del", false));

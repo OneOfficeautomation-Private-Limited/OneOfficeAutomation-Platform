@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type AgentSummary, type Flow, type ModelConnections, type StudioApi, errorText, runErrorText } from "../api/client";
-import { Button, Field, Icon, SearchSelect, Select, TabPanel, Tabs, TextInput } from "../components";
+import { Button, Field, Icon, SearchSelect, Select, SidePanel, TabPanel, Tabs, TextInput, usePersistent } from "../components";
 import { aiStep } from "./aiAgent";
 import { setArg } from "./flowEdit";
 import { isFinished, type LiveRun } from "./RunPanel";
@@ -40,6 +40,7 @@ export function AiAgentEditor({ api, flow, onEdit, agents, connections, onNewCon
   const a: Args = step.args ?? {};
   const put = (k: string, v: unknown) => onEdit(setArg(flow, step.id, k, v === "" ? undefined : v));
   const [tab, setTab] = useState("instructions");
+  const [tryHidden, setTryHidden] = usePersistent("panel.ai.try.hidden", false);
   const [brief, setBrief] = useState(flow.description ?? "");
   const [drafting, setDrafting] = useState<string | null>(null);
   const [request, setRequest] = useState("");
@@ -110,12 +111,12 @@ export function AiAgentEditor({ api, flow, onEdit, agents, connections, onNewCon
                 {!tools.length && <tr><td colSpan={3} className="st-empty">No tools yet: add the agents it may use.</td></tr>}
               </tbody>
             </table>
-            <Field label="Add an agent as a tool">{(id) => <SearchSelect id={id} value="" placeholder="Search your agents"
+            <Field label="Add an agent as a tool">{(id) => <SearchSelect id={id} value="" placeholder="Search your agents" kind="agents" noun="agents"
               options={agents.filter((x) => x.id && x.id !== flow.id && !tools.includes(x.id)).map((x) => ({ value: x.id, label: x.name, description: agentFolder(x) }))}
               onChange={(v) => { if (v) put("tools", [...tools, v]); }} />}</Field>
           </div></TabPanel>
           <TabPanel value="model"><div className="st-ai-fields">
-            <Field label="Model connection">{(id) => <Select id={id} value={str(a.connection)} onChange={(e) => put("connection", e.target.value)}
+            <Field label="Model connection">{(id) => <Select id={id} value={str(a.connection)} kind="models" noun="connections" onChange={(e) => put("connection", e.target.value)}
               options={[{ value: "", label: connections?.default ? "The default connection (" + connections.default + ")" : "No connection yet" },
                 ...conns.map((c) => ({ value: c.name, label: c.name + " · " + c.provider + (c.model ? " · " + c.model : "") }))]} />}</Field>
             <div><Button kind="secondary" icon="plus" onClick={onNewConnection}>New connection</Button></div>
@@ -135,8 +136,9 @@ export function AiAgentEditor({ api, flow, onEdit, agents, connections, onNewCon
         </Tabs>
       </main>
 
-      <aside className="st-ai-try" aria-label="Try it">
-        <div className="ui-panel-bar"><strong>Try it</strong>{run && <span className={"st-run-state is-" + run.state}>{busy ? "Working" : run.state === "success" ? "Done" : run.state}</span>}</div>
+      {/* fix list 27 Nov, item 4: folds to a strip and back (remembered) */}
+      <SidePanel title="Try it" side="right" collapsed={tryHidden} onToggle={() => setTryHidden(!tryHidden)} className="st-ai-try"
+        actions={run ? <span className={"st-run-state is-" + run.state}>{busy ? "Working" : run.state === "success" ? "Done" : run.state}</span> : undefined}>
         <div className="st-ai-fields">
           <Field label="Request">{(id) => <textarea id={id} className="ui-input ui-textarea" rows={4} value={request} onChange={(e) => setRequest(e.target.value)}
             placeholder="Paste an email, a ticket or a question" />}</Field>
@@ -151,7 +153,7 @@ export function AiAgentEditor({ api, flow, onEdit, agents, connections, onNewCon
             </>}
           </>}
         </div>
-      </aside>
+      </SidePanel>
     </div>
   );
 }

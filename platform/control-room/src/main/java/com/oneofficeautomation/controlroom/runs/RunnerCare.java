@@ -12,7 +12,7 @@ import java.util.*;
 import static com.oneofficeautomation.controlroom.ControlRoom.*;
 
 /**
- * Looking after runners (Runners page; checked against AA Devices, UiPath Machines and Blue Prism Resources):
+ * Looking after runners (Runners page):
  * <ul>
  * <li>Maintenance: a runner takes no new work. {@code drain} lets its runs finish; {@code stop} also stops them
  * (after their current step). Runs already queued for it wait until maintenance ends; a pool sends new runs to its
@@ -127,11 +127,31 @@ public final class RunnerCare {
         return out;
     }
 
+    /** How often a runner's CPU and memory are kept for its history (the Runners tab of Operations). */
+    public static final Duration SAMPLE_EVERY = Duration.ofMinutes(5);
+    private final Map<String, Instant> lastSample = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Keeps a runner's CPU and memory for its history, at most once every 5 minutes (29 Nov 2026, step 8 of the pending
+     * list); runner_usage_retention_days removes old ones. A sample that cannot be stored never stops the heartbeat.
+     */
+    void sample(String id, Integer cpu, Integer mem) {
+        Instant at = now();
+        Instant last = lastSample.get(id);
+        if (last != null && at.isBefore(last.plus(SAMPLE_EVERY))) return;
+        lastSample.put(id, at);
+        try { db.update("INSERT INTO runner_samples (device_id, ts, cpu_pct, mem_pct) VALUES (?,?,?,?)", id, at, cpu, mem); }
+        catch (RuntimeException ignored) { /* a history gap is better than a failed heartbeat */ }
+    }
+
     /** Reads the runner's CPU and memory use from a heartbeat, and adds what it was asked to send. */
     public void heartbeat(Map<String, Object> d, Map<String, Object> info, Map<String, Object> out) {
         String id = (String) d.get("id");
         Integer cpu = percent(info.get("cpu")), mem = percent(info.get("mem"));
-        if (cpu != null || mem != null) db.update("UPDATE devices SET cpu_pct = ?, mem_pct = ? WHERE id = ?", cpu, mem, id);
+        if (cpu != null || mem != null) {
+            db.update("UPDATE devices SET cpu_pct = ?, mem_pct = ? WHERE id = ?", cpu, mem, id);
+            sample(id, cpu, mem);
+        }
         if (d.get("logs_requested") != null) out.put("send_logs", true);
         if (d.get("screen_requested") != null && cr.platform.intSetting("runner_screen_pictures") == 1) out.put("send_screen", true);
         if (d.get("maintenance") != null) out.put("maintenance", d.get("maintenance"));
@@ -146,7 +166,7 @@ public final class RunnerCare {
         boolean logs = kind.equals("logs");
         Map<String, Object> asked = logs ? db.one("SELECT logs_requested AS asked FROM devices WHERE id = ?", id)
             : db.one("SELECT screen_requested AS asked FROM devices WHERE id = ?", id);
-        if (asked == null || asked.get("asked") == null) throw new OoaException("CR.NOT_ASKED", "Nothing was asked of this runner", "Ask the runner for its logs or screen first (Manage > Runners).");
+        if (asked == null || asked.get("asked") == null) throw new OoaException("CR.NOT_ASKED", "Nothing was asked of this runner", "Ask the runner for its logs or screen first (Run > Runners).");
         String error = b.get("error") instanceof String e && !e.isBlank() ? e.substring(0, Math.min(e.length(), 1000)) : null;
         String content = null;
         if (error == null && kind.equals("logs")) {

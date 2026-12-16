@@ -231,4 +231,65 @@ class ControlRoomE2ETest {
             db.close();
         }
     }
+
+    /**
+     * Phase 3.7 over HTTP: a runner's step.healed events counted once on the run even when a batch is sent again, the
+     * Healed filter, and the runner kind (Serverless from the runner's type, otherwise the run's mode) with its filter.
+     */
+    @SuppressWarnings("unchecked")
+    @Test void runsCountHealedStepsOnceAndFilterByRunnerKind() throws Exception {
+        Path data = Files.createTempDirectory("ooa-cr-heal");
+        Db db = Db.embedded(data);
+        ControlRoom cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
+        String pw = cr.bootstrap();
+        ControlRoomServer server = new ControlRoomServer(cr, "127.0.0.1", 0);
+        server.start();
+        base = "http://127.0.0.1:" + server.port();
+        try {
+            String admin = login("admin", pw);
+            call("POST", "/api/auth/password", admin, Map.of("current", pw, "new", "Admin-Passw0rd-2026"));
+            assertEquals(200, call("POST", "/api/repo/checkin", admin, Map.of("path", "Ops/Find.flow.json", "flow", bot("find_bot", "{\"id\":\"1\",\"action\":\"core/log\",\"args\":{\"message\":\"x\"}}", ""))).status());
+            Map<String, Object> reg = cr.registerDevice((String) call("POST", "/api/devices/registration-key", admin, Map.of("hours", 1)).body().get("key"), "HEAL-PC", "heal-pc", "Windows 11", "0.2.0", null);
+            Map<String, String> device = Map.of("X-OOA-Device", (String) reg.get("device_id"), "X-OOA-Device-Secret", (String) reg.get("secret"));
+            String healed = (String) call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Find.flow.json", "device_id", reg.get("device_id"))).body().get("run_id");
+            String plain = (String) call("POST", "/api/runs", admin, Map.of("bot_path", "Ops/Find.flow.json", "device_id", reg.get("device_id"))).body().get("run_id");
+            assertEquals(healed, ((Map<String, Object>) call("POST", "/api/agent/jobs/next", null, Map.of(), device).body().get("job")).get("run_id"));
+            List<Object> batch = List.of(Map.of("seq", 1, "type", "step.started", "stepId", "1", "data", Map.of("action", "core/log")),
+                Map.of("seq", 2, "type", "step.healed", "stepId", "1", "data", Map.of("by", "name")),
+                Map.of("seq", 3, "type", "step.finished", "stepId", "1", "data", Map.of("action", "core/log")));
+            assertEquals(200, call("POST", "/api/agent/runs/" + healed + "/events", null, Map.of("events", batch), device).status());
+            assertEquals(200, call("POST", "/api/agent/runs/" + healed + "/events", null, Map.of("events", batch), device).status(), "the runner sends the batch again");
+            assertEquals(1, ((Number) db.one("SELECT healed_steps FROM runs WHERE id = ?", healed).get("healed_steps")).intValue(), "counted once");
+            call("POST", "/api/agent/runs/" + healed + "/events", null, Map.of("events", List.of(Map.of("seq", 4, "type", "step.healed", "stepId", "2", "data", Map.of("by", "anchor")))), device);
+            call("POST", "/api/agent/runs/" + healed + "/finish", null, Map.of("result", Map.of("status", "success", "outputs", Map.of())), device);
+            assertEquals(plain, ((Map<String, Object>) call("POST", "/api/agent/jobs/next", null, Map.of(), device).body().get("job")).get("run_id"));
+            call("POST", "/api/agent/runs/" + plain + "/finish", null, Map.of("result", Map.of("status", "success", "outputs", Map.of())), device);
+
+            java.util.function.Function<String, Map<String, Map<String, Object>>> runs = q -> {
+                try {
+                    Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+                    for (Object o : (List<Object>) call("GET", "/api/runs?filter=history&" + q, admin, null).body().get("runs")) out.put((String) ((Map<String, Object>) o).get("id"), (Map<String, Object>) o);
+                    return out;
+                } catch (Exception e) { throw new RuntimeException(e); }
+            };
+            Map<String, Map<String, Object>> all = runs.apply("limit=50");
+            assertEquals(2, ((Number) all.get(healed).get("healed_steps")).intValue());
+            assertNull(all.get(plain).get("healed_steps"), "a run with no heal shows nothing");
+            assertEquals(Set.of(healed), runs.apply("healed=1").keySet(), "the Healed filter");
+            assertTrue(all.get(healed).containsKey("device_type"), "the runner's type comes with each run");
+
+            // runner kind: no mode is Unattended; Headless from the run's mode; Serverless from the runner's type
+            assertEquals(Set.of(healed, plain), runs.apply("kind=unattended").keySet());
+            db.update("UPDATE runs SET run_mode = 'headless' WHERE id = ?", plain);
+            assertEquals(Set.of(plain), runs.apply("kind=headless").keySet());
+            assertEquals(Set.of(healed), runs.apply("kind=unattended").keySet());
+            assertEquals(Set.of(), runs.apply("kind=serverless").keySet());
+            db.update("UPDATE devices SET device_type = 'serverless' WHERE id = ?", reg.get("device_id"));
+            assertEquals(Set.of(healed, plain), runs.apply("kind=serverless").keySet(), "the runner's type wins over the mode");
+            assertEquals(2, ((Number) call("GET", "/api/runs?filter=history&kind=serverless,attended&limit=1", admin, null).body().get("total")).intValue(), "the count joins the runner too");
+        } finally {
+            server.stop();
+            db.close();
+        }
+    }
 }

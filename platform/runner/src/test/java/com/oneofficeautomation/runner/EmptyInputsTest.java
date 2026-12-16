@@ -9,7 +9,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Inputs left empty, as in AA (14 Nov 2026): an agent runs without them, an input given as nothing (null, or empty text
+ * Inputs left empty (14 Nov 2026): an agent runs without them, an input given as nothing (null, or empty text
  * for a type that is not text) counts as not given, variables start empty for their type, and only a Required input
  * stops the run.
  */

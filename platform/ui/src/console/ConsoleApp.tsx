@@ -1,8 +1,10 @@
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { CrApi, CrFailure, type CrUser, type Environment } from "../api/cr";
-import { Button, Field, HelpPanel, HelpProvider, Icon, inTextField, is, Notice, ShortcutsDialog, TextInput, usePersistent, MinorNotices, PageRetry, useFullTextOnHover } from "../components";
+import { StudioApi } from "../api/client";
+import { Button, Field, HelpPanel, HelpProvider, Icon, inTextField, is, Notice, ShortcutsDialog, TextInput, MinorNotices, PageRetry, useFullTextOnHover } from "../components";
 import { CommandMenu } from "../shell/CommandMenu";
-import { canSee, groupOf, MENU_GROUPS, MENU_SECTIONS } from "../shell/menu";
+import { PageFrame } from "../shell/PageFrame";
+import { canSee, FIRST_PAGE, groupOf, MENU_GROUPS, MENU_SECTIONS } from "../shell/menu";
 import { MODULE_PAGES } from "../modules/pages";
 import { MOVED_PAGES } from "../modules/registry";
 import { enableTableTools } from "./TableTools";
@@ -17,11 +19,12 @@ import { Home } from "./Home";
 import { Inbox } from "./Inbox";
 import { Licenses } from "./Licenses";
 import { ModelConnections } from "./ModelConnections";
+import { ModelNames } from "./ModelNames";
 import { Queues } from "./Queues";
 import { Roles } from "./Roles";
 import { Schedules } from "./Schedules";
 import { Settings } from "./Settings";
-import { Repository } from "./Repository";
+import { Repository, type PrivateGo } from "./Repository";
 import { Teams } from "./Teams";
 import { Templates } from "./Templates";
 import { Toolkits } from "./Toolkits";
@@ -31,20 +34,26 @@ import { Breadcrumb, EnvironmentLabel, TopBar } from "./TopBar";
 import { listKeys } from "./listKeys";
 import { Vault } from "./Vault";
 import { loadHelpConfig } from "../shell/helpCatalogue";
+import { usePageBadges } from "../shell/pageBadges";
 import { HelpLinks } from "../shell/HelpLinks";
 
 /** The pages this console shows itself so far; every other page opens in today's console. */
 /** The kernel's pages this console shows itself, and every module page (modules/<id>/pages.tsx); other pages open in today's console. */
-const LOCAL = new Set<string>(["activity", "audit", "automation", "connections", "credentials", "devices", "events", "globals", "inbox", "licenses", "locks", "queues", "roles", "savedconn", "schedules", "settings", "teams", "templates", "toolkits", "triggers", "users"].concat(Object.keys(MODULE_PAGES)));
+const LOCAL = new Set<string>(["status", "activity", "audit", "aliases", "automation", "connections", "credentials", "devices", "events", "globals", "inbox", "licenses", "locks", "queues", "roles", "savedconn", "schedules", "settings", "teams", "templates", "toolkits", "triggers", "users"].concat(Object.keys(MODULE_PAGES)));
 /** Pages that became tabs of another page (insights: item 7, 1 Nov 2026): their old addresses open the tab, so links keep working. */
 const MOVED = MOVED_PAGES;
 /** The page in the address (#/activity, or #/activity?run=<id> for one run), so a page can be linked to and the browser's Back works. */
 const pageOf = (hash: string) => {
-  const [id, query] = hash.replace(/^#\/?/, "").split("?");
+  const [path, query] = hash.replace(/^#\/?/, "").split("?");
+  const id = path.split("/")[0];   // #/automation/private: the Agents page on its Private tab
   const moved = MOVED[id];
   if (moved) { const q = new URLSearchParams(query ?? ""); q.set("tab", moved[1]); history.replaceState(null, "", "#/" + moved[0] + "?" + q.toString()); return moved[0]; }
   return LOCAL.has(id) ? id : "home";
 };
+/** Which tab of Agents the address opens (fix list 27 Nov, item 3b): #/automation/private, #/automation/private/new (Create > New agent). */
+const agentsTabOf = (hash: string) => { const p = hash.replace(/^#\/?/, "").split("?")[0].split("/"); return p[0] === "automation" && p[1] === "private" ? (p[2] === "new" ? "new" : "private") : "public"; };
+/** Studio's workspace, shown on the Private tab when Studio runs on this computer (option P1): loaded only when opened. */
+const StudioApp = lazy(() => import("../studio/App").then((m) => ({ default: m.App })));
 /** Today's console, which this one is served beside (at <base>/next/). */
 
 /**
@@ -57,12 +66,22 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   const [api] = useState(() => given ?? new CrApi());
   const [user, setUser] = useState<CrUser | null | undefined>(undefined);   // undefined: still asking
   const [page, setPageState] = useState(() => pageOf(location.hash));
+  const [agentsTab, setAgentsTab] = useState(() => agentsTabOf(location.hash));
+  const [editing, setEditing] = useState(false);   // an item open in the Private workspace: the menu folds, as Studio's
+  const [studioApi] = useState(() => new StudioApi(new URL("../studio/api/", location.href).toString()));
   useEffect(() => { if (user) loadHelpConfig(); }, [user]);   // where Docs and Video point (round 3, item 6)
+  const badgeOf = usePageBadges(user?.id ?? null, page);   // New and Preview in the menu, per person (Phase 3.10)
   // 14 Nov 2026: a click in the menu always opens the page fresh, at its list, even when it is the page already open
   // with an agent, a run or a person shown (it used to stay on that view, which felt stuck)
   const [visit, setVisit] = useState(0);
-  const setPage = (id: string) => { location.hash = id === "home" ? "" : "/" + id; setPageState(id); setVisit((n) => n + 1); };
-  useEffect(() => { const on = () => setPageState(pageOf(location.hash)); addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
+  const setPage = (id: string) => { location.hash = id === "home" ? "" : "/" + id; setPageState(id); setAgentsTab("public"); setVisit((n) => n + 1); };
+  const [repoRequest, setRepoRequest] = useState<PrivateGo["request"] | null>(null);   // an agent's Edit, Clone or Copy to Private
+  const openPrivate = (go: PrivateGo = {}) => {
+    location.hash = "/automation/private" + (go.startNew ? "/new" : "");
+    setAgentsTab(go.startNew ? "new" : "private"); setRepoRequest(go.request ?? null);
+  };
+  const openPublic = () => { location.hash = "/automation"; setAgentsTab("public"); };
+  useEffect(() => { const on = () => { setPageState(pageOf(location.hash)); setAgentsTab(agentsTabOf(location.hash)); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   const [notice, setNotice] = useState<string | null>(null);
   useFullTextOnHover();   // cut-off text shows in full on hover (13 Nov 2026, item 11)
   const [reloads, setReloads] = useState(0);   // Retry on a page that could not load mounts it again (E2b)
@@ -79,8 +98,15 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
     addEventListener("keydown", on); return () => removeEventListener("keydown", on);
   }, []);
   const [studio, setStudio] = useState(false);
-  const [theme] = usePersistent<"light" | "dark">("display.theme", "light");
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  // 26 Nov 2026: no Home; an address with no page opens Build > Agents, or the first page the person may see
+  useEffect(() => {
+    if (!user || (page !== "home" && page !== "setup")) return;   // #/setup: the install guide left the console (16 Dec 2026)
+    const viewer = { permissions: user.permissions, leadsTeam: user.leads_team };
+    const pages = MENU_SECTIONS.flatMap((s) => s.pages).filter((p) => LOCAL.has(p.id) && canSee(p, viewer));
+    const to = pages.find((p) => p.id === FIRST_PAGE)?.id ?? pages[0]?.id ?? "status";
+    history.replaceState(null, "", "#/" + to);
+    setPageState(to);
+  }, [user, page]);
   useEffect(() => enableTableTools(), []);   // widen, narrow and filter the columns of every table
   useEffect(() => {
     api.me().then(setUser, () => setUser(null));
@@ -115,11 +141,14 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   if (twoStep) return <TwoStepSetup api={api} onDone={(u) => { setTwoStep(false); setUser(u); setNotice("Two-step sign-in is on."); }} />;
 
   const signOut = async () => { try { await api.logout(); } catch { /* already signed out */ } setUser(null); setPage("home"); };
-  const hrefFor = (id: string) => "#/" + id;   // every page is the console's own (the classic console is gone, 13 Nov 2026)
+  const hrefFor = (id: string) => "#/" + id;
+  // a menu entry of several pages (board B1): its pages are the tab row, so a page's own views show as a switch
+  const entry = groupOf(page);
+  const inGroup = !!entry && MENU_SECTIONS.flatMap((s) => s.pages).filter((p) => entry.pages.includes(p.id) && canSee(p, { permissions: user.permissions, leadsTeam: user.leads_team })).length > 1;   // every page is the console's own (the classic console is gone, 13 Nov 2026)
 
   return (
     <div className="st-app cc-app">
-      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => setChanging(true)} onTwoStep={() => setTwoStep(true)} />
+      <TopBar api={api} user={user} page={page} onPage={setPage} onSignOut={signOut} onShortcuts={() => setShowKeys(true)} onChangePassword={() => setChanging(true)} onTwoStep={() => setTwoStep(true)} studio={studio} />
       {showKeys && <ShortcutsDialog app="console" onClose={() => setShowKeys(false)} />}
       {user.announcement && <div className="st-notice" role="status"><span>{user.announcement}</span></div>}
       {user.license_banner && <div className="st-alert" role="alert"><span>{user.license_banner}</span></div>}
@@ -129,13 +158,15 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
       {notice && <Notice text={notice} onClose={() => setNotice(null)} />}
       <MinorNotices />
       <HelpProvider><div className="st-body">
-        <CommandMenu sections={MENU_SECTIONS} current={page} local={LOCAL} onLocal={setPage} hrefFor={hrefFor}
-          home={{ onClick: () => setPage("home"), current: page === "home" }} viewer={{ permissions: user.permissions, leadsTeam: user.leads_team }} console groups={MENU_GROUPS} />
-        <main className="st-main cc-main" onKeyDown={listKeys}>
+        <CommandMenu sections={MENU_SECTIONS} current={page} local={LOCAL} onLocal={setPage} hrefFor={hrefFor} editing={editing}
+          viewer={{ permissions: user.permissions, leadsTeam: user.leads_team }} console groups={MENU_GROUPS} badgeOf={badgeOf} />
+        <main className={"st-main cc-main" + (inGroup ? " cc-in-group" : "")} onKeyDown={listKeys}>
           <Breadcrumb user={user} page={page} onPage={setPage} />
-          <GroupTabs page={page} user={user} onPage={setPage} hrefFor={hrefFor} />
+          {/* fix list 27 Nov, items 3d and 3e (board B1): the page's title is its menu entry's name, and the entry's
+              pages are its one tab row under the header (each page draws <PageTitle> and <PageTabs />) */}
+          <PageFrame.Provider value={{ entry: groupOf(page)?.label ?? null, tabs: <GroupTabs page={page} user={user} onPage={setPage} hrefFor={hrefFor} /> }}>
           <PageRetry.Provider value={() => setReloads((n) => n + 1)}><Fragment key={page + ":" + reloads + ":" + visit}>
-          {page === "home" && <Home api={api} user={user} pageHref={hrefFor} />}
+          {page === "status" && <Home api={api} user={user} pageHref={hrefFor} />}
           {MODULE_PAGES[page]?.({ api, user, onNotice: setNotice, setPage, studio })}
           {page === "activity" && <Activity api={api} user={user} onNotice={setNotice} />}
           {page === "devices" && <Devices api={api} user={user} onNotice={setNotice} />}
@@ -156,9 +187,14 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
           {page === "savedconn" && <Connections api={api} user={user} onNotice={setNotice} />}
           {page === "toolkits" && <Toolkits api={api} user={user} onNotice={setNotice} />}
           {page === "connections" && <ModelConnections api={api} user={user} onNotice={setNotice} />}
-          {page === "automation" && <Repository api={api} user={user} onNotice={setNotice} studio={studio} />}
+          {page === "aliases" && <ModelNames api={api} user={user} onNotice={setNotice} />}
+          {page === "automation" && (agentsTab !== "public" && studio && user.permissions.includes("repo.checkin")
+            ? <Suspense fallback={<p className="st-pad">Loading your workspace…</p>}>
+                <StudioApp api={studioApi} embedded={{ onPublic: openPublic, onEditing: setEditing, startNew: agentsTab === "new", request: repoRequest ?? undefined }} /></Suspense>
+            : <Repository api={api} user={user} onNotice={setNotice} studio={studio} onPrivate={openPrivate} />)}
           {page === "templates" && <Templates api={api} user={user} onNotice={setNotice} />}
           </Fragment></PageRetry.Provider>
+          </PageFrame.Provider>
         </main>
         <HelpPanel page={page} links={<HelpLinks k={"page:" + page} long />} />
       </div></HelpProvider>
@@ -167,8 +203,8 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
 }
 
 /**
- * The pages of the current page's group (option B, 8 Nov 2026) as tabs above it: Scheduling shows Schedules, Triggers
- * and Upcoming runs; each tab is its own page and address. Only pages the person may see; none for a group of one.
+ * The pages of the current page's group (option B, 8 Nov 2026) as tabs above it: Start agents shows Schedules,
+ * Triggers, Agent APIs and Upcoming runs; each tab is its own page and address. Only pages the person may see; none for a group of one.
  */
 function GroupTabs({ page, user, onPage, hrefFor }: { page: string; user: CrUser; onPage: (id: string) => void; hrefFor: (id: string) => string }) {
   const group = groupOf(page);
@@ -176,10 +212,10 @@ function GroupTabs({ page, user, onPage, hrefFor }: { page: string; user: CrUser
   const pages = MENU_SECTIONS.flatMap((s) => s.pages).filter((p) => group.pages.includes(p.id) && canSee(p, { permissions: user.permissions, leadsTeam: user.leads_team }));
   pages.sort((a, b) => group.pages.indexOf(a.id) - group.pages.indexOf(b.id));
   if (pages.length < 2) return null;
-  return <nav className="cc-group-tabs" aria-label={group.label}>
+  return <nav className="cc-group-tabs ov-tabs cc-ins-tabs" aria-label={group.label}>
     {pages.map((p) => LOCAL.has(p.id)
-      ? <button key={p.id} type="button" className="cc-group-tab" aria-current={p.id === page ? "page" : undefined} onClick={() => onPage(p.id)}>{p.label}</button>
-      : <a key={p.id} className="cc-group-tab" href={hrefFor(p.id)}>{p.label}</a>)}
+      ? <button key={p.id} type="button" className="cc-group-tab ov-tab" aria-current={p.id === page ? "page" : undefined} onClick={() => onPage(p.id)}>{p.label}</button>
+      : <a key={p.id} className="cc-group-tab ov-tab" href={hrefFor(p.id)}>{p.label}</a>)}
   </nav>;
 }
 

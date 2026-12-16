@@ -66,6 +66,17 @@ public final class FlowValidator {
         Map<String, Object> requiresMap = (Map<String, Object>) flow.getOrDefault("requires", Map.of());
         Map<String, Object> requires = (Map<String, Object>) requiresMap.getOrDefault("packages", Map.of());
         List<Object> caps = (List<Object>) requiresMap.getOrDefault("capabilities", List.of());
+        // the runner versions the agent needs, in the toolkits' range syntax (One CommandCenter enforces it when it hands out the run)
+        Object runtime = requiresMap.get("runtime");
+        if (runtime != null) {
+            boolean readable = runtime instanceof String;   // empty: any runner, as satisfies() reads it
+            if (readable) {
+                try { PackageRegistry.satisfies("0.0.0", (String) runtime); }
+                catch (RuntimeException e) { readable = false; }   // PKG.ERROR, or a number too large
+            }
+            if (!readable) p.add(null, "requires/runtime", "The runner version range '" + runtime + "' cannot be read",
+                    "Write a version such as 0.6.0, or a range: >=0.6.0, ^0.6.0 or ~0.6.0 (* for any).");
+        }
         if ("ApiTask".equals(kind) && caps.contains("desktop"))
             p.add(null, "requires/capabilities", "ApiTask flows cannot require the desktop capability", "Use kind TaskBot for agents that drive a desktop.");
 
@@ -103,6 +114,11 @@ public final class FlowValidator {
         for (var sub : Steps.subflows(flow).entrySet()) checkTree(p, sub.getValue(), sub.getKey());
         checkTree(p, Steps.onErrorSteps(flow), null);
 
+        // A2: a toolkit's Connect step that names a saved connection gives it to that toolkit's later steps at run time
+        Set<String> connected = new HashSet<>();
+        for (Map<String, Object> step : Steps.walkFlow(flow))
+            if (step.get("action") instanceof String a && a.endsWith("/connect") && step.get("args") instanceof Map<?, ?> ca && ca.get("connection") != null)
+                connected.add(a.substring(0, a.length() - "/connect".length()));
         Set<String> seen = new HashSet<>();
         for (Map<String, Object> step : Steps.walkFlow(flow)) {
             String sid = String.valueOf(step.get("id"));
@@ -114,7 +130,8 @@ public final class FlowValidator {
 
             Set<String> refs = Set.of();
             try {
-                Set<String> r = new TreeSet<>(Expressions.references(normConditionArgs(args)));
+                // A3: only the built-in If, While and Wait read "condition" as an expression; a toolkit input of that name is a value
+                Set<String> r = new TreeSet<>(Expressions.references(pid.equals("core") ? normConditionArgs(args) : args));
                 for (Object b : (List<Object>) step.getOrDefault("elseIf", List.of()))
                     r.addAll(Expressions.references(normCondition(((Map<String, Object>) b).get("condition"))));
                 boolean byCondition = "expression".equals(args.get("match"));
@@ -209,7 +226,7 @@ public final class FlowValidator {
             if ("ApiTask".equals(kind) && spec.capabilities().contains("desktop"))
                 p.add(sid, "action", "'" + act + "' needs a desktop and cannot run in an ApiTask", null);
             // a step with a saved connection gets its address and sign-in inputs from it at run time
-            checkArgs(p, sid, "args/", act, spec, args, step.get("connection") instanceof String, false);
+            checkArgs(p, sid, "args/", act, spec, args, step.get("connection") instanceof String || connected.contains(pid), false);
             Set<String> outputs = new HashSet<>();
             for (ActionSpec.OutputSpec o : spec.outputs()) outputs.add(o.name());
             for (String o : out.keySet()) if (!outputs.contains(o)) p.add(sid, "out/" + o, act + " has no output '" + o + "'",
@@ -549,7 +566,7 @@ public final class FlowValidator {
         catch (OoaException e) { return; }
         if (dynamic || v == null) return;
         boolean ok = switch (in.type()) {
-            // as AA: whatever is typed into a text field is text, so 123 or true written there is shown as "123" / "true"
+            // whatever is typed into a text field is text, so 123 or true written there is shown as "123" / "true"
             case STRING, FILE -> v instanceof String || v instanceof BigDecimal || v instanceof Boolean;
             case NUMBER -> v instanceof BigDecimal;
             case BOOLEAN -> v instanceof Boolean;

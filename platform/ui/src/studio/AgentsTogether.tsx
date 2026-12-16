@@ -2,7 +2,7 @@ import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Dependencies, Dependency, Flow, FlowStep, ModelConnections, PackageManifest, Proposal, StudioApi } from "../api/client";
 import { errorText } from "../api/client";
-import { Button, Dialog, Field, IconTile, Select, TextArea } from "../components";
+import { AiFeedback, Button, Dialog, Field, IconTile, Select, TextArea } from "../components";
 import { innerLists, ON_ERROR, type Place } from "./flowEdit";
 import { caseText, conditionText, describeAction, plainValue, startState, stateText, summarize, transitionText, handlerText } from "./toolkits";
 import { isInput, isOutput, varRef } from "./variables";
@@ -151,7 +151,7 @@ export function FlowDiagram({ flow, packages, selected, onSelect, onInsert, onMo
         <div className="st-fbranches">
           {branch("Then", s.children, s.id + ":then")}
           {(s.elseIf ?? []).map((b, k) => branch("Else if " + conditionText(b.condition, packages), b.children, s.id + ":elseif" + k))}
-          {s.else && branch("Else", s.else, s.id + ":else")}
+          {!!s.else?.length && branch("Else", s.else, s.id + ":else")}
         </div></div>
     );
     if (s.action === "core/switch") return (
@@ -198,7 +198,8 @@ export function FlowDiagram({ flow, packages, selected, onSelect, onInsert, onMo
 
 /**
  * The agent assistant: Build from a description (a language model proposes steps, checked, to insert) or Explain this
- * agent in plain words. Building needs a Model Connection.
+ * agent in plain words. Building needs a Model Connection: while Studio is signed in to One CommandCenter, the company's
+ * (Settings > AI assistants > Studio assistant, S2 20 Nov 2026); on its own, one of Studio's.
  */
 export function AssistantDialog({ api, flow, packages, initial = "build", onInsert, onNewConnection, onClose }:
   { api: StudioApi; flow: Flow; packages: PackageManifest[]; initial?: "build" | "explain"; onInsert: (p: Proposal) => void; onNewConnection: () => void; onClose: () => void }) {
@@ -208,26 +209,43 @@ export function AssistantDialog({ api, flow, packages, initial = "build", onInse
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  /** Phase 4.13: which suggestion the thumbs are about (one per Generate). */
+  const [proposalRef, setProposalRef] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
-  useEffect(() => { api.modelConnections().then((c) => { setConns(c); setConnection(c.default || c.connections[0]?.name || ""); }, () => setConns({ default: "", connections: [] })); }, [api]);
+  // signed in to One CommandCenter: its Studio assistant settings answer, and no connection of Studio's is needed
+  const [viaCc, setViaCc] = useState(false);
+  // S6 (design A, 25 Nov 2026): a OneChat model works Auto, Fast, Smart or Ultra, chosen for each request
+  const [ccOneChat, setCcOneChat] = useState(false);
+  const [mode, setMode] = useState("auto");
+  useEffect(() => { Promise.resolve().then(() => api.assistantInfo()).then((i) => { setCcOneChat(!!i?.onechat_model); if (i?.mode) setMode(i.mode); }, () => setCcOneChat(false)); }, [api]);
+  const chosen = conns?.connections.find((c) => c.name === connection);
+  const oneChat = viaCc ? ccOneChat : !!chosen && chosen.provider === "openai_compatible" && /^ooa-(flow-)?assistant/.test(chosen.model ?? "");
+  useEffect(() => { api.modelConnections().then((c) => { setConns(c); setConnection(c.default || c.connections[0]?.name || ""); }, () => setConns({ default: "", connections: [] }));
+    Promise.resolve().then(() => api.crStatus()).then((s) => setViaCc(!!s?.connected), () => setViaCc(false)); }, [api]);
   const text = tab === "explain" ? explainAgent(flow, packages) : "";
   const generate = async () => {
     if (!prompt.trim()) { setError("Describe what the agent should do."); return; }
     setBusy(true); setError(null); setProposal(null);
-    try { setProposal(await api.assistantBuild(prompt, connection, flow)); }
+    try { setProposal(await api.assistantBuild(prompt, connection, flow, oneChat ? mode : undefined)); setProposalRef("studio:" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8)); }
     catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   };
+  // S6: what the person did with the suggestion goes to One CommandCenter (it decides whether OneChat hears it); never blocks
+  const tell = (verdict: "inserted" | "discarded") => {
+    if (!viaCc || !proposal || !prompt.trim()) return;
+    Promise.resolve().then(() => api.assistantFeedback(prompt, verdict, proposal)).catch(() => {});
+  };
+  const close = () => { tell("discarded"); onClose(); };
   const flat = (steps: FlowStep[] = []): FlowStep[] => steps.flatMap((s) => [s, ...innerLists(s).flatMap((l) => flat(l))]);
   return (
-    <Dialog open onClose={onClose} title="Agent assistant" width={720}
-      footer={<><Button kind="secondary" onClick={onClose}>Close</Button><span className="st-bar-fill" />
+    <Dialog open onClose={close} title="Agent assistant" width={720}
+      footer={<><Button kind="secondary" onClick={close}>Close</Button><span className="st-bar-fill" />
         {tab === "explain" && <Button kind="secondary" onClick={() => { navigator.clipboard?.writeText(text).catch(() => {}); }}>Copy</Button>}
         {tab === "explain" && <Button kind="secondary" onClick={() => saveDocx(flow, packages)}>Word (.docx)</Button>}
         {tab === "explain" && <Button kind="secondary" onClick={() => setPrinting(true)}>Print or PDF</Button>}
-        {tab === "build" && proposal && <Button kind="primary" onClick={() => onInsert(proposal)}>Insert into the agent</Button>}
-        {tab === "build" && !proposal && !!conns?.connections.length && <Button kind="primary" icon="spark" onClick={generate} disabled={busy}>{busy ? "Thinking…" : "Generate steps"}</Button>}</>}>
+        {tab === "build" && proposal && <Button kind="primary" onClick={() => { tell("inserted"); onInsert(proposal); }}>Insert into the agent</Button>}
+        {tab === "build" && !proposal && (viaCc || !!conns?.connections.length) && <Button kind="primary" icon="spark" onClick={generate} disabled={busy}>{busy ? "Thinking…" : "Generate steps"}</Button>}</>}>
       <div className="st-seg" role="tablist" aria-label="Assistant">
         {([["build", "Build from a description"], ["explain", "Explain this agent"]] as const).map(([k, l]) =>
           <button key={k} type="button" role="tab" aria-selected={tab === k} className="st-seg-btn" onClick={() => setTab(k)}>{l}</button>)}
@@ -235,17 +253,29 @@ export function AssistantDialog({ api, flow, packages, initial = "build", onInse
       {tab === "explain" ? <pre className="st-explain">{text}</pre> : <div className="st-form">
         <Field label="What should the agent do?">{(id) => <TextArea id={id} rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)}
           placeholder="Read invoices.csv, and for every row with an amount above 1000 send an email to approvals@company.com with the invoice number." />}</Field>
-        {conns === null ? <p className="st-muted">Reading the model connections…</p>
+        {viaCc ? <p className="st-muted" role="note">Uses One CommandCenter's settings for the Studio assistant: its model, instructions and limits.</p>
+          : conns === null ? <p className="st-muted">Reading the model connections…</p>
           : conns.connections.length ? <Field label="Model Connection">{(id) => <Select id={id} value={connection} onChange={(e) => setConnection(e.target.value)}
               options={conns.connections.map((c) => ({ value: c.name, label: c.name + " (" + c.provider + (c.model ? ", " + c.model : "") + ")" }))} />}</Field>
           : <div className="st-alert" role="note">The assistant needs a language model. <Button kind="secondary" onClick={onNewConnection}>Set up a Model Connection</Button> first.</div>}
-        {busy && <p className="st-muted" role="status">Thinking… this can take up to a minute.</p>}
+        {oneChat && <div className="st-mode-row">
+          <span id="st-mode-label">How hard it works</span>
+          <div className="st-seg" role="radiogroup" aria-labelledby="st-mode-label">
+            {([["auto", "Auto"], ["fast", "Fast"], ["smart", "Smart"], ["ultra", "Ultra"]] as const).map(([k, l]) =>
+              <button key={k} type="button" role="radio" aria-checked={mode === k} className={"st-seg-btn" + (mode === k ? " is-on" : "")} onClick={() => setMode(k)}>{l}</button>)}
+          </div>
+          <span className="st-muted">Auto picks for each request. Ultra tries several answers and can take up to 3 minutes.</span>
+        </div>}
+        {busy && <p className="st-muted" role="status">Thinking… this can take up to {oneChat && mode === "ultra" ? "3 minutes" : "a minute"}.</p>}
         {error && <p className="st-error" role="alert">{error}</p>}
         {proposal && <>
           {proposal.notes && <p>{proposal.notes}</p>}
           <ol className="st-proposal">{flat(proposal.steps).map((s, i) => { const info = describeAction(s.action, packages);
             return <li key={i}><IconTile name={info.mark.icon} color={info.mark.color} size={20} /><strong>{info.name}</strong><span className="st-muted">{summarize(s, packages)}</span></li>; })}</ol>
           {!!proposal.problems?.length && <p className="st-alert">{proposal.problems.length} problem{proposal.problems.length > 1 ? "s" : ""} to fix after inserting: {proposal.problems.slice(0, 3).map((p) => p.message).join("; ")}</p>}
+          {/* Phase 4.13: thumbs on the suggestion, kept by One CommandCenter (only while Studio is signed in to it) */}
+          {viaCc && <AiFeedback label="Was this suggestion helpful?" send={(rating, comment) => Promise.resolve(api.aiFeedback({ rating, comment, ref: proposalRef, question: prompt,
+            answer: [proposal.notes ?? "", ...flat(proposal.steps).map((s) => s.action)].filter(Boolean).join("\n") })).then((r) => { if (!r?.sent) throw new Error(r?.reason ?? "Not sent"); })} />}
         </>}
       </div>}
       {printing && <DesignDocPrint blocks={designDocument(flow, packages)} onDone={() => setPrinting(false)} />}

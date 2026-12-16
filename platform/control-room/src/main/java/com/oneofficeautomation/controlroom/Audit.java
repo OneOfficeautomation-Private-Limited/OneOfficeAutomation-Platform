@@ -55,6 +55,33 @@ public final class Audit {
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
+    /** The longest details an entry keeps (the column holds 4,000 characters). */
+    static final int MAX_DETAILS = 3900;
+
+    /**
+     * Details too long to keep whole: every key stays (so the entry still says what changed), and long values are cut
+     * with "…", shorter and shorter until the whole fits. Numbers, true/false and empty values are kept as they are.
+     */
+    static String shorten(Map<?, ?> details) {
+        for (int max : new int[] { 1000, 400, 160, 60, 20 }) {
+            String det = JsonLite.write(shortened(details, max));
+            if (det.length() <= MAX_DETAILS) return det;
+        }
+        return JsonLite.write(shortened(details, 0));
+    }
+
+    private static Object shortened(Object v, int max) {
+        if (v == null || v instanceof Number || v instanceof Boolean) return v;
+        if (v instanceof Map<?, ?> m) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (var e : m.entrySet()) out.put(String.valueOf(e.getKey()), shortened(e.getValue(), max));
+            return out;
+        }
+        String s = v instanceof String str ? str : JsonLite.write(v);
+        if (!(v instanceof String) && s.length() <= max) return v;   // a short list stays a list
+        return s.length() <= max ? s : s.substring(0, max) + "…";
+    }
+
     public synchronized void record(String actor, String action, String objectType, String objectId, Object details, String result, String ip) {
         db.tx(() -> {
             Map<String, Object> last = db.one("SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1");
@@ -62,7 +89,8 @@ public final class Audit {
             String prev = last == null ? ZERO : (String) last.get("hash");
             String ts = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toString();
             String det = details == null ? "" : details instanceof String s ? s : JsonLite.write(details);
-            if (det.length() > 3900) det = det.substring(0, 3900) + "...";
+            if (det.length() > MAX_DETAILS && details instanceof Map<?, ?> m) det = shorten(m);
+            if (det.length() > MAX_DETAILS) det = det.substring(0, MAX_DETAILS) + "...";
             String text = line(prev, seq, ts, actor, action, objectType, objectId, det, result);
             Supplier<byte[]> k = key;
             byte[] kb = k == null ? null : k.get();

@@ -18,7 +18,7 @@ export function listKeys(ev: KeyboardEvent<HTMLElement>) {
   if ((row || fromSearch) && (is(e, "list.next") || is(e, "list.previous"))) {
     if (row && target !== row && inTextField(e)) return;   // a field in a row keeps its arrows
     const table = row ? row.closest("table") : main.querySelector(".cc-list-table");
-    const rows = [...(table?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])].filter((r) => !r.querySelector(".cc-none"));
+    const rows = [...(table?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])].filter((r) => !r.querySelector(".cc-none") && !r.classList.contains("cc-group-row"));
     const at = row ? rows.indexOf(row) : -1;
     const next = rows[is(e, "list.next") ? at + 1 : at - 1];
     if (next) { ev.preventDefault(); next.tabIndex = -1; next.focus(); }

@@ -1,0 +1,50 @@
+# Dependabot's weekly update pull requests (28 Nov 2026). Minor and patch updates come grouped, one pull request per
+# ecosystem; major updates come one by one. Every pull request goes through CI and the security scans like any other.
+# Security updates (a dependency with an advisory) also need "Dependabot alerts" and "Dependabot security updates"
+# turned on in the repository's Settings > Code security.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /platform
+    schedule:
+      interval: weekly
+      day: monday
+      time: "02:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /platform/ui
+    schedule:
+      interval: weekly
+      day: monday
+      time: "02:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "02:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /platform/docker
+    schedule:
+      interval: weekly
+      day: monday
+      time: "02:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 2

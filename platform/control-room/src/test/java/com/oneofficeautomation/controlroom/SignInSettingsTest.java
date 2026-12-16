@@ -15,7 +15,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Sign-in and security settings added on 1 Nov 2026 (Settings item 4, batch 1, as AA's, UiPath's and Blue Prism's):
+ * Sign-in and security settings added on 1 Nov 2026 (Settings item 4, batch 1):
  * lockout attempts and minutes, upper- and lower-case and symbol rules, a minimum time before a new password changes
  * again, the idle sign-out and expiry warning the console gets, the longest API key, and the sign-in notice.
  */

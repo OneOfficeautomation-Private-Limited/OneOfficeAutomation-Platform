@@ -68,6 +68,55 @@ describe("HttpDocFlowApi", () => {
     expect(JSON.parse(String(calls[0].body)).values).toEqual({ DOCAUTO_CLOUD_OPT_IN: true, DOCAUTO_ESCALATE_THRESHOLD: "0.8", DOCAUTO_RETRY_LOCAL: "paddleocr", DOCAUTO_ESCALATE_TO: "azure-di" });
   });
 
+  it("reads and saves which engines read the page, read the fields and recognise types (DocFlow 3.4.0)", async () => {
+    const claude = { id: "claude", displayName: "Claude", kind: "extraction", runsLocally: false, optionPack: "tier3_ai", available: true, reason: null,
+      allowedByPolicy: true, policyReason: null, languages: [], capabilities: ["extract_schema", "classify"] };
+    const { api, calls } = fake({ "/providers": { providers: [claude] }, "/costs": { prices: {}, cloudOptIn: true },
+      "/admin/settings": { defaults: [{ key: "DOCAUTO_DEFAULT_CLASSIFY", value: "claude" }, { key: "DOCAUTO_DEFAULT_EXTRACTION", value: "claude" }] },
+      "PUT /admin/settings": {} });
+    const e = await api.engines();
+    expect(e.routing).toMatchObject({ classify: "claude", extraction: "claude" });
+    expect(e.options[2].engines[0].can).toEqual(["extract_schema", "classify"]);
+    await api.saveRouting({ ...e.routing, ocr: "paddleocr", classify: "" });
+    expect(JSON.parse(String(calls.at(-1)!.body)).values).toMatchObject({ DOCAUTO_DEFAULT_OCR: "paddleocr", DOCAUTO_DEFAULT_EXTRACTION: "claude", DOCAUTO_DEFAULT_CLASSIFY: "" });
+  });
+
+  it("does not send the recognise setting to a DocFlow older than 3.4.0, which would refuse it", async () => {
+    const { api, calls } = fake({ "/providers": { providers: [] }, "/costs": { prices: {}, cloudOptIn: false }, "/admin/settings": { defaults: [] }, "PUT /admin/settings": {} });
+    const e = await api.engines();
+    await api.saveRouting(e.routing);
+    expect(JSON.parse(String(calls.at(-1)!.body)).values.DOCAUTO_DEFAULT_CLASSIFY).toBeUndefined();
+    // DocFlow 4.2's "read again" setting: absent before, so neither read nor sent
+    expect(e.routing.secondRead).toBeUndefined();
+    expect(JSON.parse(String(calls.at(-1)!.body)).values.DOCAUTO_SECOND_READ).toBeUndefined();
+  });
+
+  it("reads and saves which engine reads again what the rules left (DocFlow 4.2)", async () => {
+    const { api, calls } = fake({ "/providers": { providers: [] }, "/costs": { prices: {}, cloudOptIn: false },
+      "/admin/settings": { defaults: [{ key: "DOCAUTO_SECOND_READ", value: "" }] }, "PUT /admin/settings": {} });
+    const e = await api.engines();
+    expect(e.routing.secondRead).toBe("");
+    await api.saveRouting({ ...e.routing, secondRead: "llm-local" });
+    expect(JSON.parse(String(calls.at(-1)!.body)).values.DOCAUTO_SECOND_READ).toBe("llm-local");
+  });
+
+  it("names the self-hosted model's model on its card, from the engine's own settings", async () => {
+    const local = { id: "llm-local", displayName: "Local AI", kind: "extraction", optionPack: "tier3_ai", available: true, allowedByPolicy: true, runsLocally: true };
+    const { api } = fake({ "/providers": { providers: [local] }, "/costs": { prices: {}, cloudOptIn: false },
+      "/admin/settings": { defaults: [], engines: { "llm-local": { fields: [{ key: "LOCAL_LLM_URL", value: "http://localhost:11434/v1" }, { key: "LOCAL_LLM_MODEL", value: "qwen3:8b" }] } } } });
+    const e = (await api.engines()).options.flatMap((o) => o.engines).find((x) => x.id === "llm-local")!;
+    expect(e).toMatchObject({ model: "qwen3:8b", does: "qwen3:8b reads the fields" });
+  });
+
+  it("says only that it reads fields when no model is set", async () => {
+    const local = { id: "llm-local", displayName: "Local AI", kind: "extraction", optionPack: "tier3_ai", available: false, allowedByPolicy: true, runsLocally: true };
+    const { api } = fake({ "/providers": { providers: [local] }, "/costs": { prices: {}, cloudOptIn: false },
+      "/admin/settings": { defaults: [], engines: { "llm-local": { fields: [{ key: "LOCAL_LLM_MODEL", value: "" }] } } } });
+    const e = (await api.engines()).options.flatMap((o) => o.engines).find((x) => x.id === "llm-local")!;
+    expect(e.does).toBe("Reads fields");
+    expect(e.model).toBeUndefined();
+  });
+
   it("shows engines to people who may not change them, from the opt-in alone", async () => {
     const { api } = fake({
       "/providers": { providers: [{ id: "tesseract", displayName: "Tesseract", kind: "ocr", runsLocally: true, optionPack: "tier1_opensource", available: true, reason: null, allowedByPolicy: true, policyReason: null, languages: [] },
@@ -76,7 +125,7 @@ describe("HttpDocFlowApi", () => {
       "/admin/settings": new Response(JSON.stringify({ error: { code: "CR.FORBIDDEN", message: "not allowed" } }), { status: 403 }),
     });
     const e = await api.engines();
-    expect(e.routing).toEqual({ cloudOptIn: false, retryBelow: 0.85, localRetry: "paddleocr", cloudEngine: "" });
+    expect(e.routing).toEqual({ ocr: "tesseract", extraction: "builtin-rules", classify: "", cloudOptIn: false, retryBelow: 0.85, localRetry: "paddleocr", cloudEngine: "" });
     expect(e.options[0].engines[0]).toMatchObject({ id: "tesseract", status: "ready", price: "Free" });
     expect(e.options[1].engines[0]).toMatchObject({ id: "azure-di", status: "optin", runs: "cloud", price: "$1.5 · $10" });
   });
@@ -143,6 +192,20 @@ describe("HttpDocFlowApi", () => {
     expect(put.intake).toMatchObject({ inputFolder: flow.intake.inputFolder, einvoiceFirst: false });
     expect(put.rules[0]).toMatchObject({ id: "r1", type: "expression", enabled: false, action: "review" });
     expect(put.deliveries[0].params).toEqual({ path: "E:\\new.xlsx", sheet: "AP" });
+  });
+
+  it("sends how much goes to review only to a DocFlow that has it (3.4.1)", async () => {
+    const old = fake({ "PUT /df/flows/ap": flow, "/df/flows/ap": flow, "/df/doctypes": [] });
+    const before = await old.api.processDesign("ap");
+    expect(before.settings.reviewMode).toBeUndefined();                                  // a DocFlow before 3.4.1: no choice shown
+    await old.api.saveProcess({ ...before, settings: { ...before.settings, reviewMode: "all" } });
+    expect(JSON.parse(String(old.calls.find((c) => c.method === "PUT")!.body)).review.mode).toBeUndefined();
+    const withMode = { ...flow, review: { ...flow.review, mode: "unsure" } };
+    const now = fake({ "PUT /df/flows/ap": withMode, "/df/flows/ap": withMode, "/df/doctypes": [] });
+    const d = await now.api.processDesign("ap");
+    expect(d.settings.reviewMode).toBe("unsure");
+    await now.api.saveProcess({ ...d, settings: { ...d.settings, reviewMode: "all" } });
+    expect(JSON.parse(String(now.calls.find((c) => c.method === "PUT")!.body)).review.mode).toBe("all");
   });
 
   it("uploads a reference table and changes a document's type", async () => {
@@ -220,7 +283,9 @@ describe("HttpDocFlowApi", () => {
         { field: "po_number", reason: "required_missing", message: "Required, but not found on the document" },
         { field: "line_items", reason: "low_confidence", message: "Confidence 80% is under the 85% needed", threshold: 0.85, confidence: 0.8 },
         { field: "supplier_code", reason: "validation", message: "Not in the supplier list" },
-        { field: null, reason: "document_confidence", message: "Document confidence 74% is under the 80% needed", threshold: 0.8, confidence: 0.74 }] };
+        { field: null, reason: "document_confidence", message: "Document confidence 74% is under the 80% needed", threshold: 0.8, confidence: 0.74 },
+        // DocFlow 4.1: text addressed to an AI on the page
+        { field: null, reason: "prompt_injection", message: "Possible prompt injection: the document has text addressed to an AI \"Ignore all previous instructions\" (page 1). It was read as data, not followed; check the values against the page" }] };
     const f = (name: string, type = "string", columns: unknown[] = []) => ({ name, type, label: name, required: false, aliases: [], columns });
     const type = { id: "invoice", name: "Invoice", fields: [f("supplier_name"), f("subtotal", "currency"), f("total", "currency"), f("po_number"),
       f("line_items", "table", [f("amount", "currency")])], learning: { aliases: {} } };
@@ -233,7 +298,8 @@ describe("HttpDocFlowApi", () => {
     expect(field("total").flagged).toEqual({ reason: "total 11,500.00 > 10,000.00", kind: "rule" });     // the rule's flag, once
     expect(t.tables[0].flagged).toEqual({ reason: "Confidence 80% is under the 85% needed", kind: "low_confidence" });
     expect(t.documentReasons).toEqual(["Check failed: abs(subtotal + vat_amount - total) < 0.05", "supplier_code: Not in the supplier list",
-      "Document confidence 74% is under the 80% needed"]);
+      "Document confidence 74% is under the 80% needed",
+      "Possible prompt injection: the document has text addressed to an AI \"Ignore all previous instructions\" (page 1). It was read as data, not followed; check the values against the page"]);
     expect(t.checks).toEqual([{ text: "Large invoice", passed: false, detail: "total 11,500.00 > 10,000.00" },
       { text: "abs(subtotal + vat_amount - total) < 0.05", passed: false, detail: "check of the document type" }]);
 
@@ -289,7 +355,8 @@ describe("HttpDocFlowApi", () => {
     const { api } = fake({ "/df/overview": { totals: stats, review: 2, overdue: 0, deliveryFailures: 0 }, "/costs": { prices: {}, claudeModel: "", cloudOptIn: false }, "/usage": [] });
     const days = (await api.overview()).days;
     expect(days).toHaveLength(14);
-    expect(days[13]).toEqual({ label: today.slice(8), straight: 3, reviewed: 1 });
+    // the day as the screen writes it ("1" on the 1st, not "01"; the test failed on days 1-9 of every month before)
+    expect(days[13]).toEqual({ label: new Date(today + "T00:00:00").toLocaleDateString(undefined, { day: "numeric" }), straight: 3, reviewed: 1 });
     expect(days.slice(0, 13).every((d) => d.straight === 0 && d.reviewed === 0)).toBe(true);
     const d = lastDays([{ day: "2026-03-01", total: 2, stp: 1, human: 1, failed: 0 }], "2026-03-02", 3);
     expect(d.map((x) => x.day)).toEqual(["2026-02-28", "2026-03-01", "2026-03-02"]);   // across a month end

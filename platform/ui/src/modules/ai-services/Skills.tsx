@@ -5,14 +5,15 @@ import type { PromptSkill, SkillDefinition } from "./consoleApi";
 import { Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
+import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * AI > Prompt Skills, built as AA's AI Skills (checked against AA's docs and UiPath's prompt and agent governance, 31 Oct
+ * Build > Prompt Skills (reviewed 31 Oct
  * 2026): reviewed prompt templates agents run with the Prompt Skills toolkit. Private until shared; every save is a new
  * version with a comment. A skill opens with its instructions, prompt ($name$ for inputs, found by themselves), answer
  * kind, temperature, connection and its versions. Templates give a starting point.
  * Review round 2 (1 Nov 2026): one line per skill (its description on hover), a menu per skill (Open, Copy the name,
- * Delete asked first), and a skill opening as its own page (Prompt; Versions), as AA's skill editor.
+ * Delete asked first), and a skill opening as its own page (Prompt; Versions).
  */
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 /** The input names a prompt uses: $name$, as Studio writes variables, or the older ${name} (both are filled when the skill runs). */
@@ -87,14 +88,14 @@ export function Skills({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-sk-title">
       <header className="cc-list-head">
-        <h1 id="cc-sk-title">Prompt Skills</h1>
+        <PageTitle id="cc-sk-title" name="Prompt Skills" />
         <HelpButton topic={HELP} /><PageIntro k="page:skills" />
         {list && <span className="cc-list-count">{list.length} skill{list.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
         {can("skills.manage") && <>
           <Button kind="secondary" onClick={() => setTemplates(true)}>From a template</Button>
           <Button kind="primary" onClick={() => setPage({ name: null })}>Create skill</Button></>}
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
       <div className="cc-list-filters" role="group" aria-label="Filters">

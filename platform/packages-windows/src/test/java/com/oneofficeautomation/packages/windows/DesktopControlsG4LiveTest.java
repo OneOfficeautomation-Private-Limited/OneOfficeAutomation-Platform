@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G4 (AA parity, 22 Nov 2026): the desktop control actions against a real Windows Forms window that PowerShell shows
+ * G4 (22 Nov 2026): the desktop control actions against a real Windows Forms window that PowerShell shows
  * (a grid, check box, radio buttons, combo box, slider, tree, menu, tool bar and a long list): states, grid cells by
  * position and by text, selections and counts, a menu path, slider position, scrolling, a tool bar button, all text,
  * names and values of the children, the focused control and the text at a point. The window is closed afterwards.

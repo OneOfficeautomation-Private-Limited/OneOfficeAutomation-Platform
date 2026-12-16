@@ -479,7 +479,7 @@ final class BrowserWindows {
         String script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Process | Where-Object { $_.MainWindowTitle } | "
                 + "ForEach-Object { $_.ProcessName + [char]9 + $_.MainWindowTitle }";
         try {
-            Process p = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start();
+            Process p = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start();
             p.getOutputStream().close();
             byte[] bytes;
             try (var in = p.getInputStream()) { bytes = in.readAllBytes(); }

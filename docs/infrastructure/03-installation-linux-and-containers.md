@@ -92,7 +92,7 @@ From the `platform` folder of a source checkout, on a build machine with Docker:
 
 ```
 gradlew :cli:installCustomerDist
-docker build -f docker/Dockerfile -t ooa-command-center:0.2.0 .
+docker build -f docker/Dockerfile -t ooa-command-center:1.0.0 .
 ```
 
 The image:
@@ -113,10 +113,10 @@ Push it to your registry (Amazon ECR, Azure Container Registry, Google Artifact 
 ## 5. Running the image: environment variables
 
 ```
-docker run -d -p 8720:8720 -v ooa-data:/data -e OOA_MASTER_KEY=... ooa-command-center:0.2.0
+docker run -d -p 8720:8720 -v ooa-data:/data -e OOA_MASTER_KEY=... ooa-command-center:1.0.0
 docker run -d -p 8720:8720 -v ooa-data:/data -e OOA_MASTER_KEY=... \
   -e OOA_DB_URL="jdbc:sqlserver://sql01:1433;databaseName=ooa_command_center;encrypt=true" \
-  -e OOA_DB_USER=ooa_app -e OOA_DB_PASSWORD=... ooa-command-center:0.2.0
+  -e OOA_DB_USER=ooa_app -e OOA_DB_PASSWORD=... ooa-command-center:1.0.0
 ```
 
 | Variable | Default | Meaning |
@@ -169,8 +169,8 @@ With arguments the entry point runs that `ooa` command instead of the server. Fo
 ```
 docker exec <container> /opt/ooa/docker-entrypoint.sh backup now
 docker run --rm -v ooa-data:/data -v /backups:/backups -e OOA_MASTER_KEY=... -e OOA_DB_URL=... \
-  -e OOA_DB_USER=... -e OOA_DB_PASSWORD=... ooa-command-center:0.2.0 backup restore /backups/FILE
-docker run --rm ooa-command-center:0.2.0 region token
+  -e OOA_DB_USER=... -e OOA_DB_PASSWORD=... ooa-command-center:1.0.0 backup restore /backups/FILE
+docker run --rm ooa-command-center:1.0.0 region token
 ```
 
 Stop One CommandCenter container before a restore.
@@ -222,7 +222,7 @@ docker compose -f docker/compose.saas.yaml -f docker/compose.saas.docflow.yaml u
 | Service | What it does |
 | --- | --- |
 | `docflow-db` | `postgres:16-alpine`, database and user `docflow`, volume `docflow-db` |
-| `docflow` | DocFlow at the version this release is tested with (built from its `v3.2.0` tag, or `DOCFLOW_IMAGE`). It runs in managed mode, uses volume `docflow-data` and publishes no port |
+| `docflow` | DocFlow at the version this release is tested with (built from its `v4.2.0` tag, or `DOCFLOW_IMAGE`). It runs in managed mode, uses volume `docflow-data` and publishes no port |
 | `command-center` / `region` | Gets `OOA_DOCFLOW_URL` and `OOA_DOCFLOW_TOKEN`, so Document Automation works with no further set-up |
 
 Add these to `.env`:

@@ -598,7 +598,7 @@ public final class ServiceNowPackage {
         return changed(ctx, instance, t, since, q, fields, max, user, password, token, null);
     }
 
-    // ------------------------------------------------------------------ G6 (AA parity): a session kept by the sign-in step
+    // ------------------------------------------------------------------ G6: a session kept by the sign-in step
 
     private static Map<String, Object> keepSession(ActionContext ctx, String session, boolean share, Map<String, Object> given, Map<String, Object> out) {
         Map<String, Object> v = new LinkedHashMap<>(given);

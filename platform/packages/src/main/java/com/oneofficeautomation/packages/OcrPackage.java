@@ -310,7 +310,7 @@ public final class OcrPackage {
         throw new ActionException("OCR.LANGUAGE_FAILED", "Could not add the OCR language " + language + ": " + ApplicationPackage.tail(why), "Check the runner can reach Windows Update.", true);
     }
 
-    /** G4 (AA parity): how a PDF is read with OCR; the PDF toolkit sets it (this module cannot render PDFs itself). */
+    /** G4: how a PDF is read with OCR; the PDF toolkit sets it (this module cannot render PDFs itself). */
     public interface PdfOcr {
         Map<String, Object> read(ActionContext ctx, String path, Object password, String pages, String lang, int psm, String after, String before, boolean trim);
     }

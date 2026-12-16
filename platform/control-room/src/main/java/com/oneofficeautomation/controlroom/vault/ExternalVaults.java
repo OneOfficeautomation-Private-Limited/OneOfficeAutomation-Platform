@@ -28,8 +28,8 @@ import javax.crypto.spec.SecretKeySpec;
  * Reads secrets from an external vault linked to a vault folder. The folder keeps its owners, consumers and audit trail;
  * only the values live outside. A credential "name/attribute" in a linked folder maps to secret "name", field "attribute".
  *
- * Providers: hashicorp (KV v2), azure_keyvault, aws_secrets_manager, cyberark_ccp, and since 14 Nov 2026 (round 4, A3, as
- * AA's list) delinea (Secret Server), beyondtrust (Password Safe) and arcon (ARCON PAM). The secret that lets One
+ * Providers: hashicorp (KV v2), azure_keyvault, aws_secrets_manager, cyberark_ccp, and since 14 Nov 2026 (round 4, A3)
+ * delinea (Secret Server), beyondtrust (Password Safe) and arcon (ARCON PAM). The secret that lets One
  * CommandCenter sign in to the external vault (token, client secret, AWS secret key, password, API key) is stored
  * encrypted in our own vault.
  * <ul>

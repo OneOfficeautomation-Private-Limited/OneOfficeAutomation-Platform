@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "../../components";
+import { Button, ChoiceFilter } from "../../components";
 import type { DocFlowApi, Language } from "./api";
 import { Chip, FilterBar, FilterSelect, Loading, SearchBox, matches, reportError, useLoad } from "./ui";
 
@@ -16,21 +16,9 @@ export function LanguagePicker({ api, value, onChange }: { api: DocFlowApi; valu
   const shown: Language[] = [...known.filter((l) => l.offered),
     ...value.filter((c) => !known.some((l) => l.code === c && l.offered))
       .map((c) => known.find((l) => l.code === c) ?? { code: c, name: c, engines: [], installed: !all, offered: false })];
-  return (
-    <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
-      <legend className="df-small" style={{ padding: 0, marginBottom: 6 }}>Languages</legend>
-      <div className="df-langs">
-        {shown.map((l) => (
-          <label key={l.code} title={l.installed ? "Read by " + readBy(l) : "No engine on this server reads it yet"}>
-            <input type="checkbox" checked={value.includes(l.code)}
-              onChange={(e) => onChange(e.target.checked ? [...value, l.code] : value.filter((c) => c !== l.code))} />{l.name}
-            {!l.installed && <span className="df-small df-text-warn">not installed</span>}
-            {all && !l.offered && <span className="df-small">not offered</span>}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
+  // DA-13 (28 Nov 2026): a short searchable pick that shows only the chosen languages, not a wall of tick boxes
+  return <ChoiceFilter label="Languages" any="Every language offered" search value={value} onChange={onChange}
+    options={shown.map((l) => ({ value: l.code, label: l.name + (!l.installed ? " (not installed)" : all && !l.offered ? " (not offered)" : "") }))} />;
 }
 
 /**
@@ -44,12 +32,14 @@ export function LanguagesPanel({ api }: { api: DocFlowApi }) {
   const [q, setQ] = useState("");
   const [show, setShow] = useState<"all" | "offered" | "installed" | "missing">("all");
   const [saved, setSaved] = useState(false);
+  const [own, setOwn] = useState("");
   useEffect(() => { if (all) setChosen(all.filter((l) => l.offered).map((l) => l.code)); }, [all]);
   if (!all) return <Loading />;
 
   const was = all.filter((l) => l.offered).map((l) => l.code);
   const dirty = JSON.stringify(was) !== JSON.stringify(chosen);
-  const rows = all.filter((l) => matches(q, l.name, l.code) && (show === "all" || (show === "offered" ? chosen.includes(l.code)
+  const known = [...all, ...chosen.filter((c) => !all.some((l) => l.code === c)).map((c) => ({ code: c, name: c, engines: [], installed: false, offered: true }))];
+  const rows = known.filter((l) => matches(q, l.name, l.code) && (show === "all" || (show === "offered" ? chosen.includes(l.code)
     : show === "installed" ? l.installed : !l.installed)));
   const save = async () => {
     try { await api.saveOfferedLanguages(chosen); setSaved(true); reload(); } catch (e) { reportError(e); }
@@ -85,6 +75,12 @@ export function LanguagesPanel({ api }: { api: DocFlowApi }) {
           </tbody>
         </table>
         {!rows.length && <div className="df-empty">No language matches these filters.</div>}
+      </div>
+      <div className="df-head-row df-pad" style={{ paddingTop: 8, paddingBottom: 0, gap: 8 }}>
+        <input className="ui-input" style={{ width: 160 }} aria-label="Another language code" placeholder="Code, e.g. sw or km" value={own}
+          onChange={(e) => setOwn(e.target.value.trim())} />
+        <Button disabled={!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(own) || chosen.includes(own)} onClick={() => { setSaved(false); setChosen([...chosen, own]); setOwn(""); }}>Offer this code</Button>
+        <span className="df-small">A language not in the list: its ISO code (Tesseract's own code works too).</span>
       </div>
       <p className="df-small df-pad" style={{ margin: 0 }}>To read a language that is not installed, add its Tesseract language data (tessdata) on the DocFlow server, or install PaddleOCR.</p>
     </section>

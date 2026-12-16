@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Document Automation (AI > Document Automation): the Command Center forwards /api/docflow/... to the DocFlow service
+ * Document Automation (Build > Document Automation): the Command Center forwards /api/docflow/... to the DocFlow service
  * (the separate oneoffice-docauto server) at /api/docs/v1/..., after checking the person's permission. DocFlow trusts
  * the service token and is told the tenant (X-OOA-Tenant) and the person (X-OOA-User); it keeps each tenant's
  * documents, processes and routing apart. The browser never sees the token or DocFlow's address.
@@ -52,18 +52,25 @@ public final class DocFlowProxy {
     public static final String DEFAULT_URL = "http://127.0.0.1:8085";
     public static final String TASK_KIND = "document_review";
 
-    /** The DocFlow routes the screens use (relative to /api/docs/v1/); anything else is not forwarded. */
+    /**
+     * The DocFlow routes the screens use (relative to /api/docs/v1/); anything else is not forwarded. API v2's reads
+     * the screens use start with v2/: a document in model v2 (evidence, text-only pages), its value history (DocFlow
+     * 4.1) and the plug-in list; they are only read (GET), and a document's process folder is checked like v1's.
+     */
     private static final Pattern ROUTES = Pattern.compile("^(df/[A-Za-z0-9._~/-]+|providers|costs|usage|admin/settings|admin/providers/[a-z0-9-]+/test"
-            + "|documents/[A-Za-z0-9_-]+/(result|page/\\d{1,4}\\.png|file))$");
+            + "|documents/[A-Za-z0-9_-]+/(result|page/\\d{1,4}\\.png|file)|v2/documents/[A-Za-z0-9_-]+(/history)?|v2/plugins)$");
     private static final Pattern REVIEW = Pattern.compile("^df/documents/([A-Za-z0-9_-]+)/(review|reclassify)$");
     private static final Pattern FLOW_WRITE = Pattern.compile("^df/flows(/[A-Za-z0-9._-]+)?$");
     private static final Pattern FLOW_ROUTE = Pattern.compile("^df/flows/([A-Za-z0-9._-]+)(/.*)?$");
-    private static final Pattern DOC_ROUTE = Pattern.compile("^(?:df/)?documents/([A-Za-z0-9_-]+)(/.*)?$");
+    private static final Pattern DOC_ROUTE = Pattern.compile("^(?:df/|v2/)?documents/([A-Za-z0-9_-]+)(/.*)?$");
     /** Adding a reviewed document to a test set copies its file and values: the document is named in the body. */
     private static final Pattern TESTSET_DOC = Pattern.compile("^df/testsets/[A-Za-z0-9._-]+/documents$");
     private static final Set<String> REQUEST_HEADERS = Set.of("Content-Type", "Accept");
     /** Lists answered without what the person may not see (processes in folders they may not see). */
-    private static final List<String> LISTS = List.of("df/flows", "df/flows/all/documents", "df/review", "df/overview", "df/folders");
+    private static final List<String> LISTS = List.of("df/flows", "df/flows/all/documents", "df/review", "df/overview", "df/folders",
+            "df/quarantine");
+    /** DocFlow 4.1: a file held at intake (safe intake), read, released or deleted; its process folder is checked. */
+    private static final Pattern QUARANTINE_ITEM = Pattern.compile("^df/quarantine/([A-Za-z0-9_-]+)(/release)?$");
     private static final Set<String> USES = Set.of("watchedBy", "usedBy", "outside");
     private static final List<String> RESPONSE_HEADERS = List.of("Content-Type", "Content-Disposition");
 
@@ -78,6 +85,7 @@ public final class DocFlowProxy {
         // and over HTTP/1.1: DocFlow (uvicorn) does not take the HTTP/2 upgrade and logged a warning for every request
         this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).proxy(HttpClient.Builder.NO_PROXY).build();
         this.microsoft = ctx.microsoftSignIn();
+        this.engineConnections = new EngineConnections(ctx);
     }
 
     /** The permission a request needs. */
@@ -102,7 +110,21 @@ public final class DocFlowProxy {
         });
     }
 
-    public void forward(HttpExchange ex, User u, String method, String route) throws IOException {
+    /** I-4: the Model connection each AI engine takes its key from (EngineConnections). */
+    final EngineConnections engineConnections;
+
+    public void forward(HttpExchange ex, User u, String method, String route) throws IOException { forward(ex, u, method, route, null); }
+
+    public void forward(HttpExchange ex, User u, String method, String route, String ip) throws IOException {
+        if (route.equals("engine-connections")) {
+            if (method.equals("GET")) ctx.sendJson(ex, 200, engineConnections.list(u));
+            else if (method.equals("PUT")) {
+                engineConnections.save(u, ctx.jsonBody(ex), ip);
+                reloadEngines();
+                ctx.sendJson(ex, 200, engineConnections.list(u));
+            } else throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
+            return;
+        }
         if (route.equals("mail-status") && method.equals("GET")) {
             ctx.require(u, "docs.view", "see Document Automation");
             ctx.sendJson(ex, 200, Map.of("inboxes", ctx.db().query("SELECT process_id, last_check, last_error, documents FROM docflow_mail ORDER BY process_id")));
@@ -122,7 +144,8 @@ public final class DocFlowProxy {
             else throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
             return;
         }
-        if (!ROUTES.matcher(route).matches() || route.contains("..")) throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
+        if (!ROUTES.matcher(route).matches() || route.contains("..") || (route.startsWith("v2/") && !method.equals("GET")))
+            throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
         requirePermission(u, method, route);   // before the upload is read
         byte[] in = method.equals("GET") || method.equals("DELETE") ? null : body(ex);
         Map<String, String> headers = new HashMap<>();
@@ -230,8 +253,18 @@ public final class DocFlowProxy {
             catch (IllegalArgumentException ignored) { }
             if (docId != null && !docId.matches("[A-Za-z0-9_-]+")) throw new OoaException("CR.NOT_FOUND", "Not found", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
         }
-        if (!listing && !flow && docId == null && newFolder == null) return null;
+        Matcher q = QUARANTINE_ITEM.matcher(route);
+        if (!listing && !flow && docId == null && newFolder == null && !q.matches()) return null;
         Map<String, String> folders = processFolders();
+        if (q.matches()) {
+            // a held file: the level its process folder needs (see, add documents to release it, change to delete it);
+            // one that came in without a process (the API) is for people who may change Document Automation
+            HttpResponse<byte[]> r = send("GET", "df/quarantine/" + q.group(1), null, null, null, "Command Center");
+            Object flowId = r.statusCode() == 200 && JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8)) instanceof Map<?, ?> m ? m.get("flowId") : null;
+            String level = method.equals("GET") ? "view" : q.group(2) != null ? "run" : "edit";
+            if (flowId == null) ctx.require(u, "docs.manage", "see files held without a process");
+            else need(u, folders.getOrDefault(String.valueOf(flowId), ""), level, all, level.equals("view") ? "see this file" : level.equals("run") ? "release this file" : "delete this file");
+        }
         if (newFolder != null) need(u, newFolder, "edit", all, "put a process");
         if (flow) {
             String rest = f.group(2) == null ? "" : f.group(2);
@@ -257,6 +290,12 @@ public final class DocFlowProxy {
             case "df/flows/all/documents" -> ((List<Object>) parsed).stream().filter(o -> visible.test(((Map<String, Object>) o).get("instance_id"))).toList();
             case "df/review" -> ((List<Object>) parsed).stream().filter(o -> visible.test(((Map<String, Object>) o).get("flowId"))).toList();
             case "df/folders" -> onlyVisibleUses(parsed, visible);
+            // DocFlow 4.1: held files of processes the person may see; those that came in without a process only for
+            // people who may change Document Automation
+            case "df/quarantine" -> ((List<Object>) parsed).stream().filter(o -> {
+                Object fid = ((Map<String, Object>) o).get("flowId");
+                return fid == null ? ctx.can(u, "docs.manage") : visible.test(fid);
+            }).toList();
             default -> {
                 Map<String, Object> o = new LinkedHashMap<>((Map<String, Object>) parsed);
                 if (o.get("flows") instanceof List<?> l) o.put("flows", l.stream().filter(x -> visible.test(((Map<String, Object>) x).get("id"))).toList());
@@ -283,7 +322,8 @@ public final class DocFlowProxy {
 
     /** One request to DocFlow with the token, tenant and person. */
     private HttpResponse<byte[]> send(String method, String route, String rawQuery, byte[] body, Map<String, String> headers, String person) {
-        HttpRequest.Builder rq = HttpRequest.newBuilder(URI.create(baseUrl() + "/api/docs/v1/" + route + (rawQuery == null ? "" : "?" + rawQuery)))
+        String path = route.startsWith("v2/") ? "/api/docs/v2/" + route.substring(3) : "/api/docs/v1/" + route;
+        HttpRequest.Builder rq = HttpRequest.newBuilder(URI.create(baseUrl() + path + (rawQuery == null ? "" : "?" + rawQuery)))
                 .timeout(Duration.ofMinutes(5)).header("X-OOA-Tenant", tenant())
                 // URL-encoded (UTF-8): display names may be Arabic, and header values must stay plain text
                 .header("X-OOA-User", java.net.URLEncoder.encode(person, StandardCharsets.UTF_8).replace("+", "%20"));
@@ -297,12 +337,12 @@ public final class DocFlowProxy {
             // improvement list 12 Nov 2026 (item 10): say whether it was never set up or set up and not answering
             if (!configured())
                 throw new OoaException("DOCS.NOT_SET_UP", "Document Automation is not set up yet: no address for its DocFlow service has been entered",
-                        "An administrator starts DocFlow and enters its address (" + DEFAULT_URL + " when it runs on this server) and token in Administration > Settings > Document Automation.");
+                        "An administrator starts DocFlow and enters its address (" + DEFAULT_URL + " when it runs on this server) and token in Manage > Settings > Document Automation.");
             if (DocFlowLauncher.isStarting())   // 14 Nov 2026: say it is on its way, not that it is missing
                 throw new OoaException("DOCS.STARTING", "Document Automation is starting: its database is getting ready",
                         "Wait a minute and open the page again; the first start after an unclean stop can take a few minutes.", true, null);
             throw new OoaException("DOCS.UNAVAILABLE", "The Document Automation service at " + baseUrl() + " is not answering",
-                    "Check that DocFlow is running (on Windows: the OneOffice DocFlow service, or windows\\start.bat), and the address in Administration > Settings > Document Automation.", true, Map.of());
+                    "Check that DocFlow is running (on Windows: the OneOffice DocFlow service, or windows\\start.bat), and the address in Manage > Settings > Document Automation.", true, Map.of());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new OoaException("DOCS.UNAVAILABLE", "Interrupted", "Try again; if it keeps happening, an administrator can look in the server log.");
@@ -361,20 +401,57 @@ public final class DocFlowProxy {
         // an email inbox reads the mailbox's vault secret as the person who sets it up (who must be its consumer)
         if (flow.get("intake") instanceof Map<?, ?> intake && intake.get("email") instanceof Map<?, ?> raw && !raw.isEmpty()) {
             Map<String, Object> email = (Map<String, Object>) raw;
-            if ("email".equals(email.get("kind")) && email.get("host") instanceof String host && !host.isBlank()) ctx.checkHost(host, "The mail server");
+            if (List.of("email", "pop3", "gmail").contains(String.valueOf(email.get("kind"))) && email.get("host") instanceof String host && !host.isBlank()) ctx.checkHost(host, "The mail server");
             String ref = String.valueOf(email.getOrDefault("kind", "").equals("outlook") ? email.getOrDefault("client_secret_ref", "") : email.getOrDefault("password_ref", ""));
             if (Boolean.TRUE.equals(email.get("enabled")) && !ref.isBlank()) vaultAccess(u.username(), u.role(), ref);
             if ("outlook".equals(email.get("kind"))) checkMicrosoftSignIn(u, route, email);
             email.put("requestedBy", u.username());
             changed = true;
         }
+        // a check that tells people mails as the person who set it up
+        if (flow.get("rules") instanceof List<?> rules) for (Object o : rules) {
+            if (!(o instanceof Map<?, ?> raw) || !"notify".equals(raw.get("action"))) continue;
+            Map<String, Object> r = (Map<String, Object>) raw;
+            Map<String, Object> p = r.get("params") instanceof Map<?, ?> pm ? new LinkedHashMap<>((Map<String, Object>) pm) : new LinkedHashMap<>();
+            p.put("requestedBy", u.username());
+            r.put("params", p);
+            changed = true;
+        }
         if (!(flow.get("deliveries") instanceof List<?> list)) return changed ? JsonLite.write(flow).getBytes(StandardCharsets.UTF_8) : in;
         for (Object o : list) {
+            // e-mail and cloud storage deliveries act as the person who sets them up: the mail goes out from here, and a
+            // storage key is a vault secret that person may use (read here at delivery time, never kept by DocFlow)
+            if (o instanceof Map<?, ?> out && ("email".equals(out.get("type")) || "cloud_storage".equals(out.get("type")))) {
+                Map<String, Object> d = (Map<String, Object>) out;
+                Map<String, Object> p = d.get("params") instanceof Map<?, ?> pm ? new LinkedHashMap<>((Map<String, Object>) pm) : new LinkedHashMap<>();
+                String ref = String.valueOf(p.getOrDefault("secretRef", "")).trim();
+                if (!ref.isEmpty()) vaultAccess(u.username(), u.role(), ref);
+                p.put("requestedBy", u.username());
+                d.put("params", p);
+                changed = true;
+                continue;
+            }
+            // a webhook header from the vault (DocFlow 3.4.1, "vault:folder/credential/attribute"): read at delivery time
+            // as the person who sets it up, who must be allowed to use that vault entry
+            if (o instanceof Map<?, ?> hook && "webhook".equals(hook.get("type")) && hook.get("params") instanceof Map<?, ?> hp
+                    && hp.get("headers") instanceof Map<?, ?> hs && hs.values().stream().anyMatch(v -> String.valueOf(v).startsWith("vault:"))) {
+                for (Object v : hs.values()) {
+                    String s = String.valueOf(v);
+                    if (s.startsWith("vault:")) vaultAccess(u.username(), u.role(), s.substring("vault:".length()).trim());
+                }
+                Map<String, Object> d = (Map<String, Object>) hook;
+                Map<String, Object> p = new LinkedHashMap<>((Map<String, Object>) hp);
+                p.put("requestedBy", u.username());
+                d.put("params", p);
+                changed = true;
+                continue;
+            }
             if (!(o instanceof Map<?, ?> raw) || !"start_bot".equals(raw.get("type"))) continue;
             Map<String, Object> d = (Map<String, Object>) raw;
             Map<String, Object> p = d.get("params") instanceof Map<?, ?> pm ? new LinkedHashMap<>((Map<String, Object>) pm) : new LinkedHashMap<>();
             String bot = String.valueOf(p.getOrDefault("bot", "")).trim();
-            if (!bot.endsWith(".flow.json")) bot = bot + ".flow.json";
+            // an agent's path; one given without its file kind is an agent flow (other agent kinds keep theirs)
+            if (!bot.matches("(?i).+\\.[a-z]+\\.json$|(?i).+\\.(py|ps1|js)$")) bot = bot + ".flow.json";
             ctx.require(u, "runs.start", "start agents from a document process");
             ctx.requirePathAccess(u.username(), u.role(), bot, "run", "start this agent");
             p.put("bot", bot);
@@ -479,7 +556,15 @@ public final class DocFlowProxy {
     // ------------------------------------------------------------------ email inbox
 
     /** The attachment types a process reads from email (as Add documents accepts). */
-    static final Pattern READABLE = Pattern.compile("(?i).+\\.(pdf|png|jpe?g|tiff?)$");
+    /** The files DocFlow reads (its SUPPORTED_EXT): one list for uploads, e-mail, agents and the assistant. */
+    static final Pattern READABLE = Pattern.compile("(?i).+\\.(pdf|png|jpe?g|tiff?|bmp|webp|xml)$");
+    static final String READABLE_WORDS = "PDF, PNG, JPG, TIFF, BMP and WEBP files and XML e-invoices";
+    /** The MIME type DocFlow expects for a readable file name. */
+    static String mimeOf(String fileName) {
+        String lower = fileName.toLowerCase(java.util.Locale.ROOT);
+        return lower.endsWith(".pdf") ? "application/pdf" : lower.endsWith(".png") ? "image/png" : lower.matches(".+\\.tiff?") ? "image/tiff"
+                : lower.endsWith(".bmp") ? "image/bmp" : lower.endsWith(".webp") ? "image/webp" : lower.endsWith(".xml") ? "application/xml" : "image/jpeg";
+    }
 
     /**
      * Reads the email inbox of every live process that has one, at most every interval_seconds (60 by default): new
@@ -524,7 +609,7 @@ public final class DocFlowProxy {
     // ------------------------------------------------------------------ Mail accounts (MA-2): a process as a mail rule's target
 
     /** What DocFlow reads from an email (its process intake): PDFs, images and XML e-invoices. */
-    static final Pattern MAIL_READABLE = Pattern.compile("(?i).+\\.(pdf|png|jpe?g|tiff?|bmp|webp|xml)$");
+    static final Pattern MAIL_READABLE = READABLE;
 
     /** On saving a mail rule that sends emails here: the person may change this process (docs.manage, edit in its folder). Returns its name. */
     @SuppressWarnings("unchecked")
@@ -582,14 +667,22 @@ public final class DocFlowProxy {
             return ctx.graphMailbox(String.valueOf(email.get("tenant_id")), String.valueOf(email.get("client_id")),
                     secret(by, String.valueOf(email.get("client_secret_ref"))), (String) email.get("mailbox"), (String) email.getOrDefault("mail_folder", "inbox"));
         }
-        String host = String.valueOf(email.getOrDefault("host", ""));
+        // Gmail and Google Workspace: IMAP at Google with an app password (or the account's own IMAP settings)
+        String host = "gmail".equals(email.get("kind")) && String.valueOf(email.getOrDefault("host", "")).isBlank() ? "imap.gmail.com" : String.valueOf(email.getOrDefault("host", ""));
         ctx.checkHost(host, "The mail server");
+        if ("pop3".equals(email.get("kind")))
+            return ctx.pop3Mailbox(host, email.get("port") instanceof Number p ? p.intValue() : 995, !Boolean.FALSE.equals(email.get("ssl")),
+                    String.valueOf(email.get("username")), secret(by, String.valueOf(email.get("password_ref"))), 30_000);
         return ctx.imapMailbox(host, email.get("port") instanceof Number p ? p.intValue() : 993, !Boolean.FALSE.equals(email.get("ssl")),
                 String.valueOf(email.get("username")), secret(by, String.valueOf(email.get("password_ref"))), String.valueOf(email.getOrDefault("mail_folder", "INBOX")), 30_000);
     }
 
     /** A mailbox secret, as the person who set the inbox up: they must still be active and a consumer of its vault folder. */
     private String secret(String by, String ref) {
+        // DA-B1 (27 Nov 2026): an inbox saved without its password or app secret said "'admin' may not use vault folder 'null'"
+        if (ref == null || ref.isBlank() || "null".equals(ref))
+            throw new OoaException("MAIL.NOT_SET_UP", "This email inbox is not finished: no password or app secret is chosen. Open the process, step 2 (Document ingestion), and choose Sign in with Microsoft or the password from the Vault",
+                    "Open the process, step 2 (Document ingestion): choose Sign in with Microsoft, or the password from the Vault, and save.");
         Map<String, Object> u = ctx.db().one("SELECT role FROM users WHERE username = ? AND enabled = TRUE", by);
         if (u == null) throw new OoaException("VAULT.DENIED", "The person who set up this inbox (" + by + ") is not an active user", "Open the process and save its email inbox again.");
         vaultAccess(by, (String) u.get("role"), ref);
@@ -607,7 +700,7 @@ public final class DocFlowProxy {
         HttpResponse<byte[]> r = send("POST", "df/flows/" + java.net.URLEncoder.encode(processId, StandardCharsets.UTF_8) + "/documents", "source=email&requireLive=true",
                 multipart(boundary, a.name(), a.contentType(), a.data()), Map.of("Content-Type", "multipart/form-data; boundary=" + boundary),
                 "Email from " + String.valueOf(msg.getOrDefault("from", "")).replaceAll("[\\r\\n]", " "));
-        if (r.statusCode() >= 300) throw new OoaException("DOCS.EMAIL", "DocFlow refused " + a.name() + " (HTTP " + r.statusCode() + ")", "Check that the Document Automation service is running and set up (Administration > Settings > Document Automation); the message has its answer.");
+        if (r.statusCode() >= 300) throw new OoaException("DOCS.EMAIL", "DocFlow refused " + a.name() + " (HTTP " + r.statusCode() + ")", "Check that the Document Automation service is running and set up (Manage > Settings > Document Automation); the message has its answer.");
     }
 
     /** One file as the multipart form Add documents sends (field "files"). */
@@ -653,7 +746,7 @@ public final class DocFlowProxy {
         Object parsed = JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8));
         if (r.statusCode() >= 300) {
             Object msg = parsed instanceof Map<?, ?> m ? (m.get("message") != null ? m.get("message") : m.get("detail")) : null;
-            throw new OoaException("DOCS.REFUSED", "Document Automation refused the document: " + (msg == null ? "HTTP " + r.statusCode() : msg), "Check that the Document Automation service is running and set up (Administration > Settings > Document Automation); the message has its answer.");
+            throw new OoaException("DOCS.REFUSED", "Document Automation refused the document: " + (msg == null ? "HTTP " + r.statusCode() : msg), "Check that the Document Automation service is running and set up (Manage > Settings > Document Automation); the message has its answer.");
         }
         List<Object> docs = (List<Object>) ((Map<String, Object>) parsed).get("documents");
         Map<String, Object> d = docs.isEmpty() ? Map.of() : (Map<String, Object>) docs.get(0);
@@ -662,11 +755,16 @@ public final class DocFlowProxy {
         out.put("process", flow.get("name"));
         out.put("status", d.get("status"));
         if (wait && d.get("documentId") != null) {
-            HttpResponse<byte[]> full = send("GET", "df/documents/" + d.get("documentId"), null, null, null, person);
-            if (full.statusCode() == 200 && JsonLite.parse(new String(full.body(), StandardCharsets.UTF_8)) instanceof Map<?, ?> fd) {
+            // 28 Nov 2026: a file that turned out to be one document answers with that document, not its batch (older
+            // DocFlow answers with the batch); a mixed batch lists its parts
+            try {
+                Map<String, Object> fd = docOf(String.valueOf(d.get("documentId")));
+                out.put("document_id", fd.get("id"));
                 out.put("status", fd.get("status"));
                 out.put("fields", fd.get("fields"));
-            }
+                Object parts = result(fd).get("parts");
+                if (parts != null) out.put("parts", parts);
+            } catch (OoaException e) { /* not readable now: the status sent stays */ }
         }
         out.put("needs_review", "validation".equals(out.get("status")));
         return out;
@@ -747,11 +845,20 @@ public final class DocFlowProxy {
                 Set<String> taken = new HashSet<>();
                 for (Map<String, Object> r : ctx.db().query("SELECT document_id FROM docflow_collected WHERE process_id = ? AND collector = ?", flow.get("id"), collector))
                     taken.add(String.valueOf(r.get("document_id")));
-                HttpResponse<byte[]> r = send("GET", "df/flows/" + java.net.URLEncoder.encode(String.valueOf(flow.get("id")), StandardCharsets.UTF_8) + "/documents",
-                        "limit=500", null, null, "Command Center");
-                if (r.statusCode() != 200) throw new OoaException("DOCS.REFUSED", "Document Automation did not list the documents: HTTP " + r.statusCode(), "Check that the Document Automation service is running and set up (Administration > Settings > Document Automation); the message has its answer.");
+                // the wanted statuses, newest first, a page of 500 at a time until enough are found: older documents
+                // that were never collected are listed too (up to 20,000 looked at in one call)
+                String statuses = java.net.URLEncoder.encode(String.join(",", new TreeSet<>(wanted)), StandardCharsets.UTF_8);
+                List<Object> found = new ArrayList<>();
+                for (int offset = 0; offset < 20_000; offset += 500) {
+                    HttpResponse<byte[]> r = send("GET", "df/flows/" + java.net.URLEncoder.encode(String.valueOf(flow.get("id")), StandardCharsets.UTF_8) + "/documents",
+                            "limit=500&offset=" + offset + "&status=" + statuses, null, null, "Command Center");
+                    if (r.statusCode() != 200) throw new OoaException("DOCS.REFUSED", "Document Automation did not list the documents: HTTP " + r.statusCode(), "Check that the Document Automation service is running and set up (Manage > Settings > Document Automation); the message has its answer.");
+                    List<Object> page = (List<Object>) JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8));
+                    for (Object o : page) if (includeCollected || !taken.contains(String.valueOf(((Map<String, Object>) o).get("id")))) found.add(o);
+                    if (page.size() < 500 || found.size() >= limit) break;
+                }
                 List<Object> rows = new ArrayList<>();
-                for (Object o : (List<Object>) JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8))) {
+                for (Object o : found) {
                     Map<String, Object> d = (Map<String, Object>) o;
                     String id = String.valueOf(d.get("id"));
                     if (!wanted.contains(String.valueOf(d.get("status"))) || (!includeCollected && taken.contains(id))) continue;
@@ -810,9 +917,13 @@ public final class DocFlowProxy {
                 if (!Set.of("csv", "json", "original").contains(kind)) throw new OoaException("CR.BAD_INPUT", "Unknown kind '" + kind + "'; use csv, json or original");
                 Map<String, Object> d = docOf(id);
                 need(user, processFolders().getOrDefault(String.valueOf(d.get("flowId")), ""), "view", all, "see this document");
-                HttpResponse<byte[]> r = kind.equals("original") ? send("GET", "documents/" + id + "/file", null, null, null, "Command Center")
-                        : send("GET", "documents/" + id + "/export", "format=" + kind, null, null, "Command Center");
-                if (r.statusCode() == 404) throw new OoaException("CR.NOT_FOUND", "Document " + id + " has no " + (kind.equals("original") ? "file" : "result") + " yet", "Wait until the document is read, then try again.");
+                String fileId = d.get("id") != null ? String.valueOf(d.get("id")) : id;
+                if (!kind.equals("original") && "failed".equals(String.valueOf(d.get("status"))))
+                    throw new OoaException("DOCS.FAILED", "Document " + fileId + " could not be read" + failure(d.get("error")) + ": it has no results",
+                            "Download kind original to get the file it was sent as, or send a readable copy again.");
+                HttpResponse<byte[]> r = kind.equals("original") ? send("GET", "documents/" + fileId + "/file", null, null, null, "Command Center")
+                        : send("GET", "documents/" + fileId + "/export", "format=" + kind, null, null, "Command Center");
+                if (r.statusCode() == 404) throw new OoaException("CR.NOT_FOUND", "Document " + fileId + " has no " + (kind.equals("original") ? "file" : "result") + " yet", "Wait until the document is read, then try again.");
                 if (r.statusCode() >= 300) throw new OoaException("DOCS.REFUSED", "Document Automation did not give the document: " + refusal(r), "Check that the Document Automation service is running.");
                 if (r.body().length > MAX_DOWNLOAD) throw new OoaException("CR.TOO_LARGE", "The document is larger than " + (MAX_DOWNLOAD >> 20) + " MB", "Open it in Document Automation instead.");
                 String base = d.get("file_name") instanceof String n && !n.isBlank() ? n : id;
@@ -838,6 +949,17 @@ public final class DocFlowProxy {
         return new User((String) user.get("id"), by, (String) user.get("role"), (String) user.get("display_name"), false);
     }
 
+    /** DocFlow's answer for a document id it does not have (400, "unknown document '<id>'"). */
+    static boolean unknownDocument(HttpResponse<byte[]> r) {
+        return r.statusCode() == 400 && new String(r.body(), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT).contains("unknown document");
+    }
+
+    /** " (why)" from a failed document's error ({code, message} or text); empty when there is none. */
+    static String failure(Object error) {
+        Object m = error instanceof Map<?, ?> e ? e.get("message") : error;
+        return m == null || String.valueOf(m).isBlank() ? "" : " (" + String.valueOf(m).strip() + ")";
+    }
+
     private static String docId(Object o) {
         String id = o == null ? "" : String.valueOf(o).strip();
         if (!DOC_ID.matcher(id).matches()) throw new OoaException("CR.BAD_INPUT", "'" + id + "' is not a document id", "Use the document id that Send document to process gave.");
@@ -857,10 +979,22 @@ public final class DocFlowProxy {
     @SuppressWarnings("unchecked")
     private Map<String, Object> docOf(String id) {
         HttpResponse<byte[]> r = send("GET", "df/documents/" + id, null, null, null, "Command Center");
-        if (r.statusCode() == 404) throw new OoaException("CR.NOT_FOUND", "No document '" + id + "' in Document Automation", "Use the document id that Send document to process gave.");
+        // 28 Nov 2026: DocFlow answers a document it does not have with 400 "unknown document": that is "not found" too
+        if (r.statusCode() == 404 || unknownDocument(r)) throw new OoaException("CR.NOT_FOUND", "No document '" + id + "' in Document Automation", "It may have been removed (for example by the service's retention); use the document id that Send document to process gave.");
         if (r.statusCode() != 200 || !(JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8)) instanceof Map<?, ?> m))
-            throw new OoaException("DOCS.REFUSED", "Document Automation did not give the document: HTTP " + r.statusCode(), "Check that the Document Automation service is running and set up (Administration > Settings > Document Automation); the message has its answer.");
-        return (Map<String, Object>) m;
+            throw new OoaException("DOCS.REFUSED", "Document Automation did not give the document: HTTP " + r.statusCode(), "Check that the Document Automation service is running and set up (Manage > Settings > Document Automation); the message has its answer.");
+        Map<String, Object> d = new LinkedHashMap<>((Map<String, Object>) m);
+        if ("split".equals(String.valueOf(d.get("status")))) {   // a batch of one document: that document is the answer
+            Object only = d.get("onlyPart");
+            List<?> kids = d.get("children") instanceof List<?> l ? l : List.of();
+            if (only == null && kids.size() == 1 && kids.get(0) instanceof Map<?, ?> k) only = k.get("id");
+            if (only != null && !String.valueOf(only).equals(id)) {
+                Map<String, Object> part = docOf(String.valueOf(only));
+                part.put("batch_id", id);
+                return part;
+            }
+        }
+        return d;
     }
 
     /**
@@ -868,6 +1002,10 @@ public final class DocFlowProxy {
      * (single values), the tables (fields whose value is a list of rows, such as line items) and each field's confidence.
      */
     @SuppressWarnings("unchecked")
+    static final String CALLBACK_MISSING = "DocFlow cannot reach One CommandCenter: agents started by deliveries, triggers \"On Document Automation\", "
+            + "e-mail deliveries and AI engine keys from Model connections will not work. Set DOCAUTO_PLATFORM_URL in DocFlow's config\\local.env "
+            + "to this One CommandCenter's address (for example http://127.0.0.1:8720) and restart DocFlow.";
+
     static Map<String, Object> result(Map<String, Object> d) {
         String st = String.valueOf(d.get("status"));
         Map<String, Object> out = new LinkedHashMap<>();
@@ -887,6 +1025,19 @@ public final class DocFlowProxy {
         out.put("tables", tables);
         out.put("confidence", d.get("confidence") instanceof Map<?, ?> c ? c : Map.of());
         if (d.get("error") != null) out.put("error", d.get("error"));
+        if (d.get("batch_id") != null) out.put("batch_id", d.get("batch_id"));
+        if ("split".equals(st) && d.get("children") instanceof List<?> kids && !kids.isEmpty()) {   // a mixed batch: its documents
+            List<Object> parts = new ArrayList<>();
+            for (Object o : kids) if (o instanceof Map<?, ?> k) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("document_id", k.get("id"));
+                p.put("status", k.get("status"));
+                p.put("doc_type", k.get("doctype_id"));
+                p.put("file_name", k.get("file_name"));
+                parts.add(p);
+            }
+            out.put("parts", parts);
+        }
         return out;
     }
 
@@ -920,6 +1071,52 @@ public final class DocFlowProxy {
         return ctx.startRun(by, (String) user.get("role"), bot, null, pool, inputs, "docflow:" + doc.getOrDefault("flowId", ""), ip, 0, null, pool == null ? by : null, null);
     }
 
+    /**
+     * DocFlow's e-mail delivery: the mail goes out through Settings > Mail, to addresses and people (user names, role:,
+     * team:) the delivery names, as the person who set the delivery up (who must still be an active user).
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> sendMail(HttpExchange ex, String ip) throws IOException {
+        fromDocFlow(ex);
+        Map<String, Object> b = ctx.jsonBody(ex);
+        String by = activeUser(b);
+        List<String> people = new ArrayList<>();
+        if (b.get("to") instanceof List<?> l) for (Object o : l) if (o != null && !String.valueOf(o).isBlank()) people.add(String.valueOf(o).trim());
+        List<String> to = new ArrayList<>(people.stream().filter(p -> p.contains("@")).toList());
+        to.addAll(ctx.addressesOf(people.stream().filter(p -> !p.contains("@")).toList()));
+        if (to.isEmpty()) throw new OoaException("CR.BAD_INPUT", "The delivery names nobody with a mail address", "Add addresses, or people with a mail address, to the delivery.");
+        List<ModuleContext.MailAttachment> files = new ArrayList<>();
+        long total = 0;
+        if (b.get("attachments") instanceof List<?> l) for (Object o : l) {
+            if (!(o instanceof Map<?, ?> a)) continue;
+            byte[] bytes = Base64.getDecoder().decode(String.valueOf(a.get("base64")));
+            total += bytes.length;
+            if (total > ctx.maxBody()) throw new OoaException("CR.TOO_LARGE", "The attachments are larger than the Largest upload setting allows",
+                    "Send fewer files with the e-mail delivery (for example the data only, not the original), or raise Largest upload in Manage > Settings.");
+            files.add(new ModuleContext.MailAttachment(String.valueOf(a.get("name")), String.valueOf(a.get("contentType")), bytes));
+        }
+        ctx.sendMail(to, String.valueOf(b.getOrDefault("subject", "Document Automation")), String.valueOf(b.getOrDefault("body", "")), files);
+        ctx.audit(by, "docflow.mail", "mail", String.valueOf(b.getOrDefault("subject", "")), Map.of("to", to, "files", files.size()), "ok", ip);
+        return Map.of("sent", to.size());
+    }
+
+    /** A vault secret a DocFlow delivery uses (a storage key), for the person who set the delivery up, and audited. */
+    Map<String, Object> deliverySecret(HttpExchange ex, String ip) throws IOException {
+        fromDocFlow(ex);
+        Map<String, Object> b = ctx.jsonBody(ex);
+        String by = activeUser(b), ref = String.valueOf(b.getOrDefault("ref", "")).trim();
+        String value = secret(by, ref);
+        ctx.audit(by, "vault.use", "credential", ref, Map.of("for", "Document Automation delivery"), "ok", ip);
+        return Map.of("value", value == null ? "" : value);
+    }
+
+    private String activeUser(Map<String, Object> b) {
+        String by = String.valueOf(b.getOrDefault("requestedBy", ""));
+        if (ctx.db().one("SELECT username FROM users WHERE username = ? AND enabled = TRUE", by) == null)
+            throw new OoaException("CR.FORBIDDEN", "The person who set up this delivery (" + by + ") is not an active user", "Open the process and save its delivery again.");
+        return by;
+    }
+
     // ------------------------------------------------------------------ which DocFlow
 
     /** The DocFlow this release is built and tested with: contract, pinned, minimum, ref (docflow-compat.properties). */
@@ -945,6 +1142,7 @@ public final class DocFlowProxy {
         out.put("tested", pinned);
         out.put("minimum", minimum);
         String version = null, status;
+        Boolean callback = null;
         if (!configured()) status = "not_set_up";
         else {
             try {
@@ -952,6 +1150,7 @@ public final class DocFlowProxy {
                         HttpResponse.BodyHandlers.ofByteArray());
                 Object body = r.statusCode() == 200 ? JsonLite.parse(new String(r.body(), StandardCharsets.UTF_8)) : null;
                 if (body instanceof Map<?, ?> m && m.get("version") != null) version = String.valueOf(m.get("version"));
+                if (body instanceof Map<?, ?> m && m.get("platformCallback") instanceof Boolean b) callback = b;   // DocFlow 3.4.3
                 status = version == null ? "unknown" : compare(version, minimum, pinned);
             } catch (IOException | IllegalArgumentException e) {
                 status = "unreachable";
@@ -963,6 +1162,9 @@ public final class DocFlowProxy {
         out.put("version", version);
         out.put("status", status);
         out.put("compatible", status.equals("compatible") || status.equals("newer"));
+        // 28 Nov 2026: whether DocFlow knows this One CommandCenter's address (null: an older DocFlow does not say)
+        out.put("callback", callback);
+        if (Boolean.FALSE.equals(callback)) out.put("callbackMessage", CALLBACK_MISSING);
         out.put("message", switch (status) {
             case "compatible" -> "DocFlow " + version + " works with this One CommandCenter.";
             case "newer" -> "DocFlow " + version + " is newer than the version tested with this release (" + pinned + "). It should work; tell support if something looks wrong.";
@@ -990,14 +1192,16 @@ public final class DocFlowProxy {
     }
 
     /**
-     * How a DocFlow version compares with this release: compatible (from the minimum up to the tested version), newer
-     * (same major version, newer than tested), too_old, other_contract (another major version), or unknown.
+     * How a DocFlow version compares with this release: compatible (from the minimum up to the tested version, an
+     * older major version included: API v1 only grows), newer (same major version, newer than tested), too_old,
+     * other_contract (a newer major version than tested), or unknown. 1 Dec 2026: with DocFlow 4.0.0 pinned, a 3.x
+     * at or above the minimum is compatible (it lacks only the 4.0 screens, which fall back), not another contract.
      */
     public static String compare(String version, String minimum, String pinned) {
         int[] v = parse(version), min = parse(minimum), tested = parse(pinned);
         if (v == null || min == null || tested == null) return "unknown";
-        if (v[0] != tested[0]) return v[0] < tested[0] && order(v, min) < 0 ? "too_old" : "other_contract";
         if (order(v, min) < 0) return "too_old";
+        if (v[0] > tested[0]) return "other_contract";
         return order(v, tested) > 0 ? "newer" : "compatible";
     }
 
@@ -1012,11 +1216,30 @@ public final class DocFlowProxy {
      * A call back from DocFlow (Start a bot, document events): it must carry the service token and be for this tenant
      * (X-OOA-Tenant, URL-encoded as the Command Center sends it).
      */
+    /** DocFlow asks for its AI engines' keys from Model connections (I-4): POST /api/docflow-callback/credentials. */
+    Map<String, Object> credentials(HttpExchange ex, String ip) throws IOException {
+        fromDocFlow(ex);
+        return engineConnections.credentials(ctx.jsonBody(ex), ip);
+    }
+
+    /**
+     * DocFlow loads its engines again, so a connection chosen or cleared is used at once (POST admin/reload, DocFlow
+     * 3.4.0). An older DocFlow, or one that is not running, picks it up when it next starts.
+     */
+    void reloadEngines() {
+        try {
+            HttpResponse<byte[]> r = send("POST", "admin/reload", null, "{}".getBytes(StandardCharsets.UTF_8), Map.of("Content-Type", "application/json"), "One CommandCenter");
+            if (r.statusCode() >= 300) System.getLogger("docflow").log(System.Logger.Level.INFO, "DocFlow did not reload its engines: HTTP " + r.statusCode());
+        } catch (RuntimeException e) {
+            System.getLogger("docflow").log(System.Logger.Level.INFO, "DocFlow did not reload its engines: " + e.getMessage());
+        }
+    }
+
     private void fromDocFlow(HttpExchange ex) {
         String auth = ex.getRequestHeaders().getFirst("Authorization");
         String token = token();
         if (token.isEmpty() || auth == null || !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8), ("Bearer " + token).getBytes(StandardCharsets.UTF_8)))
-            throw new OoaException("CR.UNAUTHENTICATED", "Not the Document Automation service", "Check the Document Automation token in Administration > Settings > Document Automation.");
+            throw new OoaException("CR.UNAUTHENTICATED", "Not the Document Automation service", "Check the Document Automation token in Manage > Settings > Document Automation.");
         String t = ex.getRequestHeaders().getFirst("X-OOA-Tenant");
         if (t == null || !tenant().equals(java.net.URLDecoder.decode(t, StandardCharsets.UTF_8))) throw new OoaException("CR.FORBIDDEN", "Another tenant's process", "Use a process of your own organisation.");
     }
@@ -1072,12 +1295,9 @@ public final class DocFlowProxy {
                 ev.put("time", Instant.now().toString());
                 Map<String, Object> in = documentValues(named, e.get("fields"));
                 in.put("trigger_event", ev);
+                // a start that fails is written to the audit trail and the trigger's history by fireTrigger itself (B2: once)
                 try { ctx.fireTrigger(t, in, "trigger:" + id, ip); started++; }
-                catch (OoaException x) {
-                    audited.put("error", String.valueOf(x.getMessage()));
-                    ctx.audit("trigger:" + id + " for " + t.get("created_by"), "trigger.fire", "trigger", id, audited, "failed", ip);
-                    skipped++;
-                }
+                catch (OoaException x) { skipped++; }
             }
         }
         return Map.of("event", name, "started", started, "skipped", skipped);
@@ -1090,7 +1310,8 @@ public final class DocFlowProxy {
     static {
         for (String[] e : new String[][] {{"processed", "doc_processed", "Document processed"}, {"needs_review", "doc_needs_review", "Document needs review"},
                 {"approved", "doc_approved", "Review approved"}, {"rejected", "doc_rejected", "Review rejected"},
-                {"delivery_failed", "doc_delivery_failed", "Delivery failed"}, {"review_overdue", "doc_review_overdue", "Review overdue"}}) {
+                {"delivery_failed", "doc_delivery_failed", "Delivery failed"}, {"review_overdue", "doc_review_overdue", "Review overdue"},
+                {"failed", "doc_failed", "Document could not be read"}, {"delivered", "doc_delivered", "Delivery done"}}) {
             DOCUMENT_EVENTS.put(e[0], e[1]);
             EVENT_LABELS.put(e[1], e[2]);
         }
@@ -1144,6 +1365,22 @@ public final class DocFlowProxy {
         if (ctx.tenant() == null && blank(u)) u = env.apply("OOA_DOCFLOW_URL");
         if (ctx.tenant() == null && blank(u)) u = DocFlowConfig.url(ctx.dataDir());
         return (blank(u) ? DEFAULT_URL : u.trim()).replaceAll("/+$", "");
+    }
+
+    private volatile String gatewayToken;
+    private volatile long gatewayTokenAt;
+
+    /**
+     * DocFlow's token for the AI gateway (4.0): the service token, read again at most once a minute (each AI call asks
+     * for it, and a vault read is audited); blank when DocFlow is not set up, so it cannot call.
+     */
+    String gatewayToken() {
+        long now = System.currentTimeMillis();
+        if (gatewayToken == null || now - gatewayTokenAt > 60_000) {
+            try { gatewayToken = token(); } catch (RuntimeException e) { gatewayToken = ""; }
+            gatewayTokenAt = now;
+        }
+        return gatewayToken;
     }
 
     /**

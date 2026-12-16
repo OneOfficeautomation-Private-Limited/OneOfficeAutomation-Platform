@@ -65,8 +65,8 @@ Permissions marked "admin only" belong to administrators unless a custom role gr
 
 | Permission | Allows |
 | --- | --- |
-| `repo.view` | See the agent repository, versions, toolkits, templates, test sets and results, production requests; analyse agents |
-| `repo.checkin` | Check out and check in, label versions, create folders, move agents and folders, upload repository files, ask for production, manage test sets, update agents' toolkit ranges |
+| `repo.view` | See the agent repository, versions, toolkits, templates, production requests; analyse agents |
+| `repo.checkin` | Check out and check in, label versions, create folders, move agents and folders, upload repository files, ask for production, update agents' toolkit ranges |
 | `repo.delete` | Delete and recover agents, delete folders and repository files, see deleted agents |
 | `repo.production` (admin only) | Set the live production version, set minutes saved, undo other people's check-outs |
 | `repo.approve` (admin only) | Approve or reject production requests |
@@ -93,7 +93,7 @@ Permissions marked "admin only" belong to administrators unless a custom role gr
 | `lockers.manage` (admin only) | Administer every vault folder; vault key status and rotation |
 | `analytics.view` | Overview, Operations, dashboards, alerts, Home figures |
 | `alerts.manage` (admin only) | Make, change, test and delete alert rules |
-| `insights.design` (admin only) | Make, change, share, copy and e-mail dashboards (AA's Insight designer) |
+| `insights.design` (admin only) | Make, change, share, copy and e-mail dashboards |
 | `insights.admin` (admin only) | Savings per agent and work queue, and the yearly goal (Business > Value) |
 | `apitasks.manage` | Manage Agent APIs |
 | `skills.view` | See and use Prompt Skills |
@@ -111,19 +111,19 @@ Every API call checks one permission; the console hides pages and buttons a pers
 
 ## 4. Custom roles, further roles and switched-off roles
 
-- **Custom roles** (Administration > Roles, `users.manage`): a name and the ticked permissions, for example a "queue
+- **Custom roles** (Manage > Roles, `users.manage`): a name and the ticked permissions, for example a "queue
   clerk" that may only see and add work items. A role in use cannot be deleted. Built-in roles cannot be edited.
 - **Further roles** (Users > Edit): besides the main role, a person can have further roles. They have every permission
   of each of their roles, and rules naming a role (`role:NAME` in folder permissions, vault folders, work queues,
   workflow tasks, model connections) apply to them for each role. Administrator can only be a main role.
-- **Switched-off built-in roles** (Administration > Settings > Security, `switched_off_roles`): Agent builder, Agent
+- **Switched-off built-in roles** (Manage > Settings > Security, `switched_off_roles`): Agent builder, Agent
   operator or Viewer can be switched off. A switched-off role gives no permissions and cannot be given to anyone; people
   who still have it keep only their other roles. Administrator cannot be switched off; custom roles are deleted instead.
 - Giving someone a role that does not exist or is switched off is refused.
 
 ## 5. Teams
 
-- A team (Administration > Teams) is a named group of people, each a **member** or a **lead**.
+- A team (Manage > Teams) is a named group of people, each a **member** or a **lead**.
 - `team:NAME` can be used in folder permissions, vault folder members and consumers, and work queue members; adding
   someone to the team gives them all of it.
 - People with `teams.manage` create teams and change any team; a team's leads change its members (and stay leads).
@@ -207,8 +207,8 @@ administrator.
 
 ### Active Directory or LDAP
 
-Since 1 Nov 2026 people can sign in on the normal sign-in page with their directory user name and password, as with
-AA's Control Room on premises (Settings > Single sign-on > Active Directory or LDAP). Passwords stay in the directory.
+Since 1 Nov 2026 people can sign in on the normal sign-in page with their directory user name and password
+(Settings > Single sign-on > Active Directory or LDAP). Passwords stay in the directory.
 
 - A read-only **service account** (`ldap_bind_dn`, its password from the vault in `ldap_bind_password_ref`) finds the
   person under `ldap_base_dn` with `ldap_user_filter` (`{0}` is what they typed; by default the Windows account name or
@@ -229,8 +229,7 @@ AA's Control Room on premises (Settings > Single sign-on > Active Directory or L
 ### SCIM provisioning
 
 Identity providers (Microsoft Entra ID, Okta and others) can create, change and switch off people, and push groups,
-through SCIM 2.0 at `<public address>/scim/v2` (Settings > Single sign-on > SCIM provisioning), as UiPath's SCIM
-user sync does, with groups as well.
+through SCIM 2.0 at `<public address>/scim/v2` (Settings > Single sign-on > SCIM provisioning).
 
 - A token per identity provider is made in Settings and shown once; only its hash is kept. Tokens show when they were
   last used and can be revoked. The IP allow list applies.

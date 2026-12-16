@@ -5,7 +5,7 @@ import { Button, Dialog, Icon, TextInput } from "../components";
 import { useVars } from "./VariablesPanel";
 
 /**
- * Files kept in One CommandCenter (command review F1, 11 Nov 2026, AA's Control Room files): an agent lists them in its
+ * Files kept in One CommandCenter (command review F1, 11 Nov 2026): an agent lists them in its
  * `files`, and the runner gets each at the same path in its workspace before the run, so a step names it by that path.
  */
 export function withRepoFile(flow: Flow, path: string): Flow {

@@ -41,7 +41,7 @@ public final class DateTimePackage {
         }
     }
 
-    /** A time zone by name; "local" (any case) is the runner's own, as AA's dates are (command review D1, 10 Nov 2026). */
+    /** A time zone by name; "local" (any case) is the runner's own (command review D1, 10 Nov 2026). */
     static ZoneId zone(String z) {
         if (z != null && z.strip().equalsIgnoreCase("local")) return ZoneId.systemDefault();
         try { return ZoneId.of(z == null ? "UTC" : z.strip()); }
@@ -241,7 +241,7 @@ public final class DateTimePackage {
     }
 
     /**
-     * G1 (AA parity): a date given to a date condition: a date, a Date variable, or text typed in the pattern (dd/MM/yyyy,
+     * G1: a date given to a date condition: a date, a Date variable, or text typed in the pattern (dd/MM/yyyy,
      * MM/dd/yyyy HH:mm...); ISO text such as 2026-11-21 needs no pattern.
      */
     static final String D_PATTERN = "Pattern of dates written as text, e.g. dd/MM/yyyy; ISO dates (2026-11-21) and Date variables need none.";
@@ -511,7 +511,7 @@ public final class DateTimePackage {
         catch (OoaException e) {
             if ("CALENDAR.NOT_FOUND".equals(e.code()))
                 throw new ActionException("DATETIME.CALENDAR_NOT_FOUND", "There is no holiday calendar '" + name + "' in One CommandCenter",
-                        "Check the name under Manage > Schedules > Holiday calendars (names are exact), or give the holidays and weekend on the step.");
+                        "Check the name under Run > Schedules > Holiday calendars (names are exact), or give the holidays and weekend on the step.");
             if ("JOBS.BAD_CALL".equals(e.code()))
                 throw new ActionException("DATETIME.NO_COMMAND_CENTER", "This One CommandCenter is too old to give holiday calendars to agents",
                         "Update One CommandCenter, or give the holidays and weekend on the step.");

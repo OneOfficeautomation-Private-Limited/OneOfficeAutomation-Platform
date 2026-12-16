@@ -60,7 +60,7 @@ class ErrorHandlerTest {
     }
 
     @Test void theHandlerKeepsTheMessageAndLineInVariablesOfTheirOwn() {
-        // usage review item 20: as AA's Catch, the message and the line number go into a text and a number variable
+        // usage review item 20: as in Catch, the message and the line number go into a text and a number variable
         RunResult r = run("""
             {"kind":"TaskBot","id":"eh","name":"eh","variables":[{"name":"msg","type":"String","direction":"output","default":"-"},
               {"name":"line","type":"Number","direction":"output","default":0}],

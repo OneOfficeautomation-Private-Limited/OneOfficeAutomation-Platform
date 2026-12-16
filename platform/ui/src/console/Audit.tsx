@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AuditRecord, CrApi } from "../api/cr";
-import { Button, Dialog, HelpButton, Select, TextInput, usePersistent, type HelpTopic, PageError } from "../components";
+import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, Select, TextInput, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type DateRangeValue, type HelpTopic, PageError,
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, periodChip, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Administration > Audit Trail, built as AA's Audit log (checked against AA's docs, UiPath's Audit page and Blue
- * Prism's audit log viewer, 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
- * (AA's item types), action, person, result and object; a column chooser; a record's details with the changed values
- * and "more about this object" (UiPath's related records); CSV export of the search; and the hash-chain check, which
- * shows whether history was edited (Blue Prism-style tamper evidence).
+ * Manage > Audit Trail (reviewed 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
+ * (item types), action, person, result and object; a column chooser; a record's details with the changed values
+ * and "more about this object" (related records); CSV export of the search; and the hash-chain check, which
+ * shows whether history was edited (tamper evidence).
  * Laid out as the design plan's step 5 (approved on the canvas 31 Oct 2026): the list pattern with records grouped by
  * day and said in plain words, history checkpoints hidden by default, and a record in a side panel beside the list
  * (Newer / Older, details by name, the run's other records, one-click searches, what seals it).
@@ -44,8 +45,6 @@ const WORDS: Record<string, string> = {
 const DETAIL_NAMES: Record<string, string> = { bot: "Agent", version: "Version", mode: "How it ran", source: "Started by", device: "Runner", status: "Status", run: "Run",
   upto_seq: "Covers records up to", upto_hash: "Hash", widgets: "Widgets", name: "Name", shared_with: "Shared with", role: "Role" };
 const RESULTS: [string, string, string][] = [["ok", "Succeeded", "success"], ["failed", "Failed", "failed"], ["denied", "Refused", "failed"], ["not_found", "Not found", "pending"]];
-const RANGES: [string, string][] = [["1", "24 hours"], ["7", "7 days"], ["30", "30 days"], ["all", "Any time"], ["custom", "Dates…"]];
-const RANGE_WORDS: Record<string, string> = { "1": "in the last 24 hours", "7": "in the last 7 days", "30": "in the last 30 days", all: "in all", custom: "between the chosen dates" };
 const areaOf = (action: string) => AREAS.find(([p]) => action.startsWith(p));
 export const wordsOf = (action: string) => WORDS[action] ?? ((areaOf(action)?.[1] ?? action.split(".")[0]) + ": " + action.split(".").slice(1).join(" ").replace(/_/g, " "));
 const resultOf = (r: string) => RESULTS.find(([k]) => k === r) ?? [r, r, "pending"];
@@ -65,7 +64,33 @@ function parseDetails(d?: string | null): [string, string][] {
   if (!d) return [];
   try { return Object.entries(JSON.parse(d)).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]); } catch { return [["details", d]]; }
 }
-const detailsText = (d?: string | null) => parseDetails(d).map(([k, v]) => k + ": " + v).join("; ");
+/** One changed value: its name, what it was and what it is now. */
+export type Change = { key: string; was: unknown; now: unknown };
+/**
+ * The changes an entry records as {name: {was, now}} (settings, policies), only those whose value differs; null when
+ * the details are not in that form.
+ */
+export function changesOf(d?: string | null): Change[] | null {
+  if (!d) return null;
+  let o: unknown;
+  try { o = JSON.parse(d); } catch { return null; }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const entries = Object.entries(o as Record<string, unknown>);
+  if (!entries.length || !entries.every(([, v]) => !!v && typeof v === "object" && "was" in v && "now" in v)) return null;
+  return entries.map(([key, v]) => ({ key, was: (v as Change).was, now: (v as Change).now }))
+    .filter((c) => JSON.stringify(c.was) !== JSON.stringify(c.now));
+}
+/** A recorded value in words: empty, a word or number, or the JSON of a list or group. */
+export const valueText = (v: unknown) => v === null || v === undefined || v === "" ? "(empty)" : typeof v === "object" ? JSON.stringify(v) : String(v);
+/** The Details column: "3 settings changed" for a was/now entry, else each value by name. */
+export function detailsText(d?: string | null, action = "") {
+  const changes = changesOf(d);
+  if (changes) {
+    const what = action.startsWith("settings.") ? ["setting", "settings"] : ["value", "values"];
+    return changes.length === 0 ? "Saved with no changes" : changes.length + " " + what[changes.length === 1 ? 0 : 1] + " changed";
+  }
+  return parseDetails(d).map(([k, v]) => k + ": " + v).join("; ");
+}
 const runOf = (a: AuditRecord) => a.object_type === "run" ? a.object_id ?? null : parseDetails(a.details).find(([k]) => k === "run")?.[1] ?? null;
 /** The columns kept beside an open record. */
 /** Cells cut to one width, their full text on hover. */
@@ -81,17 +106,16 @@ const COLS: Col[] = [
   { key: "object", label: "Object", cell: (a) => [a.object_type, a.object_id].filter(Boolean).join(" ") },
   { key: "result", label: "Result", cell: (a) => resultOf(a.result)[1] },
   { key: "ip", label: "From address", cell: (a) => a.ip ?? "" },
-  { key: "details", label: "Details", cell: (a) => detailsText(a.details) },
+  { key: "details", label: "Details", cell: (a) => detailsText(a.details, a.action) },
 ];
-const SIZE = 100;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const dayStart = (v: string, next: boolean) => { const d = new Date(v + "T00:00:00"); if (next) d.setDate(d.getDate() + 1); return d.toISOString(); };
 
 const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, run and credential use, grouped by day. "
   + "Records are chained by hashes, so any edit to history shows. Click a record to open it beside the list.",
   items: [
     { name: "Check history", text: "Checks the whole chain of records and says whether history is intact or where it was changed." },
-    { name: "24 hours, 7 days, 30 days, Any time, Dates…", text: "Pick how far back to look. Dates… asks for a From and To date." },
+    { name: "Period", text: "Pick how far back to look: today, yesterday, the last 24 hours, 7, 30 or 90 days, this or last month, any time, "
+      + "or Custom… to pick days on the calendar or type a From and To date, with times if you like." },
     { name: "Search everything", text: "Finds records by any word in them: a person, an action, an object or a detail." },
     { name: "Area, Who, Result", text: "Narrow the list to one part of One CommandCenter (such as Runs or Users), one person or runner, "
       + "or records that succeeded, failed or were refused." },
@@ -99,6 +123,9 @@ const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, r
       + "and show or hide history checkpoints." },
     { name: "Hide checkpoints", text: "History checkpoints seal the records before them. "
       + "They are hidden by default so the list shows what people and runners did." },
+    { name: "Filters in use", text: "The line above the list names each filter in use: × takes one off, Clear all shows every record of the last 24 hours again. "
+      + "The address keeps the period and filters, so a link or bookmark opens the same list." },
+    { name: "Group by", text: "Puts the records of the page shown under a heading per action, user or object type, with a count; click a heading to fold it." },
     { name: "Columns", text: "Choose which columns the list shows, such as the address someone came from or the details; your choice is kept for next time." },
     { name: "Export CSV", text: "Saves every record the filters find as a CSV file. The export is recorded in the Audit Trail too." },
     { name: "Actions (⋯)", text: "Open a record, find every record about the same object, or show the records from 5 minutes around it." },
@@ -107,7 +134,8 @@ const HELP_RECORD: HelpTopic = { title: "An audit record", about: "One record be
   + "its details and how it is sealed.",
   items: [
     { name: "‹ Newer, Older ›", text: "Open the record above or below this one in the list." },
-    { name: "Details", text: "The values recorded with it, by name. Agents and runs are links that open them." },
+    { name: "Details", text: "The values recorded with it, by name. Agents and runs are links that open them. "
+      + "For a change to settings or a policy, each changed value shows what it was and what it is now." },
     { name: "This run's records", text: "For a record about a run: every record of that run in order, with this one marked." },
     { name: "Every record about this", text: "Searches all time for records about the same object, such as the same agent or user." },
     { name: "Everything they did that day", text: "Searches the records of the same person or runner on that day." },
@@ -131,24 +159,36 @@ function Who({ actor }: { actor: string }) {
 }
 const ResultPill = ({ result }: { result: string }) => { const [, label, cls] = resultOf(result); return <span className={"cc-pill is-" + cls}><span className="cc-pill-dot" />{label}</span>; };
 
-/** Filters given in the address (#/audit?actor=admin&result=failed&area=auth.), as Operations > Audit links here. */
-const fromAddress = () => {
-  const q = new URLSearchParams(location.hash.split("?")[1] ?? ""), f: Record<string, string> = {};
-  for (const k of ["q", "actor", "object_type", "object_id", "result", "area", "action"]) { const v = q.get(k); if (v) f[k] = v; }
-  return f;
-};
+/**
+ * The list in the address (Phase 3.1), as Operations > Audit links here: #/audit?range=7d&actor=admin&result=failed
+ * &area=auth.&q=…&action=…&object_type=…&object_id=…&around=<time>&sort=oldest&group=user&page=2.
+ */
+const LIST_KEYS = ["range", "from", "to", "around", "q", "area", "actor", "result", "action", "object_type", "object_id", "sort", "group", "page"] as const;
+/** The keys a search from a record replaces (the period only when it gives one). */
+const FILTER_KEYS = ["around", "q", "area", "actor", "result", "action", "object_type", "object_id", "sort"] as const;
+/** Group by: one line each (Phase 3.1). */
+const AUDIT_GROUPS: GroupChoice<AuditRecord>[] = [
+  { key: "action", label: "Action", value: (a) => wordsOf(a.action) },
+  { key: "user", label: "User", value: (a) => a.actor === "system" ? "System" : a.actor },
+  { key: "object_type", label: "Object type", value: (a) => a.object_type },
+];
+const sameRange = (a: DateRangeValue, b: DateRangeValue) => a.key === b.key && (a.from ?? "") === (b.from ?? "") && (a.to ?? "") === (b.to ?? "");
 
 export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => void }) {
   const [hidden, setHidden] = usePersistent<string[]>("audit.hidden2", ["details"]);
-  const [range, setRange] = usePersistent<string>("audit.range", "1");
+  const [stored, setStored] = usePersistent<DateRangeValue>("audit.period", { key: "24h" });
   const [hideCheckpoints, setHideCheckpoints] = usePersistent<boolean>("audit.hideCheckpoints", true);
-  const [f, setF] = useState<Record<string, string>>(fromAddress);
-  const [more, setMore] = useState(() => { const a = fromAddress(); return !!(a.object_type || a.object_id || a.action); });
-  useEffect(() => {   // a period given in the address, as Operations > Audit links here
-    const r = new URLSearchParams(location.hash.split("?")[1] ?? "").get("range");
-    if (r && RANGES.some(([v]) => v === r)) setRange(r);
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const [offset, setOffset] = useState(0);
+  const list = useListState({ page: "audit", keys: LIST_KEYS, defaults: { range: "24h" }, text: ["q", "action", "object_type", "object_id"],
+    // the period used last, unless the address names one
+    initial: addressQuery().has("range") ? {} : { range: stored.key, from: stored.key === "custom" ? stored.from ?? "" : "", to: stored.key === "custom" ? stored.to ?? "" : "" } });
+  const f = list.values;
+  const range = rangeFrom(f.range, f.from, f.to, { key: "24h" });
+  useEffect(() => { if (!sameRange(range, stored)) setStored(range); }, [f.range, f.from, f.to]);   // eslint-disable-line react-hooks/exhaustive-deps -- the period is remembered for next time
+  const [more, setMore] = useState(() => !!(f.object_type || f.object_id || f.action));
+  const [size, setSize] = useRowsPerPage("audit", 100);
+  const offset = (list.page - 1) * size;
+  const group = groupChoice(AUDIT_GROUPS, f.group);
+  const [folded, fold] = useFolded(f.group);
   const [data, setData] = useState<{ records: AuditRecord[]; total: number } | null>(null);
   const [actors, setActors] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -157,30 +197,44 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   const [columns, setColumns] = useState(false);
 
   /** The query: filters, then the time (5 minutes around a record, or the range; Any time adds nothing). */
+  const filterKey = LIST_KEYS.filter((k) => k !== "group" && k !== "page").map((k) => f[k]).join("\u0001");   // grouping and the page do not change the query
   const params = useCallback(() => {
     const p: Record<string, string> = {};
-    for (const k of ["q", "actor", "object_type", "object_id", "result", "sort"]) if (f[k]?.trim()) p[k] = f[k].trim();
-    const action = f.action?.trim() || f.area || "";
+    for (const k of ["q", "object_type", "object_id", "sort"]) if (f[k]?.trim()) p[k] = f[k].trim();
+    for (const k of ["actor", "result"]) if (f[k]) p[k] = choiceParam(f[k]);   // several, as a comma list
+    const action = f.action?.trim() || choiceParam(f.area);
     if (action) p.action = action;
-    if (hideCheckpoints && !action.startsWith("audit.")) p.checkpoints = "hide";
+    if (hideCheckpoints && !action.split(",").some((x) => x.startsWith("audit."))) p.checkpoints = "hide";
     if (f.around) { const t = new Date(f.around).getTime(); p.from = new Date(t - 300_000).toISOString(); p.to = new Date(t + 300_000).toISOString(); }
-    else if (range === "custom") { if (f.from) p.from = dayStart(f.from, false); if (f.to) p.to = dayStart(f.to, true); }
-    else if (range !== "all") p.from = new Date(Date.now() - Number(range) * 86_400_000).toISOString();
+    else Object.assign(p, rangeParams(range));
     return p;
-  }, [f, range, hideCheckpoints]);
+  }, [filterKey, hideCheckpoints]);   // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(async () => {
     try {
-      const d = await api.audit({ ...params(), limit: String(SIZE), offset: String(offset) });
+      const d = await api.audit({ ...params(), limit: String(size), offset: String(offset) });
       setData(d); setError(null);
       setActors((a) => [...new Set([...a, ...d.records.map((r) => r.actor)])].sort());
     } catch (e) { setError(message(e)); }
-  }, [api, params, offset]);
+  }, [api, params, offset, size]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);   // typing waits a moment
+  // a page past the end (fewer records now, or a page number in an old link) goes to the last page there is
+  useEffect(() => { if (data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setFilter = (k: string, v: string) => { setF({ ...f, [k]: v }); setOffset(0); };
+  const setFilter = (k: string, v: string) => list.set({ [k]: v });
   // beside an open record the list keeps only what tells records apart, so both fit at 1366 px
   const cols = COLS.filter((c) => !hidden.includes(c.key) && (!open || BESIDE_RECORD.has(c.key)));
-  const filtered = Object.values(f).some(Boolean);
+  const chips = chipsOf(list, [
+    { key: "range", label: "Period", text: () => periodChip(range), also: ["from", "to"] },
+    { key: "around", label: "Time", text: (v) => "within 5 minutes of " + new Date(v).toLocaleString() },
+    { key: "q", label: "Search", text: (v) => v },
+    { key: "area", label: "Area", options: AREAS.map(([value, label]) => ({ value, label })) },
+    { key: "actor", label: "Who", text: (v) => choicesOf(v).map((a) => a === "system" ? "System" : a).join(", ") },
+    { key: "result", label: "Result", options: RESULTS.map(([value, label]) => ({ value, label })) },
+    { key: "action", label: "Action", text: (v) => v },
+    { key: "object_type", label: "Object type", text: (v) => v },
+    { key: "object_id", label: "Object id", text: (v) => v },
+    { key: "sort", label: "Order", text: (v) => v === "oldest" ? "Oldest first" : "Newest first" },
+  ]);
   const exportCsv = async () => {
     try {
       const text = await api.auditCsv(params());
@@ -200,7 +254,10 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   };
   const records = data?.records ?? [];
   /** Searches from a record: about its object, by its person that day, or 5 minutes around it. */
-  const search = (next: Record<string, string>, nextRange?: string) => { setF(next); if (nextRange) setRange(nextRange); setOffset(0); setOpen(null); };
+  const search = (next: Record<string, string>, nextRange?: DateRangeValue) => {
+    list.set({ ...Object.fromEntries(FILTER_KEYS.map((k) => [k, ""])), ...next, ...(nextRange ? { range: nextRange.key, from: nextRange.from ?? "", to: nextRange.to ?? "" } : {}) });
+    setOpen(null);
+  };
   const cell = (c: Col, a: AuditRecord) => {
     if (c.key === "ts") return <span title={new Date(a.ts).toLocaleString()}>{hhmm(a.ts)}</span>;
     if (c.key === "actor") return <Who actor={a.actor} />;
@@ -211,68 +268,62 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
     const v = c.cell(a);
     return v || <span className="cc-none">–</span>;
   };
-  const rows: ReactNode[] = [];
-  records.forEach((a, i) => {
+  const recordRow = (a: AuditRecord) => (
+    <tr key={a.seq} className={open?.seq === a.seq ? "is-selected" : ""} onClick={rowClick(() => setOpen(a))}>
+      {cols.map((c) => <td key={c.key} className={CELL_CLASS[c.key]} title={c.key in CELL_CLASS && c.key !== "details" ? c.cell(a) : undefined}>{cell(c, a)}</td>)}
+      <td className="cc-list-menu"><RowMenu label={"Actions for record " + a.seq} items={[
+        { key: "open", label: "Open", onSelect: () => setOpen(a) },
+        ...(a.object_type && a.object_id ? [{ key: "about", label: "Every record about this " + a.object_type, onSelect: () => search({ object_type: a.object_type!, object_id: a.object_id! }, { key: "any" }) }] : []),
+        { key: "around", label: "5 minutes around it", onSelect: () => search({ around: a.ts }) }]} /></td>
+    </tr>);
+  // grouped: a heading per group of the page shown; else a heading per day
+  const rows: ReactNode[] = group ? groupedRows({ rows: records, choice: group, folded, onFold: fold, span: cols.length + 1, onPage: true, row: recordRow }) : [];
+  if (!group) records.forEach((a, i) => {
     if (i === 0 || isoDay(a.ts) !== isoDay(records[i - 1].ts)) rows.push(<tr key={"d" + a.seq} className="cc-au-day is-static"><td colSpan={cols.length + 1}>{dayLabel(a.ts)}</td></tr>);
-    rows.push(
-      <tr key={a.seq} className={open?.seq === a.seq ? "is-selected" : ""} onClick={rowClick(() => setOpen(a))}>
-        {cols.map((c) => <td key={c.key} className={CELL_CLASS[c.key]} title={c.key in CELL_CLASS && c.key !== "details" ? c.cell(a) : undefined}>{cell(c, a)}</td>)}
-        <td className="cc-list-menu"><RowMenu label={"Actions for record " + a.seq} items={[
-          { key: "open", label: "Open", onSelect: () => setOpen(a) },
-          ...(a.object_type && a.object_id ? [{ key: "about", label: "Every record about this " + a.object_type, onSelect: () => search({ object_type: a.object_type!, object_id: a.object_id! }, "all") }] : []),
-          { key: "around", label: "5 minutes around it", onSelect: () => search({ around: a.ts }) }]} /></td>
-      </tr>);
+    rows.push(recordRow(a));
   });
   const index = open ? records.findIndex((r) => r.seq === open.seq) : -1;
 
   return (
     <section className={"st-page cc-home cc-list cc-au" + (open ? " has-panel" : "")} aria-labelledby="cc-audit-title">
       <header className="cc-list-head">
-        <h1 id="cc-audit-title">Audit Trail</h1>
+        <PageTitle id="cc-audit-title" name="Audit Trail" />
         <HelpButton topic={HELP} /><PageIntro k="page:audit" />
-        {data && <span className="cc-list-count">{data.total} record{data.total === 1 ? "" : "s"} {f.around ? "within 5 minutes of " + hhmm(f.around) : RANGE_WORDS[range]}</span>}
+        {data && <span className="cc-list-count">{data.total} record{data.total === 1 ? "" : "s"} {f.around ? "within 5 minutes of " + hhmm(f.around) : rangeWords(range)}</span>}
         {check && <span className={"cc-pill is-" + (check.valid ? "success" : "failed")} role="status"><span className="cc-pill-dot" />{check.text}</span>}
         <span className="ov-fill" />
         <Button kind="secondary" onClick={verify}>Check history</Button>
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="ov-seg" role="group" aria-label="Time">
-            {RANGES.map(([v, l]) => <button key={v} type="button" aria-pressed={!f.around && range === v} onClick={() => { setRange(v); setF({ ...f, around: "" }); setOffset(0); }}>{l}</button>)}
-          </span>
-          {range === "custom" && !f.around && <>
-            <label className="cc-date">From <TextInput type="date" aria-label="From" value={f.from ?? ""} onChange={(e) => setFilter("from", e.target.value)} /></label>
-            <label className="cc-date">To <TextInput type="date" aria-label="To" value={f.to ?? ""} onChange={(e) => setFilter("to", e.target.value)} /></label>
-          </>}
+          <DateRange label="Period" value={range} choices={["today", "yesterday", "24h", "7d", "30d", "90d", "month", "last-month", "any", "custom"]}
+            onChange={(v) => list.set({ range: v.key, from: v.from ?? "", to: v.to ?? "", around: "" })} />
           <span className="cc-list-search"><TextInput type="search" aria-label="Search the audit trail" placeholder="Search everything" value={f.q ?? ""} onChange={(e) => setFilter("q", e.target.value)} /></span>
-          <span className={"cc-chip" + (f.area ? " is-on" : "")}><Select aria-label="Area" value={f.area ?? ""} onChange={(e) => setFilter("area", e.target.value)}
-            options={[{ value: "", label: "Area: Any" }, ...AREAS.map(([value, label]) => ({ value, label: "Area: " + label }))]} /></span>
+          <ChoiceFilter label="Area" value={choicesOf(f.area)} onChange={(v) => setFilter("area", choiceText(v))} options={AREAS.map(([value, label]) => ({ value, label }))} />
           <Button kind="plain" aria-expanded={more || !!f.actor || !!f.result} onClick={() => setMore(!more)}>{more ? "Fewer filters" : "More filters"}</Button>
-          {(f.object_type || f.object_id) && <span className="cc-tag">Object: {[f.object_type, f.object_id].filter(Boolean).join(" ")}</span>}
-          {f.around && <span className="cc-tag">Within 5 minutes of {new Date(f.around).toLocaleString()}</span>}
-          {filtered && <Button kind="plain" onClick={() => { setF({}); setOffset(0); }}>Clear filters</Button>}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Audit Trail tools">
+          <GroupBy choices={AUDIT_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
           <Button kind="plain" onClick={() => setColumns(true)}>Columns</Button>
           <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
           <RefreshButton onClick={load} />
         </div>
       </div>
       {(more || !!f.actor || !!f.result) && <div className="cc-list-filters cc-au-more" role="group" aria-label="More filters">
-        <span className={"cc-chip" + (f.actor ? " is-on" : "")}><Select aria-label="Who" value={f.actor ?? ""} onChange={(e) => setFilter("actor", e.target.value)}
-          options={[{ value: "", label: "Who: Anyone" }, ...[...new Set([...actors, ...(f.actor ? [f.actor] : [])])].map((a) => ({ value: a, label: "Who: " + (a === "system" ? "System" : cut(a)) }))]} /></span>
-        <span className={"cc-chip" + (f.result ? " is-on" : "")}><Select aria-label="Result" value={f.result ?? ""} onChange={(e) => setFilter("result", e.target.value)}
-          options={[{ value: "", label: "Result: Any" }, ...RESULTS.map(([value, label]) => ({ value, label: "Result: " + label }))]} /></span>
+        <ChoiceFilter label="Who" any="Anyone" value={choicesOf(f.actor)} onChange={(v) => setFilter("actor", choiceText(v))}
+          options={[...new Set([...actors, ...choicesOf(f.actor)])].map((a) => ({ value: a, label: a === "system" ? "System" : cut(a) }))} />
+        <ChoiceFilter label="Result" value={choicesOf(f.result)} onChange={(v) => setFilter("result", choiceText(v))} options={RESULTS.map(([value, label]) => ({ value, label }))} />
         <TextInput aria-label="Action" placeholder="Action, e.g. user.create" value={f.action ?? ""} onChange={(e) => setFilter("action", e.target.value)} />
         <TextInput aria-label="Object type" placeholder="Object type, e.g. run" value={f.object_type ?? ""} onChange={(e) => setFilter("object_type", e.target.value)} />
         <TextInput aria-label="Object id" placeholder="Object id" value={f.object_id ?? ""} onChange={(e) => setFilter("object_id", e.target.value)} />
-        <span className="cc-chip"><Select aria-label="Order" value={f.sort ?? "newest"} onChange={(e) => setFilter("sort", e.target.value)}
+        <span className="cc-chip"><Select aria-label="Order" value={f.sort || "newest"} onChange={(e) => setFilter("sort", e.target.value === "newest" ? "" : e.target.value)}
           options={[{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }]} /></span>
         <label className={"cc-chip-check" + (hideCheckpoints ? " is-on" : "")} title="History checkpoints seal the records before them; they are hidden to keep the list to what people and runners did">
-          <input type="checkbox" checked={hideCheckpoints} onChange={(e) => { setHideCheckpoints(e.target.checked); setOffset(0); }} /> Hide checkpoints</label>
+          <input type="checkbox" checked={hideCheckpoints} onChange={(e) => { setHideCheckpoints(e.target.checked); list.setPage(1); }} /> Hide checkpoints</label>
       </div>}
       <div className="cc-list-panel">
+        <FilterSummary table="Audit records" shown={data?.total ?? null} noun={["record", "records"]} chips={chips} onClear={() => list.reset(["group"])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Audit records">
             <thead><tr>{cols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}<th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
@@ -283,12 +334,7 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
             </tbody>
           </table>
         </div>
-        {data && <div className="cc-list-pager">
-          <span>{data.total ? (offset + 1) + "–" + Math.min(offset + SIZE, data.total) + " of " + data.total : "0 of 0"}{hideCheckpoints ? " · history checkpoints hidden" : ""}</span>
-          <span className="ov-fill" />
-          <button type="button" className="cc-list-icon" aria-label="Previous page" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - SIZE))}>‹</button>
-          <button type="button" className="cc-list-icon" aria-label="Next page" disabled={offset + SIZE >= data.total} onClick={() => setOffset(offset + SIZE)}>›</button>
-        </div>}
+        {data && <Pager total={data.total} page={list.page} size={size} onPage={list.setPage} onSize={setSize} note={hideCheckpoints ? "history checkpoints hidden" : undefined} />}
       </div>
       {columns && (
         <Dialog open title="Columns" width={360} onClose={() => setColumns(false)} footer={<Button kind="primary" onClick={() => setColumns(false)}>Done</Button>}>
@@ -310,7 +356,7 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
  * links), the run's other records in order, searches from it, and the checkpoint that seals it.
  */
 function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api: CrApi; record: AuditRecord; onClose: () => void;
-  newer: (() => void) | null; older: (() => void) | null; onSearch: (f: Record<string, string>, range?: string) => void }) {
+  newer: (() => void) | null; older: (() => void) | null; onSearch: (f: Record<string, string>, range?: DateRangeValue) => void }) {
   const run = runOf(a);
   const [runRecords, setRunRecords] = useState<AuditRecord[] | null>(null);
   const [seal, setSeal] = useState<AuditRecord | null | undefined>(undefined);
@@ -326,6 +372,7 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
   }, [onClose]);
   const details = useMemo(() => parseDetails(a.details), [a.details]);
+  const changes = useMemo(() => changesOf(a.details), [a.details]);
   const value = (k: string, v: string) => {
     if (k === "run") return <a href={"#/activity?run=" + encodeURIComponent(v)}>{v}</a>;
     if (k === "bot") return <a href={"#/automation?q=" + encodeURIComponent(v.replace(/\.flow\.json$/, "").split("/").pop() ?? v)}>{v.replace(/\.flow\.json$/, "")}</a>;
@@ -355,7 +402,10 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
         </dl>
         <section aria-label="Details">
           <h3 className="cc-au-sec">Details</h3>
-          {details.length ? <table className="cc-au-kv"><tbody>{details.map(([k, v]) => <tr key={k}><th scope="row">{DETAIL_NAMES[k] ?? k}</th><td className={k.endsWith("hash") ? "ui-mono" : undefined}>{value(k, v)}</td></tr>)}</tbody></table>
+          {changes ? (changes.length ? <table className="cc-au-kv cc-au-changes"><thead><tr><th scope="col">Name</th><th scope="col">Was</th><th scope="col">Now</th></tr></thead>
+            <tbody>{changes.map((c) => <tr key={c.key}><th scope="row">{DETAIL_NAMES[c.key] ?? c.key}</th><td>{valueText(c.was)}</td><td><span aria-hidden="true">→ </span>{valueText(c.now)}</td></tr>)}</tbody></table>
+            : <p className="cc-none">Saved with no changes.</p>)
+          : details.length ? <table className="cc-au-kv"><tbody>{details.map(([k, v]) => <tr key={k}><th scope="row">{DETAIL_NAMES[k] ?? k}</th><td className={k.endsWith("hash") ? "ui-mono" : undefined}>{value(k, v)}</td></tr>)}</tbody></table>
             : <p className="cc-none">No further details.</p>}
         </section>
         {run && <section aria-label="This run's records">
@@ -367,8 +417,8 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
         </section>}
         <div className="cc-au-links">
           {run && <a className="ui-btn ui-btn-secondary" href={"#/activity?run=" + encodeURIComponent(run)}>Open the run in Agent Activity</a>}
-          {a.object_type && a.object_id && <Button kind="secondary" onClick={() => onSearch({ object_type: a.object_type!, object_id: a.object_id! }, "all")}>Every record about this {a.object_type}</Button>}
-          {a.actor !== "system" && <Button kind="secondary" onClick={() => onSearch({ actor: a.actor, from: isoDay(a.ts), to: isoDay(a.ts) }, "custom")}>Everything {a.actor.replace(/^agent:/, "")} did that day</Button>}
+          {a.object_type && a.object_id && <Button kind="secondary" onClick={() => onSearch({ object_type: a.object_type!, object_id: a.object_id! }, { key: "any" })}>Every record about this {a.object_type}</Button>}
+          {a.actor !== "system" && <Button kind="secondary" onClick={() => onSearch({ actor: a.actor }, { key: "custom", from: isoDay(a.ts), to: isoDay(a.ts) })}>Everything {a.actor.replace(/^agent:/, "")} did that day</Button>}
           <Button kind="secondary" onClick={() => onSearch({ around: a.ts })}>5 minutes around it</Button>
         </div>
         <p className="cc-au-seal">

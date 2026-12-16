@@ -13,10 +13,10 @@ dependencies {
     implementation(project(":conversation"))
     // work items from Excel workbooks
     implementation("org.apache.poi:poi-ooxml:5.3.0")
-    runtimeOnly("com.h2database:h2:2.2.224")
-    runtimeOnly("org.postgresql:postgresql:42.7.4")
+    runtimeOnly("com.h2database:h2:2.5.252")
+    runtimeOnly("org.postgresql:postgresql:42.7.15")
     runtimeOnly("com.microsoft.sqlserver:mssql-jdbc:12.8.1.jre11")
-    testRuntimeOnly("com.h2database:h2:2.2.224")
+    testRuntimeOnly("com.h2database:h2:2.5.252")
     // tests only: an in-memory LDAP directory for sign-in with Active Directory or LDAP (the server uses the JDK's own client)
-    testImplementation("com.unboundid:unboundid-ldapsdk:7.0.1")
+    testImplementation("com.unboundid:unboundid-ldapsdk:7.0.6")
 }

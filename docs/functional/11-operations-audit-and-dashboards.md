@@ -24,28 +24,84 @@ audit records, e-mail from One CommandCenter, backups, and One CommandCenter det
 
 ## 1. The console menu and live updates
 
-The menu has **Home** and five sections; a person sees only the pages their permissions allow.
+The menu has four sections (since 16 Dec 2026: Setup left the console for the docs' [Install and set up checklist](../user-guide/17-install-and-set-up-checklist.md); no Home since 26 Nov 2026); a person sees only the pages their permissions allow.
 
 | Section | Pages (permission) |
 | --- | --- |
-| Build | Automation (`repo.view`; Public, and Private, the builder's own workspace, for `repo.checkin`), Agent Templates (`repo.view`), Agent APIs (`apitasks.manage`), Agent tests (`repo.view`) |
-| Manage | Agent Activity (`runs.view`), Task inbox (everyone), Runner Machines (`devices.view`), Schedules (`schedules.view`), Triggers (`triggers.view`), Work queues (`queues.view`), Workflow (`runs.view`), Shared Global values (`globals.view`), Connections (`globals.view`), Credential vault (members), Agent ToolKits (`toolkits.manage`) |
-| Operational Insights | Overview, Alerts, Operations (Agents, Runners, Work queues with `queues.view`, Audit with `audit.view`, AI usage), Business (Agents, Value, Dashboards) (`analytics.view`) |
-| Administration | Users (`users.manage`), Roles (`users.manage`), Teams (`teams.manage`, or anyone who leads a team), Policies (`settings.manage`), Licenses (`users.manage` or `settings.manage`; installing a licence needs `settings.manage`), Audit Trail (`audit.view`), Settings (`settings.manage`) |
-| AI | Model Connections (`connections.manage`), Prompt Skills (`skills.view`), Document Automation (`repo.view`), AI governance (`audit.view`) |
+| Build | Agents (`repo.view`; Public, and Private, the builder's own workspace, for `repo.checkin`), Document Automation (`repo.view`), Workflows (designed in Studio), Apps, Prompt Skills (`skills.view`), Knowledge bases (`repo.view`), Automation ideas |
+| Run | Agent Activity (`runs.view`), Workflow runs (`runs.view`), Start agents: Schedules (`schedules.view`), Triggers (`triggers.view`), Agent APIs (`apitasks.manage`), Upcoming runs (`analytics.view`); Work queues (`queues.view`), Task inbox (everyone), Runner Machines and Environment locks (`devices.view`), One Chat |
+| Manage | Users, Roles (`users.manage`), Teams (`teams.manage`, or anyone who leads a team), Credential vault (members), Policies (`settings.manage`), Audit Trail (`audit.view`), Connections (`globals.view`), Model Connections (`connections.manage`), Shared Global values (`globals.view`), Data store (`data.view`), Agent ToolKits (`toolkits.manage`), Settings (`settings.manage`), Licenses (`users.manage` or `settings.manage`; installing a licence needs `settings.manage`), Templates (`settings.manage`), Event subscriptions (`events.manage`) |
+| Monitor | Status, Dashboards, Operations, Runner status, Business, Alerts, Alert rules (`analytics.view`), AI governance (`audit.view`) |
 
 The section of the current page is open; the menu can be narrowed to icons. Pages redraw themselves within about a
 second of a change: the console keeps one request open (`GET /api/changes?since=TOKEN&wait=25`) that answers as soon as
 anything changes, on any node. Lists with an export also have **Columns** to hide columns (remembered per browser).
 The console is available in English, Deutsch, Français, Español and 日本語 (user menu > Language; kept per browser).
 
+### Lists: address, summary line, pages and group by
+
+Since Phase 3.1 (December 2026) every list follows one standard, built from shared parts (`useListState`,
+`FilterSummary`, `Pager`, `GroupBy` and `groupRows` in `platform/ui/src/components`).
+
+- **Address.** A list keeps its filters, tab, grouping and page in the hash query (`#/page?key=value`). They are
+  written with `history.replaceState`, so a change adds no history entry; text boxes are written 300 ms after typing
+  stops. Values at their default are left out, and a filter with several values repeats its key. Other keys in the
+  address (`run`, `queue`, `runner`, `user`, `new`, `bot`) are left alone. A remembered tab is used only when the
+  address names nothing of the list, so a shared link opens the same list for everyone. Column-heading quick filters
+  and a queue's work-item filters stay in memory. The keys are the filters' own names:
+
+| Page | Keys |
+| --- | --- |
+| Agent Activity `#/activity` | `tab`, `status`, `period`, `from`, `to`, `q`, `bot`, `device`, `source`, `user`, `group`, `page` |
+| Audit Trail `#/audit` | `range`, `from`, `to`, `around`, `q`, `area`, `actor`, `result`, `action`, `object_type`, `object_id`, `sort`, `group`, `page` |
+| Work queues `#/queues` | `q`, `group`, `page` |
+| Runner Machines `#/devices` | `tab`, `searchIn`, `q`, `status`, `pool`, `group`, `page` |
+| Schedules `#/schedules` | `q`, `state`, `agent`, `group`, `page` |
+| Triggers `#/triggers` | `q`, `where`, `health`, `group`, `page` |
+| Task inbox `#/inbox` | `tab`, `q`, `kind`, `overdue`, `mine`, `all`, `group`, `page` |
+| Agents `#/automation` | `folder`, `q`, `type`, `status`, `group`, `page` |
+| Users `#/users` | `searchIn`, `q`, `status`, `role`, `group`, `page` |
+| Alerts `#/alerts` | `status`, `severity`, `rule`, `q`, `group`, `page` |
+
+- **Summary line.** Above the table, while something narrows the list: "Showing 25 of 340 · Status: Failed × · … ·
+  Clear all". × takes one filter off; Clear all resets the filters (the tab and grouping stay). It replaces each
+  page's own Clear filters button, and the column-heading filters are drawn in the same line.
+- **Pager.** "1–50 of 340 · ‹ › · Rows per page 25/50/100", the size remembered per list in the browser. Completed
+  runs, the Audit Trail, a queue's work items and Alerts are paged by the server (`limit` and `offset`; runs, audit
+  records and queue items return `total`, alerts return `more: true` when a next page exists). Runners, Users, Work
+  queues, Agents, Triggers, Schedules, the Task inbox and runs in progress (up to 200) are paged in the browser.
+- **Group by.** A heading row per value with its count, folded and unfolded on click; rows with no value come last as
+  "(none)". Lists paged by the server group the page shown and say "on this page". The choices: Agent Activity
+  (Status, Agent, Folder, Runner, How started, Runner kind), work items (Status, Tag, Attempts), Work queues (Folder, Status),
+  runners (Status, Pool, Type), Agents (Type, Status, Folder), Triggers (Event, Agent, Health), Schedules (Status,
+  Agent), Alerts (Severity, Kind, Status), Task inbox (Kind, Assigned to, Overdue), Audit Trail (Action, User, Object
+  type), Users (Role, Status).
+
 ## 2. Home
 
 Home shows its figures in two strips of equal cells, **Runs · last 24 hours** and **Platform**, red only when
-something is wrong; each figure opens the page behind it. It shows, for the person signed in: agents in the repository, runners online of the total, runs running and queued,
+something is wrong; each figure opens its list already filtered, so the list shows what the figure counts (Phase 3.6,
+table below). It shows, for the person signed in: agents in the repository, runners online of the total, runs running and queued,
 schedules, runs per day (counted in the viewer's time zone), the most-run agents, recent failures, work items waiting,
 open tasks, their recently used agents and recent runs, and hours saved over 30 days (minutes saved per successful run,
 [document 08](08-repository-versions-and-templates.md)).
+
+| Figure | Opens | Counts |
+|---|---|---|
+| Running now | `#/activity?tab=progress&status=running` | runs running |
+| Waiting for a person (only when some) | `#/activity?tab=progress&status=waiting_person` | suspended runs whose open wait is a task |
+| Waiting to start | `#/activity?tab=progress&status=queued` | runs queued |
+| Succeeded, Failed | `#/activity?tab=completed&status=success` (or `failed`) `&period=24h` | runs that **ended** in the last 24 hours |
+| Success rate | `#/activity?tab=completed&period=24h&group=status` | succeeded of succeeded and failed |
+| Runners online | `#/devices?status=online,busy,maintenance` | switched-on runners seen lately, busy or in maintenance too |
+| Agents (Public) | `#/automation` | every item checked in |
+| Active schedules | `#/schedules?state=on` | schedules switched on |
+| Work items waiting | `#/queues?waiting=1` (Has waiting items: queues with new or retry items, most first) | new and retry items |
+| Tasks waiting for you | `#/inbox` | open tasks for you or taken by you |
+
+A figure has no link when the person's role may not open its list. The Completed tab's period counts runs by when they
+ended, as the figures do (`GET /api/runs` with `filter=history`: `from` and `to` apply to `finished`, index
+`runs_finished`, schema 56), so "Failed: 4" opens 4 runs. Insights > Overview builds its run links the same way.
 
 ## 3. Agent Activity: In progress and Scheduled
 
@@ -77,8 +133,38 @@ Paging (up to 500 per page) and CSV export. **Rerun** runs the live version agai
 
 Run details (a link: `#/activity?run=<id>`) follow a running run live, and show the error with the failed step and a suggested fix; a step-by-step timeline with durations; the full
 log (filter, **Download log**); the last value of each variable (credentials masked); inputs and outputs; and the
-**AI calls** tab ([document 09](09-ai-features.md)). Log events larger than about 19,000 characters are cut; up to 2,000
-events are returned per request.
+**AI calls** tab ([document 09](09-ai-features.md)) with each call's cost. Log events larger than about 19,000
+characters are shortened (long values cut, so the event stays readable); up to 2,000 events are returned per request.
+The steps of child agents and of an AI agent's tool runs are listed too, marked **Child agent** or **AI agent tool**;
+only the run's own steps count towards its progress.
+
+**Trace** (the run's trace, built from its events when the tab is opened; no separate store): a waterfall of the run's
+spans, nested as they ran: each step pass, child agents and AI agent tool runs under the step that started them, and
+parallel branches inside their parallel step. Each span shows its place in time, its time, its status and error code,
+and the AI tokens and cost of its step's calls; totals (steps, failures, AI calls, tokens, cost per currency) are above.
+A step's name opens that step in the **Steps** tab. A trace shows no values: action names, step ids, times, statuses
+and AI figures only. Very long runs show their first 20,000 events. `GET /api/runs/{id}/trace` (`runs.view` and View on
+the agent's folder) answers `{run, spans, totals, truncated}`; each span has `id`, `parent`, `depth`, `kind` (`run` or
+`step`), `run` (the sub-run's id), `step`, `name` (the action, or the agent), `start` and `end` (milliseconds since
+1970), `duration_ms`, `status`, `code`, and `ai` (`calls`, `input_tokens`, `output_tokens`, `cost` per currency) with
+`ai_calls`.
+
+**Why did this fail?** A failed run's error box has this button. The answer opens under it in two parts. The plain
+part, for everyone who may see the run, comes from the error catalogue ([error codes](../reference/error-codes.md)):
+what the code means, what to do (the error's own suggested fix first, then the catalogue's when it differs), the
+failing step and its action, and a child agent's run when the error came from one. The AI-written part is added when
+AI is switched on and the person has an allowed model (their One Chat model, in their assistant language): a short
+explanation of at most about 120 words, under its own heading and marked **AI-written**. The model is sent the error
+code and message, the step and its action, the child agent's run, the catalogue's words and the run's last 20 log
+lines (each cut at 300 characters), with personal data masked by the same patterns as other model calls; never
+variable values, inputs or outputs. The call is kept in AI governance with purpose `run_explain` under **Run
+explanation**. With AI off or no model allowed, a line says so and the plain part stands alone. One Chat offers the
+same button on a failed run's message, and "why did my run fail?" lists the person's latest failed runs with one
+button each ([user guide 16](../user-guide/16-one-chat.md)).
+
+| API | Does |
+| --- | --- |
+| `POST /api/runs/{id}/explain` (`runs.view` and View on the agent's folder) | Body `{lang?}` (`en`, `de`, `fr`, `es` or `ja`; left out: the person's assistant language). Answers `{run_id, bot_path, status, plain: {code, message, meaning, fix, catalogue_fix?, in_catalogue, retryable?, step?: {id, action?}, child?: {run_id, step_id?}}, ai: {text, ai_written, connection, language} or null, ai_note?, log_lines_sent}`. A run with no error: `CR.BAD_INPUT` |
 
 ## 5. Operational Insights: Overview and Operations
 
@@ -92,7 +178,7 @@ against each connection's budget (80% or more is marked). Each figure and error 
 matching filter (Agent Activity takes `tab`, `status`, `period`, `q` and `bot` in its address). Cards a viewer may not
 see are left out; the screen refreshes every 30 seconds.
 
-Since 1 Nov 2026 the menu follows AA's split of its dashboards into operations and business: **Overview · Alerts ·
+Since 1 Nov 2026 the menu splits the dashboards into operations and business: **Overview · Alerts ·
 Operations · Business**. Operations has the tabs **Agents**, **Runners**, **Work queues** and **Audit**, and **AI usage**
 opens AI governance; Business has **Agents**, **Value** and **Dashboards**. The tab is in the address
 (`#/operations?tab=runners`), and the old pages' addresses (`#/capacity`, `#/queueinsights`, `#/value`, `#/dashboards`)
@@ -101,7 +187,7 @@ open their tab.
 **Operations > Agents** (`analytics.view`) shows how agents ran over a period (24 hours to a year), for all
 agents or one agent, runner or way of starting, counting only agents the viewer may see:
 
-- in AA's order: runs, succeeded (with the success rate), in progress or waiting, failed and stopped, then the average
+- in this order: runs, succeeded (with the success rate), in progress or waiting, failed and stopped, then the average
   run time and the time within which 95% of runs finish, compared with the period just before (as long as this one);
 - the distribution of run times, and runs by week split by how they ended;
 - when runs start: a weekday-by-hour heatmap in the viewer's time zone, with hours that had failed runs outlined;
@@ -120,14 +206,14 @@ and average.
 | `GET /api/analytics/variables?path=` | One agent's variable profile |
 | `GET /api/analytics/export?report=` | One list as CSV: `most_run`, `longest`, `most_failed`, `by_runner`, `by_day`, `by_source` or `run_history` |
 
-**Operations > Audit** (`audit.view`), as AA's Audit dashboard: for a period, the audit entries, the people who acted
+**Operations > Audit** (`audit.view`): for a period, the audit entries, the people who acted
 (sign-in attempts with unknown names count), sign-ins and failed sign-ins, actions not done (failed or denied) and the
 busiest day; entries by activity, by who (a runner once, whoever it acted for) and by result, and per day; and the
 latest 20 that failed or were denied. Bars set filters (who, activity, result); rows and figures open the Audit Trail
 with the same filters (it reads `actor`, `area`, `result`, `object_id` and `range` from its address).
 `GET /api/analytics/audit?days=&actor=&kind=&result=&tz=`.
 
-**Operations > Runners** adds AA's Devices dashboard figures to Runner capacity: runners online and offline now,
+**Operations > Runners** adds device figures to Runner capacity: runners online and offline now,
 schedules switched on and the next one, each runner's succeeded and failed runs, last run and most common error, and
 the most common errors on runners.
 
@@ -137,15 +223,31 @@ the most common errors on runners.
 runners' time in use (at most 100% for a runner: only runs still going count up to now, and a run lost with its runner
 ends at the runner's last report); busy hours and what they equal in full-time people (40 hours a week); runs waiting for a runner
 now; how long runs waited to start (average and 95%); each runner with its state, pools, runs, busy time, share of the
-period, average wait and current CPU and memory; the share of runner time in use per weekday and hour (in the viewer's
+period, a trend of how busy it was across the period, average wait and its CPU and memory over the period; the share of runner time in use per weekday and hour (in the viewer's
 time zone); and busy hours per day. When runners are in use 80% of the time or more, or 95% of runs wait 10 minutes or
 more, it suggests adding a runner or moving schedules into quieter hours; when several runners are under 10% in use,
 that they have room. A run's running time inside the period counts (a run still going, up to now). These are runner
 figures: every run counts and no agent is named.
 
-`GET /api/analytics/capacity?days=&from=&to=&tz=` returns `runners` (`device_id`, `busy_ms`, `runs`, `use`,
-`avg_wait_ms`), `enabled_runners`, `busy_ms`, `use`, `full_time_people`, `avg_wait_ms`, `p95_wait_ms`, `waiting_now`,
+`GET /api/analytics/capacity?days=&from=&to=&tz=&pool=` returns `runners` (`device_id`, `busy_ms`, `runs`, `use`,
+`avg_wait_ms`, `cpu_avg`, `cpu_peak`, `mem_avg`, `mem_peak`, `trend`), `enabled_runners`, `busy_ms`, `use`, `full_time_people`, `avg_wait_ms`, `p95_wait_ms`, `waiting_now`,
 `heat` (`time_zone`, `use`: per weekday, Monday first, and hour; null for hours outside the period) and `by_day`.
+
+Since 29 Nov 2026 (step 8 of the pending list):
+
+- **CPU and memory over time**: each runner's heartbeat keeps its CPU and memory use at most once every 5 minutes
+  (table `runner_samples`). `cpu_avg`, `cpu_peak`, `mem_avg` and `mem_peak` are over the period, null before any were
+  kept. `runner_usage_retention_days` (Settings, default 90, 0 keeps them) removes older ones; removing a runner
+  removes its history. A tenant move takes them only with its run history.
+- **Trend**: `trend` is the runner's share of time in use in 20 equal parts of the period, oldest first.
+- **Pool**: `pool` (a runner pool's id) limits every figure, the heatmap and the table to that pool's runners; an unknown
+  pool is refused (`CR.NOT_FOUND`).
+- **Export**: `GET /api/analytics/export?report=runners` (same period and pool) gives the table as CSV: runner, state,
+  runs, busy time, share in use, average wait, CPU and memory average and peak, succeeded, failed, stopped and the most
+  common error.
+- In the console, **Operations > Runners** has a **Pool** filter, **Export CSV**, a small trend line in each runner's
+  **Time in use**, and **CPU** and **Memory** columns (average / peak). CPU and memory at this moment stay on Runner status and Runner
+  Machines.
 
 ### Work queue insights
 
@@ -182,8 +284,10 @@ default) sets an agent's minutes.
 
 **Alerts** (new console) holds rules that watch one condition each. The server checks them once a minute on the leader
 node; each condition met raises one alert per subject and sends it to the task inbox (`user:NAME`, `role:NAME`), to
-e-mail addresses (Settings > E-mail) and to a webhook (posted as JSON, three attempts; on a SaaS tenant only to public
-addresses). A rule is **Warning** or **Critical** and can be turned off.
+e-mail addresses (Settings > E-mail), to Microsoft Teams (`teams:FOLDER/CREDENTIAL/ATTRIBUTE`: the channel's Teams
+Workflows or incoming-webhook address kept in the vault, which the rule's author must be allowed to use; each alert is an
+Adaptive Card with a button to it when `public_url` is set) and to a webhook (posted as JSON, three attempts; on a SaaS
+tenant only to public addresses). A rule is **Warning** or **Critical** and can be turned off.
 
 | Watch for | In (optional) | When | Clears |
 | --- | --- | --- | --- |
@@ -193,6 +297,7 @@ addresses). A rule is **Warning** or **Critical** and can be turned off.
 | A runner stops reporting | a runner | an enabled runner not in maintenance is silent for the time (default 5 minutes) | when it reports |
 | Work queue items are overdue | a queue | at least the number of items (default 1) wait longer than the queue's target time | when none is overdue |
 | An AI budget is nearly used | a model connection | tokens this month reach the share of the budget (default 80%) | next month |
+| A schedule did not run | a schedule (or all) | the scheduler skipped a run because its time was missed or the previous run was still going, or could not start it (owner disabled, no runner, a licence limit); read from the audit trail (`schedule.skip_missed`, `schedule.skip_overlap`, a failed `schedule.fire`); a holiday skip raises nothing | when acknowledged |
 | An agent raises an alert | an agent (or all) | an agent's Raise alert step runs (`ooa.jobs/raise_alert`: message, severity, subject); the subject once per run, at most 20 per run; with no rule it is listed under "Raised by an agent" and sent to nobody | when acknowledged |
 
 A new rule counts what happens after it is made. One check raises at most 20 alerts per rule and one more that says
@@ -202,19 +307,20 @@ are shown only to people who may see it. Overview shows the open alerts.
 
 | API | Does |
 | --- | --- |
-| `GET /api/alerts?status=open\|acknowledged\|cleared\|all&rule=&limit=&offset=` | Alerts, newest first, with the number open |
+| `GET /api/alerts?status=open\|acknowledged\|cleared\|all&rule=&severity=critical\|warning&q=&limit=&offset=` | Alerts, newest first, with the number open; `q` finds words in the message, rule or subject; `more` is true when a next page exists |
 | `POST /api/alerts/acknowledge` `{ids}` | Acknowledges open alerts |
+| `POST /api/alerts/notify-me` `{agent, on: failure|success|either}` or `{run}`; `GET /api/alerts/mine`; `DELETE /api/alerts/mine/{id}` | Notify me: a person's own notices (kinds `run_failed`, `run_succeeded` for an agent, `run_ended` for one run, removed once it told), sent to their task inbox; needs only that they may see the agent |
 | `GET /api/alert-rules`, `POST`, `PUT /api/alert-rules/{id}`, `PATCH` `{enabled}`, `DELETE` | The rules (`kind`, `scope`, `threshold`, `window_minutes`, `notify_to`, `webhook_url`, `severity`, `enabled`) |
 | `POST /api/alert-rules/{id}/test` | Sends a test alert |
 
 ## 6. Business figures (KPIs) and dashboards
 
-**Business > Agents** (`analytics.view`), as AA's Business dashboards: every agent whose runs returned values (outputs)
+**Business > Agents** (`analytics.view`): every agent whose runs returned values (outputs)
 in the period, KPI-marked ones first. Each agent has a page of its own:
 
 - **Dashboard**, made from its values: runs with outputs, the total of each number value, the first one per day, how
   its runs ended, and each run's values (the latest 20);
-- **Data profile**, as AA's: for each value its kind (number, text, yes/no, list, record or mixed), the runs that
+- **Data profile**: for each value its kind (number, text, yes/no, list, record or mixed), the runs that
   returned it, the smallest, largest, average and total, the number of different values and the ten most common;
 - **Compare**: the agent against another agent, or against itself in the period before.
 
@@ -222,7 +328,7 @@ in the period, KPI-marked ones first. Each agent has a page of its own:
 the agent's outputs. `GET /api/analytics/business-agents?days=`; the profile is `GET /api/analytics/variables?path=`
 (now with `kind`, `sum`, `distinct`, `by_day` and the latest runs' values in `recent`).
 
-**Business > Value** adds UiPath's Business ROI: *This year*; a yearly goal in hours or money with the share reached
+**Business > Value** adds the business return on investment: *This year*; a yearly goal in hours or money with the share reached
 and where this pace ends by 31 December; each agent's own cost of an hour and the runs a month expected (estimated
 against actual hours a month); and **By work queue**: a queue item done counts its queue's minutes saved and cost of an
 hour, when set, instead of its agent's, so nothing is counted twice. Savings and the goal need `insights.admin`
@@ -232,7 +338,7 @@ estimated_runs_month}`, `POST /api/analytics/queue-savings` `{queue_id, minutes_
 
 - In Studio, an output variable of type Number, String or Boolean can be ticked **Business figure (KPI)**. Each
   successful run records its value.
-- Operational Insights > **Dashboards** (new console) holds dashboards of widgets. Widgets are made in a form (what to
+- Monitor > **Dashboards** (new console) holds dashboards of widgets. Widgets are made in a form (what to
   show, the figure, the agent, how to split it, the days) or edited as JSON. A new dashboard can start from a ready-made
   one: *Operations at a glance*, *Value*, or one over the first KPI recorded. Each widget has a CSV of its figures; any
   dashboard a person may see can be copied as their own (not shared). A pie shows the three largest parts and the
@@ -283,6 +389,13 @@ Audit entries can also be forwarded as they happen, by syslog or HTTPS, to a SIE
   the checkpoints and reports any record edited or deleted, including deleted newest records.
 - **Search**: free text, actor, action (an exact action or a prefix such as `repo.`), object type and id, result, date
   range, newest or oldest first, paging (up to 1,000 per page) with the total.
+- **Old and new values**: a change to settings (`settings.update`) or to a policy (`policy.create`, `policy.update`,
+  `analysis.policy`) records each value as `{name: {was, now}}`. A setting never saved before was its default; a new
+  policy was empty. Deleting a policy (`policy.delete`) records the whole policy: name, kind, folders, description and
+  rules. The record's side panel shows one row per changed value, what it was → what it is now, and the Details column
+  says "N settings changed".
+- **Long details**: details are kept up to 3,900 characters. Longer details keep every name and shorten long values
+  with "…" until they fit; the hash chain covers what is kept, as before.
 - **Export CSV** downloads the search, up to 50,000 records; the export is itself recorded (`audit.export`).
 - **Forwarding**: with a syslog target, every record is also sent to a SIEM (RFC 5424 over UDP or TCP) from a bounded
   queue, so a slow collector never slows One CommandCenter; records that do not fit are counted as dropped. Settings
@@ -292,7 +405,7 @@ Audit entries can also be forwarded as they happen, by syslog or HTTPS, to a SIE
 
 ### Event subscriptions and metrics (gap G38)
 
-**Administration > Event subscriptions** (`events.manage`, administrators) sends One CommandCenter's events to other
+**Manage > Event subscriptions** (`events.manage`, administrators) sends One CommandCenter's events to other
 systems as they happen: a webhook receiver, an integration platform, or Splunk's HTTP Event Collector, and with them
 the run log lines. It sits beside the per-run `callback_url`, the alert webhook and SIEM forwarding, which stay as they
 were.
@@ -372,35 +485,66 @@ list applies. Every series has a `node` label (and `tenant` in the SaaS service)
 
 The text is made at most once every 5 seconds per node, with a handful of counting queries on indexed columns, so
 scraping every 15 to 60 seconds costs little. The figures read from the database are the same on every node: in
-queries, take `max by` the other labels across nodes. For OpenTelemetry, point the OpenTelemetry Collector's
-`prometheus` receiver at `/metrics` (with the bearer token) and export from the Collector over OTLP; One CommandCenter
-has no OTLP exporter of its own, which would need new libraries.
+queries, take `max by` the other labels across nodes. For OpenTelemetry metrics, point the OpenTelemetry Collector's
+`prometheus` receiver at `/metrics` (with the bearer token) and export from the Collector over OTLP.
+
+**Trace export (OpenTelemetry).** One CommandCenter can send each finished run's trace to an OpenTelemetry collector,
+as one OTLP/HTTP JSON request (`POST <address>/v1/traces`; `/v1/traces` is added to an address with no path). Off by
+default; set on Manage > Event subscriptions > **Set up trace export**: on or off, the collector's address, and up to
+10 headers whose values are vault references (`vault folder/credential/attribute`, a folder the person may use), read
+when sending and never shown. **Send a test trace** sends one span now.
+
+| In the trace | Sent as |
+| --- | --- |
+| The run, its child agents and AI agent tool runs | Spans (internal), named after the agent; `ooa.run.id`, `ooa.agent`, `ooa.status`; the run's span also `ooa.agent.version`, `ooa.run.source` |
+| Each step pass | A span named after the action, under its parent; `ooa.step.id`, `ooa.action`, `ooa.status`, `ooa.error.code` and `error.type` when it failed, `ooa.step.retries` |
+| Each AI call | A client span `chat <model>` under its step, with OpenTelemetry's GenAI names: `gen_ai.operation.name`, `gen_ai.provider.name` (and `gen_ai.system`), `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; plus `ooa.ai.purpose`, `ooa.ai.connection`, `ooa.ai.cost`, `ooa.ai.currency` |
+| Status | OK for success, ERROR (with the error code only) for failed |
+| Resource | `service.name` `one-commandcenter`, `service.instance.id` (the node), `ooa.tenant` in the SaaS service |
+
+The trace id is the first 16 bytes of SHA-256 of the run id, so the same run always has the same trace id. No variable
+values, inputs, outputs, prompts, answers, error messages or people's names are sent. Sending runs in the background
+from the node where the run ended, a few seconds after its end, behind a queue of up to 500 runs (more are dropped
+and counted). A send with no answer, or answered 408, 429 or 5xx, is tried again after 5 s, 30 s, 2 minutes and then
+every 10 minutes until an hour after the first try; other answers end it. The address follows the event
+subscriptions' rules (above) and is checked again before every try; redirects are not followed. The settings
+(`otlp_enabled`, `otlp_url`, `otlp_headers`) are saved here only, not in Manage > Settings.
+
+| API (`events.manage`) | Does |
+| --- | --- |
+| `GET /api/event-subscriptions/otlp` | `{enabled, url, headers: [{name, ref}], this_node: {sent, failed, dropped, waiting, last_status, last_error, last_at}}` |
+| `PUT /api/event-subscriptions/otlp` | Saves `enabled`, `url`, `headers` (audited as `settings.update`) |
+| `POST /api/event-subscriptions/otlp/test` | Sends a test trace now: `{ok, status, error}` (audited as `events.otlp_test`) |
 
 ## 8. Retention
 
-All in Administration > Settings; 0 keeps everything. Applied at most once an hour by the leading node.
+All in Manage > Settings; 0 keeps everything. Applied at most once an hour by the leading node.
 
 | Setting | Removes |
 | --- | --- |
 | `run_log_retention_days` | Step logs of runs finished longer ago |
 | `run_retention_days` | Whole finished runs (with their logs) finished longer ago |
 | `ai_call_retention_days` | AI call records |
+| `ai_feedback_retention_days` | Feedback on AI answers, with its masked snapshots (default 365 days) |
 | `work_item_retention_days` | Succeeded and failed work items |
+| `runner_usage_retention_days` | Runners' CPU and memory history (default 90 days) |
+| `trigger_history_retention_days` | Each trigger's firings, shown on its History tab (default 90 days) |
 | `audit_retention_days` | Audit records (at least 90 days when set); they are first moved to compressed files in `audit-archive`, and a record of the cut keeps the chain verifiable |
 
 Queued and running runs are never removed; work items keep their results. **Remove now** applies given run and log
-periods at once (`settings.manage`). Every removal is audited (`runs.purge`, `ai.calls_purged`, `queue.items_purged`).
+periods at once (`settings.manage`). Every removal is audited (`runs.purge`, `ai.calls_purged`, `ai.feedback_purged`,
+`queue.items_purged`).
 
 ## 9. E-mail from One CommandCenter
 
-Administration > Settings > E-mail: mail server, port (default 587), security (`starttls`, `ssl`, or `none` on a trusted
+Manage > Settings > E-mail: mail server, port (default 587), security (`starttls`, `ssl`, or `none` on a trusted
 network only), account, password as a vault reference, and sender address. **Send a test e-mail** checks it. The
 One CommandCenter uses it for workflow notifications to e-mail addresses and for licence reminders (to administrators with
 an e-mail address and `license_mail_to`). Messages are plain text; the server's certificate must name the server.
 
 ## 10. Backups
 
-- Administration > Settings > Backups: a backup every `backup_hours` (0-168, 0 off) into the data folder's `backups`
+- Manage > Settings > Backups: a backup every `backup_hours` (0-168, 0 off) into the data folder's `backups`
   folder or `backup_folder`, kept for `backup_keep_days` (1-3650, default 7). **Back up now** makes one at once.
 - A backup is one zip with every table and the repository files; vault values stay encrypted and the vault key is
   never included. Restore refuses a backup made with another vault key.

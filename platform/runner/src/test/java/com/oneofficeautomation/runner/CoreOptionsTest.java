@@ -62,7 +62,7 @@ class CoreOptionsTest {
     }
 
     @Test void throwWithoutAMessageSaysItsCode() {
-        // command review C6: the message is optional, as AA's Throw
+        // command review C6: the message of Throw is optional
         RunResult r = run("""
             {"kind":"TaskBot","id":"t","name":"t","variables":[],"steps":[{"id":"x","action":"core/throw","args":{"code":"VALIDATION.FAILED"}}]}""");
         assertEquals("VALIDATION.FAILED", r.error().get("code"));
@@ -318,6 +318,38 @@ class CoreOptionsTest {
             {"kind":"TaskBot","id":"p","name":"p","steps":[{"id":"o","action":"acme.sessions/open","args":{"name":"shared","text":"hello"}},
               {"id":"r","action":"core/run_bot","args":{"automation":"child"}}]}""");
         assertEquals("SESSION.NOT_FOUND", own.error().get("code"));
+    }
+
+    /** Phase 2.7 break on failure: the debugger hears of an error once, on the step where it started. */
+    @Test void debuggerHearsOfAFailureOnceWhereItStarted() {
+        String thrower = """
+            {"kind":"TaskBot","id":"thrower","name":"thrower","steps":[{"id":"c1","action":"core/throw","args":{"code":"BUSINESS.BAD","message":"bad"}}]}""";
+        Runner runner = withChildren(Map.of("thrower", thrower));
+        List<String> failed = new ArrayList<>();
+        Runner.Debugger dbg = new Runner.Debugger() {
+            @Override public void beforeStep(Runner.Frame f) { }
+            @Override public void stepFailed(Runner.Frame f, Map<String, Object> err) { failed.add(f.stepId() + " " + err.get("code")); }
+        };
+        // no Catch: the error leaves the If and then the loop, and is heard only on the step that threw it
+        RunResult nested = runner.run(flow("""
+            {"kind":"TaskBot","id":"p","name":"p","steps":[{"id":"loop","action":"core/loop","args":{"iterator":"list","over":[1]},"children":[
+              {"id":"if","action":"core/if","args":{"condition":{"op":"not_empty","left":"x"}},"children":[
+                {"id":"boom","action":"core/throw","args":{"code":"BUSINESS.BAD","message":"bad"}}]}]}]}"""), Map.of(), new Runner.RunOptions().debugger(dbg));
+        assertEquals("BUSINESS.BAD", nested.error().get("code"));
+        assertEquals(List.of("boom BUSINESS.BAD"), failed);
+        // a child agent's error is heard on the child's step, not again on the step that ran the child
+        failed.clear();
+        RunResult child = runner.run(flow("""
+            {"kind":"TaskBot","id":"p","name":"p","steps":[{"id":"r","action":"core/run_bot","args":{"automation":"thrower"}}]}"""), Map.of(), new Runner.RunOptions().debugger(dbg));
+        assertEquals("BUSINESS.BAD", child.error().get("code"));
+        assertEquals(List.of("c1 BUSINESS.BAD"), failed);
+        // a run-agent step that fails itself (the agent is missing) is heard on that step, and not again on the If
+        failed.clear();
+        RunResult missing = runner.run(flow("""
+            {"kind":"TaskBot","id":"p","name":"p","steps":[{"id":"if","action":"core/if","args":{"condition":{"op":"not_empty","left":"x"}},"children":[
+              {"id":"r","action":"core/run_bot","args":{"automation":"nobody"}}]}]}"""), Map.of(), new Runner.RunOptions().debugger(dbg));
+        assertEquals("REPO.NOT_FOUND", missing.error().get("code"));
+        assertEquals(List.of("r REPO.NOT_FOUND"), failed);
     }
 
     @Test @SuppressWarnings("unchecked") void runAgentCanCarryOnAfterAFailureAndTimeOut() {

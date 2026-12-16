@@ -23,7 +23,8 @@ risk and compliance reviewers, and developers adding providers or AI features.
 11. [MCP server](#11-mcp-server)
 12. [Human review of AI output](#12-human-review-of-ai-output)
 13. [Adding a provider](#13-adding-a-provider)
-14. [Related documents](#related-documents)
+14. [The AI gateway for other services](#14-the-ai-gateway-for-other-services)
+15. [Related documents](#related-documents)
 
 ---
 
@@ -77,7 +78,7 @@ and AI agents use by name (`ModelConnections`).
 
 | Source | Where | Notes |
 | --- | --- | --- |
-| One CommandCenter | `model_connections` table; Administration > Model Connections; `GET/PUT/DELETE /api/connections`, `POST /api/connections/test` | Key as a vault reference (`key_ref`); `allowed_roles`; `model_type`; budgets and limits; PII analyzer; content check |
+| One CommandCenter | `model_connections` table; Manage > Model Connections; `GET/PUT/DELETE /api/connections`, `POST /api/connections/test` | Key as a vault reference (`key_ref`); `allowed_roles`; `model_type`; budgets and limits; PII analyzer; content check |
 | Workspace (Studio, local runs) | `model-connections.json` | `{"default": "gpt", "connections": [{name, provider, model, api_key_env}]}` or `api_key: {"$credential": ...}`; keys are never stored in the file |
 
 When a run is claimed, One CommandCenter sends only the connections that the run user's roles may use
@@ -96,6 +97,8 @@ through it fail with the reason. Values set directly on an action win over the n
 | Content check | Runner | `content_check: moderation` runs the provider's moderation check on answers (OpenAI and OpenAI-compatible endpoints); a flagged answer fails the step |
 | Records of every call | Runner → One CommandCenter | Who, which run and agent, purpose, provider, model, connection, input and output tokens, latency, what was masked, which tools were called, and a SHA-256 fingerprint of the prompt. **Never the prompt or answer text.** Studio writes the same records to `ai-governance.jsonl` in the workspace; runners send them with the run result and One CommandCenter stores them in `ai_calls` before marking the run finished |
 | Review | One CommandCenter | AI governance page (`GET /api/governance?days=30`) and per-run AI calls (`GET /api/runs/{id}/ai-calls`); retention `ai_call_retention_days` |
+| AI agents overview | One CommandCenter (governance module) | Monitor > AI agents (`GET /api/ai-agents?days=30`, one agent with `&path=`): figures per live agent and per AI agent step, from the module's `ai_agent_steps` index (written at check-in; live versions without one are filled at start and hourly on the leader), `runs`, `ai_calls`, `ai_feedback` and `code_analysis`; agent files are never read |
+| Feedback on answers | One CommandCenter | `POST /api/ai/feedback` (Studio through its own `ai/feedback`): thumbs and comment in `ai_feedback` with a masked snapshot of the question and answer, one per person and answer; retention `ai_feedback_retention_days` (365 days) |
 | Approval of sensitive tools | Runner | See AI agents |
 
 ## 5. Generative AI actions
@@ -180,9 +183,6 @@ and asks the chosen model connection for one JSON object `{variables, steps, not
 validated like any agent before it is shown, and the person decides what to keep. Because the catalogue comes from the
 manifests, new toolkits are known to the assistant without code changes.
 
-The **desktop assistant** (`ooa assistant`) is not a language model feature: it is the notification-area app that
-starts agents for the signed-in person (with their API key, kept with Windows DPAPI) and shows task and run notices.
-
 ## 11. MCP server
 
 `McpServer` implements the Model Context Protocol (protocol version `2025-06-18`) over HTTP: JSON-RPC 2.0 on
@@ -207,8 +207,6 @@ starts agents for the signed-in person (with their API key, kept with Windows DP
 - **Document automations** (`*.doc.json` in Studio) describe the fields to extract and generate an AI extraction agent.
 - When an agent run from a work queue returns `validation.fields`, the item waits in status `review`; a person checks
   and corrects the fields (`validateItem`), and the item returns to the queue with the validated values.
-- **Test sets** (`TestSets`) score AI agents with tolerant expectations (`contains`, `matches`, `approx` with tolerance,
-  `one_of`, `not_empty`).
 
 ## 13. Adding a provider
 
@@ -217,6 +215,50 @@ starts agents for the signed-in person (with their API key, kept with Windows DP
    to `Platform.PROVIDERS`, to Studio's provider list (`StudioServer` and `AI_PROVIDERS` in `studio.js`).
 3. Make sure masking, content checks and governance records work through the shared path.
 4. Test against a local fake server.
+
+## 14. The AI gateway for other services
+
+Since 4.0 (1 Dec 2026, ADR-002 in `docs/integration/document-intelligence/`), other services call language models
+through One CommandCenter instead of keeping their own keys and vendor code. The first caller is DocFlow's AI engine
+"AI through One CommandCenter" (`ooa-ai`); One Chat, Studio and runners can move to it later.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/ai/v1/chat` | a registered service, with its token (`Authorization: Bearer`) and tenant (`X-OOA-Tenant`) | `{alias or connection, purpose, messages (text and base64 image parts), json, temperature, maxTokens, timeoutSeconds, providerOptions, documentId, processId, pages}` → `{text, alias, connection, provider, model, input_tokens, output_tokens, masked, latency_ms, fallbackFrom}` |
+| `GET /api/ai/v1/health` | the same | whether AI is on, every alias with its connection, model, whether it is local and whether its model retires soon, and the default connection |
+| `GET /api/ai/v1/aliases`, `PUT` and `DELETE /api/ai/v1/aliases/{alias}` | signed-in people (`connections.manage` to change) | aliases: `{connection, fallbacks (up to 5), description}`; the list adds each alias's use this month (`thisMonth`: calls, tokens, cost per currency, calls per connection, the services that asked) and the default connection |
+| `GET` and `PUT /api/ai/v1/default` | signed-in people (`connections.manage` to change) | the default connection: `{chosen, defaultConnection}`; `{connection: ""}` goes back to the first by name |
+
+- **Callers.** A feature module registers its service with `ModuleContext.aiCaller(name, purpose, recordedAs,
+  token)`; the kernel (`AiGateway`) never names the module. Document Automation registers DocFlow (purpose
+  `document`, recorded as "Document Automation", DocFlow's service token, read at most once a minute). Refusals
+  (no or unknown token, another tenant) are audited as `ai.gateway.refused`.
+- **Aliases.** Callers ask for a name (`document-extract`, `document-classify`, `vision-read`...); table
+  `ai_model_aliases` maps it to a connection and fallbacks. An alias not set uses the default connection: the one
+  chosen on Model names (setting `ai_default_connection`) while it exists, else the first by name. Changing a
+  process's model is then a setting, not a code change. Each call records the alias asked for (`ai_calls.alias`,
+  schema 55).
+- **On every call** (`AiGateway.chat`, on `AiBridge.chat`, so `LlmClient` does the provider work): AI switched off is
+  refused (`AI.DISABLED`); a request over `ai_gateway_max_mb` is refused (`AI.TOO_LARGE`); the organisation's
+  guardrail prompt (`ai_guardrail_prompt`) is added as the first system message (AGT-5); personal data is masked
+  (`ai_gateway_mask_pii`) and the answer unmasked; a connection's calls a run become calls a document; a connection
+  over its monthly budget, or failing (time-out, unreachable, refused key, busy, server error), gives way to the next
+  in the alias; the call is recorded in `ai_calls` with `caller`, `document_id`, `process_id`, `pages` and `cost`.
+- **Model catalogue (RTE-3).** A model connection also holds its `region`, `price_in_per_1k`, `price_out_per_1k`,
+  `currency` and the provider's `retires_on` date; costs come from the prices, and a model retiring within
+  `ai_model_retire_warn_days` (60) is flagged in the connection and alias lists. A connection is "local" when it is
+  OpenAI-compatible at an address on this server or a private network.
+- **Errors** map to HTTP: 401 and 403 (caller refused, AI off), 413 (too large), 429 (budget, call limit, provider
+  busy), 502 (the provider failing).
+- **Console** (1 Dec 2026, boards "DDI · Model Connections A" and "Model names A"): Manage > Connections >
+  Model Connections shows Runs (Local or Cloud, with the region), prices per million tokens (stored per 1,000), the
+  retirement date and a strip naming the models retiring soon and the model names that use them; Roles, Key and Last
+  modified are under Columns; the form has a section "Where it runs and what it costs". Manage > Connections >
+  Model names (`#/aliases`, `connections.manage`) lists each name with its first choice and fallbacks, where they
+  run, the services that asked and this month's calls; a name opens beside the list to change its chain (up to 5
+  fallbacks, in order) and see its use; the default connection is chosen there.
+- Not yet: streaming, pass-through requests for provider-only features (PDF reading with citations, batch prices,
+  prompt caching), and moving One Chat, Studio and runners.
 
 ## Related documents
 

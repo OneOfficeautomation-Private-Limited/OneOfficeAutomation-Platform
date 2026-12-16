@@ -3,8 +3,8 @@ package com.oneofficeautomation.cli;
 import java.nio.file.Path;
 
 /**
- * The commands of the full install (bin\ooa.bat): the servers, runners, database, HTTPS, backups, services, toolkits
- * and the desktop assistant. The vendor build adds making licenses and signing releases.
+ * The commands of the full install (bin\ooa.bat): the servers, runners, database, HTTPS, backups, services and
+ * toolkits. The vendor build adds making licenses and signing releases.
  */
 final class FullCommands {
     private FullCommands() { }
@@ -22,7 +22,10 @@ final class FullCommands {
             .opt("--agent-workspace", "DIR", "The local runner's workspace (default: ~/OOA Agent Workspace)."));
         c.command("studio", "Start OneAgentStudio on its own (http://localhost:8710).", a -> Ooa.studio(a.o()))
             .opt("--workspace", "DIR", "The workspace (default: ~/OOA Workspace).")
-            .number("--port", "N", "The port (default 8710).");
+            .number("--port", "N", "The port (default 8710).")
+            .flag("--open", "Open the browser at OneAgentStudio; when it is running already, only open the browser.")
+            .opt("--url", "URL", "The One CommandCenter address to offer when connecting (default: the last one used, else this computer's runner's).")
+            .flag("--no-agents-md", "Do not write AGENTS.md and CLAUDE.md for coding assistants into the workspace.");
         database(c.command("control-room", "Start One CommandCenter (http://localhost:8720).", a -> Ooa.controlRoom(a.o()))
             .number("--port", "N", "The port (default 8720).")
             .opt("--host", "HOST", "The address to listen on (default 127.0.0.1; 0.0.0.0 for other machines, with HTTPS)."));
@@ -91,9 +94,12 @@ final class FullCommands {
             c.command("license keygen", "Make the vendor key pair (vendor build).", a -> LicenseCommand.vendor("keygen", a.pos())).passThrough("ARGS", "--out DIR");
             c.command("license issue", "Make a signed license file (vendor build).", a -> LicenseCommand.vendor("issue", a.pos()))
                 .passThrough("ARGS", "--key FILE --customer NAME --expires YYYY-MM-DD [seats] --out FILE");
+            c.command("license sync", "Sign the licenses portal's approved requests on this PC and upload the files (vendor build).", a -> LicenseCommand.vendor("sync", a.pos()))
+                .passThrough("ARGS", "--register [--device FILE] | --portal URL [--key FILE] [--device FILE] [--yes] [--dry-run]");
             c.command("release sign", "Sign a release folder's manifest (vendor build).", a -> ReleaseCommand.sign(a.o()))
                 .required("--dir", "DIR", "The release folder.").required("--version", "V", "The release version.")
-                .required("--key", "FILE", "The vendor private key.").opt("--out", "FILE", "The manifest to write.");
+                .required("--key", "FILE", "The vendor private key.").opt("--out", "FILE", "The manifest to write.")
+                .opt("--requires", "RULES", "Who may download each file: PATTERN=RULE pairs separated by ; (rules: public, any-licence, edition:NAME, feature:CODE; default any-licence).");
             c.command("release templates", "Make the signed template catalogue from a folder of templates (vendor build).", a -> ReleaseCommand.templates(a.o()))
                 .required("--dir", "DIR", "The folder with one folder per template (template.json and its agents).")
                 .required("--key", "FILE", "The vendor private key.").required("--out", "FILE", "The catalogue to write (templates.json).");
@@ -160,11 +166,16 @@ final class FullCommands {
         c.command("directory start", "Start the directory (config/ooa-directory.properties lists the regions).", a -> RegionCommand.directory(a.o()))
             .opt("--data", "DIR", "Its data folder.").opt("--host", "HOST", "The address to listen on (default 0.0.0.0).").number("--port", "N", "The port (default 8720).");
 
-        // bot migration (G74): AA Task Bots and UiPath workflows to OOA agents, with what is left to do by hand
-        c.command("migrate", "Turn Automation Anywhere bots (JSON) or UiPath workflows (.xaml) into OOA agents, with a report.",
+        // bot migration (G74): bots exported from other automation tools to OOA agents, with what is left to do by hand
+        c.command("migrate", "Turn bots exported from another automation tool (JSON bots or .xaml workflows) into OOA agents, with a report.",
                 a -> Migrate.run(a.pos(0), a.pos(1), a.pos(2)))
-            .param("FROM", "aa or uipath.", "1").param("SOURCE", "A bot file, or a folder of them.", "1")
+            .param("FROM", "json or xaml: the kind of export.", "1").param("SOURCE", "A bot file, or a folder of them.", "1")
             .param("OUT", "The folder for the agents and migration-report.json.", "1");
+
+        // Phase 4.1: the agent repository from a build pipeline or a coding agent, with an API key from the environment
+        RepoCommand.add(c);
+        // Phase 4.2: guidance for AI coding agents that build agents in a workspace folder
+        CodingSkills.add(c);
 
         c.command("check", "Check whether this computer is ready for One CommandCenter.", a -> CheckCommand.run(a.o()))
             .opt("--data", "DIR", DATA).number("--port", "N", "The port it will use (default 8720).");
@@ -212,9 +223,6 @@ final class FullCommands {
             .required("--key", "FILE", "The publisher's private key.").opt("--out", "FILE", "The signed jar (default: the same file).");
         c.command("toolkit inspect", "Show a toolkit jar's id, publisher, actions and whether its signature matches.", a -> ToolkitCommand.run("inspect", a.o()))
             .required("--jar", "FILE", "The toolkit jar.");
-
-        c.command("assistant", "Start the desktop assistant in the notification area, to run your automations.", a -> Assistant.run(a.o()))
-            .opt("--url", "URL", "One CommandCenter (asked the first time).").flag("--sign-out", "Forget the saved sign-in.");
 
         c.group("service", "Run One CommandCenter or a runner as a Windows service.");
         service(c, "install", "Install the service (an administrator prompt appears).")

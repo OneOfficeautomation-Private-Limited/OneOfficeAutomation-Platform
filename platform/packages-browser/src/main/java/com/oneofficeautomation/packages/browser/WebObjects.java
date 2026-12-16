@@ -221,7 +221,7 @@ public final class WebObjects {
                 }
                 int at = index < 0 ? found.length + index : index;
                 if (at >= 0 && found.length > at) {
-                    if (!by.equals(primary)) ctx.warn("Captured object found by its " + by + " instead of its " + primary + " (self-healing)");
+                    if (!by.equals(primary)) ctx.healed(by, "Captured object found by its " + by + " instead of its " + primary + " (self-healing)");
                     return found[at];
                 }
                 if (found.length > 0 && by.equals(primary) && index > 0 && System.currentTimeMillis() >= end)
@@ -230,7 +230,7 @@ public final class WebObjects {
             if (anchor != null) {
                 Locator near;
                 try { near = nearAnchor(page, object, anchor, null); } catch (PlaywrightException e) { near = null; }
-                if (near != null) { ctx.warn("Captured object found next to its anchor " + describe(anchor)); return near; }
+                if (near != null) { ctx.healed("anchor", "Captured object found next to its anchor " + describe(anchor)); return near; }
             }
             if (System.currentTimeMillis() >= end)
                 throw new ActionException("BROWSER.OBJECT_NOT_FOUND", "No element matches the captured object " + describe(object) + " within " + (long) timeoutMs + " ms",

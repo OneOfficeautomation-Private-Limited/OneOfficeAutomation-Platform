@@ -8,7 +8,7 @@ import { TriggersPanel } from "./TriggersPanel";
 import { VarsContext, type VarsCtx } from "./VariablesPanel";
 
 /**
- * Pickers (14 Nov 2026): wherever a file or folder location is asked for, Browse… sits on the field's right, as in AA,
+ * Pickers (14 Nov 2026): wherever a file or folder location is asked for, Browse… sits on the field's right,
  * not only on a command's File fields: condition and loop-type fields, the file trigger's folder, a File variable's
  * default, and File inputs when an agent is run or scheduled.
  */

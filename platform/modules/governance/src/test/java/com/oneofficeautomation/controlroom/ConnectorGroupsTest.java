@@ -12,7 +12,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G83: connector groups as Power Automate's data policies: business, non-business (the rest), blocked and neutral toolkits. */
+/** G83: connector groups as data policies: business, non-business (the rest), blocked and neutral toolkits. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ConnectorGroupsTest {
     Db db; ControlRoom cr;

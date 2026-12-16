@@ -1,0 +1,47 @@
+# Document Automation (DocFlow) of the One CommandCenter cloud, environment @T_ENV@ (written by docflow.sh; change the template)
+[Unit]
+Description=Document Automation (DocFlow) for the cloud (@T_ENV@)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@T_USER@
+Group=@T_USER@
+# DOCAUTO_API_TOKEN, DOCAUTO_FILE_KEY and DOCAUTO_DATABASE_URL (root only)
+EnvironmentFile=@T_SECRETS@
+# run by the platform: no self-update, and it refuses to start without its service token
+Environment=DOCAUTO_MANAGED=true
+Environment=DOCAUTO_PROFILE=cloud_saas
+Environment=DOCAUTO_CONFIG=@T_DF_ROOT@/current/src/config/document-service.yaml
+Environment=DOCAUTO_DATA_DIR=@T_DF_ROOT@/data
+# where "Start a bot" deliveries and events go: the workspace's own address
+Environment=DOCAUTO_PLATFORM_URL=@T_PLATFORM_URL@
+Environment=PYTHONUNBUFFERED=1
+# outgoing connections to private and internal addresses are refused (docflow-egress.nft)
+ExecStartPre=+/usr/sbin/nft -f @T_ETC@/docflow-egress.nft
+ExecStart=@T_DF_ROOT@/current/venv/bin/python -m uvicorn docauto.api.app:app --host 127.0.0.1 --port @T_DF_PORT@
+WorkingDirectory=@T_DF_ROOT@/current/src
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+TimeoutStopSec=60
+# its share of the server, so the product and the website keep theirs
+MemoryMax=@T_MEMORY_MAX@
+CPUQuota=@T_CPU_QUOTA@
+TasksMax=1024
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=@T_DF_ROOT@/data
+
+[Install]
+WantedBy=multi-user.target

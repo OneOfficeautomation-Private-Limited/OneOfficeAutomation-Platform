@@ -1,7 +1,7 @@
 import { errorText } from "../api/client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Flow, FsEntry, FsListing, OpenWindow, StudioApi, VaultCredentialRef } from "../api/client";
-import { BrowseButton, Button, Dialog, Icon, IconButton, PathRow, Select, TextInput, type BrowseSource } from "../components";
+import type { Flow, FsEntry, FsListing, OpenWindow, OutsideToolEntry, StudioApi, VaultCredentialRef } from "../api/client";
+import { BrowseButton, Button, Icon, IconButton, PathRow, PickerDialog, Select, TextInput, type BrowseSource } from "../components";
 import { showValue } from "./flowEdit";
 import { RepoFileBrowser, withRepoFile } from "./RepoFiles";
 import { CommitInput } from "./ValueSources";
@@ -127,8 +127,8 @@ export function CollectionField({ id, name, type, value, onCommit, apply }: Fiel
 // ------------------------------------------------------------------ files and folders
 
 /**
- * A path typed in (with the variable list), or chosen with Browse… on its right, as AA's file fields (pickers, 14 Nov
- * 2026): on this computer, or (files) one kept in One CommandCenter (F1, as AA's Control Room file), which is also added
+ * A path typed in (with the variable list), or chosen with Browse… on its right (pickers, 14 Nov
+ * 2026): on this computer, or (files) one kept in One CommandCenter (F1), which is also added
  * to the agent's files, so the runner gets it before the run.
  */
 export function FileField({ id, name, value, fallback, onCommit, apply, folder, rules = false }: FieldProps & { folder: boolean; rules?: boolean }) {
@@ -217,24 +217,32 @@ export function FileBrowser({ folder, start, onPick, onClose, api: given }: { fo
   };
   useEffect(() => { go(start ? start.replace(/[\\/][^\\/]*\.[^\\/]+$/, "") : ""); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const entries: FsEntry[] = at?.entries ?? [];
+  const [q, setQ] = useState("");
+  const f = q.trim().toLowerCase();
+  const shown = f ? entries.filter((e) => e.name.toLowerCase().includes(f)) : entries;
+  const here = at?.path ? at.path.split(/[\\/]/).filter(Boolean).pop() ?? at.path : "Places";
+  // item 3 of the fix list of 27 Nov 2026, round 2 (3c): the shared picker layout; the places on the left
   return (
-    <Dialog open title={folder ? "Choose a folder" : "Choose a file"} width={720} height={500} resizable onClose={onClose} footer={<>
-      <Button kind="plain" onClick={onClose}>Cancel</Button>
-      {at?.path && <Button kind={folder ? "primary" : "secondary"} onClick={() => onPick(at.path!)}>Use this folder</Button>}</>}>
-      {error && <p className="st-alert" role="alert">{error}</p>}
-      <div className="st-fs-places" role="group" aria-label="Places">
-        {(at?.places ?? []).map((p) => <Button key={p.path} kind="plain" onClick={() => go(p.path)}>{p.name}</Button>)}
-      </div>
+    <PickerDialog id="this-computer" title={folder ? "Choose a folder" : "Choose a file"} width={760} height={520} onClose={onClose}
+      chosen={at?.path || undefined} chooseLabel="Use this folder" canChoose={!!at?.path} onChoose={() => at?.path && onPick(at.path)}
+      top={error && <p className="st-alert" role="alert">{error}</p>}
+      search={{ value: q, onChange: setQ, label: "Find in " + here }}
+      count={shown.length + (shown.length === 1 ? " item" : " items")}
+      sideLabel="Places"
+      side={<div className="st-fs-places">
+        {(at?.places ?? []).map((p) => <button key={p.path} type="button" className="st-fs-place" title={p.path} onClick={() => { setQ(""); go(p.path); }}>
+          <Icon name="folder" size={14} /><span>{p.name}</span></button>)}
+      </div>}>
       {at?.path && <div className="st-row-tight st-fs-where">
-        <IconButton icon="up" label="Up one folder" disabled={!at.parent} onClick={() => at.parent && go(at.parent)} />
-        <span className="ui-mono" title={at.path}>{at.path.length > 64 ? "…" + at.path.slice(-63) : at.path}</span></div>}
+        <IconButton icon="up" label="Up one folder" disabled={!at.parent} onClick={() => { setQ(""); if (at.parent) go(at.parent); }} />
+        <span className="ui-mono" title={at.path}>{at.path}</span></div>}
       <ul className="st-fs-list" role="listbox" aria-label={at?.path ? "In " + at.path : "Places"}>
-        {entries.map((e) => <li key={e.path}>
-          <button type="button" role="option" aria-selected="false" className={"st-fs-item" + (e.dir ? " is-dir" : "")} disabled={!e.dir && folder}
-            onClick={() => e.dir ? go(e.path) : onPick(e.path)}><Icon name={e.dir ? "folder" : "doc"} size={14} />{e.name}</button></li>)}
-        {at && !entries.length && <li className="st-muted">Nothing here.</li>}
+        {shown.map((e) => <li key={e.path}>
+          <button type="button" role="option" aria-selected="false" className={"st-fs-item" + (e.dir ? " is-dir" : "")} disabled={!e.dir && folder} title={e.path}
+            onClick={() => { if (e.dir) { setQ(""); go(e.path); } else onPick(e.path); }}><Icon name={e.dir ? "folder" : "doc"} size={14} />{e.name}</button></li>)}
+        {at && !shown.length && <li className="st-muted">{f ? "Nothing matches." : "Nothing here."}</li>}
       </ul>
-    </Dialog>
+    </PickerDialog>
   );
 }
 
@@ -264,7 +272,7 @@ export function CredentialField({ id, name, value, onCommit, apply }: FieldProps
   return <div className="st-source">
     <SourceSwitch label="Vault or a variable" value={mode} options={[["vault", "Vault"], ["variable", "Variable"]]} onChange={setMode} />
     {mode === "vault" ? <>
-      {list && list.length > 0 && <Select id={id} aria-label="Credential from the vault" value={ref ?? ""}
+      {list && list.length > 0 && <Select id={id} aria-label="Credential from the vault" value={ref ?? ""} kind="vault" noun="credentials"
         onChange={(e) => { const [f, c, a] = e.target.value.split("/"); if (e.target.value) set(f, c, a); else onCommit(undefined); }}
         options={[{ value: "", label: "Choose a credential…" }, ...list.map((r) => ({ value: key(r), label: r.locker + " / " + r.name + " / " + r.attribute })),
           ...(ref && !list.some((r) => key(r) === ref) ? [{ value: ref, label: ref.replace(/\//g, " / ") + " (not in the list)" }] : [])]} />}
@@ -302,6 +310,43 @@ export function ModelConnectionField({ id, name, value, onCommit, apply }: Field
   return <Select id={id} value={text === "default" ? "" : text} onChange={(e) => onCommit(e.target.value === "" ? undefined : e.target.value)}
     options={[{ value: "", label: conns === null ? "Reading the model connections…" : conns.default ? "Default (" + conns.default + ")" : "No default: choose one or set up here" },
       ...known.map((n) => ({ value: n, label: n }))]} />;
+}
+
+/**
+ * An AI agent step's Outside tools, ticked from One CommandCenter's registry (the ones the person may see, with their
+ * kind and folder). A name that is not in it can still be added (Other name), and a variable holding the list still works.
+ */
+export function OutsideToolsField({ id, name, value, onCommit, apply }: FieldProps) {
+  const vars = useVars();
+  const [reg, setReg] = useState<OutsideToolEntry[] | null>(null);
+  const [other, setOther] = useState("");
+  const [mode, setMode] = useState<"value" | "variable">(value === undefined || Array.isArray(value) ? "value" : "variable");
+  useEffect(() => { if (vars) vars.api.crOutsideTools().then(setReg, () => setReg([])); }, [vars]);
+  // List or Variable, as the step's other list fields: a variable holding the names is typed in the variable box
+  const source = <SourceSwitch label="Outside tools or a variable" value={mode} options={[["value", "List"], ["variable", "Variable"]]} onChange={setMode} />;
+  if (mode === "variable")
+    return <div className="st-source">{source}
+      <VariableBox id={id} name={name} value={Array.isArray(value) ? undefined : value} want="List" placeholder="$toolNames$" onCommit={onCommit} apply={apply} />
+    </div>;
+  const chosen = (Array.isArray(value) ? value : []).map(String);
+  const set = (names: string[]) => onCommit(names.length ? names : undefined);
+  const listed = reg ?? [];
+  const rows = [...listed.map((t) => ({ name: t.name, note: (t.kind === "a2a" ? "A2A agent" : "MCP server") + (t.folder ? " · " + t.folder : "") + (t.enabled ? "" : " · off") })),
+    ...chosen.filter((n) => !listed.some((t) => t.name === n)).map((n) => ({ name: n, note: "not in the registry" }))];
+  const add = () => { const n = other.trim(); if (n && !chosen.includes(n)) set([...chosen, n]); setOther(""); };
+  return <div className="st-source" id={id} role="group" aria-label="Outside tools">
+    {source}
+    {reg === null ? <p className="st-muted">Reading One CommandCenter's outside tools…</p>
+      : !listed.length && <p className="st-muted">No outside tools to pick: sign in to One CommandCenter, or add a name.</p>}
+    {rows.map((t) => <label key={t.name} className="st-row-tight">
+      <input type="checkbox" checked={chosen.includes(t.name)} onChange={(e) => set(e.target.checked ? [...chosen, t.name] : chosen.filter((x) => x !== t.name))} />
+      <span className="ui-mono">{t.name}</span> <span className="st-muted">{t.note}</span></label>)}
+    <div className="st-row-tight">
+      <TextInput aria-label="Other outside tool name" placeholder="Other name" value={other} onChange={(e) => setOther(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+      <Button kind="secondary" onClick={add} disabled={!other.trim()}>Add</Button>
+    </div>
+  </div>;
 }
 
 /** The fallbacks a window lookup understands (WindowPackage.WINDOW_ORDER), in the order they are tried. */
@@ -348,7 +393,7 @@ export function isWindowTitle(action: string, name: string, spec?: { "x-ooa-labe
  * open on this computer. The title has the whole width; the picker sits under it (U1), so a long title stays readable.
  */
 /**
- * A printer by name (G2, AA parity): typed or a $variable, or chosen from the printers of this computer, the default
+ * A printer by name (G2): typed or a $variable, or chosen from the printers of this computer, the default
  * marked. On a runner the same name must exist there.
  */
 export function PrinterField({ id, name, value, fallback, onCommit, apply }: Omit<FieldProps, "apply"> & { apply?: FieldProps["apply"] }) {

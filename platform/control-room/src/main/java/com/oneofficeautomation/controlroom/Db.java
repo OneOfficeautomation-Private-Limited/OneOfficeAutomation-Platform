@@ -566,7 +566,7 @@ public final class Db implements AutoCloseable {
     };
 
     /**
-     * Version 27: named policies given to folders (Administration > Policies, 1 Nov 2026): code analysis rules and AI
+     * Version 27: named policies given to folders (Manage > Policies, 1 Nov 2026): code analysis rules and AI
      * guardrails. The default code analysis policy stays in code_policy.
      */
     private static final String[] SCHEMA_V27 = {
@@ -662,7 +662,7 @@ public final class Db implements AutoCloseable {
     };
 
     /**
-     * Version 36 (gap G33, Blue Prism's environment locks): a named lock that one run holds at a time, so two runners
+     * Version 36 (gap G33, environment locks): a named lock that one run holds at a time, so two runners
      * never use the same single-user system together. lock_key is the name in lower case (names are compared without
      * case on every engine); the row says which run, runner and person hold it, since when and until when (the lease).
      * Taking a lock is one INSERT, or one conditional UPDATE when the row is there, so the database decides who gets it.
@@ -843,9 +843,127 @@ public final class Db implements AutoCloseable {
         "ALTER TABLE runs ADD COLUMN run_window VARCHAR(20)",
     };
 
+    /**
+     * Version 50 (review round, 26 Nov 2026): Agent tests left the platform, so its tables go (test sets, their runs and
+     * each case's result), and a runner that held a Testing Runner seat holds a Non-production Runner seat instead (a
+     * licence file's Testing Runner seats count as Non-production ones, License.parse).
+     */
+    private static final String[] SCHEMA_V50 = {
+        "DROP TABLE test_results",
+        "DROP TABLE test_runs",
+        "DROP TABLE test_sets",
+        "DELETE FROM license_assignments WHERE license_type = 'testing_runner' AND EXISTS (SELECT 1 FROM license_assignments n "
+            + "WHERE n.principal_type = license_assignments.principal_type AND n.principal = license_assignments.principal AND n.license_type = 'nonproduction_runner')",
+        "UPDATE license_assignments SET license_type = 'nonproduction_runner' WHERE license_type = 'testing_runner'",
+    };
+
+    /**
+     * Version 51 (review round, 26 Nov 2026, workflows): a workflow run may belong to another one (parent_id), as a
+     * branch of its Parallel step (branch: which one) or as its Sub-workflow; wake_at is when a Wait step goes on; a
+     * human task records when it escalated (late: reminded or handed to someone else), once.
+     */
+    private static final String[] SCHEMA_V51 = {
+        "ALTER TABLE workflow_runs ADD COLUMN parent_id VARCHAR(40)",
+        "ALTER TABLE workflow_runs ADD COLUMN branch VARCHAR(400)",
+        "ALTER TABLE workflow_runs ADD COLUMN wake_at TIMESTAMP",
+        "CREATE INDEX workflow_runs_parent ON workflow_runs (parent_id)",
+        "ALTER TABLE human_tasks ADD COLUMN escalated TIMESTAMP",
+    };
+
+    /**
+     * Version 52 (29 Nov 2026, work queues): a retry policy per queue (wait before trying a failed item again, doubled each
+     * time up to a longest wait) and a dead-letter queue that items failing for good are moved to; moved_from says which
+     * queue an item came from.
+     */
+    private static final String[] SCHEMA_V52 = {
+        "ALTER TABLE queues ADD COLUMN retry_delay_seconds INT",
+        "ALTER TABLE queues ADD COLUMN retry_doubling BOOLEAN",
+        "ALTER TABLE queues ADD COLUMN retry_max_delay_seconds INT",
+        "ALTER TABLE queues ADD COLUMN dead_letter_queue VARCHAR(40)",
+        "ALTER TABLE queue_items ADD COLUMN moved_from VARCHAR(40)",
+    };
+
+    /**
+     * Version 53 (29 Nov 2026, schedules): one run of a schedule skipped or moved to another time, without changing its
+     * timing (original_at: the run as the timing has it; new_at: where a moved run goes), with who and why; and each
+     * runner's CPU and memory over time (runner_samples), for the Runners tab of Operations.
+     */
+    private static final String[] SCHEMA_V53 = {
+        "CREATE TABLE schedule_run_changes (id VARCHAR(40) PRIMARY KEY, schedule_id VARCHAR(40) NOT NULL, original_at TIMESTAMP NOT NULL, change_kind VARCHAR(10) NOT NULL, "
+            + "new_at TIMESTAMP, reason VARCHAR(500), created_by VARCHAR(80) NOT NULL, created TIMESTAMP NOT NULL)",
+        "CREATE INDEX schedule_run_changes_schedule ON schedule_run_changes (schedule_id)",
+        // runner usage (step 8): a runner's CPU and memory, at most every 5 minutes, kept runner_usage_retention_days
+        "CREATE TABLE runner_samples (device_id VARCHAR(40) NOT NULL, ts TIMESTAMP NOT NULL, cpu_pct INT, mem_pct INT, PRIMARY KEY (device_id, ts))",
+    };
+
+    /**
+     * Version 54 (1 Dec 2026, the AI gateway, ADR-002): model aliases (a name callers ask for, mapped to a model
+     * connection and its fallbacks); each connection's region, prices per 1,000 tokens and the provider's retirement
+     * date (the model catalogue); and on each AI call the calling service, the document and process, pages and cost.
+     */
+    private static final String[] SCHEMA_V54 = {
+        "CREATE TABLE ai_model_aliases (alias VARCHAR(60) PRIMARY KEY, connection VARCHAR(60) NOT NULL, fallbacks VARCHAR(1000), description VARCHAR(500), "
+            + "updated TIMESTAMP NOT NULL, updated_by VARCHAR(80))",
+        "ALTER TABLE model_connections ADD COLUMN region VARCHAR(60)",
+        "ALTER TABLE model_connections ADD COLUMN price_in_per_1k DECIMAL(24,6)",
+        "ALTER TABLE model_connections ADD COLUMN price_out_per_1k DECIMAL(24,6)",
+        "ALTER TABLE model_connections ADD COLUMN currency VARCHAR(3)",
+        "ALTER TABLE model_connections ADD COLUMN retires_on VARCHAR(10)",
+        "ALTER TABLE ai_calls ADD COLUMN caller VARCHAR(60)",
+        "ALTER TABLE ai_calls ADD COLUMN document_id VARCHAR(80)",
+        "ALTER TABLE ai_calls ADD COLUMN process_id VARCHAR(80)",
+        "ALTER TABLE ai_calls ADD COLUMN pages INT",
+        "ALTER TABLE ai_calls ADD COLUMN cost DECIMAL(24,6)",
+    };
+
+    /**
+     * Version 55 (1 Dec 2026, console screens for the AI gateway): the model name (alias) a service asked for on each AI
+     * call, so Model names can show calls, tokens and cost per name and which connection answered.
+     */
+    private static final String[] SCHEMA_V55 = {
+        "ALTER TABLE ai_calls ADD COLUMN alias VARCHAR(60)",
+    };
+
+    /**
+     * Version 56 (Phase 3.7, 5 Dec 2026): how many steps of a run found their element by a fallback locator
+     * (self-healing), counted from the runner's step.healed events; null for runs from before, or from older runners.
+     * Phase 3.9: one row each time a trigger fires (outcome started with its run, or failed with the error), kept
+     * trigger_history_retention_days (default 90); event data is not kept, as it can hold personal data.
+     */
+    private static final String[] SCHEMA_V56 = {
+        "ALTER TABLE runs ADD COLUMN healed_steps INT",
+        "CREATE TABLE trigger_firings (id VARCHAR(40) PRIMARY KEY, trigger_id VARCHAR(40) NOT NULL, fired TIMESTAMP NOT NULL, outcome VARCHAR(20) NOT NULL, "
+            + "run_id VARCHAR(40), source VARCHAR(60), detail VARCHAR(2000))",
+        "CREATE INDEX trigger_firings_trigger ON trigger_firings (trigger_id, fired)",
+        // Phase 3.6: Completed runs are counted by when they ended (as the Home figures are), so the period needs this
+        "CREATE INDEX runs_finished ON runs (finished)",
+    };
+
+    /**
+     * Version 57 (Phase 4, 6 Dec 2026): an API key's scope (null or "all": everything its owner may do; "repo": the
+     * repository routes only, for pipelines); each model connection's one fallback connection and the region where the
+     * provider keeps the data (data_region, separate from region, which signs AWS calls); on each AI call the step and
+     * the sub-run (a child agent or an AI agent's tool run) it came from, so a run's trace can place it; and people's
+     * thumbs up or down on AI answers (ai_feedback), with a masked snapshot of question and answer, kept
+     * ai_feedback_retention_days.
+     */
+    private static final String[] SCHEMA_V57 = {
+        "ALTER TABLE api_keys ADD COLUMN scope VARCHAR(20)",
+        "ALTER TABLE model_connections ADD COLUMN fallback VARCHAR(60)",
+        "ALTER TABLE model_connections ADD COLUMN data_region VARCHAR(60)",
+        "ALTER TABLE ai_calls ADD COLUMN step_id VARCHAR(200)",
+        "ALTER TABLE ai_calls ADD COLUMN sub_run_id VARCHAR(200)",
+        "CREATE INDEX ai_calls_run ON ai_calls (run_id, ts)",
+        "CREATE TABLE ai_feedback (id VARCHAR(40) PRIMARY KEY, ts TIMESTAMP NOT NULL, username VARCHAR(80) NOT NULL, kind VARCHAR(30) NOT NULL, "
+            + "rating INT NOT NULL, comment_text VARCHAR(1000), ref VARCHAR(200), run_id VARCHAR(40), bot_path VARCHAR(400), step_id VARCHAR(200), "
+            + "connection VARCHAR(60), question VARCHAR(2000), answer VARCHAR(2000))",
+        "CREATE INDEX ai_feedback_ts ON ai_feedback (ts)",
+        "CREATE INDEX ai_feedback_path ON ai_feedback (bot_path, ts)",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 49;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49 };
+    public static final int LATEST = 57;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {
@@ -962,11 +1080,13 @@ public final class Db implements AutoCloseable {
         return out;
     }
 
-    /** The tables of the schema, in creation order (for copying data between databases). */
+    /** The tables of the schema, in creation order (for copying data between databases); a table a later version dropped is left out. */
     public static List<String> tables() {
         List<String> out = new ArrayList<>();
-        for (String[] version : SCHEMA) for (String ddl : version)
+        for (String[] version : SCHEMA) for (String ddl : version) {
             if (ddl.startsWith("CREATE TABLE ")) out.add(ddl.substring(13, ddl.indexOf(' ', 13)));
+            if (ddl.startsWith("DROP TABLE ")) out.remove(ddl.substring(11).trim());
+        }
         return out;
     }
 

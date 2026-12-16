@@ -1,70 +1,132 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CrApi, CrUser, Environment } from "../api/cr";
-import { Icon, is, keyOf, Menu } from "../components";
-import { CompanyName, TopBrand } from "../shell/TopBrand";
-import { canSee, MENU_SECTIONS } from "../shell/menu";
-import { helpLinks } from "../shell/helpCatalogue";
+import type { ConsoleNewsEntry, CrApi, CrUser, Environment, HelpLinksInfo } from "../api/cr";
+import { Button, Dialog, Icon, is, keyOf, Menu, type MenuItem } from "../components";
+import { TopBrand } from "../shell/TopBrand";
+import { canSee, groupOf, MENU_SECTIONS } from "../shell/menu";
+import { helpLinks, setHelpConfig, useHelpMenuLinks } from "../shell/helpCatalogue";
+import { usePersonal } from "../shell/personal";
+import { WhatsNewDialog, hasUnseen, newestFirst } from "../studio/WhatsNew";
 import { PhoneNotificationsDialog } from "./PhoneNotifications";
 import { ApiKeysDialog } from "./ApiKeys";
 import { MyAccountDialog } from "./MyAccount";
+import { NotificationBell } from "./NotificationBell";
 
 /**
  * The console's top bar (design plan, step 1: the skeleton): the product mark and name (where you are moved above the page title in Console A), one
- * search for pages and agents (Ctrl K; a run id opens that run), the open alerts, help and the account menu. As UiPath's header keeps the current location and help, and AA's breadcrumbs lead
+ * search for pages and agents (Ctrl K; a run id opens that run), the notifications bell, help and the account menu. The header keeps the current location and help, and the breadcrumbs lead
  * back to the parent.
  */
 const sectionName = (label: string) => label === "AI" ? "AI" : label.charAt(0) + label.slice(1).toLowerCase();
+/** Up to two letters for the account badge: the first letters of the first two words ("Priya Nair" → PN), or the
+ *  first two letters of a single word ("Administrator" → AD); any script, as the name is written. */
+export const initials = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const letters = words.length > 1 ? [...words[0]].slice(0, 1).concat([...words[1]].slice(0, 1)) : [...(words[0] ?? "?")].slice(0, 2);
+  return letters.join("").toLocaleUpperCase();
+};
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.(flow|process|form)\.json$/, "");
+const openTab = (url: string) => { window.open(url, "_blank", "noopener,noreferrer"); };
+
+/**
+ * Help > Copy support details (Phase 3.10, P9): what a support person asks first, as short lines: the product version,
+ * the database schema, the page, the time (UTC), the browser and the person's role. The installation id is in it only
+ * when the server sent it, which it does for administrators and people who manage users (as /api/license).
+ */
+export function supportDetails(info: HelpLinksInfo | null, user: CrUser, now = new Date(), page = location.hash, browser = navigator.userAgent): string {
+  return [
+    "Product: One CommandCenter " + (info?.version ?? "unknown"),
+    "Database schema: " + (info?.schema ?? "unknown"),
+    "Page: " + (page || "#/"),
+    "Time (UTC): " + now.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC"),
+    "Browser: " + browser,
+    "Role: " + (user.roles?.length ? user.roles.join(", ") : user.role),
+    ...(info?.install_id ? ["Installation id: " + info.install_id] : []),
+  ].join("\n");
+}
 
 /** Where you are (Console A, 13 Nov 2026): section › page as a small line above the page title; the section leads back. */
 export function Breadcrumb({ user, page, onPage }: { user: CrUser; page: string; onPage: (id: string) => void }) {
   const sec = MENU_SECTIONS.find((s) => s.pages.some((p) => p.id === page));
   const label = sec?.pages.find((p) => p.id === page)?.label;
   if (!sec || !label) return null;
+  // fix list 27 Nov, item 3d (board B1): section › menu entry › page, as the menu reads; an entry of one page is named once
+  const group = groupOf(page);
+  const shown = group ? sec.pages.filter((p) => group.pages.includes(p.id) && canSee(p, { permissions: user.permissions, leadsTeam: user.leads_team })) : [];
+  const home = group ? MENU_SECTIONS.find((s) => s.id === group.section) ?? sec : sec;
   return <nav aria-label="You are here" className="cc-here">
-    <button type="button" onClick={() => onPage(sec.pages.find((p) => canSee(p, user))?.id ?? "home")}>{sectionName(sec.label)}</button>
-    <span aria-hidden="true">›</span><span aria-current="page">{label}</span>
+    <button type="button" onClick={() => onPage(home.pages.find((p) => canSee(p, user))?.id ?? "home")}>{sectionName(home.label)}</button>
+    <span aria-hidden="true">›</span>
+    {group && shown.length > 1 ? <><button type="button" onClick={() => onPage(shown[0].id)}>{group.label}</button>
+      <span aria-hidden="true">›</span><span aria-current="page">{label}</span></>
+      : <span aria-current="page">{group?.label ?? label}</span>}
   </nav>;
 }
 
-export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePassword, onTwoStep }: { api: CrApi; user: CrUser; page: string; onChangePassword: () => void; onTwoStep: () => void;
-  onPage: (id: string) => void; onSignOut: () => void; onShortcuts: () => void }) {
-  const can = (p: string) => user.permissions.includes(p);
-  const [alerts, setAlerts] = useState<number | null>(null);
+export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePassword, onTwoStep, studio }: { api: CrApi; user: CrUser; page: string; onChangePassword: () => void; onTwoStep: () => void;
+  onPage: (id: string) => void; onSignOut: () => void; onShortcuts: () => void; /** OneAgentStudio served here (for My devices, S1) */ studio?: boolean }) {
   const [phone, setPhone] = useState(false);
   const [keys, setKeys] = useState(false);
   const [account, setAccount] = useState<"profile" | "devices" | null>(null);
+  // Phase 3.10: the Help menu's addresses and support details (for this person), and What's new with what they have seen
+  const [info, setInfo] = useState<HelpLinksInfo | null>(null);
+  const [news, setNews] = useState<ConsoleNewsEntry[]>([]);
+  const [newsSeen, setNewsSeen] = usePersonal(user.id, "whatsnew.seen", "");
+  const [newsFrom, setNewsFrom] = useState<string | null>(null);
+  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const links = useHelpMenuLinks();
   useEffect(() => {
-    if (!can("analytics.view")) return;
-    const load = () => api.alerts({ status: "open", limit: "1" }).then((r) => setAlerts(r.open), () => {});
-    load(); const t = setInterval(load, 60000); return () => clearInterval(t);
-  }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
+    api.helpLinks().then((h) => { setInfo(h); setHelpConfig(h); }, () => {});
+    api.whatsNew().then(setNews, () => setNews([]));   // an older server has none: no dot
+  }, [api]);
+  useEffect(() => { if (!copied?.ok || showDetails) return; const t = setTimeout(() => setCopied(null), 8000); return () => clearTimeout(t); }, [copied, showDetails]);
+  const unseen = hasUnseen(news, newsSeen);
+  const openNews = () => { setNewsFrom(newsSeen); const top = newestFirst(news)[0]?.date; if (top && top > newsSeen) setNewsSeen(top); };
+  const copyDetails = async () => {
+    const text = supportDetails(info, user);
+    try { await navigator.clipboard.writeText(text); setCopied({ text, ok: true }); }
+    catch { setCopied({ text, ok: false }); setShowDetails(true); }   // no clipboard here (an http address): show it to copy by hand
+  };
+  const guide = helpLinks("page:user-guide").doc;
+  const helpItems: MenuItem[] = [
+    // 14 Nov usability round, item 9: the user guide from the ? menu, not only from each page
+    ...(guide ? [{ key: "guide", label: "User guide", description: "How to use One CommandCenter and OneAgentStudio, step by step", onSelect: () => openTab(guide) }] : []),
+    { key: "news", label: "What's new", description: unseen ? "New entries since you last looked" : "What changed in this release", badge: unseen ? "new" as const : undefined, onSelect: openNews },
+    ...(links.releaseNotes ? [{ key: "notes", label: "Release notes", description: "Every change in this version, on the release page", onSelect: () => openTab(links.releaseNotes!) }] : []),
+    { key: "keys", label: "Keyboard shortcuts", description: "Every key, and single-key shortcuts on or off", shortcut: keyOf("app.shortcuts"), onSelect: onShortcuts },
+    ...(links.support ? [{ key: "support", label: "Get support", description: "Help pages and how to reach the support team", separatorBefore: true, onSelect: () => openTab(links.support!) }] : []),
+    ...(links.feedback ? [{ key: "feedback", label: "Send feedback", description: "Tell us what to fix or add", separatorBefore: !links.support, onSelect: () => openTab(links.feedback!) }] : []),
+    { key: "details", label: "Copy support details", description: "Version, page, time and browser, to paste into a support request", separatorBefore: !links.support && !links.feedback, onSelect: () => { copyDetails(); } }];
   return (
     <header className="st-top cc-top">
       <TopBrand />
       {user.environment && <EnvironmentLabel env={user.environment} />}
       <Search api={api} user={user} onPage={onPage} />
-      <CompanyName />
       <div className="st-top-actions">
-        {alerts != null && <a className="st-top-icon cc-bell" href="#/alerts" aria-label={"Open alerts: " + alerts} title="Open alerts">
-          <Icon name="bell" size={16} />{alerts > 0 && <span className="cc-badge">{alerts}</span>}</a>}
-        <Menu label="Help" align="end" items={[
-          // 14 Nov usability round, item 9: the user guide from the ? menu, not only from each page
-          ...(helpLinks("page:user-guide").doc ? [{ key: "guide", label: "User guide", description: "How to use One CommandCenter and OneAgentStudio, step by step",
-            onSelect: () => window.open(helpLinks("page:user-guide").doc, "_blank", "noopener,noreferrer") }] : []),
-          { key: "keys", label: "Keyboard shortcuts", description: "Every key, and single-key shortcuts on or off", shortcut: keyOf("app.shortcuts"), onSelect: onShortcuts }]}
-          trigger={<button type="button" className="st-top-icon" aria-label="Help" title="Help"><Icon name="help" size={16} /></button>} />
+        <NotificationBell api={api} user={user} />
+        {copied?.ok && <span className="cc-copied" role="status">Support details copied · <button type="button" onClick={() => setShowDetails(true)}>Show</button></span>}
+        <Menu label="Help" align="end" items={helpItems}
+          trigger={<button type="button" className="st-top-icon st-help-menu" aria-label={unseen ? "Help, What's new has new entries" : "Help"} title="Help">
+            <Icon name="help" size={16} />{unseen && <span className="st-news-dot" aria-hidden="true" />}</button>} />
         <Menu label="Your account" align="end" title={user.display_name + " · " + (user.roles?.length ? user.roles.join(", ") : user.role)}
-          // round 3, item 9 (as AA's user menu): My account holds the profile, sessions, API keys, password, two-step
+          // round 3, item 9 (the user menu): My account holds the profile, sessions, API keys, password, two-step
           // sign-in and phone notifications; My devices the runners you work with
           items={[{ key: "account", label: "My account", description: "Your profile, roles, licence seat and where you are signed in", onSelect: () => setAccount("profile") },
             { key: "devices", label: "My devices", description: "Your default runner and the runners you work with", onSelect: () => setAccount("devices") },
-            { key: "out", label: "Sign out", separatorBefore: true, onSelect: onSignOut }]} trigger={<button type="button" className="st-top-icon cc-user" aria-label={"Account: " + user.display_name} title={user.display_name}>
-          <Icon name="person" size={16} /></button>} />
+            { key: "out", label: "Sign out", separatorBefore: true, onSelect: onSignOut }]} trigger={<button type="button" className="cc-user" aria-label={"Account: " + user.display_name} title={user.display_name}>
+          {/* item 1 (A2): the person's initials in a round badge, then their name (the name gives way on narrow screens) */}
+          <span className="cc-user-badge" aria-hidden="true">{initials(user.display_name)}</span><span className="cc-user-name" aria-hidden="true">{user.display_name}</span></button>} />
       </div>
+      {newsFrom !== null && <WhatsNewDialog entries={news} seen={newsFrom} onClose={() => setNewsFrom(null)} />}
+      {showDetails && copied && <Dialog open title="Support details" width={560} onClose={() => { setShowDetails(false); setCopied(null); }} footer={<>
+        <Button kind="secondary" onClick={() => { navigator.clipboard?.writeText(copied.text).then(() => setCopied({ ...copied, ok: true }), () => {}); }}>Copy</Button>
+        <Button kind="primary" onClick={() => { setShowDetails(false); setCopied(null); }}>Close</Button></>}>
+        <p className="cc-list-hint">{copied.ok ? "Copied. Read it, then paste it into your support request." : "Copying did not work here: select the text and copy it."}</p>
+        <pre className="cc-codes" aria-label="Support details text">{copied.text}</pre>
+      </Dialog>}
       {phone && <PhoneNotificationsDialog api={api} onClose={() => setPhone(false)} />}
       {keys && <ApiKeysDialog api={api} onClose={() => setKeys(false)} />}
-      {account && <MyAccountDialog api={api} startTab={account} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
+      {account && <MyAccountDialog api={api} startTab={account} studio={studio} onClose={() => setAccount(null)} onApiKeys={() => { setAccount(null); setKeys(true); }}
         onPassword={() => { setAccount(null); onChangePassword(); }} onTwoStep={() => { setAccount(null); onTwoStep(); }} onPhone={() => { setAccount(null); setPhone(true); }} />}
     </header>
   );

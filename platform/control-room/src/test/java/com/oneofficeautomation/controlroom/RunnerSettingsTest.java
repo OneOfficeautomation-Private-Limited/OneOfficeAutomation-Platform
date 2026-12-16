@@ -88,6 +88,62 @@ class RunnerSettingsTest {
         } finally { server.stop(); }
     }
 
+    /** Phase 0.3: the grace period before a failing trigger is switched off is 0 (off) to 30 days. */
+    @Test void triggerGraceDaysSetting() {
+        assertEquals(0, cr.platform.intSetting("trigger_failure_grace_days"), "off by default");
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 31), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", -1), null)));
+        cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 30), null);
+        assertEquals(30, cr.platform.intSetting("trigger_failure_grace_days"));
+        cr.platform.updateSettings(admin, Map.of("trigger_failure_grace_days", 0), null);
+    }
+
+    /** Phase 0.4: the run time limit is a setting (1-168 hours, 24 by default) and goes to the runner with each job. */
+    @Test void runTimeLimitSetting() {
+        assertEquals(24, cr.platform.intSetting("run_max_hours"));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("run_max_hours", 0), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("run_max_hours", 169), null)));
+        String device = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "PC-T", "pc-t", "Windows 11", "0.2.0", null).get("device_id");
+        cr.checkin(admin, "Ops/Limit.flow.json", RepositoryLifecycleTest.flow("limit"), "v1", true, null);
+        cr.startRun("admin", "admin", "Ops/Limit.flow.json", device, Map.of(), "manual", null);
+        assertEquals(24 * 3600L, ((Number) cr.claimNext(db.one("SELECT * FROM devices WHERE id = ?", device)).get("max_run_seconds")).longValue());
+        cr.platform.updateSettings(admin, Map.of("run_max_hours", 6), null);
+        cr.startRun("admin", "admin", "Ops/Limit.flow.json", device, Map.of(), "manual", null);
+        assertEquals(6 * 3600L, ((Number) cr.claimNext(db.one("SELECT * FROM devices WHERE id = ?", device)).get("max_run_seconds")).longValue());
+        cr.platform.updateSettings(admin, Map.of("run_max_hours", 24), null);
+    }
+
+    /** Phase 0.1: a settings change keeps the old and the new value in the Audit Trail; long details keep every key. */
+    @SuppressWarnings("unchecked")
+    @Test void auditKeepsOldAndNewValues() {
+        cr.platform.updateSettings(admin, Map.of("lockout_minutes", 30), null);   // was the default, 15
+        cr.platform.updateSettings(admin, Map.of("lockout_minutes", 45, "announcement", "Upgrade on Friday"), null);
+        List<Map<String, Object>> rows = db.query("SELECT details FROM audit WHERE action = 'settings.update' ORDER BY seq DESC");
+        Map<String, Object> last = (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse((String) rows.get(0).get("details"));
+        assertEquals("30>45", wasNow(last.get("lockout_minutes")));
+        assertEquals(Map.of("was", "", "now", "Upgrade on Friday"), last.get("announcement"));
+        Map<String, Object> first = (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse((String) rows.get(1).get("details"));
+        assertEquals("15>30", wasNow(first.get("lockout_minutes")), "a setting never saved before was its default");
+
+        // details over 3,900 characters: every key stays, long values are cut with "…", and the chain still verifies
+        Map<String, Object> big = new LinkedHashMap<>();
+        for (int i = 0; i < 40; i++) big.put("key" + i, Map.of("was", "x".repeat(300), "now", i));
+        cr.audit.record("admin", "test.big", "settings", null, big, "ok", null);
+        String det = (String) db.one("SELECT details FROM audit WHERE action = 'test.big'").get("details");
+        assertTrue(det.length() <= Audit.MAX_DETAILS, "fits: " + det.length());
+        Map<String, Object> kept = (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse(det);
+        assertEquals(big.keySet(), kept.keySet());
+        assertEquals(39, ((Number) ((Map<String, Object>) kept.get("key39")).get("now")).intValue(), "numbers are kept as they are");
+        assertTrue(String.valueOf(((Map<String, Object>) kept.get("key0")).get("was")).endsWith("…"));
+        assertEquals(Boolean.TRUE, cr.audit.verify().get("valid"));
+    }
+
+    /** A number setting's {was, now} as "was>now". */
+    static String wasNow(Object o) {
+        Map<?, ?> m = (Map<?, ?>) o;
+        return ((Number) m.get("was")).longValue() + ">" + ((Number) m.get("now")).longValue();
+    }
+
     void run(String source, String status, Instant created) {
         db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 ControlRoom.id("run"), "Ops/Report.flow.json", 1, "dev_x", status, "admin", source, created, false, false);

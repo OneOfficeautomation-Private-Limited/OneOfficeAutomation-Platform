@@ -230,8 +230,17 @@ class MailRouterTest {
         assertEquals(1, runs.size(), String.valueOf(checked));
         assertTrue(String.valueOf(runs.get(0).get("inputs")).contains("Your statement for October"));
         assertTrue(String.valueOf(runs.get(0).get("source")).startsWith("mail-rule:"), String.valueOf(runs.get(0).get("source")));
+        // Phase 3.9: the trigger's history has the firing, with its run and the mail rule as the source
+        Map<String, Object> history = call("GET", "/api/triggers/" + tid + "/history", null, token);
+        assertEquals(200, history.get("_status"), String.valueOf(history.get("_body")));
+        List<Map<String, Object>> firings = (List<Map<String, Object>>) history.get("firings");
+        assertEquals(1, firings.size(), String.valueOf(history));
+        assertEquals("started", firings.get(0).get("outcome"));
+        assertEquals("mail-rule:" + rules.get(0).get("id"), firings.get(0).get("source"));
+        assertEquals(1, ((Number) db.one("SELECT COUNT(*) AS n FROM runs WHERE id = ?", firings.get(0).get("run_id")).get("n")).intValue());
 
         assertEquals(200, call("DELETE", "/api/triggers/" + tid, null, token).get("_status"));
+        assertEquals(0, ((Number) db.one("SELECT COUNT(*) AS n FROM trigger_firings WHERE trigger_id = ?", tid).get("n")).intValue(), "its history goes with it");
         assertEquals(List.of(), call("GET", "/api/mail-rules?target_kind=trigger&target=" + tid, null, token).get("rules"), "its rule goes with it");
     }
 

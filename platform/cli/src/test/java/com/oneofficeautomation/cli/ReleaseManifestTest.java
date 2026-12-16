@@ -47,6 +47,47 @@ class ReleaseManifestTest {
         assertEquals("RELEASE.BAD_MANIFEST", assertThrows(OoaException.class, () -> ReleaseCommand.verify("{\"format\":\"x\"}", pub, dist)).code());
     }
 
+    @Test @SuppressWarnings("unchecked")
+    void eachFileCarriesWhoMayDownloadItSignedWithTheList() throws Exception {
+        Path dist = Files.createTempDirectory("ooa-release-rules");
+        Files.writeString(dist.resolve("ooa-customer-1.0.0.zip"), "zip bytes");
+        Files.writeString(dist.resolve("ooa-setup-1.0.0.zip"), "setup bytes");
+        Files.writeString(dist.resolve("OOA-1.0.0.MSI"), "msi bytes");
+        Files.writeString(dist.resolve("ooa-1.0.0-sbom.cdx.json"), "{}");
+        Map<String, String> kp = License.newKeyPair();
+        var rules = ReleaseCommand.rules("*-sbom.cdx.json=public; *.msi = edition:Enterprise ;ooa-setup-*=feature:workflows;;");
+        String text = ReleaseCommand.sign(dist, "1.0.0", License.privateKey(kp.get("private")), rules);
+        Map<String, Object> body = ReleaseCommand.readManifest(text, License.publicKey(kp.get("public")));
+        Map<String, String> got = new TreeMap<>();
+        for (Map<String, Object> f : (List<Map<String, Object>>) body.get("files")) got.put((String) f.get("name"), (String) f.get("requires"));
+        assertEquals(Map.of("OOA-1.0.0.MSI", "edition:Enterprise", "ooa-1.0.0-sbom.cdx.json", "public",
+            "ooa-customer-1.0.0.zip", "any-licence", "ooa-setup-1.0.0.zip", "feature:workflows"), got, "first matching pattern, case ignored; else any-licence");
+        // the rule is inside the signed list: changing it breaks the signature
+        Map<String, Object> m = (Map<String, Object>) JsonLite.parse(text);
+        String edited = new String(Base64.getDecoder().decode((String) m.get("payload")), StandardCharsets.UTF_8).replace("\"edition:Enterprise\"", "\"public\"");
+        m.put("payload", Base64.getEncoder().encodeToString(edited.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("RELEASE.BAD_SIGNATURE", assertThrows(OoaException.class, () -> ReleaseCommand.readManifest(JsonLite.write(m), License.publicKey(kp.get("public")))).code());
+        // without rules every file is any-licence, and verify still passes
+        String plain = ReleaseCommand.sign(dist, "1.0.0", License.privateKey(kp.get("private")));
+        for (Map<String, Object> f : (List<Map<String, Object>>) ReleaseCommand.readManifest(plain, License.publicKey(kp.get("public"))).get("files")) assertEquals("any-licence", f.get("requires"));
+        assertEquals(4, ReleaseCommand.verify(plain, License.publicKey(kp.get("public")), dist).stream().filter(l -> l.startsWith("PASS")).count());
+    }
+
+    @Test void onlyKnownRulesAreAccepted() {
+        assertEquals("public", ReleaseCommand.rule("public"));
+        assertEquals("any-licence", ReleaseCommand.rule(" any-licence "));
+        for (String e : License.EDITION_FEATURES.keySet()) assertEquals("edition:" + e, ReleaseCommand.rule("edition:" + e));
+        for (String f : License.FEATURES) assertEquals("feature:" + f, ReleaseCommand.rule("feature:" + f));
+        for (String bad : new String[] { "", "everyone", "edition:Gold", "feature:teleport", "edition:", "Public" })
+            assertEquals("RELEASE.BAD_RULE", assertThrows(OoaException.class, () -> ReleaseCommand.rule(bad)).code(), bad);
+        assertEquals("RELEASE.BAD_RULE", assertThrows(OoaException.class, () -> ReleaseCommand.rules("*.zip")).code(), "no =");
+        assertEquals("RELEASE.BAD_RULE", assertThrows(OoaException.class, () -> ReleaseCommand.rules("*.zip=gold")).code());
+        assertTrue(ReleaseCommand.rules(null).isEmpty());
+        assertTrue(ReleaseCommand.matches("ooa-?.zip", "OOA-1.ZIP"));
+        assertFalse(ReleaseCommand.matches("ooa-*.zip", "ooa-1.zip.bak"));
+        assertFalse(ReleaseCommand.matches("a.b", "axb"), "a dot is a dot");
+    }
+
     @Test void aManifestCannotPointOutsideItsFolder() throws Exception {
         Path dist = Files.createTempDirectory("ooa-release-2");
         Map<String, String> kp = License.newKeyPair();

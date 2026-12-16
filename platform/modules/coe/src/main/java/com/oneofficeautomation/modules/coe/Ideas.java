@@ -12,7 +12,7 @@ import java.util.*;
 import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
 
 /**
- * Automation ideas (gap G65, after UiPath's Automation Hub and AA's Process Discovery pipeline): anyone signed in
+ * Automation ideas (gap G65): anyone signed in
  * suggests a process to automate and votes for others' ideas; the automation team (permission ideas.manage) assesses
  * each one, moves it through the pipeline and links the agent that was built.
  * <ul>

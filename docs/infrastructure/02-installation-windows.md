@@ -33,6 +33,23 @@ For Windows administrators and software-distribution teams (SCCM, Intune, Group 
 Every package carries `sbom.cdx.json` (CycloneDX software bill of materials). Check a download first with
 `ooa release verify` (see [10. Upgrades](10-upgrades-releases-and-patching.md)).
 
+**Where to get them.** On **https://downloads.oneofficeautomation.com**, signed in with your oneofficeautomation.com
+account. Your licence decides which files you can download: a contact of your company, or your partner, gets the
+files your licences in force (including their grace days) cover. A file outside them shows **Request access**, which
+opens a request in the Licenses portal. The signed manifest and the SBOM of each release are open to everyone signed
+in, and stay on the public GitHub release too, so a download can always be checked.
+
+**Downloading with a script** (build servers, unattended installs): ask your company's contact to make a
+*download key* on your customer page in the Licenses portal (Customers → your company → Download keys). The key is
+shown once. Then:
+
+```
+curl -fLO -H "Authorization: Bearer ooa_dl_<the key>" https://downloads.oneofficeautomation.com/get/v<version>/ooa-setup-<version>.zip
+```
+
+The answer is plain text when a file is refused (`403 Not in the licence of …`, `401 Unknown or revoked download
+key`). Revoke a key on the same page when it is no longer needed; it stops working within 10 minutes.
+
 ## 2. Before you start
 
 - Decide the role of the computer: **One CommandCenter** (the server people sign in to; includes OneAgentStudio) or
@@ -119,7 +136,7 @@ Passwords travel only in environment variables, never on the command line or in 
 ### Document Automation (`-DocFlow`)
 
 `-DocFlow` also installs DocFlow, the service behind AI > Document Automation. It installs the version this release
-is tested with (the `ref` in the document-automation module's `docflow-compat.properties`, for example `v3.2.0`), using DocFlow's own
+is tested with (the `ref` in the document-automation module's `docflow-compat.properties`, for example `v4.2.0`), using DocFlow's own
 installer from its GitHub release.
 
 **Needs internet.** DocFlow's installer:
@@ -132,7 +149,7 @@ Python 3.12, then install from it:
 
 ```
 powershell -ExecutionPolicy Bypass -File Make-DocFlowOffline.ps1 -Out D:\releases          (in the setup package's folder)
-Install.cmd -Silent -Role CommandCenter -AllUsers -Service -DataDir D:\OOA\cc -DocFlow -DocFlowPackage D:\releases\ooa-docflow-offline-v3.2.0.zip
+Install.cmd -Silent -Role CommandCenter -AllUsers -Service -DataDir D:\OOA\cc -DocFlow -DocFlowPackage D:\releases\ooa-docflow-offline-v4.2.0.zip
 ```
 
 `Make-DocFlowOffline.ps1` collects DocFlow's code at the release this product is tested with (from GitHub with
@@ -167,7 +184,7 @@ code 5. Run setup again with `-DocFlow` to retry.
 
 ## 4a. MSI: the guided install (Express and Custom)
 
-Double-clicking `ooa-<version>.msi` (added 14 Nov 2026) shows a guided install, as AA's installer does:
+Double-clicking `ooa-<version>.msi` (added 14 Nov 2026) shows a guided install:
 
 1. **What is this computer for?** One CommandCenter, a Runner, or Files only (set the computer up later).
 2. One CommandCenter: **Express** (a Windows service on port 8720 with the built-in evaluation database) or
@@ -312,7 +329,7 @@ stops the next screen agent from starting there.
    the service log `DATA\logs\service-server.log`.
 3. Sign in and choose a new password: at least 12 characters (setting `password_min_length`), letters and digits,
    not the user name, no character four times in a row, not a common password.
-4. Install a licence (Administration > Licenses) after moving to SQL Server or PostgreSQL. Without one, a customer
+4. Install a licence (Manage > Licenses) after moving to SQL Server or PostgreSQL. Without one, a customer
    install runs a 60-day evaluation.
 
 Forgotten administrator password: stop the server, then `ooa reset-admin [--user NAME] [--data DIR]`. It prints a

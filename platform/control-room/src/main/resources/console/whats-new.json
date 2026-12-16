@@ -1,0 +1,32 @@
+[
+  {
+    "date": "2026-12-05",
+    "title": "Lists keep their filters",
+    "text": "Filters, tabs, grouping and the page number are kept in the address, so Back, reload and shared links show the same list. Lists can be grouped, and every list has one pager with rows per page.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-05",
+    "title": "More in the runs list",
+    "text": "Runs waiting for a person show in In progress with the task they wait for. New columns show steps found by a fallback locator (Healed) and the runner kind.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-05",
+    "title": "Trigger history",
+    "text": "A trigger's History tab lists each time it fired, the run it started or why the start failed.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-05",
+    "title": "Change many work items at once",
+    "text": "Tick work items and press Change… to set their priority or some data fields. Items in progress are skipped.",
+    "doc": "user-guide/05-operators-guide"
+  },
+  {
+    "date": "2026-12-05",
+    "title": "Help menu",
+    "text": "Help now has What's new, Release notes, Get support, Send feedback and Copy support details, next to the user guide and keyboard shortcuts.",
+    "doc": "user-guide/01-getting-started"
+  }
+]

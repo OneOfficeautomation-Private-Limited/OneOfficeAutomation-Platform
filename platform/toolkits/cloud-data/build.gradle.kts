@@ -6,7 +6,7 @@ val coreTestKit = project(":packages").the<SourceSetContainer>()["test"].output
 dependencies {
     api(project(":packages"))
     testImplementation(coreTestKit)
-    testImplementation("org.apache.sshd:sshd-core:2.14.0")
-    testRuntimeOnly("com.h2database:h2:2.2.224")
-    testRuntimeOnly("org.hsqldb:hsqldb:2.7.3")
+    testImplementation("org.apache.sshd:sshd-core:2.20.1")
+    testRuntimeOnly("com.h2database:h2:2.5.252")
+    testRuntimeOnly("org.hsqldb:hsqldb:2.7.4")
 }

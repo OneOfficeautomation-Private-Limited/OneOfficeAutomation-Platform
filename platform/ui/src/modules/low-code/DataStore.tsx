@@ -5,9 +5,10 @@ import type { BucketFile, DataBucket, DataEntity, DataField, DataRecord } from "
 import { Button, Dialog, Field, HelpButton, Select, TabPanel, Tabs, TextInput, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
+import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Manage > Data store (gap G66, after UiPath's Data Service and Storage Buckets): entities (tables of business records
+ * Manage > Data store (gap G66): entities (tables of business records
  * whose fields an administrator defines) and storage buckets (file areas runs read and write). Agents use both with
  * the Data store toolkit. data.view sees, data.edit changes records and files, data.manage defines entities and buckets.
  */
@@ -33,10 +34,10 @@ export function DataStore({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-data-title">
       <header className="cc-list-head">
-        <h1 id="cc-data-title">Data store</h1>
+        <PageTitle id="cc-data-title" name="Data store" />
         <HelpButton topic={HELP} /><PageIntro k="page:data" />
         <span className="ov-fill" />
-      </header>
+      </header><PageTabs />
       <Tabs label="Data store" value={tab} onChange={setTab} tabs={[{ value: "entities", label: "Entities" }, { value: "buckets", label: "Storage buckets" }]}>
         <TabPanel value="entities"><Entities api={api} can={can} onNotice={onNotice} /></TabPanel>
         <TabPanel value="buckets"><Buckets api={api} can={can} onNotice={onNotice} /></TabPanel>

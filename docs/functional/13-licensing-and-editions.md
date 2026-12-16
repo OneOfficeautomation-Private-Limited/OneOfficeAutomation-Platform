@@ -32,7 +32,7 @@ The customer build can read and check licence files (`ooa license show`) but nev
 licence tools (`vendor-tools`) is left out of every customer package. The product recognises the vendor build by a
 marker that only that module carries, so the difference cannot be switched on by a setting.
 
-The **edition** is a name carried by the licence (default "Enterprise"). Administration > Settings > This Command
+The **edition** is a name carried by the licence (default "Enterprise"). Manage > Settings > This Command
 Center shows "EDITION (licensed to CUSTOMER)", "Evaluation (60 days, until DATE)" or "Unlicensed".
 
 ## 2. The evaluation
@@ -51,17 +51,17 @@ Installing a licence ends the evaluation; from then on seats are assigned by han
 
 ## 3. Licence files
 
-A licence is a signed file (`.lic`) installed per One CommandCenter in Administration > Licenses (paste or choose the
+A licence is a signed file (`.lic`) installed per One CommandCenter in Manage > Licenses (paste or choose the
 file, then **Install license**). It works fully offline and holds no secret.
 
 To install a licence:
 
-1. Find the **install id** on Administration > Licenses (`OOA-XXXX-XXXX-XXXX-XXXX`) and send it to
+1. Find the **install id** on Manage > Licenses (`OOA-XXXX-XXXX-XXXX-XXXX`) and send it to
    ONEOFFICEAUTOMATION with the agreed terms. A licence issued for it works only on that One CommandCenter.
 2. On a customer build, move to SQL Server or PostgreSQL first (see `LICENSE.DB_REQUIRED` below).
 3. When the `.lic` file arrives, check it if you like: `ooa license show FILE` prints its terms and says whether this
    release accepts its signature.
-4. An administrator with `settings.manage` opens Administration > Licenses, chooses or pastes the file and clicks
+4. An administrator with `settings.manage` opens Manage > Licenses, chooses or pastes the file and clicks
    **Install license**.
 5. Give seats to people and runners on the same page (section 7).
 
@@ -123,9 +123,11 @@ folder, which keeps its data. Restart and install the licence. The full steps ar
 | Developer | A person | Checking agents in (Studio, API); running agents by hand on their own default runner |
 | Citizen Developer | A person | Checking in simpler agents: an agent that uses a toolkit in the setting `citizen_blocked_toolkits` (scripts, .NET/Java/COM code, the command line and command sessions at first) is refused for them (`CR.LICENSE_CITIZEN`). A person who also has a Developer seat is not limited |
 | Attended Runner | A person | Running agents by hand on their own default runner |
-| Unattended Runner | A runner | Taking any One CommandCenter work: manual, scheduled, triggered, API, work queues, workflows, tests |
-| Non-production Runner | A runner | Development and test only: runs started by hand, from Studio or by test sets; not scheduled, triggered, API, queue or workflow work |
-| Testing Runner | A runner | The runs of test sets only |
+| Unattended Runner | A runner | Taking any One CommandCenter work: manual, scheduled, triggered, API, work queues, workflows |
+| Non-production Runner | A runner | Development and test only: runs started by hand or from Studio; not scheduled, triggered, API, queue or workflow work |
+
+Licence files issued before 26 Nov 2026 may list **Testing Runner** seats (for Agent tests, since removed). Each one counts as a
+Non-production Runner seat, and a runner that held one holds a Non-production Runner seat after the upgrade.
 
 **Feature tiers.** A licence may list the features it includes. A licence that lists none (every licence issued before
 6 November 2026) includes all of them. The features are `workflows`, `ai_agents`, `event_subscriptions`, `git_sync`,
@@ -154,7 +156,7 @@ While a licence is in force (active, expiring, grace, evaluation, subscription):
 
 ## 7. Assigning seats and usage
 
-- On Administration > Licenses, seats are given to user names (person seats) or runner ids (Unattended Runner) and taken
+- On Manage > Licenses, seats are given to user names (person seats) or runner ids (Unattended Runner) and taken
   back. Assigning beyond the file's count is refused (`CR.LICENSE_LIMIT`, "All N … seats are in use").
 - Deleting a runner, or the automatic removal of a temporary runner, frees its seat.
 - **Usage**: seats in use per type each day over the last 90 days (recorded once a day), and every seat holder with
@@ -173,7 +175,7 @@ expired (naming the end of the grace period). The evaluation gets the same remin
 - SaaS tenants do not install licence files (installation is refused). Their state is `subscription`.
 - The service operator sets the tenant's seats when creating it and can change them; no seats given means no limit.
 - Free seats go to people and runners on first use; when all are in use, the tenant's administrator takes one back in
-  Administration > Licenses or asks for more ("All N … seats of the subscription are in use").
+  Manage > Licenses or asks for more ("All N … seats of the subscription are in use").
 - On-premises installs keep signed licence files.
 
 ## 10. Permissions, API and audit
@@ -201,7 +203,7 @@ This section is for ONEOFFICEAUTOMATION only. Customers never have these tools.
 | Build | Made with | Holds |
 | --- | --- | --- |
 | Customer | `gradlew :cli:customerDistZip` (`cli\build\distributions\ooa-customer-<version>.zip`); the setup package and MSI are built from it | The product, `START-OOA.cmd`, `README.txt`, `sbom.cdx.json`; of the licence commands only `ooa license show` |
-| Vendor | `gradlew :cli:installDist` (`cli\build\install\ooa`), or `scripts\start-ooa.bat` from a source checkout | The product plus `vendor-tools`: License Studio (`ooa license ui`), `ooa license keygen`, `ooa license issue`, `ooa release sign`, `ooa release templates` |
+| Vendor | `gradlew :cli:installDist` (`cli\build\install\ooa`), or `scripts\start-ooa.bat` from a source checkout | The product plus `vendor-tools`: License Studio (`ooa license ui`), `ooa license keygen`, `ooa license issue`, `ooa license sync`, `ooa release sign`, `ooa release templates` |
 
 The customer packages leave the `vendor-tools` jar out, and their start scripts never name it. The release script
 refuses to publish a package that holds it, a `private.key` or a `.lic` file
@@ -219,21 +221,39 @@ refuses to publish a package that holds it, a `private.key` or a `.lic` file
 
 ### Licensing a customer
 
-1. **Agree the terms**: the customer's name, the end date, the grace days (default 14, at most 90) and the seats
-   (Developer, Citizen Developer, Attended Runner, Unattended Runner).
-2. **Get the install id** from the customer (Administration > Licenses shows it, `OOA-XXXX-XXXX-XXXX-XXXX`). A licence
-   for "any installation" is only for trials or a customer who cannot send one.
-3. **Issue the file**, with License Studio or the command line (below).
-4. **Check it**: `ooa license show FILE` prints the terms and checks the signature, or use License Studio's
-   **Check a file** tab.
-5. **Send the `.lic` file** to the customer, with the download address of the releases page if they do not have the
-   product yet. The file holds no secret; any change to it breaks the signature.
-6. **Renewal or more seats**: issue a new file with the new terms and the same customer name. Installing it replaces
-   the old one; seats already given stay assigned. A file with fewer seats than are in use is refused until the
-   customer takes seats back.
+Licences are asked for, approved and delivered in the licenses portal (https://licenses.oneofficeautomation.com).
+Staff, partners and the customer's own contacts use the same steps.
 
-Keep the issued files: each holds its own terms, so the files are the record of what was issued. License Studio keeps
-a copy of each in `issued` next to the key.
+1. **Ask for it**: in the portal, **Licences > Create a licence** (also a tile on the home page, the **Create a
+   licence** button on the requests list, and **Renew or change** on a licence's page). Six short steps:
+   - **Customer**: only the customers you may ask for are listed.
+   - **What you need**: a new licence, a renewal, more seats, a trial extension or
+     an edition change. For a renewal or a change, choose
+     the licence it replaces; its terms fill in the next steps.
+   - **Edition**, then **Seats** (Developer, Citizen Developer, Attended Runner, Unattended Runner and the others).
+   - **Dates**: start, length (1 month to 3 years) or an end date, the grace days (default 14, at most 90) and the
+     install id. Leave the install id empty for a licence that works on any installation (for trials, or a customer
+     who cannot send one). The customer finds it on Manage > Licenses, `OOA-XXXX-XXXX-XXXX-XXXX`.
+   - **Review**: every answer with a **Change** link, notes printed in the file, and a message for the licence team.
+   Nothing is sent before the last step. An unfinished wizard is kept for 30 days under **Not finished yet**.
+2. **Approval**: a licence manager approves or declines it. A type listed in the portal's two-person setting needs two
+   different approvers. The person who asked gets an e-mail either way.
+3. **Signing**: on the vendor's PC, `ooa license sync` signs the approved requests with the vendor key and uploads
+   the files (below). The key never goes to the server.
+4. **Download**: the request's progress page (Sent, Approved, Signed, Downloaded) moves on by itself; the `.lic` file
+   and its SHA-256 are on that page and on the licence's page. The file holds no secret; any change to it breaks the
+   signature.
+5. **Install**: an administrator adds the file on Manage > Licenses (see the administrator's guide). The product
+   itself is downloaded from https://downloads.oneofficeautomation.com.
+6. **Renewal or more seats**: start again with **Renew or change** on the licence's page. The new file replaces the
+   old one when it is installed; seats already given stay assigned. A file with fewer seats than are in use is refused
+   until the customer takes seats back.
+
+The portal's register keeps every licence issued, with its terms and history.
+
+**Without the portal** (offline or by hand), issue the file with License Studio or the command line (below), check it
+with `ooa license show FILE` or License Studio's **Check a file** tab, and send it to the customer. License Studio
+keeps a copy of each file in `issued` next to the key.
 
 ### License Studio
 
@@ -275,6 +295,45 @@ ooa license issue --key "%USERPROFILE%\OOA License Keys\private.key" --customer 
 
 Unlike License Studio, `license issue` does not compare the key with the one built into the product, so check each
 new file with `ooa license show`.
+
+### Signing the licenses portal's requests (`ooa license sync`)
+
+Licence requests approved in the licenses. portal are signed on the vendor's PC, never on the server: the vendor key
+does not leave the PC. `ooa license sync` signs this PC in to the portal with its own **device key**, downloads the
+approved requests, shows each one, signs it with the vendor key and uploads the file. The portal checks every file
+against the product's public key and the approved terms, and refuses one that differs.
+
+Once per PC:
+
+```
+ooa license sync --register
+```
+
+It makes the device key `%USERPROFILE%\OOA License Keys\device.key` (an Ed25519 key pair of its own; never the vendor
+key, and an existing file is never replaced) and prints its public half and fingerprint. Add that public key in
+licenses. under **Signing > Devices**. Running `--register` again only prints the public half of the existing key.
+
+Then, whenever requests are waiting:
+
+```
+ooa license sync --portal https://licenses.oneofficeautomation.com
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--portal URL` | Required | The licenses. portal; `https://` only (`http://` only for `localhost` or `127.0.0.1` when testing) |
+| `--key FILE` | `%USERPROFILE%\OOA License Keys\private.key` | The vendor private key; refused before signing in when it does not match the key built into the product |
+| `--device FILE` | `%USERPROFILE%\OOA License Keys\device.key` | The device key made with `--register` |
+| `--yes` | Ask for each | Sign and upload every request without asking |
+| `--dry-run` | - | Show the waiting requests; sign and upload nothing (the vendor key is not read) |
+
+For each request it shows the portal's summary and every term (customer, edition, dates, grace days, each seat type,
+install id, notes, features) and asks `Sign and upload? [y/N]`. The file is made from the approved terms unchanged; a
+request whose terms the product would change (an unknown term, a missing seat type, grace days above 90, an unknown
+feature) is not signed. After each upload it prints the licence id and the file's SHA-256 as the portal recorded it,
+or the portal's error (an item already signed answers 409). The exit code is 0 when nothing failed and 2 when any
+request could not be signed or uploaded; 1 means it could not start (no key, wrong key, portal not reached, device not
+added or switched off). Only the device key's public half is ever printed.
 
 ## Related documents
 

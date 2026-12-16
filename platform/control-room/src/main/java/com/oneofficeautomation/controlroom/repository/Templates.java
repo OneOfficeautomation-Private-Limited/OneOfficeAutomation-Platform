@@ -30,9 +30,12 @@ import com.oneofficeautomation.controlroom.ControlRoom.User;
  * <p>
  * Templates come from:
  * <ul>
- * <li><b>ONEOFFICEAUTOMATION's catalogue</b>: a feed signed with the vendor key, published with each release on the
- *     releases page (setting template_catalog_url; "off" for none). A feed file can also be uploaded, for Command
- *     Centers without internet access. A feed whose signature does not check out is refused as a whole.</li>
+ * <li><b>ONEOFFICEAUTOMATION's catalogue</b>: a feed signed with the vendor key, published by the store
+ *     (store.oneofficeautomation.com, Get from Store, 3 Dec 2026) with the templates ONEOFFICEAUTOMATION and approved
+ *     partners publish there (setting template_catalog_url; "off" for none). A feed file can also be uploaded, for Command
+ *     Centers without internet access. A feed whose signature does not check out is refused as a whole. Each template
+ *     may name its publisher, its page in the store and the product version it needs (min_product); an installed
+ *     template is remembered with its version, so a newer one in the catalogue shows as an update.</li>
  * <li><b>The region's catalogue</b> (SaaS): a tenant shares one of its agents; once a region operator approves it,
  *     every tenant of the region can install it. Only the agents themselves are shared, never credentials or values.</li>
  * </ul>
@@ -44,17 +47,16 @@ import com.oneofficeautomation.controlroom.ControlRoom.User;
  * as drafts in the installing company's DocFlow, in the chosen folder, with their "Start a bot" deliveries pointing at
  * the template's agents as installed there. A process already there (same name and folder) is kept, as agents are.
  * <pre>
- *   feed: {format: ooa-templates-1, payload: Base64 of {catalog, created, templates: [{id, name, description, category, version, bundle}]}, signature}
+ *   feed: {format: ooa-templates-1, payload: Base64 of {catalog, created, templates: [{id, name, description, category, version, bundle,
+ *          publisher?, page?, min_product?}]}, signature}
  * </pre>
  */
 public final class Templates {
     static final String FORMAT = "ooa-templates-1";
-    /**
-     * No catalogue is published at the moment (the customer repository was emptied on 2026-10-30), so an empty setting
-     * means none. When releases are published again, this becomes
-     * https://oneofficeautomation-private-limited.github.io/OneOfficeAutomation-Customer-Build/templates.json.
-     */
-    static final String DEFAULT_URL = "off";
+    /** The store's signed catalogue (an empty setting means this one; "off" for none). */
+    public static final String DEFAULT_URL = "https://store.oneofficeautomation.com/catalogue/templates.json";
+    /** A catalogue that could not be read is tried again after this long, so the page does not wait on every visit. */
+    static final long RETRY_MS = 600_000;
     static final int MAX_FEED_BYTES = 20 * 1024 * 1024;
     public static final List<String> CATEGORIES = List.of("Finance", "Human resources", "Sales", "Customer service", "IT", "Operations", "Documents", "Other");
 
@@ -72,6 +74,7 @@ public final class Templates {
     private volatile List<Map<String, Object>> cached = List.of();
     private volatile long cachedAt;
     private volatile String cachedFrom = "";
+    private volatile OoaException cachedProblem;
 
     public Templates(ControlRoom cr) { this(cr, () -> License.publicKey(License.VENDOR_PUBLIC_KEY)); }
     public Templates(ControlRoom cr, Supplier<PublicKey> key) { this.cr = cr; this.key = key; }
@@ -156,8 +159,10 @@ public final class Templates {
 
     private static OoaException notAFeed() { return new OoaException("TEMPLATES.BAD_FEED", "This is not a ONEOFFICEAUTOMATION template catalogue", "Use a catalogue made by ONEOFFICEAUTOMATION, or ask its publisher for a correct one."); }
 
-    /** A template has an id, a name, a category and an agent bundle. */
+    /** A template has an id, a name, a category and an agent bundle; publisher, page and min_product are text when given. */
     static void check(Map<String, Object> t) {
+        for (String k : List.of("publisher", "page", "min_product")) if (t.get(k) != null && !(t.get(k) instanceof String))
+            throw new OoaException("TEMPLATES.BAD_TEMPLATE", "Template " + t.get("id") + ": " + k + " is not text", "Make the catalogue again with ooa release templates.");
         if (!(t.get("id") instanceof String id) || !id.matches("^[a-z0-9][a-z0-9_-]{0,79}$")) throw new OoaException("TEMPLATES.BAD_TEMPLATE", "A template needs an id of lower-case letters, digits, - and _", "Give the template an id of lower-case letters, digits, - and _.");
         if (!(t.get("name") instanceof String n) || n.isBlank()) throw new OoaException("TEMPLATES.BAD_TEMPLATE", "Template " + id + " has no name", "Give the template a name.");
         if (!(t.get("bundle") instanceof Map<?, ?> b) || !Lifecycle.FORMAT.equals(b.get("format"))) throw new OoaException("TEMPLATES.BAD_TEMPLATE", "Template " + id + " holds no agent bundle", "Add the agent bundle to the template.");
@@ -169,15 +174,37 @@ public final class Templates {
         String url = String.valueOf(cr.platform.setting("template_catalog_url")).trim();
         if (url.isEmpty()) url = DEFAULT_URL;
         String from = Files.exists(uploaded) ? uploaded.toString() : url;
-        if (from.equals(cachedFrom) && System.currentTimeMillis() - cachedAt < 3_600_000) return cached;
+        long age = System.currentTimeMillis() - cachedAt;
+        if (from.equals(cachedFrom) && cachedProblem != null && age < RETRY_MS) throw cachedProblem;
+        if (from.equals(cachedFrom) && cachedProblem == null && age < 3_600_000) return cached;
         List<Map<String, Object>> got;
         try {
             if (Files.exists(uploaded)) got = readFeed(Files.readString(uploaded), key.get());
             else if (url.equalsIgnoreCase("off")) got = List.of();
-            else got = readFeed(fetch(url), key.get());
-        } catch (IOException e) { throw new OoaException("TEMPLATES.UNAVAILABLE", "The template catalogue cannot be read: " + e.getMessage(), "Check the address in Settings (template catalogue), or upload the catalogue file."); }
-        cached = got; cachedAt = System.currentTimeMillis(); cachedFrom = from;
+            else {
+                String text = fetch(url);
+                // the store answers 404 until its first catalogue is signed: no templates yet, not a fault here
+                got = text == null ? List.of() : readFeed(text, key.get());
+            }
+        } catch (IOException | OoaException e) {
+            OoaException problem = e instanceof OoaException oe ? oe : from.equals(DEFAULT_URL)
+                ? new OoaException("TEMPLATES.UNAVAILABLE", "The store's template catalogue cannot be reached from this server (" + reason(e) + ")",
+                    "Templates from the store appear here once this server can reach store.oneofficeautomation.com. Without internet access, upload the catalogue file (Manage > Upload a catalogue file), or type off in Settings (template catalogue).")
+                : new OoaException("TEMPLATES.UNAVAILABLE", "The template catalogue cannot be read: " + reason(e),
+                    "Check the address in Settings (template catalogue) and that this server may reach it, or upload the catalogue file (Manage > Upload a catalogue file).");
+            cachedProblem = problem; cachedAt = System.currentTimeMillis(); cachedFrom = from;
+            throw problem;
+        }
+        cached = got; cachedProblem = null; cachedAt = System.currentTimeMillis(); cachedFrom = from;
         return got;
+    }
+
+    /** Why a download failed, in plain words: a certificate the server does not accept, a name it cannot find, or the error itself. */
+    public static String reason(Exception e) {
+        if (e instanceof javax.net.ssl.SSLException) return "its certificate is not accepted";
+        if (e instanceof java.net.UnknownHostException || e instanceof java.nio.channels.UnresolvedAddressException) return "the address is not found";
+        if (e instanceof java.net.ConnectException || e instanceof java.net.http.HttpConnectTimeoutException) return "no connection";
+        return String.valueOf(e.getMessage());
     }
 
     private String fetch(String url) throws IOException {
@@ -186,6 +213,7 @@ public final class Templates {
         try {
             HttpResponse<byte[]> r = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build()
                 .send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (r.statusCode() == 404 && url.equals(DEFAULT_URL)) return null;
             if (r.statusCode() / 100 != 2) throw new IOException("HTTP " + r.statusCode() + " from " + url);
             if (r.body().length > MAX_FEED_BYTES) throw new IOException("the catalogue is larger than 20 MB");
             return new String(r.body(), StandardCharsets.UTF_8);
@@ -201,7 +229,7 @@ public final class Templates {
         List<Map<String, Object>> out = new ArrayList<>();
         String problem = null;
         try { for (Map<String, Object> t : vendor()) out.add(summary(t, "vendor", "ONEOFFICEAUTOMATION")); }
-        catch (OoaException e) { problem = e.getMessage(); }
+        catch (OoaException e) { problem = e.getMessage() + (e.suggestedFix() == null ? "" : ". " + e.suggestedFix()); }
         Shared s = shared;
         if (s != null) for (Map<String, Object> t : s.approved()) out.add(summary(t, "region", String.valueOf(t.get("publisher"))));
         Map<String, Object> m = new LinkedHashMap<>();
@@ -209,9 +237,16 @@ public final class Templates {
         Map<String, Object> layout = folders();
         Map<String, String> placed = (Map<String, String>) layout.get("placed");
         List<String> folders = (List<String>) layout.get("folders");
+        Map<String, Map<String, Object>> installed = installed();
         for (Map<String, Object> t : out) {   // a template whose folder has gone sits at the top, under All templates
             String f = placed.getOrDefault(t.get("source") + ":" + t.get("id"), String.valueOf(t.get("category")));
             t.put("folder", folders.contains(f) ? f : "");
+            Map<String, Object> was = installed.get(t.get("source") + ":" + t.get("id"));
+            if (was != null) {
+                t.put("installed_version", was.get("version"));
+                t.put("installed_folder", was.get("folder"));
+                t.put("update_available", ControlRoom.compareVersions(String.valueOf(t.get("version")), String.valueOf(was.get("version"))) > 0);
+            }
         }
         m.put("categories", folders);
         m.put("can_arrange", cr.can(by, "settings.manage"));
@@ -228,8 +263,14 @@ public final class Templates {
         m.put("name", t.get("name"));
         m.put("description", t.getOrDefault("description", ""));
         m.put("category", t.getOrDefault("category", "Other"));
-        m.put("version", t.getOrDefault("version", "1"));
-        m.put("publisher", publisher);
+        m.put("version", String.valueOf(t.getOrDefault("version", "1")));
+        // the signed catalogue may name the publisher (the store's partners); older catalogues are all ONEOFFICEAUTOMATION's
+        m.put("publisher", t.get("publisher") instanceof String p && !p.isBlank() ? p.trim() : publisher);
+        if (t.get("page") instanceof String page && page.matches("https://[^\\s<>\"]+")) m.put("page", page);
+        if (t.get("min_product") instanceof String min && min.matches("\\d+(\\.\\d+){0,3}")) {
+            m.put("min_product", min);
+            m.put("compatible", ControlRoom.compareVersions(ControlRoom.VERSION, min) >= 0);
+        } else m.put("compatible", true);
         List<Object> agents = new ArrayList<>();
         Object b = t.get("bundle");
         if (b instanceof Map<?, ?> bm && bm.get("agents") instanceof List<?> l)
@@ -248,23 +289,48 @@ public final class Templates {
     }
 
     /** Installs a template into a folder (created when missing); agents already there are kept (skip). */
-    @SuppressWarnings("unchecked")
     public Map<String, Object> install(User by, String source, String id, String folder, String ip) {
+        return put(by, source, id, folder, "skip", "template.install", ip);
+    }
+
+    /**
+     * Updates an installed template to the catalogue's version: its agents get a new version each, in the folder it was
+     * installed in. Nothing goes live: the version in production stays until someone chooses the new one (with approval
+     * where that is switched on), as after any import.
+     */
+    public Map<String, Object> update(User by, String source, String id, String ip) {
+        cr.require(by, "lifecycle.import", "update templates");
+        Map<String, Object> was = installed().get(source + ":" + id);
+        if (was == null) throw new OoaException("TEMPLATES.NOT_INSTALLED", "Template '" + id + "' was not installed from the catalogue here", "Install it first.");
+        return put(by, source, id, String.valueOf(was.get("folder")), "overwrite", "template.update", ip);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> put(User by, String source, String id, String folder, String conflict, String action, String ip) {
         cr.require(by, "lifecycle.import", "install templates");
-        Map<String, Object> bundle = null;
+        Map<String, Object> bundle = null, template = null;
         if ("vendor".equals(source)) {
-            for (Map<String, Object> t : vendor()) if (t.get("id").equals(id)) bundle = (Map<String, Object>) t.get("bundle");
-        } else if ("region".equals(source) && shared != null) bundle = shared.bundle(id);
+            for (Map<String, Object> t : vendor()) if (t.get("id").equals(id)) { bundle = (Map<String, Object>) t.get("bundle"); template = t; }
+        } else if ("region".equals(source) && shared != null) {
+            bundle = shared.bundle(id);
+            for (Map<String, Object> t : shared.approved()) if (id.equals(t.get("id"))) template = t;
+        }
         if (bundle == null) throw new OoaException("CR.NOT_FOUND", "No template '" + id + "'", "Reload the page and choose it again; it may have been renamed, moved or deleted.");
+        if (template != null && template.get("min_product") instanceof String min && min.matches("\\d+(\\.\\d+){0,3}") && ControlRoom.compareVersions(ControlRoom.VERSION, min) < 0)
+            throw new OoaException("TEMPLATES.NEEDS_NEWER", "Template '" + template.get("name") + "' needs One CommandCenter " + min + " or later (this is " + ControlRoom.VERSION + ")",
+                    "Update One CommandCenter first, or use another template.");
+        String version = template == null ? "1" : String.valueOf(template.getOrDefault("version", "1"));
         String target = folder == null || folder.isBlank() ? "Templates" : folder;
-        Map<String, Object> r = new LinkedHashMap<>(cr.lifecycle.importBundle(by, bundle, "skip", false, target, ip));
+        Map<String, Object> r = new LinkedHashMap<>(cr.lifecycle.importBundle(by, bundle, conflict, false, target, ip));
         // what feature modules add to templates (Document Automation's processes), each creating its part of the bundle
         List<Map<String, Object>> processes = new ArrayList<>();
         if (Boolean.TRUE.equals(r.get("ok")) && cr.modules != null) for (ModuleContext.TemplatePart part : cr.modules.templateParts) processes.addAll(part.install(by, bundle, target));
         boolean processesOk = processes.stream().noneMatch(p -> "failed".equals(p.get("status")));
-        cr.audit.record(by.username(), "template.install", "template", source + ":" + id, Map.of("folder", target, "ok", r.get("ok"), "processes", processes.size()),
+        if (Boolean.TRUE.equals(r.get("ok"))) remember(source + ":" + id, version, target, by);
+        cr.audit.record(by.username(), action, "template", source + ":" + id, Map.of("folder", target, "version", version, "ok", r.get("ok"), "processes", processes.size()),
                 Boolean.TRUE.equals(r.get("ok")) && processesOk ? "ok" : "failed", ip);
         r.put("folder", target);
+        r.put("version", version);
         if (!processes.isEmpty()) { r.put("processes", processes); r.put("processes_ok", processesOk); }
         return r;
     }
@@ -296,6 +362,33 @@ public final class Templates {
         cr.audit.record(by.username(), "template.share", "bot", path, Map.of("template", r.get("id"), "agents", ((List<Object>) bundle.get("agents")).size(),
                 "processes", processNames(bundle).size()), "ok", ip);
         return r;
+    }
+
+    // ------------------------------------------------------------ what is installed
+
+    /** The templates installed from a catalogue here: "source:id" -> {version, folder, installed, by}. Kept in installed.json. */
+    @SuppressWarnings("unchecked")
+    synchronized Map<String, Map<String, Object>> installed() {
+        Path f = cr.dataDir.resolve("templates").resolve("installed.json");
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        try {
+            if (Files.exists(f) && JsonLite.parse(Files.readString(f)) instanceof Map<?, ?> m)
+                m.forEach((k, v) -> { if (v instanceof Map<?, ?> vm) out.put(String.valueOf(k), (Map<String, Object>) vm); });
+        } catch (IOException | RuntimeException e) { /* a damaged file: nothing remembered, updates show again after the next install */ }
+        return out;
+    }
+
+    private synchronized void remember(String key, String version, String folder, User by) {
+        Map<String, Map<String, Object>> all = installed();
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("version", version);
+        e.put("folder", folder);
+        e.put("installed", Instant.now().toString());
+        e.put("by", by.username());
+        all.put(key, e);
+        Path f = cr.dataDir.resolve("templates").resolve("installed.json");
+        try { Files.createDirectories(f.getParent()); Files.writeString(f, JsonLite.write(all)); }
+        catch (IOException ex) { throw new OoaException("CR.IO", "Cannot note the installed template: " + ex.getMessage(), "Check that the server's data folder has space and that the service account may write there."); }
     }
 
     // ------------------------------------------------------------ template folders

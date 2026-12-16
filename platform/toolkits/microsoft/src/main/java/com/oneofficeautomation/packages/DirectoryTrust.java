@@ -14,7 +14,7 @@ import java.util.*;
 
 /**
  * K6 (command review, batch 10): the certificates a directory connection (LDAPS or StartTLS) trusts. Domain controllers
- * usually have certificates from the company's own CA, which Java's own list does not know; AA tells builders to put it
+ * usually have certificates from the company's own CA, which Java's own list does not know; builders often put it
  * in the Windows certificate store. So a connection trusts Java's list, the Windows "Trusted Root" store on Windows,
  * and the CA certificates of an optional file (PEM or DER).
  *

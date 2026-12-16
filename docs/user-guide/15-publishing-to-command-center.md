@@ -16,8 +16,9 @@ in workflows; and team leads who approve what goes live.
 9. [Files the agent needs](#9-files-the-agent-needs)
 10. [Run what you published](#10-run-what-you-published)
 11. [Templates](#11-templates)
-12. [If it goes wrong](#12-if-it-goes-wrong)
-13. [Related guides](#related-guides)
+12. [From a pipeline](#12-from-a-pipeline)
+13. [If it goes wrong](#13-if-it-goes-wrong)
+14. [Related guides](#related-guides)
 
 ---
 
@@ -79,7 +80,12 @@ Once signed in, the **Public** tab shows the address and who you are signed in a
 2. Click **Check in** at the top of the editor (or, once signed in, **Check in…** in the agent's **⋯** menu on the
    **Private** tab). Unsaved changes are saved first.
 3. The **Check in <name>** dialog opens (asking you to sign in first when needed, see section 2). Type a short comment
-   in **What changed** (shown in the version history).
+   in **What changed** (shown in the version history), or press **Suggest** beside it: the AI assistant writes one or
+   two sentences (at most 300 characters) from what changed since the latest checked-in version, or "First version: …"
+   for a new agent. It gets only the names of the steps, commands, variables and fields that changed, never their
+   values, and it uses the model and allowance One CommandCenter gives you for the Studio assistant (Settings > AI
+   assistants). Edit the text as you like. Without a model you may use, or with AI switched off, there is no
+   **Suggest**; the (i) in its place says why.
 4. Decide on **Make this the live version (runs, schedules and triggers use it from now on)**. It is off by default.
 5. When the agent runs other agents, the dialog lists them under **Agents it runs**: new ones are checked in first,
    with the same comment, and you can tick ones checked out to you to check them in too.
@@ -112,7 +118,7 @@ signed in (section 2):
 3. Type what changed, tick **Make this the live version** so that it can be started, and press **Check in**. Studio
    says "Checked in <path> as version n; it is now the live version."
 
-Check in the forms a workflow uses and the agents it runs as well. People then start the workflow from **Manage >
+Check in the forms a workflow uses and the agents it runs as well. People then start the workflow from **Build >
 Workflow** in One CommandCenter, and get their steps in the **Task inbox** (see [Business users](14-business-users.md)).
 
 ## 6. Check out, edit and check in again
@@ -155,7 +161,7 @@ Going back to an older version is therefore one click: make it live again.
 
 ## 8. Approval before production
 
-When an administrator switches on approval before production (**Administration > Settings > Agents and repository**,
+When an administrator switches on approval before production (**Manage > Settings > Agents and repository**,
 **Approval before production**):
 
 1. Your check-in with **Make this the live version** ticked (or **Ask to make live** on the **Versions** tab) creates a
@@ -193,11 +199,12 @@ From One CommandCenter (details in the [Operators guide](05-operators-guide.md))
 - **Agent Activity** (**In progress** and **Completed**): follow and inspect every run, with the step timeline, the
   log, the variables and the error with its suggested fix.
 
-People can also start agents from the assistant in the notification area (see [Business users](14-business-users.md)).
+People can also start agents in their own words from [One Chat](16-one-chat.md).
 
 ## 11. Templates
 
-**Build > Agent Templates** in One CommandCenter lists ready-made agents to install into the repository and adapt:
+Developers start from a template in **Create > Start from > Template**. Administrators keep the library in
+**Manage > Platform > Templates**: ready-made agents to install into the repository and adapt:
 
 - *Sort support tickets with AI* (Customer service)
 - *Collect invoice emails*, *Invoice summary in Excel*, *Overdue invoice report* (Finance)
@@ -211,13 +218,56 @@ are kept. Then **Check out** the installed agent on Studio's **Public** tab, ada
 test it and check it in.
 
 Without internet access, an administrator downloads `templates.json` from the releases page and uses **Upload a
-catalogue file** (in **Manage ▾**). On the SaaS service, **Share an agent** (also in **Manage ▾**) offers one of your
-agents to other companies in your region once the operators approve it.
+catalogue file** (in **Manage ▾**). On the SaaS service, **Share as template…** on a live agent's **⋯** menu in
+**Build > Agents** offers it to other companies in your region once the operators approve it.
 
 For a quick start inside Studio, **Create ▾ > Agent** offers smaller patterns in its **Start from** list (blueprints)
 that are built into Studio itself (see [Studio basics](02-studio-basics.md)).
 
-## 12. If it goes wrong
+## 12. From a pipeline
+
+A build pipeline, or a coding agent working in a folder of agent files, can use the agent repository without Studio,
+with the `ooa` program (`bin\ooa.bat` on Windows) and an API key.
+
+**1. Make a Repository-only key.** In One CommandCenter, open the menu under your name, choose **My account**, then
+**Your API keys**. Give the key a name, choose **Scope: Repository only (build pipelines)**, and **Create key**. Copy
+it at once and keep it in the pipeline's secret store. A Repository-only key can list, read, check out and check in
+agents, run code analysis and make a version live, with your role's and folders' permissions, and nothing else: every
+other request is refused with `CR.FORBIDDEN` "This API key may only use the repository".
+
+**2. Give the key and the address to the pipeline.** The key is read only from an environment variable, never from a
+file or the command line: `OOA_API_KEY`, or another one named with `--key-env NAME`. The address comes from `--url` or
+`OOA_URL`. Use `--ca FILE` for a company certificate and `--proxy` for a proxy, as for a runner.
+
+**3. Use the commands.**
+
+| Command | What it does |
+| --- | --- |
+| `ooa repo list [--folder F] [--search TEXT]` | The agents you may see, with their latest and live versions and who has them checked out. |
+| `ooa repo versions PATH` | An agent's versions, newest first, with labels, author and comment. |
+| `ooa repo get PATH [--version latest\|production\|N\|LABEL] [--out FILE]` | One version of the agent file, without checking it out. |
+| `ooa repo checkout PATH [--out FILE]` | Checks the agent out (locked for you) and writes the file. |
+| `ooa repo checkin FILE --path PATH --comment TEXT [--live]` | Checks the file in as a new version. When nobody has the agent checked out, it checks it out and in again in one go; when someone else has it, it is refused. A new agent's first version is live; with `--live` a later one is too (a go-live request when approval before production is on). |
+| `ooa repo undo-checkout PATH` | Gives a check-out back without checking anything in. |
+| `ooa repo analyze FILE\|PATH [--version V] [--path PATH]` | Runs the folder's code-analysis rules on a file (with `--path`, the rules of the folder it will be checked in at) or on a stored version. |
+| `ooa repo promote PATH --version N --comment TEXT` | Makes a version the live one; with approval before production on, it becomes a go-live request someone else decides. Moving agents to another server stays in **Manage > Lifecycle**. |
+
+Every command takes `--json` to print its result as JSON. The exit code says how it went: **0** done; **1** problems
+found (code-analysis errors, a file that does not validate) or a command line that cannot work (for example no key in
+the environment); **2** refused or failed (no permission, checked out by someone else, server not reachable).
+
+A typical pipeline step:
+
+```
+ooa validate --json "Finance/Invoice intake.flow.json"
+ooa repo analyze "Finance/Invoice intake.flow.json" --path "Finance/Invoice intake.flow.json"
+ooa repo checkin "Finance/Invoice intake.flow.json" --path "Finance/Invoice intake.flow.json" --comment "Build 214: reads the new invoice layout"
+```
+
+Check-ins from a pipeline are recorded like Studio's, under the key owner's name, in the version history and the audit
+trail.
+
+## 13. If it goes wrong
 
 | What you see | Cause and fix |
 | --- | --- |

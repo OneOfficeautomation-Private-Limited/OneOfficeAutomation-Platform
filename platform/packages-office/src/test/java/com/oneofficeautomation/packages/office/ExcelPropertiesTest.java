@@ -17,7 +17,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Options added to the Excel actions after comparing them with the equivalent AA actions. */
+/** Options added to the Excel actions. */
 class ExcelPropertiesTest {
     private final ExcelPackage xl = new ExcelPackage();
     private Path dir;

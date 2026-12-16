@@ -56,6 +56,12 @@ public final class StudioServer {
     private String base = "";
     /** Control Room on the same server (`ooa server`), used to connect Studio automatically; null when standalone. */
     private String sameServerControlRoom;
+    /** The installation `ooa studio` runs from, when on its own (its lock file, StudioLock); null otherwise. */
+    private Path installHome;
+    /** The One CommandCenter address `ooa studio --url` offers in the Connect form; null for the usual choice. */
+    private String offeredUrl;
+    /** Ends this process after POST /api/close (a test replaces it). */
+    Runnable exit = () -> System.exit(0);
 
     StudioServer(Path workspace, int port, Path examples) throws IOException {
         this.ws = new Workspace(workspace);
@@ -63,6 +69,39 @@ public final class StudioServer {
         this.port = port;
         ws.seedIfEmpty(examples);
     }
+
+    /** AGENTS.md for coding agents (Phase 1.8): off until a start command allows it (ooa studio without --no-agents-md, ooa server). */
+    private volatile boolean agentsMd;
+
+    /**
+     * Writes AGENTS.md and a short CLAUDE.md into the workspace where they are missing (never over a file that is there,
+     * and nothing is removed later). {@code allowed}: the start command's choice. {@code commandCenter}: One
+     * CommandCenter's studio_agents_md when it is known at start (ooa server, same process); null when Studio is on its
+     * own and not signed in yet, so the answer of its last sign-in counts. Signing in later reads the setting again.
+     */
+    StudioServer agentsMd(boolean allowed, Boolean commandCenter) throws IOException {
+        agentsMd = allowed;
+        if (!allowed) return this;
+        if (commandCenter != null) AgentsMd.remember(workspace, commandCenter);
+        if (commandCenter != null ? commandCenter : AgentsMd.lastKnownOn(workspace)) AgentsMd.write(workspace);
+        return this;
+    }
+
+    /** Just signed in to One CommandCenter: its studio_agents_md (GET auth/me) is kept, and when on the files are written. */
+    private void afterSignIn() {
+        if (!agentsMd || cr == null || !cr.connected()) return;
+        try {
+            if (!(cr.call("GET", "auth/me", null, true).get("studio_agents_md") instanceof Boolean on)) return;   // an older One CommandCenter
+            AgentsMd.remember(workspace, on);
+            if (on) AgentsMd.write(workspace);
+        } catch (OoaException | IOException e) { /* a help for coding assistants, never a reason for a sign-in to fail */ }
+    }
+
+    /** Studio on its own from an installation: tells whether the runner holds an update until Studio is closed. */
+    StudioServer installedAt(Path home) { this.installHome = home; return this; }
+
+    /** The One CommandCenter address offered in the Connect form (ooa studio --url); never a password. */
+    StudioServer offerUrl(String url) { this.offeredUrl = ControlRoomLink.checkedUrl(url); return this; }
 
     void start() throws IOException {
         HttpServer server;
@@ -97,6 +136,7 @@ public final class StudioServer {
     private void startServices() {
         FirstPartyPackages.warmUp();   // e.g. PDF's font list, so the first PDF step run here does not wait for it
         cr = new ControlRoomLink(ws);
+        if (offeredUrl != null) cr.offer(offeredUrl);
         triggers = new TriggerService(ws, (botPath, inputs) -> runFile(botPath, inputs));
         triggers.start();
     }
@@ -124,7 +164,7 @@ public final class StudioServer {
                 case "CR.LOCKED", "CR.NOT_CHECKED_OUT", "CR.DUPLICATE_ID", "CR.CONFLICT" -> 409;
                 case "CR.FORBIDDEN", "TRIGGER.FORBIDDEN" -> 403;
                 case "CR.NOT_FOUND", "STUDIO.NOT_FOUND", "CONNECTOR.NOT_FOUND" -> 404;
-                case "CONNECTOR.EXISTS" -> 409;
+                case "CONNECTOR.EXISTS", "STUDIO.SNIPPET_EXISTS" -> 409;
                 default -> 400;
             };
             sendJson(ex, status, Map.of("error", e.toMap()));
@@ -183,11 +223,24 @@ public final class StudioServer {
             info.put("edition", "preview");
             info.put("workspace", workspace.toString());
             info.put("controlRoom", sameServerControlRoom == null ? null : "/");
+            if (StudioLock.updateWaiting(installHome)) info.put("update_waiting", true);
             sendJson(ex, 200, info);
+        } else if (route.equals("close")) {
+            // Update now (S1, item 6): Studio on its own closes so the runner's waiting update can go in. Only a POST
+            // from Studio's own page (handle() refuses other sites and other computers); Studio never closes by itself.
+            if (!method.equals("POST")) throw new OoaException("STUDIO.METHOD", "Closing needs a POST", "Use Update now in OneAgentStudio.");
+            if (!base.isEmpty()) throw new OoaException("STUDIO.NOT_ALONE", "OneAgentStudio is part of One CommandCenter here and does not close on its own", "Stop ONEOFFICEAUTOMATION from its window instead.");
+            sendJson(ex, 200, Map.of("closing", true));
+            Thread.ofVirtual().start(() -> { try { Thread.sleep(500); } catch (InterruptedException ignored) { } exit.run(); });
         } else if (method.equals("GET") && route.equals("blueprints")) {
             // agents to start from (Create > Start from), shared by both Studios
             try (InputStream in = StudioServer.class.getResourceAsStream("/studio/blueprints.json")) {
                 sendJson(ex, 200, Map.of("blueprints", in == null ? List.of() : json.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8))));
+            }
+        } else if (method.equals("GET") && route.equals("whats-new")) {
+            // Help > What's new (Phase 1.9): what changed in this release, bundled with Studio like the blueprints
+            try (InputStream in = StudioServer.class.getResourceAsStream("/studio/whats-new.json")) {
+                sendJson(ex, 200, Map.of("entries", in == null ? List.of() : json.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8))));
             }
         } else if (method.equals("GET") && route.equals("packages")) {
             sendJson(ex, 200, Map.of("packages", registry.allManifests()));
@@ -285,8 +338,27 @@ public final class StudioServer {
             connectors(ex, method, route.substring("connectors".length()));
         } else if (method.equals("POST") && route.equals("assistant/build")) {
             sendJson(ex, 200, assistantBuild((Map<String, Object>) body(ex)));
+        } else if (method.equals("GET") && route.equals("assistant/info")) {
+            sendJson(ex, 200, assistantInfo());
+        } else if (method.equals("POST") && route.equals("assistant/feedback")) {
+            sendJson(ex, 200, assistantFeedback((Map<String, Object>) body(ex)));
+        } else if (method.equals("GET") && route.equals("assistant/describe-change")) {
+            sendJson(ex, 200, describeChangeInfo());
+        } else if (method.equals("POST") && route.equals("assistant/describe-change")) {
+            sendJson(ex, 200, describeChange((Map<String, Object>) body(ex)));
+        } else if (method.equals("POST") && route.equals("ai/feedback")) {
+            sendJson(ex, 200, aiFeedback((Map<String, Object>) body(ex)));
         } else if (method.equals("GET") && route.equals("deps")) {
             sendJson(ex, 200, dependencies(query(ex).getOrDefault("path", "")));
+        } else if (route.equals("snippets")) {
+            // Phase 2.10: the workspace's snippets (.ooa/snippets) and Studio's own
+            if (method.equals("GET")) sendJson(ex, 200, Snippets.list(ws.root, json));
+            else if (method.equals("PUT")) sendJson(ex, 200, Snippets.save(ws.root, json, (Map<String, Object>) body(ex)));
+            else if (method.equals("DELETE")) sendJson(ex, 200, Snippets.delete(ws.root, query(ex).get("name")));
+            else send(ex, 405, "text/plain", "Method not allowed");
+        } else if (method.equals("POST") && route.equals("refactor/rename-io")) {
+            // Phase 2.11: an input or output renamed; the Run agent steps of its callers here are listed, then changed when ticked
+            sendJson(ex, 200, RenameIo.run(ws, json, cr, (Map<String, Object>) body(ex)));
         } else if (method.equals("POST") && route.equals("condition/test")) {
             sendJson(ex, 200, testCondition((Map<String, Object>) body(ex)));
         } else if (method.equals("POST") && route.equals("formula/preview")) {
@@ -333,16 +405,35 @@ public final class StudioServer {
                 // Same server as Control Room: reuse the browser's Control Room sign-in instead of asking again.
                 if (sameServerControlRoom != null && !cr.connected()) {
                     String token = sessionCookie(ex);
-                    if (token != null) try { cr.adopt(sameServerControlRoom, token); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
+                    if (token != null) try { cr.adopt(sameServerControlRoom, token); afterSignIn(); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
                 }
                 Map<String, Object> st = new LinkedHashMap<>(cr.status());
                 st.put("sameServer", sameServerControlRoom != null);
                 sendJson(ex, 200, st);
             }
-            else if (method.equals("POST") && r.equals("connect")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.connect((String) b.get("url"), (String) b.get("username"), (String) b.get("password"), (String) b.get("code"), Boolean.TRUE.equals(b.get("accepted")))); }
+            else if (method.equals("POST") && r.equals("connect")) {
+                Map<String, Object> b = (Map<String, Object>) body(ex);
+                Map<String, Object> st = cr.connect((String) b.get("url"), (String) b.get("username"), (String) b.get("password"), (String) b.get("code"), Boolean.TRUE.equals(b.get("accepted")));
+                afterSignIn();
+                sendJson(ex, 200, st);
+            }
             else if (method.equals("POST") && r.equals("disconnect")) { cr.disconnect(); sendJson(ex, 200, cr.status()); }
+            else if (method.equals("POST") && r.equals("analyze")) {
+                // Phase 2.8 code analysis for the Problems tab: signed in, the folder's policy in One CommandCenter;
+                // otherwise the built-in rules as they come, here, and the answer says so (signed_in false)
+                Map<String, Object> b = (Map<String, Object>) body(ex);
+                if (!(b.get("flow") instanceof Map<?, ?> f)) throw new OoaException("STUDIO.BAD_INPUT", "Send the agent to analyse as flow", "Send {flow, path}.");
+                Map<String, Object> out = new LinkedHashMap<>(cr.connected() ? cr.analyze(b.get("path") instanceof String p ? p : null, (Map<String, Object>) f)
+                        : com.oneofficeautomation.modules.governance.CodeAnalysis.analyzeWithDefaults((Map<String, Object>) f));
+                out.put("signed_in", cr.connected());
+                sendJson(ex, 200, out);
+            }
             else if (method.equals("GET") && r.equals("repo")) { Map<String, Object> out = new LinkedHashMap<>(cr.repo(q.get("q"))); out.put("mapping", cr.mapping()); sendJson(ex, 200, out); }
+            else if (method.equals("GET") && r.equals("folders")) sendJson(ex, 200, cr.folders());
+            else if (method.equals("GET") && r.equals("outside-tools")) sendJson(ex, 200, cr.outsideTools());
             else if (method.equals("GET") && r.equals("versions")) sendJson(ex, 200, cr.versions(q.get("path")));
+            // Phase 2.9: one version's file, read only, for comparing versions step by step
+            else if (method.equals("GET") && r.equals("version")) sendJson(ex, 200, cr.version(q.get("path"), q.get("version")));
             else if (method.equals("POST") && r.equals("checkout")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.checkout((String) b.get("path"), b.get("version"), json)); }
             else if (method.equals("POST") && r.equals("checkin")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.checkin((String) b.get("local"), (String) b.get("path"), (String) b.get("comment"), !Boolean.FALSE.equals(b.get("production")), json)); }
             else if (method.equals("GET") && r.equals("states")) sendJson(ex, 200, cr.states(json));
@@ -366,9 +457,16 @@ public final class StudioServer {
             LiveRun lr = new LiveRun(id);
             Runner.RunOptions opts = new Runner.RunOptions().runId(id).cancel(lr.cancel).pause(lr.pause).maxRunSeconds(3600);
             if (Boolean.TRUE.equals(req.get("debug"))) {
-                List<String> bps = new ArrayList<>();
-                if (req.get("breakpoints") instanceof List<?> l) for (Object o : l) bps.add(String.valueOf(o));
+                // step ids, or {step, enabled, condition, hitCount, log} (Phase 2.5)
+                List<Object> bps = new ArrayList<>();
+                if (req.get("breakpoints") instanceof List<?> l) bps.addAll(l);
                 lr.debugger = new StudioDebugger(bps, Boolean.TRUE.equals(req.get("stopAtStart")), lr.cancel);
+                // the step menu's "Run to here" (Phase 1.6): a one-time breakpoint on that step
+                if (req.get("run_to") instanceof String to) lr.debugger.runTo(to);
+                // Debug settings (Phase 2.7), for debug runs only: slow step, outlined UI targets, break on failure
+                lr.debugger.breakOnFailure(Boolean.TRUE.equals(req.get("break_on_failure")));
+                if (req.get("step_delay_ms") instanceof Number n) opts.stepDelayMs(n.longValue());
+                opts.highlightTargets(Boolean.TRUE.equals(req.get("highlight_targets")));
                 opts.debugger(lr.debugger).maxRunSeconds(86400);
             }
             // Step menu: "Run this step only" (only_step) and "Run from here" (start_at); see Runner.RunOptions.
@@ -442,6 +540,16 @@ public final class StudioServer {
                 default -> { lr.cancel.set(true); lr.pause.set(false); if (lr.debugger != null) lr.debugger.release(); }
             }
             sendJson(ex, 200, Map.of("ok", true));
+        } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/evaluate")) {
+            // Phase 2.6: Evaluate and Watch, read-only at the pause, masked as Debug values are
+            LiveRun lr = live.get(route.split("/")[1]);
+            if (lr == null || lr.debugger == null) throw new OoaException("STUDIO.NOT_FOUND", "Unknown run, or the run is not being debugged", "Start the run with Debug to use the debugger.");
+            Map<String, Object> b = (Map<String, Object>) body(ex);
+            List<String> exprs = new ArrayList<>();
+            if (b.get("expressions") instanceof List<?> l) for (Object o : l) exprs.add(String.valueOf(o));
+            else if (b.get("expression") != null) exprs.add(String.valueOf(b.get("expression")));
+            if (exprs.size() > 50) throw new OoaException("STUDIO.BAD_INPUT", "Up to 50 expressions at a time", "Remove some from the Watch list.");
+            sendJson(ex, 200, Map.of("results", lr.debugger.evaluate(exprs)));
         } else if (method.equals("POST") && route.matches("runs/run_[a-f0-9]{16}/(debug|breakpoints|variable)")) {
             String[] parts = route.split("/");
             LiveRun lr = live.get(parts[1]);
@@ -449,7 +557,7 @@ public final class StudioServer {
             Map<String, Object> b = (Map<String, Object>) body(ex);
             switch (parts[2]) {
                 case "debug" -> lr.debugger.command(String.valueOf(b.get("command")));
-                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of());
+                case "breakpoints" -> lr.debugger.breakpoints(b.get("ids") instanceof List<?> l ? l : b.get("breakpoints") instanceof List<?> l2 ? l2 : List.of());
                 default -> lr.debugger.setVariable(String.valueOf(b.get("name")), b.get("value"));
             }
             sendJson(ex, 200, Map.of("ok", true));
@@ -495,7 +603,7 @@ public final class StudioServer {
         } else if (method.equals("GET") && route.equals("windows")) {
             listWindows(ex);
         } else if (method.equals("GET") && route.equals("printers")) {
-            // G2 (AA parity): printer fields choose from the printers of this computer, where OneAgentStudio runs the agent
+            // G2: printer fields choose from the printers of this computer, where OneAgentStudio runs the agent
             List<Object> names = new ArrayList<>();
             for (javax.print.PrintService s : javax.print.PrintServiceLookup.lookupPrintServices(null, null)) names.add(s.getName());
             javax.print.PrintService d = javax.print.PrintServiceLookup.lookupDefaultPrintService();
@@ -871,10 +979,62 @@ public final class StudioServer {
      * before OneAgentStudio shows it for review.
      */
     @SuppressWarnings("unchecked")
+    /**
+     * What the person did with the assistant's suggestion (inserted or discarded), passed to One CommandCenter, which
+     * sends it to the OneChat model that made it when its Settings allow (S6). On its own Studio sends nothing.
+     */
+    /**
+     * What the assistant dialog needs (S6, design A): signed in, One CommandCenter's answer (whether its Studio assistant
+     * uses a OneChat model, and the mode to start on); on its own, nothing (the dialog looks at the chosen connection).
+     */
+    Map<String, Object> assistantInfo() {
+        if (cr == null || !cr.connected()) return Map.of("via", "studio");
+        try {
+            Map<String, Object> r = new LinkedHashMap<>(cr.call("GET", "assistants/studio/info", null, true));
+            r.put("via", "cc");
+            return r;
+        } catch (OoaException e) { return Map.of("via", "cc"); }
+    }
+
+    /** OneChat's model name for a mode on one of Studio's own connections, or null when it is not a OneChat model (S6). */
+    @SuppressWarnings("unchecked")
+    String oneChatModel(String connection, String mode) {
+        if (mode == null || mode.isBlank()) return null;
+        String m = mode.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!List.of("auto", "fast", "smart", "ultra").contains(m)) throw new OoaException("ASSISTANT.BAD_MODE", "How hard it works is auto, fast, smart or ultra", "Pick Auto, Fast, Smart or Ultra.");
+        try {
+            Path f = ws.root.resolve("model-connections.json");
+            if (!Files.isRegularFile(f)) return null;
+            Map<String, Object> all = (Map<String, Object>) json.parse(Files.readString(f));
+            String name = connection == null || connection.isBlank() || connection.equals("default") ? String.valueOf(all.get("default")) : connection;
+            for (Object o : (List<Object>) all.getOrDefault("connections", List.of()))
+                if (o instanceof Map<?, ?> c && name.equals(c.get("name")) && "openai_compatible".equals(c.get("provider"))
+                        && String.valueOf(c.get("model")).matches("ooa-(flow-)?assistant.*"))
+                    return m.equals("auto") ? "ooa-flow-assistant" : "ooa-flow-assistant-" + m;
+        } catch (java.io.IOException | RuntimeException e) { return null; }
+        return null;
+    }
+
+    Map<String, Object> assistantFeedback(Map<String, Object> req) {
+        if (cr == null || !cr.connected()) return Map.of("sent", false, "reason", "not_signed_in");
+        try { return cr.call("POST", "assistants/studio/feedback", req, true, java.time.Duration.ofSeconds(20)); }
+        catch (OoaException e) { return Map.of("sent", false, "reason", e.getMessage()); }
+    }
+
+    /** Phase 4.13: thumbs up or down on the assistant's suggestion, kept by One CommandCenter while Studio is signed in to it. */
+    Map<String, Object> aiFeedback(Map<String, Object> req) {
+        if (cr == null || !cr.connected()) return Map.of("sent", false, "reason", "not_signed_in");
+        Map<String, Object> b = new LinkedHashMap<>(req);
+        b.put("kind", "studio_assistant");
+        try { Map<String, Object> r = new LinkedHashMap<>(cr.call("POST", "ai/feedback", b, true, java.time.Duration.ofSeconds(20))); r.put("sent", true); return r; }
+        catch (OoaException e) { return Map.of("sent", false, "reason", e.getMessage()); }
+    }
+
     Map<String, Object> assistantBuild(Map<String, Object> req) {
         String prompt = String.valueOf(req.getOrDefault("prompt", "")).trim();
         if (prompt.isEmpty()) throw new OoaException("ASSISTANT.EMPTY", "Describe what the agent should do", "Describe what the agent should do in a sentence or two.");
         String connection = String.valueOf(req.getOrDefault("connection", "default"));
+        String mode = req.get("mode") == null ? null : String.valueOf(req.get("mode"));
         StringBuilder catalog = new StringBuilder();
         for (Map<String, Object> m : registry.allManifests())
             for (Object ao : (List<Object>) m.getOrDefault("actions", List.of())) {
@@ -906,17 +1066,9 @@ public final class StudioServer {
                 + "Dictionary, Table, Record, File, Credential, Any, Time, TimeSpan, Image, Binary. Secrets are Credential inputs. Use only actions from this catalog "
                 + "(* = required input):\n" + catalog;
         String user = "Existing variables: " + json.write(flow.getOrDefault("variables", List.of()), false) + "\nRequest: " + prompt;
-        Map<String, Object> run = new LinkedHashMap<>();
-        run.put("kind", "TaskBot"); run.put("id", "studio_assistant"); run.put("name", "OneAgentStudio assistant");
-        // The texts go in as inputs, so their $name and ${...} examples are never read as variable references.
-        run.put("variables", List.of(Map.of("name", "answer", "type", "String", "direction", "output"),
-                Map.of("name", "request", "type", "String", "direction", "input"), Map.of("name", "instructions", "type", "String", "direction", "input")));
-        run.put("steps", List.of(Map.of("id", "ask", "action", "ooa.genai/prompt", "out", Map.of("text", "answer"),
-                "args", Map.of("prompt", "$request", "system", "$instructions", "connection", connection, "temperature", java.math.BigDecimal.ZERO, "max_tokens", java.math.BigDecimal.valueOf(4000), "mask_pii", false))));
-        RunResult r = runner(new EventSink.ListSink()).run(run, Map.of("request", user, "instructions", system), new Runner.RunOptions().maxRunSeconds(300));
-        if (!r.ok()) throw new OoaException(String.valueOf(r.error().getOrDefault("code", "ASSISTANT.FAILED")), "The assistant could not answer: " + r.error().get("message"),
-                (String) r.error().get("suggestedFix"));
-        String text = String.valueOf(r.outputs().get("answer"));
+        String[] notice = {null};
+        String text = viaCommandCenter(system, user, flow, mode, notice);
+        if (text == null) text = locally(system, user, connection, oneChatModel(connection, mode));
         int a = text.indexOf('{'), b = text.lastIndexOf('}');
         if (a < 0 || b <= a) throw new OoaException("ASSISTANT.NOT_JSON", "The model did not answer with steps", "Rephrase the request and try again.");
         Map<String, Object> answer;
@@ -937,9 +1089,115 @@ public final class StudioServer {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("variables", answer.getOrDefault("variables", List.of()));
         out.put("steps", answer.getOrDefault("steps", List.of()));
-        out.put("notes", answer.getOrDefault("notes", ""));
+        String notes = String.valueOf(answer.getOrDefault("notes", ""));
+        // S6: One CommandCenter's note when OneChat could not answer and the Studio assistant's own model did
+        out.put("notes", notice[0] == null ? notes : notes.isBlank() ? notice[0] : notice[0] + " " + notes);
         out.put("problems", validator().validate(check));
         return out;
+    }
+
+    /**
+     * While Studio is signed in to One CommandCenter (S2, 20 Nov 2026), the company's Studio assistant settings answer:
+     * its model, creativity, length, instructions and skills, with the person's own choices (Settings > AI assistants >
+     * Studio assistant). Null when Studio is on its own, or when that One CommandCenter has no such settings yet.
+     */
+    private String viaCommandCenter(String system, String user, Map<String, Object> flow, String mode, String[] notice) {
+        if (cr == null || !cr.connected()) return null;
+        try {
+            // the open agent goes too: the OneChat service (when One CommandCenter uses it) gets it as context (S5)
+            Map<String, Object> body = new LinkedHashMap<>(Map.of("system", system, "prompt", user, "agent", flow));
+            if (mode != null && !mode.isBlank()) body.put("mode", mode);
+            Map<String, Object> r = cr.call("POST", "assistants/studio/complete", body, true, java.time.Duration.ofSeconds(330));
+            if (r.get("notice") != null) notice[0] = String.valueOf(r.get("notice"));
+            return String.valueOf(r.getOrDefault("text", ""));
+        } catch (OoaException e) {
+            // an older One CommandCenter, without the AI assistants settings: Studio's own connections answer, as before
+            if (e.code().endsWith("NOT_FOUND") || e.code().endsWith("HTTP_404")) return null;
+            throw e;
+        }
+    }
+
+    /** An older One CommandCenter without the route (or without the AI assistants module): Studio's own connections answer. */
+    private static boolean notThere(OoaException e) { return e.code().endsWith("NOT_FOUND") || e.code().endsWith("HTTP_404"); }
+
+    /**
+     * Phase 4.4: whether Suggest in the check-in dialog can be offered, and why not: {available, reason?, via}. Signed
+     * in, One CommandCenter answers (AI switched on, the person's allowed model, allowance left), and its "no" stands;
+     * only an older One CommandCenter without the route, or Studio on its own, falls back to Studio's own connections.
+     */
+    Map<String, Object> describeChangeInfo() {
+        if (cr != null && cr.connected()) {
+            try {
+                Map<String, Object> r = new LinkedHashMap<>(cr.call("GET", "assistants/studio/describe", null, true));
+                r.put("via", "cc");
+                return r;
+            } catch (OoaException e) {
+                if (!notThere(e)) return Map.of("available", false, "reason", e.getMessage(), "via", "cc");
+            }
+        }
+        return ownConnection() != null ? Map.of("available", true, "via", "studio")
+                : Map.of("available", false, "via", "studio", "reason", "Studio has no model connection yet: set one up from Build from a description, or sign in to One CommandCenter.");
+    }
+
+    /**
+     * Phase 4.4: {note, via}: the "What changed" note for the outline the dialog sends (ChangeNote: step names, commands
+     * and changed field names, never values). Only the outline's own keys are passed on. Signed in, One CommandCenter's
+     * Studio assistant answers (POST /api/assistants/studio/describe); on 404, or on its own, Studio's own connection.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> describeChange(Map<String, Object> req) {
+        Map<String, Object> outline = new LinkedHashMap<>();
+        for (String k : List.of("agent", "first", "steps", "variables", "settings")) if (req.get(k) != null) outline.put(k, req.get(k));
+        boolean first = Boolean.TRUE.equals(outline.get("first"));
+        if (cr != null && cr.connected()) {
+            try {
+                Map<String, Object> r = cr.call("POST", "assistants/studio/describe", outline, true, java.time.Duration.ofSeconds(120));
+                return Map.of("note", String.valueOf(r.getOrDefault("note", "")), "via", "cc");
+            } catch (OoaException e) { if (!notThere(e)) throw e; }
+        }
+        String prompt = com.oneofficeautomation.modules.chat.ChangeNote.prompt(outline);
+        String connection = ownConnection();
+        if (connection == null) throw new OoaException("ASSISTANT.NO_MODEL", "Studio has no model connection", "Set one up from Build from a description, or sign in to One CommandCenter.");
+        String text = locally(com.oneofficeautomation.modules.chat.ChangeNote.system(first, null), prompt, connection, null);
+        return Map.of("note", com.oneofficeautomation.modules.chat.ChangeNote.tidy(text, first), "via", "studio");
+    }
+
+    /** Studio's own model connection for a short answer: the default one, else the first; null when there is none. */
+    @SuppressWarnings("unchecked")
+    private String ownConnection() {
+        try {
+            Path f = ws.root.resolve("model-connections.json");
+            if (!Files.isRegularFile(f)) return null;
+            Map<String, Object> all = (Map<String, Object>) json.parse(Files.readString(f));
+            List<Object> list = (List<Object>) all.getOrDefault("connections", List.of());
+            String def = all.get("default") == null ? "" : String.valueOf(all.get("default"));
+            for (Object o : list) if (o instanceof Map<?, ?> c && !def.isBlank() && def.equals(c.get("name"))) return def;
+            for (Object o : list) if (o instanceof Map<?, ?> c && c.get("name") != null) return String.valueOf(c.get("name"));
+        } catch (IOException | RuntimeException e) { return null; }
+        return null;
+    }
+
+    /** Studio on its own: one Prompt step on this computer with Studio's own Model Connection. */
+    private String locally(String system, String user, String connection, String modelName) {
+        Map<String, Object> run = new LinkedHashMap<>();
+        run.put("kind", "TaskBot"); run.put("id", "studio_assistant"); run.put("name", "OneAgentStudio assistant");
+        // The texts go in as inputs, so their $name and ${...} examples are never read as variable references.
+        run.put("variables", List.of(Map.of("name", "answer", "type", "String", "direction", "output"),
+                Map.of("name", "request", "type", "String", "direction", "input"), Map.of("name", "instructions", "type", "String", "direction", "input")));
+        run.put("steps", List.of(Map.of("id", "ask", "action", "ooa.genai/prompt", "out", Map.of("text", "answer"),
+                "args", stepArgs(connection, modelName))));
+        RunResult r = runner(new EventSink.ListSink()).run(run, Map.of("request", user, "instructions", system), new Runner.RunOptions().maxRunSeconds(300));
+        if (!r.ok()) throw new OoaException(String.valueOf(r.error().getOrDefault("code", "ASSISTANT.FAILED")), "The assistant could not answer: " + r.error().get("message"),
+                (String) r.error().get("suggestedFix"));
+        return String.valueOf(r.outputs().get("answer"));
+    }
+
+    /** The Prompt step's settings; a OneChat model's mode goes in as its model name (S6). */
+    private static Map<String, Object> stepArgs(String connection, String modelName) {
+        Map<String, Object> a = new LinkedHashMap<>(Map.of("prompt", "$request", "system", "$instructions", "connection", connection, "temperature", java.math.BigDecimal.ZERO,
+                "max_tokens", java.math.BigDecimal.valueOf(4000), "mask_pii", false));
+        if (modelName != null) a.put("model", modelName);
+        return a;
     }
 
     /** What a bot uses (child bots, agent tools, scripts, AI Skills, files) and which bots use it. */
@@ -968,7 +1226,7 @@ public final class StudioServer {
             Map<String, Object> args = step.get("args") instanceof Map ? (Map<String, Object>) step.get("args") : Map.of();
             List<String> botIds = new ArrayList<>();
             if (action.equals("core/run_bot") && args.get("automation") instanceof String a) botIds.add(a);
-            if (action.equals("ooa.ai_agent/run")) for (String k : List.of("tools", "sensitive_tools")) if (args.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String xs) botIds.add(xs);
+            if (action.equals("ooa.ai_agent/run")) for (String k : List.of("tools", "sensitive_tools")) if (args.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:")) botIds.add(xs);   // not outside tools (4.9d)
             for (String id : botIds) if (seen.add("bot:" + id)) bots.add(dep(id, botsById.get(id), step));
             if (action.equals("ooa.ai_skills/run") && args.get("skill") instanceof String sk && !sk.startsWith("$") && seen.add("skill:" + sk)) {
                 String path = Workspace.SKILLS_FOLDER + "/" + sk + ".json";

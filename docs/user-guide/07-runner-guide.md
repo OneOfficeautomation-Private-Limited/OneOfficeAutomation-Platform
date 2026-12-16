@@ -1,8 +1,7 @@
 # Runner guide
 
 **Audience:** runner owners (the people who look after the computers that run agents) and administrators who roll
-runners out. Business users with an attended runner on their own PC will find the sections on attended work and the
-assistant useful.
+runners out. Business users with an attended runner on their own PC will find the sections on attended work useful.
 
 **You need:** on the runner computer, rights to install programs (administrator rights for a Windows service or an
 all-users install). In One CommandCenter, `devices.manage` to register, change and remove runners (administrators),
@@ -15,18 +14,17 @@ and `pools.manage` for runner pools.
 3. [Register a runner](#3-register-a-runner)
 4. [Start it at sign-in or as a service](#4-start-it-at-sign-in-or-as-a-service)
 5. [Proxies and certificates](#5-proxies-and-certificates)
-6. [The runner in One CommandCenter](#6-the-runner-in-the-command-center)
+6. [The runner in One CommandCenter](#6-the-runner-in-one-commandcenter)
 7. [The screen: locked screens and after-run actions](#7-the-screen-locked-screens-and-after-run-actions)
 8. [Default users and the default runner of a person](#default-users-and-the-default-runner-of-a-person)
 9. [Runner pools](#9-runner-pools)
 10. [Temporary runners](#10-temporary-runners)
 11. [Updates, toolkits and secrets](#11-updates-toolkits-and-secrets)
 - [Environment locks: one run at a time on a shared system](#environment-locks-one-run-at-a-time-on-a-shared-system)
-12. [The assistant in the notification area](#12-the-assistant-in-the-notification-area)
-13. [Diagnosing problems: ooa agent diagnose](#13-diagnosing-problems-ooa-agent-diagnose)
-14. [Moving a runner to a new One CommandCenter address](#14-moving-a-runner-to-a-new-command-center-address)
-15. [Removing a runner](#15-removing-a-runner)
-16. [Related guides](#related-guides)
+12. [Diagnosing problems: ooa agent diagnose](#12-diagnosing-problems-ooa-agent-diagnose)
+13. [Moving a runner to a new One CommandCenter address](#13-moving-a-runner-to-a-new-one-commandcenter-address)
+14. [Removing a runner](#14-removing-a-runner)
+15. [Related guides](#related-guides)
 
 ## 1. What a runner is
 
@@ -62,7 +60,7 @@ account that stays unlocked.
 
 **Seats:** a runner needs an **Unattended Runner** seat to take One CommandCenter work (manual, scheduled, triggered,
 API, queue). A person with an **Attended Runner** seat (or a Developer or Citizen Developer seat) may run agents by
-hand on their own default runner. Administrators assign seats on **Administration > Licenses**.
+hand on their own default runner. Administrators assign seats on **Manage > Licenses**.
 
 ## 3. Register a runner
 
@@ -86,7 +84,7 @@ it was installed from the setup package on Windows. Otherwise the dialog says so
 
 ### Step 1: make a registration key (administrator)
 
-1. In One CommandCenter open **Manage > Runner Machines** and press **Register a runner**.
+1. In One CommandCenter open **Run > Runner Machines** and press **Register a runner**.
 2. Tick **Temporary runner (VDI or pooled desktop)** only for runners that come and go (section 10).
 3. Press **Create key**. The dialog shows the key and three ready-made commands. The key works **once**, expires in
    **24 hours** and is shown only now:
@@ -109,7 +107,12 @@ account):
    ```
 
 2. Setup installs the product with its own Java, registers the runner and sets it to start when this user signs in.
-3. Add `-Service` (as administrator) to make it a service runner instead.
+   It also sets up the browser connector for this user (`bin\ooa.bat browser-connector install`) and adds
+   **OneAgentStudio** to the Start menu, to build agents on this computer. One step is left for web automation, and
+   the end of the log names it: in Edge or Chrome turn on **Developer mode**, choose **Load unpacked** and pick the
+   install's `browser-extension` folder (see the [Browser connector guide](08-browser-connector-guide.md)). If the
+   connector cannot be set up, setup logs a warning and the runner is installed anyway.
+3. Add `-Service` (as administrator) to make it a service runner instead (no browser connector is set up then).
 
 Exit codes: 0 installed, 1 a parameter is missing or wrong, 2 the install failed, 3 administrator rights needed, 4 the
 prerequisite check failed. The log is `%TEMP%\ooa-install.log`.
@@ -138,7 +141,7 @@ defaults to the computer's name.
 
 ### What you see
 
-In **Manage > Runner Machines** the new runner appears with a green dot and **online** within seconds.
+In **Run > Runner Machines** the new runner appears with a green dot and **online** within seconds.
 
 ## 4. Start it at sign-in or as a service
 
@@ -211,7 +214,7 @@ out by Group Policy needs nothing more.
 
 ## 6. The runner in One CommandCenter
 
-**Manage > Runner Machines** lists every runner. Columns: **Runner** (name, host name, operating system), **Status**,
+**Run > Runner Machines** lists every runner. Columns: **Runner** (name, host name, operating system), **Status**,
 **Running**, **Agent** (the runner's version), **Type**, **Default users**, **Log level**, **Screen**, **After a run**,
 **Program**, **Last seen**, **Registered** and **Disable**/**Enable**. The page refreshes every 15 seconds.
 
@@ -256,12 +259,11 @@ cannot start until the machine is unlocked: use these on machines where that is 
 
 ## Default users and the default runner of a person
 
-Each person can have a **default runner**, chosen by an administrator in **Administration > Users > Default runner**.
+Each person can have a **default runner**, chosen by an administrator in **Manage > Users > Default runner**.
 It is used when:
 
 - someone runs an agent for **Run-as users**: each person's run goes to their default runner, as them;
 - a schedule or trigger runs as a person with **Use the run-as user's default runner**;
-- the person starts an agent from the notification-area assistant;
 - an Attended Runner seat holder runs agents by hand.
 
 The **Default users** column on the Runners page shows whose default runner each runner is. Set a personal PC to
@@ -269,7 +271,7 @@ The **Default users** column on the Runners page shows whose default runner each
 
 ## 9. Runner pools
 
-**Manage > Runner Machines > Runner pools** groups runners. A run, schedule, work queue, test run or API task sent to a pool
+**Run > Runner Machines > Runner pools** groups runners. A run, schedule, work queue, test run or API task sent to a pool
 goes to its least busy online runner.
 
 1. Press **New runner pool** (needs `pools.manage`).
@@ -314,6 +316,10 @@ Remove temporary runners after this many hours without contact** (8 by default),
 download the files it needs, check every checksum, swap its program folder and start again: a service is restarted by
 Windows, a signed-in runner by its task. The bundled Java is not updated this way. A runner installed for all users
 but started at a user's sign-in may not be allowed to write to Program Files: update it with the MSI instead.
+While OneAgentStudio, started from the Start menu of the same installation, is open, the update waits with its files
+ready: Studio shows **An update is ready** with **Update now**, and the runner tries again at each heartbeat until
+Studio is closed. If the program folder cannot be swapped (files still locked), the runner starts again on its old
+version and the next update tries again.
 
 **Toolkits.** Each runner reports its toolkits (shown in its details). A run that needs a toolkit or version the
 runner lacks fails at once with `RUN.TOOLKIT_MISSING`, naming what is missing. Custom toolkits travel with the run;
@@ -325,7 +331,7 @@ every (days)**, 0 = never). The runner saves the new secret safely; the old one 
 ## Environment locks: one run at a time on a shared system
 
 Some systems allow only one session at a time: one SAP login, one shared mailbox, one terminal user. When agents on
-several runners use such a system, give it an **environment lock** (as Blue Prism calls it): a name that only one run
+several runners use such a system, give it an **environment lock**: a name that only one run
 holds at a time.
 
 **In the agent.** Use the **Environment locks** toolkit:
@@ -347,7 +353,7 @@ reporting. One CommandCenter also checks every 15 seconds for locks whose run is
 A lock held past its lease may be taken by another run, and the audit trail notes whose it was. A long job renews its
 lease by acquiring the lock again, which keeps the time it was first taken.
 
-**In One CommandCenter.** **Manage > Environment locks** lists the locks held now: the lock, the run, agent and person
+**In One CommandCenter.** **Run > Environment locks** lists the locks held now: the lock, the run, agent and person
 holding it, the runner, since when, and when the lease runs out (marked when it has passed). Everyone who can see
 runners sees the list. Administrators (permission **Release environment locks**) can **Release** a lock by hand, for
 example when a run is stuck; the run is not stopped, and the release is written to the audit trail.
@@ -355,24 +361,7 @@ example when a run is stuck; the run is not stopped, and the release is written 
 **Without One CommandCenter.** In OneAgentStudio on its own, locks work on this computer only: they are kept in
 memory and shared by the runs in that program, with the same rules. Separate `ooa run` commands do not share them.
 
-## 12. The assistant in the notification area
-
-For people who work beside their agents, `ooa assistant` (Windows, from `bin`) puts ONEOFFICEAUTOMATION in the
-notification area. It runs as the signed-in person.
-
-1. In One CommandCenter, make an API key under your name > **API keys**.
-2. Run `bin\ooa.bat assistant`. The first start asks for One CommandCenter address and the API key. They are stored
-   in `%APPDATA%\ONEOFFICEAUTOMATION\assistant.json`, protected for your Windows user with DPAPI.
-3. Right-click the icon. The menu has **Signed in as ...**, **Run an agent** (the agents with a live version you may
-   see; it asks for each input and starts the agent on your default runner, as you), **Task inbox** (with a count of
-   open workflow tasks), **My runs**, **Open One CommandCenter**, **Refresh**, **Sign out** and **Exit**.
-4. A notice appears when a new task arrives and when one of your runs finishes, fails or is stopped; click it to open
-   the page.
-
-To start it at sign-in, put a shortcut to `bin\ooa.bat assistant` in your Startup folder. Revoking the API key stops
-the assistant; **Sign out** (or `ooa assistant --sign-out`) forgets the address and key.
-
-## 13. Diagnosing problems: ooa agent diagnose
+## 12. Diagnosing problems: ooa agent diagnose
 
 When a runner will not connect or will not take work, run on it:
 
@@ -409,7 +398,7 @@ For One CommandCenter computer itself use `bin\ooa.bat check`.
 | The runner stops when you sign out | Expected for a signed-in runner; use a service runner for screenless work |
 | Need more detail | Set **Log level** to debug (**Update runners**) and read the runner's log in its workspace `logs` folder |
 
-## 14. Moving a runner to a new One CommandCenter address
+## 13. Moving a runner to a new One CommandCenter address
 
 When One CommandCenter moves to a new server or a new address with its data, keep each runner's registration:
 
@@ -420,7 +409,7 @@ ooa agent move --url https://new-address:8720 [--ca new.cer]
 Then restart the runner. Runners that reach One CommandCenter through a DNS name you repoint need nothing. See
 [Installation on Linux and in containers](../infrastructure/03-installation-linux-and-containers.md).
 
-## 15. Removing a runner
+## 14. Removing a runner
 
 In the runner's details press **Remove**. It is allowed when nothing is queued or running on it and no schedule or
 trigger uses it. The runner is taken off pools and default runners and its seat is freed; register it again to use it.

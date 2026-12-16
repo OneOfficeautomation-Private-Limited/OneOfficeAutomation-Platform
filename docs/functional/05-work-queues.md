@@ -32,6 +32,8 @@ agent was unsure about, queue members, export and import, retention and permissi
 | Agent | The agent that processes items; its live production version runs. Required before processing can start. |
 | Runner pool | The pool whose runners process items. Required before processing can start. |
 | Attempts per item | 1-10 (default 1) |
+| Wait before trying again | 0 seconds to 1 day (empty or 0: at once); optionally doubled after each try, up to a longest wait (up to 7 days) |
+| Move items that fail for good to | Optional dead-letter queue (another queue) |
 | Service level (minutes) | Optional; items waiting longer count as overdue |
 | Work item model | Optional; can only be changed while the queue has no items |
 | Processing | On or off; off for a new queue |
@@ -111,7 +113,13 @@ Transitions:
 ## 6. Attempts, retries and deferral
 
 - Attempts per item (1-10) is the total number of runs an item may get. A failed run with attempts left puts the item
-  in `retry`, so it is picked up again automatically.
+  in `retry`, so it is picked up again automatically: at once, or (29 Nov 2026) after the queue's **wait before trying
+  again** (`defer_until`), doubled after each try when **Double the wait each time** is on, never longer than the
+  **longest wait**.
+- An item that fails for good (no attempts left, or a business exception) moves to the queue's dead-letter queue when it
+  has one: still `failed`, with its error and `moved_from` (the queue it came from); the move is audited
+  (`queue.item_dead_letter`). Fix it there and **Move** it back. Queue export and import carry the policy (the
+  dead-letter queue by name).
 - A stopped run never leads to a retry.
 - A person can **Retry** failed or deferred items (attempts start again from 0), and **Defer** waiting or failed items
   to put them aside, optionally until a time (`until`, an ISO time): once that time has passed, processing picks the
@@ -139,8 +147,38 @@ waits in `review` (To validate).
 ## 9. Changing, deleting and exporting items
 
 - **Open** an item to change its data (checked against the model), reference or priority; refused while it is in progress.
-- **Delete** removes items that are not in progress.
+  The priority is a whole number that fits the column (-2147483648 to 2147483647); a decimal or a larger number is
+  refused (`CR.BAD_INPUT`).
 - Items can be filtered by status and searched by reference or data, 1-500 per page.
+
+**Actions on ticked items.** Every one needs `queues.work`; the member place each needs is in section 13.
+
+| Action | What it does | API |
+| --- | --- | --- |
+| Retry | Failed, deferred, new and retry items go back to `new`, attempts reset to 0 | `POST /api/queues/{id}/items/retry` `{ids}` |
+| Defer | Waiting and failed items wait until a time, or until a Retry | `POST /api/queues/{id}/items/defer` `{ids, until?}` |
+| Unlock | Items stuck in progress go back to `new`, attempts kept; an item whose run is still queued or running stays | `POST /api/queues/{id}/items/unlock` `{ids}` → `{unlocked}` |
+| Tags | Adds and removes tags (only labels, so items in progress too) | `POST /api/queues/{id}/items/tag` `{ids, add, remove}` → `{changed}` |
+| Change | Sets the priority and some data fields (below) | `POST /api/queues/{id}/items/change` `{ids, priority?, set?}` → `{changed, skipped}` |
+| Copy, Move | New items in another queue with the same data, reference, priority and tags; attempts start again. Items in progress, and items whose reference the other queue has, stay | `POST /api/queues/{id}/items/copy` or `/move` `{to_queue, ids}` → `{count, skipped}` |
+| Delete | Removes items that are not in progress | `POST /api/queues/{id}/items/delete` `{ids}` |
+| Delete finished items | Removes succeeded and/or failed items, optionally older than some hours (no ticking needed) | `POST /api/queues/{id}/items/purge` `{status, older_than_hours?}` → `{deleted}` |
+
+**Change** (5 Dec 2026):
+- **Priority**: left as it is, or a whole number that fits INT.
+- **Data fields** (`set`): each field given is merged into the item's data; a field not named keeps its value, and a
+  `null` value clears the field. With a work item model, the result is checked against the model as for one item: known
+  fields only, required ones filled, values of the field's type. Without a model, any field names (1-200 characters,
+  at most 100 at a time).
+- The reference is not changed in bulk, because it may have to be unique; `_reference`, `_priority`, `_tags` and
+  `_if_exists` are refused in `set`.
+- Items in progress are skipped and counted in `skipped`. Ids of other queues are left alone.
+- All or nothing: if one item fails the model check, nothing is changed and the error (`CR.BAD_ITEM`) names the item by
+  its reference (or id).
+- Encrypted item data is decrypted, changed and stored encrypted again.
+- At most 1000 items per request (`CR.TOO_LARGE`). The other actions keep no limit, so existing API callers still work.
+- One audit record, `queue.items_change`, keeps the count, the skipped count, the priority (`was`: a count per old
+  value, `now`) and the **names** of the changed fields. Values are never written to the audit, as they can be secret.
 - **Export CSV** downloads the items (optionally by status): reference, priority, status, attempts, dates, then the
   data fields. Cells a spreadsheet would read as a formula (starting with `=`, `+`, `-`, `@`, unless a plain number)
   are prefixed with `'`.
@@ -170,7 +208,7 @@ Without members, roles alone decide who may use a queue. With members, only they
 
 ## 12. Retention
 
-`work_item_retention_days` (Administration > Settings, 0 keeps them) removes succeeded and failed items whose
+`work_item_retention_days` (Manage > Settings, 0 keeps them) removes succeeded and failed items whose
 processing ended longer ago than that, once an hour; the removal is audited as `queue.items_purged`.
 
 ## 13. Permissions and audit
@@ -184,7 +222,8 @@ processing ended longer ago than that, once an hour; the removal is audited as `
 | See and use every queue regardless of members | `queues.all` |
 
 Audited: `queue.save`, `queue.delete`, `queue.start`, `queue.stop`, `queue.add_items`, `queue.items_retry`,
-`queue.items_defer`, `queue.items_delete`, `queue.item_update`, `queue.item_review`, `queue.item_validate`,
+`queue.items_defer`, `queue.items_delete`, `queue.items_unlock`, `queue.items_tag`, `queue.items_change`,
+`queue.items_copy`, `queue.items_move`, `queue.item_update`, `queue.item_review`, `queue.item_validate`,
 `queue.item_reject`, `queue.members`, `queue.model_save`, `queue.model_delete`, `queue.dispatch` (failed starts).
 
 ## Related documents

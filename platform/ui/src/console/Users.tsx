@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrPerson, CrUser, Runner } from "../api/cr";
-import { Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, usePersistent, type HelpTopic, PageError } from "../components";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, usePersistent, type HelpTopic, PageError,
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { ROLE_NAMES, roleName } from "./roleNames";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Administration > Users, built as AA's Users page (checked against AA's docs and live Control Room, UiPath's accounts
- * and Blue Prism's user management, 31 Oct 2026): search in a chosen field, status and role filters, a column chooser;
- * for the selected people: enable, disable, delete, export. A person's details open from their row, in AA's order
- * (general details, roles, default runner), with Blue Prism's Unlock and the password and two-step resets. Create
+ * Manage > Users (reviewed 31 Oct 2026): search in a chosen field, status and role filters, a column chooser;
+ * for the selected people: enable, disable, delete, export. A person's details open from their row, in order
+ * (general details, roles, default runner), with Unlock and the password and two-step resets. Create
  * user shows the temporary password once; they choose their own at the first sign-in.
  * Laid out as the design plan's list pattern (step 3, approved on the canvas): a title row with a count, one toolbar
  * (search, filter chips, Columns, Export, refresh), Enable / Disable / Delete in a blue bar only while rows are ticked,
  * a compact table with one status pill style and a ⋯ menu per row, and a pager under it.
- * Review round 2 (1 Nov 2026): a person opens as their own page (Details; Sign-in and security), as AA's user page, and
+ * Review round 2 (1 Nov 2026): a person opens as their own page (Details; Sign-in and security), and
  * resetting a password or two-step sign-in asks first, from the list and from the page.
  */
 type Col = { key: string; label: string; cell: (u: CrPerson, runner: string) => string };
@@ -43,9 +44,13 @@ const COLS: Col[] = [
   { key: "created", label: "Created", cell: (u) => when(u.created) },
   { key: "description", label: "Description", cell: (u) => u.description ?? "" },
 ];
-/** The fields the search box can look in, as AA's search chooser. */
+/** The fields the search box can look in. */
 const SEARCH_IN: [string, string][] = [["any", "Any field"], ["username", "User name"], ["name", "Name"], ["email", "E-mail"], ["description", "Description"]];
-const PAGE_SIZES = [25, 50, 100];
+/** Group by, one line each (Phase 3.1); Role is the main role. */
+const USER_GROUPS: GroupChoice<CrPerson>[] = [
+  { key: "role", label: "Role", value: (u) => roleName(u.role) },
+  { key: "status", label: "Status", value: (u) => STATUS[stateOf(u)] },
+];
 const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -65,6 +70,8 @@ const HELP: HelpTopic = { title: "Users",
       + "their next sign-in. You are asked first." },
     { name: "Columns", text: "Chooses which columns the list shows, for example Default runner, Two-step sign-in or Last sign-in." },
     { name: "Export CSV", text: "Saves the people shown, or only the selected ones, as a CSV file." },
+    { name: "Filters and Group by", text: "The line above the list names each filter in use: × takes one off, Clear all shows everyone again. "
+      + "Group by puts the people under a heading per main role or status, with a count. The address keeps them, so a link opens the same list." },
   ] };
 
 const HELP_USER: HelpTopic = { title: "User",
@@ -91,15 +98,18 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   const [roles, setRoles] = useState<string[]>([]);
   const [runners, setRunners] = useState<Runner[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [searchIn, setSearchIn] = useState("any");
-  const [f, setF] = useState<Record<string, string>>({});
-  const [offset, setOffset] = useState(0);
-  const [pageSize, setPageSize] = usePersistent("users.pageSize", 25);
+  // the list in the address (Phase 3.1): #/users?searchIn=email&q=…&status=locked&role=admin&group=role&page=2
+  const list = useListState({ page: "users", keys: ["searchIn", "q", "status", "role", "group", "page"], defaults: { searchIn: "any" }, text: ["q"] });
+  const f = list.values;
+  const searchIn = SEARCH_IN.some(([k]) => k === f.searchIn) ? f.searchIn : "any";
+  const [pageSize, setPageSize] = useRowsPerPage("users", 25);
+  const group = groupChoice(USER_GROUPS, f.group);
+  const [folded, fold] = useFolded(f.group);
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<null | { kind: "columns" | "create" | "delete" } | { kind: "password"; username: string; password: string }>(null);
   const [openId, setOpenId] = useState<string | null>(null);   // a person's own page, in place of the list
   // #/users?user=<name> (a role's Held by) opens that person once the list is read
-  const [linked, setLinked] = useState(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("user"));
+  const [linked, setLinked] = useState(() => addressQuery().get("user"));
   const [ask, setAsk] = useState<Ask | null>(null);   // a reset, asked first
   const canRunners = user.permissions.includes("devices.view");
 
@@ -120,7 +130,7 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
     const p = people.find((x) => x.username === linked);
     if (p) setOpenId(p.id);
     setLinked(null);
-    if (location.hash.includes("?")) history.replaceState(null, "", "#/users");
+    setAddressKeys("users", { user: null });   // the address keeps the list's own keys
   }, [linked, people]);
 
   const shown = useMemo(() => {
@@ -128,12 +138,17 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
     const fields = (u: CrPerson) => searchIn === "any" ? [u.username, u.display_name, fullName(u), u.email, u.description].join(" ")
       : searchIn === "name" ? fullName(u) + " " + (u.display_name ?? "") : String((u as Record<string, unknown>)[searchIn] ?? "");
     return (people ?? []).filter((u) => (!text || fields(u).toLowerCase().includes(text))
-      && (!f.status || stateOf(u) === f.status) && (!f.role || (u.roles ?? [u.role]).includes(f.role)));
-  }, [people, f, searchIn]);
-  const page = shown.slice(offset, offset + pageSize);
+      && choiceHas(f.status, stateOf(u)) && (!f.role || choicesOf(f.role).some((r) => (u.roles ?? [u.role]).includes(r))));
+  }, [people, f.q, f.status, f.role, searchIn]);
+  const page = pageRows(shown, list.page, pageSize);
   const chosen = (people ?? []).filter((u) => selected.includes(u.id));
   const cols = COLS.filter((c) => !hidden.includes(c.key) && (c.key !== "runner" || canRunners));
-  const setFilter = (k: string, v: string) => { setF({ ...f, [k]: v }); setOffset(0); };
+  const setFilter = (k: string, v: string) => list.set({ [k]: v });
+  const chips = chipsOf(list, [
+    { key: "q", label: "Search", text: (v) => (searchIn === "any" ? "" : (SEARCH_IN.find(([k]) => k === searchIn)?.[1] ?? "") + " has ") + v },
+    { key: "status", label: "Status", options: Object.entries(STATUS).map(([value, label]) => ({ value, label })) },
+    { key: "role", label: "Role", text: (v) => choicesOf(v).map(roleName).join(", ") },
+  ]);
 
   /** One action on each selected person; counts what worked and shows the first failure. */
   const each = async (what: string, fn: (u: CrPerson) => Promise<unknown>) => {
@@ -154,7 +169,6 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
 
   const active = (people ?? []).filter((u) => u.enabled).length;
   const locked = (people ?? []).filter((u) => stateOf(u) === "locked").length;
-  const filtered = Object.values(f).some(Boolean);
   const reset = (a: Ask) => { setAsk(null); if (a.kind === "password") api.resetPassword(a.id).then((p) => { onNotice("Reset the password of " + a.username + "."); setDialog({ kind: "password", username: a.username, password: p.temporary_password }); load(); },
     (e) => setError(message(e))); else one("Two-step sign-in reset for " + a.username + "; they set it up again.", () => api.resetTwoStep(a.id)); };
   const one = (what: string, fn: () => Promise<unknown>) => fn().then(() => { onNotice(what); load(); }, (e) => setError(message(e)));
@@ -190,30 +204,29 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-users-title">
       <header className="cc-list-head">
-        <h1 id="cc-users-title">Users</h1>
+        <PageTitle id="cc-users-title" name="Users" />
         <HelpButton topic={HELP} /><PageIntro k="page:users" />
         {people && <span className="cc-list-count">{people.length} {people.length === 1 ? "person" : "people"} · {active} active{locked ? " · " + locked + " locked" : ""}</span>}
         <span className="ov-fill" />
         <Button kind="primary" onClick={() => setDialog({ kind: "create" })}>Create user</Button>
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <Select aria-label="Search in" value={searchIn} onChange={(e) => { setSearchIn(e.target.value); setOffset(0); }} options={SEARCH_IN.map(([value, label]) => ({ value, label }))} />
+          <Select aria-label="Search in" value={searchIn} onChange={(e) => list.set({ searchIn: e.target.value })} options={SEARCH_IN.map(([value, label]) => ({ value, label }))} />
           <span className="cc-list-search"><TextInput type="search" aria-label="Search users" placeholder="Search users" value={f.q ?? ""} onChange={(e) => setFilter("q", e.target.value)} /></span>
-          <span className={"cc-chip" + (f.status ? " is-on" : "")}><Select aria-label="Status" value={f.status ?? ""} onChange={(e) => setFilter("status", e.target.value)}
-            options={[{ value: "", label: "Status: Any" }, ...Object.entries(STATUS).map(([value, label]) => ({ value, label: "Status: " + label }))]} /></span>
-          {roles.length > 0 && <span className={"cc-chip" + (f.role ? " is-on" : "")}><Select aria-label="Role" value={f.role ?? ""} onChange={(e) => setFilter("role", e.target.value)}
-            options={[{ value: "", label: "Role: Any" }, ...roles.map((r) => ({ value: r, label: "Role: " + roleName(r) }))]} /></span>}
-          {filtered && <Button kind="plain" onClick={() => { setF({}); setOffset(0); }}>Clear filters</Button>}
+          <ChoiceFilter label="Status" value={choicesOf(f.status)} onChange={(v) => setFilter("status", choiceText(v))} options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))} />
+          {roles.length > 0 && <ChoiceFilter label="Role" value={choicesOf(f.role)} onChange={(v) => setFilter("role", choiceText(v))} options={roles.map((r) => ({ value: r, label: roleName(r) }))} />}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Users list tools">
+          <GroupBy choices={USER_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
           <Button kind="plain" onClick={() => setDialog({ kind: "columns" })}>Columns</Button>
           <Button kind="plain" onClick={exportCsv}>{chosen.length ? "Export selected" : "Export CSV"}</Button>
           <RefreshButton onClick={load} />
         </div>
       </div>
       <div className="cc-list-panel">
+        <FilterSummary table="Users list" shown={shown.length} total={people?.length ?? null} noun={["person", "people"]} chips={chips} onClear={() => list.reset(["searchIn", "group"])} />
         {ask && <AskBar ask={ask} onYes={() => reset(ask)} onNo={() => setAsk(null)} />}
         {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="User actions">
           <strong>{chosen.length} selected</strong>
@@ -231,27 +244,20 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>
             </tr></thead>
             <tbody>
-              {page.map((u) => (
+              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: cols.length + 2, row: (u) => (
                 <tr key={u.id} className={selected.includes(u.id) ? "is-selected" : ""} onClick={rowClick(() => setOpenId(u.id))}>
                   <td className="cc-check"><input type="checkbox" aria-label={"Select " + u.username} checked={selected.includes(u.id)}
                     onChange={(e) => setSelected(e.target.checked ? [...selected, u.id] : selected.filter((x) => x !== u.id))} /></td>
                   {cols.map((c) => <td key={c.key}>{cell(c, u)}</td>)}
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + u.username} items={rowMenu(u)} /></td>
                 </tr>
-              ))}
+              ) })}
               {people && !shown.length && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none">No users match these filters.</td></tr>}
               {!people && !error && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {people && <div className="cc-list-pager">
-          <span>{shown.length ? (offset + 1) + "–" + Math.min(offset + pageSize, shown.length) + " of " + shown.length : "0 of 0"}{filtered ? " matching · " + people.length + " in all" : ""}</span>
-          <span className="ov-fill" />
-          <label className="cc-list-rows">Rows per page <select aria-label="Rows per page" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setOffset(0); }}>
-            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-          <button type="button" className="cc-list-icon" aria-label="Previous page" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>‹</button>
-          <button type="button" className="cc-list-icon" aria-label="Next page" disabled={offset + pageSize >= shown.length} onClick={() => setOffset(offset + pageSize)}>›</button>
-        </div>}
+        {people && <Pager total={shown.length} page={list.page} size={pageSize} onPage={list.setPage} onSize={setPageSize} />}
       </div>
       {people && people.length === 1 && <p className="cc-list-hint">You are the only person here. <button type="button" className="cc-link" onClick={() => setDialog({ kind: "create" })}>Create a user</button> for each colleague,
         or turn on single sign-on in <a href="#/settings">Settings</a>.</p>}
@@ -324,7 +330,7 @@ function AskBar({ ask, onYes, onNo }: { ask: Ask; onYes: () => void; onNo: () =>
     <Button kind="danger" onClick={onYes}>Reset</Button><Button kind="plain" onClick={onNo}>Cancel</Button></div>;
 }
 
-/** A person's own page, as AA's user page: their details, roles and default runner to change; then sign-in and security. */
+/** A person's own page: their details, roles and default runner to change; then sign-in and security. */
 function UserPage({ api, id, self, roles, runners, onClose, onChanged, onPassword }:
   { api: CrApi; id: string; self: string; roles: string[]; runners: Runner[] | null; onClose: () => void; onChanged: (t: string) => void;
     onPassword: (username: string, password: string) => void }) {

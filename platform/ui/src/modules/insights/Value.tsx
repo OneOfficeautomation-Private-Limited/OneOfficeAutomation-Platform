@@ -2,12 +2,13 @@ import "./consoleApi";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
 import type { ValueReport, ValueRow } from "./consoleApi";
-import { Button, Dialog, Field, HelpButton, Select, TextInput, usePersistent, type HelpTopic, PageError } from "../../components";
+import { Button, DateRange, Dialog, Field, HelpButton, TextInput, rangeParams, rangeShort, usePersistent, type DateRangeValue, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
+import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Operational Insights > Value, as AA's Center of Excellence dashboard and UiPath Insights' Business ROI (checked
+ * Monitor > Value (reviewed
  * 31 Oct 2026): the manual work the agents' successful runs saved over a period, in hours and money (the hourly cost and
  * currency in Settings), compared with the period before; per day, per top folder and per agent, with each agent's
  * minutes saved per run (its own, or the default) changed in place by people who may put versions in production.
@@ -16,7 +17,6 @@ import { PageIntro } from "../../shell/PageIntro";
  * tabbed panel, one line per row; minutes saved changed in a small dialog from the row or its menu; a folder row shows
  * that folder's agents.
  */
-const PERIODS: [string, string][] = [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last year"], ["year", "This year"]];
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -47,8 +47,8 @@ const HELP: HelpTopic = { title: "Value",
     { name: "Change savings…", text: "Click an agent, or use its ⋯ menu, to set its own minutes saved, its own cost of an hour and the runs a month "
       + "expected; leave a box empty to use the default. Needs permission to set savings (or to put versions in production)." },
     { name: "Its runs in Agent Activity", text: "Lists the agent's successful runs, the ones counted here." },
-    { name: "This year's goal", text: "A goal in hours or money for the year, with what is saved so far and where this pace ends by 31 December "
-      + "(UiPath's Business ROI). Set it with Set the goal…; needs permission to set savings." },
+    { name: "This year's goal", text: "A goal in hours or money for the year, with what is saved so far and where this pace ends by 31 December. "
+      + "Set it with Set the goal…; needs permission to set savings." },
     { name: "By work queue", text: "Work done through a queue counts each item at the queue's minutes saved and cost of an hour, when they are set, instead of "
       + "its agent's; so an agent working a queue is not counted twice." },
     { name: "Estimated and Actual a month", text: "Estimated: the runs a month expected when the agent was approved, times its minutes saved. Actual: the hours "
@@ -56,7 +56,7 @@ const HELP: HelpTopic = { title: "Value",
   ] };
 
 export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user: CrUser; onNotice: (t: string) => void; title?: string; tabs?: ReactNode }) {
-  const [days, setDays] = usePersistent("value.days", "30");
+  const [range, setRange] = usePersistent<DateRangeValue>("value.range", { key: "30d" });
   const [tab, setTab] = useState<"agents" | "queues" | "folders">("agents");
   const [folder, setFolder] = useState("");   // By agent, only this top folder's agents (a folder row's choice)
   const [v, setV] = useState<ValueReport | null>(null);
@@ -65,14 +65,13 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
   const [editingQueue, setEditingQueue] = useState<Queue | null>(null);
   const [goal, setGoal] = useState(false);
   const can = (p: string) => user.permissions.includes(p);
-  const canAdmin = can("insights.admin");   // savings and the goal (AA's Insight admin)
+  const canAdmin = can("insights.admin");   // savings and the goal
   const canChange = canAdmin || can("repo.production");
 
   const load = useCallback(() => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const jan1 = new Date(new Date().getFullYear(), 0, 1).toISOString();
-    return api.value(days === "year" ? { from: jan1, tz } : { days, tz }).then((r) => { setV(r); setError(null); }, (e) => setError(message(e)));
-  }, [api, days]);
+    return api.value({ ...rangeParams(range), tz }).then((r) => { setV(r); setError(null); }, (e) => setError(message(e)));
+  }, [api, range]);
   useEffect(() => { load(); }, [load]);
 
   const money = (n: number) => {
@@ -80,7 +79,7 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
     try { return v.currency ? new Intl.NumberFormat(undefined, { style: "currency", currency: v.currency, maximumFractionDigits: 0 }).format(n) : n.toLocaleString(); }
     catch { return n.toLocaleString() + " " + v.currency; }
   };
-  const label = PERIODS.find(([d]) => d === days)?.[1].toLowerCase() ?? "";
+  const label = rangeShort(range);
   const unvalued = v ? v.agents.filter((a) => !a.own_value).length : 0;
   // a long period shows weeks (Monday first) rather than days
   const series = !v ? [] : v.by_day.length <= 45 ? v.by_day.map((d) => ({ label: d.day.slice(5), hours: d.hours })) : Object.entries(v.by_day.reduce<Record<string, number>>((acc, d) => {
@@ -101,13 +100,13 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-val-title">
       <header className="cc-list-head">
-        <h1 id="cc-val-title">{title ?? "Value"}</h1>
+        <PageTitle id="cc-val-title" name={title ?? "Value"} />
         <HelpButton topic={HELP} /><PageIntro k="page:business" />
-      </header>
+      </header><PageTabs />
       {tabs}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-chip"><Select aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)} options={PERIODS.map(([d, l]) => ({ value: d, label: l }))} /></span>
+          <DateRange label="Period" value={range} onChange={setRange} choices={["7d", "30d", "90d", "365d", "month", "last-month", "year", "custom"]} />
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="List tools"><RefreshButton onClick={load} /></div>
       </div>

@@ -18,11 +18,13 @@ export type Operations = { totals: RunStats; duration_distribution: { bucket: st
 /** Runner capacity for a period (GET analytics/capacity): busy time, share in use, waits to start, a weekday-by-hour use heatmap. */
 export type Capacity = { from: string; to: string; enabled_runners: number; busy_ms: number; use: number | null; full_time_people: number; avg_wait_ms: number | null;
   p95_wait_ms: number | null; waiting_now: number; runners: { device_id: string; busy_ms: number; runs: number; use: number; avg_wait_ms: number | null;
-    /** AA's Devices dashboard: its name and state now, how its runs ended, its last run and most common error. */
-    name?: string | null; os?: string | null; status?: string; success?: number; failed?: number; stopped?: number; last_run?: string | null; top_error?: string | null }[];
+    /** A runner: its name and state now, how its runs ended, its last run and most common error. */
+    name?: string | null; os?: string | null; status?: string; success?: number; failed?: number; stopped?: number; last_run?: string | null; top_error?: string | null;
+    /** Its CPU and memory over the period (kept every 5 minutes; null before any), and its share of time in use across the period (29 Nov 2026). */
+    cpu_avg?: number | null; cpu_peak?: number | null; mem_avg?: number | null; mem_peak?: number | null; trend?: number[] }[];
   heat: { time_zone: string; use: (number | null)[][] }; by_day: { day: string; busy_ms: number }[];
-  online?: number; offline?: number; schedules?: number; next_schedule?: string | null; top_errors?: { code: string; runs: number }[] };
-/** Audit figures for a period (GET analytics/audit), as AA's Audit dashboard. */
+  online?: number; offline?: number; schedules?: number; next_schedule?: string | null; top_errors?: { code: string; runs: number }[]; pool?: string | null };
+/** Audit figures for a period (GET analytics/audit), for the audit dashboard. */
 export type AuditFigures = { from: string; to: string; time_zone: string; entries: number; capped: boolean; people: number; sign_ins: number; failed_sign_ins: number;
   by_kind: { kind: string; entries: number }[]; by_actor: { actor: string; entries: number; is: "person" | "runner" | "system" }[];
   by_result: { result: string; entries: number }[]; by_day: { day: string; entries: number }[]; busiest_day: { day: string; entries: number } | null;
@@ -54,7 +56,7 @@ export type VariableProfile = { runs: number; variables: { variable: string; run
   kind?: string; sum?: number; distinct?: number; by_day?: { day: string; sum: number }[] }[];
   /** The latest 20 runs that returned values. */
   recent?: { id: string; status: string; created: string; outputs: Record<string, unknown> }[] };
-/** An alert rule: one condition watched once a minute, and who hears of it (Operational Insights > Alerts). */
+/** An alert rule: one condition watched once a minute, and who hears of it (Monitor > Alerts). */
 export type AlertRule = { id: string; name: string; kind: AlertKind; scope?: string | null; threshold?: number | null; window_minutes?: number | null; notify_to: string[];
   webhook_url?: string | null; severity: "warning" | "critical"; enabled: boolean; created_by?: string; updated?: string; updated_by?: string; last_checked?: string | null; open?: number };
 /** Run figures of a group: counts, success rate (of finished runs) and timing. */
@@ -66,8 +68,15 @@ export type ValueRow = { runs: number; minutes: number; hours: number; money: nu
 export type DashWidget = { title?: string; type?: "number" | "bars" | "line" | "table" | "pie"; source?: "kpi" | "runs" | "output"; kpi?: string; agg?: "sum" | "avg" | "count" | "min" | "max" | "last";
   metric?: "runs" | "success_rate" | "failed" | "avg_seconds" | "hours_saved"; bot?: string; group?: "none" | "day" | "week" | "month" | "agent" | "value"; by?: string; days?: number };
 
+/** Notify me (29 Nov 2026): one of a person's own notices, about an agent's runs or one run. */
+export type MyNotice = { id: string; name: string; kind: "run_failed" | "run_succeeded" | "run_ended"; scope: string; created?: string };
+
 declare module "../../api/cr" {
   interface CrApi {
+    /** Be told in one's own task inbox when the agent's runs fail, succeed or either, or when one run ends. */
+    notifyMe(target: { agent: string; on: "failure" | "success" | "either" } | { run: string }): Promise<{ ids: string[]; notices: MyNotice[] }>;
+    myNotices(): Promise<MyNotice[]>;
+    removeNotice(id: string): Promise<void>;
     acknowledgeAlerts(ids: string[]): Promise<{
       acknowledged: number;
     }>;
@@ -126,7 +135,7 @@ declare module "../../api/cr" {
     auditFigures(params: Record<string, string>): Promise<AuditFigures>;
     agentStats(path: string, days: string): Promise<AgentStats>;
     agentVariables(path: string, days: string): Promise<VariableProfile>;
-    /** One Operations list as CSV: most_run, longest, most_failed, by_runner, by_day, by_source or run_history. */
+    /** One Operations list as CSV: most_run, longest, most_failed, by_runner, by_day, by_source, run_history or runners (the Runners tab's table). */
     operationsCsv(report: string, params: Record<string, string>): Promise<string>;
     /** Operations figures for a period (days, or from and to) and filters (bot, device, user, source): only agents the caller may see. */
     operations(params: Record<string, string>): Promise<Operations>;
@@ -134,6 +143,9 @@ declare module "../../api/cr" {
 }
 
 CrApi.prototype.acknowledgeAlerts = function (ids: string[]) { return this.request<{ acknowledged: number }>("POST", "alerts/acknowledge", { ids }); };
+CrApi.prototype.notifyMe = function (target: Record<string, unknown>) { return this.request<{ ids: string[]; notices: MyNotice[] }>("POST", "alerts/notify-me", target); };
+CrApi.prototype.myNotices = async function () { return (await this.request<{ notices?: MyNotice[] }>("GET", "alerts/mine")).notices ?? []; };
+CrApi.prototype.removeNotice = async function (id: string) { await this.request("DELETE", "alerts/mine/" + encodeURIComponent(id)); };
 CrApi.prototype.alertRules = async function () { return (await this.request<{ rules?: AlertRule[] }>("GET", "alert-rules")).rules ?? []; };
 CrApi.prototype.saveAlertRule = function (id: string | null, b: Record<string, unknown>) { return this.request<{ id: string }>(id ? "PUT" : "POST", "alert-rules" + (id ? "/" + encodeURIComponent(id) : ""), b); };
 CrApi.prototype.setAlertRuleEnabled = async function (id: string, enabled: boolean) { await this.request("PATCH", "alert-rules/" + encodeURIComponent(id), { enabled }); };

@@ -369,7 +369,7 @@ public final class Expressions {
     /** A path as earlier agents wrote it, whose [index] may hold a variable: $policy.rates[$reason]. */
     private static final String EARLIER_PATH = "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+|\\[[^\\]]+\\])*";
     /**
-     * A whole value that is one variable: $path$ (as AA writes it, 14 Nov 2026) or $path (earlier agents, read as
+     * A whole value that is one variable: $path$ (14 Nov 2026) or $path (earlier agents, read as
      * before); keeps its type (a Number stays a Number).
      */
     private static final Pattern REF = Pattern.compile("^\\$(?:" + PATH + "\\$?|" + EARLIER_PATH + ")$");

@@ -1583,8 +1583,8 @@ Forward an email to new recipients with an optional note above the original mess
 | Bcc | `bcc` | Any | No |  | Main | BCC address(es). |
 | Attachments | `attachments` | List | No |  | Main | File paths to attach (up to 3 MB each). |
 | Comment | `comment` | Text | No | (empty) | Main | Note added above the forwarded message. |
-| Body is HTML | `html` | Yes/No | No | No | Main | G3 (AA parity): the note is HTML (bold, links, lists), placed above the original message. |
-| If attachment missing | `if_attachment_missing` | Text | No | `fail` | More options | G3 (AA parity): when a file to attach is not there: stop the step, or send without it (logged). One of: `fail`, `skip` |
+| Body is HTML | `html` | Yes/No | No | No | Main | The note is HTML (bold, links, lists), placed above the original message. |
+| If attachment missing | `if_attachment_missing` | Text | No | `fail` | More options | When a file to attach is not there: stop the step, or send without it (logged). One of: `fail`, `skip` |
 | Importance | `importance` | Text | No | `normal` | More options | Importance shown to the recipients. One of: `low`, `normal`, `high` |
 | Mailbox | `mailbox` | Text | No | `me` | More options | Mailbox: me, or a user's email address (needs application permission). |
 | Endpoint address | `base_url` | Text | No | `https://graph.microsoft.com/v1.0` | More options | Graph endpoint; change only for national clouds or testing. |
@@ -1788,9 +1788,9 @@ Reply to the sender of an email, or to everyone on it, with a note above the ori
 | Bcc | `bcc` | Any | No |  | Main | BCC address(es). |
 | Attachments | `attachments` | List | No |  | Main | File paths to attach (up to 3 MB each). |
 | Comment | `comment` | Text | Yes |  | Main | Reply text. |
-| Body is HTML | `html` | Yes/No | No | No | Main | G3 (AA parity): the note is HTML (bold, links, lists), placed above the original message. |
+| Body is HTML | `html` | Yes/No | No | No | Main | The note is HTML (bold, links, lists), placed above the original message. |
 | Exclude sender | `exclude_sender` | Yes/No | No | No | More options | Reply all only: leave the original sender out and reply to the other recipients. |
-| If attachment missing | `if_attachment_missing` | Text | No | `fail` | More options | G3 (AA parity): when a file to attach is not there: stop the step, or send without it (logged). One of: `fail`, `skip` |
+| If attachment missing | `if_attachment_missing` | Text | No | `fail` | More options | When a file to attach is not there: stop the step, or send without it (logged). One of: `fail`, `skip` |
 | Importance | `importance` | Text | No | `normal` | More options | Importance shown to the recipients. One of: `low`, `normal`, `high` |
 | Mailbox | `mailbox` | Text | No | `me` | More options | Mailbox: me, or a user's email address (needs application permission). |
 | Endpoint address | `base_url` | Text | No | `https://graph.microsoft.com/v1.0` | More options | Graph endpoint; change only for national clouds or testing. |

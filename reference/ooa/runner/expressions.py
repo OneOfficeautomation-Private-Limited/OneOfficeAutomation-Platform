@@ -698,7 +698,7 @@ def evaluate(src: str, lookup: Callable[[str], Any]):
 _PATH = r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+|\[[^\]$]+\])*"
 # A path as earlier agents wrote it, whose [index] may hold a variable: $policy.rates[$reason].
 _EARLIER_PATH = r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+|\[[^\]]+\])*"
-# A whole value that is one variable: $path$ (as AA writes it, 14 Nov 2026) or $path (earlier agents, read as before);
+# A whole value that is one variable: $path$ (written this way since 14 Nov 2026) or $path (earlier agents, read as before);
 # keeps its type (a Number stays a Number). Matched with fullmatch, as the Java runner's matches().
 _REF = re.compile(r"\$(?:" + _PATH + r"\$?|" + _EARLIER_PATH + r")")
 # In text, ${expression} or $path$ is replaced by the value as text; a $ without a closing $ stays as it is, and so does

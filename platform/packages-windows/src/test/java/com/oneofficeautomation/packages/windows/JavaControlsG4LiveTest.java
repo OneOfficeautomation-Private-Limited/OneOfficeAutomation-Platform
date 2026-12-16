@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G4 (AA parity, 22 Nov 2026): the Java control actions against a real Swing application: radio and check box states,
+ * G4 (22 Nov 2026): the Java control actions against a real Swing application: radio and check box states,
  * a combo box by text and position, a table's cells (read, find, set), a tree path, a menu path, a slider, scrolling a
  * long list, names and values of the children, and the control at a point (what Pick captures).
  */

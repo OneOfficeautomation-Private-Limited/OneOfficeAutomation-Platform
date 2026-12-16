@@ -4,13 +4,15 @@ import { Button, Dialog, Field, Select, Tabs, TabPanel, TextInput } from "../com
 import { HelpLinks } from "../shell/HelpLinks";
 import { when } from "./ListParts";
 import { RunnerDownload } from "./Devices";
+import { OpenStudioHint, OpenStudioLink } from "./OpenStudio";
+import { modulePart } from "../modules/pages";
 
 /**
- * My account (13 Nov 2026 round 3, item 9, stage A), as AA's user menu: My profile (who you are here, your roles,
+ * My account (13 Nov 2026 round 3, item 9, stage A), from the user menu: My profile (who you are here, your roles,
  * teams and licence seat, how you sign in, where you are signed in now) and My devices (your default runner and the
  * runners you work with, whether each is online). What the account menu held (API keys, password, two-step sign-in,
  * phone notifications) opens from here too.
- * Stage B (as AA's My settings): edit your first name, last name and contact e-mail; Choose your default runner;
+ * Stage B (My settings): edit your first name, last name and contact e-mail; Choose your default runner;
  * Connect to my computer (a one-hour key for your own runner); and Device credentials, the Windows sign-in your
  * unattended runs use, kept encrypted for you alone, checked on a runner (Check) or set as its Windows sign-in after a
  * restart (Use for automatic sign-in).
@@ -18,9 +20,13 @@ import { RunnerDownload } from "./Devices";
 const roleWords = (r: string) => r.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const statusWords: Record<string, string> = { online: "Online", offline: "Offline", disabled: "Switched off", "out of service": "Out of service" };
 
-export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep, onPhone, startTab = "profile" }:
-  { api: CrApi; onClose: () => void; onApiKeys: () => void; onPassword: () => void; onTwoStep: () => void; onPhone: () => void; startTab?: "profile" | "devices" }) {
-  const [tab, setTab] = useState(startTab);
+/** My account > AI assistants (S2, 20 Nov 2026): the One Chat module's part, there only with that module. */
+const AssistantPrefs = modulePart<{ api: CrApi; onNotice: (t: string) => void; onError: (e: unknown) => void }>("assistant-prefs");
+
+export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep, onPhone, startTab = "profile", studio }:
+  { api: CrApi; onClose: () => void; onApiKeys: () => void; onPassword: () => void; onTwoStep: () => void; onPhone: () => void; startTab?: "profile" | "devices" | "assistants";
+    /** Whether this server serves OneAgentStudio itself; false shows Open OneAgentStudio (S1), unknown shows nothing. */ studio?: boolean }) {
+  const [tab, setTab] = useState<"profile" | "devices" | "assistants">(startTab);
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [sessions, setSessions] = useState<MySession[] | null>(null);
   const [devices, setDevices] = useState<MyDevices | null>(null);
@@ -54,8 +60,8 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
       footer={<Button kind="primary" onClick={onClose}>Close</Button>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {notice && <p className="cc-ok" role="status">{notice}</p>}
-      <Tabs label="My account" value={tab} onChange={(v) => setTab(v as "profile" | "devices")}
-        tabs={[{ value: "profile", label: "My profile" }, { value: "devices", label: "My devices" }]}>
+      <Tabs label="My account" value={tab} onChange={(v) => setTab(v as "profile" | "devices" | "assistants")}
+        tabs={[{ value: "profile", label: "My profile" }, { value: "devices", label: "My devices" }, ...(AssistantPrefs ? [{ value: "assistants", label: "AI assistants" }] : [])]}>
         <TabPanel value="profile">
           {!profile ? <p className="st-muted" role="status">Loading…</p> : <>
             <dl className="cc-dl cc-my-dl">
@@ -63,7 +69,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
               {row("User name", profile.username)}
               {row("E-mail", profile.email)}
               {row("Roles", profile.roles.map(roleWords).join(", "))}
-              {row("What you may do", profile.permissions.length + " permissions (Administration > Roles lists them)")}
+              {row("What you may do", profile.permissions.length + " permissions (Manage > Roles lists them)")}
               {row("Teams", profile.teams.length ? profile.teams.map((t) => t.name + (t.lead ? " (lead)" : "")).join(", ") : "None")}
               {row("Licence seat", profile.license_seats.length ? profile.license_seats.map(roleWords).join(", ") : "None assigned")}
               {row("Signs in with", profile.sign_in)}
@@ -100,7 +106,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
           {!devices ? <p className="st-muted" role="status">Loading…</p> : <>
             {devices.hint && <p className="st-alert" role="note">{devices.hint}</p>}
             {devices.runners.length === 0
-              ? <p className="cc-none">No runner is set up for you yet. An administrator makes one your default runner in Administration &gt; Users, or adds you as a default user of a runner in Manage &gt; Runner Machines.</p>
+              ? <p className="cc-none">No runner is set up for you yet. An administrator makes one your default runner in Manage &gt; Users, or adds you as a default user of a runner in Run &gt; Runner Machines.</p>
               : <table className="st-table" aria-label="My runners">
                 <thead><tr><th scope="col">Runner</th><th scope="col">Status</th><th scope="col">Computer</th><th scope="col">Version</th><th scope="col">Last seen</th><th scope="col">Used as</th></tr></thead>
                 <tbody>{devices.runners.map((r) => <tr key={r.id}><td><strong>{r.name}</strong></td>
@@ -111,7 +117,9 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
             <div className="cc-my-actions">
               {devices.can_choose && <Button kind="secondary" onClick={choose}>Choose default runner</Button>}
               {devices.can_connect && <Button kind="secondary" onClick={() => api.connectKey().then((k) => setConnect({ key: k.key }), fail)}>Connect to my computer</Button>}
+              {studio === false && <OpenStudioLink />}
             </div>
+            {studio === false && <OpenStudioHint connect={devices.can_connect} />}
             {choices && <div className="cc-my-form" role="group" aria-label="Choose default runner">
               <Field label="Default runner">{(id) => <Select id={id} value={chosen} onChange={(e) => setChosen(e.target.value)}
                 options={[{ value: "", label: "Choose a runner" }, ...choices.map((c) => ({ value: c.id, label: c.name + (c.computer ? " (" + c.computer + ")" : "") }))]} />}</Field>
@@ -143,6 +151,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
             </table>}
           </>}
         </TabPanel>
+        {AssistantPrefs && <TabPanel value="assistants"><AssistantPrefs api={api} onNotice={setNotice} onError={fail} /></TabPanel>}
       </Tabs>
     </Dialog>
   );

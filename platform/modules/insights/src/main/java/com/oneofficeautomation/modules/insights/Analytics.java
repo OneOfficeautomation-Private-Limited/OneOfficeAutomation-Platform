@@ -22,9 +22,21 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  */
 public final class Analytics {
     public static final int MAX_ROWS = 200_000;
+    /** How many points a runner's busy trend has across the period (Runners tab, 29 Nov 2026). */
+    public static final int TREND_POINTS = 20;
+
+    /** A runner pool's runners, or null for all runners (no pool given); an unknown pool is refused. */
+    Set<String> poolDevices(String pool) {
+        if (pool == null || pool.isBlank()) return null;
+        Map<String, Object> p = db.one("SELECT devices FROM device_pools WHERE id = ?", pool.trim());
+        if (p == null) throw new OoaException("CR.NOT_FOUND", "Runner pool not found", "Pick a pool from the list.");
+        Set<String> out = new HashSet<>();
+        for (String d : String.valueOf(p.get("devices") == null ? "" : p.get("devices")).split(",")) if (!d.isBlank()) out.add(d.trim());
+        return out;
+    }
     public static final long[] BUCKETS = {60_000, 300_000, 900_000, 3_600_000};
     public static final List<String> BUCKET_LABELS = List.of("under 1 min", "1-5 min", "5-15 min", "15-60 min", "over 1 hour");
-    public static final List<String> REPORTS = List.of("most_run", "longest", "most_failed", "by_runner", "by_day", "by_source", "run_history");
+    public static final List<String> REPORTS = List.of("most_run", "longest", "most_failed", "by_runner", "by_day", "by_source", "run_history", "runners");
     private final ModuleContext ctx;
     private final Db db;
 
@@ -47,9 +59,17 @@ public final class Analytics {
         Instant from = pd[0], to = pd[1];
         List<String> where = new ArrayList<>(List.of("r.created >= ?", "r.created <= ?"));
         List<Object> p = new ArrayList<>(List.of(from, to));
-        for (String[] f : new String[][] {{"bot", "r.bot_path"}, {"device", "r.device_id"}, {"user", "r.requested_by"}})
-            if (q.get(f[0]) != null && !q.get(f[0]).isBlank()) { where.add(f[1] + " = ?"); p.add(q.get(f[0])); }
-        if (q.get("source") != null && !q.get("source").isBlank()) { where.add("r.source LIKE ?"); p.add(q.get("source") + "%"); }
+        // bot, device, user and source take one value or several as a comma list (tables and filters, item 2d)
+        for (String[] f : new String[][] {{"bot", "r.bot_path"}, {"device", "r.device_id"}, {"user", "r.requested_by"}}) {
+            List<String> v = listParam(q.get(f[0]));
+            if (!v.isEmpty()) where.add(sqlIn(f[1], v, p));
+        }
+        List<String> sources = listParam(q.get("source"));
+        if (!sources.isEmpty()) {
+            List<String> any = new ArrayList<>();
+            for (String s : sources) { any.add("r.source LIKE ?"); p.add(s + "%"); }
+            where.add("(" + String.join(" OR ", any) + ")");
+        }
         p.add(MAX_ROWS);
         Map<String, Map<String, String>> perms = ctx.folderEntries();
         List<String> mine = ctx.principalsOf(by.username(), by.role());
@@ -146,7 +166,7 @@ public final class Analytics {
         try { return tz == null || tz.isBlank() ? ZoneOffset.UTC : ZoneId.of(tz); } catch (DateTimeException e) { return ZoneOffset.UTC; }
     }
 
-    /** When runs start (Blue Prism's activity heatmap): runs and failed runs per weekday (Monday first) and hour, in the viewer's time zone. */
+    /** When runs start (an activity heatmap): runs and failed runs per weekday (Monday first) and hour, in the viewer's time zone. */
     public static Map<String, Object> byHour(List<Run> runs, ZoneId zone) {
         long[][] all = new long[7][24], failed = new long[7][24];
         for (Run r : runs) {
@@ -186,7 +206,7 @@ public final class Analytics {
         return out;
     }
 
-    /** Why runs failed, across all agents (AA's top failure reasons): each error code with its runs, agents and last time. */
+    /** Why runs failed, across all agents (the top failure reasons): each error code with its runs, agents and last time. */
     public static List<Map<String, Object>> failureReasons(List<Run> runs) {
         Map<String, List<Run>> g = new HashMap<>();
         for (Run r : runs) if ("failed".equals(r.status())) g.computeIfAbsent(r.errorCode() == null ? "UNKNOWN" : r.errorCode(), k -> new ArrayList<>()).add(r);
@@ -207,7 +227,7 @@ public final class Analytics {
     }
 
     /**
-     * Runner capacity (Blue Prism Hub's utilisation views, AA's Devices dashboard): for the period, each runner's busy
+     * Runner capacity (utilisation): for the period, each runner's busy
      * time (its runs' running time inside the period, a run still going counted up to now), its share of the period and
      * how long its runs waited to start; the share of all enabled runners' time in use per weekday and hour and the busy
      * hours per day (in the time zone tz); how long runs waited to start (average and 95%); and the busy time as full-time
@@ -225,13 +245,26 @@ public final class Analytics {
         Map<String, Long> perDay = new TreeMap<>();
         Map<String, long[]> per = new LinkedHashMap<>();   // device: busy ms, runs, wait ms total, waited runs
         List<Long> waits = new ArrayList<>();
-        for (Map<String, Object> d : db.query("SELECT id FROM devices WHERE enabled = ?", true)) per.put((String) d.get("id"), new long[4]);
+        // a runner pool (29 Nov 2026, step 8): only its runners count, in every figure
+        Set<String> pool = poolDevices(q.get("pool"));
+        for (Map<String, Object> d : db.query("SELECT id FROM devices WHERE enabled = ?", true))
+            if (pool == null || pool.contains((String) d.get("id"))) per.put((String) d.get("id"), new long[4]);
         int enabled = per.size();
+        long period0 = Math.max(1, Duration.between(from, to).toMillis()), bucket = Math.max(1, period0 / TREND_POINTS);
+        Map<String, long[]> trend = new HashMap<>();   // device: busy ms in each of TREND_POINTS equal parts of the period
         for (Map<String, Object> r : db.query("SELECT device_id, status, created, started, finished FROM runs WHERE started IS NOT NULL AND started < ? AND (finished IS NULL OR finished > ?) LIMIT " + MAX_ROWS, to, from)) {
             // a run that ended without a finish time (a lost runner) is not busy until now; only runs still going are (13 Nov 2026: 189.9%)
             if (r.get("finished") == null && !ACTIVE.contains(String.valueOf(r.get("status")))) continue;
+            if (pool != null && !pool.contains((String) r.get("device_id"))) continue;
             Instant s = Instant.parse(String.valueOf(r.get("started"))), e = r.get("finished") == null ? to : Instant.parse(String.valueOf(r.get("finished")));
             long[] c = per.computeIfAbsent((String) r.get("device_id"), k -> new long[4]);
+            long[] tr = trend.computeIfAbsent((String) r.get("device_id"), k -> new long[TREND_POINTS]);
+            for (long t0 = Math.max(s.toEpochMilli(), from.toEpochMilli()), t1 = Math.min(e.toEpochMilli(), to.toEpochMilli()); t0 < t1; ) {
+                int i = (int) Math.min(TREND_POINTS - 1, (t0 - from.toEpochMilli()) / bucket);
+                long end = i == TREND_POINTS - 1 ? t1 : Math.min(t1, from.toEpochMilli() + (i + 1) * bucket);
+                tr[i] += end - t0;
+                t0 = end;
+            }
             Instant created = Instant.parse(String.valueOf(r.get("created")));
             if (!created.isBefore(from)) { c[1]++; long w = Math.max(0, Duration.between(created, s).toMillis()); c[2] += w; c[3]++; waits.add(w); }
             Instant a = s.isBefore(from) ? from : s, z = e.isAfter(to) ? to : e;
@@ -248,13 +281,14 @@ public final class Analytics {
         }
         for (ZonedDateTime t = from.atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS); t.toInstant().isBefore(to); t = t.plusHours(1))
             slots[t.getDayOfWeek().getValue() - 1][t.getHour()]++;
-        // AA's Devices dashboard: how each runner's runs of the period ended, its last run and its most common error
+        // per runner: how each runner's runs of the period ended, its last run and its most common error
         Map<String, long[]> ends = new HashMap<>();   // device: succeeded, failed, stopped
         Map<String, String> lastRun = new HashMap<>();
         Map<String, Map<String, Long>> errors = new HashMap<>();
         Map<String, Long> allErrors = new HashMap<>();
         for (Map<String, Object> r : db.query("SELECT device_id, status, created, error FROM runs WHERE device_id IS NOT NULL AND created >= ? AND created <= ? LIMIT " + MAX_ROWS, from, to)) {
             String dev = (String) r.get("device_id"), status = String.valueOf(r.get("status")), created = String.valueOf(r.get("created"));
+            if (pool != null && !pool.contains(dev)) continue;
             per.computeIfAbsent(dev, k -> new long[4]);
             long[] e = ends.computeIfAbsent(dev, k -> new long[3]);
             if (status.equals("success")) e[0]++; else if (status.equals("failed")) e[1]++; else if (status.equals("stopped")) e[2]++;
@@ -272,7 +306,13 @@ public final class Analytics {
             if (!Boolean.TRUE.equals(d.get("enabled"))) continue;
             if (d.get("last_seen") != null && Instant.parse(d.get("last_seen").toString()).isAfter(now().minus(ONLINE))) online++; else offline++;
         }
-        long period = Math.max(1, Duration.between(from, to).toMillis()), total = 0;
+        long period = period0, total = 0;
+        Map<String, long[]> usage = new HashMap<>();   // device: cpu sum, cpu n, cpu peak, mem sum, mem n, mem peak
+        for (Map<String, Object> x : db.query("SELECT device_id, cpu_pct, mem_pct FROM runner_samples WHERE ts >= ? AND ts <= ? LIMIT " + MAX_ROWS, from, to)) {
+            long[] u = usage.computeIfAbsent((String) x.get("device_id"), k -> new long[6]);
+            if (x.get("cpu_pct") instanceof Number c) { u[0] += c.longValue(); u[1]++; u[2] = Math.max(u[2], c.longValue()); }
+            if (x.get("mem_pct") instanceof Number mm) { u[3] += mm.longValue(); u[4]++; u[5] = Math.max(u[5], mm.longValue()); }
+        }
         List<Map<String, Object>> runners = new ArrayList<>();
         for (var e : per.entrySet()) {
             long[] c = e.getValue();
@@ -290,6 +330,19 @@ public final class Analytics {
             m.put("success", end[0]); m.put("failed", end[1]); m.put("stopped", end[2]);
             m.put("last_run", lastRun.get(e.getKey()));
             m.put("top_error", errors.getOrDefault(e.getKey(), Map.of()).entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null));
+            // its CPU and memory over the period (kept every 5 minutes) and how busy it was across the period
+            long[] u = usage.get(e.getKey());
+            m.put("cpu_avg", u == null || u[1] == 0 ? null : u[0] / u[1]);
+            m.put("cpu_peak", u == null || u[1] == 0 ? null : u[2]);
+            m.put("mem_avg", u == null || u[4] == 0 ? null : u[3] / u[4]);
+            m.put("mem_peak", u == null || u[4] == 0 ? null : u[5]);
+            long[] tr = trend.getOrDefault(e.getKey(), new long[TREND_POINTS]);
+            List<Double> points = new ArrayList<>();
+            for (int i = 0; i < TREND_POINTS; i++) {
+                long len = i == TREND_POINTS - 1 ? period0 - bucket * (TREND_POINTS - 1) : bucket;
+                points.add(Math.min(100.0, Math.round(1000.0 * tr[i] / Math.max(1, len)) / 10.0));
+            }
+            m.put("trend", points);
             runners.add(m);
         }
         runners.sort(by("busy_ms"));
@@ -320,6 +373,7 @@ public final class Analytics {
             .forEach(x -> top.add(Map.of("code", x.getKey(), "runs", x.getValue())));
         m.put("top_errors", top);
         m.put("heat", Map.of("time_zone", zone.getId(), "use", heat));
+        m.put("pool", q.get("pool") == null || q.get("pool").isBlank() ? null : q.get("pool"));
         List<Object> days = new ArrayList<>();
         for (var e : perDay.entrySet()) days.add(Map.of("day", e.getKey(), "busy_ms", e.getValue()));
         m.put("by_day", days);
@@ -333,7 +387,7 @@ public final class Analytics {
     public static String runnerOf(String actor) { int i = actor.indexOf(" for "); return actor.startsWith("agent:") && i > 0 ? actor.substring(0, i) : actor; }
 
     /**
-     * Audit figures (AA's Audit dashboard): for the period, the audit entries by kind of activity (the part of the action
+     * Audit figures: for the period, the audit entries by kind of activity (the part of the action
      * before the dot), by who, with each one's kind (a person, a runner or the system; a runner once, whoever it acted
      * for), by result and by day (in tz); the people who acted (sign-in attempts with unknown names count too), the
      * sign-ins and failed sign-ins, the busiest day; and the latest entries that failed or were denied. Filters: actor
@@ -345,13 +399,24 @@ public final class Analytics {
         ZoneId zone = zone(q.get("tz"));
         List<String> parts = new ArrayList<>(List.of("ts >= ?", "ts <= ?"));
         List<Object> p = new ArrayList<>(List.of(pd[0], pd[1]));
-        if (q.get("actor") != null && !q.get("actor").isBlank()) {
-            String actor = q.get("actor");
-            if (actor.startsWith("agent:")) { parts.add("(actor = ? OR actor LIKE ?)"); p.add(actor); p.add(actor.replaceAll("[%_\\[\\]\\\\]", "_") + " for %"); }
-            else { parts.add("actor = ?"); p.add(actor); }
+        // who, kind and result take one value or several as a comma list
+        List<String> actors0 = listParam(q.get("actor"));
+        if (!actors0.isEmpty()) {
+            List<String> any = new ArrayList<>();
+            for (String actor : actors0) {
+                if (actor.startsWith("agent:")) { any.add("actor = ? OR actor LIKE ?"); p.add(actor); p.add(actor.replaceAll("[%_\\[\\]\\\\]", "_") + " for %"); }
+                else { any.add("actor = ?"); p.add(actor); }
+            }
+            parts.add("(" + String.join(" OR ", any) + ")");
         }
-        if (q.get("kind") != null && !q.get("kind").isBlank()) { parts.add("action LIKE ?"); p.add(q.get("kind").replaceAll("[%_\\\\]", "") + ".%"); }
-        if (q.get("result") != null && !q.get("result").isBlank()) { parts.add("result = ?"); p.add(q.get("result")); }
+        List<String> kinds0 = listParam(q.get("kind"));
+        if (!kinds0.isEmpty()) {
+            List<String> any = new ArrayList<>();
+            for (String k : kinds0) { any.add("action LIKE ?"); p.add(k.replaceAll("[%_\\\\]", "") + ".%"); }
+            parts.add("(" + String.join(" OR ", any) + ")");
+        }
+        List<String> results0 = listParam(q.get("result"));
+        if (!results0.isEmpty()) parts.add(sqlIn("result", results0, p));
         String where = String.join(" AND ", parts);
         Map<String, Long> kinds = new HashMap<>(), results = new HashMap<>(), days = new TreeMap<>();
         Map<String, Long> actors = new HashMap<>();
@@ -404,8 +469,8 @@ public final class Analytics {
     }
 
     /**
-     * Work queue insights (UiPath's queue monitoring and Queues SLA, Blue Prism's queue composition, AA's Workload
-     * dashboard): for each queue the caller may see, the items waiting now, overdue and at risk (waiting more than three
+     * Work queue insights (queue monitoring, service levels and queue composition):
+     * for each queue the caller may see, the items waiting now, overdue and at risk (waiting more than three
      * quarters of the target time), the oldest waiting; for the period, items added and finished, completed and failed,
      * the share finished within the target time, items finished an hour, average handling time (the run's running time)
      * and wait to start, the failures by error code, items added and finished per day (in tz); and the runners needed to
@@ -475,7 +540,7 @@ public final class Analytics {
     }
 
     /**
-     * Value (AA's Center of Excellence dashboard, UiPath Insights' Business ROI): for the period, the hours of manual work
+     * Value (return on investment): for the period, the hours of manual work
      * the agents' successful runs saved (each agent's minutes saved per run, or the default in Settings) and the money
      * (hours x the hourly cost in Settings), per agent and per top folder, per day (in tz), the same totals for the period
      * before, and the hours as full-time people (40 hours a week). A run counts once, so work queues are not counted
@@ -653,7 +718,7 @@ public final class Analytics {
     }
 
     /**
-     * Business > Agents (AA's Business dashboards): every agent the caller may see whose runs in the period returned
+     * Business > Agents: every agent the caller may see whose runs in the period returned
      * outputs, with the outputs' names (KPI-marked first), its runs, the runs that returned a value, and its last run.
      */
     @SuppressWarnings("unchecked")
@@ -698,7 +763,7 @@ public final class Analytics {
     }
 
     /**
-     * An agent's data profile (AA's data profile): for each output it returned in the period, its kind (number, text,
+     * An agent's data profile: for each output it returned in the period, its kind (number, text,
      * yes/no, list or mixed), how often it had a value, its ten most common values and how many different values; for
      * numbers the smallest, largest, average and total, and the total per day (in tz). Also the latest 20 runs' values.
      */
@@ -843,6 +908,18 @@ public final class Analytics {
             sb.append(ModuleContext.csvRow(List.of("run_id", "agent", "runner", "status", "created", "duration_ms", "source", "started_by", "error_code")));
             for (Run r : runs(by, q)) sb.append(ModuleContext.csvRow(Arrays.asList(r.id(), botName(r.bot()), r.deviceName() == null ? r.device() : r.deviceName(), r.status(), r.created(),
                     r.ms() == null ? "" : String.valueOf(r.ms()), r.source(), r.user(), r.errorCode() == null ? "" : r.errorCode())));
+            return sb.toString();
+        }
+        if (report.equals("runners")) {   // the Runners tab's table (29 Nov 2026): each runner's work, load and CPU and memory in the period
+            sb.append(ModuleContext.csvRow(List.of("runner", "status", "runs", "busy_ms", "time_in_use_pct", "avg_wait_ms", "cpu_avg_pct", "cpu_peak_pct", "mem_avg_pct", "mem_peak_pct",
+                    "success", "failed", "stopped", "top_error")));
+            for (Map<String, Object> r : (List<Map<String, Object>>) capacity(by, q).get("runners")) {
+                List<String> cells = new ArrayList<>();
+                cells.add(r.get("name") == null ? String.valueOf(r.get("device_id")) : String.valueOf(r.get("name")));
+                for (String k : List.of("status", "runs", "busy_ms", "use", "avg_wait_ms", "cpu_avg", "cpu_peak", "mem_avg", "mem_peak", "success", "failed", "stopped", "top_error"))
+                    cells.add(r.get(k) == null ? "" : String.valueOf(r.get(k)));
+                sb.append(ModuleContext.csvRow(cells));
+            }
             return sb.toString();
         }
         Map<String, String> all = new HashMap<>(q);

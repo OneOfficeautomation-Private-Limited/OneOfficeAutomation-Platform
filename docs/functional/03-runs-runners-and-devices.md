@@ -60,7 +60,7 @@ In this order; the first failing check refuses the run and nothing is queued:
 | Folder access of at least **run** on the agent's folder | `CR.FORBIDDEN` |
 | The mode is `unattended`, `attended` or `headless` | `CR.BAD_INPUT` |
 | A run-as user exists and is enabled; without a runner or pool, they have a default runner | `CR.NOT_FOUND`, `CR.NO_DEFAULT_RUNNER` |
-| A pool has an online runner | `CR.NO_RUNNER` (temporary error) |
+| A pool has an online runner whose version meets the agent's `requires.runtime` (when it has one) | `CR.NO_RUNNER` (temporary error) |
 | Only serverless Agent APIs may use One CommandCenter's virtual runner | `CR.BAD_INPUT` |
 | A callback URL is `http(s)://` | `CR.BAD_INPUT` |
 | The agent has a live production version and is not deleted | `CR.NO_PRODUCTION`, `CR.DELETED` |
@@ -83,7 +83,7 @@ The start is recorded in the Audit Trail (`run.start`) and the runner is woken a
 | `success` | Ended normally (including Stop agent with status success) | History |
 | `failed` | Ended with an error, or failed before it could start | History |
 | `stopped` | Stopped by a person (or a cancelled workflow) | History |
-| `suspended` | A long-running agent ended for now to wait (section 3.1); its runner is free; a new run carries on later | Agent Activity > Suspended |
+| `suspended` | A long-running agent ended for now to wait (section 3.1); its runner is free; a new run carries on later | Agent Activity > Suspended; also In progress as **Waiting for a person** when it waits for a task (section 3.2) |
 
 Transitions:
 
@@ -105,8 +105,7 @@ error}` (3 attempts, 1 s and 2 s apart; each delivery is audited).
 
 ### 3.1 Long-running agents: suspend and carry on (gap G36)
 
-An agent can wait for hours or days without holding a runner, as UiPath's long-running workflows do (OOA's own design;
-AA and Blue Prism builders split such work into separate runs by hand). The **Long-running agents** toolkit
+An agent can wait for hours or days without holding a runner. The **Long-running agents** toolkit
 (`ooa.longrunning`) has:
 
 | Step | What it does |
@@ -143,16 +142,47 @@ address), takes at most 64 KB and works once; with an IP allow list (Settings), 
 (`LONGRUN.NOT_AVAILABLE` in Studio and on the command line). Limits: waits and timeouts up to 365 days, saved values up
 to 1,000,000 characters, 20 callback URLs per run. Every suspend, callback, resume and cancel is audited.
 
+### 3.2 What the runs list shows (Phase 3.7)
+
+**Waiting for a person.** A suspended run whose open wait is a task (approval or form in the Task inbox) needs a person
+to carry on, so the runs list shows it as **Waiting for a person** in Agent Activity > In progress as well as in
+Suspended. Runs waiting for a time, a work item, another run or a callback carry on by themselves and stay only in
+Suspended. A resumed run keeps the status `suspended` but has no open wait, so it is not counted.
+
+- `GET /api/runs` takes `filter=progress` (queued and running runs plus runs waiting for a person; `filter=active` keeps
+  its old meaning) and the status value `waiting_person`, alone or in the status list.
+- With `filter=history` (runs that ended), `from` and `to` apply to when the run ended, as the Home figures count
+  (Phase 3.6); with the other filters they apply to when it was asked for.
+- Each row whose run has an open wait carries `waiting_for: {kind, ref}`, read for the whole page in one query. For a
+  task, `ref` is the task id; the **Waiting for** column links to it in the Task inbox (`#/inbox?task=ID`).
+- The In progress summary line adds "· N waiting for a person".
+
+**Healed steps.** When a captured object is found by a fallback locator instead of its first one (self-healing), the
+step's context records the heal (`ActionContext.healed(by)`) and the runner sends a `step.healed` event with `by` (the
+locator kind that found it) before the step's finished or failed event. One CommandCenter counts these events into
+`runs.healed_steps` when it stores them; a batch of events sent twice is counted once.
+
+- Rows carry `healed_steps`; `GET /api/runs` takes `healed=1` (runs with at least one healed step).
+- Completed runs show a **Healed** column ("2 steps", with the tip "Found by a fallback locator; update the captured
+  objects"). The run's step list marks each healed step and names the locator that found it.
+- Runners from before this change send no such event; their runs show nothing. Old runs are not searched.
+
+**Runner kind.** Rows carry the runner's `device_type`. The kind is **Serverless** for a serverless runner, otherwise it
+comes from the run mode (section 8): **Attended**, **Headless**, or **Unattended** when no mode is set. `GET /api/runs`
+takes `kind=` with a comma list of `attended`, `unattended`, `headless` and `serverless`. The **Runner kind** column is
+on both tabs, hidden at first (Columns shows it); the CSV export includes it.
+
 ## 4. What ends a run with an error before or during the run
 
 | Code | Cause |
 | --- | --- |
 | `CR.LICENSE_REQUIRED`, `CR.LICENSE_EXPIRED` | No seat for the runner, or the licence ended, when the run was claimed |
 | `RUN.TOOLKIT_MISSING` | The runner lacks a toolkit the agent or a child uses (listed) |
+| `RUN.RUNTIME_MISMATCH` | The runner's version does not meet the agent's `requires.runtime` (the message names both). **Run** in the console warns before the start when the chosen runner is too old |
 | `RUN.TOOLKIT_LOAD` | A custom toolkit's checksum or signature did not verify on the runner |
 | `RUN.NO_DESKTOP` | The agent uses the screen but the runner is locked or has no desktop |
 | `RUN.NEEDS_PERSON` | An unattended run reached a message box, prompt or file picker with no timeout, or a form |
-| `RUN.TIMEOUT` | The run passed its maximum duration (24 hours on a runner; serverless 5 minutes at first, up to 60 in Settings) |
+| `RUN.TIMEOUT` | The run passed its maximum duration: on a runner, the setting `run_max_hours` (1-168, default 24; runners older than this release ignore it and keep 24 hours); serverless 5 minutes at first, up to 60 in Settings |
 | `STEP.TIMEOUT` | One action passed its time limit |
 | `AGENT.LOST` | The runner stopped reporting for 2 minutes |
 | `AGENT.STOPPED` | The agent ran Stop agent with status failed |
@@ -201,7 +231,7 @@ answers as soon as a run of that runner is queued, paused, resumed or stopped.
 
 ## 9. Agent APIs and serverless Agent APIs
 
-An API task (Build > Agent APIs, `apitasks.manage`) puts an agent behind its own address and token.
+An API task (Run > Start agents > Agent APIs, `apitasks.manage`) puts an agent behind its own address and token.
 
 | Property | Rule |
 | --- | --- |
@@ -253,13 +283,13 @@ whose addresses you trust.
 | Maintenance | Connected, but takes no new work (Runners > Maintenance, `devices.manage`); see below |
 | Busy | Online, but above its CPU or memory limit, so it takes no new work until its use falls |
 
-**Maintenance** (as UiPath's maintenance mode; AA and Blue Prism have only disabling and retiring): choose whether the
+**Maintenance**: choose whether the
 runs going on now **finish** (`drain`) or are **stopped** after their current step (`stop`). Runs already queued for
 the runner wait until maintenance ends; pools send new runs to their other runners. Unlike a disabled runner, it stays
 connected, so its logs and screen can still be asked for. Starting and ending it are audited
 (`device.maintenance`, `device.maintenance_end`).
 
-**CPU and memory limits** (as AA's threshold settings): each runner reports its CPU and memory use (an average of about
+**CPU and memory limits**: each runner reports its CPU and memory use (an average of about
 the last 30 seconds) with its heartbeat. Above its limit it takes no new work and pools pass it by. The limits are
 Settings `runner_cpu_max` and `runner_mem_max` (%, 0: none, the default), or the runner's own (Update runners).
 
@@ -275,13 +305,15 @@ Runs already queued on an offline runner wait for it. A running run whose runner
   otherwise); with none, anyone who may start runs. Owners and holders of `pools.manage` always may.
 - A run, schedule, test, API task or workflow stage sent to a pool goes to its **least busy online, enabled runner**
   (fewest queued and running runs) at the moment it starts. With none online the start fails with `CR.NO_RUNNER`.
+- When the agent sets `requires.runtime` (the runner versions it needs), only runners whose version meets it are
+  picked; a runner with no known version is not.
 - Work queues process items only on **idle** pool runners (nothing queued or running).
 - A pool still used by a work queue cannot be deleted.
 
 ## 13. Default runners, single-user and multi-user runners
 
-- Each user can have one **default runner** (Users > Default runner, `users.manage`). Runs as that user, schedules with a
-  run-as user and no runner, and the notification-area assistant use it.
+- Each user can have one **default runner** (Users > Default runner, `users.manage`). Runs as that user and schedules with a
+  run-as user and no runner use it.
 - A runner is **single-user** (the default runner of at most one person) or **multi-user** (of several; the default for
   runners nobody set). Making a runner single-user while several people use it as default is refused, and so is giving
   a single-user runner to a second person (`CR.CONFLICT`).
@@ -291,7 +323,7 @@ Runs already queued on an offline runner wait for it. A running run whose runner
 ## 14. Temporary runners
 
 Runners registered with a temporary key (pooled virtual desktops, short-lived machines) are removed by the Command
-Center once they have been offline for `temporary_runner_hours` (Administration > Settings, 1-720, default 8). Removal
+Center once they have been offline for `temporary_runner_hours` (Manage > Settings, 1-720, default 8). Removal
 takes them off pools and default runners and frees their licence seat; it is recorded as `device.expired`. A temporary
 runner with queued or running work, or used by a schedule or trigger, stays and is checked again later.
 
@@ -334,6 +366,10 @@ until Settings `runner_screen_pictures` allows them. The latest of each is kept;
 
 - **Runner secrets** are replaced automatically every `runner_secret_days` (0-365, default 30; 0 turns it off). The old
   secret keeps working for a short while in case saving the new one is interrupted.
+- **Run time limit**: One CommandCenter sends `run_max_hours` (Settings > Runner Machines > Runs, triggers and work
+  queues, 1-168 hours, default 24) with each job as `max_run_seconds`. A run that lasts longer fails with
+  `RUN.TIMEOUT`; if the run's worker does not end, the runner ends it 10 minutes after the limit. Runners older than
+  this release ignore the field and keep 24 hours.
 - **Toolkits on the runner**: each runner reports its toolkit ids and versions; runs needing one it lacks fail with
   `RUN.TOOLKIT_MISSING`.
 - **Updates**: the Runners list shows whether each runner has One CommandCenter's program files ("Up to date" or

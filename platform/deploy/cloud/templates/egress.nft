@@ -1,0 +1,17 @@
+# Outgoing connections of the One CommandCenter cloud (@T_ENV@), user @T_USER@ (uid @T_UID@): no private, internal,
+# link-local (cloud metadata) or multicast addresses, as the product's cloud guide asks. Its own PostgreSQL, its own
+# port, Document Automation's port when it is on, and the local name server stay reachable. Loaded each time the service starts (written by setup.sh).
+table inet ooa_cloud_@T_ENV@
+delete table inet ooa_cloud_@T_ENV@
+table inet ooa_cloud_@T_ENV@ {
+    chain output {
+        type filter hook output priority 0; policy accept;
+        meta skuid != @T_UID@ accept
+        ct state established,related accept
+        ip daddr 127.0.0.1 tcp dport { @T_LOCAL_PORTS@ } accept
+        ip daddr 127.0.0.0/8 udp dport 53 accept
+        ip daddr 127.0.0.0/8 tcp dport 53 accept
+        ip daddr { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 224.0.0.0/4 } counter reject
+        ip6 daddr { ::1, fc00::/7, fe80::/10, ff00::/8 } counter reject
+    }
+}

@@ -2,7 +2,7 @@
 
 Twenty-six ready-made agents: sixteen web automations (W1-W5, the larger processes W6-W10 on demo applications, and P1-P6 on real public websites), five Windows desktop automations (D1-D5) and five others
 (O1-O5: Excel, email, documents, REST and database, AI). Each one is explained in
-`docs/research/use-cases.md`, together with how the same task is done in Automation Anywhere.
+`docs/research/use-cases.md`.
 
 - `site/` holds the demo web pages the web cases open (no server needed).
 - `apps/order-entry.ps1` is the demo Windows application the desktop cases drive.

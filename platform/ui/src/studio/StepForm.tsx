@@ -8,6 +8,8 @@ import { ColumnField, knownColumns, knownSessions, MoreConditions, SessionField 
 import { DatePatternField, DelimiterField, EncodingField, LocaleField, SizeField, TimeZoneField } from "./PickerFields";
 import { addBranch, fieldOrder, findAction, findStep, groupFields, labelsInScope, loopLabelsAround, parseLoose, setArg, setStepPolicy, showValue, type PanelGroup } from "./flowEdit";
 import { CaptureEditor } from "./CaptureEditor";
+import { CodeInput } from "./CodeInput";
+import { codeLanguageOf } from "./codeFields";
 import { ConnectionField, ElementActionSelect, WindowEditor } from "./KindFields";
 import {
   connectionInputs, EACH_KINDS, elementFields, helpText, isElementAction, LOOP_LABELS, loopIsMore, loopMode, outcomeOf, shownWhen, TIMEOUT_FIELDS,
@@ -15,7 +17,7 @@ import {
 } from "./stepKinds";
 import { AssignmentsEditor, AssignValue, CommitInput, FORMULA_HELP, FormulaValue, OutputChooser, RunAgentFields, TextSource } from "./ValueSources";
 import { useVars } from "./VariablesPanel";
-import { BoolField, CollectionField, TickField, CredentialField, DateField, FileField, isFolderField, PrinterField, MODEL_STEPS, ModelConnectionField, WindowAlternativesField, WindowField, isWindowTitle } from "./FieldKinds";
+import { BoolField, CollectionField, TickField, CredentialField, DateField, FileField, isFolderField, PrinterField, MODEL_STEPS, ModelConnectionField, OutsideToolsField, WindowAlternativesField, WindowField, isWindowTitle } from "./FieldKinds";
 import { pickerFor } from "./Pickers";
 import { hasReadState, readState, readStateArgs, READ_STATES, type ReadState } from "./mailFields";
 
@@ -35,7 +37,7 @@ let timeoutAdvanced = false;
 const bySelectorAsked = new Set<string>();
 
 /**
- * The selected step's settings, with labels beside the fields (as in AA) and help behind an ⓘ: the fields that apply
+ * The selected step's settings, with labels beside the fields and help behind an ⓘ: the fields that apply
  * to what the step does (its action, its kind of loop, a saved connection), then More options, the time-out box,
  * where each result is kept, then a comment. A field commits when it loses focus or on Enter, so typing a word is one
  * undo step, not one per letter. Empty means "not set": the toolkit's default applies.
@@ -126,7 +128,7 @@ export function StepForm({ step, packages, onArg, onNote }:
     if (step.action === "core/set_many" && name === "assignments") return <Field key={step.id + ":assignments"} label={"Assignments" + (req(name) ? " *" : "")}
       info={props[name]?.description}>{() => <AssignmentsEditor step={step} />}</Field>;
     if (step.action === "core/run_bot" && name === "automation") return <RunAgentFields key={step.id + ":agent"} step={step} />;
-    // C5: Exit loop and Continue loop name a loop around them, picked from a list (AA's "Label of loop to break from")
+    // C5: Exit loop and Continue loop name a loop around them, picked from a list ("Label of loop to break from")
     if ((step.action === "core/break" || step.action === "core/continue") && name === "label") {
       const loops = loopLabelsAround(vars?.flow.steps ?? [], step.id);
       const value = typeof step.args?.label === "string" ? String(step.args.label) : "";
@@ -151,9 +153,9 @@ export function StepForm({ step, packages, onArg, onNote }:
         <SessionField id={id} value={step.args?.session} fallback={props[name]?.default as string | undefined} opens={/^(open|connect|create|start|login|log_in|launch|attach|begin)(_|$)/.test(aid ?? "")}
           sessions={knownSessions(vars.flow, pid)} onCommit={(v) => onArg("session", v)} />}</Field>;
     }
-    // C6: Throw error's code from a list of the usual ones, or a code of your own (AA picks an exception from a list)
+    // C6: Throw error's code from a list of the usual ones, or a code of your own
     if (step.action === "core/throw" && name === "code") return <ThrowCode key={step.id + ":code"} value={typeof step.args?.code === "string" ? String(step.args.code) : ""} onCommit={(v) => onArg("code", v)} />;
-    // C9: Delay is Regular (a fixed time) or Random (between two times), as AA's Delay type
+    // C9: Delay is Regular (a fixed time) or Random (between two times)
     if (step.action === "core/delay" && name === "seconds") {
       const random = step.args?.random_max !== undefined && step.args.random_max !== "";
       return <div key={step.id + ":delay"} className="st-delay">
@@ -175,7 +177,7 @@ export function StepForm({ step, packages, onArg, onNote }:
       const value = typeof step.args?.[name] === "string" ? String(step.args[name]) : "";
       const none = step.action === "core/goto" ? "No label it can reach: add a Label step first" : "No subflows: add one from More (⋯)";
       return <Field key={step.id + ":" + name} label={labelOf(name) + " *"} layout="beside" info={props[name]?.description}>{(id) =>
-        <Select id={id} value={value} onChange={(e) => onArg(name, e.target.value || undefined)}
+        <Select id={id} value={value} kind="steps" noun={step.action === "core/goto" ? "labels" : "subflows"} onChange={(e) => onArg(name, e.target.value || undefined)}
           options={[{ value: "", label: choices.length ? "Choose…" : none }, ...choices.map((c) => ({ value: c, label: c })),
             ...(value && !choices.includes(value) ? [{ value, label: value + " (not found)" }] : [])]} />}</Field>;
     }
@@ -256,7 +258,7 @@ export function StepForm({ step, packages, onArg, onNote }:
               vars.edit(f);
             }}
               options={[...EACH_KINDS.map((k) => ({ value: k.value, label: k.label })),
-                // the toolkits' loop types by toolkit, as AA's iterator list (C2)
+                // the toolkits' loop types by toolkit, as an iterator list (C2)
                 ...[...packages].filter((p) => p.iterators?.length).sort((a, b) => a.name.localeCompare(b.name))
                   .flatMap((p) => p.iterators!.map((x) => ({ value: p.id + "/" + x.id, label: x.name, group: p.name }))),
                 ...(each || itSpec || !step.args?.iterator ? [] : [{ value: iterator, label: iterator + " (a toolkit's loop type not installed)" }])]} />}</Field>}
@@ -296,7 +298,7 @@ export function StepForm({ step, packages, onArg, onNote }:
           ); })}
         </div>
       </>}
-      {/* C3: what happens when this step fails, as UiPath's ContinueOnError and Retry Scope */}
+      {/* C3: what happens when this step fails: continue on error and retry */}
       {vars && step.action !== "core/comment" && step.action !== "core/label" && step.action !== "core/step" && <>
         <h3 className="st-prop-section">If this step fails</h3>
         <div className="st-prop-fields">
@@ -384,8 +386,8 @@ const choosesExistingFiles = (name: string) =>
 
 const isNumber = (spec?: FieldSpec) => spec?.["x-ooa-type"] === "Number" || spec?.type === "number";
 /** A Number field as typed: a number, a variable, or anything else as a calculation ({expr}), so "$n - 1" needs no JSON. */
-function parseValue(text: string, spec?: FieldSpec): unknown {
-  // as AA: what is typed into a Text or File field is text, so 123 stays "123" (it was saved as a number, and the
+export function parseValue(text: string, spec?: FieldSpec): unknown {
+  // what is typed into a Text or File field is text, so 123 stays "123" (it was saved as a number, and the
   // check then said the field takes text only); only empty means "not set"
   const t = spec?.["x-ooa-type"];
   if ((t === "String" || t === "File") && !isNumber(spec)) return text === "" ? undefined : text;
@@ -395,7 +397,7 @@ function parseValue(text: string, spec?: FieldSpec): unknown {
 }
 const showNumber = (v: unknown) => v && typeof v === "object" && typeof (v as { expr?: unknown }).expr === "string" ? (v as { expr: string }).expr : showValue(v);
 
-function InputField({ action, name, label, spec, required, value, onCommit, apply }:
+export function InputField({ action, name, label, spec, required, value, onCommit, apply }:
   { action: string; name: string; label: string; spec: FieldSpec; required: boolean; value: unknown; onCommit: (v: unknown) => void; apply: (text: string, flow: Flow) => Flow }) {
   const fallback = spec.default !== undefined ? "Default: " + showValue(spec.default) : required ? "" : "Not set";
   const info = helpText(spec, required) || undefined;
@@ -404,6 +406,9 @@ function InputField({ action, name, label, spec, required, value, onCommit, appl
   if (spec.type === "boolean" && !spec.enum?.length)
     return <TickField id={tickId} name={name} label={label + (required ? " *" : "")} value={value} defaultValue={spec.default} tone={spec["x-ooa-tone"]}
       info={info} onCommit={onCommit} apply={apply} />;
+  // a script or code input opens in the code editor (Phase 2.10)
+  const code = codeLanguageOf(action, name);
+  if (code) return <CodeInput label={label + (required ? " *" : "")} info={info} language={code} value={value} placeholder={fallback || undefined} onCommit={onCommit} />;
   return (
     <Field label={(name.endsWith("_bytes") ? label.replace(/ \(bytes\)$/, "") : label) + (required ? " *" : "")} layout="beside" info={info}>{(id) => {
       if (spec.enum?.length) {
@@ -426,6 +431,7 @@ function InputField({ action, name, label, spec, required, value, onCommit, appl
       if (spec.type === "boolean") return <BoolField {...kind} />;
       if (ooaType === "DateTime") return <DateField {...kind} />;
       if (name === "alternatives" && action.startsWith("ooa.window/") && ooaType === "Dictionary") return <WindowAlternativesField {...kind} />;
+      if (name === "outside_tools" && action === "ooa.ai_agent/run" && ooaType === "List") return <OutsideToolsField {...kind} />;
       if (ooaType === "List" || ooaType === "Dictionary" || ooaType === "Table") return <CollectionField {...kind} type={ooaType} />;
       if (ooaType === "Credential") return <CredentialField {...kind} />;
       if (ooaType === "File") return <FileField {...kind} folder={isFolderField(action, name)} rules={choosesExistingFiles(name)} />;

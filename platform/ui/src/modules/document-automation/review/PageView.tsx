@@ -10,9 +10,11 @@ export interface PageBox { key: string; label: string; bbox: Box; flag?: boolean
  * image loads lazily), so long documents stay fast. Zoom widens the page (100% fits the width); the chosen box is
  * scrolled into view; clicking a box chooses its field.
  */
-export function PageView({ name, pages, index, onIndex, boxes, selected, onSelect, trail }:
+export function PageView({ name, pages, index, onIndex, boxes, selected, onSelect, trail, marks = [] }:
   { name: string; pages: ReviewPage[]; index: number; onIndex: (i: number) => void; boxes: PageBox[]; selected: string | null;
-    onSelect: (key: string) => void; trail: string }) {
+    onSelect: (key: string) => void; trail: string;
+    /** The chosen value's own words on this page (DocFlow's evidence), marked over its box (1 Dec 2026). */
+    marks?: Box[] }) {
   const [zoom, setZoom] = useState(100);
   const [done, setDone] = useState<{ src: string; ok: boolean } | null>(null);   // the image that finished loading, and how
   const scroller = useRef<HTMLDivElement>(null);
@@ -53,6 +55,8 @@ export function PageView({ name, pages, index, onIndex, boxes, selected, onSelec
               style={{ left: pct(b.bbox.x), top: pct(b.bbox.y), width: pct(b.bbox.w), height: pct(b.bbox.h) }}
               title={b.label} onClick={() => onSelect(b.key)} />
           ))}
+          {marks.map((m, i) => <span key={"m" + i} className="df-evmark" aria-hidden="true"
+            style={{ left: pct(m.x), top: pct(m.y), width: pct(m.w), height: pct(m.h) }} />)}
         </div>
       </div>
     </>

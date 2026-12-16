@@ -21,3 +21,60 @@ describe("the console frame", () => {
     expect(readFileSync(join(__dirname, "ConsoleApp.tsx"), "utf8")).toContain('className="st-app cc-app"');
   });
 });
+
+/**
+ * Layout fixes 27 Nov 2026, items 1 and 2. The console's main area is the one thing that scrolls: once a rule meant for
+ * Studio on its own (".st-app > .st-body > .st-main.cc-main { overflow: visible }") matched the console too, the whole
+ * window scrolled and the top bar and menu scrolled away. And a tab may grow to fit its text: a fixed height cut the
+ * three-line process steps of Document Automation.
+ */
+describe("the console's scrolling and tabs", () => {
+  const strip = (f: string) => readFileSync(join(__dirname, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = (css: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel.trim(), body }));
+  const all = [...rules(strip("console.css")), ...rules(strip("../studio/studio.css"))];
+
+  it("never lets the main area stop scrolling, except in Studio on its own", () => {
+    const bad = all.filter(({ sel, body }) => /\.st-main\.cc-main|\.cc-main\s*$/.test(sel.split(",").pop() ?? "")
+      && /overflow(-y)?\s*:\s*visible/.test(body) && !sel.split(",").every((s) => s.includes(".st-studio")));
+    expect(bad.map((r) => r.sel)).toEqual([]);
+  });
+
+  it("lets the Details panel's tab bar grow to two rows instead of shrinking over the fields", () => {
+    const bar = all.filter(({ sel }) => sel === ".st-right .ui-tabs > .ui-tab-list");
+    expect(bar.some((r) => /flex-wrap\s*:\s*wrap/.test(r.body))).toBe(true);
+    expect(bar.some((r) => /flex-shrink\s*:\s*0/.test(r.body))).toBe(true);
+  });
+
+  it("gives tabs in the main area a least height, not a fixed one", () => {
+    const tabRules = all.filter(({ sel }) => sel.includes(".cc-main [role=\"tab\"]"));
+    expect(tabRules.length).toBeGreaterThan(0);
+    for (const r of tabRules) expect(r.body).not.toMatch(/(^|;|\s)height\s*:/);
+  });
+
+  it("keeps the tab row of a detail page from shrinking to nothing (follow-up B3)", () => {
+    const row = all.find(({ sel }) => sel === ".cc-agent-tabs");
+    expect(row?.body).toMatch(/flex\s*:\s*none/);
+  });
+
+  it("Studio on its own carries the class that rule is scoped to", () => {
+    expect(readFileSync(join(__dirname, "../studio/App.tsx"), "utf8")).toContain('"st-app cc-app st-studio"');
+  });
+});
+
+describe("the top bar and page heading (fix list 27 Nov 2026, round 2, item 1)", () => {
+  it("makes initials for the account badge from one or two words, in any script", async () => {
+    const { initials } = await import("./TopBar");
+    expect(initials("Administrator")).toBe("AD");
+    expect(initials("Priya Nair")).toBe("PN");
+    expect(initials("  asha   admin  kumar ")).toBe("AA");
+    expect(initials("Ünal Öz")).toBe("ÜÖ");
+    expect(initials("")).toBe("?");
+  });
+  it("lays out every standard page heading in three lines with one set of rules", () => {
+    const css = readFileSync(join(__dirname, "console.css"), "utf8");
+    const at = ":is(header, .st-head-row):has(> .st-page-intro)";
+    for (const part of ["> h1 { order: 0", "> .cc-list-count { order: 1", "::after { content: \"\"; order: 9; flex-basis: 100%", "> .st-page-intro { display: contents",
+      ".st-page-desc { order: 10", "> .ui-help { order: 11", ".st-help-links { order: 12"])
+      expect(css).toContain(at + (part.startsWith("::") ? "" : " ") + part);
+  });
+});

@@ -1,6 +1,6 @@
 # ONEOFFICEAUTOMATION documentation
 
-Documentation for ONEOFFICEAUTOMATION (OOA) 0.2.0: One CommandCenter, OneAgentStudio, OneRunner and the toolkits.
+Documentation for ONEOFFICEAUTOMATION (OOA) 1.0.0: One CommandCenter, OneAgentStudio, OneRunner and the toolkits.
 It is in five collections, each for a different reader. Start with the one that matches what you need to do.
 
 | Collection | For | What it answers |
@@ -10,6 +10,7 @@ It is in five collections, each for a different reader. Start with the one that 
 | [Architecture](architecture/README.md) | Architects, developers, security reviewers | How is the product built, and why? |
 | [Infrastructure](infrastructure/README.md) | IT, platform and security teams | What do I need, and how do I install, connect, secure, scale, back up and upgrade it? |
 | [Reference](#reference) | Everyone | Every toolkit action and field, and every command-line command |
+| [Design options](design/README.md) | Developers, designers, product owners | What each screen should look like: the options drawn and the one picked |
 
 ## Where to start
 
@@ -60,7 +61,6 @@ It is in five collections, each for a different reader. Start with the one that 
 | [AI features](functional/09-ai-features.md) | Model connections, governance, AI steps |
 | [Users, roles, teams and security features](functional/10-users-roles-teams-and-security-features.md) | Permissions, SSO, MFA |
 | [Operations, audit and dashboards](functional/11-operations-audit-and-dashboards.md) | Run pages, audit trail, KPIs |
-| [Agent tests](functional/12-agent-tests.md) | Test sets and scoring |
 | [Licensing and editions](functional/13-licensing-and-editions.md) | Evaluation, licences, seats |
 | [OneAgentStudio](functional/14-studio-features.md) | Editor, run, debug, Run from here |
 
@@ -105,7 +105,7 @@ It is in five collections, each for a different reader. Start with the one that 
 | --- | --- |
 | [Toolkit reference](reference/toolkits/README.md) | Every toolkit, action, condition and loop type, with every field and result (generated) |
 | [Command-line reference](reference/cli.md) | Every `ooa` command and option (generated) |
-| [Command catalogue](COMMAND_CATALOG.md) | Toolkits compared with the reference product's packages |
+| [The command catalogue (research)](research/COMMAND_CATALOG.md) | Research notes on the toolkits and their status |
 
 The two generated pages are made from the product itself: `ooa manifest` with `research/tools/make-reference.py`, and
 `ooa ... --help` with `research/tools/make-cli-reference.py`. Run them again after a change to toolkits or commands.

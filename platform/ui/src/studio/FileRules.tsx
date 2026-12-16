@@ -5,8 +5,7 @@ import { useVars } from "./VariablesPanel";
 
 /**
  * Files chosen by name rules (Studio defects 21 Nov 2026, design "One file field"): a folder and rules written in
- * words; a regular expression is one kind of name rule, not the only way (AA's file fields offer a folder plus
- * regular-expression conditions). Stored as {"$files": {folder, rules, all, matchCase, subfolders}}; the runner reads
+ * words; a regular expression is one kind of name rule, not the only way. Stored as {"$files": {folder, rules, all, matchCase, subfolders}}; the runner reads
  * it (FileSelection) and gives a one-file command the first match, a many-files command all of them.
  */
 export type FileRule = { what: "name" | "type" | "size" | "date"; op: string; value: string; value2?: string; which?: "created" | "modified"; unit?: string; inclusive?: boolean };

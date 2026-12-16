@@ -1,0 +1,680 @@
+openapi: 3.1.0
+info:
+  title: Document and Data Intelligence API
+  version: 2.0.0-draft.2
+  summary: Headless API of the document engine (draft for phase 0 review).
+  description: |
+    Draft of API v2 (requirement PKG-2). API v1 (/api/docs/v1) stays as it is; v2 is added beside it.
+    Every request is scoped to one workspace by its API key. Long work is asynchronous: create a job, then poll it
+    or receive a webhook. Results use document model v2 (ADR-003): every value carries evidence and provenance.
+    Errors use one shape (Error). Not final: names and fields change after review.
+servers:
+  - url: https://{host}/api/docs/v2
+    variables:
+      host:
+        default: localhost:8085
+security:
+  - apiKey: []
+tags:
+  - name: Files
+  - name: Jobs
+  - name: Types
+  - name: Processes
+  - name: Review
+  - name: Evaluation
+  - name: Usage
+paths:
+  /files:
+    post:
+      tags: [Files]
+      summary: Upload a file and get its id
+      operationId: uploadFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Stored (encrypted at rest)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileRef'}
+        default: {$ref: '#/components/responses/Error'}
+  /jobs:
+    post:
+      tags: [Jobs]
+      summary: Start processing a file with a process or a document type
+      operationId: createJob
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/JobRequest'}
+      responses:
+        '202':
+          description: Accepted; the same Idempotency-Key returns the same job
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      tags: [Jobs]
+      summary: List jobs, newest first
+      operationId: listJobs
+      parameters:
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/JobStatus'}}
+        - {name: processId, in: query, schema: {type: string}}
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Job'}}
+                  next: {type: [string, 'null']}
+        default: {$ref: '#/components/responses/Error'}
+  /jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      summary: Job status, steps and usage
+      operationId: getJob
+      parameters: [{$ref: '#/components/parameters/JobId'}]
+      responses:
+        '200':
+          description: The job
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /jobs/{jobId}/result:
+    get:
+      tags: [Jobs]
+      summary: The documents a job produced, in model v2
+      operationId: getJobResult
+      parameters:
+        - {$ref: '#/components/parameters/JobId'}
+        - name: include
+          in: query
+          description: Parts to return; elements and markdown are large and off by default
+          schema:
+            type: array
+            items: {type: string, enum: [fields, evidence, elements, markdown, provenance]}
+      responses:
+        '200':
+          description: One entry per document (a split file gives several)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents: {type: array, items: {$ref: '#/components/schemas/Document'}}
+        '409':
+          description: The job has not finished
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /jobs/{jobId}/cancel:
+    post:
+      tags: [Jobs]
+      summary: Stop a job; work already done and its cost are kept
+      operationId: cancelJob
+      parameters: [{$ref: '#/components/parameters/JobId'}]
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /documents/{documentId}:
+    get:
+      tags: [Jobs]
+      summary: A stored document in model v2 (built in DocFlow 4.0)
+      operationId: getDocument
+      parameters:
+        - {name: documentId, in: path, required: true, schema: {type: string}}
+        - name: include
+          in: query
+          description: Large parts, left out by default (repeat the parameter or separate with commas)
+          schema: {type: array, items: {type: string, enum: [elements, markdown]}}
+        - name: kinds
+          in: query
+          description: Only these element kinds
+          schema: {type: array, items: {type: string}}
+      responses:
+        '200':
+          description: The document
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        default: {$ref: '#/components/responses/Error'}
+  /documents/{documentId}/history:
+    get:
+      tags: [Jobs]
+      summary: Every value of a document as read, filled, corrected and approved, and its engine calls (DocFlow 4.1, TRU-6)
+      operationId: getDocumentHistory
+      parameters:
+        - {name: documentId, in: path, required: true, schema: {type: string}}
+        - {name: field, in: query, description: One field only, schema: {type: string}}
+      responses:
+        '200':
+          description: The history, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, values, calls]
+                properties:
+                  documentId: {type: string}
+                  fileName: {type: [string, 'null']}
+                  status: {type: [string, 'null']}
+                  derived: {type: boolean, description: worked out from the stored result (a document read before 4.1)}
+                  values:
+                    type: array
+                    items:
+                      type: object
+                      required: [event]
+                      properties:
+                        field: {type: [string, 'null'], description: null for the whole document}
+                        event: {type: string, enum: [read, re-read, filled, corrected, approved, rejected, note]}
+                        value: {}
+                        previous: {}
+                        confidence: {type: [number, 'null']}
+                        by: {type: [string, 'null']}
+                        engine: {type: [string, 'null']}
+                        model: {type: [string, 'null']}
+                        page: {type: [integer, 'null']}
+                        grounded: {type: [boolean, 'null']}
+                        note: {type: [string, 'null']}
+                        at: {type: [string, 'null'], format: date-time}
+                        derived: {type: boolean}
+                  calls:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        step: {type: string}
+                        engine: {type: string}
+                        model: {type: [string, 'null']}
+                        pages: {type: [integer, 'null']}
+                        credits: {type: [number, 'null']}
+                        runsLocally: {type: boolean}
+                        ai: {type: boolean}
+                        at: {type: string, format: date-time}
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /schemas/document:
+    get:
+      tags: [Types]
+      summary: JSON Schema of document model v2 (built in DocFlow 4.0)
+      operationId: getDocumentSchema
+      responses:
+        '200':
+          description: JSON Schema (draft 2020-12), generated from the model
+          content:
+            application/schema+json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Error'}
+  /types:
+    get:
+      tags: [Types]
+      summary: Document types
+      operationId: listTypes
+      responses:
+        '200':
+          description: Types with their published version
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TypeSummary'}
+        default: {$ref: '#/components/responses/Error'}
+  /types/{typeId}/schema:
+    get:
+      tags: [Types]
+      summary: JSON Schema of a type's values as it is now (built in DocFlow 4.0; versions follow)
+      operationId: getCurrentTypeSchema
+      parameters:
+        - {name: typeId, in: path, required: true, description: 'A DocFlow document type id, or a v1 schema id', schema: {type: string}}
+      responses:
+        '200':
+          description: JSON Schema (draft 2020-12) of {field name, value}
+          content:
+            application/schema+json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Error'}
+  /types/{typeId}/versions/{version}/schema:
+    get:
+      tags: [Types]
+      summary: JSON Schema of a type version's fields (requirement SCH-3)
+      operationId: getTypeSchema
+      parameters:
+        - {name: typeId, in: path, required: true, schema: {type: string}}
+        - {name: version, in: path, required: true, description: 'A number, or latest', schema: {type: string}}
+      responses:
+        '200':
+          description: JSON Schema (draft 2020-12)
+          content:
+            application/schema+json:
+              schema: {type: object}
+        default: {$ref: '#/components/responses/Error'}
+  /processes:
+    get:
+      tags: [Processes]
+      summary: Processes with their versions and status
+      operationId: listProcesses
+      responses:
+        '200':
+          description: Processes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ProcessSummary'}
+        default: {$ref: '#/components/responses/Error'}
+  /review-tasks:
+    get:
+      tags: [Review]
+      summary: Documents waiting for a person
+      operationId: listReviewTasks
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of review tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/ReviewTask'}}
+                  next: {type: [string, 'null']}
+        default: {$ref: '#/components/responses/Error'}
+  /review-tasks/{taskId}/decision:
+    post:
+      tags: [Review]
+      summary: Approve or reject, with corrected values
+      operationId: decideReviewTask
+      parameters:
+        - {name: taskId, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [approve, reject]}
+                corrections:
+                  type: object
+                  description: Field path to corrected value; the original value is kept in the history
+                  additionalProperties: true
+                reason: {type: string}
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewTask'}
+        default: {$ref: '#/components/responses/Error'}
+  /evaluations:
+    post:
+      tags: [Evaluation]
+      summary: Run a test set against a process or type version (requirement TRU-5)
+      operationId: createEvaluation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [testSetId]
+              properties:
+                testSetId: {type: string}
+                processId: {type: string}
+                processVersion: {type: string}
+      responses:
+        '202':
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Evaluation'}
+        default: {$ref: '#/components/responses/Error'}
+  /evaluations/{evaluationId}:
+    get:
+      tags: [Evaluation]
+      summary: Scores per field, table and document, and the gate result
+      operationId: getEvaluation
+      parameters:
+        - {name: evaluationId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The evaluation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Evaluation'}
+        default: {$ref: '#/components/responses/Error'}
+  /usage:
+    get:
+      tags: [Usage]
+      summary: Pages, AI calls and cost for a period (requirement RTE-1)
+      operationId: getUsage
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+        - {name: groupBy, in: query, schema: {type: string, enum: [day, process, engine, model]}}
+      responses:
+        '200':
+          description: Usage rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Usage'}
+        default: {$ref: '#/components/responses/Error'}
+webhooks:
+  documentEvent:
+    post:
+      summary: An event for the workspace's webhook address
+      description: |
+        Signed with HMAC-SHA256 over the raw body in the header Signature (t=timestamp,v1=hex). The body is small:
+        fetch full results through the API. Delivery is retried with backoff; eventId is stable across retries.
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WebhookEvent'}
+      responses:
+        '2XX':
+          description: Received
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: A workspace API key. Keys starting with sk_test_ are sandbox keys; their jobs are not billed or delivered.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: The same key within 24 hours returns the first request's result instead of starting new work
+      schema: {type: string, maxLength: 128}
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: {type: string}
+    Cursor:
+      name: cursor
+      in: query
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+  responses:
+    Error:
+      description: An error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, examples: [DOC.NOT_FOUND, DOC.LIMIT_REACHED]}
+        message: {type: string}
+        suggestedFix: {type: string}
+        retryable: {type: boolean}
+        details: {type: object}
+    FileRef:
+      type: object
+      properties:
+        fileId: {type: string}
+        name: {type: string}
+        mediaType: {type: string}
+        sha256: {type: string}
+        pages: {type: [integer, 'null']}
+    JobStatus:
+      type: string
+      enum: [queued, running, review_required, delivering, completed, partially_completed, failed, cancelled, rejected]
+    JobRequest:
+      type: object
+      required: [source]
+      properties:
+        source:
+          oneOf:
+            - type: object
+              required: [fileId]
+              properties: {fileId: {type: string}}
+            - type: object
+              required: [url]
+              properties: {url: {type: string, format: uri}}
+        processId: {type: string, description: Run the published version of this process}
+        processVersion: {type: string, description: 'A pinned version; default: the published one'}
+        typeId: {type: string, description: Extract with this type only (no process)}
+        options:
+          type: object
+          properties:
+            pages: {type: string, description: 'Pages to process, e.g. 1-3,7; others are not charged'}
+            returnEvidence: {type: boolean, default: true}
+            deliveryMode: {type: string, enum: [process_default, hold_until_approved, none], default: process_default}
+        metadata:
+          type: object
+          description: Your own values, returned with the job and in webhooks
+          additionalProperties: {type: string}
+    Job:
+      type: object
+      properties:
+        jobId: {type: string}
+        status: {$ref: '#/components/schemas/JobStatus'}
+        processId: {type: [string, 'null']}
+        processVersion: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+        finishedAt: {type: [string, 'null'], format: date-time}
+        documents: {type: array, items: {type: string}, description: Document ids produced}
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              step: {type: string}
+              status: {type: string}
+              plugin: {type: string}
+              durationMs: {type: integer}
+        usage: {$ref: '#/components/schemas/Usage'}
+        error: {oneOf: [{$ref: '#/components/schemas/Error'}, {type: 'null'}]}
+        metadata: {type: object, additionalProperties: {type: string}}
+    Document:
+      type: object
+      description: Document model v2 (ADR-003). Built in DocFlow 4.0; the full JSON Schema is served at /schemas/document
+      properties:
+        schemaVersion: {type: string, const: '2.0'}
+        documentId: {type: string}
+        source:
+          type: object
+          properties:
+            fileName: {type: [string, 'null']}
+            mimeType: {type: [string, 'null']}
+            sha256: {type: [string, 'null']}
+            pageCount: {type: [integer, 'null']}
+        type: {type: [string, 'null'], description: Document type id, when known}
+        typeName: {type: [string, 'null']}
+        typeVersion: {type: [string, 'null']}
+        classification:
+          type: [object, 'null']
+          properties:
+            label: {type: string}
+            confidence: {type: [number, 'null']}
+        languages: {type: array, items: {type: string}}
+        pages:
+          type: array
+          items:
+            type: object
+            properties:
+              number: {type: integer, description: From 1}
+              width: {type: number}
+              height: {type: number}
+              unit: {type: string}
+              rotation: {type: number}
+              offsets: {type: [array, 'null'], items: {type: integer}, description: Start and end in markdown}
+              engine: {type: [string, 'null']}
+        fields: {type: array, items: {$ref: '#/components/schemas/Field'}}
+        elements: {type: array, items: {$ref: '#/components/schemas/Element'}, description: 'Only with include=elements'}
+        markdown: {type: string, description: 'Only with include=markdown'}
+        confidence: {type: [number, 'null']}
+        review:
+          type: object
+          properties:
+            required: {type: boolean}
+            status: {type: string}
+            reviewer: {type: [string, 'null']}
+            reasons:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: {type: [string, 'null']}
+                  reason: {type: string}
+                  message: {type: string}
+        provenance: {type: array, items: {$ref: '#/components/schemas/Provenance'}}
+        warnings: {type: array, items: {type: string}}
+    Element:
+      type: object
+      description: 'Ids: p1.l3 line, p1.w12 word, p1.b0 block, p1.t0 table, p1.t0.r2c1 cell, p1.kv0 key-value pair, p1.code0 barcode'
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [word, line, block, table, cell, key_value, checkbox, signature, barcode, figure, web_element]}
+        page: {type: [integer, 'null']}
+        box: {type: array, items: {type: number, minimum: 0, maximum: 1}, minItems: 4, maxItems: 4, description: 'x0, y0, x1, y1'}
+        text: {type: string}
+        offsets: {type: array, items: {type: integer}, minItems: 2, maxItems: 2, description: Start and end in markdown}
+        parent: {type: [string, 'null']}
+        confidence: {type: [number, 'null']}
+        engine: {type: [string, 'null']}
+        locator: {type: [string, 'null'], description: 'Web elements: page address and element path'}
+      additionalProperties: true
+    Field:
+      type: object
+      properties:
+        path: {type: string, examples: [total, 'line_items[2].amount']}
+        name: {type: string}
+        label: {type: [string, 'null']}
+        type: {type: string}
+        value: {}
+        raw: {type: [string, 'null']}
+        normalized: {}
+        confidence:
+          type: object
+          properties:
+            value: {type: [number, 'null'], description: The confidence decisions use (1 once a person confirmed it)}
+            read: {type: [number, 'null'], description: How sure the reading was before any person confirmed it}
+            calibrated: {type: [number, 'null'], description: 'Measured against reviewed documents (TRU-3), not yet'}
+        page: {type: [integer, 'null']}
+        box: {type: [array, 'null'], items: {type: number}}
+        evidence: {type: array, items: {type: string}, description: Element ids the value was read from}
+        inferred: {type: boolean, description: True when the value is not printed on the page}
+        grounded: {type: [boolean, 'null']}
+        groundedBy: {type: [string, 'null']}
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              check: {type: string}
+              passed: {type: boolean}
+              message: {type: string}
+        notes: {type: array, items: {type: string}}
+        corrected: {type: boolean}
+        originalValue: {}
+        provenance: {$ref: '#/components/schemas/Provenance'}
+    Provenance:
+      type: object
+      properties:
+        step: {type: string}
+        plugin: {type: string}
+        pluginVersion: {type: string}
+        modelConnection: {type: [string, 'null']}
+        model: {type: [string, 'null']}
+        promptFingerprint: {type: [string, 'null']}
+        durationMs: {type: [integer, 'null']}
+        pages: {type: [integer, 'null']}
+        credits: {type: [number, 'null']}
+        fallbackFrom: {type: [string, 'null']}
+        selected: {type: [boolean, 'null']}
+        cost: {$ref: '#/components/schemas/Usage'}
+    Usage:
+      type: object
+      properties:
+        pages: {type: integer}
+        aiCalls: {type: integer}
+        tokens: {type: integer}
+        credits: {type: number}
+        providerCost: {type: [number, 'null']}
+        currency: {type: [string, 'null']}
+    TypeSummary:
+      type: object
+      properties:
+        typeId: {type: string}
+        name: {type: string}
+        description: {type: string}
+        publishedVersion: {type: [string, 'null']}
+    ProcessSummary:
+      type: object
+      properties:
+        processId: {type: string}
+        name: {type: string}
+        publishedVersion: {type: [string, 'null']}
+        status: {type: string, enum: [draft, live, paused]}
+    ReviewTask:
+      type: object
+      properties:
+        taskId: {type: string}
+        documentId: {type: string}
+        processId: {type: string}
+        reasons: {type: array, items: {type: string}}
+        assignee: {type: [string, 'null']}
+        dueAt: {type: [string, 'null'], format: date-time}
+        status: {type: string, enum: [open, approved, rejected]}
+    Evaluation:
+      type: object
+      properties:
+        evaluationId: {type: string}
+        status: {type: string, enum: [running, passed, failed]}
+        fieldAccuracy: {type: object, additionalProperties: {type: number}}
+        documentAccuracy: {type: [number, 'null']}
+        straightThroughRate: {type: [number, 'null']}
+        wronglyAutoApproved: {type: [integer, 'null']}
+        gate: {type: [string, 'null'], description: 'The threshold the process version must meet'}
+    WebhookEvent:
+      type: object
+      required: [eventId, eventType, occurredAt]
+      properties:
+        eventId: {type: string}
+        eventType: {type: string, enum: [job.completed, job.failed, review.required, delivery.failed, evaluation.completed, budget.threshold]}
+        occurredAt: {type: string, format: date-time}
+        jobId: {type: [string, 'null']}
+        documentIds: {type: array, items: {type: string}}
+        processId: {type: [string, 'null']}
+        processVersion: {type: [string, 'null']}
+        attempt: {type: integer}
+        metadata: {type: object, additionalProperties: {type: string}}

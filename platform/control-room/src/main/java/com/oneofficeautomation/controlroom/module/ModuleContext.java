@@ -142,6 +142,22 @@ public interface ModuleContext {
     /** The model connections (AI gateway) a person's roles may use, as a run's job carries them. */
     Map<String, Object> modelConnectionsFor(List<String> roles);
 
+    /**
+     * Administration tools for AI assistants (S3, 20 Nov 2026): those this person's permissions allow, as plain maps
+     * {id, group (admin_read, admin_change, admin_high), risk, name, description, examples, inputs, undo?, page}, with
+     * each input's choices filled in for them.
+     */
+    List<Map<String, Object>> adminTools(User u);
+
+    /** Uses one administration tool as this person, with the console's own checks and audit: {text, rows?, columns?, page}. */
+    Map<String, Object> runAdminTool(User u, String id, Map<String, Object> inputs, String ip);
+
+    /** The toolkits' manifests, what Studio shows for each command (S5: the Studio area of AI assistants). */
+    List<Map<String, Object>> toolkitManifests();
+
+    /** Checks an agent as check-in does: the problems found, empty when none (S5: the Studio area of AI assistants). */
+    List<Map<String, Object>> checkAgent(Map<String, Object> flow);
+
     /** Records the AI calls a run (or a chat turn) made, for AI governance. */
     void recordAiCalls(Map<String, Object> run, List<?> calls);
 
@@ -201,6 +217,9 @@ public interface ModuleContext {
 
     /** A mailbox over IMAP (as email triggers read it). */
     MailSource imapMailbox(String host, int port, boolean ssl, String user, String password, String folder, int timeoutMillis) throws IOException;
+
+    /** A mailbox over POP3 (servers that offer POP3 only): read, never changed. */
+    MailSource pop3Mailbox(String host, int port, boolean ssl, String user, String password, int timeoutMillis) throws IOException;
 
     /** A Microsoft 365 mailbox through Microsoft Graph, signed in as an app with a client secret. */
     MailSource graphMailbox(String tenantId, String clientId, String clientSecret, String mailbox, String folder) throws IOException;
@@ -325,6 +344,9 @@ public interface ModuleContext {
     /** Told when a run (or a chain of suspended and resumed runs) ends: success, failed or stopped. */
     @FunctionalInterface interface RunEnded { void ended(Map<String, Object> run, String status, Map<String, Object> result); }
 
+    /** A kernel event: its type (run.failed...) and its data, as Manage > Event subscriptions sends them. */
+    @FunctionalInterface interface EventListener { void event(String type, Map<String, Object> data); }
+
     /** Task inbox tasks of a stage a module opens (One Chat's R3 approvals), whatever their kind. */
     interface TaskStage {
         /** Refuses (OoaException) a person completing the task, such as approving their own request. */
@@ -347,6 +369,8 @@ public interface ModuleContext {
         String onReject(Map<String, Object> task);
         /** The task is done: the workflow continues (event is approved, rejected or task_completed). */
         void completed(Map<String, Object> task, String event, Map<String, Object> result, String by, String forcedNext);
+        /** Refuses (OoaException) completing the task this way: a rejection without the reason the step asks for, a second approval by the same person. */
+        default void checkComplete(User u, Map<String, Object> task, String outcome, String comment) { }
     }
 
     /** Checks a definition kept in the repository (a workflow, a form) at check-in; returns the problems ({message, stage}). */
@@ -442,6 +466,12 @@ public interface ModuleContext {
     /** A whole number from a request parameter, or the default when it is missing or not a number. */
     static int intOr(String value, int dflt) { return com.oneofficeautomation.controlroom.ControlRoom.intOrDefault(value, dflt); }
 
+    /** The values of a filter that may name several, as a comma list; empty when none is given. */
+    static List<String> listParam(String value) { return com.oneofficeautomation.controlroom.ControlRoom.listParam(value); }
+
+    /** "column = ?" or "column IN (?, ...)" for the values, adding them to the parameters. */
+    static String sqlIn(String column, List<String> values, List<Object> params) { return com.oneofficeautomation.controlroom.ControlRoom.sqlIn(column, values, params); }
+
     /** A time from a request parameter (an ISO instant or a date; a date's end with endOfDay), or null; anything else is CR.BAD_INPUT. */
     static java.time.Instant instant(String value, boolean endOfDay) { return com.oneofficeautomation.controlroom.ControlRoom.instantOf(value, endOfDay); }
 
@@ -485,6 +515,13 @@ public interface ModuleContext {
     void publicRoute(String prefix, PublicRoute handler);
 
     /**
+     * A service of this module that may call the AI gateway (POST /api/ai/v1/chat, ADR-002, 4.0) with its token: name
+     * (a-z, 0-9, -), purpose (recorded with each call: document, chat...), the name its calls are recorded under in AI
+     * governance, and its current token (read on each call; blank: the service may not call).
+     */
+    void aiCaller(String name, String purpose, String recordedAs, java.util.function.Supplier<String> token);
+
+    /**
      * The console page at /{path}/{id} (apps embedded in other sites: /embed/{link}), which the sites the module names
      * may frame; an unknown id gets 404.
      */
@@ -492,6 +529,14 @@ public interface ModuleContext {
 
     /** Tells the module when runs end (after the kernel's own follow-up: work items, KPIs, workflows). */
     void onRunEnded(RunEnded listener);
+
+    /**
+     * The kernel's events as they happen (the types of Manage > Event subscriptions: run.failed, runner.offline,
+     * alert.raised...), whether or not anything outside subscribed to them (notifications, G2 N1, 16 Dec 2026). Called in
+     * the thread that caused the event, sometimes inside a database transaction: the listener only queues the event
+     * for its own worker; it never blocks, waits or touches the database.
+     */
+    void onEvent(EventListener listener);
 
     /** Tasks whose stage the module owns (One Chat: chat_approval). */
     void taskStage(String stage, TaskStage rules);

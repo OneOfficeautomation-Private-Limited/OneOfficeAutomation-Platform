@@ -74,7 +74,7 @@ class DesktopUiLiveTest {
             assertEquals("charmap", ((Map<String, Object>) captured.get("window")).get("process"));
             assertFalse(((List<?>) captured.get("path")).isEmpty());
             assertTrue(String.valueOf(captured.get("screenshot")).startsWith("iVBOR"), "PNG screenshot");
-            // and the whole window with where the control sits in it, as AA shows a capture
+            // and the whole window with where the control sits in it
             Map<String, Object> ws = (Map<String, Object>) captured.get("window_shot");
             assertTrue(String.valueOf(ws.get("image")).startsWith("/9j/"), "a JPEG of the window");
             for (String k : List.of("left", "top", "width", "height")) { double v = ((Number) ws.get(k)).doubleValue(); assertTrue(v > 0 && v < 1, k + " " + v); }
@@ -93,7 +93,7 @@ class DesktopUiLiveTest {
             assertTrue(Integer.parseInt(cp.get("Width")) > 0 && Integer.parseInt(cp.get("Left")) >= 0, "position relative to the window");
             assertTrue(String.valueOf(((Map<String, Object>) captured.get("window")).get("path")).toLowerCase(Locale.ROOT).endsWith("charmap.exe"));
 
-            // AA-style search by path and XPath alone (the helper reads the details only when such a rule is ticked)
+            // search by path and XPath alone (the helper reads the details only when such a rule is ticked)
             Map<String, Object> byPath = editObject();
             byPath.put("properties", List.of(DesktopObjectTest.prop("Path", cp.get("Path"), "equals", true), DesktopObjectTest.prop("XPath", cp.get("XPath"), "equals", true)));
             assertEquals("typed", p.objectAction(c, byPath, "get_text", "left", "auto", 0, 0, null, true, "auto", 0, null, null, null, 10, "error", false).get("result"));

@@ -207,8 +207,12 @@ public final class ControlRoomServer {
                 case "CR.NOT_FOUND", "VAULT.NOT_FOUND" -> 404;
                 case "CR.LOCKED", "CR.CONFLICT", "CR.NOT_CHECKED_OUT", "CR.DUPLICATE_ID", "CR.IN_USE", "CR.DELETED", "CR.LICENSE_LIMIT", "LICENSE.TOO_FEW_SEATS" -> 409;
                 case "CR.POLICY_VIOLATION" -> 422;
-                case "CR.LOCKED_OUT", "CR.RATE_LIMITED" -> 429;
-                case "DOCS.UNAVAILABLE", "DOCS.TOKEN" -> 502;
+                case "CR.LOCKED_OUT", "CR.RATE_LIMITED", "AI.PERSON_LIMIT", "AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.RATE_LIMITED" -> 429;
+                case "DOCS.UNAVAILABLE", "DOCS.TOKEN", "ONECHAT.UNREACHABLE", "ONECHAT.NOT_AVAILABLE", "ONECHAT.ERROR" -> 502;
+                // the AI gateway (4.0): AI switched off, a request too large, and the model provider failing
+                case "AI.DISABLED", "AI.MODEL_NOT_ALLOWED" -> 403;
+                case "AI.TOO_LARGE", "CR.TOO_LARGE" -> 413;
+                case "AI.TIMEOUT", "AI.UNREACHABLE", "AI.SERVER_ERROR", "AI.AUTH_FAILED", "AI.FORBIDDEN", "AI.NOT_FOUND", "AI.NO_KEY" -> 502;
                 default -> 400;
             };
             if (status == 401 && ex.getRequestURI().getPath().equals("/api/mcp")) {
@@ -248,13 +252,13 @@ public final class ControlRoomServer {
         if (!Set.of("GET", "HEAD").contains(ex.getRequestMethod())) { ex.getResponseHeaders().set("Allow", "GET"); securityHeaders(ex); writeBody(ex, 405, new byte[0]); return; }
         String ip = clientIp(ex, IpAllowList.parse(String.valueOf(cr.platform.setting("trusted_proxies"))));
         IpAllowList allow = IpAllowList.parse(String.valueOf(cr.platform.setting("ip_allow_list")));
-        if (!isLoopback(ip) && !allow.isEmpty() && !allow.allows(ip)) throw new OoaException("CR.IP_BLOCKED", "This address may not use One CommandCenter", "Ask an administrator to add your network address to the allowed list (Administration > Policies > IP allow list).");
+        if (!isLoopback(ip) && !allow.isEmpty() && !allow.allows(ip)) throw new OoaException("CR.IP_BLOCKED", "This address may not use One CommandCenter", "Ask an administrator to add your network address to the allowed list (Manage > Policies > IP allow list).");
         String auth = ex.getRequestHeaders().getFirst("Authorization");
         String bearer = auth != null && auth.startsWith("Bearer ") ? auth.substring(7).trim() : null;
         if (!cr.metrics.tokenMatches(bearer)) {
             if (bearer != null && bearer.startsWith("ooam_")) {
                 ex.getResponseHeaders().set("WWW-Authenticate", "Bearer realm=\"metrics\"");
-                throw new OoaException("CR.UNAUTHENTICATED", "The metrics token is wrong or was replaced", "Use the current metrics token (Administration > Settings > Monitoring); it changes when it is replaced.");
+                throw new OoaException("CR.UNAUTHENTICATED", "The metrics token is wrong or was replaced", "Use the current metrics token (Manage > Settings > Monitoring); it changes when it is replaced.");
             }
             cr.require(user(ex, false), "metrics.view", "read the metrics");
         }
@@ -385,8 +389,14 @@ public final class ControlRoomServer {
         String t = token(ex);
         // MCP clients may send an OAuth access token (a JWT) from the identity provider instead of an API key
         boolean jwt = t != null && !t.startsWith("ooak_") && t.chars().filter(ch -> ch == '.').count() == 2 && ex.getRequestURI().getPath().equals("/api/mcp");
-        ControlRoom.User u = jwt ? cr.oauthUser(sso, t, ex.getRemoteAddress().getAddress().getHostAddress()) : t != null && t.startsWith("ooak_") ? cr.platform.apiKeyUser(t) : cr.session(t);
+        Platform.ApiKeyUse key = !jwt && t != null && t.startsWith("ooak_") ? cr.platform.apiKey(t) : null;
+        ControlRoom.User u = jwt ? cr.oauthUser(sso, t, ex.getRemoteAddress().getAddress().getHostAddress()) : t != null && t.startsWith("ooak_") ? (key == null ? null : key.user()) : cr.session(t);
         if (u == null) throw new OoaException("CR.UNAUTHENTICATED", "Please sign in", "Sign in again; your session may have ended.");
+        // Phase 4.1: a Repository-only key (a build pipeline's) reaches the repository routes and nothing else
+        String path = ex.getRequestURI().getPath();
+        if (key != null && key.repositoryOnly() && !(path.startsWith("/api/") && Platform.repositoryRoute(path.substring(5))))
+            throw new OoaException("CR.FORBIDDEN", "This API key may only use the repository",
+                    "Use it for the /api/repo routes only (ooa repo), or make a key with the scope Everything you may do in My account > Your API keys.");
         boolean viaCookie = ex.getRequestHeaders().getFirst("Authorization") == null;
         if (viaCookie && !Set.of("GET", "HEAD").contains(ex.getRequestMethod()) && !"1".equals(ex.getRequestHeaders().getFirst("X-OOA-Request")))
             throw new OoaException("CR.CSRF", "Missing request header X-OOA-Request", "Send the header X-OOA-Request: 1 with every change request; the console does this itself, so reload the page.");
@@ -461,6 +471,18 @@ public final class ControlRoomServer {
         if (m.equals("GET") && route.equals("auth/token")) { sendJson(ex, 200, cr.verifyToken(token(ex))); return; }
         // calls from other services that feature modules handle (Document Automation's DocFlow), authenticated by the module
         if (m.equals("POST") && cr.modules.callbacks.get(route) instanceof ModuleContext.CallbackRoute cb) { sendJson(ex, 200, cb.handle(ex, ip)); return; }
+        // the AI gateway (ADR-002, 4.0): services a feature module registered (ModuleContext.aiCaller) call language models
+        // with their own token, through Model connections and aliases
+        if (m.equals("POST") && route.equals("ai/v1/chat")) {
+            AiGateway.Caller caller = cr.aiGateway.authenticate(ex, ip);
+            byte[] raw = rawBody(ex);
+            Object parsed;
+            try { parsed = JsonLite.parse(new String(raw, StandardCharsets.UTF_8)); }
+            catch (IllegalArgumentException e) { throw new OoaException("CR.BAD_JSON", "Request body is not valid JSON", "Send the request body as JSON (Content-Type: application/json)."); }
+            sendJson(ex, 200, cr.aiGateway.chat(caller, map(parsed), raw.length));
+            return;
+        }
+        if (m.equals("GET") && route.equals("ai/v1/health")) { sendJson(ex, 200, cr.aiGateway.health(cr.aiGateway.authenticate(ex, ip))); return; }
         if (m.equals("GET") && route.equals("auth/sso")) {
             Map<String, Object> info = new LinkedHashMap<>(sso.info());
             info.put("saml", cr.saml.info());
@@ -509,7 +531,7 @@ public final class ControlRoomServer {
         }
         if (m.equals("GET") && route.equals("auth/sso/callback")) {
             try {
-                if (q.get("error") != null) throw new OoaException("SSO.DENIED", "The identity provider did not sign you in: " + q.get("error") + (q.get("error_description") != null ? " (" + q.get("error_description") + ")" : ""), "Check the sign-in settings in Administration > Settings > Sign-in, or ask your identity provider's administrator why you were refused.");
+                if (q.get("error") != null) throw new OoaException("SSO.DENIED", "The identity provider did not sign you in: " + q.get("error") + (q.get("error_description") != null ? " (" + q.get("error_description") + ")" : ""), "Check the sign-in settings in Manage > Settings > Sign-in, or ask your identity provider's administrator why you were refused.");
                 Map<String, Object> r = sso.callback(q.get("code"), q.get("state"), origin(ex) + "/api/auth/sso/callback", ip);
                 ex.getResponseHeaders().add("Set-Cookie", COOKIE + "=" + r.get("token") + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + cr.platform.sessionLength().toSeconds() + secureFlag(ex));
                 // A same-site page moves on to the console, so the browser sends the new SameSite=Strict cookie.
@@ -691,12 +713,29 @@ public final class ControlRoomServer {
                 }
                 else notFound(ex);
             }
-            case "governance" -> sendJson(ex, 200, cr.platform.aiGovernance(u, ControlRoom.intOr(q.get("days"), 30)));
+            case "governance" -> sendJson(ex, 200, cr.platform.aiGovernance(u, q));
+            // model aliases of the AI gateway (4.0): the names services ask for, mapped to Model connections and fallbacks
+            case "ai" -> {
+                // with this month's use per alias and the default connection (Model names, 1 Dec 2026)
+                if (m.equals("GET") && route.equals("ai/v1/aliases")) sendJson(ex, 200, Map.of("aliases", cr.aiGateway.aliasesWithUsage(), "default", cr.aiGateway.defaults()));
+                else if (m.equals("GET") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.defaults());
+                else if (m.equals("PUT") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.saveDefault(u, map(body(ex)), ip));
+                else if (m.equals("PUT") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) sendJson(ex, 200, cr.aiGateway.saveAlias(u, seg[3], map(body(ex)), ip));
+                else if (m.equals("DELETE") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) { cr.aiGateway.deleteAlias(u, seg[3], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                // Phase 4.13: thumbs up or down on an AI answer, with an optional comment
+                else if (m.equals("POST") && route.equals("ai/feedback")) sendJson(ex, 200, new AiFeedback(cr).save(u, map(body(ex)), ip));
+                else notFound(ex);
+            }
             // help links (13 Nov 2026 round 3, item 6): where the Docs and Video links point, and links changed after
             // a release without rebuilding, from <data>/config/help-links.json ({"links": {"page:activity": {"doc": ".."}}})
             case "help-links" -> {
                 if (!m.equals("GET")) { notFound(ex); return; }
-                sendJson(ex, 200, helpLinks());
+                sendJson(ex, 200, helpLinks(u));
+            }
+            // Help > What's new in the console (Phase 3.10): what changed in this release, bundled like Studio's list
+            case "whats-new" -> {
+                if (!m.equals("GET")) { notFound(ex); return; }
+                sendJson(ex, 200, Map.of("entries", whatsNew()));
             }
             // My account (round 3, item 9): a person's own profile, where they are signed in, and their runners
             // a ready runner installer (round 4, A1): GET runner-package/info says whether one can be made here;
@@ -719,7 +758,7 @@ public final class ControlRoomServer {
                 else if (m.equals("GET") && route.equals("me/sessions")) sendJson(ex, 200, Map.of("sessions", cr.myAccount.sessions(u, token(ex))));
                 else if (m.equals("POST") && route.equals("me/sessions/end-others")) sendJson(ex, 200, Map.of("ended", cr.myAccount.signOutOthers(u, token(ex), ip)));
                 else if (m.equals("GET") && route.equals("me/devices")) sendJson(ex, 200, cr.myAccount.devices(u));
-                // stage B (as AA's My settings): edit the profile, choose the default runner, connect this computer, device credentials
+                // stage B (My settings): edit the profile, choose the default runner, connect this computer, device credentials
                 else if (m.equals("PUT") && route.equals("me/profile")) { cr.myAccount.updateProfile(u, map(body(ex)), ip); sendJson(ex, 200, cr.myAccount.profile(u)); }
                 else if (m.equals("GET") && route.equals("me/runner-choices")) sendJson(ex, 200, Map.of("runners", cr.myAccount.runnerChoices(u)));
                 else if (m.equals("PUT") && route.equals("me/default-runner")) { cr.myAccount.chooseDefault(u, (String) map(body(ex)).get("device_id"), ip); sendJson(ex, 200, cr.myAccount.devices(u)); }
@@ -768,7 +807,7 @@ public final class ControlRoomServer {
             }
             case "apikeys" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("keys", cr.platform.apiKeys(u)));
-                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, ip)); }
+                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.createApiKey(u, (String) b.get("name"), b.get("days") instanceof Number n ? n.intValue() : 90, b.get("scope") == null ? null : String.valueOf(b.get("scope")), ip)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteApiKey(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
@@ -833,6 +872,9 @@ public final class ControlRoomServer {
                 else if (m.equals("POST") && route.equals("templates/install")) {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.templates.install(u, (String) b.get("source"), (String) b.get("id"), (String) b.get("folder"), ip));
+                } else if (m.equals("POST") && route.equals("templates/update")) {
+                    Map<String, Object> b = map(body(ex));
+                    sendJson(ex, 200, cr.templates.update(u, (String) b.get("source"), (String) b.get("id"), ip));
                 } else if (m.equals("POST") && route.equals("templates/share")) {
                     Map<String, Object> b = map(body(ex));
                     List<String> processes = b.get("processes") instanceof List<?> pl ? pl.stream().map(String::valueOf).toList() : List.of();   // Document Automation processes
@@ -880,6 +922,11 @@ public final class ControlRoomServer {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.platform.queueTools.transfer(u, u.username(), seg[1], String.valueOf(b.get("to_queue")), b, seg[3].equals("move"), ip));
                 }
+                // Phase 3.11: priority and data fields of several items at once
+                else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items") && seg[3].equals("change")) {
+                    Map<String, Object> b = map(body(ex));
+                    sendJson(ex, 200, cr.platform.changeItems(u, seg[1], b.get("ids") instanceof List<?> l ? (List<Object>) l : null, b.get("priority"), b.get("set"), ip));
+                }
                 else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items")) {
                     Map<String, Object> b = map(body(ex));
                     cr.platform.updateItems(u, seg[1], (List<Object>) b.get("ids"), seg[3], ControlRoom.instantOr(b.get("until")), ip);
@@ -913,6 +960,7 @@ public final class ControlRoomServer {
                     sendJson(ex, 200, cr.customToolkits.upload(u, ex.getRequestBody().readNBytes(CustomToolkits.MAX_BYTES + 1), ip));
                 }
                 else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("custom")) { cr.customToolkits.delete(u, seg[2], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("GET") && route.equals("toolkits/store")) sendJson(ex, 200, cr.storeToolkits.list(u));
                 else if (m.equals("GET") && route.equals("toolkits/publishers")) sendJson(ex, 200, Map.of("publishers", cr.customToolkits.publishers(u)));
                 else if (m.equals("POST") && route.equals("toolkits/publishers")) { Map<String, Object> b = map(body(ex)); cr.customToolkits.addPublisher(u, (String) b.get("publisher"), (String) b.get("public_key"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("publishers")) { cr.customToolkits.removePublisher(u, URLDecoder.decode(seg[2], StandardCharsets.UTF_8), ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -1011,6 +1059,13 @@ public final class ControlRoomServer {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.runsPage(u, q));
                 else if (m.equals("POST") && route.equals("runs/purge")) sendJson(ex, 200, cr.platform.purgeNow(u, map(body(ex)), ip));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("ai-calls")) sendJson(ex, 200, Map.of("calls", cr.platform.aiCallsOfRun(u, seg[1])));
+                // Phase 4.12: "Why did this fail?", answered by the One Chat module (its route run-explain, with the run id)
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("explain")) {
+                    if (cr.modules.userRoutes.get("run-explain") instanceof ModuleContext.UserRoute re) re.handle(ex, u, m, seg[1], ip);
+                    else notFound(ex);
+                }
+                // Phase 4.11: the run's trace, built from its events (spans, AI calls per step, tokens and cost)
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("trace")) sendJson(ex, 200, new com.oneofficeautomation.controlroom.runs.RunTrace(cr).trace(u, seg[1]));
                 else if (m.equals("POST") && seg.length == 1) {
                     Map<String, Object> b = map(body(ex));
                     // several targets at once (run-as users and/or runners): one run each
@@ -1027,6 +1082,23 @@ public final class ControlRoomServer {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("schedules", cr.schedules(u)));
                 else if (m.equals("POST") && route.equals("schedules/bulk")) sendJson(ex, 200, cr.bulkSchedules(u, map(body(ex)), ip));
                 else if (m.equals("POST") && route.equals("schedules/preview")) sendJson(ex, 200, cr.previewSchedule(u, map(body(ex))));
+                // 29 Nov 2026: overlaps with other schedules on the same runner or pool, and a schedule's history
+                else if (m.equals("POST") && route.equals("schedules/conflicts")) sendJson(ex, 200, cr.scheduleConflicts(u, map(body(ex))));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("history")) {
+                    String lim = query(ex).get("limit");
+                    int n = 50;
+                    try { if (lim != null) n = Integer.parseInt(lim.trim()); } catch (NumberFormatException ignored) { /* the default */ }
+                    sendJson(ex, 200, cr.scheduleHistory(u, seg[1], n));
+                }
+                // one run skipped or moved (29 Nov 2026): the next runs as they will happen, a change, and undoing it
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("upcoming")) {
+                    String c = query(ex).get("count");
+                    int n = 10;
+                    try { if (c != null) n = Integer.parseInt(c.trim()); } catch (NumberFormatException ignored) { /* the default */ }
+                    sendJson(ex, 200, cr.scheduleUpcoming(u, seg[1], n));
+                }
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("run-changes")) sendJson(ex, 200, cr.changeScheduleRun(u, seg[1], map(body(ex)), ip));
+                else if (m.equals("DELETE") && seg.length == 4 && seg[2].equals("run-changes")) sendJson(ex, 200, cr.undoScheduleRunChange(u, seg[1], seg[3], ip));
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.schedule(u, seg[1]));
                 else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.createSchedule(u, map(body(ex)), ip));
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("run")) sendJson(ex, 200, cr.runScheduleNow(u, seg[1], ip));
@@ -1046,6 +1118,7 @@ public final class ControlRoomServer {
                 }
                 else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("triggers", cr.triggers(u)));
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.trigger(u, seg[1]));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("history")) sendJson(ex, 200, cr.triggerHistory(u, seg[1], query(ex)));   // Phase 3.9
                 else if (m.equals("PUT") && seg.length == 2) { cr.updateTrigger(u, seg[1], map(body(ex)), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.createTrigger(u, map(body(ex)), ip));
                 else if (m.equals("PATCH") && seg.length == 2) { cr.setTriggerEnabled(u, seg[1], Boolean.TRUE.equals(map(body(ex)).get("enabled")), ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -1141,8 +1214,12 @@ public final class ControlRoomServer {
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("cancel")) { cr.runWaits.cancel(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
-            case "event-subscriptions" -> {   // Administration > Event subscriptions (G38)
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.events.list(u));
+            case "event-subscriptions" -> {   // Manage > Event subscriptions (G38)
+                // Phase 4.11: trace export (OTLP), before the subscription routes, as "otlp" is not a subscription id
+                if (m.equals("GET") && route.equals("event-subscriptions/otlp")) sendJson(ex, 200, cr.events.traces.view(u));
+                else if (m.equals("PUT") && route.equals("event-subscriptions/otlp")) sendJson(ex, 200, cr.events.traces.save(u, map(body(ex)), ip));
+                else if (m.equals("POST") && route.equals("event-subscriptions/otlp/test")) sendJson(ex, 200, cr.events.traces.test(u, ip));
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.events.list(u));
                 else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.events.save(u, null, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 2) sendJson(ex, 200, cr.events.save(u, seg[1], map(body(ex)), ip));
                 else if (m.equals("PATCH") && seg.length == 2) { cr.events.setEnabled(u, seg[1], Boolean.TRUE.equals(map(body(ex)).get("enabled")), ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -1155,7 +1232,7 @@ public final class ControlRoomServer {
                 else if (m.equals("DELETE") && seg.length == 1) { cr.metrics.deleteToken(u, ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
-            case "environment-locks" -> {   // Manage > Environment locks; the name is a query parameter, as it may hold a slash
+            case "environment-locks" -> {   // Run > Environment locks; the name is a query parameter, as it may hold a slash
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("locks", cr.locks.list(u)));
                 else if (m.equals("DELETE") && seg.length == 1) sendJson(ex, 200, cr.locks.adminRelease(u, q.get("name"), ip));
                 else notFound(ex);
@@ -1180,11 +1257,25 @@ public final class ControlRoomServer {
      * in {@code <data>/config/help-links.json}, read on each call so a changed file applies at once. A file that does
      * not parse is reported in the answer and ignored, so a typo never takes the help links away.
      */
-    Map<String, Object> helpLinks() {
+    Map<String, Object> helpLinks() { return helpLinks(null); }
+
+    /**
+     * The same for a signed-in person, with the Help menu's addresses (Phase 3.10: release notes, support, feedback;
+     * the built-in ones filled in, "off" for a hidden item) and what Copy support details needs: the database schema,
+     * and the installation id for administrators and people who manage users only, as /api/license shows it.
+     */
+    Map<String, Object> helpLinks(ControlRoom.User u) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("version", ControlRoom.VERSION);   // the documentation of the release people are on
         out.put("docs_base", String.valueOf(cr.platform.setting("help_docs_base")).trim());
         out.put("video_base", String.valueOf(cr.platform.setting("help_video_base")).trim());
+        out.put("link_mode", String.valueOf(cr.platform.setting("help_link_mode")));   // service or direct (G1)
+        out.put("video_open", String.valueOf(cr.platform.setting("help_video_open")));  // tab or panel
+        out.put("release_notes_url", cr.platform.helpAddress("help_release_notes_url"));
+        out.put("support_url", cr.platform.helpAddress("help_support_url"));
+        out.put("feedback_url", cr.platform.helpAddress("help_feedback_url"));
+        out.put("schema", cr.db.schemaVersion());
+        if (u != null && (Licensing.isAdmin(cr, u) || cr.can(u, "users.manage"))) out.put("install_id", cr.licensing.installId());
         Path file = cr.dataDir == null ? null : cr.dataDir.resolve("config").resolve("help-links.json");
         Object links = Map.of();
         if (file != null && Files.isRegularFile(file)) {
@@ -1198,6 +1289,16 @@ public final class ControlRoomServer {
         }
         out.put("links", links);
         return out;
+    }
+
+    /**
+     * The console's What's new list (Phase 3.10): the entries bundled in console/whats-new.json, in the format of
+     * Studio's ({date, title, text, doc}). A list that is missing or does not parse gives none, so Help never breaks.
+     */
+    static List<Object> whatsNew() {
+        try (InputStream in = ControlRoomServer.class.getResourceAsStream("/console/whats-new.json")) {
+            return in != null && JsonLite.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8)) instanceof List<?> l ? new ArrayList<>(l) : List.of();
+        } catch (IOException | RuntimeException e) { return List.of(); }
     }
 
     private static void notFound(HttpExchange ex) throws IOException { sendJson(ex, 404, Map.of("error", Map.of("code", "CR.NOT_FOUND", "message", "Unknown API route"))); }
@@ -1321,7 +1422,7 @@ public final class ControlRoomServer {
     private static final java.util.regex.Pattern DOCS_FILE = java.util.regex.Pattern.compile("^(|assets/[A-Za-z0-9._-]+\\.(js|css|svg|woff2|png))$");
 
     /**
-     * AI > Document Automation at /documents/. The page signs in like the console (it asks /api/auth/me) and reaches
+     * Build > Document Automation at /documents/. The page signs in like the console (it asks /api/auth/me) and reaches
      * DocFlow only through /api/docflow/ (the document-automation module). A build made without Node.js has no page and says so.
      */
     private void documentsPage(HttpExchange ex, String path) throws IOException {

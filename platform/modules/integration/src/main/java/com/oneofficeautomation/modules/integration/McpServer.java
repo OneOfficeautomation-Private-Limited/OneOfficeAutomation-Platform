@@ -50,7 +50,7 @@ public final class McpServer {
             return switch (method) {
                 case "initialize" -> result(id, Map.of("protocolVersion", params.get("protocolVersion") instanceof String v ? v : PROTOCOL,
                         "capabilities", Map.of("tools", Map.of("listChanged", false)),
-                        "serverInfo", Map.of("name", "ONEOFFICEAUTOMATION One CommandCenter", "version", "0.2.0"),
+                        "serverInfo", Map.of("name", "ONEOFFICEAUTOMATION One CommandCenter", "version", com.oneofficeautomation.sdk.BuildInfo.VERSION),
                         "instructions", instructions()));
                 case "ping" -> result(id, Map.of());
                 case "tools/list" -> result(id, Map.of("tools", tools(u)));
@@ -86,6 +86,7 @@ public final class McpServer {
         return out;
     }
 
+    /** The agents exposed that this person may run (Run access on the agent's folder, Phase 4.9f), as tools. */
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> agentTools(User u) {
         if (!ctx.can(u, "runs.start")) return List.of();
@@ -95,6 +96,7 @@ public final class McpServer {
             String path = (String) b.get("path");
             if (!path.endsWith(".flow.json")) continue;
             if (allow != null && !allow.contains(path) && !allow.contains(toolName(path))) continue;
+            if (!ctx.atLeast(ctx.pathAccess(u.username(), u.role(), path), "run")) continue;
             if (moduleTools().stream().anyMatch(t -> t.names().contains(toolName(path)))) continue;   // modules' tools keep their names
             Map<String, Object> flow;
             try { flow = (Map<String, Object>) ctx.agentContent(path, "production").get("flow"); } catch (OoaException e) { continue; }
@@ -110,14 +112,19 @@ public final class McpServer {
     private Map<String, Object> call(User u, String name, Map<String, Object> args, String ip) {
         for (ModuleContext.McpTools t : moduleTools()) if (t.names().contains(name)) return t.call(u, name, args, ip);
         Map<String, Object> tool = agentTools(u).stream().filter(t -> t.get("name").equals(name)).findFirst()
-                .orElseThrow(() -> new OoaException("MCP.UNKNOWN_TOOL", "No exposed agent is called " + name, "Check the tool's name; Build > Agent APIs lists the agents offered over MCP."));
+                .orElseThrow(() -> new OoaException("MCP.UNKNOWN_TOOL", "No exposed agent is called " + name, "Check the tool's name; Run > Start agents > Agent APIs lists the agents offered over MCP."));
         String path = String.valueOf(tool.get("title")) + ".flow.json";
         String target = String.valueOf(ctx.setting("mcp_runner")).trim();
         String device = null, pool = null;
         if (target.startsWith("pool_") || ctx.db().one("SELECT id FROM device_pools WHERE id = ?", target) != null) pool = target;
         else if (!target.isEmpty()) device = target;
         else device = ctx.onlineRunner();
-        if (device == null && pool == null) throw new OoaException("MCP.NO_RUNNER", "No runner is online to run " + name, "Start a runner (Manage > Runners), then try again.");
+        if (device == null && pool == null) throw new OoaException("MCP.NO_RUNNER", "No runner is online to run " + name, "Start a runner (Run > Runners), then try again.");
+        int perHour = ctx.intSetting("mcp_runs_per_hour");
+        if (perHour > 0 && ctx.count("SELECT COUNT(*) AS n FROM runs WHERE source = ? AND requested_by = ? AND created > ?", "mcp", u.username(),
+                ModuleContext.now().minus(java.time.Duration.ofHours(1))) >= perHour)
+            throw new OoaException("MCP.RUN_LIMIT", "You have started " + perHour + " runs from AI assistants in the last hour, the most allowed",
+                    "Wait a while, or ask an administrator to raise Runs per person in Settings > AI assistants.");
         Map<String, Object> run = ctx.startRun(u.username(), u.role(), path, device, pool, args, "mcp", ip, 5, null, null, null);
         String runId = (String) run.get("run_id");
         long deadline = System.currentTimeMillis() + 1000L * Math.max(10, ctx.intSetting("mcp_timeout_seconds"));

@@ -45,7 +45,7 @@ export function ColumnField({ id, value, columns, placeholder, onCommit }: { id:
 type Cond = { column?: string; operator?: string; value?: unknown; match_case?: boolean };
 const OPS = ["eq", "ne", "gt", "ge", "lt", "le", "contains", "not_contains", "starts_with", "ends_with", "matches", "empty", "not_empty"];
 
-/** Filter rows' further conditions (D3): rows of column, comparison and value, as UiPath's Filter Data Table. */
+/** Filter rows' further conditions (D3): rows of column, comparison and value. */
 export function MoreConditions({ value, columns, onCommit }: { value: unknown; columns: string[]; onCommit: (v: Cond[] | undefined) => void }) {
   const list: Cond[] = Array.isArray(value) ? (value as Cond[]) : [];
   const [rows, setRows] = useState<Cond[]>(list);

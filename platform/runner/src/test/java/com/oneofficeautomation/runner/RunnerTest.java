@@ -36,6 +36,13 @@ class RunnerTest {
         @Action(id = "wrong_input", name = "Wrong input", description = "Refuses its input with a plain IllegalArgumentException.")
         public Map<String, Object> wrongInput(ActionContext ctx) { throw new IllegalArgumentException("Sheet name 'A/B' contains one of : / ? * [ ]"); }
 
+        @Action(id = "heals", name = "Heals", description = "Finds its element by a fallback locator (self-healing), then fails when asked.")
+        public Map<String, Object> heals(ActionContext ctx, @Input(name = "fail", type = OoaType.BOOLEAN, description = "Fail after healing.", required = false, defaultValue = "false") boolean fail) {
+            ctx.healed("name");
+            if (fail) throw new ActionException("ACME.AFTER_HEAL", "clicked the wrong thing", null);
+            return Map.of();
+        }
+
         @Action(id = "leaky_log", name = "Leaky log", description = "Logs a secret by mistake.")
         public Map<String, Object> leakyLog(ActionContext ctx, @Input(name = "secret", type = OoaType.CREDENTIAL, description = "Credential.") SecureString s) {
             ctx.info("password is " + s.reveal());
@@ -95,6 +102,22 @@ class RunnerTest {
         assertEquals(2, sink.ofType("step.retry").size());
     }
 
+    /** Phase 3.7: a step whose element a fallback locator found reports step.healed {by} once, before it ends (finished or failed). */
+    @Test void healedStepsAreReported() {
+        EventSink.ListSink sink = new EventSink.ListSink();
+        RunResult res = Runner.builder(registry()).sink(sink).build().run(bot(List.of(
+                j("{\"id\":\"a\",\"action\":\"acme.flaky/heals\"}"),
+                j("{\"id\":\"b\",\"action\":\"core/log\",\"args\":{\"message\":\"plain\"}}"),
+                j("{\"id\":\"c\",\"action\":\"acme.flaky/heals\",\"args\":{\"fail\":true},\"continueOnError\":true}")), List.of()), Map.of());
+        assertTrue(res.ok(), String.valueOf(res.error()));
+        List<RunEvent> healed = sink.ofType("step.healed");
+        assertEquals(List.of("a", "c"), healed.stream().map(RunEvent::stepId).toList(), "once per healed step, also when it then failed");
+        assertEquals("name", healed.get(0).data().get("by"));
+        List<String> forA = sink.events().stream().filter(e -> "a".equals(e.stepId())).map(RunEvent::type).toList();
+        assertTrue(forA.indexOf("step.healed") < forA.indexOf("step.finished"), String.valueOf(forA));
+        assertTrue(sink.ofType("log").stream().anyMatch(e -> String.valueOf(e.data()).contains("Captured object found by its name (self-healing)")), "the warning line stays");
+    }
+
     @Test void actionTimeout() {
         RunResult res = Runner.builder(registry()).build().run(bot(List.of(j("{\"id\":\"s\",\"action\":\"acme.flaky/slow\",\"args\":{\"seconds\":2}}")), List.of()), Map.of());
         assertEquals("STEP.TIMEOUT", res.error().get("code"));
@@ -127,6 +150,83 @@ class RunnerTest {
         String all = JsonLite.write(sink.events().stream().map(RunEvent::toMap).toList());
         assertFalse(all.contains("s3cr3t"));
         assertTrue(all.contains("****"));
+    }
+
+    /** Phase 2.12: a private variable's value is masked in step logs, variable events, the trail and run.finished; the result keeps it. */
+    @Test void privateVariablesAreMaskedEverywhere() {
+        EventSink.ListSink sink = new EventSink.ListSink();
+        Runner r = Runner.builder(registry()).sink(sink).build();
+        Runner.ValueTrail trail = new Runner.ValueTrail();
+        RunResult res = r.run(bot(List.of(
+                        j("{\"id\":\"s1\",\"action\":\"core/set\",\"args\":{\"variable\":\"pin\",\"value\":\"7391-xyz\"}}"),
+                        j("{\"id\":\"s2\",\"action\":\"core/log\",\"args\":{\"message\":\"pin is ${pin}\"}}"),
+                        j("{\"id\":\"s3\",\"action\":\"core/set\",\"args\":{\"variable\":\"copy\",\"value\":\"code ${pin}\"}}"),
+                        j("{\"id\":\"s4\",\"action\":\"core/set\",\"args\":{\"variable\":\"short\",\"value\":\"ab\"}}")),
+                List.of(j("{\"name\":\"pin\",\"type\":\"String\",\"direction\":\"output\",\"private\":true}"),
+                        j("{\"name\":\"copy\",\"type\":\"String\",\"direction\":\"output\"}"),
+                        j("{\"name\":\"short\",\"type\":\"String\",\"private\":true}"))),
+                Map.of(), new Runner.RunOptions().trail(trail));
+        assertTrue(res.ok(), String.valueOf(res.error()));
+        String all = JsonLite.write(sink.events().stream().map(RunEvent::toMap).toList());
+        assertFalse(all.contains("7391-xyz"), all);
+        assertFalse(all.contains("\"ab\""), "a short private value is masked in its own variable events: " + all);
+        assertTrue(all.contains("pin is ****"), "the log step is masked");
+        assertTrue(all.contains("code ****"), "another variable holding the value is masked too");
+        assertEquals("7391-xyz", res.outputs().get("pin"), "the result still carries a private output (for a parent agent)");
+        assertFalse(trail.atEnd().containsKey("pin"), "the trail never keeps a private value");
+        Map<String, Object> outs = Runner.maskPrivateOutputs(bot(List.of(), List.of(j("{\"name\":\"pin\",\"type\":\"String\",\"private\":true}"))), res.outputs());
+        assertEquals("****", outs.get("pin"), "run history keeps a private output masked");
+        assertEquals("code 7391-xyz", outs.get("copy"));
+    }
+
+    /** Phase 2.12: a private output handed to a parent agent stays masked in the parent's events. */
+    @Test void privateOutputOfAChildStaysMaskedInTheParent() {
+        EventSink.ListSink sink = new EventSink.ListSink();
+        Map<String, Object> child = bot(List.of(j("{\"id\":\"c1\",\"action\":\"core/set\",\"args\":{\"variable\":\"tok\",\"value\":\"tk-99887766\"}}")),
+                List.of(j("{\"name\":\"tok\",\"type\":\"String\",\"direction\":\"output\",\"private\":true}")));
+        child.put("id", "child");
+        AutomationRepository repo = (id, version) -> child;
+        Runner r = Runner.builder(registry()).sink(sink).service("repository", repo).build();
+        RunResult res = r.run(bot(List.of(
+                        j("{\"id\":\"s1\",\"action\":\"core/run_bot\",\"args\":{\"automation\":\"child\",\"output_map\":{\"tok\":\"got\"}}}"),
+                        j("{\"id\":\"s2\",\"action\":\"core/log\",\"args\":{\"message\":\"got ${got}\"}}")),
+                List.of(j("{\"name\":\"got\",\"type\":\"String\",\"direction\":\"output\"}"))), Map.of());
+        assertTrue(res.ok(), String.valueOf(res.error()));
+        assertEquals("tk-99887766", res.outputs().get("got"), "the parent gets the real value");
+        String all = JsonLite.write(sink.events().stream().map(RunEvent::toMap).toList());
+        assertFalse(all.contains("tk-99887766"), all);
+    }
+
+    /** Phase 2.6: Evaluate at a pause: real values, masked as Debug values are, credentials refused, nothing changed. */
+    @Test void evaluateAtAPauseIsMaskedAndReadOnly() {
+        CredentialVault vault = new CredentialVault.InMemory().put("test", "app", "password", "s3cr3t-pw");
+        Map<String, Object> seen = new LinkedHashMap<>();
+        Runner.Debugger dbg = f -> {
+            if (!"s3".equals(f.stepId())) return;
+            for (String e : List.of("$n * 2", "$pin", "'pin ' + $pin", "$pw", "$note", "$missing", "$n = 5", "len($n"))
+                try { seen.put(e, f.evaluate(e)); } catch (OoaException x) { seen.put(e, x.code()); }
+            seen.put("after", f.lookup("n"));
+        };
+        Runner r = Runner.builder(registry()).service("vault", vault).build();
+        RunResult res = r.run(bot(List.of(
+                        j("{\"id\":\"s1\",\"action\":\"core/set\",\"args\":{\"variable\":\"pin\",\"value\":\"77-31-90\"}}"),
+                        j("{\"id\":\"s2\",\"action\":\"core/set\",\"args\":{\"variable\":\"note\",\"value\":\"pw is s3cr3t-pw\"}}"),
+                        j("{\"id\":\"s3\",\"action\":\"core/log\",\"args\":{\"message\":\"x\"}}")),
+                List.of(j("{\"name\":\"n\",\"type\":\"Number\",\"default\":21}"),
+                        j("{\"name\":\"pin\",\"type\":\"String\",\"private\":true}"),
+                        j("{\"name\":\"note\",\"type\":\"String\"}"),
+                        j("{\"name\":\"pw\",\"type\":\"Credential\",\"direction\":\"input\",\"required\":true}"))),
+                Map.of("pw", Map.of("$credential", "test/app/password")), new Runner.RunOptions().debugger(dbg));
+        assertTrue(res.ok(), String.valueOf(res.error()));
+        assertEquals(0, new BigDecimal("42").compareTo((BigDecimal) seen.get("$n * 2")));
+        assertEquals("****", seen.get("$pin"), "a private variable");
+        assertEquals("****", seen.get("'pin ' + $pin"), "anything worked out from a private variable");
+        assertEquals("DEBUG.SECRET", seen.get("$pw"), "a credential is refused");
+        assertEquals("pw is ****", seen.get("$note"), "a secret inside another value");
+        assertEquals("VAR.UNDECLARED", seen.get("$missing"));
+        assertEquals("EXPR.INVALID", seen.get("$n = 5"), "no assignments");
+        assertEquals("EXPR.INVALID", seen.get("len($n"));
+        assertEquals(0, new BigDecimal("21").compareTo((BigDecimal) seen.get("after")), "evaluating changed nothing");
     }
 
     @Test void cancelStopsRun() throws Exception {
@@ -165,5 +265,19 @@ class RunnerTest {
         List<Map<String, Object>> problems = new FlowValidator(registry(), null).validate(f);
         String all = problems.toString();
         for (String frag : List.of("Duplicate step id", "not declared", "not installed")) assertTrue(all.contains(frag), frag);
+    }
+
+    /** Phase 0.2: requires.runtime is a version or range the toolkits' syntax reads. */
+    @Test void runtimeRangeIsChecked() {
+        for (String ok : List.of("0.6.0", ">=0.6.0", "^1.2.0", "~1.2.0", "*", "")) {
+            Map<String, Object> f = new LinkedHashMap<>(bot(List.of(), List.of()));
+            f.put("requires", Map.of("runtime", ok));
+            assertFalse(new FlowValidator(registry(), null).validate(f).toString().contains("requires/runtime"), ok);
+        }
+        for (Object bad : List.of(">=0.6", "newest", "1.2.0-beta", 6)) {
+            Map<String, Object> f = new LinkedHashMap<>(bot(List.of(), List.of()));
+            f.put("requires", Map.of("runtime", bad));
+            assertTrue(new FlowValidator(registry(), null).validate(f).toString().contains("requires/runtime"), String.valueOf(bad));
+        }
     }
 }

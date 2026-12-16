@@ -131,6 +131,28 @@ pre.cc-log { white-space: pre-wrap; word-break: break-word; }
 .cc-meter > span { display: block; height: 100%; background: var(--ui-success); }
 .cc-meter > span.is-high { background: var(--ui-warning-text); }
 .cc-meter > span.is-full { background: var(--ui-error-text); }
+/* Model Connections and Model names (1 Dec 2026, boards "DDI · Model Connections A" and "Model names A"): the retiring strip
+   (text 14:1 on its fill), secondary text, the Runs line in the form, and the model name's side panel */
+.cc-mc-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e3c48a; border-radius: var(--ui-radius);
+  background: var(--ui-running-bg); color: var(--ui-text); font-size: 13.5px; }
+.cc-mc-dim { color: var(--ui-text-2); }
+.cc-mc-runs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.cc-mc-runs > span:first-child { font-weight: 600; }
+.cc-mn-split { display: flex; gap: 12px; align-items: flex-start; min-height: 0; }
+.cc-mn-split > .cc-list-panel { flex: 1; min-width: 0; }
+.cc-mn-side { width: 400px; flex: none; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-bg); display: flex; flex-direction: column; }
+.cc-mn-side-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-mn-side-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.cc-mn-side-foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-mn-chain { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cc-mn-then { color: var(--ui-text-2); font-weight: 700; }
+.cc-mn-fallback { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; border: 1px solid var(--ui-field); border-radius: var(--ui-radius); }
+.cc-mn-fallback > .cc-mn-n { width: 20px; height: 20px; border-radius: 50%; background: var(--ui-accent); color: #ffffff; font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cc-mn-fallback > select { flex: 1; min-width: 0; }
+.cc-mn-facts { padding: 10px 12px; border-radius: var(--ui-radius); background: var(--ui-soft); display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.cc-mn-default { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
+@media (max-width: 900px) { .cc-mn-split { flex-direction: column; } .cc-mn-side { width: 100%; } }
 .cc-install { display: grid; gap: 6px; max-width: 640px; margin-top: 12px; }
 .cc-settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
 .cc-settings-nav { display: grid; gap: 2px; position: sticky; top: 0; }
@@ -244,8 +266,60 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-search-head { padding: 6px 8px 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ui-text-2); }
 .cc-search-results p { margin: 0; padding: 8px; color: var(--ui-text-2); }
 .cc-bell { position: relative; color: var(--ui-frame-text); }
+/* Help > Copy support details (Phase 3.10): "copied · Show" for a few seconds, white on the top bar */
+.cc-copied { font-size: 12.5px; white-space: nowrap; color: var(--ui-frame-text); }
+.cc-copied button { border: 0; padding: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.cc-copied button:focus-visible { outline: 2px solid var(--ui-frame-text); outline-offset: 2px; }
+/* the account button (item 1, A2): initials in a round white badge, then the name in white */
+.cc-user { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; border: 1px solid transparent; border-radius: var(--ui-radius);
+  background: transparent; color: #ffffff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cc-user:hover, .cc-user[data-state="open"] { background: rgba(255, 255, 255, .1); }
+.cc-user:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
+.cc-user-badge { width: 26px; height: 26px; flex: none; border-radius: 50%; background: #ffffff; color: #1c2840; font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; }
+.cc-user-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .cc-user-name { display: none; } }
 .cc-badge { position: absolute; top: -5px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #d14343; color: #ffffff;
   font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center; }
+/* the bell's panel (G2 N1): newest first, a dot per severity, unread in bold; dense like the menus */
+.cc-notify { position: relative; display: inline-flex; }
+.cc-notify-panel { position: absolute; top: calc(100% + 6px); right: -8px; z-index: 60; width: min(400px, calc(100vw - 16px)); max-height: min(520px, calc(100vh - 64px));
+  display: flex; flex-direction: column; background: var(--ui-bg); color: var(--ui-text); border: 1px solid var(--ui-border); border-radius: var(--ui-radius);
+  box-shadow: 0 8px 24px rgba(15, 20, 29, .2); font-size: 13px; }
+.cc-notify-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--ui-line); flex-wrap: wrap; }
+.cc-notify-head strong { margin-right: auto; }
+.cc-notify-filter { display: inline-flex; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); overflow: hidden; }
+.cc-notify-filter button { border: 0; padding: 2px 8px; background: transparent; font: inherit; font-size: 12.5px; color: var(--ui-text); cursor: pointer; }
+.cc-notify-filter button[aria-pressed="true"] { background: var(--ui-accent); color: #ffffff; }
+/* N2: the cog in the bell panel and its dialog */
+.cc-notify-cog { margin-left: 2px; }
+.cc-nprefs { width: 100%; margin-top: 6px; }
+.cc-nprefs th[scope="row"] { font-weight: 500; text-align: left; }
+.cc-nprefs td { text-align: center; }
+.cc-nprefs td:last-child { text-align: left; white-space: nowrap; }
+.cc-nprefs-note { margin: 4px 0 8px; font-size: 12.5px; color: var(--ui-text-2); }
+.cc-nprefs-who { max-width: 280px; margin: 6px 0; }
+.cc-notify-link { border: 0; padding: 0; background: none; font: inherit; font-size: 12.5px; color: var(--ui-link, var(--ui-accent)); text-decoration: underline; cursor: pointer; white-space: nowrap; }
+.cc-notify-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; }
+.cc-notify-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 4px; }
+.cc-notify-item:hover { background: var(--ui-row-hover); }
+.cc-notify-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cc-notify-open:focus-visible, .cc-notify-link:focus-visible, .cc-notify-filter button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.cc-notify-title { overflow-wrap: anywhere; }
+.cc-notify-item.is-unread .cc-notify-title { font-weight: 700; }
+.cc-notify-item.is-cleared .cc-notify-title { text-decoration: line-through; }
+.cc-notify-msg { color: var(--ui-text-2); font-size: 12.5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cc-notify-when { color: var(--ui-text-2); font-size: 12px; }
+.cc-notify-none { margin: 0; padding: 14px 10px; color: var(--ui-text-2); }
+.cc-notify-foot { display: flex; align-items: center; gap: 8px; justify-content: flex-end; padding: 6px 10px; border-top: 1px solid var(--ui-line); font-size: 12.5px; color: var(--ui-text-2); }
+.cc-notify-foot span { margin-right: auto; }
+.cc-notify-foot a { color: var(--ui-link, var(--ui-accent)); }
+.cc-ndot { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: var(--ui-text-2); }
+.cc-ndot.is-critical { background: #b42318; }
+.cc-ndot.is-error { background: #d14343; }
+.cc-ndot.is-warning { background: #b45309; }
+.cc-ndot.is-info { background: #2f6fde; }
+.cc-ndot.is-success { background: #15803d; }
 .cc-main .st-page-head > :first-child { flex: 1 1 320px; min-width: 0; }
 /*
  * Design plan, step 2 (colours, option B chosen 31 Oct 2026): the console's light theme on a soft blue canvas with navy
@@ -255,7 +329,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
  * --ui-border frames panels, dialogs and tab rows (3:1 on white); --ui-line sits under page titles and table headers;
  * --ui-divider is the light line between rows.
  */
-:root:not([data-theme="dark"]) .cc-app {
+:root .cc-app {
   /* F1 final (chosen on the canvas, 22 Nov 2026): white pages, near-black text, brand blue #08507c for links and the
      main button, brand purple #7148c9 for the selected tab, an ink top bar and dark table headers. */
   --ui-font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
@@ -281,8 +355,8 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
   --ui-frame-line: #46536b;
   --ui-frame-guide: #56637b;
 }
-:root:not([data-theme="dark"]) .cc-app .cc-main h1, :root:not([data-theme="dark"]) .cc-app .cc-main h2 { color: var(--ui-heading); }
-:root:not([data-theme="dark"]) .cc-app .cc-home .st-page-head { background: transparent; border-bottom-color: var(--ui-line); }
+:root .cc-app .cc-main h1, :root .cc-app .cc-main h2 { color: var(--ui-heading); }
+:root .cc-app .cc-home .st-page-head { background: transparent; border-bottom-color: var(--ui-line); }
 .cc-app .st-page-head, .cc-app .st-table th { border-bottom-color: var(--ui-line, var(--ui-border)); }
 .ov-info { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--ui-text-2); color: var(--ui-text-2); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
 .ov-fill { flex: 1; }
@@ -348,6 +422,10 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-list-rows { display: inline-flex; align-items: center; gap: 6px; }
 .cc-list-rows select { height: var(--ui-h); border-radius: var(--ui-radius); border: 1px solid var(--ui-field); background: var(--ui-bg); color: var(--ui-text); font: inherit; }
 .cc-list-hint { margin: 0; color: var(--ui-text-2); }
+/* Open OneAgentStudio's note (S1): a row of its own inside the page header, lined up with the header's text */
+.cc-studio-hint { font-size: 12px; }
+.cc-list-head > .cc-studio-hint { flex-basis: 100%; margin: 0 0 8px; }
+.cc-my-actions + .cc-studio-hint { margin: -8px 0 14px; }
 .cc-none { color: var(--ui-text-3); }
 .cc-pill { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
   background: var(--ui-selected); color: var(--ui-pill-text); }
@@ -443,7 +521,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-au-more .ui-input { width: 200px; height: 30px; }
 .cc-au .ov-seg { height: var(--ui-h); }
 .cc-au.has-panel { padding-right: 486px; }
-.cc-au-panel { position: fixed; top: 48px; right: 0; bottom: 0; width: 470px; z-index: 20; background: var(--ui-bg); border-left: 1px solid var(--ui-border);
+.cc-au-panel { position: fixed; top: var(--cc-top-h, 48px); right: 0; bottom: 0; width: 470px; z-index: 20; background: var(--ui-bg); border-left: 1px solid var(--ui-border);
   box-shadow: -10px 0 28px rgba(11, 26, 51, .16); display: flex; flex-direction: column; }
 .cc-au-panel-head { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); flex-wrap: wrap; }
 .cc-au-panel-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
@@ -454,6 +532,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-au-kv { width: 100%; border-collapse: collapse; font-size: 12.5px; border: 1px solid var(--ui-divider); }
 .cc-au-kv th, .cc-au-kv td { padding: 4px 10px; min-height: 28px; text-align: left; border-bottom: 1px solid var(--ui-divider); vertical-align: top; word-break: break-word; }
 .cc-au-kv th { width: 150px; font-weight: 400; color: var(--ui-text-2); background: var(--ui-tint); }
+.cc-au-changes thead th { width: auto; font-weight: 600; color: var(--ui-text); }
 .cc-au-tl { list-style: none; margin: 0; padding: 0; font-size: 12.5px; border: 1px solid var(--ui-divider); }
 .cc-au-tl li { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; border-bottom: 1px solid var(--ui-divider); }
 .cc-au-tl li:last-child { border-bottom: 0; }
@@ -519,6 +598,14 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-set-extras:empty { display: none; }
 .cc-set-save { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--ui-running-bg); border-top: 1px solid var(--ui-line, var(--ui-divider)); position: sticky; bottom: 0; }
 .cc-set-foot { margin: 0; padding: 10px 16px; font-size: 12.5px; color: var(--ui-text-2); }
+/* AI assistants (S2, 20 Nov 2026): a tab per assistant, its note, and lists to tick (models, Prompt Skills) */
+.cc-set-form > .ui-tabs > .ui-tab-list { padding: 0 12px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-set-tablabel { display: inline-flex; align-items: center; gap: 7px; }
+.cc-set-tablabel .cc-set-badge { margin-left: 2px; }
+.cc-set-note { margin: 0; padding: 8px 16px; background: var(--ui-selected); color: var(--ui-text); font-size: 12.5px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-set-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cc-set-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--ui-field); border-radius: 13px; background: var(--ui-bg); color: var(--ui-text); font-size: 12.5px; cursor: pointer; }
+.cc-set-chip:has(input:checked) { background: var(--ui-selected); color: var(--ui-pill-text); border-color: var(--ui-accent); font-weight: 600; }
 @media (max-width: 900px) {
 .cc-set { grid-template-columns: 1fr; }
 .cc-set-nav { position: static; }
@@ -557,7 +644,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-list-table tr.is-open td { background: var(--ui-selected); }
 .cc-run-why { color: var(--ui-error-text); max-width: 340px; display: inline-block; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
 .cc-list.has-run { padding-right: 556px; }
-.cc-run-panel { position: fixed; top: 48px; right: 0; bottom: 0; width: 540px; z-index: 20; background: var(--ui-bg); border-left: 1px solid var(--ui-border);
+.cc-run-panel { position: fixed; top: var(--cc-top-h, 48px); right: 0; bottom: 0; width: 540px; z-index: 20; background: var(--ui-bg); border-left: 1px solid var(--ui-border);
   box-shadow: -10px 0 28px rgba(11, 26, 51, .16); display: flex; flex-direction: column; }
 .cc-run-head { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); flex-wrap: wrap; }
 .cc-run-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
@@ -571,6 +658,31 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-run-steps li { display: grid; grid-template-columns: 20px 34px minmax(0, 1fr) 64px; gap: 8px; align-items: center; min-height: 30px; padding: 4px 10px; border-bottom: 1px solid var(--ui-divider); }
 .cc-run-steps li:last-child { border-bottom: 0; }
 .cc-run-steps li.is-failed { background: var(--ui-error-bg); }
+/* Phase 4.11: the step a trace span opened */
+.cc-run-steps li.is-focus { background: var(--ui-selected); box-shadow: inset 3px 0 0 var(--ui-accent); }
+/* Phase 4.12: "Why did this fail?" under the error box's buttons */
+.cc-why { margin-top: 2px; padding: 8px 10px; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); background: var(--ui-bg); color: var(--ui-text); font-size: 12.5px; }
+.cc-why h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.cc-why h4 { margin: 8px 0 4px; font-size: 12.5px; font-weight: 600; }
+.cc-why p { margin: 4px 0 0; }
+.cc-why-facts { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 2px 10px; margin: 0; }
+.cc-why-facts dt { color: var(--ui-text-2); }
+.cc-why-facts dd { margin: 0; overflow-wrap: anywhere; }
+.cc-why-ai { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--ui-divider); }
+/* Phase 4.11: the run's trace as a waterfall (the run view's tab pattern) */
+.cc-trace-sum { margin: 0 0 8px; font-size: 12.5px; color: var(--ui-text); }
+.cc-trace { font-size: 12.5px; }
+.cc-trace td { vertical-align: middle; }
+.cc-trace-name { min-width: 120px; overflow-wrap: anywhere; }   /* wraps (is-wrap) so the table fits the run panel */
+.cc-trace-name .cc-link { text-align: left; }
+.cc-trace-state { color: var(--ui-text-2); }
+.cc-trace-state.is-failed { color: var(--ui-error-text); }
+.cc-trace-lane { width: 20%; min-width: 72px; }
+.cc-trace-lane > div { position: relative; height: 12px; }
+.cc-trace-bar { position: absolute; top: 1px; height: 10px; border-radius: 2px; background: var(--ui-accent); min-width: 2px; }
+.cc-trace-bar.is-success { background: var(--ui-success); }
+.cc-trace-bar.is-failed { background: var(--ui-error-text); }
+.cc-trace-bar.is-running, .cc-trace-bar.is-stopped { background: var(--ui-text-2); }
 .cc-run-ic { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #ffffff; font-size: 12px; font-weight: 700; background: var(--ui-accent); }
 .cc-run-ic.is-done { background: var(--ui-success); }
 .cc-run-ic.is-failed { background: var(--ui-error-text); }
@@ -591,7 +703,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-task-from { margin: 0 0 10px; font-size: 12.5px; color: var(--ui-text-2); }
 .cc-task-panel .cc-au-kv, .cc-task-panel .cc-taskform { margin-bottom: 12px; }
 a.cc-btn-link { text-decoration: none; display: inline-flex; align-items: center; }
-/* Automation, AA's way, edge to edge (review round 2, approved on the canvas 31 Oct 2026): a folder tree pane and a
+/* Automation, edge to edge (review round 2, approved on the canvas 31 Oct 2026): a folder tree pane and a
    files-and-folders pane filling the page, split by a line; no floating boxes */
 .cc-explorer { display: flex; flex-direction: column; padding: 0; }
 .cc-explorer > .cc-list-head { padding: 0 16px; }
@@ -632,13 +744,13 @@ span.cc-tree-chev { cursor: default; }
 .cc-tree-pane { min-height: auto; }
 .cc-tree-pane > * { flex-shrink: 0; }
 }
-/* An agent line by line, as AA's View (review round 2, approved on the canvas 31 Oct 2026): it opens as a page in place of the
+/* An agent line by line (review round 2, approved on the canvas 31 Oct 2026): it opens as a page in place of the
    folder panes, read-only, with numbered steps, open and close on blocks, and the chosen line's settings beside them */
-.cc-agent { flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - 48px); background: var(--ui-bg); }
+.cc-agent { flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - var(--cc-top-h, 48px)); background: var(--ui-bg); }
 .cc-agent-head { display: flex; align-items: center; gap: 10px; min-height: 52px; flex-shrink: 0; padding: 6px 12px 6px 16px; background: var(--ui-soft); border-bottom: 1px solid var(--ui-border); flex-wrap: wrap; }
 .cc-agent-head h1 { margin: 0; font-size: 17px; font-weight: 600; }
 .cc-agent > .st-alert { margin: 8px 16px 0; }
-.cc-agent-tabs { padding: 0 12px; }
+.cc-agent-tabs { flex: none; padding: 0 12px; }   /* B3: the row keeps its height on detail pages (agent, queue, role, team) */
 .cc-agent-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
 .cc-agent-code { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--ui-border); }
 .cc-agent-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -708,13 +820,10 @@ table.cc-cols-fixed th, table.cc-cols-fixed td { overflow: hidden; text-overflow
 .cc-aico.is-template { background: #0e7490; }
 /* Agent APIs laid out as Automation (review round 2, 31 Oct 2026): the address to copy in its row */
 .cc-aico.is-api { width: 24px; background: #c2410c; font-size: 8.5px; }
-/* Agent tests (review round 2): a test set's page, its checks with a mark each */
-.cc-aico.is-test { background: #be185d; }
 /* Schedules (review round 2): the last run, its result and when, opens the run */
 .cc-last-run { color: inherit; text-decoration: none; white-space: nowrap; }
 .cc-last-run:hover { text-decoration: underline; }
 /* Triggers (review round 2): one line per trigger; the watched place and the last problem cut, whole on hover */
-.cc-trig-details { max-width: 220px; }
 .cc-trig-problem { display: inline-block; max-width: 240px; vertical-align: bottom; }
 /* Work queues (review round 2): a queue's own page; the status chips on one row, an item's data cut, whole on hover */
 .cc-queue-chips { padding: 8px 16px; border-bottom: 1px solid var(--ui-divider); flex-wrap: wrap; }
@@ -728,7 +837,7 @@ table.cc-cols-fixed th, table.cc-cols-fixed td { overflow: hidden; text-overflow
 .cc-signin-notice { border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-bg); padding: 8px 10px; font-size: 12.5px; max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
 .cc-signin-notice p { margin: 0 0 6px; }
 .cc-signin-note { margin: 0; color: var(--ui-text); font-size: 12.5px; }
-/* AA's one Automation page: Public and Private tabs; Private links to OneAgentStudio, or is off with the reason */
+/* One Automation page: Public and Private tabs; Private links to OneAgentStudio, or is off with the reason */
 a.ov-tab { text-decoration: none; }
 .ov-tab.is-off { color: var(--ui-text-3); cursor: not-allowed; }
 /* SCIM provisioning in Settings > Single sign-on (item 4f) */
@@ -782,7 +891,7 @@ a.ov-tab { text-decoration: none; }
 .cc-group-tab[aria-current="page"] { color: var(--ui-text); font-weight: 600; box-shadow: inset 0 -3px 0 var(--ui-accent); }
 
 /* ---- Option B, step 2 (8 Nov 2026): one set of sizes in the console (not OneAgentStudio) ----
-   Since Console A (improvement list 12 Nov 2026, item 1: dense like AA): 13 px text (12.5 px for hints and secondary
+   Since Console A (improvement list 12 Nov 2026, item 1: dense): 13 px text (12.5 px for hints and secondary
    lines), 14 px icons in buttons and 16 px in icon buttons, 28 px buttons and fields, 30 px table rows, 32 px tabs, one
    tab style, an 18 px page title. */
 .cc-app { --ui-size: 13px; --ui-h: 30px; --ui-bar-h: 30px; --ui-row: 30px; }   /* polish 22 Nov: one control height, 30 px */
@@ -798,7 +907,7 @@ a.ov-tab { text-decoration: none; }
 .cc-app .cc-main svg[width="13"]:not(.ui-tile svg), .cc-app .cc-main svg[width="14"]:not(.ui-tile svg) { width: 14px; height: 14px; }
 .cc-app .cc-main table th { height: 30px; font-size: 12.5px; }
 .cc-app .cc-main table tbody td { height: 30px; font-size: 12.5px; }
-.cc-app .cc-main [role="tab"], .cc-app .cc-main .st-page-tab, .cc-app .cc-main .ov-tab, .cc-app .cc-group-tab { height: var(--ui-h); font-size: 13px; }
+.cc-app .cc-main [role="tab"], .cc-app .cc-main .st-page-tab, .cc-app .cc-main .ov-tab, .cc-app .cc-group-tab { min-height: var(--ui-h); font-size: 13px; }
 .cc-app .cc-main .ov-tab[aria-selected="true"], .cc-app .cc-main .st-page-tab[aria-selected="true"] { font-weight: 600; box-shadow: inset 0 -3px 0 var(--ui-accent); }
 .cc-app .cc-main .st-muted, .cc-app .cc-main .cc-list-count, .cc-app .cc-main .ui-field-hint { font-size: 12.5px; }
 
@@ -817,11 +926,14 @@ a.ov-tab { text-decoration: none; }
    A 44 px top bar with the mark and the name on two lines; menu sections as bold white capitals on a line of their own
    with a coloured tile, their pages smaller and lighter under a guide line, the open page with a blue edge; where you
    are as a small line above the page title (not in the top bar). Every colour pair is 4.5:1 or more. */
-.cc-app .cc-top { min-height: 44px; height: 44px; flex-wrap: nowrap; gap: 16px; padding: 0 14px; }
-.cc-app .cc-top .st-brand { width: 214px; flex: none; gap: 9px; }
-.cc-app .cc-search { flex: 0 1 380px; margin: 0; }
-.cc-app .cc-search input { height: 28px; font-size: 12.5px; }
-.cc-app .st-top-icon { width: 28px; height: 28px; }
+/* item 1 of the fix list of 27 Nov, round 2 (option A2): a 56 px bar, the search centred and wider, plain white icons */
+.cc-app { --cc-top-h: 59px; }   /* the bar and its 3 px line: side panels start below it */
+.cc-app .cc-top { min-height: 56px; height: 56px; flex-wrap: nowrap; gap: 16px; padding: 0 16px 0 12px; }
+.cc-app .cc-search { flex: 0 1 560px; margin: 0 auto; }
+.cc-app .cc-search input { height: 32px; font-size: 13px; padding-left: 34px; }
+.cc-app .cc-search > svg { left: 11px; }
+.cc-app .cc-top .st-top-actions { flex: none; flex-wrap: nowrap; }   /* the icons and the account stay on the bar's one line */
+.cc-app .st-top-icon { width: 32px; height: 32px; }
 /* menu: sections and their pages look different (item 3) */
 .cc-app .st-menu.is-console { padding: 8px 6px; }
 .cc-app .st-menu-home { height: 30px; font-size: 13px; }
@@ -890,30 +1002,31 @@ a.ov-tab { text-decoration: none; }
 .cc-app .cc-strip-title { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #4a5568; }
 .cc-app .cc-strip { list-style: none; margin: 0; padding: 0; display: grid; background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 6px; overflow: hidden; }
 .cc-app .cc-strip > li { min-width: 0; }
-.cc-app .cc-strip > li + li { border-left: 1px solid #e3e7ed; }
+.cc-app .cc-strip > li + li { border-left: 1px solid var(--ui-divider); }
 .cc-app .cc-strip-cell { display: flex; flex-direction: column; justify-content: center; height: 100%; min-height: 54px; padding: 6px 14px; color: inherit; text-decoration: none; }
 .cc-app .cc-strip-cell strong { font-size: 20px; font-weight: 700; line-height: 24px; color: var(--ui-text); white-space: nowrap; }
 .cc-app .cc-strip-cell strong.is-bad { color: #b42318; }
 .cc-app .cc-strip-cell span { font-size: 12px; color: var(--ui-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cc-app .cc-strip-cell.is-link:hover { background: #f1f6fe; }
-.cc-app .cc-strip-cell.is-link:hover span { color: var(--ui-accent); }
+.cc-app .cc-strip-cell.is-link:hover { background: var(--ui-row-hover); }
+.cc-app .cc-strip-cell.is-link:hover span { color: var(--ui-accent-text); }
 .cc-app .cc-strip-cell.is-link:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .cc-app .cc-list .ui-tile { flex: none; }
 @media (max-width: 900px) { .cc-app .cc-strip { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } .cc-app .cc-strip > li:nth-child(3n+1) { border-left: 0; } .cc-app .cc-strip > li:nth-child(n+4) { border-top: 1px solid #e3e7ed; } }
 
 /* 13 Nov 2026 round 2, item 6 (A6): every page's figures as Home's strip (H1): one white strip, equal cells split by
    thin lines, the number over its label. ("body" lifts these above the earlier .cc-app rules.) */
-body .cc-app .cc-sums, body .cc-app .cc-list > .cc-sums { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin: 10px 20px 0; padding: 0;
+body .cc-app .cc-sums, body .cc-app .cc-list > .cc-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0; margin: 10px 20px 0; padding: 0;
   background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 6px; overflow: hidden; }
 body .cc-app .cc-list > .cc-sums, body .cc-app .cc-sums.cc-sums-flush { margin-left: 0; margin-right: 0; }
 body .cc-app .cc-sums .cc-sum, body .cc-app .cc-list > .cc-sums .cc-sum { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: auto; min-height: 50px;
-  min-width: 0; padding: 4px 14px; border: 0; border-left: 1px solid #e3e7ed; border-radius: 0; background: transparent; text-align: left; }
+  min-width: 0; padding: 4px 14px; border: 0; border-radius: 0; background: transparent; text-align: left;
+  box-shadow: -1px 0 0 var(--ui-divider), 0 -1px 0 var(--ui-divider); }   /* lines between cells, also when they wrap onto a second row (27 Nov round 2) */
 body .cc-app .cc-sums .cc-sum:first-child { border-left: 0; }
 body .cc-app .cc-sums .cc-sum strong { font-size: 18px; line-height: 22px; white-space: nowrap; }
 body .cc-app .cc-sums .cc-sum strong.cc-sum-text { font-size: 13px; line-height: 22px; }
 body .cc-app .cc-sums .cc-sum span { max-width: 100%; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body .cc-app .cc-sums button.cc-sum:hover, body .cc-app .cc-sums a.cc-sum:hover { background: #f1f6fe; }
-body .cc-app .cc-sums button.cc-sum:hover span, body .cc-app .cc-sums a.cc-sum:hover span { color: var(--ui-accent); }
+body .cc-app .cc-sums button.cc-sum:hover, body .cc-app .cc-sums a.cc-sum:hover { background: var(--ui-row-hover); }
+body .cc-app .cc-sums button.cc-sum:hover span, body .cc-app .cc-sums a.cc-sum:hover span { color: var(--ui-accent-text); }
 /* the agent's mark on the line of its name (A6) */
 .cc-agent-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; vertical-align: middle; }
 .cc-agent-cell strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -946,60 +1059,62 @@ body .cc-app .cc-sums button.cc-sum:hover span, body .cc-app .cc-sums a.cc-sum:h
 /* ======================================================================================================================
  * F1 final (22 Nov 2026), chosen on the "Console colour options" canvas: white pages, darker and heavier text, an ink top
  * bar with a brand-blue line, dark table headers with column and row lines everywhere, and a left menu whose section
- * headings stand apart from their pages. Light theme only; the dark theme keeps its own colours.
+ * headings stand apart from their pages. One light theme since 27 Nov 2026 (the dark theme was removed to keep the
+ * platform light).
  * ==================================================================================================================== */
-:root:not([data-theme="dark"]) .cc-app { --ui-size: 14px; --ui-frame: #1c2840; font-family: var(--ui-font); color: var(--ui-text); }
+:root .cc-app { --ui-size: 14px; --ui-frame: #1c2840; --ui-font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  font-family: var(--ui-font); color: var(--ui-text); }
 /* Text a step larger and heavier than before (F1): body 14 px medium, tables 13.5 px, page titles 22 px */
-:root:not([data-theme="dark"]) .cc-app .cc-main { font-size: 14px; }
-:root:not([data-theme="dark"]) .cc-app .cc-main h1 { font-size: 22px; }
-:root:not([data-theme="dark"]) .cc-app .cc-main h2 { font-size: 16px; }
-:root:not([data-theme="dark"]) .cc-app .cc-main .ui-btn, :root:not([data-theme="dark"]) .cc-app .cc-main .ui-input,
-:root:not([data-theme="dark"]) .cc-app .cc-main select, :root:not([data-theme="dark"]) .cc-app .cc-main .ui-search-select-field { font-size: 13.5px; }
-:root:not([data-theme="dark"]) .cc-app .cc-main table th { height: 34px; font-size: 13px; }
-:root:not([data-theme="dark"]) .cc-app .cc-main table tbody td { height: 32px; font-size: 13.5px; }
-:root:not([data-theme="dark"]) .cc-app .cc-main [role="tab"], :root:not([data-theme="dark"]) .cc-app .cc-main .st-page-tab,
-:root:not([data-theme="dark"]) .cc-app .cc-main .ov-tab, :root:not([data-theme="dark"]) .cc-app .cc-group-tab { font-size: 13.5px; }
-:root:not([data-theme="dark"]) .cc-app .cc-main .st-muted, :root:not([data-theme="dark"]) .cc-app .cc-main .cc-list-count,
-:root:not([data-theme="dark"]) .cc-app .cc-main .ui-field-hint { font-size: 13px; color: var(--ui-text-2); }
-:root:not([data-theme="dark"]) .cc-app .cc-main { background: #ffffff; font-weight: 500; }
-:root:not([data-theme="dark"]) .cc-app .st-top { border-bottom: 3px solid #0b6ba3; }
-:root:not([data-theme="dark"]) .cc-app .ui-btn-primary:hover:not(:disabled) { background: #063a5a; }
-:root:not([data-theme="dark"]) .cc-app .cc-main a:not(.ui-btn) { color: var(--ui-accent-text); }
-:root:not([data-theme="dark"]) .cc-app .cc-main td a:not(.ui-btn), :root:not([data-theme="dark"]) .cc-app .cc-main td .cc-link { font-weight: 600; }
-:root:not([data-theme="dark"]) .cc-app .cc-main h1 { font-weight: 700; }
+:root .cc-app .cc-main { font-size: 14px; }
+:root .cc-app .cc-main h1 { font-size: 22px; }
+:root .cc-app .cc-main h2 { font-size: 16px; }
+:root .cc-app .cc-main .ui-btn, :root .cc-app .cc-main .ui-input,
+:root .cc-app .cc-main select, :root .cc-app .cc-main .ui-search-select-field { font-size: 13.5px; }
+:root .cc-app .cc-main table th { height: 34px; font-size: 13px; }
+:root .cc-app .cc-main table tbody td { height: 32px; font-size: 13.5px; }
+:root .cc-app .cc-main [role="tab"], :root .cc-app .cc-main .st-page-tab,
+:root .cc-app .cc-main .ov-tab, :root .cc-app .cc-group-tab { font-size: 13.5px; }
+:root .cc-app .cc-main .st-muted, :root .cc-app .cc-main .cc-list-count,
+:root .cc-app .cc-main .ui-field-hint { font-size: 13px; color: var(--ui-text-2); }
+:root .cc-app .cc-main { background: var(--ui-bg); font-weight: 500; }
+:root .cc-app .st-top { border-bottom: 3px solid #0b6ba3; }
+:root .cc-app .ui-btn-primary:hover:not(:disabled) { background: #063a5a; }
+:root .cc-app .cc-main a:not(.ui-btn) { color: var(--ui-accent-text); }
+:root .cc-app .cc-main td a:not(.ui-btn), :root .cc-app .cc-main td .cc-link { font-weight: 600; }
+:root .cc-app .cc-main h1 { font-weight: 700; }
 
 /* Selected tab: a purple underline, the brand's second colour */
-:root:not([data-theme="dark"]) .cc-app .cc-main .ov-tab[aria-selected="true"],
-:root:not([data-theme="dark"]) .cc-app .cc-main .st-page-tab[aria-selected="true"],
-:root:not([data-theme="dark"]) .cc-app .cc-main [role="tab"][aria-selected="true"] { box-shadow: inset 0 -3px 0 #7148c9; border-bottom-color: #7148c9; font-weight: 700; color: var(--ui-text); }
+:root .cc-app .cc-main .ov-tab[aria-selected="true"],
+:root .cc-app .cc-main .st-page-tab[aria-selected="true"],
+:root .cc-app .cc-main [role="tab"][aria-selected="true"] { box-shadow: inset 0 -3px 0 #7148c9; border-bottom-color: #7148c9; font-weight: 700; color: var(--ui-text); }
 
 /* Tables on every page: a dark header with white bold text, lines between columns and rows, light stripes, an outline */
-:root:not([data-theme="dark"]) .cc-app .cc-main table { border-collapse: collapse; }
-:root:not([data-theme="dark"]) .cc-app .cc-main thead th,
-:root:not([data-theme="dark"]) .cc-app .cc-list-table th,
-:root:not([data-theme="dark"]) .cc-app .ov-t th,
-:root:not([data-theme="dark"]) .cc-app .st-table.cc-table th { background: #1c2840; color: #ffffff; font-weight: 700; border-bottom: 0; }
-:root:not([data-theme="dark"]) .cc-app .cc-main thead th + th,
-:root:not([data-theme="dark"]) .cc-app .cc-list-table th + th,
-:root:not([data-theme="dark"]) .cc-app .ov-t th + th { border-left: 1px solid #4a5874; }
-:root:not([data-theme="dark"]) .cc-app .cc-main thead th button,
-:root:not([data-theme="dark"]) .cc-app .cc-main thead th a,
-:root:not([data-theme="dark"]) .cc-app .cc-main thead th svg { color: #ffffff; }
-:root:not([data-theme="dark"]) .cc-app .cc-main tbody td { border-bottom: 1px solid var(--ui-divider); }
-:root:not([data-theme="dark"]) .cc-app .cc-main tbody td + td,
-:root:not([data-theme="dark"]) .cc-app .cc-main tbody th + td { border-left: 1px solid var(--ui-col-line); }
-:root:not([data-theme="dark"]) .cc-app .cc-main tbody tr:nth-child(even) > td { background: var(--ui-soft); }
-:root:not([data-theme="dark"]) .cc-app .cc-main tbody tr:hover > td { background: var(--ui-row-hover); }
-:root:not([data-theme="dark"]) .cc-app .cc-main table:not(.cc-bare) { outline: 1px solid var(--ui-border); outline-offset: -1px; }
+:root .cc-app .cc-main table { border-collapse: collapse; }
+:root .cc-app .cc-main thead th,
+:root .cc-app .cc-list-table th,
+:root .cc-app .ov-t th,
+:root .cc-app .st-table.cc-table th { background: var(--cc-th-bg, #1c2840); color: #ffffff; font-weight: 700; border-bottom: 0; }
+:root .cc-app .cc-main thead th + th,
+:root .cc-app .cc-list-table th + th,
+:root .cc-app .ov-t th + th { border-left: 1px solid #4a5874; }
+:root .cc-app .cc-main thead th button,
+:root .cc-app .cc-main thead th a,
+:root .cc-app .cc-main thead th svg { color: #ffffff; }
+:root .cc-app .cc-main tbody td { border-bottom: 1px solid var(--ui-divider); }
+:root .cc-app .cc-main tbody td + td,
+:root .cc-app .cc-main tbody th + td { border-left: 1px solid var(--ui-col-line); }
+:root .cc-app .cc-main tbody tr:nth-child(even) > td { background: var(--ui-soft); }
+:root .cc-app .cc-main tbody tr:hover > td { background: var(--ui-row-hover); }
+:root .cc-app .cc-main table:not(.cc-bare) { outline: 1px solid var(--ui-border); outline-offset: -1px; }
 
 /* Sections inside a page: a clear outline and a line under each section title */
-:root:not([data-theme="dark"]) .cc-app .cc-card,
-:root:not([data-theme="dark"]) .cc-app .cc-main .st-panel,
-:root:not([data-theme="dark"]) .cc-app .cc-main fieldset { border-color: var(--ui-border); }
-:root:not([data-theme="dark"]) .cc-app .cc-main h2,
-:root:not([data-theme="dark"]) .cc-app .cc-main .cc-card > h3:first-child { padding-bottom: 6px; border-bottom: 1px solid var(--ui-line); }
+:root .cc-app .cc-card,
+:root .cc-app .cc-main .st-panel,
+:root .cc-app .cc-main fieldset { border-color: var(--ui-border); }
+:root .cc-app .cc-main h2,
+:root .cc-app .cc-main .cc-card > h3:first-child { padding-bottom: 6px; border-bottom: 1px solid var(--ui-line); }
 
-/* Left menu, kept as it is, with section headings set apart from their pages (an idea from AA's menu): headings in
+/* Left menu, kept as it is, with section headings set apart from their pages: headings in
    bold white capitals on their band with the section's coloured icon; pages indented, lighter and medium weight. */
 .cc-app button.st-menu-group-head { height: 32px; color: #ffffff; background: #212a3a; font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; border-radius: 5px; margin-top: 4px; }   /* 14.4:1 */
 .cc-app button.st-menu-group-head .ui-tile { display: inline-flex; }
@@ -1008,3 +1123,96 @@ body .cc-app .cc-sums button.cc-sum:hover span, body .cc-app .cc-sums a.cc-sum:h
 .cc-app .st-menu-entry:hover { color: #ffffff; }
 .cc-app .st-menu-entry.is-current { color: #ffffff; font-weight: 700; }
 
+
+/* One Chat's tool rules (S3): Always / Ask first / Never as one segmented control; the chosen side quiet blue */
+.cc-set-seg { display: inline-flex; border: 1px solid var(--ui-field); border-radius: 6px; overflow: hidden; min-height: 28px; }
+.cc-set-seg-opt { position: relative; display: inline-flex; align-items: center; padding: 0 11px; font-size: 12.5px; color: var(--ui-text); background: var(--ui-bg); border-left: 1px solid var(--ui-border); cursor: pointer; }
+.cc-set-seg-opt:first-child { border-left: 0; }
+.cc-set-seg-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.cc-set-seg-opt.is-on { background: #e3edfb; color: #174ba6; font-weight: 700; }
+.cc-set-seg-opt:has(input:focus-visible) { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
+
+/* Fix list 27 Nov 2026, items 3d and 3e (board B1): the menu entry's pages are the one tab row, under the header, in the
+   tabs' look; inside such a page its own views are a switch at the start of its tools, not a second tab row */
+.ov-tab[aria-current="page"] { border-bottom-color: var(--ui-accent); font-weight: 600; }
+.cc-group-tabs.ov-tabs { flex: none; }
+.cc-main.cc-in-group .st-page .ov-tabs:not(.cc-group-tabs):not(.cc-agent-tabs) { display: inline-flex; align-self: flex-start; width: fit-content; max-width: calc(100% - 32px); height: auto;
+  margin: 10px 16px 0; padding: 0; border: 1px solid var(--ui-field); border-radius: var(--ui-radius); overflow-x: auto; background: var(--ui-bg); }
+.cc-main.cc-in-group .st-page .ov-tabs:not(.cc-group-tabs):not(.cc-agent-tabs) .ov-tab { padding: 5px 12px; border: 0; border-left: 1px solid var(--ui-field); border-radius: 0; }
+.cc-main.cc-in-group .st-page .ov-tabs:not(.cc-group-tabs):not(.cc-agent-tabs) .ov-tab:first-child { border-left: 0; }
+.cc-main.cc-in-group .st-page .ov-tabs:not(.cc-group-tabs):not(.cc-agent-tabs) .ov-tab[aria-selected="true"],
+.cc-main.cc-in-group .st-page .ov-tabs:not(.cc-group-tabs):not(.cc-agent-tabs) .ov-tab[aria-current="page"] { background: var(--ui-accent); color: #ffffff; font-weight: 600; }
+/* the same switch for a page's own views drawn with the shared Tabs (Data store) */
+.cc-main.cc-in-group .st-page > .ui-tabs > .ui-tab-list, .cc-main.cc-in-group .st-page > .ui-tabs > .ui-tab-row > .ui-tab-list { display: inline-flex; width: fit-content; max-width: calc(100% - 32px);
+  margin: 10px 16px 0; padding: 0; gap: 0; border: 1px solid var(--ui-field); border-radius: var(--ui-radius); overflow-x: auto; background: var(--ui-bg); }
+.cc-main.cc-in-group .st-page > .ui-tabs .ui-tab-list > .ui-tab { padding: 5px 12px; border: 0; border-left: 1px solid var(--ui-field); border-radius: 0; margin: 0; }
+.cc-main.cc-in-group .st-page > .ui-tabs .ui-tab-list > .ui-tab:first-child { border-left: 0; }
+.cc-main.cc-in-group .st-page > .ui-tabs .ui-tab-list > .ui-tab[data-state="active"] { background: var(--ui-accent); color: #ffffff; font-weight: 600; box-shadow: none; }
+/* Fix list 27 Nov, item 4: a folded side panel leaves a 40 px strip, so the grid gives it 40 px */
+.cc-explorer-body:has(> .ui-panel-strip-left) { grid-template-columns: 40px minmax(0, 1fr); }
+.cc-agent-steps:has(> .ui-panel-strip-right) { grid-template-columns: minmax(0, 1fr) 40px; }
+.cc-tree-pane > .ui-panel-bar { background: transparent; }
+
+/* layout fixes 27 Nov, item 5: long values wrap instead of being cut off; summary tiles wrap their words */
+.cc-app .cc-main table td.cc-break { white-space: normal; overflow-wrap: anywhere; max-width: 420px; min-width: 160px; }
+body .cc-app .cc-sums .cc-sum > span { white-space: normal; overflow: visible; text-overflow: clip; }
+/* a page's header and its tab row never shrink: on a short window a wrapped header was squeezed and its buttons overlapped the page */
+.cc-main .st-page > header, .cc-main .st-page > .cc-list-head, .cc-main .st-page > .cc-sums { flex-shrink: 0; }
+/* period switches keep each choice on one line on a phone ("24 hours" broke onto two lines and spilled out) */
+.cc-main .ov-seg button { white-space: nowrap; }
+
+/* ======================================================================================================================
+ * The page heading (fix list 27 Nov 2026, round 2, item 1; A2, chosen on the canvas). Every page
+ * that uses the standard parts (PageTitle, HelpButton, PageIntro) gets the same three lines without changing a page:
+ *   1. where you are (Build › Agents), drawn above the page by the console;
+ *   2. the title, its count as a tag, then the page's own buttons on the right;
+ *   3. the description, then Help · Docs · Video as text links.
+ * Flex order puts each part on its line: a zero-height break (::after) ends line 2; PageIntro opens up (display:
+ * contents) so its description and links can sit either side of Help.
+ * ==================================================================================================================== */
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 2px; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > * { order: 5; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > h1 { order: 0; margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .cc-list-count { order: 1; font-size: 12px; font-weight: 600; line-height: 18px; padding: 1px 9px;
+  border-radius: 10px; background: var(--cc-tag-bg, #e3edfb); color: var(--cc-tag-text, #08507c); white-space: nowrap; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro)::before { content: ""; order: 2; flex: 1 1 0; }   /* pushes the page's buttons to the right */
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .ov-fill { order: 2; flex: 0 0 0; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro)::after { content: ""; order: 9; flex-basis: 100%; height: 0; }   /* the end of line 2 */
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .st-page-intro { display: contents; }
+/* Open OneAgentStudio's note (S1): the last line of the header, after the page's description and help links */
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .cc-studio-hint { order: 20; flex-basis: 100%; margin: 0 0 8px; font-size: 13px; line-height: 20px; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-page-desc { order: 10; font-size: 13px; line-height: 20px; font-weight: 400; color: var(--ui-text-2); }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .ui-help { order: 11; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: var(--ui-accent-text); font-size: 13px; font-weight: 600; line-height: 20px; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .ui-help .ui-help-mark { display: none; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .ui-help:hover, :root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .ui-help.is-on { background: transparent; color: var(--ui-accent-text); text-decoration: underline; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-help-links { order: 12; gap: 8px; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) > .ui-help + .st-page-intro .st-help-links { margin-left: -4px; }   /* Help · Docs · Video evenly spaced */
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-help-link { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--ui-accent-text); }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-help-link > svg { display: none; }
+:root .cc-app .cc-main :is(header, .st-head-row):has(> .st-page-intro) .st-help-link::before { content: "·"; margin-right: 8px; color: var(--ui-text-3, #4b5565); font-weight: 400; }
+
+/* ====================================================================================================================
+ * Phase 3.1, one list standard: the summary line above a list (its column filters in the same row), a header row per
+ * group with its count and a fold button, and the one pager. Text pairs are checked ones: --ui-text-2 on --ui-bg,
+ * --ui-pill-text on --ui-selected, --ui-text on --ui-tint.
+ * ==================================================================================================================== */
+.cc-fsum { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 34px; padding: 4px 12px; box-sizing: border-box;
+  border-bottom: 1px solid var(--ui-divider); background: var(--ui-bg); color: var(--ui-text-2); font-size: 12.5px; }
+.cc-fsum.is-empty:not(:has(.cc-col-filtered)) { display: none; }
+.cc-fsum-count { margin-right: 2px; }
+.cc-fsum-chip, .cc-fsum .cc-col-filtered.is-inline { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; margin: 0; padding: 0 2px 0 9px;
+  border: 0; border-radius: 12px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 12.5px; font-weight: 600; }
+.cc-fsum .cc-col-filtered.is-inline { padding-right: 6px; }
+.cc-fsum-x { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ui-pill-text); font: 600 15px/1 var(--ui-font); cursor: pointer; }
+.cc-fsum-x:hover, .cc-fsum-x:focus-visible { background: var(--ui-bg); }
+.cc-fsum-cols:empty { display: none; }
+.cc-fsum-clear { margin-left: 4px; font-size: 12.5px; }
+:root .cc-app .cc-main tbody tr.cc-group-row > td { height: 28px; padding: 0 8px; background: var(--ui-tint); color: var(--ui-text); border-bottom: 1px solid var(--ui-divider); }
+.cc-group-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 6px; border: 0; border-radius: var(--ui-radius);
+  background: transparent; color: var(--ui-text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.cc-group-btn:hover, .cc-group-btn:focus-visible { background: var(--ui-selected); color: var(--ui-pill-text); }
+.cc-group-chev { width: 12px; text-align: center; }
+.cc-group-n { margin-left: 4px; padding: 0 7px; border-radius: 9px; border: 1px solid var(--ui-field); background: var(--ui-bg); color: var(--ui-text); font-weight: 600; }
+.cc-pager-note::before { content: "·"; margin-right: 8px; }

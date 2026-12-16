@@ -4,11 +4,11 @@ import { Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type He
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { varRef } from "../studio/variables";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Shared Global values, built as AA's Global values (checked against AA's docs, UiPath's assets and Blue Prism's
- * environment variables, 31 Oct 2026): each value with its type (text, number, true/false, list or record, as AA's and
- * UiPath's typed values), whether people may set their own (AA's "can be changed"), and your own value. Agents read a
+ * Manage > Shared Global values (reviewed 31 Oct 2026): each value with its type (text, number, true/false, list or
+ * record), whether people may set their own ("can be changed"), and your own value. Agents read a
  * value as $global.name; a person's runs use their own value where they set one.
  * Review round 2 (31 Oct 2026): a menu per value (Edit, Set my own value, Copy the name, Delete asked first), your value on
  * one line, and rows you cannot open shown as such.
@@ -75,12 +75,12 @@ export function Globals({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-glob-title">
       <header className="cc-list-head">
-        <h1 id="cc-glob-title">Shared Global values</h1>
+        <PageTitle id="cc-glob-title" name="Shared Global values" />
         <HelpButton topic={HELP} /><PageIntro k="page:globals" />
         {list && <span className="cc-list-count">{list.length} shared value{list.length === 1 ? "" : "s"} · {list.filter((g) => g.changeable).length} people may change</span>}
         <span className="ov-fill" />
         {manage && <Button kind="primary" onClick={() => setDialog({ kind: "edit", g: null })}>Create value</Button>}
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
       <div className="cc-list-filters" role="group" aria-label="Filters">
@@ -100,7 +100,7 @@ export function Globals({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
             {shown.map((g) => (
               <tr key={g.name} className={openOf(g) ? undefined : "is-static"} onClick={rowClick(() => setDialog(openOf(g)))}>
                 <td className="ui-mono">$global.{g.name}</td><td>{KIND[kindOf(g.value, g.type)]}</td>
-                <td className="ui-mono cc-clip">{show(g.value)}{g.team_values?.length ? <span className="cc-none"> · {g.team_values.length} team value{g.team_values.length === 1 ? "" : "s"}</span> : null}</td>
+                <td className="ui-mono cc-break">{show(g.value)}{g.team_values?.length ? <span className="cc-none"> · {g.team_values.length} team value{g.team_values.length === 1 ? "" : "s"}</span> : null}</td>
                 <td>{g.changeable ? "Yes" : "No"}</td>
                 <td className="cc-clip">{!g.changeable ? <span className="cc-none">–</span> : g.my_value === undefined ? <span className="cc-none">Uses the shared one</span> : <span className="ui-mono">{show(g.my_value)}</span>}</td>
                 <td>{when(g.updated)}{g.updated_by ? " by " + g.updated_by : ""}</td>

@@ -12,7 +12,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G2 (AA parity, 21 Nov 2026), Database: {{name}} places from the vault, a SQL Server instance and Oracle's three ways
+ * G2 (21 Nov 2026), Database: {{name}} places from the vault, a SQL Server instance and Oracle's three ways
  * in, a connection child agents may use, export that skips an empty result or adds to a file, and bulk insert by
  * column name with a time limit.
  */

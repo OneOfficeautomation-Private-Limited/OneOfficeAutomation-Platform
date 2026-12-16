@@ -128,7 +128,7 @@ public final class OfficeConvert {
         if (!ProcessRunner.WINDOWS) return false;
         String progId = app.equals("word") ? "Word.Application" : "PowerPoint.Application";
         try {
-            Process p = new ProcessBuilder("reg", "query", "HKCR\\" + progId + "\\CLSID").redirectErrorStream(true).start();
+            Process p = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("reg"), "query", "HKCR\\" + progId + "\\CLSID").redirectErrorStream(true).start();
             p.getInputStream().readAllBytes();
             return p.waitFor() == 0;
         } catch (IOException e) {

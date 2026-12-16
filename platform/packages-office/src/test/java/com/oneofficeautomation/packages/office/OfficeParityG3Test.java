@@ -12,7 +12,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G3 (AA parity, 21 Nov 2026), Word and PowerPoint: find without replacing (the default for new steps), a bookmark as
+ * G3 (21 Nov 2026), Word and PowerPoint: find without replacing (the default for new steps), a bookmark as
  * the place to look, text inserted where the last insert ended, PowerPoint's current slide, a table's name and total
  * height; Excel's Find and Replace from the active cell, a given cell or the end.
  */

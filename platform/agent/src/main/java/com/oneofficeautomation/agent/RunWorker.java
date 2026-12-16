@@ -41,6 +41,14 @@ public final class RunWorker {
         }
     }
 
+    /** Without a limit from One CommandCenter (an older One CommandCenter), a run may last 24 hours, as before. */
+    static final double DEFAULT_MAX_RUN_SECONDS = 24 * 3600.0;
+
+    /** The run time limit One CommandCenter sends with the job (Settings run_max_hours), else 24 hours. */
+    static double maxRunSeconds(Map<String, Object> job) {
+        return job.get("max_run_seconds") instanceof Number n && n.doubleValue() > 0 ? n.doubleValue() : DEFAULT_MAX_RUN_SECONDS;
+    }
+
     static synchronized void send(Object msg) { protocol.println(JsonLite.write(msg)); protocol.flush(); }
 
     @SuppressWarnings("unchecked")
@@ -154,10 +162,19 @@ public final class RunWorker {
         // shown (Settings > Runs, or the person's choice in Run now); it reads the same events that go to One CommandCenter
         RunWindow.Options window = RunWindow.available() ? RunWindow.Options.from(job.get("run_window")) : null;
         EventSink.ListSink windowEvents = window == null ? null : new EventSink.ListSink();
-        EventSink sink = e -> { send(Map.of("type", "event", "event", e.toMap())); if (windowEvents != null) windowEvents.emit(e); };
+        // Phase 4 G-b: one numbering for the whole job, child agents and AI agent tool runs included
+        EventSink sink = EventSink.oneNumbering(e -> { send(Map.of("type", "event", "event", e.toMap())); if (windowEvents != null) windowEvents.emit(e); });
         String principal = String.valueOf(job.getOrDefault("principal", "agent"));
         Runner[] holder = new Runner[1];
-        BotInvoker invoker = (automationId, in2) -> holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().cancel(cancel).pause(pause));
+        BotInvoker invoker = new BotInvoker() {
+            public RunResult invoke(String automationId, Map<String, Object> in2) {
+                return holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().cancel(cancel).pause(pause));
+            }
+            // Phase 4 G-b: an AI agent's tool run has a run id of its own under the run's, and names the run and step that started it
+            public RunResult invoke(String automationId, Map<String, Object> in2, SubRun sub) {
+                return holder[0].run(repo.get(automationId, "production"), in2, new Runner.RunOptions().runId(sub.id()).parent(sub.parentRunId(), sub.parentStep()).cancel(cancel).pause(pause));
+            }
+        };
         holder[0] = Runner.builder(registry).sink(sink).workDir(workspace).service("repository", repo).service("vault", vault)
                 .service("global_values", (java.util.function.Supplier<Object>) () -> globals).service("bot_invoker", invoker)
                 // saved connections (address and vault references per connector) from One CommandCenter; secrets resolve through the vault above
@@ -189,7 +206,7 @@ public final class RunWorker {
         try { aiStart = java.nio.file.Files.exists(aiLog) ? java.nio.file.Files.size(aiLog) : 0; } catch (IOException ignored) { }
         try {
             if (toolkitProblem != null) throw new OoaException("RUN.TOOLKIT_LOAD", toolkitProblem, "Install the toolkit on the runner (Manage > Toolkits) or update it; the message names it.");
-            Runner.RunOptions opts = new Runner.RunOptions().runId(String.valueOf(job.get("run_id"))).cancel(cancel).pause(pause).maxRunSeconds(24 * 3600.0);
+            Runner.RunOptions opts = new Runner.RunOptions().runId(String.valueOf(job.get("run_id"))).cancel(cancel).pause(pause).maxRunSeconds(maxRunSeconds(job));
             // a resumed run (long-running agents, G36): it starts at the step that suspended, with the values saved then
             if (job.get("resume") instanceof Map<?, ?> res)
                 opts.resume(String.valueOf(res.get("step_id")), (Map<String, Object>) res.get("values"), (Map<String, Object>) res.get("answer"));
@@ -205,6 +222,9 @@ public final class RunWorker {
         }
         runEnded.set(true);
         Map<String, Object> resultMap = new LinkedHashMap<>(result.toMap());
+        // Phase 2.12: private outputs stay out of run history (masked); a parent agent in the same run still gets them
+        @SuppressWarnings("unchecked") Map<String, Object> shownOutputs = Runner.maskPrivateOutputs(main, (Map<String, Object>) resultMap.get("outputs"));
+        resultMap.put("outputs", shownOutputs);
         List<Object> aiCalls = aiCalls(aiLog, aiStart);
         if (!aiCalls.isEmpty()) resultMap.put("ai_calls", aiCalls);
         send(Map.of("type", "result", "result", resultMap));
