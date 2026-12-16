@@ -28,6 +28,8 @@ include("runner-management")
 project(":runner-management").projectDir = file("modules/runner-management")
 include("orchestration")
 project(":orchestration").projectDir = file("modules/orchestration")
+include("notifications")
+project(":notifications").projectDir = file("modules/notifications")
 
 // Toolkit groups (docs/architecture/13-modules.md, phase 5), each in platform/toolkits/<group>
 include("toolkits-microsoft")

@@ -183,7 +183,7 @@ password.
   first page.
 - **Search pages and agents** (Ctrl+K): type part of a page's or an agent's name, or paste a run id to open that run.
 - **OneOfficeAutomation**, in the middle (it hides on narrow windows).
-- The bell shows how many alerts are open; click it to open **Alerts**.
+- The bell shows how many notifications you have not read: failed runs of agents you may see, runners that stop reporting (for people who manage runners) and alerts. Click it for the list, newest first; **Needs attention** shows only critical ones and errors. Click a notification to open its run, runner or alert; **Mark all as read** clears the count. If an administrator switched notifications off, the bell shows the open alerts, as before.
 - **Help** (the question mark): **User guide**, **What's new**, **Release notes**, **Keyboard shortcuts**, **Get
   support**, **Send feedback** and **Copy support details** (see [Getting help](#getting-help)). A dot on the question
   mark means What's new has entries you have not seen.

@@ -9,10 +9,11 @@ import { WhatsNewDialog, hasUnseen, newestFirst } from "../studio/WhatsNew";
 import { PhoneNotificationsDialog } from "./PhoneNotifications";
 import { ApiKeysDialog } from "./ApiKeys";
 import { MyAccountDialog } from "./MyAccount";
+import { NotificationBell } from "./NotificationBell";
 
 /**
  * The console's top bar (design plan, step 1: the skeleton): the product mark and name (where you are moved above the page title in Console A), one
- * search for pages and agents (Ctrl K; a run id opens that run), the open alerts, help and the account menu. The header keeps the current location and help, and the breadcrumbs lead
+ * search for pages and agents (Ctrl K; a run id opens that run), the notifications bell, help and the account menu. The header keeps the current location and help, and the breadcrumbs lead
  * back to the parent.
  */
 const sectionName = (label: string) => label === "AI" ? "AI" : label.charAt(0) + label.slice(1).toLowerCase();
@@ -63,16 +64,9 @@ export function Breadcrumb({ user, page, onPage }: { user: CrUser; page: string;
 
 export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePassword, onTwoStep, studio }: { api: CrApi; user: CrUser; page: string; onChangePassword: () => void; onTwoStep: () => void;
   onPage: (id: string) => void; onSignOut: () => void; onShortcuts: () => void; /** OneAgentStudio served here (for My devices, S1) */ studio?: boolean }) {
-  const can = (p: string) => user.permissions.includes(p);
-  const [alerts, setAlerts] = useState<number | null>(null);
   const [phone, setPhone] = useState(false);
   const [keys, setKeys] = useState(false);
   const [account, setAccount] = useState<"profile" | "devices" | null>(null);
-  useEffect(() => {
-    if (!can("analytics.view")) return;
-    const load = () => api.alerts({ status: "open", limit: "1" }).then((r) => setAlerts(r.open), () => {});
-    load(); const t = setInterval(load, 60000); return () => clearInterval(t);
-  }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Phase 3.10: the Help menu's addresses and support details (for this person), and What's new with what they have seen
   const [info, setInfo] = useState<HelpLinksInfo | null>(null);
   const [news, setNews] = useState<ConsoleNewsEntry[]>([]);
@@ -109,8 +103,7 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
       {user.environment && <EnvironmentLabel env={user.environment} />}
       <Search api={api} user={user} onPage={onPage} />
       <div className="st-top-actions">
-        {alerts != null && <a className="st-top-icon cc-bell" href="#/alerts" aria-label={"Open alerts: " + alerts} title="Open alerts">
-          <Icon name="bell" size={16} />{alerts > 0 && <span className="cc-badge">{alerts}</span>}</a>}
+        <NotificationBell api={api} user={user} />
         {copied?.ok && <span className="cc-copied" role="status">Support details copied · <button type="button" onClick={() => setShowDetails(true)}>Show</button></span>}
         <Menu label="Help" align="end" items={helpItems}
           trigger={<button type="button" className="st-top-icon st-help-menu" aria-label={unseen ? "Help, What's new has new entries" : "Help"} title="Help">

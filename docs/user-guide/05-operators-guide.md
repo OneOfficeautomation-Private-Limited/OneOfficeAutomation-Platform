@@ -752,8 +752,14 @@ To make a rule (needs `alerts.manage`):
 5. Press **Make the rule**. Use **Send a test** in the rule's **⋯** menu to check the people and addresses get it.
 
 On the **Alerts** tab, tick open alerts and press **Acknowledge** to show that someone is on it. Filter by status,
-severity or rule. A new rule only counts what happens after it is made. The bell in the top bar shows how many alerts
-are open.
+severity or rule. A new rule only counts what happens after it is made.
+
+**The bell** in the top bar lists your notifications: every alert about something you may see, failed runs of the
+agents you may see, and runners that stop reporting (if you manage runners; the notice clears itself when the runner is
+back). The number is what you have not read. **Needs attention** shows only critical ones and errors, **Acknowledge**
+acknowledges an alert in place, and **See all alerts** opens this page. Read state is your own: marking a notification
+read does not change it for anyone else. Administrators switch notifications on or off and set how long they are kept
+(30 days at first) in **Settings**.
 
 Alerts can also reach other systems as they happen: an administrator subscribes a receiver to `alert.raised`, run,
 work-item and runner events, or run log lines in **Manage > Event subscriptions** (see the
