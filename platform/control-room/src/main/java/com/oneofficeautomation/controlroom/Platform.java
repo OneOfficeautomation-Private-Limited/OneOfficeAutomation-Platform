@@ -41,10 +41,28 @@ public final class Platform {
             "help_support_url", "https://support.oneofficeautomation.com/",
             "help_feedback_url", "https://support.oneofficeautomation.com/tickets/new");
 
-    /** A Help menu address as people get it: the setting, or the built-in address when it is empty; "off" stays "off". */
+    /** The link service's key of each Help menu address (G3, 16 Dec 2026): the docs site's /go table says where it goes. */
+    static final Map<String, String> HELP_MENU_KEYS = Map.of(
+            "help_release_notes_url", "menu:release-notes", "help_support_url", "menu:support", "help_feedback_url", "menu:feedback");
+    static final String DEFAULT_DOCS_BASE = "https://docs.oneofficeautomation.com/";
+
+    /**
+     * A Help menu address as people get it: the setting; when it is empty, the docs site's link service for the item
+     * (help_link_mode "service", the default: go?k=menu:...&v=VERSION, so the address changes on the docs site without
+     * a release; Release notes opens the release page at this version, or at its top, the latest release), or the
+     * built-in address with help_link_mode "direct". "off" stays "off".
+     */
     public String helpAddress(String key) {
         String s = String.valueOf(setting(key) == null ? "" : setting(key)).trim();
-        return s.isEmpty() ? HELP_MENU_ADDRESSES.get(key) : s;
+        if (!s.isEmpty()) return s;
+        if (!"direct".equals(String.valueOf(setting("help_link_mode"))) && HELP_MENU_KEYS.containsKey(key)) {
+            String base = String.valueOf(setting("help_docs_base") == null ? "" : setting("help_docs_base")).trim();
+            if (base.isEmpty()) base = DEFAULT_DOCS_BASE;
+            if (!base.endsWith("/")) base += "/";
+            return base + "go?k=" + java.net.URLEncoder.encode(HELP_MENU_KEYS.get(key), java.nio.charset.StandardCharsets.UTF_8)
+                    + "&v=" + java.net.URLEncoder.encode(ControlRoom.VERSION, java.nio.charset.StandardCharsets.UTF_8) + "&kind=doc";
+        }
+        return HELP_MENU_ADDRESSES.get(key);
     }
 
     /** Defaults for settings an administrator can change. */

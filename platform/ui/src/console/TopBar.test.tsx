@@ -10,8 +10,8 @@ const NEWS: ConsoleNewsEntry[] = [{ date: "2026-12-05", title: "Help menu", text
 const LINKS: HelpLinksInfo = { version: "0.3.0", schema: 55, release_notes_url: "https://downloads.example.com/releases/index.html#v0.3.0",
   support_url: "https://support.example.com/", feedback_url: "https://support.example.com/tickets/new" };
 
-function bar(links: HelpLinksInfo = LINKS, news: ConsoleNewsEntry[] = NEWS) {
-  const api = { helpLinks: vi.fn(async () => links), whatsNew: vi.fn(async () => news), agents: async () => [], notificationCount: async () => ({ enabled: false }) } as unknown as CrApi;
+function bar(links: HelpLinksInfo = LINKS, news: ConsoleNewsEntry[] = NEWS, extra: Record<string, unknown> = {}) {
+  const api = { helpLinks: vi.fn(async () => links), whatsNew: vi.fn(async () => news), agents: async () => [], notificationCount: async () => ({ enabled: false }), ...extra } as unknown as CrApi;
   const onShortcuts = vi.fn();
   render(<TopBar api={api} user={user} page="activity" onPage={() => {}} onSignOut={() => {}} onShortcuts={onShortcuts} onChangePassword={() => {}} onTwoStep={() => {}} />);
   return { api, onShortcuts };
@@ -36,6 +36,33 @@ describe("the console's Help menu", () => {
     expect(open).toHaveBeenCalledWith("https://downloads.example.com/releases/index.html#v0.3.0", "_blank", "noopener,noreferrer");
     fireEvent.click(within(await openHelp()).getByRole("menuitem", { name: /^Send feedback/ }));
     expect(open).toHaveBeenLastCalledWith("https://support.example.com/tickets/new", "_blank", "noopener,noreferrer");
+  });
+
+  it("Send feedback opens the form when the server has the support portal's key, and files it (G3)", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const sendFeedback = vi.fn(async () => ({ sent: true, ticket: "SUP-12", url: "https://support.example.com/tickets/12" }));
+    bar(LINKS, NEWS, { feedbackForm: async () => ({ form: true, kinds: { problem: "Something to fix", idea: "An idea" } }), sendFeedback });
+    await screen.findByRole("button", { name: "Help, What's new has new entries" });
+    await act(async () => {});
+    fireEvent.click(within(await openHelp()).getByRole("menuitem", { name: /^Send feedback/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Send feedback" });
+    const send = within(dialog).getByRole("button", { name: "Send" });
+    expect(send).toHaveProperty("disabled", true);   // a few words first
+    fireEvent.change(within(dialog).getByLabelText("Your feedback"), { target: { value: "The list is empty after a restart" } });
+    fireEvent.click(send);
+    expect(await screen.findByText("SUP-12")).toBeTruthy();
+    expect(sendFeedback).toHaveBeenCalledWith({ kind: "problem", text: "The list is empty after a restart", page: location.hash });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("Send feedback opens the feedback address when the form is not set up (G3)", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    bar(LINKS, NEWS, { feedbackForm: async () => ({ form: false, why: "not_set_up" }) });
+    await screen.findByRole("button", { name: "Help, What's new has new entries" });
+    await act(async () => {});
+    fireEvent.click(within(await openHelp()).getByRole("menuitem", { name: /^Send feedback/ }));
+    expect(open).toHaveBeenLastCalledWith("https://support.example.com/tickets/new", "_blank", "noopener,noreferrer");
+    expect(screen.queryByRole("dialog", { name: "Send feedback" })).toBeNull();
   });
 
   it("hides an item an administrator set to off", async () => {

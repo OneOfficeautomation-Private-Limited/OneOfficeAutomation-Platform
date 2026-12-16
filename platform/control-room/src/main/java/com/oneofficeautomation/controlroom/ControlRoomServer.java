@@ -208,7 +208,7 @@ public final class ControlRoomServer {
                 case "CR.LOCKED", "CR.CONFLICT", "CR.NOT_CHECKED_OUT", "CR.DUPLICATE_ID", "CR.IN_USE", "CR.DELETED", "CR.LICENSE_LIMIT", "LICENSE.TOO_FEW_SEATS" -> 409;
                 case "CR.POLICY_VIOLATION" -> 422;
                 case "CR.LOCKED_OUT", "CR.RATE_LIMITED", "AI.PERSON_LIMIT", "AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.RATE_LIMITED" -> 429;
-                case "DOCS.UNAVAILABLE", "DOCS.TOKEN", "ONECHAT.UNREACHABLE", "ONECHAT.NOT_AVAILABLE", "ONECHAT.ERROR" -> 502;
+                case "DOCS.UNAVAILABLE", "DOCS.TOKEN", "ONECHAT.UNREACHABLE", "ONECHAT.NOT_AVAILABLE", "ONECHAT.ERROR", "FEEDBACK.UNREACHABLE" -> 502;
                 // the AI gateway (4.0): AI switched off, a request too large, and the model provider failing
                 case "AI.DISABLED", "AI.MODEL_NOT_ALLOWED" -> 403;
                 case "AI.TOO_LARGE", "CR.TOO_LARGE" -> 413;

@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":integration"))
     implementation(project(":insights"))
     implementation(project(":notifications"))
+    implementation(project(":feedback"))
     implementation(project(":governance"))
     implementation(project(":one-chat"))
     implementation(project(":low-code"))
