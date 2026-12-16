@@ -13,6 +13,8 @@ const AllowedFolders = modulePart<{ onNotice: (t: string) => void; onError: (e: 
 // S5: the OneChat service's version and whether it works with this release (One Chat tab of AI assistants)
 const OneChatStatus = modulePart<{ api: CrApi; engine: string }>("onechat-status");
 const OneChatModelStatus = modulePart<{ api: CrApi }>("onechat-model-status");
+/** Search > Other words per page (G5): the search module's table, there only with that module. */
+const SearchWords = modulePart<{ api: CrApi; onNotice: (t: string) => void; onError: (e: string) => void }>("search-words");
 
 /**
  * Manage > Settings (reviewed 31 Oct 2026): sections down the side as tabs, each
@@ -309,6 +311,20 @@ const SECTIONS: Section[] = [
       { key: "backup_keep_days", label: "Keep backups for", hint: "1 to 3650.", unit: "days", kind: "number", min: 1, max: 3650 },
       { key: "backup_folder", label: "Backup folder", hint: "Empty: the data folder's backups folder.", kind: "text" }] },
   ] },
+  // G5: the search module's settings (there only with it): each source a switch, and recent items
+  { id: "search", title: "Search", mark: "Q", colour: "#2f6fde", about: "What the search at the top finds, and whether it keeps each person's recent items.", groups: [
+    { title: "What search finds", settings: [
+      ...([["pages", "Pages", "The pages a person may open, by name or by other words (below)."], ["actions", "Actions", "Create agent, My account, Change password and the like."],
+        ["agents", "Agents", "The agents a person may see, by name or folder."], ["runs", "Runs", "By run id or agent name; the latest 500 runs."],
+        ["schedules", "Schedules", ""], ["queues", "Work queues", ""], ["users", "Users", "For people who may open Users."], ["runners", "Runners", ""],
+        ["credentials", "Saved credentials", "Names only, in the lockers a person is in; never a value."], ["settings", "Settings", "For people who may change settings."],
+        ["commands", "Commands", "Opens the command's page in the docs."], ["error_codes", "Error codes", "A code such as CR.FORBIDDEN opens its page in the docs."],
+        ["docs", "Docs", "The help page of each page found."]] as const).map(([k, label, hint]) =>
+        ({ key: "search_source_" + k, label, hint: hint || undefined, kind: "check" as const }))] },
+    { title: "Recent items", settings: [
+      { key: "search_recent", label: "Keep each person's recent items", hint: "Shown when the search is empty. Kept on the server, for that person only.", kind: "check" },
+      { key: "search_recent_days", label: "Keep recent items for", hint: "1 to 365.", unit: "days", kind: "number", min: 1, max: 365 }] },
+  ] },
   { id: "about", title: "This One CommandCenter", mark: "i", colour: "#475569", about: "The database and the nodes serving this One CommandCenter (read-only here; the database is changed with the ooa db command).", groups: [] },
 ];
 const ROLES = Object.entries(ROLE_NAMES).filter(([r]) => r !== "admin");   // the administrator role cannot be switched off
@@ -586,6 +602,7 @@ function Extras({ api, section, form, saved, onNotice, onError }: { api: CrApi; 
         Test the directory</Button>
     </div>}
     {section === "documents" && AllowedFolders && <AllowedFolders onNotice={onNotice} onError={onError} />}
+    {section === "search" && SearchWords && <SearchWords api={api} onNotice={onNotice} onError={onError} />}
     {section === "agents" && <Button kind="secondary" onClick={() => api.gitSync().then((r) => onNotice(r.changed ? "Pushed to Git." : "Git is up to date."), fail)}>Sync Git now</Button>}
     {section === "agents" && <Button kind="secondary" onClick={() => api.gitPull().then((r) => onNotice(pullNotice(r)), fail)}>Pull from Git</Button>}
     {section === "data" && <span className="cc-inline">
@@ -636,4 +653,11 @@ export function pullNotice(r: { imported: { path: string }[]; conflicts: { path:
   if (r.problems.length) parts.push("Not read: " + r.problems.map((p) => p.path + " (" + p.error + ")").join("; ") + ".");
   if (r.deleted_in_git.length) parts.push("Deleted in Git but kept here: " + r.deleted_in_git.join(", ") + ".");
   return parts.join(" ");
+}
+
+/** Every setting by its name, with its section and tab (G5: search finds settings and opens their section). */
+export function settingsIndex(): { key: string; label: string; section: string; sectionTitle: string; tab?: string }[] {
+  return SECTIONS.flatMap((sec) => [
+    ...sec.groups.flatMap((g) => g.settings.map((x) => ({ key: x.key, label: x.label, section: sec.id, sectionTitle: sec.title }))),
+    ...(sec.tabs ?? []).flatMap((t) => t.groups.flatMap((g) => g.settings.map((x) => ({ key: x.key, label: x.label, section: sec.id, sectionTitle: sec.title + " · " + t.title, tab: t.id }))))]);
 }

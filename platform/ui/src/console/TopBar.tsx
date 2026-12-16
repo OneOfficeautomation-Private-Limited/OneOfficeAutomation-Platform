@@ -10,6 +10,11 @@ import { PhoneNotificationsDialog } from "./PhoneNotifications";
 import { ApiKeysDialog } from "./ApiKeys";
 import { MyAccountDialog } from "./MyAccount";
 import { NotificationBell } from "./NotificationBell";
+import { modulePart } from "../modules/pages";
+import { settingsIndex } from "./Settings";
+
+/** G5: the search module's search (every source a switch); without it, the search for pages and agents below. */
+const GlobalSearch = modulePart<{ api: CrApi; user: CrUser; onPage: (id: string) => void; onAction?: (id: string) => void; settings?: () => ReturnType<typeof settingsIndex> }>("global-search");
 
 /**
  * The console's top bar (design plan, step 1: the skeleton): the product mark and name (where you are moved above the page title in Console A), one
@@ -101,7 +106,10 @@ export function TopBar({ api, user, onPage, onSignOut, onShortcuts, onChangePass
     <header className="st-top cc-top">
       <TopBrand />
       {user.environment && <EnvironmentLabel env={user.environment} />}
-      <Search api={api} user={user} onPage={onPage} />
+      {GlobalSearch ? <GlobalSearch api={api} user={user} onPage={onPage} settings={settingsIndex} onAction={(id) => {
+        if (id === "my-account") setAccount("profile"); else if (id === "change-password") onChangePassword(); else if (id === "two-step") onTwoStep();
+        else if (id === "api-keys") setKeys(true); else if (id === "phone") setPhone(true); else if (id === "shortcuts") onShortcuts();
+      }} /> : <Search api={api} user={user} onPage={onPage} />}
       <div className="st-top-actions">
         <NotificationBell api={api} user={user} />
         {copied?.ok && <span className="cc-copied" role="status">Support details copied · <button type="button" onClick={() => setShowDetails(true)}>Show</button></span>}

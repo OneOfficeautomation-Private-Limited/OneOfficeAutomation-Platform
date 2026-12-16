@@ -23,6 +23,7 @@
 /platform/vendor-tools/** @VirupakshaPrabhu
 /docs/reference/toolkits/** @VirupakshaPrabhu
 /platform/customer-setup/** @VirupakshaPrabhu
+/platform/modules/search/** @VirupakshaPrabhu
 /platform/toolkits/devops/** @VirupakshaPrabhu
 /platform/toolkits/google/** @VirupakshaPrabhu
 /platform/adapters-jackson/** @VirupakshaPrabhu
@@ -39,6 +40,7 @@
 /platform/toolkits/enterprise/** @VirupakshaPrabhu
 /platform/modules/notifications/** @VirupakshaPrabhu
 /platform/modules/orchestration/** @VirupakshaPrabhu
+/platform/ui/src/modules/search/** @VirupakshaPrabhu
 /platform/ui/src/modules/insights/** @VirupakshaPrabhu
 /platform/ui/src/modules/low-code/** @VirupakshaPrabhu
 /platform/ui/src/modules/one-chat/** @VirupakshaPrabhu

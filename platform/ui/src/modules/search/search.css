@@ -1,0 +1,7 @@
+/* The search module (G5): the active result for the arrow keys, Clear beside Recent, and the words table */
+.cc-gs-opt.is-active { background: var(--ui-hover, #eef3fb); }
+.cc-gs-head { display: flex; align-items: center; justify-content: space-between; }
+.cc-search-clear { border: 0; background: none; color: var(--ui-link, #2f6fde); cursor: pointer; font-size: 11px; padding: 0 4px; }
+.cc-search-words { margin-top: 16px; }
+.cc-search-words td:nth-child(2) { width: 60%; }
+.cc-search-words td:nth-child(2) input { width: 100%; }

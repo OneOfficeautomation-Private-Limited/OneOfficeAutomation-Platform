@@ -1554,11 +1554,13 @@ describe("rebuilt One CommandCenter console", () => {
     const search = screen.getByLabelText("Search pages and agents");
     fireEvent.focus(search);
     fireEvent.change(search, { target: { value: "invoice" } });
-    const results = await screen.findByRole("group", { name: "Search results" });
-    const agent = await within(results).findByRole("link", { name: /^Invoice intake/ });
-    expect(agent.getAttribute("href")).toBe("#/automation?q=Invoice%20intake");
+    // G5: the results are a list the arrow keys move through; an agent opens the repository searched for it
+    const results = await screen.findByRole("listbox", { name: "Search results" });
+    fireEvent.click(await within(results).findByRole("option", { name: /^Invoice intake/ }));
+    expect(location.hash).toBe("#/automation?q=Invoice%20intake");
+    fireEvent.focus(search);
     fireEvent.change(search, { target: { value: "audit" } });
-    fireEvent.click(within(screen.getByRole("group", { name: "Search results" })).getByRole("button", { name: /^Audit Trail/ }));
+    fireEvent.click(within(await screen.findByRole("listbox", { name: "Search results" })).getByRole("option", { name: /^Audit Trail/ }));
     await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Manage›Security›Audit Trail"));
     location.hash = "";
   });

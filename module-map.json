@@ -228,6 +228,19 @@
       ]
     },
     {
+      "id": "search",
+      "name": "Search",
+      "layer": 3,
+      "description": "The top bar's search (G5, 17 Dec 2026): each source a setting (pages, actions, agents, runs, schedules, work queues, users, runners, saved credentials by name, settings, commands, error codes, docs); the server's sources read through ModuleContext.visible, the same lists the pages show; recent items per person on the server; other words per page in one editable table. Without it the top bar searches pages and agents as before. Calls no other module. Gradle project :search.",
+      "paths": [
+        "platform/modules/search/**",
+        "platform/ui/src/modules/search/**"
+      ],
+      "dependsOn": [
+        "kernel"
+      ]
+    },
+    {
       "id": "ai-services",
       "name": "AI services",
       "layer": 3,
