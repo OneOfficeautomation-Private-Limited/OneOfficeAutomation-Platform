@@ -387,6 +387,9 @@ jobs:
             --set podDisruptionBudget.enabled=true --set database.url=jdbc:sqlserver://sql:1433 --set database.existingSecret=db \
             --set masterKey.existingSecret=mk --set replicaCount=2 > /dev/null
           if helm template t oneofficeautomation --set replicaCount=2 > /dev/null 2>&1; then echo "two replicas without a database must be refused"; exit 1; fi
+      - name: Cloud deploy scripts stop clearly when the server cannot be reached
+        working-directory: ${{ github.workspace }}
+        run: bash platform/deploy/cloud/ci/test-ci-scripts.sh
 
   headless:
     name: Headless runner (${{ matrix.os }})
