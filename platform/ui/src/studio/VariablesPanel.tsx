@@ -326,13 +326,13 @@ function VariablesTable({ vars, uses, last, onOpen }: { vars: FlowVariable[]; us
           {sorted.map((v) => {
             const n = uses(v);
             return <tr key={v.name} onClick={() => onOpen(v)} title={(v.description ? v.description + "\n" : "") + "Click to change"}>
-              <td><button type="button" className="st-link ui-mono" onClick={(e) => { e.stopPropagation(); onOpen(v); }} aria-label={"Change " + varRef(v.name)}>{varRef(v.name)}</button>
+              <td><button type="button" className="st-link ui-mono st-var-name" onClick={(e) => { e.stopPropagation(); onOpen(v); }} aria-label={"Change " + varRef(v.name)} title={varRef(v.name)}>{varRef(v.name)}</button>
                 {v.private && <PrivateMark />}</td>
               <td>{v.type}</td>
               <td>{USE_WORD[v.direction ?? "local"]}</td>
               <td>{v.required ? "Yes" : ""}</td>
-              <td className="st-var-val">{v.default === undefined ? "" : preview(v.default)}</td>
-              <td className="st-var-val">{last.has(v.name) ? preview(last.get(v.name)) : ""}</td>
+              <td><span className="st-var-val">{v.default === undefined ? "" : preview(v.default)}</span></td>
+              <td><span className="st-var-val">{last.has(v.name) ? preview(last.get(v.name)) : ""}</span></td>
               <td className={n ? undefined : "st-uses is-none"}>{n || "unused"}</td>
             </tr>;
           })}

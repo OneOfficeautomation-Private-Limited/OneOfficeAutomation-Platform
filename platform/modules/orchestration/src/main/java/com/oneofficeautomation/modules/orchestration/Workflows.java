@@ -748,7 +748,41 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
                 ctx.notifyTaskCreated((String) t.get("id"), (String) t.get("kind"), "Reminder: " + t.get("title"), (String) t.get("assignee"), null, visible(data));
             }
             db.update("UPDATE workflow_runs SET history = ?, updated = ? WHERE id = ?", JsonLite.write(h), now(), wf.get("id"));
+            noteOnParent(wf, String.valueOf(t.get("stage")), "escalated", h.get(h.size() - 1));
         }
+    }
+
+    /** A branch key such as "checks#1" (or "outer#0/checks#1") as its designer name, else "Branch 2". */
+    @SuppressWarnings("unchecked")
+    private String branchName(Map<String, Object> parent, String key) {
+        int hash = key.lastIndexOf('#');
+        if (hash < 0) return key;
+        int idx;
+        try { idx = Integer.parseInt(key.substring(hash + 1)); } catch (NumberFormatException e) { return key; }
+        String sid = key.substring(key.lastIndexOf('/') + 1, hash);
+        try {
+            Map<String, Object> s = find(stages(definition(parent)), sid);
+            if (s != null && s.get("branches") instanceof List<?> bl && idx < bl.size() && bl.get(idx) instanceof Map<?, ?> b && b.get("name") instanceof String n && !n.isBlank()) return n;
+        } catch (RuntimeException ignored) { }
+        return "Branch " + (idx + 1);
+    }
+
+    /**
+     * A6: the run page shows the parent run's history (a branch's own history is not shown there), so an event inside
+     * a parallel branch is written to the parent too, naming the branch.
+     */
+    @SuppressWarnings("unchecked")
+    private void noteOnParent(Map<String, Object> branchRun, String stage, String event, Object entry) {
+        if (!(branchRun.get("parent_id") instanceof String parentId) || parentId.isBlank()) return;
+        Map<String, Object> parent = db.one("SELECT * FROM workflow_runs WHERE id = ?", parentId);
+        if (parent == null) return;
+        List<Object> ph = new ArrayList<>((List<Object>) JsonLite.parse((String) parent.get("history")));
+        Map<String, Object> detail = new LinkedHashMap<>();
+        if (entry instanceof Map<?, ?> e && e.get("detail") instanceof Map<?, ?> d) detail.putAll((Map<String, Object>) d);
+        detail.put("branch", branchName(parent, String.valueOf(branchRun.getOrDefault("branch", ""))));
+        detail.put("branch_run", branchRun.get("id"));
+        history(parent, ph, stage, event, detail);
+        db.update("UPDATE workflow_runs SET history = ?, updated = ? WHERE id = ?", JsonLite.write(ph), now(), parentId);
     }
 
     // ===================== people acting on a run =====================
