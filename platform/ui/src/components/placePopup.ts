@@ -10,6 +10,17 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 export type PopupSide = "bottom" | "right";
 export type PopupPlace = { left: number; top: number; maxHeight: number; side: PopupSide | "top" | "left" };
 
+/**
+ * The page's text size (G4: My account > Appearance sets CSS zoom on the page): boxes measured on screen are zoomed,
+ * while left, top and sizes set in CSS are multiplied by it, so a place on screen is divided by this to set it. 1 when
+ * no text size is chosen.
+ */
+export function rootZoom(): number {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return 1;
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom || "1");
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
 export function placePopup(anchor: Box, size: { w: number; h: number }, opts: { side?: PopupSide; align?: "start" | "end"; gap?: number; pad?: number } = {},
   view: { w: number; h: number } = { w: window.innerWidth, h: window.innerHeight }): PopupPlace {
   const { side = "bottom", align = "start", gap = 4, pad = 8 } = opts;
@@ -44,11 +55,15 @@ export function usePopupPlace(ref: RefObject<HTMLElement | null>, anchor: Box | 
     const el = ref.current;
     if (!el || !anchor) return;
     const run = () => {
-      const p = placePopup(anchor, { w: el.offsetWidth, h: el.scrollHeight }, opts);
-      el.style.left = p.left + "px"; el.style.top = p.top + "px";
+      // on screen everything is times the page's zoom (G4 text size): the pop-up's size too; the CSS place is divided by it
+      const z = rootZoom();
+      const p = placePopup(anchor, { w: el.offsetWidth * z, h: el.scrollHeight * z }, opts);
+      el.style.left = p.left / z + "px"; el.style.top = p.top / z + "px";
       const r = el.getBoundingClientRect();
       const real = r.width > 0;   // (no layout in tests)
-      const next = { ...p, left: real ? p.left - (r.left - p.left) : p.left, top: real ? p.top - (r.top - p.top) : p.top };
+      // where it landed tells what moves fixed pop-ups here (a dialog's transform): put it where it goes
+      const at = (want: number, landed: number) => real ? want / z + (want - landed) / z : want / z;
+      const next = { ...p, left: at(p.left, r.left), top: at(p.top, r.top), maxHeight: p.maxHeight / z };
       // the measuring moved it: put it where it goes at once (React does not draw it again when nothing changed)
       el.style.left = next.left + "px"; el.style.top = next.top + "px";
       setPlace((old) => old && old.left === next.left && old.top === next.top && old.maxHeight === next.maxHeight && old.side === next.side ? old : next);

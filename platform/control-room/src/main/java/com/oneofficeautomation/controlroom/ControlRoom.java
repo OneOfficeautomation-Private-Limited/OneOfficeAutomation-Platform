@@ -671,7 +671,12 @@ public final class ControlRoom {
         }
         m.put("permissions", permissionsOf(u));
         m.put("roles", rolesOf(u.username(), u.role()));
-        if (tenant != null) m.put("tenant", tenant);
+        if (tenant != null) {
+            m.put("tenant", tenant);
+            // G4: on the cloud, My account links to the person's account on the company website (their workspaces, sign-in)
+            String account = System.getProperty("ooa.account.url", System.getenv("OOA_ACCOUNT_URL"));
+            m.put("account_url", account == null || account.isBlank() ? "https://www.oneofficeautomation.com/account" : account.trim());
+        }
         // team leads change their own team's members; the console shows them the Teams page for it
         m.put("leads_team", count("SELECT COUNT(*) AS n FROM team_members WHERE username = ? AND team_role = 'lead'", u.username()) > 0);
         // Setup > Install and set up in the menu: administrators, unless an administrator switched it off for everyone

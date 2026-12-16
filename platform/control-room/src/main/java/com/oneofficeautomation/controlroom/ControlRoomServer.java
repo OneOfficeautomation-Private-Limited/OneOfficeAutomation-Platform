@@ -1350,6 +1350,8 @@ public final class ControlRoomServer {
 
     /** Files of the rebuilt console (platform/ui's console.html and its assets, built into /studio-next/ with Studio's). */
     private static final java.util.regex.Pattern NEXT_FILE = java.util.regex.Pattern.compile("^assets/[A-Za-z0-9._-]+\\.(js|css|svg|woff2|png)$");
+    /** A built file named with its content hash (name-XXXXXXXX.ext, as the console's build names them). */
+    static final java.util.regex.Pattern HASHED_FILE = java.util.regex.Pattern.compile("^assets/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8}\\.(js|css|svg|woff2|png)$");
     private static final java.security.SecureRandom NONCES = new java.security.SecureRandom();
 
     /**
@@ -1389,6 +1391,9 @@ public final class ControlRoomServer {
                         + "'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
             }
             ex.getResponseHeaders().set("Content-Type", page ? "text/html; charset=utf-8" : TYPES.getOrDefault(file.substring(file.lastIndexOf('.') + 1), "application/octet-stream"));
+            // A11: a built file's name carries a hash of its content, so the browser may keep it; the page never is kept.
+            // A reload during a deploy then fetches only the page, not every file again from a server that is restarting.
+            if (!page && HASHED_FILE.matcher(file).matches()) ex.getResponseHeaders().set("Cache-Control", "max-age=31536000, immutable");
             writeBody(ex, 200, b);
         }
     }
