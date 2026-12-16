@@ -39,6 +39,10 @@ def test_every_example_flow_validates(registry):
     known = set(registry.packages)
     checked = 0
     for f in list((ROOT / "examples").rglob("*.flow.json")):
+        # the command unit tests try every input of the Java toolkits (Generative AI's provider, model...), which this
+        # reference's smaller toolkits of the same name do not have
+        if "command-unit-tests" in f.parts:
+            continue
         flow = load(f)
         if any(a.split("/")[0] not in known for a in _actions(flow.get("steps"))):
             continue
