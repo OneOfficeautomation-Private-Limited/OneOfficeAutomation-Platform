@@ -164,6 +164,25 @@ class WorkflowStepsTest {
         db.update("UPDATE human_tasks SET status = 'cancelled' WHERE stage = 'any'");
     }
 
+    /** A6: a late task inside a parallel branch escalates, and the run page (the parent's history) shows it. */
+    @Test @SuppressWarnings("unchecked")
+    void aLateTaskInABranchShowsOnTheParentRun() {
+        String p = live("WF/LateBranch.process.json", "{\"name\":\"LateBranch\",\"stages\":["
+                + "{\"id\":\"par3\",\"type\":\"parallel\",\"name\":\"Checks\",\"branches\":["
+                + "  {\"name\":\"Legal\",\"stages\":[{\"id\":\"legal3\",\"type\":\"approval\",\"name\":\"Legal ok\",\"assignee\":\"user:admin\",\"due_hours\":1,\"escalate\":{\"action\":\"remind\"}}]},"
+                + "  {\"name\":\"Money\",\"stages\":[{\"id\":\"money3\",\"type\":\"approval\",\"name\":\"Money ok\",\"assignee\":\"user:vera\"}]}]}]}");
+        String id = (String) wf.start(admin, p, Map.of(), null).get("id");
+        db.update("UPDATE human_tasks SET due = ? WHERE stage = 'legal3'", Instant.now().minusSeconds(60));
+        wf.tick();
+        List<Map<String, Object>> h = (List<Map<String, Object>>) run(id).get("history");
+        Map<String, Object> esc = h.stream().filter(e -> "escalated".equals(e.get("event"))).findFirst().orElseThrow(() -> new AssertionError("no escalation on the parent run: " + h));
+        assertEquals("legal3", esc.get("stage"));
+        assertEquals("Legal", ((Map<String, Object>) esc.get("detail")).get("branch"));
+        assertEquals("remind", ((Map<String, Object>) esc.get("detail")).get("action"));
+        wf.tick();
+        assertEquals(1, ((List<Map<String, Object>>) run(id).get("history")).stream().filter(e -> "escalated".equals(e.get("event"))).count(), "once");
+    }
+
     @Test @SuppressWarnings("unchecked")
     void operatorsRemindReassignAndSkipAndLateTasksEscalate() {
         String p = live("WF/Late.process.json", "{\"name\":\"Late\",\"stages\":["
