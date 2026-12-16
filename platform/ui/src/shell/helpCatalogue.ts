@@ -64,14 +64,24 @@ export function setHelpConfig(c: { version?: string; docs_base?: string; video_b
 }
 
 export type HelpMenuLinks = { releaseNotes?: string; support?: string; feedback?: string };
-/** Help > Release notes, Get support and Send feedback: the server's address, ours when it gave none, nothing for "off" (hidden). */
+/**
+ * Help > Release notes, Get support and Send feedback: the server's address; when it gave none, the link service's
+ * (G3: keys menu:release-notes, menu:support, menu:feedback on the docs site's /go table), or ours with direct links;
+ * nothing for "off" (hidden).
+ */
 export function helpMenuLinks(): HelpMenuLinks {
-  const pick = (v: string | undefined, fallback: string) => v?.trim().toLowerCase() === "off" ? undefined : v?.trim() || fallback;
+  const pick = (v: string | undefined, key: string, fallback: string) => v?.trim().toLowerCase() === "off" ? undefined
+    : v?.trim() || (config.mode === "service" ? serviceLink(key, "doc") : fallback);
   return {
-    releaseNotes: pick(config.releaseNotes, DEFAULT_RELEASE_NOTES + (config.version === "latest" ? "" : "#v" + config.version)),
-    support: pick(config.support, DEFAULT_SUPPORT),
-    feedback: pick(config.feedback, DEFAULT_FEEDBACK),
+    releaseNotes: pick(config.releaseNotes, "menu:release-notes", DEFAULT_RELEASE_NOTES + (config.version === "latest" ? "" : "#v" + config.version)),
+    support: pick(config.support, "menu:support", DEFAULT_SUPPORT),
+    feedback: pick(config.feedback, "menu:feedback", DEFAULT_FEEDBACK),
   };
+}
+
+/** Help > User guide (G3): the link service's menu:user-guide, or the user guide page with direct links. */
+export function userGuideLink(): string | undefined {
+  return config.mode === "service" ? helpLinks("menu:user-guide").doc : helpLinks("page:user-guide").doc;
 }
 /** The running product version the server said (undefined until it answered), for the New badge's release (P10). */
 export function useHelpVersion(): string | undefined {

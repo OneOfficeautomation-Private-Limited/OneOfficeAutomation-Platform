@@ -81,6 +81,17 @@ describe("HttpDocFlowApi", () => {
     expect(JSON.parse(String(calls.at(-1)!.body)).values).toMatchObject({ DOCAUTO_DEFAULT_OCR: "paddleocr", DOCAUTO_DEFAULT_EXTRACTION: "claude", DOCAUTO_DEFAULT_CLASSIFY: "" });
   });
 
+  it("asks for DocFlow's admin settings only when the person may change engines (A1)", async () => {
+    const { api, calls } = fake({ "/providers": { providers: [] }, "/costs": { prices: {}, cloudOptIn: true }, "/admin/settings": { defaults: [] } });
+    api.setMayManageEngines(false);
+    const e = await api.engines();
+    expect(e.routing.cloudOptIn).toBe(true);
+    expect(calls.some((c) => c.url.includes("/admin/settings"))).toBe(false);
+    api.setMayManageEngines(true);
+    await api.engines();
+    expect(calls.some((c) => c.url.includes("/admin/settings"))).toBe(true);
+  });
+
   it("does not send the recognise setting to a DocFlow older than 3.4.0, which would refuse it", async () => {
     const { api, calls } = fake({ "/providers": { providers: [] }, "/costs": { prices: {}, cloudOptIn: false }, "/admin/settings": { defaults: [] }, "PUT /admin/settings": {} });
     const e = await api.engines();

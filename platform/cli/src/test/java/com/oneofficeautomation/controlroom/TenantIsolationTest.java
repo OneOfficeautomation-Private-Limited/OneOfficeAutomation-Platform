@@ -7,6 +7,7 @@ import com.oneofficeautomation.sdk.OoaException;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
+import java.time.Instant;
 import java.nio.file.*;
 import java.util.*;
 
@@ -78,6 +79,27 @@ class TenantIsolationTest {
                 assertEquals("SAAS.ADDRESS_BLOCKED", assertThrows(OoaException.class, () -> NetGuard.check(g, target, "Test"), target).code(), target);
             NetGuard.check(g, "https://93.184.216.34/", "A public address");
             NetGuard.check(null, "http://127.0.0.1/", "On premises everything is allowed");
+
+            // B1: a tenant's model connection may not point at the server's own network (saved, tried or used)
+            for (String url : List.of("http://127.0.0.1:11434/v1", "http://169.254.169.254/", "http://10.0.0.5:8000/v1"))
+                assertEquals("SAAS.ADDRESS_BLOCKED", assertThrows(OoaException.class, () -> g.platform.saveModelConnection(ga,
+                        Map.of("name", "Local", "provider", "openai_compatible", "model", "m", "base_url", url), null), url).code(), url);
+            assertEquals("SAAS.ADDRESS_BLOCKED", assertThrows(OoaException.class, () -> g.platform.saveModelConnection(ga,
+                    Map.of("name", "Pii", "provider", "openai", "model", "m", "pii_analyzer_url", "http://localhost:5002"), null)).code());
+            assertEquals("SAAS.ADDRESS_BLOCKED", assertThrows(OoaException.class, () -> g.platform.testModelConnection(ga,
+                    Map.of("name", "Local", "provider", "openai_compatible", "model", "m", "base_url", "http://127.0.0.1:11434/v1"), null)).code());
+            g.platform.saveModelConnection(ga, Map.of("name", "Public", "provider", "openai_compatible", "model", "m", "base_url", "https://93.184.216.34/v1"), null);
+            // a row saved before the check (or by an operator) is left out of what the server's own callers get
+            g.db.update("INSERT INTO model_connections (name, provider, model, base_url, updated, updated_by) VALUES ('Old', 'openai_compatible', 'm', 'http://127.0.0.1:11434/v1', ?, 'op')", Instant.now().toString());
+            List<Map<String, Object>> offered = (List<Map<String, Object>>) g.modules.contextFor("one-chat").modelConnectionsFor(List.of("admin")).get("connections");
+            assertTrue(offered.stream().anyMatch(c -> "Public".equals(c.get("name"))), String.valueOf(offered));
+            assertTrue(offered.stream().noneMatch(c -> "Old".equals(c.get("name"))), String.valueOf(offered));
+            assertEquals("SAAS.ADDRESS_BLOCKED", assertThrows(OoaException.class, () -> g.aiGateway.connection("Old")).code());
+            // the server's operator may allow a named internal host; a workspace cannot
+            System.setProperty("ooa.ai.allowed.internal.hosts", "10.0.0.5");
+            try { g.platform.checkModelAddress("http://10.0.0.5:8000/v1", "The model"); }
+            finally { System.clearProperty("ooa.ai.allowed.internal.hosts"); }
+            a.platform.checkModelAddress("https://93.184.216.34/v1", "The model");
             assertEquals("CR.GIT", assertThrows(OoaException.class, () -> {
                 g.platform.updateSettings(ga, Map.of("git_remote_url", "file:///etc"), null);
                 g.modules.service(GitSync.class).syncNow(ga, null);

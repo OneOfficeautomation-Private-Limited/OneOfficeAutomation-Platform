@@ -25,6 +25,13 @@ class ConnectSessionTest {
             return Map.of();
         }
 
+        @Action(id = "ping", name = "Ping", description = "Needs a token unless a connection gives it.")
+        public Map<String, Object> ping(ActionContext ctx, @Input(name = "token", type = OoaType.STRING, description = "Token.") String token) { return Map.of(); }
+
+        @Action(id = "wait", name = "Wait", description = "A toolkit input called condition is a plain value.")
+        public Map<String, Object> waitFor(ActionContext ctx, @Input(name = "condition", type = OoaType.STRING, required = false, defaultValue = "\"ready\"",
+                enumValues = {"ready", "cursor_at"}, description = "What to wait for.") String condition) { return Map.of(); }
+
         @Action(id = "disconnect", name = "Disconnect", description = "Forgets it.")
         public Map<String, Object> disconnect(ActionContext ctx) { ctx.sessions().remove("saas"); return Map.of(); }
 
@@ -54,6 +61,21 @@ class ConnectSessionTest {
     @SuppressWarnings("unchecked")
     static Map<String, Object> flow(String vars, String steps) {
         return (Map<String, Object>) JsonLite.parse("{\"kind\": \"TaskBot\", \"id\": \"t\", \"name\": \"t\", \"variables\": [" + vars + "], \"steps\": [" + steps + "]}");
+    }
+
+    @Test void theFlowCheckKnowsAConnectStepAndToolkitConditions() {
+        FlowValidator v = new FlowValidator(registry(), null);
+        // A2: without a Connect step the token is missing; after one that names a saved connection it is not
+        List<Map<String, Object>> alone = v.validate(flow("", "{\"id\": \"p\", \"action\": \"acme.saas/ping\", \"args\": {}}"));
+        assertTrue(alone.stream().anyMatch(x -> String.valueOf(x.get("message")).contains("Missing required input 'token'")), alone.toString());
+        List<Map<String, Object>> after = v.validate(flow("", "{\"id\": \"c\", \"action\": \"acme.saas/connect\", \"args\": {\"connection\": \"prod\"}},"
+                + "{\"id\": \"p\", \"action\": \"acme.saas/ping\", \"args\": {}}"));
+        assertEquals(List.of(), after);
+        // A3: a toolkit's condition input is a value, not an expression naming a variable
+        assertEquals(List.of(), v.validate(flow("", "{\"id\": \"w\", \"action\": \"acme.saas/wait\", \"args\": {\"condition\": \"cursor_at\"}}")));
+        // the built-in If still reads its condition as an expression
+        List<Map<String, Object>> ifs = v.validate(flow("", "{\"id\": \"i\", \"action\": \"core/if\", \"args\": {\"condition\": \"undeclared_x > 1\"}, \"children\": []}"));
+        assertTrue(ifs.stream().anyMatch(x -> String.valueOf(x.get("message")).contains("undeclared_x")), ifs.toString());
     }
 
     @Test void laterStepsLoopsAndOwnValuesAfterConnect() throws Exception {

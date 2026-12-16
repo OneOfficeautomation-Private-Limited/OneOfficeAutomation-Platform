@@ -42,7 +42,7 @@ Five layers; a module uses only modules in lower layers and the kernel:
 | 0 Foundation | `sdk`, `runner`, `adapters-jackson`, contracts |
 | 1 Toolkits | `packages` (core) and `packages-*`, and the toolkit groups in `platform/toolkits/<group>` (microsoft, google, enterprise, cloud-data, ai, ...), each found with `ServiceLoader` (`ToolkitGroup`) since phase 5 |
 | 2 Command Center kernel | sign-in, users, roles, folders, repository, runs and dispatch, audit, vault, settings, database, cluster, licensing, tenants, and the module contract |
-| 3 Feature modules | document-automation, one-chat, orchestration, governance, insights, notifications, ai-services, low-code, coe, runner-management, integration, enterprise-ops |
+| 3 Feature modules | document-automation, one-chat, orchestration, governance, insights, notifications, feedback, ai-services, low-code, coe, runner-management, integration, enterprise-ops |
 | 4 Applications and packaging | `cli` and Studio, `agent` (the runner), the UI shell, installers, containers, Helm |
 
 `module-map.json` at the repository root says which module owns every file. The most specific path wins, so a

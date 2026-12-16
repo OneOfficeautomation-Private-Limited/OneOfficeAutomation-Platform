@@ -214,6 +214,8 @@ export type WorkQueue = { id: string; name: string; description?: string | null;
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
   data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null };
 /** GET /api/help-links (Phase 3.10): the help addresses, "off" for a hidden Help item, the schema, and the installation id for administrators. */
+/** What feedback can be about (G3): key and label, as the server offers them. */
+export type FeedbackKinds = Record<string, string>;
 export type HelpLinksInfo = { version: string; docs_base?: string; video_base?: string; links?: Record<string, { doc?: string; video?: string }>;
   release_notes_url?: string; support_url?: string; feedback_url?: string; schema?: number; install_id?: string };
 /** An entry of What's new, in Studio's format. */
@@ -788,6 +790,9 @@ export class CrApi {
   alerts(params: Record<string, string>) { return this.call<{ alerts: Alert[]; open: number; more?: boolean }>("GET", "alerts?" + new URLSearchParams(params).toString()); }
   // ---- Notifications (G2 N1): the bell's list, each person's own; enabled false = switched off or not installed ----
   notifications(params: Record<string, string>) { return this.call<NotificationList>("GET", "notifications?" + new URLSearchParams(params).toString()); }
+  /** Help > Send feedback (G3): whether the server offers the form (it has the support portal's key), and its kinds. */
+  feedbackForm() { return this.call<{ form: boolean; why?: string; kinds?: FeedbackKinds }>("GET", "feedback"); }
+  sendFeedback(b: { kind: string; text: string; page?: string }) { return this.call<{ sent: boolean; ticket?: string | null; url?: string }>("POST", "feedback", b); }
   notificationCount() { return this.call<{ enabled: boolean; unread?: number }>("GET", "notifications/count"); }
   readNotifications(b: { ids?: string[]; all?: boolean }) { return this.call<{ read: number }>("POST", "notifications/read", b); }
   notificationPrefs() { return this.call<NotificationPrefs>("GET", "notifications/preferences"); }
