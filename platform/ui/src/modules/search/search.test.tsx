@@ -59,11 +59,12 @@ describe("the search box (G5)", () => {
     const box = await screen.findByRole("combobox", { name: "Search pages, actions, agents and more" });
     act(() => { box.focus(); });
     await screen.findByText("Pay vendor");
-    expect(screen.getByRole("option", { name: /Pay vendor/ }).getAttribute("aria-selected")).toBe("true");
+    // (slower machines: wait for each state rather than read it at once)
+    await waitFor(() => expect(screen.getByRole("option", { name: /Pay vendor/ }).getAttribute("aria-selected")).toBe("true"));
     fireEvent.keyDown(box, { key: "ArrowDown" });
-    expect(screen.getByRole("option", { name: /Report/ }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(screen.getByRole("option", { name: /Report/ }).getAttribute("aria-selected")).toBe("true"));
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(location.hash).toBe("#/automation?q=Report");
+    await waitFor(() => expect(location.hash).toBe("#/automation?q=Report"));
   });
 
   it("asks the server for its sources and shows them in their place", async () => {
