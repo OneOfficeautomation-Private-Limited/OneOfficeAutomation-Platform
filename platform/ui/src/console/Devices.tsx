@@ -253,7 +253,7 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + d.name} items={rowMenu(d)} /></td>
                   </tr>
                 ) })}
-                {runners && !shown.length && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none">{runners.length ? "No runners match these filters." : "No runners yet. Register one, or start ooa server on this computer."}</td></tr>}
+                {runners && !shown.length && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none">{runners.length ? "No runners match these filters." : "No runners yet. Add one from My devices > Connect to my computer, or with Create runner."}</td></tr>}
                 {!runners && !error && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>

@@ -29,10 +29,18 @@ public final class SetupGuide {
     public Map<String, Object> steps(User u, boolean secure) {
         cr.require(u, "settings.manage", "see Install and set up");
         List<Map<String, Object>> all = new ArrayList<>();
-        all.add(install(u));
-        all.add(database());
-        all.add(https(secure));
-        all.add(license(u));
+        boolean cloud = cr.tenant != null;   // a cloud workspace: ONEOFFICEAUTOMATION runs the server, so phase 1 says what it already did
+        if (cloud) {
+            all.add(cloudWorkspace(u));
+            all.add(cloudData());
+            all.add(cloudAddress(secure));
+            all.add(cloudSeats(u));
+        } else {
+            all.add(install(u));
+            all.add(database());
+            all.add(https(secure));
+            all.add(license(u));
+        }
         all.add(people());
         all.add(runners());
         all.add(studio());
@@ -50,7 +58,8 @@ public final class SetupGuide {
             List<Map<String, Object>> in = all.stream().filter(s -> p.get(0).equals(s.get("phase")))
                     .sorted(Comparator.comparingInt(s -> ((Number) s.getOrDefault("order", 50)).intValue())).toList();
             int d = (int) in.stream().filter(s -> "done".equals(s.get("status")) || "not_needed".equals(s.get("status"))).count();
-            phases.add(Map.of("id", p.get(0), "name", p.get(1), "done", d, "total", in.size(), "steps", in));
+            String name = cloud && p.get(0).equals("server") ? "Your workspace" : p.get(1);
+            phases.add(Map.of("id", p.get(0), "name", name, "done", d, "total", in.size(), "steps", in));
             done += d;
             total += in.size();
         }
@@ -117,6 +126,38 @@ public final class SetupGuide {
                 : state.startsWith("evaluation") ? "Evaluation, until " + lic.get("evaluation_ends") : "No license installed (" + state + ")";
         return step("license", "server", 40, "Install the license", false, ok ? "done" : "todo", detail,
                 "Open Licenses and upload the license file you received.", "licenses", null);
+    }
+
+    // ---- phase 1 in a cloud workspace: done by the service, nothing for the customer to install
+
+    private Map<String, Object> cloudWorkspace(User u) {
+        return step("install", "server", 10, "Your workspace is ready", false, "done",
+                "Version " + ControlRoom.VERSION + ", " + cr.platform.license(u).get("edition") + ". Run and updated by ONEOFFICEAUTOMATION.",
+                "Nothing to install: the service keeps One CommandCenter running and up to date.", null, null);
+    }
+
+    private Map<String, Object> cloudData() {
+        return step("database", "server", 20, "Data stored and backed up", false, "done",
+                "Backed up every night and before every update.", "The service looks after the database and its backups.", null, null);
+    }
+
+    private Map<String, Object> cloudAddress(boolean secure) {
+        String url = String.valueOf(cr.platform.setting("public_url")).trim();
+        return step("https", "server", 30, "Secure address", false, "done",
+                (secure ? "HTTPS is on" : "HTTPS is set up by the service") + (url.isEmpty() ? "" : "; your address is " + url),
+                "The service gives your workspace its address and certificate.", null, null);
+    }
+
+    private Map<String, Object> cloudSeats(User u) {
+        Map<String, Object> lic = cr.licensing.status(u);
+        List<String> parts = new ArrayList<>();
+        if (lic.get("seats") instanceof Map<?, ?> seats)
+            for (String t : License.TYPES)
+                if (seats.get(t) instanceof Map<?, ?> s && s.get("total") instanceof Number n && n.intValue() != 0)
+                    parts.add(Licensing.label(t) + " " + s.get("used") + " of " + (n.intValue() < 0 ? "unlimited" : n) + " in use");
+        return step("license", "server", 40, "Seats from your subscription", false, "done",
+                parts.isEmpty() ? "No seat limits" : String.join(", ", parts),
+                "Give seats to people and runners in Manage > Licenses. For more seats, ask ONEOFFICEAUTOMATION.", "licenses", null);
     }
 
     private Map<String, Object> people() {
