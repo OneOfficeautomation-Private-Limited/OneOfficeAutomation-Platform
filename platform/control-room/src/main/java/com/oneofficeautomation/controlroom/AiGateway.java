@@ -303,6 +303,8 @@ public final class AiGateway {
     Map<String, Object> connection(String name) {
         Map<String, Object> c = cr.db.one("SELECT * FROM model_connections WHERE name = ?", name);
         if (c == null) return null;
+        // B1: the gateway calls from the server, so on the cloud an internal address is refused here too (saved before the check)
+        if (c.get("base_url") instanceof String u) cr.platform.checkModelAddress(u, "The model");
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("name", c.get("name")); m.put("provider", c.get("provider"));
         if (c.get("model") != null) m.put("model", c.get("model"));
