@@ -44,4 +44,12 @@ class MobileAppTest {
             assertEquals(404, http.send(HttpRequest.newBuilder(URI.create(base + "icon-64.png")).build(), HttpResponse.BodyHandlers.ofString()).statusCode());
         } finally { server.stop(); cr.triggerPollers.stop(); db.close(); }
     }
+
+    /** A11: the console's built files are named with a hash of their content, so only they may be kept by the browser. */
+    @Test void onlyHashedConsoleFilesMayBeKept() {
+        for (String f : List.of("assets/App-fwZXgQTm.js", "assets/console-Da5MP03O.css", "assets/allowedFolders-Byc5DJRX.js", "assets/inter-latin-400-normal-CyCys3Eg.woff2"))
+            assertTrue(ControlRoomServer.HASHED_FILE.matcher(f).matches(), f);
+        for (String f : List.of("", "index.html", "sw.js", "manifest.webmanifest", "assets/app.js", "assets/App-short.js", "assets/../App-fwZXgQTm.js.map"))
+            assertFalse(ControlRoomServer.HASHED_FILE.matcher(f).matches(), f);
+    }
 }
