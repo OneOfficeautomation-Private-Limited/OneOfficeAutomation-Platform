@@ -24,11 +24,10 @@ audit records, e-mail from One CommandCenter, backups, and One CommandCenter det
 
 ## 1. The console menu and live updates
 
-The menu has five sections (since 26 Nov 2026, with no Home); a person sees only the pages their permissions allow.
+The menu has four sections (since 16 Dec 2026: Setup left the console for the docs' [Install and set up checklist](../user-guide/17-install-and-set-up-checklist.md); no Home since 26 Nov 2026); a person sees only the pages their permissions allow.
 
 | Section | Pages (permission) |
 | --- | --- |
-| Setup | Install and set up (`settings.manage`; an administrator can take it out of everyone's menu) |
 | Build | Agents (`repo.view`; Public, and Private, the builder's own workspace, for `repo.checkin`), Document Automation (`repo.view`), Workflows (designed in Studio), Apps, Prompt Skills (`skills.view`), Knowledge bases (`repo.view`), Automation ideas |
 | Run | Agent Activity (`runs.view`), Workflow runs (`runs.view`), Start agents: Schedules (`schedules.view`), Triggers (`triggers.view`), Agent APIs (`apitasks.manage`), Upcoming runs (`analytics.view`); Work queues (`queues.view`), Task inbox (everyone), Runner Machines and Environment locks (`devices.view`), One Chat |
 | Manage | Users, Roles (`users.manage`), Teams (`teams.manage`, or anyone who leads a team), Credential vault (members), Policies (`settings.manage`), Audit Trail (`audit.view`), Connections (`globals.view`), Model Connections (`connections.manage`), Shared Global values (`globals.view`), Data store (`data.view`), Agent ToolKits (`toolkits.manage`), Settings (`settings.manage`), Licenses (`users.manage` or `settings.manage`; installing a licence needs `settings.manage`), Templates (`settings.manage`), Event subscriptions (`events.manage`) |

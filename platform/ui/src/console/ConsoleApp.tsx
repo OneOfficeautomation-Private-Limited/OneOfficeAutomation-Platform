@@ -1,7 +1,7 @@
 import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { CrApi, CrFailure, type CrUser, type Environment } from "../api/cr";
 import { StudioApi } from "../api/client";
-import { Button, Field, HelpPanel, HelpProvider, Icon, inTextField, is, Notice, ShortcutsDialog, TextInput, usePersistent, MinorNotices, PageRetry, useFullTextOnHover } from "../components";
+import { Button, Field, HelpPanel, HelpProvider, Icon, inTextField, is, Notice, ShortcutsDialog, TextInput, MinorNotices, PageRetry, useFullTextOnHover } from "../components";
 import { CommandMenu } from "../shell/CommandMenu";
 import { PageFrame } from "../shell/PageFrame";
 import { canSee, FIRST_PAGE, groupOf, MENU_GROUPS, MENU_SECTIONS } from "../shell/menu";
@@ -16,7 +16,6 @@ import { EnvironmentLocks } from "./EnvironmentLocks";
 import { EventSubscriptions } from "./EventSubscriptions";
 import { Globals } from "./Globals";
 import { Home } from "./Home";
-import { Setup } from "./Setup";
 import { Inbox } from "./Inbox";
 import { Licenses } from "./Licenses";
 import { ModelConnections } from "./ModelConnections";
@@ -40,7 +39,7 @@ import { HelpLinks } from "../shell/HelpLinks";
 
 /** The pages this console shows itself so far; every other page opens in today's console. */
 /** The kernel's pages this console shows itself, and every module page (modules/<id>/pages.tsx); other pages open in today's console. */
-const LOCAL = new Set<string>(["setup", "status", "activity", "audit", "aliases", "automation", "connections", "credentials", "devices", "events", "globals", "inbox", "licenses", "locks", "queues", "roles", "savedconn", "schedules", "settings", "teams", "templates", "toolkits", "triggers", "users"].concat(Object.keys(MODULE_PAGES)));
+const LOCAL = new Set<string>(["status", "activity", "audit", "aliases", "automation", "connections", "credentials", "devices", "events", "globals", "inbox", "licenses", "locks", "queues", "roles", "savedconn", "schedules", "settings", "teams", "templates", "toolkits", "triggers", "users"].concat(Object.keys(MODULE_PAGES)));
 /** Pages that became tabs of another page (insights: item 7, 1 Nov 2026): their old addresses open the tab, so links keep working. */
 const MOVED = MOVED_PAGES;
 /** The page in the address (#/activity, or #/activity?run=<id> for one run), so a page can be linked to and the browser's Back works. */
@@ -101,15 +100,13 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
   const [studio, setStudio] = useState(false);
   // 26 Nov 2026: no Home; an address with no page opens Build > Agents, or the first page the person may see
   useEffect(() => {
-    if (!user || page !== "home") return;
+    if (!user || (page !== "home" && page !== "setup")) return;   // #/setup: the install guide left the console (16 Dec 2026)
     const viewer = { permissions: user.permissions, leadsTeam: user.leads_team };
-    const pages = MENU_SECTIONS.flatMap((s) => s.pages).filter((p) => LOCAL.has(p.id) && p.id !== "setup" && canSee(p, viewer));
+    const pages = MENU_SECTIONS.flatMap((s) => s.pages).filter((p) => LOCAL.has(p.id) && canSee(p, viewer));
     const to = pages.find((p) => p.id === FIRST_PAGE)?.id ?? pages[0]?.id ?? "status";
     history.replaceState(null, "", "#/" + to);
     setPageState(to);
   }, [user, page]);
-  // Setup in the menu: administrators (the server says, setup_menu), unless the person hid it in this browser
-  const [hideSetup, setHideSetup] = usePersistent<boolean>("menu.hideSetup", false);
   useEffect(() => enableTableTools(), []);   // widen, narrow and filter the columns of every table
   useEffect(() => {
     api.me().then(setUser, () => setUser(null));
@@ -161,7 +158,7 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
       {notice && <Notice text={notice} onClose={() => setNotice(null)} />}
       <MinorNotices />
       <HelpProvider><div className="st-body">
-        <CommandMenu sections={user.setup_menu && !hideSetup ? MENU_SECTIONS : MENU_SECTIONS.filter((s) => s.id !== "setup")} current={page} local={LOCAL} onLocal={setPage} hrefFor={hrefFor} editing={editing}
+        <CommandMenu sections={MENU_SECTIONS} current={page} local={LOCAL} onLocal={setPage} hrefFor={hrefFor} editing={editing}
           viewer={{ permissions: user.permissions, leadsTeam: user.leads_team }} console groups={MENU_GROUPS} badgeOf={badgeOf} />
         <main className={"st-main cc-main" + (inGroup ? " cc-in-group" : "")} onKeyDown={listKeys}>
           <Breadcrumb user={user} page={page} onPage={setPage} />
@@ -170,7 +167,6 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
           <PageFrame.Provider value={{ entry: groupOf(page)?.label ?? null, tabs: <GroupTabs page={page} user={user} onPage={setPage} hrefFor={hrefFor} /> }}>
           <PageRetry.Provider value={() => setReloads((n) => n + 1)}><Fragment key={page + ":" + reloads + ":" + visit}>
           {page === "status" && <Home api={api} user={user} pageHref={hrefFor} />}
-          {page === "setup" && <Setup api={api} user={user} setPage={setPage} hidden={hideSetup} setHidden={setHideSetup} />}
           {MODULE_PAGES[page]?.({ api, user, onNotice: setNotice, setPage, studio })}
           {page === "activity" && <Activity api={api} user={user} onNotice={setNotice} />}
           {page === "devices" && <Devices api={api} user={user} onNotice={setNotice} />}

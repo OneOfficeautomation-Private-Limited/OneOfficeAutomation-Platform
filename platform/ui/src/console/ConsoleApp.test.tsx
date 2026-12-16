@@ -258,18 +258,6 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "connections" && (init.method ?? "GET") === "GET") return ok({ connections: [{ name: "company-gpt", provider: "azure_openai", model: "gpt-x", key_ref: "ai/azure/key", allowed_roles: ["bot_creator"],
       monthly_tokens: 1000000, tokens_this_month: 900000, pii_analyzer_url: "https://presidio.internal", content_check: "moderation" }] });
     if (route === "connections/test") return ok({ ok: true, ms: 120, answer: "pong" });
-    // Setup > Install and set up (26 Nov 2026)
-    if (route === "setup") {
-      const st = (id: string, phase: string, title: string, status: string, extra: Record<string, unknown> = {}) =>
-        ({ id, phase, order: 10, title, optional: false, status, detail: title + " checked", help: "How to: " + title, ...extra });
-      return ok({ done: 3, total: 5, menu: "admins", phases: [
-        { id: "server", name: "Server", done: 2, total: 3, steps: [st("install", "server", "Install One CommandCenter", "done"),
-          st("database", "server", "Connect the database", "done"), st("https", "server", "Turn on HTTPS and set the public address", "todo", { command: "ooa tls self-signed", page: "settings" })] },
-        { id: "people", name: "People and runners", done: 1, total: 1, steps: [st("runners", "people", "Install runners on the worker machines", "done")] },
-        { id: "developers", name: "Developers and AI", done: 0, total: 0, steps: [] },
-        { id: "first_run", name: "First run", done: 0, total: 1, steps: [st("sample", "first_run", "Run the sample agent", "todo")] }] });
-    }
-    if (route === "setup/sample") return ok({ run_id: "run_sample1", version: 1, device_id: "d1" });
     if (/^connections\//.test(route)) return ok({ ok: true });
     if (route === "skills") return ok({ skills: [{ name: "summarise", owner: "admin", shared: true, version: 2, description: "Short summary" }] });
     if (route === "skills/summarise" && (init.method ?? "GET") === "GET") return ok({ name: "summarise", owner: "admin", shared: true, version: 2,
@@ -551,21 +539,21 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.filter((c) => c.method === "POST").every((c) => c.headers?.["X-OOA-Request"] === "1")).toBe(true);
   });
 
-  it("shows the menu in five sections by task (26 Nov 2026); every page opens here, with no OneAgentStudio page", async () => {
-    render(<ConsoleApp api={fakeServer({ signedIn: { ...admin, setup_menu: true } as typeof admin }).api} />);
+  it("shows the menu in four sections by task (Setup left on 16 Dec 2026); every page opens here, with no OneAgentStudio page", async () => {
+    render(<ConsoleApp api={fakeServer({ signedIn: admin }).api} />);
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
-    for (const s of ["Setup", "Build", "Run", "Manage", "Monitor"]) expect(within(menu).getByText(s)).toBeTruthy();
+    for (const s of ["Build", "Run", "Manage", "Monitor"]) expect(within(menu).getByText(s)).toBeTruthy();
+    expect(within(menu).queryByText("Setup")).toBeNull();   // installing is in the docs' checklist
     expect(within(menu).queryByRole("button", { name: "Home" })).toBeNull();   // no Home
     // one section open at a time; the page on screen (Build > Agents, where a person lands) opens its own
     const entries = () => within(menu).getAllByRole("button").filter((b) => b.classList.contains("st-menu-entry")).map((b) => b.textContent);
     const all: (string | null)[] = [];
-    for (const s of ["Build", "Setup", "Run", "Manage", "Monitor"]) {
+    for (const s of ["Build", "Run", "Manage", "Monitor"]) {
       if (within(menu).getByRole("button", { name: s }).getAttribute("aria-expanded") !== "true") fireEvent.click(within(menu).getByRole("button", { name: s }));
       expect(within(menu).getByRole("button", { name: s }).getAttribute("aria-expanded")).toBe("true");
       all.push(...entries());   // opening one closes the one before
     }
     expect(all).toEqual(["Agents", "Document Automation", "Apps", "AI building blocks", "Ideas",
-      "Install and set up",
       "Agent Activity", "Workflow runs", "Start agents", "Work queues", "Task inbox", "Runners", "One Chat",
       "People", "Security", "Connections", "Shared data", "Agent ToolKits", "Platform",
       "Overview", "Operations", "Business", "Alerts", "AI governance"]);
@@ -686,7 +674,7 @@ describe("rebuilt One CommandCenter console", () => {
     const { api } = fakeServer({ signedIn: viewer });
     render(<ConsoleApp api={api} />);
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
-    expect(within(menu).queryByText("Setup")).toBeNull();   // the install guide is for administrators
+    expect(within(menu).queryByText("Setup")).toBeNull();   // no install guide in the console
     fireEvent.click(within(menu).getByRole("button", { name: "Run" }));
     expect(within(menu).getByRole("button", { name: "Runners" })).toBeTruthy();
     fireEvent.click(within(menu).getByRole("button", { name: "Manage" }));
@@ -2746,33 +2734,12 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "templates/update", body: { source: "vendor", id: "inv" } }));
   });
 
-  it("guides an install in four phases with live checks, runs the sample agent, and can leave the menu (Setup, 26 Nov 2026)", async () => {
-    const { api, calls } = fakeServer({ signedIn: { ...admin, setup_menu: true } as typeof admin });
+  it("opens Build > Agents from an old Setup address (#/setup), as the install guide left the console (16 Dec 2026)", async () => {
+    const { api, calls } = fakeServer({ signedIn: admin });
+    history.replaceState(null, "", "#/setup");
     render(<ConsoleApp api={api} />);
-    await go("Install and set up");
-    expect(await screen.findByRole("heading", { name: "Install and set up" })).toBeTruthy();
-    expect(screen.getByText(/3 of 5 steps done/)).toBeTruthy();
-    const cards = screen.getByRole("list", { name: "Phase progress" });
-    expect(within(cards).getAllByRole("button").map((c) => c.textContent)).toEqual(["1 · Server2 of 3", "2 · People and runners1 of 1", "3 · Developers and AI0 of 0", "4 · First run0 of 1"]);
-    // the first phase with something left opens; a done step says what its check found, a step to do says how
-    expect(screen.getByText("Connect the database checked")).toBeTruthy();
-    expect(screen.getByText("How to: Turn on HTTPS and set the public address")).toBeTruthy();
-    expect(screen.queryByText("How to: Connect the database")).toBeNull();
-    expect(screen.getByText("ooa tls self-signed")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open the page" }));
-    expect(await screen.findByRole("navigation", { name: "You are here" })).toBeTruthy();
-    expect(location.hash).toBe("#/settings");
-    await go("Install and set up");
-    fireEvent.click(await within(await screen.findByRole("list", { name: "Phase progress" })).findByRole("button", { name: /First run/ }));
-    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Run it" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "setup/sample" }));
-    expect(await screen.findByText(/The sample agent is running \(run run_sample1\)/)).toBeTruthy();
-    // hide it from this person's menu
-    fireEvent.click(screen.getByLabelText("Hide Setup from my menu"));
-    const menu = screen.getByRole("navigation", { name: "One CommandCenter" });
-    expect(within(menu).queryByText("Setup")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Hide Setup from my menu"));
-    expect(within(menu).getByText("Setup")).toBeTruthy();
+    await waitFor(() => expect(location.hash).toBe("#/automation"));
+    expect(calls.some((c) => c.route === "setup" || c.route.startsWith("setup/"))).toBe(false);
   });
 
   it("fills in a new connection from the OneChat flow assistant preset and keeps the choice shown (S6)", async () => {

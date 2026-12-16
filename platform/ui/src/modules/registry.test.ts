@@ -8,11 +8,10 @@ import { UI_MODULES, withModules } from "./registry";
 const here = join(process.cwd(), "src", "modules");
 
 describe("the UI module registry", () => {
-  it("finds every module folder and puts each page in its section of the five-section menu (26 Nov 2026)", () => {
+  it("finds every module folder and puts each page in its section of the four-section menu (Setup left on 16 Dec 2026)", () => {
     const folders = readdirSync(here, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(here, d.name, "module.ts"))).map((d) => d.name).sort();
     expect(UI_MODULES.map((m) => m.id)).toEqual(folders);
     expect(MENU_SECTIONS.map((s) => s.id + ": " + s.pages.map((p) => p.id).join(" "))).toEqual([
-      "setup: setup",
       "build: automation docautomation apps skills knowledge ideas",
       "run: activity workflows schedules triggers apitasks upcoming queues inbox devices locks chat",
       "manage: users roles teams credentials policies audit savedconn connections aliases outside-tools globals data toolkits settings licenses templates events",
@@ -30,7 +29,7 @@ describe("the UI module registry", () => {
 
   it("without a module its pages are simply not there, and a section with no pages is hidden", () => {
     const without = withModules(KERNEL_SECTIONS, UI_MODULES.filter((m) => m.id !== "insights" && m.id !== "orchestration"));
-    expect(without.map((s) => s.id)).toEqual(["setup", "build", "run", "manage", "monitor"]);
+    expect(without.map((s) => s.id)).toEqual(["build", "run", "manage", "monitor"]);
     expect(without.find((s) => s.id === "build")!.pages.map((p) => p.id)).not.toContain("workflows");
     expect(without.find((s) => s.id === "monitor")!.pages.map((p) => p.id)).toEqual(["status", "governance", "ai-agents"]);
   });

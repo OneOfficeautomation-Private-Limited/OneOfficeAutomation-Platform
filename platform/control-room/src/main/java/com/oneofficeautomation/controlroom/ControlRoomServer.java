@@ -780,12 +780,6 @@ public final class ControlRoomServer {
                 cr.require(u, "settings.manage", "see the database details");
                 sendJson(ex, 200, cr.db.info());
             }
-            case "setup" -> {
-                // Setup > Install and set up (26 Nov 2026): the steps with their live checks, and running the sample agent
-                if (m.equals("GET") && route.equals("setup")) { sendJson(ex, 200, cr.setup.steps(u, overHttps(ex))); return; }
-                if (m.equals("POST") && route.equals("setup/sample")) { sendJson(ex, 200, cr.setup.runSample(u, ip)); return; }
-                notFound(ex);
-            }
             case "settings" -> {
                 // G43: phone notifications for the signed-in person, and a test card for the Teams channel
                 if (route.equals("me/push") && m.equals("GET")) { sendJson(ex, 200, cr.taskChannels.pushStatus(u)); return; }

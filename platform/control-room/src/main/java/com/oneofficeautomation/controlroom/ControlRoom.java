@@ -93,7 +93,6 @@ public final class ControlRoom {
     final Scim scim;
     public final Licensing licensing;
     /** Setup > Install and set up: the install guide's live checks (26 Nov 2026). */
-    public final SetupGuide setup = new SetupGuide(this);
     public final Mfa mfa;
     public final Cluster cluster;
     public final RunnerUpdates runnerUpdates;
@@ -676,7 +675,6 @@ public final class ControlRoom {
         // team leads change their own team's members; the console shows them the Teams page for it
         m.put("leads_team", count("SELECT COUNT(*) AS n FROM team_members WHERE username = ? AND team_role = 'lead'", u.username()) > 0);
         // Setup > Install and set up in the menu: administrators, unless an administrator switched it off for everyone
-        m.put("setup_menu", can(u, "settings.manage") && !"off".equals(String.valueOf(platform.setting("setup_menu"))));
         // Studio, once signed in, writes AGENTS.md for coding assistants only while this is on (Phase 1.8)
         m.put("studio_agents_md", platform.intSetting("studio_agents_md") == 1);
         if (mfa.setupNeeded(u)) m.put("mfa_setup_required", true);

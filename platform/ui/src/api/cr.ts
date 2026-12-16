@@ -4,14 +4,8 @@ import type { MsSignInStart, MsSignInState } from "../components/MicrosoftSignIn
  * The typed client for One CommandCenter API (the same routes today's console uses). The browser keeps the session
  * in an HttpOnly cookie; every change carries X-OOA-Request, which the server needs against cross-site requests.
  */
-/** One step of Setup > Install and set up, as its live check found it. */
-export type SetupStep = { id: string; phase: string; order: number; title: string; optional: boolean; status: "done" | "todo" | "not_needed";
-  detail: string; help: string; page?: string; command?: string };
-export type SetupGuide = { phases: { id: string; name: string; done: number; total: number; steps: SetupStep[] }[]; done: number; total: number; menu: string };
 export type CrUser = { id: string; username: string; display_name: string; role: string; permissions: string[]; roles?: string[];
   must_change?: boolean; mfa_enabled?: boolean; mfa_setup_required?: boolean; leads_team?: boolean; announcement?: string; license_banner?: string;
-  /** Setup > Install and set up is in this person's menu (administrators, unless switched off for everyone; 26 Nov 2026). */
-  setup_menu?: boolean;
   /** Settings: sign out after this many minutes without activity; and days left before the password must be changed (within the warning). */
   idle_minutes?: number; password_expires_in_days?: number;
   /** Settings: which One CommandCenter this is (shown in the top bar), and the time zone new schedules start with. */
@@ -354,10 +348,6 @@ export class CrApi {
   helpLinks() { return this.call<HelpLinksInfo>("GET", "help-links"); }
   /** Help > What's new in the console (Phase 3.10); an older server has none. */
   async whatsNew() { return (await this.call<{ entries?: ConsoleNewsEntry[] }>("GET", "whats-new")).entries ?? []; }
-  /** Setup > Install and set up: every step with its live check (administrators). */
-  setup() { return this.call<SetupGuide>("GET", "setup"); }
-  /** Checks the sample agent in when it is not there and runs it on the first runner online. */
-  runSample() { return this.call<{ run_id: string }>("POST", "setup/sample", {}); }
   login(username: string, password: string, accepted = false) { return this.call<SignIn>("POST", "auth/login", accepted ? { username, password, accepted } : { username, password }); }
   loginCode(mfaToken: string, code: string) { return this.call<SignIn>("POST", "auth/mfa", { mfa_token: mfaToken, code }); }
   async logout() { await this.call("POST", "auth/logout"); }
