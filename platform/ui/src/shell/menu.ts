@@ -3,8 +3,9 @@ import { UI_MODULES, withModules } from "../modules/registry";
 
 /**
  * One CommandCenter menu, shared by Studio and the console so the two never differ. Since 26 Nov 2026 (design S2 on the
- * canvas): no Home; five sections by the life of an automation: Setup (the install guide), Build, Run, Manage (all
- * administration) and Monitor (dashboards and analytics). Page ids are the console's (`/next/#/<id>` opens one) and
+ * canvas): no Home; sections by the life of an automation: Build, Run, Manage (all administration) and Monitor
+ * (dashboards and analytics). Setup (the install guide) left the menu on 16 Dec 2026: installing is in the docs'
+ * Install and set up checklist, and after the install people use only these four. Page ids are the console's (`/next/#/<id>` opens one) and
  * did not change, so old links work; `perm` is the permission a page needs (several joined by "|": any of them;
  * "team_lead" means the person leads a team), as today's console checks.
  */
@@ -37,8 +38,6 @@ export type MenuSection = { id: string; label: string; color: string; icon: Icon
 
 /** The kernel's own pages; feature modules add theirs (modules/<id>/module.ts). */
 export const KERNEL_SECTIONS: MenuSection[] = [
-  { id: "setup", label: "Setup", color: "#b45309", icon: "power", pages: [
-    { id: "setup", label: "Install and set up", perm: "settings.manage" }] },
   { id: "build", label: "Build", color: "#2f6fde", icon: "folder", pages: [
     { id: "automation", label: "Agents", perm: "repo.view" }] },
   { id: "run", label: "Run", color: "#0f766e", icon: "play", pages: [
@@ -74,7 +73,6 @@ export const FIRST_PAGE = "automation";
  */
 export type MenuGroup = { id: string; label: string; icon: IconName; section: string; pages: string[] };
 export const MENU_GROUPS: MenuGroup[] = [
-  { id: "g-setup", label: "Install and set up", icon: "clipboard", section: "setup", pages: ["setup"] },
   { id: "g-automation", label: "Agents", icon: "folder", section: "build", pages: ["automation"] },
   { id: "g-docs", label: "Document Automation", icon: "doc", section: "build", pages: ["docautomation"] },
   { id: "g-apps", label: "Apps", icon: "grid", section: "build", pages: ["apps"] },

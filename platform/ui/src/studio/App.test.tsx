@@ -205,8 +205,9 @@ describe("new Studio", () => {
   it("shows One CommandCenter menu in five sections by task, with links to One CommandCenter pages", async () => {
     render(<App api={fakeServer().api} />);
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
-    // 27 Nov 2026 (fix list item 3a): the same menu as the console's, Setup too (it opens the console's install guide)
-    for (const s of ["Setup", "Build", "Run", "Manage", "Monitor"]) expect(within(menu).getByText(s)).toBeTruthy();
+    // 27 Nov 2026 (fix list item 3a): the same menu as the console's (no Setup since 16 Dec 2026)
+    for (const s of ["Build", "Run", "Manage", "Monitor"]) expect(within(menu).getByText(s)).toBeTruthy();
+    expect(within(menu).queryByText("Setup")).toBeNull();
     expect(within(menu).getByRole("searchbox", { name: "Find a page" })).toBeTruthy();   // the console's menu: find a page, one section open
     expect(within(menu).getByRole("button", { name: "Agents" }).getAttribute("aria-current")).toBe("page");
     // the same entries as the console; one section open at a time (round 2, M1)

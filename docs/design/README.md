@@ -94,6 +94,8 @@ option; where the code went further (later rounds), the code and the docs in `do
 
 ## 26 Nov: menu in five sections (Setup, Build, Run, Manage, Monitor), no Home; the new Install and set up page
 
+Since 16 Dec 2026 Setup is out of the menu: the install guide is the docs' [Install and set up checklist](../user-guide/17-install-and-set-up-checklist.md).
+
 | Option | What it is | Picked |
 | --- | --- | --- |
 | [MenuS1](images/MenuS1.png) ([source](source/MenuS1.html)) | Menu S1: five sections; Setup as one checklist with a live check per step |  |

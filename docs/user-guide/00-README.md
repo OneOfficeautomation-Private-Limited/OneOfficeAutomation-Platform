@@ -54,6 +54,7 @@ recorded in the **Audit Trail**.
 | 14 | [Business users](14-business-users.md) | Business users | The Task inbox, starting workflows, running agents you are allowed to run from One Chat |
 | 15 | [Publishing to One CommandCenter](15-publishing-to-command-center.md) | Builders | Check-in and check-out, versions, labels, approvals, folders |
 | 16 | [One Chat](16-one-chat.md) | Business users, builders, administrators | Running agents in plain words, the yes and the R3 approval, languages, the agent's `chat` block, chat settings and modes |
+| 17 | [Install and set up checklist](17-install-and-set-up-checklist.md) | Whoever installs, administrators | The four phases of a first install, each step with what to do and how to tell it is done; what a cloud workspace has done for you |
 
 ## Start here: a reading path for each role
 

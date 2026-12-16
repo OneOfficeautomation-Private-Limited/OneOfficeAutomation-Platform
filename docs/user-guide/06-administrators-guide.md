@@ -33,13 +33,11 @@ the yearly goal in **Business > Value**).
 
 ## 1. Before you go live
 
-**Setup > Install and set up** (26 Nov 2026) walks through the same ground in four phases: **Server** (install, database,
-HTTPS and the public address, licence), **People and runners**, **Developers and AI** (Studio and the browser extension,
-an AI model, and the optional DocFlow and OneChat steps), and **First run** (the sample agent *Hello OOA*, checked in to
-*Samples* and run on the first runner online). Each step is checked live when you open the page, shows what the check
-found, and gives the command to copy or a button to the page where it is done. Only administrators see it. Tick
-**Hide Setup from my menu** once you are done; **Settings > Show Setup in the menu > Off for everyone** takes it out of
-every menu (the page still opens from its address, `#/setup`).
+The [Install and set up checklist](17-install-and-set-up-checklist.md) walks through the same ground in four phases:
+**Server** (install, database, HTTPS and the public address, licence), **People and runners**, **Developers and AI**
+(OneAgentStudio and the browser extension, an AI model, and the optional DocFlow and OneChat steps), and **First run**.
+Each step says what to do and how to tell it is done. (Until 16 Dec 2026 it was a page in the console, Setup > Install
+and set up; the console now has only Build, Run, Manage and Monitor.)
 
 A checklist for a production One CommandCenter:
 

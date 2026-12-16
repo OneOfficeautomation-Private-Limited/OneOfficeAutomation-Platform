@@ -135,9 +135,8 @@ that folder is used instead, so an upgrade never starts empty. Back this folder 
 3. The **Choose a new password** page appears. Enter the one-time password as **Current password**, then a **New
    password** twice. It must have at least 12 characters, with letters and digits (an administrator can make the rule
    stricter later). Press **Change password**.
-4. You land on **Build > Agents**. An administrator also sees **Setup > Install and set up**, the install guide:
-   four phases (Server, People and runners, Developers and AI, First run), each step checked live, with what to do
-   next. See [06 Administrator's guide](06-administrators-guide.md).
+4. You land on **Build > Agents**. To finish installing (database, HTTPS, licence, people, runners, developers and a
+   first run), follow the [Install and set up checklist](17-install-and-set-up-checklist.md).
 
 **Monitor > Overview > Status** shows how things stand: two strips of figures. **Runs · last 24 hours** has **Running now**, **Waiting to start**,
 **Succeeded**, **Failed**, **Success rate** and **Average run time**; **Platform** has **Runners online**,
@@ -196,7 +195,7 @@ left, a licence about to expire).
 
 ### The menu on the left
 
-The menu has five sections (since 26 Nov 2026, with no Home), each a row with its icon and name. Click a section to open it; one section is
+The menu has four sections (Build, Run, Manage, Monitor; no Home, and no Setup since 16 Dec 2026), each a row with its icon and name. Click a section to open it; one section is
 open at a time, so the whole menu fits on the screen, and the section of the page you are on opens by itself. Type in
 **Find a page** at the top to search all pages; press Enter to open the first match. **☰** on the top bar makes the menu
 narrow (icons only) or full again; when it is narrow, point at (or click) a section's icon to see its pages and open
@@ -204,7 +203,6 @@ one. Drag the menu's edge to make it wider or narrower. The menu is the same in 
 
 | Section | Pages | What you do there |
 | --- | --- | --- |
-| **Setup** | Install and set up (administrators only) | The install guide: the server, people and runners, developers and AI, and a first run, each step checked live. An administrator can take it out of everyone's menu (Settings: Show Setup in the menu); each can hide it from their own |
 | **Build** | Agents, Document Automation, Workflows, Apps, AI building blocks (Prompt Skills, Knowledge bases), Ideas | Everything used to make automations: agents, documents read with AI (an add-on module), workflows, apps and AI prompts |
 | **Run** | Agent Activity, Start agents (Schedules, Triggers, Agent APIs, Upcoming runs), Work queues, Task inbox, Runners (Runner Machines, Environment locks), One Chat | Running agents and following them: runs, when agents start, queues, tasks for people, the machines, and asking in plain words |
 | **Manage** | People (Users, Roles, Teams), Security (Credential vault, Policies, Audit Trail), Connections (Connections, Model Connections), Shared data (Shared Global values, Data store), Toolkits, Platform (Settings, Licenses, Event subscriptions) | All administration: people and access, secrets and rules, connections and AI models, shared values, toolkits, licences and system settings |
