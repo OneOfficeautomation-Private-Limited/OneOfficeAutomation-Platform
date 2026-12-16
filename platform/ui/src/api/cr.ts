@@ -9,7 +9,8 @@ export type CrUser = { id: string; username: string; display_name: string; role:
   /** Settings: sign out after this many minutes without activity; and days left before the password must be changed (within the warning). */
   idle_minutes?: number; password_expires_in_days?: number;
   /** Settings: which One CommandCenter this is (shown in the top bar), and the time zone new schedules start with. */
-  environment?: Environment; default_time_zone?: string };
+  environment?: Environment; default_time_zone?: string;
+  /** On the cloud (G4): the workspace name and the person's account on the company website. */ tenant?: string; account_url?: string };
 /** This One CommandCenter's name and colour (Settings > General). */
 export type Environment = { label: string; colour: string };
 /** Signing in: the person, or (two-step sign-in) a token to send with the code. */
