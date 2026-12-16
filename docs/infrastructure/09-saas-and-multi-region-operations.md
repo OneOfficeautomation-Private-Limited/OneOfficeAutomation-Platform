@@ -46,7 +46,7 @@ Customers' runners stay in their own networks and connect out to their tenant ad
 
 | Restriction | Error |
 | --- | --- |
-| The server connects only to public addresses on a tenant's behalf (mail, syslog, mailboxes, trigger sources, external vaults, identity provider, callbacks, promotion targets, Git remote). Loopback, private, link-local (cloud metadata), carrier-grade NAT, unique-local and multicast addresses and `*.internal`/`localhost` names are refused. | `SAAS.ADDRESS_BLOCKED` |
+| The server connects only to public addresses on a tenant's behalf (mail, syslog, mailboxes, trigger sources, external vaults, identity provider, callbacks, promotion targets, Git remote). The same holds for model connections and their personal-data analyzer (saved, tried, and used by the AI gateway, One Chat and the Studio assistant); the operator may allow named internal model hosts with `OOA_AI_ALLOWED_INTERNAL_HOSTS` (comma-separated host names), which a workspace cannot change. Loopback, private, link-local (cloud metadata), carrier-grade NAT, unique-local and multicast addresses and `*.internal`/`localhost` names are refused. | `SAAS.ADDRESS_BLOCKED` |
 | Git remotes must be `https://` or SSH | - |
 | No custom toolkit uploads (no tenant code in the server) | `SAAS.NOT_AVAILABLE` |
 | Serverless Agent APIs off unless the region sets `serverless=true` | - |

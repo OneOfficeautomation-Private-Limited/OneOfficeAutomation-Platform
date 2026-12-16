@@ -2126,6 +2126,8 @@ public final class Platform {
             throw new OoaException("CR.BAD_INPUT", "The data region uses letters, digits, spaces and . _ ( ) / , ' & - (up to 60)", "For example European Union, India or On premises.");
         String fallback = c.get("fallback") == null ? null : blankToNull(String.valueOf(c.get("fallback")).strip());
         checkFallbacks(name, fallback, roles);
+        checkModelAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")), "The model");
+        checkModelAddress(analyzer, "The personal-data analyzer");
         if (db.update("UPDATE model_connections SET provider = ?, model = ?, base_url = ?, key_ref = ?, description = ?, allowed_roles = ?, model_type = ?, monthly_tokens = ?, calls_per_minute = ?, calls_per_run = ?, pii_analyzer_url = ?, content_check = ?, "
                         + "region = ?, data_region = ?, fallback = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
                 provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
@@ -2185,6 +2187,35 @@ public final class Platform {
     }
 
     /**
+     * B1: on the cloud (a tenant), a model connection's address and its personal-data analyzer must be on the public
+     * internet, so a workspace cannot reach the server's own network through the model client. The server's operator
+     * (never a workspace) may allow named internal hosts, for a model run next to the cloud, with
+     * OOA_AI_ALLOWED_INTERNAL_HOSTS (or -Dooa.ai.allowed.internal.hosts): host names separated by commas. On-premises
+     * installs are not checked.
+     */
+    public void checkModelAddress(String url, String what) {
+        if (cr.tenant == null || url == null || url.isBlank()) return;
+        if (allowedInternalModelHosts().contains(NetGuard.hostOf(url))) return;
+        NetGuard.check(cr, url, what);
+    }
+
+    /** The same check as a yes or no, for lists of connections handed to callers on the server. */
+    public boolean modelAddressAllowed(Map<String, Object> connection) {
+        try {
+            if (connection.get("base_url") instanceof String u) checkModelAddress(u, "The model");
+            if (connection.get("pii_analyzer_url") instanceof String u) checkModelAddress(u, "The personal-data analyzer");
+            return true;
+        } catch (OoaException e) { return false; }
+    }
+
+    static Set<String> allowedInternalModelHosts() {
+        String v = System.getProperty("ooa.ai.allowed.internal.hosts", System.getenv("OOA_AI_ALLOWED_INTERNAL_HOSTS"));
+        Set<String> hosts = new HashSet<>();
+        if (v != null) for (String h : v.split("[,;\\s]+")) if (!h.isBlank()) hosts.add(h.trim().toLowerCase(Locale.ROOT));
+        return hosts;
+    }
+
+    /**
      * Tries a connection (saved or as typed in the dialog) with one very small request. The key is read from the vault
      * for this request only.
      */
@@ -2192,6 +2223,7 @@ public final class Platform {
         cr.require(by, "connections.manage", "manage model connections");
         String provider = String.valueOf(c.get("provider"));
         if (!PROVIDERS.contains(provider)) throw new OoaException("CR.BAD_INPUT", "Provider must be one of " + PROVIDERS);
+        checkModelAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")), "The model");   // before the key is read
         String keyRef = c.get("key_ref") instanceof String k && !k.isBlank() ? k.trim() : null;
         String key = keyRef == null ? null : cr.credentialForUser(by, keyRef, "connection_test");
         Map<String, Object> r = com.oneofficeautomation.packages.ModelProbe.test(provider, (String) c.get("model"), (String) c.get("base_url"), key);
