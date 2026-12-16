@@ -98,12 +98,12 @@ export function NotificationBell({ api, user }: { api: CrApi; user: CrUser }) {
         {!failed && items == null && <p className="cc-notify-none">Loading…</p>}
         {!failed && items?.length === 0 && <p className="cc-notify-none">{filter === "attention" ? "Nothing needs attention." : "No notifications yet. Failed runs, runners that stop and alerts appear here."}</p>}
         {items && items.length > 0 && <ul className="cc-notify-list">
-          {items.map((n) => <li key={n.id} className={"cc-notify-item" + (n.read ? "" : " is-unread") + (n.cleared ? " is-cleared" : "")}>
+          {items.map((n) => <li key={n.id} className={"cc-notify-item" + (n.read || n.cleared ? "" : " is-unread") + (n.cleared ? " is-cleared" : "")}>
             <span className={"cc-ndot is-" + n.severity} title={SEVERITY_NAME[n.severity]} aria-label={SEVERITY_NAME[n.severity]} role="img" />
             <button type="button" className="cc-notify-open" onClick={() => openOne(n)}>
               <span className="cc-notify-title">{n.title}</span>
               {n.message && <span className="cc-notify-msg">{n.message}</span>}
-              <span className="cc-notify-when">{ago(n.created)}{n.cleared ? " · cleared" : ""}{n.read ? "" : " · unread"}</span>
+              <span className="cc-notify-when">{ago(n.created)}{n.cleared ? " · cleared" : n.read ? "" : " · unread"}</span>
             </button>
             {n.alert_id && can("analytics.view") && !n.read && <button type="button" className="cc-notify-link" onClick={() => acknowledge(n)}>Acknowledge</button>}
           </li>)}
