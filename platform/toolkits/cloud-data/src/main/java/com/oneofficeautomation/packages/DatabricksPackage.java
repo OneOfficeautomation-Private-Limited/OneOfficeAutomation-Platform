@@ -508,7 +508,7 @@ public final class DatabricksPackage {
     }
 
     /**
-     * K7 (command review, batch 10): what a finished run produced, as AA's Get job run output gives it: the notebook's
+     * K7 (command review, batch 10): what a finished run produced (Get job run output): the notebook's
      * exit value (dbutils.notebook.exit), the error and its trace, and the logs; for a job of several tasks, each task's.
      */
     @Action(id = "get_run_output", name = "Get job run output", category = "Jobs", idempotent = true, timeoutSeconds = 300, capabilities = "network",

@@ -8,8 +8,8 @@ items in your workspace, upload files, and work faster with keyboard shortcuts.
 
 ## Contents
 
-1. [What OneAgentStudio is](#1-what-one-agent-studio-is)
-2. [Open OneAgentStudio](#2-open-one-agent-studio)
+1. [What OneAgentStudio is](#1-what-oneagentstudio-is)
+2. [Open OneAgentStudio](#2-open-oneagentstudio)
 3. [The Agents page](#3-the-agents-page)
 4. [The screen when an agent is open](#4-the-screen-when-an-agent-is-open)
 5. [Create agents, folders and other items](#5-create-agents-folders-and-other-items)
@@ -18,8 +18,9 @@ items in your workspace, upload files, and work faster with keyboard shortcuts.
 8. [Find agents and actions](#8-find-agents-and-actions)
 9. [Arrange the screen to suit you](#9-arrange-the-screen-to-suit-you)
 10. [Keyboard shortcuts](#10-keyboard-shortcuts)
-11. [If it goes wrong](#11-if-it-goes-wrong)
-12. [Related guides](#related-guides)
+11. [Working with a coding agent](#11-working-with-a-coding-agent)
+12. [If it goes wrong](#12-if-it-goes-wrong)
+13. [Related guides](#related-guides)
 
 ---
 
@@ -47,6 +48,11 @@ Besides agents, the workspace holds **forms**, **workflows**, **document intelli
    agents in). You can also go to **http://localhost:8720/studio/** in Chrome or Edge.
    - If One CommandCenter runs on the same computer, your private workspace uses the sign-in you already have there.
    - If Studio runs on its own, the window that started it shows its address (`Open: http://localhost:<port>`).
+   - If One CommandCenter runs on a server, OneAgentStudio runs on your own computer: it comes with the runner.
+     Start **OneAgentStudio** from the Start menu (or `START-STUDIO.cmd` in the install folder). It opens
+     **http://localhost:8710/** in your browser; started again while it runs, it only opens the browser. One
+     CommandCenter shows **Open OneAgentStudio** on **Build > Agents** and in **My account > My devices** for this.
+     When you connect Studio to One CommandCenter, the address is filled in with the one your runner uses.
 3. The **Automation** page opens on your **Private** tab.
 4. Click an agent (or make one with **Create ▾**). It opens in **OneAgentStudio**, the editor.
 
@@ -54,10 +60,21 @@ Besides agents, the workspace holds **forms**, **workflows**, **document intelli
 CommandCenter** on the Automation page and changes to **OneAgentStudio** only while an agent or other item is open in
 the editor; the browser tab then shows the item's name. Close the item to come back to the Automation page.
 
+**Runner updates while Studio is open.** An update of the runner on your computer also replaces OneAgentStudio's
+program files, so it waits while OneAgentStudio (started from the Start menu) is open. Studio then shows **An update is
+ready**: save your work and select **Update now**. Studio closes, the runner updates and starts again; reopen
+OneAgentStudio from the Start menu a minute later. Studio never closes by itself, and asks first if an agent has
+unsaved changes.
+
 > **Tip:** Studio only answers browsers on the same computer. Opening it from another machine gives
 > "OneAgentStudio is only available on this computer". This is on purpose: your workspace is private.
 
 The first time Studio starts with an empty workspace, it copies in the sample agents so you have something to look at.
+
+While the workspace loads you see grey placeholder rows. If it cannot be loaded, the page says why; fix the cause (for
+example, start ONEOFFICEAUTOMATION again) and press **Retry**. The items you had open last time open again. For a
+moment they show a thin **Loading…** bar and cannot be changed; once their toolkits and checks are ready the bar goes
+and you can edit as usual.
 
 ## 3. The Agents page
 
@@ -90,6 +107,11 @@ first in its tools, and a **Version** column. Only the actions differ: **Check o
 
 The **i** after the page title explains each part.
 
+**Folder README.** When the folder you open has a `README.md` file, it shows above the list, so the folder can say
+what its agents are for (an agent is one file, not a folder). Click its name to fold it. To turn READMEs off, use the
+**README** switch in the list tools, or the **×** on the README; the switch turns them on again. Studio remembers your
+choice in this browser.
+
 To come back to the home page at any time, click the **house** button in the top bar or the word **Agents** in the
 breadcrumb. If the open item has unsaved changes, Studio asks **Save changes?** with **Save**,
 **Don't save** and **Cancel**.
@@ -105,7 +127,9 @@ these parts:
 │    │ (search, groups,   │  START ─ 1 step ─ 2 step … ─ END                         │ Properties · Variables · │
 │    │  Triggers)         │──────────────────────────────────────────────────────────│ Triggers · Dependencies  │
 │    │                    │  Problems · Run output · Debug values                    │                          │
-└────┴────────────────────┴──────────────────────────────────────────────────────────┴──────────────────────────┘
+├────┴────────────────────┴──────────────────────────────────────────────────────────┴──────────────────────────┤
+│ status bar: One CommandCenter · workspace folder · unsaved · problems · Runs on: this computer                │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 4.1 Top bar
@@ -126,7 +150,9 @@ these parts:
 
 The menu on the far left is One CommandCenter's menu, narrow while an agent is open. Next to it, the **Actions** panel
 lists every action in groups by toolkit, with a count each. Type in **Search actions** and press Enter to add the best
-match after the selected step, or click an action, or drag it to where it goes. The **Triggers** group lists the triggers
+match after the selected step, or click an action, or drag it to where it goes. Point at an action and click its
+**star** to keep it in **Favourites**, at the top of the panel; **Recent** below it lists the last 10 actions you added.
+Studio remembers both for you in this browser. The **Triggers** group lists the triggers
 an agent can have (see [Running and debugging](04-studio-running-and-debugging.md#10-local-triggers)).
 
 **Simple mode** (the **Simple** switch at the top of the Actions panel) is for business users who automate their own
@@ -157,6 +183,9 @@ More on the step list:
 - **Run from here**: the chosen step shows this button; earlier steps are skipped and their values come from the last run.
 - **+ Add step**: under the chosen step (and the one under the pointer); it opens **Actions** with the cursor in its
   search, and the action you pick goes after that step.
+- **+ between two steps**: point at the line between two steps (or Tab to it) and a small **+** shows. Click it, then
+  pick an action: it goes exactly there, at the same level as the step below. Actions says where the next action
+  goes; its **×** (or Esc in the empty search) cancels. **Ctrl+Alt+A** does the same after the selected step.
 - **Duplicate** and **Disable** in the step tools say what they do; the common ones (undo, redo, cut, copy, delete)
   keep their icons, with their name and key on hover.
 - Pointing at an action in **Actions** (or moving to it with the keyboard) shows what it does at the panel's foot.
@@ -184,18 +213,33 @@ On the right, **Details** has four tabs:
 | **Triggers** | Triggers that start the agent on this computer while the workspace runs. |
 | **Dependencies** | What the agent needs and who uses it: **Child agents and agent tools**, **Scripts**, **Prompt Skills**, **Files** and **Used by**. |
 
-### 4.5 The Run dock
+### 4.5 The Output panel
 
-At the bottom, the **Run dock** has three tabs:
+At the bottom, the **Output panel** has four tabs:
 
 | Tab | Shows |
 | --- | --- |
 | **Problems** | What stops the agent from running. **Check now** looks again without saving; click a problem to go to its step. |
 | **Run output** | What happens while the agent runs: each step, its time and the result; while a debug run waits, Continue, Step over, Step into and Step out. |
 | **Debug values** | The variables' values at the step where a debug run is waiting. |
+| **Timing** | How long each step took in the last run, the slowest first; click a step to go to it. |
 
 The **Dock** list moves the dock: **Bottom**, **Right**, **Floating** (drag it by its title bar) or **Mini bar**.
 **Minimise** turns it into the mini bar; **Expand** on the mini bar brings it back.
+
+### 4.6 The status bar
+
+A thin line along the bottom of OneAgentStudio shows, from left to right:
+
+| Item | Shows |
+| --- | --- |
+| **One CommandCenter** | **connected as** your user name, or **not connected**. The Public tab and **Check in** need it. |
+| Workspace folder | The folder on this computer that holds your agents. A long path is cut short; point at it to see all of it. |
+| **Unsaved** | How many open items have changes that are not saved (point at it for their names), or **All saved**. |
+| Problems | For the open agent: **Not checked**, **No problems**, or how many problems the last check found. Click it to open the **Problems** tab, even when the Output panel is minimised. |
+| **Runs on: this computer** | Runs you start in OneAgentStudio always run here, on your computer. |
+
+When OneAgentStudio is shown inside the console, there is no status bar: the console's own top bar takes its place.
 
 ## 5. Create agents, folders and other items
 
@@ -303,30 +347,39 @@ that Studio cannot edit shows a toast with its size and the path agents use to r
 - **Search agents** (box above the Explorer tree): "Search agents by name, description or action". Type two or more
   letters. Results show which parts matched; click one to open it.
 - **Search actions** (top of the Actions panel): type a word such as `pdf`, `email` or `click`. Groups open to show the
-  matches. **Recently used** lists the last actions you added.
+  matches. **Recent** (at the top of the panel when nothing is searched) lists the last 10 actions you added, and
+  **Favourites** the ones you starred.
 - **Enter in the search** adds the best match after the selected step (the same name, then a name starting with the
   words, then the first found). Ctrl+K goes to the workspace search at the top, not to the actions.
+- **Find a command** (Ctrl+Shift+P): a list of every command, with its key. Type a few letters of what you want to do,
+  such as `fold`, `find` or `activity`, then press Enter. It lists the keys that work where you are, the pages of the
+  menu and, while an agent is open, the **⋯** menu of the steps and the **⋮** menu of the selected step. The last five
+  commands you used come first. In Firefox, Ctrl+Shift+P opens a private window instead.
 
 ## 9. Arrange the screen to suit you
 
 - Drag the thin bars between panels to make them wider or narrower. Studio remembers the sizes.
-- **Theme**: One Dark (default), One Light (blue), Ocean teal, Graphite, Sunrise orange.
-- **Density**: Compact (more steps on screen) or Comfortable.
-- **Language**: English, Deutsch, Français, Español, 日本語. Names, ids and messages from the server stay in English.
-- **Expand all** and **Collapse all** in the canvas toolbar open or fold every block. Left and Right arrow keys fold or
-  open the selected block.
+- **Fold a panel away** with the button on its edge, or by key from anywhere in the editor: **Ctrl+B** the Actions
+  panel, **Ctrl+Alt+B** the Details panel (Space also does it while you are in the steps) and **Ctrl+`** the Output
+  panel. Shown again with Ctrl+B, the Actions panel puts the cursor in its search.
+- **The Output panel** sits at the bottom, on the right or floating (the list at its top right); **Minimise** folds it
+  to a bar.
+- **Full screen** (top right of the steps) shows only the steps and Details; Esc brings everything back.
+- **Fold all blocks** and **Unfold all** are in the steps' **⋯** menu (Ctrl+[ and Ctrl+]). Left and Right arrow keys fold
+  or open the selected block.
 
 These choices are kept in your browser.
 
 ## 10. Keyboard shortcuts
 
-Press **?** (or choose **Keyboard shortcuts** in the Display menu) to see every key, grouped by area. In that window you
+Press **?** (or the keyboard button in the top bar) to see every key, grouped by area. In that window you
 can switch off the single-key shortcuts (`[`, `]`, `/` and `?`), for example if you use speech input. Keys work while
 the page has focus; text fields keep their own keys, and keys the browser keeps for itself are never used.
 
 | Keys | Action |
 | --- | --- |
 | Ctrl+K | Go to the search |
+| Ctrl+Shift+P | Find and run a command (the command palette) |
 | Ctrl+S or Ctrl+Enter | Save the open item |
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / Redo (outside text fields) |
 | F5 | Debug; while stopped at a step, continue |
@@ -337,8 +390,10 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | Ctrl+A, Esc | Select every step / clear the selection |
 | Enter | Go to the selected step's settings (Details > Properties) |
 | Space | Show or hide the Details panel |
+| Ctrl+B / Ctrl+Alt+B / Ctrl+` | Show or hide the Actions panel / the Details panel / the Output panel, from anywhere in the editor |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste steps (paste goes after the selection) |
 | Ctrl+D, Ctrl+/, Del | Duplicate, switch off or on, delete the selected steps |
+| Ctrl+Alt+A | Add a step after the selected step (pick it in Actions) |
 | Alt+↑ / Alt+↓ | Move the selected steps up or down |
 | `[` or ← / `]` or → | Fold / unfold the selected block |
 | Ctrl+[ / Ctrl+] | Fold / unfold every block |
@@ -350,10 +405,49 @@ the page has focus; text fields keep their own keys, and keys the browser keeps 
 | F2 or Ctrl+Space | Insert a value (a variable) in a field |
 | F2, Del, Ctrl+C/X/V, Ctrl+A, Esc in the Automation list | Rename, delete, copy, cut, paste, select all, clear the selection |
 
+**Help** (the **?** in the top bar) has the **User guide**, **What's new** and **Keyboard shortcuts**. **What's new**
+lists what changed in this release, newest first, with a **Read more** link to each topic. A dot on **Help** means there
+are entries you have not seen yet; it goes once you open **What's new**.
+
 In One CommandCenter's lists: `/` goes to the list's search, ↓ and ↑ move between rows, Enter opens a row and Shift+F10
 opens its ⋯ menu. **?** or **Help > Keyboard shortcuts** shows them.
 
-## 11. If it goes wrong
+## 11. Working with a coding agent
+
+An AI coding agent (a tool that edits files in a folder on your instructions) can build and change agents in your
+workspace, because each agent is a plain `.flow.json` file. Give it the guidance it needs once per workspace:
+
+```
+ooa coding-skills install --dir "C:\Users\you\OOA Workspace"
+```
+
+(On Windows the program is `bin\ooa.bat` in the installation folder. Without `--dir` it uses the current folder.)
+
+It writes:
+
+| What | For | What it says |
+| --- | --- | --- |
+| `.claude/skills/ooa-build-agent/SKILL.md` | Claude Code | How agent files are made: the file format, where agents live, the command list from `ooa catalog`, keeping step ids, credentials through the vault. |
+| `.claude/skills/ooa-check-agent/SKILL.md` | Claude Code | Checking with `ooa validate --json` and `ooa repo analyze --json`, reading the problems and fixing them. |
+| `.claude/skills/ooa-run-agent/SKILL.md` | Claude Code | Running with `ooa run -i NAME=VALUE`, with secrets from `OOA_SECRET_…` environment variables. |
+| `.claude/skills/ooa-check-in/SKILL.md` | Claude Code | Checking in with `ooa repo checkin`, with an API key from the environment. |
+| A marked block in `AGENTS.md` | Other coding agents that read `AGENTS.md` | The same guidance. |
+| `.ooa/flow.v1.json` | All | The flow schema of your installation, for checks without a network. |
+
+- `--for claude` writes only the Claude Code skills, `--for codex` only the `AGENTS.md` block; the default is both.
+- In `AGENTS.md` only the text between the marks `<!-- ooa-coding-skills:begin … -->` and `<!-- ooa-coding-skills:end -->`
+  belongs to the command. Your own text before and after it is kept. A workspace without `AGENTS.md` gets one.
+- Run it again after an update: it replaces only the files and the block it wrote, and lists each file as created,
+  updated or unchanged. A second run in a row changes nothing.
+- The guidance holds no keys or passwords. For check-in and code analysis the coding agent needs One CommandCenter's
+  address in `OOA_URL` and a **Repository-only** API key in `OOA_API_KEY`, set by you (see
+  [Publishing: from a pipeline](15-publishing-to-command-center.md#12-from-a-pipeline)). The guidance tells it to check
+  in, or make a version live, only when you ask.
+
+Look at what the coding agent changed before you check it in: open the agent in Studio, or compare it with the
+repository's version (**Versions** on the **Public** tab).
+
+## 12. If it goes wrong
 
 | What you see | What to do |
 | --- | --- |

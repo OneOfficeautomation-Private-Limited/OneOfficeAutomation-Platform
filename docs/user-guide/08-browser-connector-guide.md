@@ -47,6 +47,11 @@ The extension uses the same page script as Playwright runs, so a captured object
 
 Do this once per Windows user.
 
+> **Installed a runner with Install.cmd?** Setup did this step for you (a runner that starts at sign-in, not a
+> service runner): go on with [section 4](#4-load-the-extension-in-edge-and-chrome). The end of the setup log
+> (`%TEMP%\ooa-install.log`) names the extension folder to pick. If setup logged a warning that the connector could
+> not be set up, do the steps below.
+
 1. Open a **normal PowerShell or Command Prompt window** from the Start menu.
 
    > **Important.** Do not run the install from inside another packaged (MSIX) app, such as an app's built-in

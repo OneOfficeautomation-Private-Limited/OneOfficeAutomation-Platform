@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Blueprint, NewItemKind, RepoState, StudioApi, WorkspaceNode } from "../api/client";
-import { Button, Dialog, Field, HelpButton, Icon, IconTile, is, keyOf, Menu, Select, SidePanel, Splitter, TextInput, Tree, usePanelSize, usePersistent, type MenuItem, type TreeNode } from "../components";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, Icon, IconTile, is, keyOf, Menu, choiceText, choicesOf, choiceHas, pointerOf, SidePanel, Splitter, TextInput, Tree, TreeTools, allIds, usePanelSize, usePersistent, type MenuItem, type MenuPoint, type TreeNode } from "../components";
 import { AUTOMATION_HELP, PUBLIC_HELP } from "./studioHelp";
 import { Analysis, ColumnsDialog, labelText, sizeText, type Column } from "./columns";
 import { CreateDialog } from "./CreateDialog";
@@ -8,6 +8,7 @@ import type { RepoRequest } from "./ControlRoom";
 import type { StudioView } from "./CommandMenu";
 import { ITEM_TYPES, displayName, typeLabel, type ItemType } from "./itemTypes";
 import { PageIntro } from "../shell/PageIntro";
+import { FolderReadme, readmeOf } from "./FolderReadme";
 
 const VIEW_TITLE: Record<StudioView, [string, (n: WorkspaceNode) => boolean]> = {
   automation: ["Agents", (n) => n.type !== "folder"],
@@ -35,18 +36,18 @@ const PATHS_DRAG = "application/x-ooa-paths";
 const foundBy = (m: string[]) => m.map((x) => x.replace(/^uses [^/]+\/(.+)$/, (_s, a: string) => "uses " + a.replace(/_/g, " "))).join(", ");
 
 /**
- * The Automation page, in AA's order: pick a folder, press Create, choose the type, then name it. The table lists the
+ * The Automation page, in order: pick a folder, press Create, choose the type, then name it. The table lists the
  * folder's sub-folders and items; they can be selected (Ctrl+click, Shift+click), opened, renamed, copied, cut and
  * pasted, duplicated, dragged onto a folder to move them, and moved to the trash, from the ⋮ menu, a right-click or
  * the keyboard. A search finds items by name, and agents by their description, id, actions and variables too.
- * As in AA, Private is the workspace and Public is One CommandCenter agent repository (publicView).
+ * Private is the workspace and Public is One CommandCenter agent repository (publicView).
  * Review round 2 (1 Nov 2026), in the console's look: the title with what the page is for on hover and a count, a Type
  * filter, one line per item with its kind's mark, a tick box per item, and Copy, Cut, Duplicate, Rename, Delete and
  * Paste in a bar only while items are ticked or copied (no greyed-out buttons).
  */
 /** Each kind's mark, as on Create. */
 const markOf = (n: WorkspaceNode) => ITEM_TYPES.find((t) => n.type === "bot" ? t.kind === (n.kind ?? "TaskBot") : t.kind === (n.type === "script" ? (/\.ps1$/i.test(n.name) ? "script-powershell" : "script-python") : n.type));
-/** Check-in and check-out from the Private list (1 Nov 2026, as AA's Private workspace): each item's status and its actions. */
+/** Check-in and check-out from the Private list (1 Nov 2026, Private workspace): each item's status and its actions. */
 export type RepoHooks = { states: Record<string, RepoState>; onCheckIn: (paths: string[]) => void; onUndo: (local: string, repoPath: string) => void;
   onRevert: (local: string) => void };
 /** What can be checked in: agents, workflows and forms. */
@@ -60,7 +61,7 @@ export const STATUS: Record<RepoState["status"], [string, string]> = {
   edited: ["Edited, not checked out", "Changed, but not checked out: check it out on the Public tab (your changes are kept), then check it in."],
   cloned: ["Cloned", "A read-only copy of an agent in the repository; it follows the repository. Check it out on the Public tab to change it, or copy it to Private."],
 };
-/** The Private list's columns after the name, as AA's; the repository's ones show while signed in to One CommandCenter. */
+/** The Private list's columns after the name; the repository's ones show while signed in to One CommandCenter. */
 const COLUMNS: Column[] = [{ key: "type", label: "Type" }, { key: "status", label: "Status" }, { key: "platform", label: "Platform" }, { key: "version", label: "Version" },
   { key: "label", label: "Label" }, { key: "analysis", label: "Code analysis" }, { key: "size", label: "Size" }, { key: "changed", label: "Last modified" },
   { key: "by", label: "Modified by" }];
@@ -90,8 +91,10 @@ export function showInList(api: object, path: string) {
   v.selected = [path];
 }
 
-export function Automation({ api, view, tree, search = "", blueprints = [], publicView, repo, onRepoLink, onOpen, onCreated, onNewFolder, onDelete, onMoved, onChanged, onNotice, onError }:
-  { api: StudioApi; view: StudioView; tree: WorkspaceNode; search?: string; blueprints?: Blueprint[]; publicView?: ReactNode; repo?: RepoHooks;
+export function Automation({ api, view, tree, search = "", blueprints = [], publicView, publicCount = "", onPublic, startNew = false, repo, onRepoLink, onOpen, onCreated, onNewFolder, onDelete, onMoved, onChanged, onNotice, onError }:
+  { api: StudioApi; view: StudioView; tree: WorkspaceNode; search?: string; blueprints?: Blueprint[]; publicView?: ReactNode; publicCount?: string;
+    /** Inside the console's Agents page (fix list 27 Nov, item 3b): its Public tab is the console's own page, so this page shows Private only. */
+    onPublic?: () => void; startNew?: boolean; repo?: RepoHooks;
     onRepoLink?: (r: RepoRequest) => void; onOpen: (n: WorkspaceNode) => void;
     onDelete: (nodes: WorkspaceNode[]) => void; onCreated: (kind: NewItemKind, parent: string, name: string, from: Blueprint | null) => Promise<void>;
     onNewFolder: (parent: string) => void; onMoved: (from: string, to: string) => void; onChanged: () => Promise<unknown>;
@@ -123,6 +126,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
   const [anchor, setAnchor] = useState<string | null>(null);
   const [clip, setClip] = useState<{ paths: string[]; cut: boolean } | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);   // a right-click opens a row's or a folder's menu at the pointer
   const [folderMenu, setFolderMenu] = useState(false);
   const [renaming, setRenaming] = useState<WorkspaceNode | null>(null);
   const uploadInput = useRef<HTMLInputElement | null>(null);
@@ -131,7 +135,10 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
   const [kind, setKindState] = useState(listView.kind);   // Type filter
   const setKind = (k: string) => { listView.kind = k; setKindState(k); };
   const [place, setPlace] = usePersistent<"private" | "public">("automation.place", "private");
-  // the console's Automation page opens this page on its Private tab (../studio/#private; #private/new: Create > Agent), as AA's one Automation page
+  // Phase 1.9: a folder's README.md above its list; folded, or switched off, as the person last left it
+  const [readmeOn, setReadmeOn] = usePersistent("folder.readme", true);
+  const [readmeFolded, setReadmeFolded] = usePersistent("folder.readme.folded", false);
+  // the console's Automation page opens this page on its Private tab (../studio/#private; #private/new: Create > Agent), as one Automation page
   // #public/checkout/<agent path>, #public/clone/<path> and #public/copy/<path>: the console agent page's Edit, Clone and Copy to Private
   useEffect(() => {
     const [h, act, ...rest] = location.hash.replace("#", "").split("/");
@@ -141,10 +148,13 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
     if (h === "public" && (act === "checkout" || act === "clone" || act === "copy") && rest.length) onRepoLink?.({ act, path: decodeURIComponent(rest.join("/")) });
     history.replaceState(null, "", location.pathname);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // in the console (#/automation/private/new: Create > New agent on Public), the Create dialog opens at once
+  useEffect(() => { if (startNew) { setCreateIn(folder); setCreating(ITEM_TYPES.find((t) => t.kind === "TaskBot") ?? null); } }, [startNew]);   // eslint-disable-line react-hooks/exhaustive-deps
   const isPublic = place === "public" && !!publicView && !search.trim();   // a search looks in the workspace
   const [title, keep] = VIEW_TITLE[view];
   const folderNode = find(tree, folder) ?? tree;
   const folderName = folderNode.path ? folderNode.name : ROOT;
+  const readme = readmeOf(folderNode);
   const nodes = useMemo(() => [{ ...folderTree(tree), label: ROOT }], [tree]);
   const q = search.trim().toLowerCase();
   // a search also asks the server, which reads the agents' descriptions, actions and variables
@@ -159,7 +169,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
     ? [...everything(tree).filter((n) => keep(n) && n.name.toLowerCase().includes(q) && !found.some((f) => f.path === n.path)).map((node) => ({ node, why: "name" })),
        ...found.flatMap((f) => { const node = find(tree, f.path); return node ? [{ node, why: foundBy(f.matches) }] : []; })]
     : (folderNode.children ?? []).filter((c) => c.type !== "folder" && keep(c)).map((node) => ({ node }));
-  const listed = kind ? rows.filter((r) => r.node.type === kind) : rows;
+  const listed = kind ? rows.filter((r) => choiceHas(kind, r.node.type)) : rows;
   const paths = listed.map((r) => r.node.path);
   const chosen = paths.filter((p) => selected.includes(p));
   const chosenNodes = chosen.map((p) => find(tree, p)!).filter(Boolean);
@@ -179,6 +189,8 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
     return made;
   };
   const count = (n: number) => n + (n === 1 ? " item" : " items");
+  const agentCount = (n: number) => n + (n === 1 ? " agent" : " agents");
+  const folderCount = (n: number) => n + (n === 1 ? " folder" : " folders");
   const act = {
     copy: (list = chosen) => { if (list.length) { setClip({ paths: list, cut: false }); onNotice("Copied " + count(list.length) + ". Paste them into a folder."); } },
     cut: (list = chosen) => { if (list.length) { setClip({ paths: list, cut: true }); onNotice("Cut " + count(list.length) + ". Paste them into a folder to move them."); } },
@@ -259,7 +271,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
     const items: MenuItem[] = [];
     if (!many && (n.type === "folder" || OPENS.includes(n.type))) items.push({ key: "open", label: "Open", onSelect: () => open(n) });
     if (!many) items.push({ key: "rename", label: "Rename…", shortcut: keyOf("files.rename"), onSelect: () => setRenaming(n) });
-    // the repository: Check in (several at once, up to 10), Undo check-out and Revert edits, as AA's Private workspace
+    // the repository: Check in (several at once, up to 10), Undo check-out and Revert edits, as in the Private workspace
     const st = repo?.states[n.path];
     if (repo && list.length <= 10 && list.every((p) => canCheckIn(find(tree, p))))
       items.push({ key: "checkin", label: many ? "Check in " + list.length + " items…" : "Check in…", separatorBefore: true, onSelect: () => repo.onCheckIn(list) });
@@ -306,26 +318,31 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
   return (
     <section className="st-page" aria-labelledby="st-page-title" onKeyDown={keys}>
       <input ref={uploadInput} type="file" multiple hidden aria-label="Files to upload" onChange={(e) => uploaded(e.target.files)} />
-      <header className="st-page-head">
-        <div className="st-head-row">
-          <h1 id="st-page-title">{title}</h1>
-          <HelpButton topic={isPublic ? PUBLIC_HELP : AUTOMATION_HELP} /><PageIntro k={isPublic ? "studio:agents-public" : "studio:agents-private"} />
-          {!isPublic && <span className="st-head-count">{q ? count(rows.length) + " matching “" + search.trim() + "” in the whole workspace"
-            : count(everything(tree).filter((n) => n.type !== "folder").length) + " · " + everything(tree).filter((n) => n.type === "bot").length + " agents"}</span>}
-        </div>
-        {!isPublic && <div className="st-page-actions">
-          <Button kind="secondary" icon="plus" onClick={() => onNewFolder(folder)}>New folder</Button>
-          {/* 14 Nov usability round, item 16: Upload beside New folder, not only in a folder's ⋮ menu */}
-          <Button kind="secondary" icon="up" title={"Upload files from this computer into " + folderName} onClick={() => act.upload(folder)}>Upload</Button>
-          <Menu label="Create" title={"Create in " + folderName}
-            trigger={<Button kind="primary">Create ▾</Button>}
+      {/* fix list 27 Nov, item 3b: the console's header and tabs (Agents, Help, intro, the count line, Manage ▾ and Create ▾,
+          one tab row), so Public and Private look the same in the console and in Studio */}
+      <header className="cc-list-head st-agents-head">
+        <h1 id="st-page-title">{title}</h1>
+        <HelpButton topic={isPublic ? PUBLIC_HELP : AUTOMATION_HELP} /><PageIntro k={isPublic ? "studio:agents-public" : "studio:agents-private"} />
+        {!isPublic && <span className="cc-list-count">{q ? count(rows.length) + " matching “" + search.trim() + "” in the whole workspace"
+          : agentCount(everything(tree).filter((n) => n.type === "bot").length) + " · " + folderCount(everything(tree).filter((n) => n.type === "folder").length) + " in your workspace"}</span>}
+        {isPublic && publicCount && <span className="cc-list-count">{publicCount}</span>}
+        <span className="ov-fill" />
+        {!isPublic && <>
+          {/* 14 Nov usability round, item 16 kept: New folder and Upload one click from the page, now in Manage ▾ as the console's */}
+          <Menu label="Manage" align="end" title={"Manage " + folderName}
+            trigger={<button type="button" className="ui-btn ui-btn-secondary" aria-label="Manage">Manage ▾</button>}
+            items={[{ key: "folder", label: "New folder", description: "In " + folderName, onSelect: () => onNewFolder(folder) },
+              { key: "upload", label: "Upload", description: "Files from this computer into " + folderName, onSelect: () => act.upload(folder) }]} />
+          <Menu label="Create" align="end" title={"Create in " + folderName}
+            trigger={<button type="button" className="ui-btn ui-btn-primary" aria-label="Create">Create ▾</button>}
             items={ITEM_TYPES.map((t) => ({ key: t.kind, label: t.name, description: t.description, icon: <IconTile name={t.icon} color={t.color} size={28} />,
               onSelect: () => { setCreateIn(folder); setCreating(t); } }))} />
-        </div>}
+        </>}
       </header>
-      {publicView && <div className="st-page-tabs" role="tablist" aria-label="Where">
+      {(publicView || onPublic) && <div className="ov-tabs cc-ins-tabs" role="tablist" aria-label="Where">
         {([["public", "Public", "One CommandCenter agent repository: agents checked in, to run"], ["private", "Private", "Your workspace on this computer: build and test"]] as const).map(([k, t, tip]) =>
-          <button key={k} type="button" role="tab" className="st-page-tab" aria-selected={(k === "public") === isPublic} title={tip} onClick={() => setPlace(k)}>{t}</button>)}
+          <button key={k} type="button" role="tab" className="ov-tab" aria-selected={(k === "public") === isPublic} title={tip}
+            onClick={() => k === "public" && onPublic ? onPublic() : setPlace(k)}>{t}</button>)}
       </div>}
       {isPublic ? publicView : <div className="st-page-body">
         <SidePanel title="Folders" side="left" collapsed={foldersHidden} onToggle={() => setFoldersHidden(!foldersHidden)} className="st-folders"
@@ -333,14 +350,15 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
           actions={<>
             <button type="button" className="ui-panel-toggle" aria-label={"New folder in " + folderName} title={"New folder in " + folderName}
               onClick={() => onNewFolder(folder)}><Icon name="plus" size={14} stroke={2.6} /></button>
+            <TreeTools onExpandAll={() => setExpanded(allIds(nodes))} onCollapseAll={() => setExpanded(new Set([""]))} />
             <Menu label={"Folder " + folderName + " menu"} title={folderName} items={folderItems} open={folderMenu} onOpenChange={setFolderMenu}
               trigger={<button type="button" className="ui-panel-toggle" aria-label={"Folder actions for " + folderName} title="Folder actions (right-click a folder)">
                 <Icon name="more" size={14} stroke={3} /></button>} />
           </>}>
           <div className="st-folders-tree"><Tree label="Folders" nodes={nodes} selected={folder} expanded={expanded} onSelect={openFolder} onToggle={toggle}
-            onMenu={(id) => setTreeMenu(id)}
+            onMenu={(id, e) => { setMenuAt(pointerOf(e)); setTreeMenu(id); }}
             renderActions={(n) => <Menu label={"Folder " + (n.id ? n.label : ROOT) + " menu"} title={n.id ? n.label : ROOT} items={folderItemsFor(n.id)}
-              open={treeMenu === n.id} onOpenChange={(o) => setTreeMenu(o ? n.id : null)}
+              open={treeMenu === n.id} at={menuAt} onOpenChange={(o) => { if (o) setMenuAt(null); setTreeMenu(o ? n.id : null); }}
               trigger={<button type="button" className="ui-tree-more" aria-label={"Actions for folder " + (n.id ? n.label : ROOT)} title="Folder actions (right-click)">
                 <Icon name="more" size={14} stroke={3} /></button>} />}
             canDrag={(id) => id !== ""} onDragStart={(id, e) => { e.dataTransfer.setData(PATHS_DRAG, JSON.stringify([id])); e.dataTransfer.effectAllowed = "move"; }}
@@ -351,10 +369,14 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
         {!foldersHidden && <Splitter label="Resize the folders panel" axis="x" grow={1} value={foldersWidth} min={180} max={520}
           measure={() => foldersPanel.current?.getBoundingClientRect().width ?? 260} onChange={setFoldersWidth} />}
         <div className="st-items">
+          {readme && readmeOn && !q && <FolderReadme api={api} file={readme} folded={readmeFolded} onFold={setReadmeFolded} onHide={() => setReadmeOn(false)} />}
           <div className="st-items-tools" role="group" aria-label="List tools">
             <span className="st-items-count" aria-live="polite">{listed.length === rows.length ? count(rows.length) : listed.length + " of " + count(rows.length)}</span>
-            <Select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value)} options={KINDS.map(([value, label]) => ({ value, label }))} />
+            <ChoiceFilter label="Type" value={choicesOf(kind)} onChange={(v) => setKind(choiceText(v))} options={KINDS.slice(1).map(([value, label]) => ({ value, label }))} />
             <span className="st-items-fill" />
+            {readme && !q && <label className="cc-switch st-readme-switch" title="Show the folder's README.md above its list">
+              <input type="checkbox" role="switch" aria-label="Show the folder README" checked={readmeOn} onChange={(e) => setReadmeOn(e.target.checked)} />
+              <span className="cc-switch-track" aria-hidden="true" />README</label>}
             <Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button>
             <button type="button" className="ui-icon-btn" aria-label="Refresh" title="Refresh" onClick={() => { onChanged(); }}><Icon name="loop" size={15} /></button>
           </div>
@@ -380,7 +402,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
                 const isSel = selected.includes(n.path);
                 return (
                   <tr key={n.path} className={isSel ? "is-selected" : ""} aria-selected={isSel} onClick={(e) => click(e, n.path)} onDoubleClick={() => open(n)}
-                    onContextMenu={(e) => { e.preventDefault(); if (!isSel) { setSelected([n.path]); setAnchor(n.path); } setMenuFor(n.path); }}
+                    onContextMenu={(e) => { e.preventDefault(); if (!isSel) { setSelected([n.path]); setAnchor(n.path); } setMenuAt(pointerOf(e)); setMenuFor(n.path); }}
                     draggable onDragStart={(e) => { e.dataTransfer.setData(PATHS_DRAG, JSON.stringify(dragPaths(n.path))); e.dataTransfer.effectAllowed = "move"; }}
                     onDragOver={n.type === "folder" ? (e) => e.preventDefault() : undefined} onDrop={n.type === "folder" ? (e) => { e.preventDefault(); dropOn(n.path, e); } : undefined}>
                     <td className="st-tick" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={"Select " + displayName(n)} checked={isSel}
@@ -396,8 +418,8 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
                       {q && <div className="st-item-path">{parentOf(n.path) || ROOT}</div>}</td>
                     {cols.map((c) => <td key={c.key} className={CLASS[c.key]}>{cell(c.key, n, why)}</td>)}
                     <td className="st-row-actions" onClick={(e) => e.stopPropagation()}>
-                      <Menu label={displayName(n) + " menu"} items={rowMenu(n)} open={menuFor === n.path}
-                        onOpenChange={(o) => { if (o && !isSel) { setSelected([n.path]); setAnchor(n.path); } setMenuFor(o ? n.path : null); }}
+                      <Menu label={displayName(n) + " menu"} items={rowMenu(n)} open={menuFor === n.path} at={menuAt}
+                        onOpenChange={(o) => { if (o && !isSel) { setSelected([n.path]); setAnchor(n.path); } if (o) setMenuAt(null); setMenuFor(o ? n.path : null); }}
                         trigger={<button type="button" className="ui-icon-btn st-row-more" aria-label={"Actions for " + displayName(n)} title="Actions (right-click)"><Icon name="more" size={16} stroke={3} /></button>} />
                     </td>
                   </tr>

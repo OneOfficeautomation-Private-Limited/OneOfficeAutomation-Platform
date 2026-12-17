@@ -298,7 +298,7 @@ public final class FolderPackage {
     /** The folder Windows has on record for the user (HKCU User Shell Folders, with %VARIABLES% expanded); null when it cannot be read. */
     static String shellFolder(String valueName) {
         try {
-            Process pr = new ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "/v", valueName)
+            Process pr = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("reg"), "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "/v", valueName)
                     .redirectErrorStream(true).start();
             String out = new String(pr.getInputStream().readAllBytes(), java.nio.charset.Charset.defaultCharset());
             if (!pr.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) { pr.destroyForcibly(); return null; }

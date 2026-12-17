@@ -68,7 +68,7 @@ class ArchitectureTest {
     }
 
     /** Feature modules moved out of the kernel, as source folders (module-map.json). */
-    static final List<String> FEATURE_MODULES = List.of("modules/document-automation", "modules/coe", "modules/ai-services", "modules/low-code", "modules/one-chat", "modules/testing", "modules/governance", "modules/insights", "modules/integration", "modules/runner-management", "modules/orchestration");
+    static final List<String> FEATURE_MODULES = List.of("modules/document-automation", "modules/coe", "modules/ai-services", "modules/low-code", "modules/one-chat", "modules/governance", "modules/insights", "modules/integration", "modules/runner-management", "modules/orchestration");
 
     static String pkgOf(String module) {
         return switch (module) { case "packages-office" -> "office"; case "packages-email" -> "email"; case "packages-pdf" -> "pdf";
@@ -83,7 +83,7 @@ class ArchitectureTest {
         assertEquals(List.of(), all, "programs are started with argument lists, never through a shell");
     }
 
-    /** visibleWhen: ';' separates conditions and '|' means one of; a comma silently never matches (found twice in the AA-parity merge). */
+    /** visibleWhen: ';' separates conditions and '|' means one of; a comma silently never matches (found twice in one merge). */
     @Test void visibleWhenUsesBarsNotCommas() throws IOException {
         Pattern comma = Pattern.compile("visibleWhen = \"[^\"]*,[^\"]*\"");
         List<String> all = new ArrayList<>();

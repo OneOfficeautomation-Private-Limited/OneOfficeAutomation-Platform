@@ -351,7 +351,7 @@ public final class GooglePackage {
 
     private static final String SHEETS = "https://sheets.googleapis.com/v4/spreadsheets/";
 
-    // ------------------------------------------------------------------ G5 (AA parity): a spreadsheet session
+    // ------------------------------------------------------------------ G5: a spreadsheet session
 
     static final String SHEETS_SESSION = "sheets";
     private static final String D_TOKEN_SS = "Google access token from the vault; the open spreadsheet session's when empty.";
@@ -2695,7 +2695,7 @@ public final class GooglePackage {
     }
 
 
-    // ------------------------------------------------------------------ Item 9 (AA parity): sign in once with a saved connection
+    // ------------------------------------------------------------------ Item 9: sign in once with a saved connection
 
     @Action(id = "connect", name = "Connect", category = "Connection",
             description = "Sign in once with a saved connection: the later Google Workspace steps of this agent use it unless they choose another.",

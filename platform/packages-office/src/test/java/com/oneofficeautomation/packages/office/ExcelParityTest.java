@@ -17,7 +17,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** AA-parity options of the Excel toolkit (21 Nov 2026): safer Create worksheet, active-cell choices, rows N to M, edit password, hidden sheets, labels, links, Excel filters, sort, protect and select options. */
+/** More options of the Excel toolkit (21 Nov 2026): safer Create worksheet, active-cell choices, rows N to M, edit password, hidden sheets, labels, links, Excel filters, sort, protect and select options. */
 class ExcelParityTest {
     private final ExcelPackage xl = new ExcelPackage();
     private Path dir;

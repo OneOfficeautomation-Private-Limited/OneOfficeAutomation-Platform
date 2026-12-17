@@ -3,11 +3,13 @@
     python -I run.py "UT String" ["UT Excel" ...]      agent names (files in ../agents)
     python -I run.py --all                            every agent whose group needs "local", "office", "standin" or "database"
 
-Runs in <data>/runs (the agent's work folder) with the vault values from <data>/secrets.env (OOA_SECRET_... lines).
+Runs in <data>/runs (the agent's work folder). Vault values are passed in memory as OOA_SECRET_... variables: the kit's
+made-up ones (helpers_core.SAMPLE_SECRETS and the secrets_*.env files here), then <data>/secrets.env, which wins.
 Writes <data>/runs/<agent>.result.json and prints PASS/FAIL counts and the FAIL lines.
 """
 from __future__ import annotations
 
+import glob
 import json
 import os
 import subprocess
@@ -22,14 +24,23 @@ OOA = os.environ.get("OOA_BAT", "C:/OOA/ooa-local-server/app/bin/ooa.bat")
 AGENTS = os.path.join(HERE, "..", "agents")
 
 
+def _read_env(p, e):
+    for line in open(p, encoding="utf-8"):
+        if "=" in line and not line.startswith("#"):
+            k, v = line.rstrip("\n").split("=", 1)
+            e[k] = v
+
+
 def env():
+    """The run's environment: the kit's made-up vault values in memory (nothing is written), then the person's own."""
+    from helpers_core import sample_env
     e = dict(os.environ)
+    e.update(sample_env())
+    for p in sorted(glob.glob(os.path.join(HERE, "secrets_*.env"))):
+        _read_env(p, e)
     p = os.path.join(DATA, "secrets.env")
     if os.path.exists(p):
-        for line in open(p, encoding="utf-8"):
-            if "=" in line and not line.startswith("#"):
-                k, v = line.rstrip("\n").split("=", 1)
-                e[k] = v
+        _read_env(p, e)
     return e
 
 

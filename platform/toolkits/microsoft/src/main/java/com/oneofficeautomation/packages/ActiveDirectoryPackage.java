@@ -212,7 +212,7 @@ public final class ActiveDirectoryPackage {
 
     /**
      * The server address (scheme in lower case, no path) and the base DN: the one given, else the path of the address
-     * (AA's LDAP://host/DC=corp,DC=com). Fails when neither has one.
+     * (the LDAP://host/DC=corp,DC=com form). Fails when neither has one.
      */
     static String[] address(String url, String baseDn) {
         String u = url == null ? "" : url.strip();

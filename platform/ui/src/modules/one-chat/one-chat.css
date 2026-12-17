@@ -9,7 +9,9 @@
   color: var(--ui-text); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
 .cc-chat-msg.is-user { align-self: flex-end; background: var(--ui-selected); border-color: var(--ui-accent); }
 .cc-chat-msg.is-busy { min-width: 40px; text-align: center; }
-.cc-chat-actions { display: flex; gap: 8px; margin-top: 8px; white-space: normal; }
+.cc-chat-actions { display: flex; gap: 8px; margin-top: 8px; white-space: normal; flex-wrap: wrap; }
+/* Phase 4.12: a "Why did it fail?" answer under its message */
+.cc-chat-why { margin-top: 8px; max-width: 640px; white-space: normal; }
 .cc-chat-form { display: flex; gap: 8px; }
 @media (max-width: 640px) {
 .cc-chat { height: calc(100vh - 170px); }
@@ -17,3 +19,49 @@
 }
 .cc-chat-msg.is-error { border-left: 4px solid var(--ui-error-text); color: var(--ui-error-text); font-weight: 600; }
 .cc-chat-form .ui-input { flex: 1; }
+
+/* My account > AI assistants (S2, 20 Nov 2026) */
+.cc-ap { display: flex; flex-direction: column; gap: 10px; }
+.cc-ap .st-seg { align-self: flex-start; }
+.cc-ap-company { margin: 0; padding: 6px 10px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-bg); color: var(--ui-text); font-size: 12.5px; white-space: pre-wrap; width: 100%; }
+
+/* One Chat's cards (S3, design AIS-Ask-A): a confirmation with Yes / No, a request waiting for approval, a tool's table */
+.cc-chat-card { border: 1px solid var(--ui-field); border-radius: 8px; background: var(--ui-bg); overflow: hidden; max-width: 640px; }
+.cc-chat-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--ui-tint); border-bottom: 1px solid var(--ui-border); color: var(--ui-text); }
+.cc-chat-card-body { padding: 10px 12px; }
+.cc-chat-card .cc-chat-actions { padding: 8px 12px; border-top: 1px solid var(--ui-border); margin: 0; }
+.cc-chat-card.is-approval { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-color: #e3c48a; background: #fdf3e1; color: #14233d; }
+.cc-chat-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 12px; font-weight: 600; align-self: flex-start; }
+.cc-chat-pill.is-wait { background: #fdf3e1; color: #7a4a00; }
+.cc-chat-card.is-approval .cc-chat-pill.is-wait { background: #ffffff; }
+.cc-chat-kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: 12.5px; }
+.cc-chat-kv dt { color: var(--ui-text-2); }
+.cc-chat-kv dd { margin: 0; color: var(--ui-text); }
+.cc-chat-table { margin-top: 6px; max-width: 640px; border-collapse: collapse; font-size: 12.5px; background: var(--ui-bg); border: 1px solid var(--ui-border); }
+.cc-chat-table th { text-align: left; font-weight: 600; color: var(--ui-text); background: var(--ui-tint); padding: 4px 10px; border-bottom: 1px solid var(--ui-border); white-space: nowrap; }
+.cc-chat-table td { padding: 4px 10px; color: var(--ui-text); border-bottom: 1px solid var(--ui-border); }
+.cc-chat-page-link { display: inline-block; margin-top: 4px; font-size: 12.5px; }
+
+/* My account > AI assistants > Memory (S4): the notes, each with Forget */
+.cc-ap-notes { list-style: none; margin: 0; padding: 0 16px 8px; display: flex; flex-direction: column; gap: 2px; }
+.cc-ap-notes li { display: flex; align-items: center; gap: 10px; min-height: 30px; border-bottom: 1px solid var(--ui-border); color: var(--ui-text); }
+.cc-ap-notes li span { flex: 1; min-width: 0; }
+.cc-ap-notes li.cc-ap-forget-all { border-bottom: 0; justify-content: flex-end; }
+/* One Chat's Your chats (S4) */
+.cc-chat-history { margin: 0 0 8px; padding: 8px 12px; background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 6px; max-width: 720px; }
+.cc-chat-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cc-chat-history .cc-link[aria-current="true"] { font-weight: 700; }
+
+/* Settings > AI assistants > One Chat (S5): the engine and the OneChat service's state, one line under the tab's note */
+.cc-oc-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 16px; padding: 6px 10px; border: 1px solid var(--ui-border);
+  border-radius: 6px; background: var(--ui-bg); color: var(--ui-text); font-size: 13px; }
+.cc-oc-sep { color: var(--ui-text-2); }
+.cc-oc-msg { flex: 1 1 260px; min-width: 0; color: var(--ui-text); }
+.cc-ap-error { color: var(--ui-error-text); }
+
+/* S6: the note on an answer the built-in engine gave because the OneChat service could not */
+.cc-chat-notice { margin: 0 0 6px; padding: 4px 8px; font-size: 12.5px; color: #7a4a00; background: #fff4dc; border: 1px solid #f0c674; border-radius: 4px; }
+/* S6: Settings > AI assistants > Studio assistant: one line per OneChat model server, then Check again */
+.cc-oc-models { display: flex; flex-direction: column; }
+.cc-oc-models .cc-oc-status { margin-bottom: 0; }
+.cc-oc-actions { display: flex; align-items: center; gap: 8px; margin: 4px 16px 8px; font-size: 13px; }

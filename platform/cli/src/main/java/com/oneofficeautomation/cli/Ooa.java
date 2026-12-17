@@ -41,7 +41,24 @@ public final class Ooa {
     static int studio(Map<String, String> o) throws Exception {
         Path workspace = Path.of(o.getOrDefault("workspace", Path.of(System.getProperty("user.home"), "OOA Workspace").toString()));
         int port = Integer.parseInt(o.getOrDefault("port", "8710"));
-        new StudioServer(workspace, port, Path.of("../examples/refund")).start();
+        boolean open = o.containsKey("open");
+        // --open (the Start menu's OneAgentStudio): a Studio already on this port is simply shown again
+        if (open && StudioOpen.running(port)) {
+            System.out.println("OneAgentStudio is already running: opening " + StudioOpen.address(port));
+            StudioOpen.browser.accept(StudioOpen.address(port));
+            return 0;
+        }
+        StudioServer studio = new StudioServer(workspace, port, Path.of("../examples/refund")).agentsMd(!o.containsKey("no-agents-md"), null);
+        if (o.containsKey("url")) studio.offerUrl(o.get("url"));
+        Path home = StudioLock.installHome();
+        if (home != null) studio.installedAt(home);
+        studio.start();
+        // the lock tells this installation's runner to hold an update until Studio is closed (see StudioLock)
+        if (home != null) {
+            try { StudioLock.write(home, port); }
+            catch (java.io.IOException e) { System.out.println("  (Could not write " + home.resolve(StudioLock.FILE) + ": " + e.getMessage() + ")"); }
+        }
+        if (open) StudioOpen.browser.accept(StudioOpen.address(port));
         Thread.currentThread().join();
         return 0;
     }
@@ -199,6 +216,8 @@ public final class Ooa {
         String tls = useTls(server, s);
         String localUrl = server.internalUrl();   // with HTTPS: a 127.0.0.1-only listener for this machine's runner and Studio
         var studio = new StudioServer(workspace, port, Path.of("../examples/refund"));
+        // AGENTS.md for coding assistants (Phase 1.8): One CommandCenter is in this process, so its setting is known now
+        studio.agentsMd(true, s.cr().platform.intSetting("studio_agents_md") == 1);
         server.mount("/studio", studio.mountedAt("/studio", localUrl));
         server.start();
         Path agentConfig = o.containsKey("agent-config") ? Path.of(o.get("agent-config")) : localAgentConfig(s.data());
@@ -287,7 +306,7 @@ public final class Ooa {
             if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE))
                 java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
             else if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"))
-                new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start();
+                new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("rundll32"), "url.dll,FileProtocolHandler", url).start();
         } catch (Exception | LinkageError e) { System.out.println("  (Open " + url + " in your browser.)"); }
     }
 
@@ -369,19 +388,52 @@ public final class Ooa {
         return 0;
     }
 
+    /** The action catalog (ActionCatalog, contract section 17): printed, or written to a file with "
+" line ends. */
+    static int catalog(String out) throws java.io.IOException {
+        String text = com.oneofficeautomation.sdk.ActionCatalog.jsonl(FirstPartyPackages.registry().allManifests());
+        if (out == null) System.out.print(text);
+        else {
+            Files.writeString(Path.of(out), text, java.nio.charset.StandardCharsets.UTF_8);
+            System.out.println("Wrote " + out + ": " + text.lines().count() + " lines.");
+        }
+        return 0;
+    }
+
+    static int validate(String[] files) throws Exception { return validate(files, false); }
+
+    /**
+     * Checks automation files; with json (Phase 4.1c, for scripts and coding agents) prints one JSON object
+     * {ok, files: [{file, ok, problems: [{stepId, path, message, suggestedFix, ...}]}]}. A file that cannot be read or is
+     * not JSON is reported as a problem of that file. Exit code 1 when any file has problems.
+     */
     @SuppressWarnings("unchecked")
-    static int validate(String[] files) throws Exception {
+    static int validate(String[] files, boolean json) throws Exception {
         FlowValidator v = new FlowValidator(FirstPartyPackages.registry(), schemaValidator());
         int bad = 0;
+        List<Object> report = new ArrayList<>();
         for (String f : files) {
-            List<Map<String, Object>> problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f))));
+            List<Map<String, Object>> problems;
+            if (json) {
+                try { problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f)))); }
+                catch (java.io.IOException | RuntimeException e) {
+                    problems = List.of(Map.of("path", "$", "message", "Cannot read the file as JSON: " + e.getMessage(), "suggestedFix", "Check that the file exists and is a whole JSON document."));
+                }
+            } else problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f))));
+            bad += problems.size();
+            if (json) {
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("file", f); one.put("ok", problems.isEmpty()); one.put("problems", problems);
+                report.add(one);
+                continue;
+            }
             System.out.println(f + ": " + (problems.isEmpty() ? "OK" : problems.size() + " problem(s)"));
             for (Map<String, Object> p : problems) {
-                bad++;
                 Object loc = p.get("stepId") != null ? p.get("stepId") : p.get("path");
                 System.out.println("  [" + loc + "] " + p.get("message") + (p.get("suggestedFix") != null ? "  -> " + p.get("suggestedFix") : ""));
             }
         }
+        if (json) System.out.println(JsonLite.write(Map.of("ok", bad == 0, "files", report)));
         return bad == 0 ? 0 : 1;
     }
 

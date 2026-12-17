@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * G4 (AA parity, 22 Nov 2026): the control actions of the desktop toolkit for Java (Swing and AWT) applications:
+ * G4 (22 Nov 2026): the control actions of the desktop toolkit for Java (Swing and AWT) applications:
  * states, selections and counts, tables and their cells, trees, menus by path, sliders, scrolling, mouse clicks, and
  * the control at a point on the screen (for Pick). Runs inside the application (Java 8 or later); Swing models are
  * changed on the event thread. Positions count from 1, as on screen.

@@ -188,6 +188,9 @@ export function saveVariable(flow: Flow, v: FlowVariable, previousName?: string)
   if (!isInput(clean)) { delete clean.required; delete clean.enum; }
   if (!clean.required) delete clean.required;
   if (!isOutput(clean)) delete clean.kpi;
+  // Phase 2.12: a private variable is never a business figure; a Credential is masked anyway
+  if (clean.type === "Credential" || !clean.private) delete clean.private;
+  if (clean.private) delete clean.kpi;
   if (!clean.description?.trim()) delete clean.description;
   if (clean.type === "Credential") delete clean.default;
   if (clean.default === undefined) delete clean.default;
@@ -198,6 +201,35 @@ export function saveVariable(flow: Flow, v: FlowVariable, previousName?: string)
   return f;
 }
 
+/**
+ * Phase 2.11: an input or output renamed, which the agents that run this one name in their Run agent steps; null for
+ * any other change (a new variable, an inside variable, the same name).
+ */
+export function renamedIo(before: FlowVariable | undefined, after: FlowVariable): { from: string; to: string } | null {
+  if (!before || before.name === after.name || !(isInput(before) || isOutput(before))) return null;
+  return { from: before.name, to: after.name };
+}
+
+/**
+ * Phase 2.11: in a caller, the Run agent steps that run the agent `childId` give its inputs (inputs) and take its
+ * outputs (output_map) by its variable names; the old name's key becomes the new one, in the same place. A step that
+ * already has the new name is left alone. Gives the changed agent and how many keys changed.
+ */
+export function renameIoKeys(flow: Flow, childId: string, from: string, to: string): { flow: Flow; keys: number } {
+  const f = structuredClone(flow);
+  let keys = 0;
+  for (const s of allSteps(f)) {
+    if (s.action !== "core/run_bot" || s.args?.automation !== childId) continue;
+    for (const where of ["inputs", "output_map"]) {
+      const m = s.args[where];
+      if (!m || typeof m !== "object" || Array.isArray(m) || !(from in m) || to in m) continue;
+      s.args[where] = Object.fromEntries(Object.entries(m as Record<string, unknown>).map(([k, v]) => [k === from ? to : k, v]));
+      keys++;
+    }
+  }
+  return { flow: keys ? f : flow, keys };
+}
+
 /** The last value of each variable in a run, from its variable.set events. */
 export function lastValues(events: RunEvent[] | undefined): Map<string, unknown> {
   const last = new Map<string, unknown>();
@@ -205,7 +237,7 @@ export function lastValues(events: RunEvent[] | undefined): Map<string, unknown>
   return last;
 }
 
-/** What each system value holds, in one line, for the Insert a value list (14 Nov 2026, item C, as AA's predefined values). */
+/** What each system value holds, in one line, for the Insert a value list (14 Nov 2026, item C, predefined values). */
 export const SYS_HELP: Record<string, string> = {
   date: "Today's date (yyyy-mm-dd)", time: "The time now (hh:mm:ss)", now: "The date and time now", today: "Today at midnight",
   year: "This year", month: "This month (1 to 12)", day: "Today's day of the month", weekday: "Today's day of the week",
@@ -220,7 +252,7 @@ export const SYS_HELP: Record<string, string> = {
 };
 
 /**
- * How a variable is written in a field: $name$, as AA writes it (14 Nov 2026, item F). The runner also reads the
+ * How a variable is written in a field: $name$ (14 Nov 2026, item F). The runner also reads the
  * earlier $name and ${name}; in text only $name$ (or ${name}) is replaced by the value.
  */
 export const varRef = (name: string) => "$" + name + "$";

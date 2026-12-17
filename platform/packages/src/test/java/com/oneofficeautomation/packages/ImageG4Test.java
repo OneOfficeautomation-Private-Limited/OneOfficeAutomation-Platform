@@ -11,7 +11,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G4 (AA parity, 22 Nov 2026), image recognition: the condition keeps trying, counts occurrences, and the defaults new steps get. */
+/** G4 (22 Nov 2026), image recognition: the condition keeps trying, counts occurrences, and the defaults new steps get. */
 class ImageG4Test {
     @Test void theConditionWaitsAndCountsOccurrences() throws Exception {
         if (GraphicsEnvironment.isHeadless()) { System.out.println("    (no screen; skipped)"); return; }

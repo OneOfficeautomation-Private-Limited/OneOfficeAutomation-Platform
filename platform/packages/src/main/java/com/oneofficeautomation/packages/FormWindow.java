@@ -127,7 +127,7 @@ final class FormWindow {
             catch (IOException ignored) { /* try the next one */ }
         }
         try {
-            if (ProcessRunner.WINDOWS) { new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start(); if (onTop) keepOnTop(s); }
+            if (ProcessRunner.WINDOWS) { new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("rundll32"), "url.dll,FileProtocolHandler", url).start(); if (onTop) keepOnTop(s); }
             else java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
         } catch (Exception e) { throw new ActionException("FORMS.NO_BROWSER", "Cannot open a window for the form: " + e.getMessage(), "Install Microsoft Edge or Google Chrome on the runner."); }
     }
@@ -151,7 +151,7 @@ final class FormWindow {
             try {
                 // encoded, so the quotes in the script survive the Windows command line
                 String encoded = Base64.getEncoder().encodeToString(TOPMOST_SCRIPT.getBytes(StandardCharsets.UTF_16LE));
-                ProcessBuilder pb = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded);
+                ProcessBuilder pb = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded);
                 pb.environment().put("OOA_FORM_TITLE", s.title == null ? "" : s.title);
                 pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
                 pb.start().waitFor(30, TimeUnit.SECONDS);

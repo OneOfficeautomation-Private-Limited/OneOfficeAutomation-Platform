@@ -19,7 +19,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G2 (AA parity, 21 Nov 2026), PDF: named areas read into a Dictionary (AA's Extract field), encryption with one
+ * G2 (21 Nov 2026), PDF: named areas read into a Dictionary (Extract field), encryption with one
  * password, and XFA forms (a hybrid one filled through its normal fields; a dynamic one refused with a clear error).
  */
 class PdfParityG2Test {

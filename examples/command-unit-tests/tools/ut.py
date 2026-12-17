@@ -143,7 +143,11 @@ SPECIAL = {"browser", "desktop", "mail", "ldap", "ssh", "ftp", "internet", "node
 
 
 def add_sample(ua: UnitAgent, sample: dict) -> str | None:
-    """Adds one sample case; returns a reason when it cannot be turned into a stand-alone case."""
+    """Adds one sample case; returns a reason when it cannot be turned into a stand-alone case.
+
+    The basic converter gen.py builds every agent with: placeholders ({tmp}, {web}, {mock}) and credentials are left
+    as they are for the group's helper to adapt. Kept as it is so the agents already checked in stay the same; new
+    groups use add_sample_full below, which turns a sample into a case that runs as CommandSamplesTest runs it."""
     req = sample.get("requires")
     if req in SPECIAL:
         return f"needs {req}"
@@ -200,3 +204,249 @@ def _renumber(f: Flow, steps):
                 for b in s.get(k) or []:
                     if isinstance(b, dict) and isinstance(b.get("children"), list):
                         _renumber(f, b["children"])
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The full converter (A8, 16 Dec 2026; first written in helpers_core.py, now shared)
+# ---------------------------------------------------------------------------------------------------------------------
+
+# Addresses of the tests' own little web server ({web}) that the stand-in serves too (standin/plugins/*.py)
+WEB_ON_STANDIN = {"{web}/rates.json": "${standin_url}/rates/usd.json"}
+
+
+def vault_ref(ref: str) -> str:
+    """A sample credential "locker/credential/attribute" as its entry in the unit-test locker of One CommandCenter."""
+    locker, cred, attr = ref.split("/")
+    return f"unit_tests/samples_{locker}_{cred}/{attr}"
+
+
+def _state_lists(s):
+    out = []
+    for st in s.get("states") or []:
+        if isinstance(st, dict):
+            if isinstance(st.get("entry"), list):
+                out.append(st["entry"])
+            for t in st.get("transitions") or []:
+                if isinstance(t, dict) and isinstance(t.get("steps"), list):
+                    out.append(t["steps"])
+    return out
+
+
+def collect_vars(steps, names: set):
+    """Every variable a sample's steps write: out maps, Set and Assign several, loop as/index, catch as/message_to,
+    and the steps inside branches, catches, cases and state machines (as CommandSamplesTest declares them)."""
+    for s in steps or []:
+        if not isinstance(s, dict):
+            continue
+        for v in (s.get("out") or {}).values():
+            names.add(str(v))
+        a = s.get("args") or {}
+        if s.get("action") == "core/set" and isinstance(a.get("variable"), str):
+            names.add(a["variable"])
+        if s.get("action") == "core/set_many":
+            for r in a.get("assignments") or []:
+                if isinstance(r, dict) and isinstance(r.get("variable"), str):
+                    names.add(r["variable"])
+        if s.get("action") == "core/loop":
+            for k in ("as", "index"):
+                if isinstance(a.get(k), str):
+                    names.add(a[k])
+        for k in ("children", "else", "finally", "default"):
+            collect_vars(s.get(k), names)
+        for k in ("elseIf", "catch", "cases", "handlers"):
+            for b in s.get(k) or []:
+                if isinstance(b, dict):
+                    for kk in ("as", "message_to"):
+                        if isinstance(b.get(kk), str):
+                            names.add(b[kk])
+                    collect_vars(b.get("children"), names)
+        for lst in _state_lists(s):
+            collect_vars(lst, names)
+
+
+def renumber(f: Flow, steps):
+    """Gives sample steps fresh ids unique in the agent (inside branches, catches, cases and state machines too)."""
+    for s in steps:
+        if isinstance(s, dict):
+            s["id"] = f._id()
+            for k in ("children", "else", "finally", "default"):
+                if isinstance(s.get(k), list):
+                    renumber(f, s[k])
+            for k in ("elseIf", "catch", "cases", "handlers"):
+                for b in s.get(k) or []:
+                    if isinstance(b, dict) and isinstance(b.get("children"), list):
+                        renumber(f, b["children"])
+            for lst in _state_lists(s):
+                renumber(f, lst)
+
+
+def set_type(ua: UnitAgent, name, type_):
+    for v in ua.f.variables:
+        if v["name"] == name:
+            v["type"] = type_
+            return
+    ua.var(name, type_)
+
+
+def add_subflows(ua: UnitAgent, subflows):
+    """Adds a sample's subflows to the agent (names must be unique in the agent)."""
+    f = ua.f
+    if not hasattr(f, "subflows"):
+        f.subflows = []
+        orig = f.to_dict
+
+        def to_dict():
+            d = orig()
+            d["subflows"] = f.subflows
+            return d
+        f.to_dict = to_dict
+    have = {s["name"] for s in f.subflows}
+    for sub in subflows:
+        if sub["name"] in have:
+            raise ValueError("subflow name used twice: " + sub["name"])
+        f.subflows.append(sub)
+
+
+def rename_var(raw: str, old: str, new: str) -> str:
+    """Renames a variable in a sample's JSON text: $old, ${old...} and the string "old" (variable fields, out maps,
+    vars, types and expect keys)."""
+    o = re.escape(old)
+    raw = re.sub(r"\$" + o + r"(?![A-Za-z0-9_])", "$" + new, raw)
+    raw = re.sub(r"\$\{" + o + r"(?=[}.\[])", "${" + new, raw)
+    return re.sub(r'"' + o + r'"', '"' + new + '"', raw)
+
+
+def check_value(ua: UnitAgent, name, want):
+    """A check of a sample's expected value, with the {"$contains"} and {"$type"} matchers of CommandSamplesTest."""
+    if isinstance(want, dict) and len(want) == 1 and "$contains" in want:
+        ua.check("contains", f"${name}$", want["$contains"], what=name)
+    elif isinstance(want, dict) and len(want) == 1 and "$type" in want:
+        t = want["$type"]
+        if t == "object":
+            ua.check("startsWith", f"${name}$", "{", what=name + " is a Dictionary")
+        elif t == "array":
+            ua.check("startsWith", f"${name}$", "[", what=name + " is a List")
+        elif t == "number":
+            ua.check("matches", f"${name}$", r"^-?[0-9]", what=name + " is a number")
+        elif t == "boolean":
+            ua.check("in", f"${name}$", [True, False], what=name + " is true or false")
+        else:
+            ua.check("notEmpty", f"${name}$", what=name + " is text")
+    elif isinstance(want, dict) and "$binary" in want:
+        # a Binary or Image value (shown as Base64 in run results): its size and content are checked by other values
+        ua.check("notEmpty", f"${name}$", what=name + " (Binary or Image) holds a value")
+    elif want == "****":
+        # a Credential result (masked in run results): it can only be checked to hold something
+        ua.check("notEmpty", f"${name}$", what=name + " (a Credential) holds a value")
+    else:
+        ua.check_eq(name, want)
+
+
+def _empty_case_folders(ua: UnitAgent, root: str):
+    """Once per agent: its first step group empties the case folders an earlier run left."""
+    if getattr(ua, "_tmp_cleared", False):
+        return
+    ua._tmp_cleared = True
+    first = ua.f.steps[0]["children"]
+    ua.f._stack.append(first)
+    ua.f.act("ooa.file/delete", desc="Empty the case folders left by an earlier run", path=root, pattern="*",
+             include_subfolders=True, cont=True)
+    ua.f._stack.pop()
+
+
+def add_sample_full(ua: UnitAgent, sample: dict, tmp_root: str = "ut_tmp", web=None, vault=vault_ref) -> str | None:
+    """Adds one command sample (platform/cli/src/test/resources/command-samples) as a case, as CommandSamplesTest runs it:
+      * {tmp} is a folder of its own for each case (<tmp_root>/c<N> in the run folder, emptied when the agent starts),
+        and the case's files and expected files live there;
+      * {web} addresses the stand-in also serves (web, default WEB_ON_STANDIN) are pointed at it; others are left out;
+      * expected values {"$contains"} and {"$type"} are checked as such; file contents with Windows line ends as \n;
+      * "credentials" become Credential variables set from the vault (vault(ref), default unit_tests/samples_...);
+      * loop, catch and Assign-several variables, and the steps inside state machines, are declared and numbered;
+      * "subflows" become subflows of the agent; a file expected to be absent is looked for with the Exists condition.
+    Returns a reason when the sample cannot be a stand-alone case (child agents, error handler, mock or other servers)."""
+    req = sample.get("requires")
+    if req in SPECIAL:
+        return f"needs {req}"
+    if sample.get("agents"):
+        return "uses child agents"
+    if sample.get("onError") or sample.get("mock"):
+        return "uses an error handler or a mock server"
+    if sample.get("error") == "FLOW.INVALID":
+        return "refused by the check before the run (FLOW.INVALID), so it cannot sit in an agent that runs"
+    if not isinstance(sample.get("steps"), list):
+        return "a whole agent of its own (\"flow\"), not steps"
+    cmd = sample["command"]
+    title = sample.get("name") or "case"
+    n = ua.n + 1
+    tmp = f"{tmp_root}/c{n}"
+    raw = json.dumps(sample, ensure_ascii=False)
+    # Credential variables and variables of a given type get names of their own (cred_<name>, <name>_c<N>), so they
+    # never clash with a variable of the same name and another type in another case
+    for nm in sample.get("credentials") or {}:
+        raw = rename_var(raw, nm, "cred_" + nm)
+    for nm in sample.get("types") or {}:
+        raw = rename_var(raw, nm, f"{nm}_c{n}")
+    have = {s["name"] for s in getattr(ua.f, "subflows", [])}
+    for sub in sample.get("subflows") or []:
+        if sub.get("name") in have:
+            raw = raw.replace('"' + sub["name"] + '"', '"' + sub["name"] + f' c{n}"')
+    for placeholder in ("{mock}", "{ldap}", "{smtp_port}", "{imap_port}", "{ssh_port}", "{ftp_port}"):
+        if placeholder in raw:
+            return "needs the tests' own " + placeholder.strip("{}") + " server"
+    uses_tmp = "{tmp}" in raw
+    raw = raw.replace("{tmp}", tmp)
+    if "{web}" in raw:
+        for k, v in (WEB_ON_STANDIN if web is None else web).items():
+            raw = raw.replace(k, v)
+        if "{web}" in raw:
+            return "reads a file from the tests' web server"
+    sample = json.loads(raw)
+    if uses_tmp:
+        _empty_case_folders(ua, tmp_root)
+    base = tmp + "/" if uses_tmp else ""
+    names: set[str] = set(sample.get("vars") or {})
+    collect_vars(sample.get("steps"), names)
+    for sub in sample.get("subflows") or []:
+        collect_vars(sub.get("steps"), names)
+    names.update((sample.get("expect") or {}).keys())
+    types = sample.get("types") or {}
+    creds = sample.get("credentials") or {}
+    for nm in sorted(names - set(creds)):
+        if not nm.startswith("ut_"):
+            ua.var(nm, types.get(nm, "Any"))
+    for nm in creds:
+        set_type(ua, nm, "Credential")
+    why = sample.get("why") or f"Shows {cmd} ({title}) and checks its result."
+    with ua.case(cmd, title, why) as f:
+        for nm, ref in creds.items():
+            f.set(nm, {"$credential": vault(ref)}, desc="Test passphrase from the vault for " + nm)
+        for path, text in (sample.get("files") or {}).items():
+            f.act("ooa.file/write_text", desc="Prepare the test file " + path, path=base + path, text=text)
+        for nm, v in (sample.get("vars") or {}).items():
+            f.set(nm, v, desc="Test value for " + nm)
+        steps = sample["steps"]
+        renumber(f, steps)
+        if sample.get("subflows"):
+            for sub in sample["subflows"]:
+                renumber(f, sub["steps"])
+            add_subflows(ua, sample["subflows"])
+        if sample.get("error"):
+            ua.expect_error(sample["error"], lambda ff: ff._stack[-1].extend(steps))
+        else:
+            f._stack[-1].extend(steps)
+            for nm, v in (sample.get("expect") or {}).items():
+                check_value(ua, nm, v)
+        for path, want in (sample.get("expectFiles") or {}).items():
+            p = base + path
+            if isinstance(want, bool):
+                ua.var("ut_exists", "Boolean", False)
+                f.set("ut_exists", False)
+                with f.if_({"condition": "ooa.file/exists", "args": {"path": p}}, desc="Look for " + path):
+                    f.set("ut_exists", True)
+                ua.check("eq", "$ut_exists$", want, what=path + (" exists" if want else " absent"))
+            else:
+                ua.var("ut_text", "String", "")
+                f.act("ooa.file/read_text", desc="Read " + path, path=p, out={"text": "ut_text"})
+                f.expr("ut_text", "replace($ut_text, '\\r\\n', '\\n')", desc="Windows line ends as \\n")
+                ua.check("eq", "$ut_text$", str(want), what=path)
+    return None

@@ -3,9 +3,25 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SampleApi, estimate } from "./api";
 import { App, parseRoute } from "./App";
 import { FORMATS } from "./formats";
+import { choicesOf, choose, valueOf } from "../../components/testing";
 
 beforeEach(() => { location.hash = ""; });
 afterEach(() => { cleanup(); localStorage.clear(); });
+
+/** Step 2's "+ Add a way in" (27 Nov 2026): adds a way documents come in, unless its row is there already. */
+/** DA-8: own mailbox settings show only for a process that already uses them; these tests start with one. */
+async function mailboxApi(api = new SampleApi()) {
+  const d = await api.processDesign("supplier-invoices-ksa");
+  await api.saveProcess({ ...d, settings: { ...d.settings, email: { enabled: true, kind: "outlook" } } });
+  return api;
+}
+
+async function addWay(intake: HTMLElement, name: string) {
+  if (within(intake).queryByRole("group", { name })) return;
+  fireEvent.pointerDown(within(intake).getByRole("button", { name: "+ Add a way in ▾" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp("^" + name) }));
+  await within(intake).findByRole("group", { name });
+}
 
 const go = async (hash: string) => { await act(async () => { location.hash = hash; window.dispatchEvent(new HashChangeEvent("hashchange")); }); };
 const start = (api = new SampleApi()) => { render(<App api={api} />); return api; };
@@ -15,17 +31,18 @@ describe("Document Automation", () => {
   it("opens every other page from its menu as a link, Build > Agents too (14 Nov 2026: Agents did nothing here)", async () => {
     start();
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
-    fireEvent.click(within(menu).getByRole("button", { name: /^(Unfold )?Build$/ }));
+    const build = within(menu).getByRole("button", { name: /^(Unfold )?Build$/ });
+    if (build.getAttribute("aria-expanded") !== "true") fireEvent.click(build);   // Document Automation is in Build since 26 Nov 2026, so Build is open
     const agents = await within(menu).findByRole("link", { name: "Agents" });
     expect(agents.getAttribute("href")).toBe("/next/#/automation");
     expect(within(menu).queryAllByRole("button").map((b) => b.textContent?.trim())).not.toContain("Agents");   // no button that waits for Studio
   });
 
-  it("sits under AI in the Command Center menu: Overview, Inbox and Processes, then the Libraries", async () => {
+  it("sits under Build in the Command Center menu: Overview, Inbox and Processes, then the Libraries", async () => {
     start();
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
     expect(within(menu).getByRole("link", { name: "Document Automation" }).getAttribute("aria-current")).toBe("page");
-    expect(within(menu).getByRole("link", { name: "Document Automation" }).getAttribute("href")).toBe("/documents/");
+    expect(within(menu).getByRole("link", { name: "Document Automation" }).getAttribute("href")).toBe("/next/#/docautomation");   // in the console's frame (27 Nov 2026)
     const tabs = screen.getByRole("navigation", { name: "Document Automation" });
     expect(within(tabs).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Pages", "Libraries"]);
     expect(within(within(tabs).getByRole("group", { name: "Pages" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Overview", "Inbox", "Processes"]);
@@ -60,8 +77,9 @@ describe("Document Automation", () => {
     expect(libraries.textContent).toBe("Libraries");
     await act(async () => { libraries.focus(); fireEvent.keyDown(libraries, { key: "ArrowDown" }); });
     const items = within(await screen.findByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toEqual(["Document typesWhat to read from each kind of document", "Reference dataLists that checks look values up in",
-      "EnginesWhich engines read the pages; cloud opt-in; cost", "Test labTry a document, or compare engines on test sets"]);
+    // one line per entry (3a): what each does shows on hover and is read out with its name
+    expect(items).toEqual(["Document types", "Reference data", "Engines", "Test lab"]);
+    expect(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Engines, Which engines read the pages; cloud opt-in; cost" }).title).toBe("Which engines read the pages; cloud opt-in; cost");
     await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: /^Engines/ })); });
     await waitFor(() => expect(location.hash).toBe("#/engines"));
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -77,40 +95,103 @@ describe("Document Automation", () => {
     expect(screen.queryByRole("combobox", { name: "Process" })).toBeNull();          // no process list in the header: step 1 is the one place
     fireEvent.click(within(steps).getByRole("tab", { name: /Data extraction/ }));
     expect(within(screen.getByRole("region", { name: "Data extraction" })).getByRole("link", { name: "Engines" }).getAttribute("href")).toBe("#/engines/routing");
+    // step 4 (28 Nov 2026): what is read (the type's fields), who reads them by name, the budget in its currency
+    const extract = screen.getByRole("region", { name: "Data extraction" });
+    const read = await within(extract).findByRole("table", { name: /^Fields of / });
+    expect(within(read).getAllByRole("row").length).toBeGreaterThan(1);
+    expect(within(extract).getByRole("button", { name: "Edit this type" })).toBeTruthy();   // opens beside the step (Nav A)
+    await waitFor(() => expect(within(extract).getByText(/^Read by/).textContent).not.toMatch(/the default engine/));
+    expect(within(extract).getByLabelText("Monthly budget for cloud and AI reading (optional)")).toBeTruthy();
+    expect(within(extract).getByText("USD")).toBeTruthy();                             // the currency once, by the box
+    expect(read.classList.contains("cc-no-filter")).toBe(true);                       // a small read-only list: no funnels
+    fireEvent.click(within(extract).getByRole("button", { name: "Show advanced settings" }));
+    // the engine list is long enough to be the searchable list: its value shows the default by name
+    const engine = within(extract).getByLabelText("Engine that reads the fields") as HTMLInputElement;
+    expect(engine.value).toMatch(/^Default engine \(Engines page\): .+/);
+    fireEvent.focus(engine);
+    expect(screen.queryByRole("option", { name: /Bedrock Data Automation/ })).toBeNull();   // splitters do not read fields
+    expect(screen.getAllByRole("option", { name: /Claude/ }).length).toBeGreaterThan(0);
+    fireEvent.blur(engine);
     fireEvent.click(screen.getByRole("button", { name: "step 8, Testing & go-live" }));
     const test = screen.getByRole("region", { name: "Testing & go-live" });
-    expect(await within(test).findByRole("button", { name: "Run test" })).toBeTruthy();
-    fireEvent.click(within(test).getByRole("button", { name: "Go live" }));
+    expect(await within(test).findByRole("button", { name: "Run test" })).toBeTruthy();   // the type-only test, folded below
+    // step 8 (28 Nov 2026): try in this process, the checklist, and Go live says what it does first
+    const tryIt = within(test).getByRole("region", { name: "Try in this process" });
+    const list = within(test).getByRole("region", { name: "Before going live" });
+    expect(await within(list).findByText("Not tried on a sample document yet")).toBeTruthy();
+    expect(within(list).getByText("Nothing is delivered: results stay in DocFlow")).toBeTruthy();
+    fireEvent.change(within(tryIt).getByLabelText("Sample document"), { target: { files: [new File(["%PDF"], "inv.pdf", { type: "application/pdf" })] } });
+    fireEvent.click(within(tryIt).getByRole("button", { name: "Try it" }));
+    const would = await within(tryIt).findByLabelText("What would happen");
+    expect(would.textContent).toContain("Would go to a person for review");
+    expect(within(would).getByText("Total is 62% sure; 85% is needed")).toBeTruthy();
+    expect(await within(list).findByText("Tried on a sample document")).toBeTruthy();
+    fireEvent.click(within(list).getAllByRole("button", { name: "Step 7" })[0]);
+    expect(screen.getByRole("region", { name: "Export & integration" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "step 8, Testing & go-live" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Testing & go-live" })).getByRole("button", { name: "Go live" }));
+    const confirm = await screen.findByRole("dialog", { name: /^Go live with / });
+    expect(confirm.textContent).toMatch(/New documents from uploads, agents, the watched folder/);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Go live" }));
     expect(await screen.findByText("Live · version 1")).toBeTruthy();
-    expect(within(test).getByText("This process is live: new documents use this version.")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Testing & go-live" })).getByText("This process is live: new documents use this version.")).toBeTruthy();
   });
 
-  it("chooses and edits the document type in step 3, on the same screen", async () => {
+  it("shows this process's choices in step 3, and its document type read-only with Edit this type", async () => {
     const api = start(); await go("#/processes/supplier-invoices-ksa/classify");
     const step = await screen.findByRole("region", { name: "Document classification" });
     expect((within(step).getByLabelText("Document type") as HTMLSelectElement).value).toBe("supplier-invoice");
-    expect(await screen.findByRole("region", { name: "Fields to read" })).toBeTruthy();      // its fields, here: no other page
-    expect(location.hash).toBe("#/processes/supplier-invoices-ksa/classify");
+    // the type is shared: read-only here, edited in Libraries (28 Nov 2026, artboard "DA step 3")
+    const read = within(step).getByRole("region", { name: "What is read" });
+    expect(within(read).getByRole("table", { name: "Fields of Supplier invoice" })).toBeTruthy();
+    expect(within(read).getByText(/A bill from a supplier asking for payment/)).toBeTruthy();
+    // Nav A (28 Nov 2026): Edit this type opens the type beside the step; Save brings you back; a shared type can be copied
+    fireEvent.click(within(read).getByRole("button", { name: "Edit this type" }));
+    const slow = { timeout: 5000 };   // the panel loads the types; CI machines can be slow
+    const panel = await screen.findByRole("dialog", { name: "Supplier invoice" }, slow);
+    await within(panel).findByRole("note", {}, slow);
+    expect(within(panel).getByLabelText("Where you are").textContent).toBe("Supplier invoices KSA › step 3 › document type");
+    expect(within(panel).getByRole("link", { name: "Open in Libraries ↗" }).getAttribute("target")).toBe("_blank");
+    expect(within(panel).getByRole("note").textContent).toMatch(/^Shared: Supplier invoices KSA and 1 more process read this type/);
+    fireEvent.change(within(panel).getByLabelText("Type name"), { target: { value: "Supplier invoice" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Make a copy for Supplier invoices KSA only" }));
+    await within(panel).findByText(/Copy made: Supplier invoices KSA now reads/, {}, slow);
+    expect((within(panel).getByLabelText("Type name") as HTMLInputElement).value).toBe("Supplier invoice (Supplier invoices KSA)");
+    // the step's list of types loads again with the copy in it
+    await waitFor(() => expect((within(step).getByLabelText("Document type") as HTMLSelectElement).value).toBe("supplier-invoice-supplier-invoices-ksa"), slow);
+    fireEvent.change(within(panel).getByLabelText(/Description/), { target: { value: "Invoices from KSA suppliers only." } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Save and back to step 3" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Supplier invoice/ })).toBeNull(), slow);
+    expect(await within(step).findByText(/Invoices from KSA suppliers only/, {}, slow)).toBeTruthy();   // after the step loads the types again
+    fireEvent.change(within(step).getByLabelText("Document type"), { target: { value: "supplier-invoice" } });
+    expect(screen.queryByRole("region", { name: "Fields to read" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add field" })).toBeNull();
     fireEvent.change(within(step).getByLabelText("Document type"), { target: { value: "receipt" } });
     expect(screen.getByText("Unsaved changes")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Receipt" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(within(step).getByRole("region", { name: "What is read" }).textContent).toContain("Receipt");
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await screen.findByRole("button", { name: "Saved" });
     expect(await api.processDesign("supplier-invoices-ksa")).toMatchObject({ docTypeIds: ["receipt"], docType: "Receipt" });
+    // Edit this type opens that type in Libraries, Document types
+    await go("#/types/receipt");
+    expect((await screen.findByLabelText("Type name") as HTMLInputElement).value).toBe("Receipt");
   });
 
   it("makes a new document type in step 3, and the process reads it", async () => {
     const api = start(); await go("#/processes/supplier-invoices-ksa/classify");
-    fireEvent.click(await screen.findByRole("button", { name: "New document type" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New type…" }));
     const naming = await screen.findByRole("dialog", { name: "New document type" });
     fireEvent.change(within(naming).getByLabelText("Name"), { target: { value: "Customs declaration" } });
     fireEvent.click(within(naming).getByRole("button", { name: "Next: add fields" }));
     const field = await screen.findByRole("dialog", { name: "Add field" });
     fireEvent.change(within(field).getByLabelText("Name"), { target: { value: "Declaration number" } });
     fireEvent.click(within(field).getByRole("button", { name: "Save" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create type" }));
+    const create = screen.getByRole("button", { name: "Create type" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);                                         // DA-10: a description first
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "A form declaring goods that cross a border." } });
+    fireEvent.click(create);
     await waitFor(() => expect((screen.getByLabelText("Document type") as HTMLSelectElement).value).toBe("customs-declaration"));
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await screen.findByRole("button", { name: "Saved" });
     expect(await api.processDesign("supplier-invoices-ksa")).toMatchObject({ docTypeIds: ["customs-declaration"], fields: [{ name: "declaration_number", label: "Declaration number" }] });
   });
@@ -126,22 +207,51 @@ describe("Document Automation", () => {
     expect(parseRoute("#/nowhere")).toEqual({ tab: "overview" });
   });
 
-  it("lists processes in the Inbox and filters them; Clear filters brings them back", async () => {
+  it("keeps the Inbox to what needs someone; every process, with its numbers, is on Overview, Table", async () => {
     start(); await go("#/inbox");
-    const region = await table("Processes");
-    expect(within(region).getAllByRole("row")).toHaveLength(5);   // header + 4 processes
-    fireEvent.change(within(region).getByLabelText("Status"), { target: { value: "failed" } });
-    expect(within(region).getAllByRole("row")).toHaveLength(2);
-    expect(within(region).getByRole("link", { name: "One Inbox" })).toBeTruthy();
-    fireEvent.change(within(region).getByLabelText("Comes in from"), { target: { value: "email" } });
-    expect(within(region).getByText("No process matches these filters.")).toBeTruthy();
-    fireEvent.click(within(region).getAllByRole("button", { name: "Clear filters" })[0]);
-    expect(within(region).getAllByRole("row")).toHaveLength(5);
+    await screen.findByRole("region", { name: "Needs you" });
+    expect(screen.queryByRole("region", { name: "Processes" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Overview, Table" }).getAttribute("href")).toBe("#/overview/table");
+    // straight through says its counts, the same way as on Overview
+    expect(screen.getByText(/read so far needed no person$/)).toBeTruthy();
+  });
+
+  it("puts what needs someone first: review and failed documents across processes, why they failed, Try again", async () => {
+    const api = start(); await go("#/inbox");
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    const list = await within(needs).findByRole("table", { name: "Documents that need you" });
+    expect(within(list).getAllByRole("link", { name: "Review" }).length).toBeGreaterThan(0);
+    expect(within(list).getByText("contract_signed.pdf")).toBeTruthy();
+    expect(within(needs).getByLabelText("Why documents failed").textContent).toContain("PDF is password-protected");
+    expect(within(list).queryByText("flyer.pdf")).toBeNull();                         // rejected by a person: never tried again
+    // the Failed figure shows only the failed ones; Waiting for review opens the oldest review
+    fireEvent.click(screen.getByRole("button", { name: "Show them, and why" }));
+    expect(within(list).queryByRole("link", { name: "Review" })).toBeNull();
+    expect((await screen.findByRole("link", { name: "Review the oldest" })).getAttribute("href")).toMatch(/^#\/review\//);
+    fireEvent.click(within(list).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Needs you" })).queryByText("contract_signed.pdf")).toBeNull());
+    expect((await api.documents("smart-inbox")).find((x) => x.id === "contract")!.status).toBe("done");
+    // on Overview a number opens its process with only those documents; the filter says Agent
+    await go("#/overview/table");
+    const procs = await table("Processes");
+    expect(within(procs).getAllByRole("link", { name: /^\d[\d,]*$/ }).some((a) => /^#\/process\/.+\/(review|failed)$/.test(a.getAttribute("href")!))).toBe(true);
+    expect([...(within(procs).getByLabelText("Comes in from") as HTMLSelectElement).options].map((o) => o.textContent)).toContain("Agent");
+  });
+
+  it("opens a process with one status shown, and its Open and Try again buttons work", async () => {
+    start(); await go("#/process/ap-invoices/done");
+    const docs = await screen.findByRole("table", { name: /documents/i });
+    expect(within(docs).getAllByRole("link", { name: /^Open / })[0].getAttribute("href")).toMatch(/^#\/review\//);
+    expect(within(docs).queryByRole("button", { name: "Try again" })).toBeNull();      // only done documents shown
+    await go("#/process/smart-inbox/failed");
+    const failed = await screen.findByRole("table", { name: "Documents" });
+    expect(within(failed).getAllByRole("button", { name: "Try again" })).toHaveLength(1);   // contract_signed.pdf, not the rejected flyer
+    expect(within(failed).getByRole("link", { name: "Open flyer.pdf" })).toBeTruthy();
   });
 
   it("adds documents on the process page, not on the Inbox's main screen", async () => {
     const api = start(); await go("#/inbox");
-    await table("Processes");
+    await screen.findByRole("region", { name: "Needs you" });
     expect(screen.queryByRole("button", { name: "Add documents" })).toBeNull();
     expect(screen.queryByText(/Drop files here/)).toBeNull();
     expect(screen.getByRole("button", { name: "New process" })).toBeTruthy();
@@ -166,53 +276,77 @@ describe("Document Automation", () => {
     await waitFor(async () => expect((await api.documents("smart-inbox")).some((d) => d.name === "mixed.pdf")).toBe(true));
   });
 
-  it("creates a process with the ways documents come in, then opens the builder", async () => {
+  it("creates a process from three fields, then sets where it is kept and how documents come in, in step 2", async () => {
     const api = start(); await go("#/inbox");
     fireEvent.click(await screen.findByRole("button", { name: "New process" }));
     const dialog = await screen.findByRole("dialog", { name: "New process" });
+    // the dialog (27 Nov 2026, artboard "DA step 1"): Start from, the name and the document type; nothing else
+    expect(within(dialog).queryByText("Folder")).toBeNull();
+    expect(within(dialog).queryByText("How documents come in")).toBeNull();
     const create = within(dialog).getByRole("button", { name: "Create process" }) as HTMLButtonElement;
-    await waitFor(() => expect(create.disabled).toBe(false));                    // DA-1: the first template fills the name and type
-    expect((within(dialog).getByLabelText("Process name") as HTMLInputElement).value).toBe("Supplier invoices");
-    fireEvent.change(within(dialog).getByLabelText("Process name"), { target: { value: "" } });
-    expect(create.disabled).toBe(true);                                         // a name is needed
-    fireEvent.change(within(dialog).getByLabelText("Process name"), { target: { value: "Supplier invoices KSA" } });
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Watched folder/ }));
-    expect(create.disabled).toBe(true);                                         // a watched folder needs its path
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Browse for folder path" }));   // DA-1: from the allowed folders
-    const picker = await screen.findByRole("dialog", { name: "Choose the watched folder" });
-    fireEvent.click(await within(picker).findByRole("button", { name: "Open invoices" }));
-    fireEvent.click(await within(picker).findByRole("button", { name: "riyadh" }));
-    fireEvent.click(within(picker).getByRole("button", { name: "Use this folder" }));
-    expect((within(dialog).getByLabelText("Folder path") as HTMLInputElement).value).toBe("\\\\scan01\\scans\\invoices\\riyadh");
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Email inbox/ }));
+    const name = within(dialog).getByLabelText("Process name") as HTMLInputElement;
+    expect(name.value).toBe("");                                                  // DA-3: typed, never filled in
+    await waitFor(() => expect((within(dialog).getByLabelText("Document type") as HTMLSelectElement).value).toBe("supplier-invoice"));
+    expect(create.disabled).toBe(true);
+    fireEvent.change(name, { target: { value: "Supplier invoices Riyadh" } });
     fireEvent.click(create);
-    await waitFor(() => expect(location.hash).toBe("#/processes/supplier-invoices-ksa/intake"));   // email ticked: set the inbox up next
-    const made = (await api.processes()).find((p) => p.name === "Supplier invoices KSA")!;
-    expect(made.sources).toEqual(["upload", "folder", "email"]);
-    expect(made.state).toBe("draft");
+    await waitFor(() => expect(location.hash).toBe("#/processes/supplier-invoices-riyadh/intake"));   // step 2 next
+    // step 2: where it is kept, in the folder tree
+    const intake = await screen.findByRole("region", { name: "Document ingestion" });
+    const kept = within(intake).getByRole("region", { name: "Where this process is kept" });
+    fireEvent.click(within(kept).getByRole("button", { name: "Change…" }));
+    const folders = await screen.findByRole("dialog", { name: "Choose the process's folder" });
+    fireEvent.click(within(folders).getByRole("button", { name: "Expand all folders" }));
+    fireEvent.click(within(within(folders).getByRole("group", { name: "Folders" })).getByText("Expenses"));
+    expect(within(folders).getByText("Chosen:").parentElement!.textContent).toContain("Finance › Expenses");
+    fireEvent.click(within(folders).getByRole("button", { name: "Choose" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose the process's folder" })).toBeNull());
+    expect(within(kept).getByText("Finance › Expenses")).toBeTruthy();
+    // DA-7: one save point, shown where people work: the changed row says Unsaved, and Save is at the foot of step 2 too
+    expect(within(kept).getByText("Unsaved")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Save draft" })).toHaveLength(2);
+    // DA-8: Email is the mail accounts; own mailbox settings are not offered to a new process
+    fireEvent.pointerDown(within(intake).getByRole("button", { name: "+ Add a way in ▾" }), { button: 0, ctrlKey: false });
+    const offered = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+    expect(offered).toContain("Email");
+    expect(offered).not.toContain("Own mailbox settings");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    // how documents come in: Upload is there; a watched folder is added with its own inputs, and removed with ✕
+    expect(within(intake).getByRole("group", { name: "Upload" })).toBeTruthy();
+    await addWay(intake, "Watched folder");
+    const watched = within(intake).getByRole("group", { name: "Watched folder" });
+    expect(within(watched).getByLabelText("Folder path")).toBeTruthy();
+    expect(within(watched).getByLabelText("Check every")).toBeTruthy();
+    fireEvent.click(within(watched).getByRole("button", { name: "Remove Watched folder" }));
+    expect(within(intake).queryByRole("group", { name: "Watched folder" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
+    await screen.findByRole("button", { name: "Saved" });
+    expect((await api.processDesign("supplier-invoices-riyadh")).folder).toBe("Finance/Expenses");
+    expect((await api.processDesign("supplier-invoices-riyadh")).state).toBe("draft");
   });
 
-  it("starts a new process from a template and tries it with a sample, saving nothing", async () => {
+  it("starts a new process from a template and tries it with a sample, saving nothing (DA-2)", async () => {
     const api = start(); await go("#/inbox");
     fireEvent.click(await screen.findByRole("button", { name: "New process" }));
     const dialog = await screen.findByRole("dialog", { name: "New process" });
-    fireEvent.click(within(dialog).getByRole("button", { name: /Receipts for expense claims/ }));
-    expect(within(dialog).getByRole("button", { name: /Receipts for expense claims/ }).getAttribute("aria-pressed")).toBe("true");
-    await waitFor(() => expect((within(dialog).getByLabelText("Process name") as HTMLInputElement).value).toBe("Expense receipts"));
-    expect((within(dialog).getByLabelText("Document type") as HTMLSelectElement).value).toBe("receipt");
+    fireEvent.change(within(dialog).getByLabelText("Start from"), { target: { value: "receipts" } });
+    await waitFor(() => expect((within(dialog).getByLabelText("Document type") as HTMLSelectElement).value).toBe("receipt"));
+    expect(within(dialog).getByText(/Reads/)).toBeTruthy();                          // what it does, one line under the list
+    expect((within(dialog).getByLabelText("Process name") as HTMLInputElement).value).toBe("");   // DA-3: never filled in
     const before = (await api.processes()).length;
     fireEvent.click(within(dialog).getByRole("button", { name: "Try it with a sample receipt" }));
     expect(await within(dialog).findByRole("region", { name: "What the sample gave" })).toBeTruthy();
     expect((await api.processes()).length).toBe(before);                       // a try saves nothing
-    fireEvent.click(within(dialog).getByRole("button", { name: /Start from scratch/ }));
+    fireEvent.change(within(dialog).getByLabelText("Start from"), { target: { value: "scratch" } });
     expect(within(dialog).queryByRole("button", { name: /Try it with a sample/ })).toBeNull();
+    expect(within(dialog).getByText("An empty process: choose each step yourself.")).toBeTruthy();
   });
 
   it("shows every document of a process, with filters on how it came in, engine and confidence", async () => {
     start(); await go("#/process/ap-invoices");
     const region = await table("Documents in AP invoices");
     expect(within(region).getByText("8 of 8 documents")).toBeTruthy();
-    fireEvent.change(within(region).getByLabelText("Read by"), { target: { value: "paddle" } });
+    fireEvent.change(within(region).getByLabelText("Read by"), { target: { value: "PaddleOCR" } });   // the engines that read them, from the documents
     expect(within(region).getByText("2 of 8 documents")).toBeTruthy();
     fireEvent.change(within(region).getByLabelText("Confidence"), { target: { value: "under85" } });
     expect(within(region).getByRole("link", { name: "scan_0457.jpg" }).getAttribute("href")).toBe("#/review/scan_0457");
@@ -225,7 +359,7 @@ describe("Document Automation", () => {
     expect(within(fields).getByText("1 field needs you")).toBeTruthy();
     expect(within(fields).getAllByText("failed")).toHaveLength(2);
     fireEvent.click(within(fields).getByRole("button", { name: "Use 6,257.13" }));
-    expect((within(fields).getByLabelText(/VAT amount/) as HTMLInputElement).value).toBe("6,257.13");
+    expect((within(fields).getByLabelText(/VAT amount/, { selector: "input" }) as HTMLInputElement).value).toBe("6,257.13");
     expect(within(fields).queryByText("failed")).toBeNull();
     expect(within(fields).getByText("All flagged fields checked")).toBeTruthy();
     fireEvent.click(within(fields).getByRole("button", { name: /Approve and next/ }));
@@ -343,30 +477,27 @@ describe("Document Automation", () => {
     expect(within(e).getAllByText("Match")).toHaveLength(3);
   });
 
-  it("reads e-invoice data first in step 2 and gives fields their own review threshold in step 6", async () => {
+  it("reads e-invoices from their own data with nothing to set (DA-9), and gives fields their own review threshold in step 6", async () => {
     const api = start(); await go("#/processes/supplier-invoices-ksa/intake");
     const intake = await screen.findByRole("region", { name: "Document ingestion" });
-    const einvoice = within(intake).getByRole("switch", { name: "Read e-invoice data first (ZATCA XML, QR codes)" });
-    expect(einvoice.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(einvoice);
-    expect(einvoice.getAttribute("aria-checked")).toBe("false");
+    expect(within(intake).queryByRole("switch", { name: "Read e-invoice data first" })).toBeNull();   // DA-9: not shown
     fireEvent.click(screen.getByRole("tab", { name: /Human review/ }));
     fireEvent.click(screen.getByRole("button", { name: "Show advanced settings" }));   // DA-1: thresholds per field are advanced
-    const levels = screen.getByRole("region", { name: "Field thresholds" });
-    fireEvent.click(within(levels).getByRole("button", { name: "Add field threshold" }));
-    fireEvent.click(within(levels).getByRole("button", { name: "Add field threshold" }));
+    const levels = screen.getByRole("region", { name: "Stricter for some fields" });
+    fireEvent.click(within(levels).getByRole("button", { name: "Add a stricter field" }));
+    fireEvent.click(within(levels).getByRole("button", { name: "Add a stricter field" }));
     fireEvent.change(within(levels).getByLabelText("Field 2"), { target: { value: "total" } });
     fireEvent.change(within(levels).getByLabelText("Threshold for Total"), { target: { value: "0.99" } });
     fireEvent.click(within(levels).getByRole("button", { name: "Remove threshold for Invoice number" }));
     expect(within(levels).getAllByRole("row")).toHaveLength(2);
     expect(within(screen.getByRole("region", { name: "Process summary" })).getByText(/1 field with its own threshold/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await screen.findByRole("button", { name: "Saved" });
-    expect((await api.processDesign("supplier-invoices-ksa")).settings).toMatchObject({ einvoiceFirst: false, fieldThresholds: { total: 0.99 } });
+    expect((await api.processDesign("supplier-invoices-ksa")).settings).toMatchObject({ einvoiceFirst: true, fieldThresholds: { total: 0.99 } });
   });
 
   it("names Claude's models where Claude is set up: Haiku reads the fields, Sonnet re-reads for review", async () => {
-    start(); await go("#/engines/routing");
+    const api = start(); await go("#/engines/routing");
     const note = await screen.findByLabelText("Claude models");
     expect(note.textContent).toContain("Claude Haiku 5.5 reads them; Claude Sonnet 5.5 re-reads a document that would otherwise go to review");
     await go("#/engines/catalog/onemind");
@@ -376,14 +507,43 @@ describe("Document Automation", () => {
     const dialog = await screen.findByRole("dialog", { name: "Configure Claude (Anthropic)" });
     expect((within(dialog).getByLabelText("Model") as HTMLSelectElement).value).toBe("claude-haiku-5-5");
     expect((within(dialog).getByLabelText("Escalation model") as HTMLSelectElement).value).toBe("claude-sonnet-5-5");
+    // I-4: the key may come from a Model connection: the key and model fields give way, the escalation model stays
+    const from = await within(dialog).findByLabelText("Where the key comes from") as HTMLSelectElement;
+    expect([...from.options].map((o) => o.value)).toEqual(["", "claude-prod"]);       // only anthropic connections fit Claude
+    expect(within(dialog).getByLabelText("Anthropic API key")).toBeTruthy();
+    fireEvent.change(from, { target: { value: "claude-prod" } });
+    expect(within(dialog).queryByLabelText("Anthropic API key")).toBeNull();
+    expect(within(dialog).queryByLabelText("Model")).toBeNull();
+    expect(within(dialog).getByLabelText("Escalation model")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Configure Claude (Anthropic)" })).toBeNull());
+    expect((await api.engineConnections()).choices).toEqual({ claude: "claude-prod" });
+    await go("#/engines/catalog/onemind");
+    expect(within(await screen.findByRole("article", { name: "Claude (Anthropic)" })).getByText(/Model connection: claude-prod/)).toBeTruthy();
     await go("#/engines/cost");
     const card = await screen.findByRole("region", { name: "Monthly cost estimate" });
     fireEvent.click(within(card).getByRole("button", { name: "Claude Haiku 5.5 (Claude default)" }));
     expect(within(card).getByText(/read again by Claude Sonnet 5.5/)).toBeTruthy();
   });
 
-  it("shows Engines in sections: routing first, then engines by option, each option across the page", async () => {
-    start(); await go("#/engines");
+  it("shows Engines in sections: the overview first, then routing and engines by option, each option across the page", async () => {
+    const api = start(); await go("#/engines");
+    // DA-14 (28 Nov 2026): who does each job, then the engines in three groups
+    const jobs = await screen.findByRole("region", { name: "Who does each job" });
+    expect(within(jobs).getByText("Recognise and split")).toBeTruthy();
+    for (const g of ["On this server", "Cloud document services", "AI models"]) expect(screen.getByRole("region", { name: g })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "AI models" })).getByText(/OpenAI, Azure OpenAI, Google Gemini/)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "AI models" })).getByRole("link", { name: "Test or configure ↗" }).getAttribute("href")).toBe("#/engines/catalog/onemind");
+    fireEvent.change(within(jobs).getByLabelText("Read the fields"), { target: { value: "claude" } });
+    // I-1: recognising types is a job of its own: the words on the page, or an AI engine that recognises from descriptions
+    const recognise = within(jobs).getByLabelText("Recognise and split") as HTMLSelectElement;
+    expect([...recognise.options].map((o) => o.value)).toEqual(["", "azure-content-understanding", "google-docai-split", "aws-bda", "claude", "gemini", "bedrock", "azure-openai", "llm-cloud", "llm-local"]);
+    // I-3: the cloud recognise-and-split services only recognise: they are not offered to read pages or fields
+    for (const job of ["Read the page", "Read the fields"]) expect([...(within(jobs).getByLabelText(job) as HTMLSelectElement).options].map((o) => o.value)).not.toContain("aws-bda");
+    fireEvent.change(recognise, { target: { value: "claude" } });
+    fireEvent.click(within(jobs).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await api.engines()).routing).toMatchObject({ extraction: "claude", classify: "claude" }));
+    await go("#/engines/routing");
     expect(await screen.findByRole("region", { name: "How a page is routed" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Monthly cost estimate" })).toBeNull();      // cost is a section of its own
     await go("#/engines/catalog");
@@ -398,7 +558,7 @@ describe("Document Automation", () => {
     const mind = await screen.findByRole("region", { name: "OneMind engines" });
     expect(within(mind).getByRole("article", { name: "Claude (Anthropic)" })).toBeTruthy();
     fireEvent.change(within(mind).getByLabelText("Price"), { target: { value: "free" } });
-    expect(within(mind).getByText("1 of 3")).toBeTruthy();
+    expect(within(mind).getByText("1 of 6")).toBeTruthy();
     expect(within(mind).getAllByRole("article")).toHaveLength(1);
 
     const optIn = screen.getByRole("switch", { name: "Cloud opt-in" });
@@ -470,7 +630,7 @@ describe("Document Automation", () => {
     expect((within(d).getByLabelText("File name") as HTMLInputElement).value).toBe("register.xlsx");
     fireEvent.click(within(d).getByRole("button", { name: "Save" }));
     expect(screen.getByText("Excel register · D:\\AP\\register.xlsx · when done with no review, approved by a reviewer")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await screen.findByRole("button", { name: "Saved" });
     const saved = await api.processDesign("supplier-invoices-ksa");
     expect(saved.checks.at(-1)).toMatchObject({ name: "Has a date", type: "required", params: { fields: ["invoice_date"] }, test: "invoice_date" });
@@ -481,14 +641,39 @@ describe("Document Automation", () => {
   it("filters document type fields and reference data rows", async () => {
     start(); await go("#/types");
     const fields = await screen.findByRole("region", { name: "Fields to read" });
-    fireEvent.change(within(fields).getByLabelText("Type"), { target: { value: "Amount" } });
-    expect(within(fields).getByText("3 of 8 fields")).toBeTruthy();
+    expect(within(fields).getByText("8 fields")).toBeTruthy();
+    expect(within(fields).queryByLabelText("Kind")).toBeNull();               // filters only past 10 fields (28 Nov 2026)
     await go("#/refdata");
     const rows = await screen.findByRole("region", { name: "Rows" });
     await within(rows).findByText("Summit Facilities LLC");
     fireEvent.change(within(rows).getByLabelText("status"), { target: { value: "Blocked" } });
     expect(within(rows).getByText("Summit Facilities LLC")).toBeTruthy();
     expect(within(rows).getAllByRole("row")).toHaveLength(2);
+  });
+
+  it("reference data: plain words, an old list flagged, Used by opens step 5, a file previewed before upload", async () => {
+    start(); await go("#/refdata");
+    await screen.findByRole("region", { name: "Rows" });
+    expect(screen.getByText(/^Lists your checks look values up in/)).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/^Updated \d+ days ago: is it still current\?/);
+    const used = screen.getAllByRole("link").filter((a) => /\/checks$/.test(a.getAttribute("href") ?? ""));
+    expect(used.length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Upload a table" }));
+    const dialog = await screen.findByRole("dialog", { name: "Upload a table" });
+    fireEvent.change(within(dialog).getByLabelText("Choose a file"), { target: { files: [new File(["Supplier,VAT number" + String.fromCharCode(10) + "ACME,300000000000003" + String.fromCharCode(10) + "Gulf,310000000000003" + String.fromCharCode(10)], "suppliers.csv", { type: "text/csv" })] } });
+    const gives = await within(dialog).findByLabelText("What the file gives");
+    expect(gives.textContent).toContain("2 rows · columns: Supplier, VAT number");
+    expect(within(gives).getByText("ACME")).toBeTruthy();
+  });
+
+  it("reference data with no tables offers an example file and points to step 5", async () => {
+    const api = new SampleApi();
+    api.refTables = async () => [];
+    start(api); await go("#/refdata");
+    const example = await screen.findByRole("link", { name: "Download an example file" });
+    expect(example.getAttribute("download")).toBe("Example suppliers.csv");
+    expect(decodeURIComponent(example.getAttribute("href")!)).toContain("Supplier name,VAT number,Country");
+    expect(screen.getByRole("link", { name: "a process's step 5" }).getAttribute("href")).toBe("#/processes");
   });
 
   it("compares two engines in the Test lab, or tests one", async () => {
@@ -511,6 +696,36 @@ describe("Document Automation", () => {
     expect(screen.queryByLabelText("Engine B")).toBeNull();
   });
 
+  it("compares who reads the fields, says the level it judges by, and turns a tried document into a test set item", async () => {
+    const api = start(); await go("#/testlab");
+    expect(screen.getByRole("link", { name: "step 8" }).getAttribute("href")).toBe("#/processes");
+    fireEvent.change(await screen.findByLabelText("Choose a document"), { target: { files: [new File(["x"], "inv.pdf")] } });
+    fireEvent.change(screen.getByLabelText("Document type"), { target: { value: "supplier-invoice" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show advanced settings" }));
+    const engine = () => [...(screen.getByLabelText("Engine") as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(engine()).toContain("Tesseract 5");
+    fireEvent.click(screen.getByRole("button", { name: "Reading the fields" }));
+    expect(engine()).toContain("Rules extractor");
+    expect(engine()).not.toContain("Tesseract 5");
+    fireEvent.click(screen.getByRole("button", { name: "Run test" }));
+    expect(await screen.findByText("at the default review level, not a process's")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add to a test set…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add to a test set" });
+    const first = within(dialog).getAllByRole("textbox")[0] as HTMLInputElement;
+    fireEvent.change(first, { target: { value: "INV-RIGHT-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add to the set" }));
+    expect(await within(dialog).findByText(/is in the set with these right values/)).toBeTruthy();
+    const set = (await api.testSets("supplier-invoice"))[0];
+    expect(set.itemCount).toBeGreaterThan(0);
+  });
+
+  it("explains test sets in one line when there are none", async () => {
+    const api = new SampleApi();
+    api.testSets = async () => [];
+    start(api); await go("#/testlab/sets");
+    expect(await screen.findByText(/A test set is a few documents with their right values/)).toBeTruthy();
+  });
+
   it("has two Test lab sections: try one document, as before, and test sets", async () => {
     start(); await go("#/testlab");
     const sections = await screen.findByRole("navigation", { name: "Test lab sections" });
@@ -520,6 +735,7 @@ describe("Document Automation", () => {
     await go("#/testlab/sets");
     expect(await screen.findByRole("region", { name: "Test sets" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Test sets" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: /^How to use this page/ }));   // closed until asked for (DA-1)
     expect(within(screen.getByRole("region", { name: "How to use this page" })).getByText(/Add our sample set/)).toBeTruthy();
   });
 
@@ -643,19 +859,22 @@ describe("Document Automation", () => {
       expected: { vat_amount: "6,257.13", invoice_number: "INV-2026-3944", total: "47,971.34" } });
   });
 
-  it("shows how to use each page on the first visit, and remembers when it is hidden", async () => {
+  it("keeps how to use each page closed behind its link, and remembers it open per page (DA-1)", async () => {
     start();
     await go("#/inbox");
-    const help = await screen.findByRole("region", { name: "How to use this page" });
+    const link = await screen.findByRole("button", { name: /^How to use this page/ });
+    expect(screen.queryByRole("region", { name: "How to use this page" })).toBeNull();   // closed on the first visit too
+    expect(link.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(link);
+    const help = screen.getByRole("region", { name: "How to use this page" });
     expect(within(help).getAllByRole("listitem")[0].textContent).toContain("Status column");
-    fireEvent.click(within(help).getByRole("button", { name: "Hide" }));
-    expect(screen.queryByRole("region", { name: "How to use this page" })).toBeNull();
     await go("#/engines");
-    expect(within(await screen.findByRole("region", { name: "How to use this page" })).getByText(/Cloud opt-in off/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "How to use this page" })).toBeNull();   // each page on its own
     await go("#/inbox");
+    expect(screen.getByRole("region", { name: "How to use this page" })).toBeTruthy();   // left open on this page
+    fireEvent.click(screen.getByRole("button", { name: "Close how to use this page" }));
     expect(screen.queryByRole("region", { name: "How to use this page" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "How to use this page" }));
-    expect(screen.getByRole("region", { name: "How to use this page" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^How to use this page/ })).toBeTruthy();   // the link stays
   });
 
   it("explains an option in one line", async () => {
@@ -674,11 +893,11 @@ describe("Document Automation", () => {
     fireEvent.change(within(dialog).getByLabelText("Other labels on the page"), { target: { value: "Purchase order, PO No" } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /Required/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    fireEvent.click(within(fields).getByRole("button", { name: "Show advanced settings" }));   // field names and learned labels
+    fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));   // field names and learned labels, folded (DA-13)
     expect(within(fields).getByText("po_number")).toBeTruthy();
     fireEvent.click(within(fields).getByRole("button", { name: 'Forget "Inv #"' }));
     expect(screen.getByText("Unsaved changes")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save type" }));
     await waitFor(async () => {
       const t = (await api.docTypes()).find((x) => x.id === "supplier-invoice")!;
       expect(t.fields.at(-1)).toMatchObject({ key: "po_number", label: "PO number", aliases: ["Purchase order", "PO No"], required: true });
@@ -689,52 +908,44 @@ describe("Document Automation", () => {
   it("offers common formats for a field's format check, says what each accepts, and keeps an own pattern", async () => {
     const api = start(); await go("#/types");
     const fields = await screen.findByRole("region", { name: "Fields to read" });
-    fireEvent.click(within(fields).getByRole("button", { name: "Show advanced settings" }));   // the pattern column and field names
+    fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));   // the pattern column and field names
     fireEvent.click(within(fields).getByRole("button", { name: "Add field" }));
     const dialog = await screen.findByRole("dialog", { name: "Add field" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Due date" } });
-    const check = within(dialog).getByLabelText(/^Format check/) as HTMLSelectElement;
-    expect(Array.from(check.options).map((o) => o.text)).toEqual(["No check", ...FORMATS.map((f) => f.label), "Own pattern…"]);
+    const check = within(dialog).getByLabelText(/^Format check/);
+    expect(choicesOf(check).map((o) => o.label)).toEqual(["No check", ...FORMATS.map((f) => f.label), "Own pattern…"]);
     expect(within(dialog).getByText("Any value is accepted.")).toBeTruthy();
     expect(within(dialog).queryByLabelText(/^Own pattern/)).toBeNull();     // no hand-typed pattern unless asked for
-    fireEvent.change(check, { target: { value: "date-dmy" } });
+    choose(within(dialog).getByLabelText(/^Format check/), "date-dmy");
     expect(within(dialog).getByText(/^Accepts: Day, month and year with slashes/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(within(fields).getByText("Date dd/mm/yyyy")).toBeTruthy();         // the table names the format
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save type" }));
     await waitFor(async () => {
       const t = (await api.docTypes()).find((x) => x.id === "supplier-invoice")!;
       expect(t.fields.at(-1)).toMatchObject({ key: "due_date", regex: "^(?:0[1-9]|[12]\\d|3[01])/(?:0[1-9]|1[0-2])/\\d{4}$" });
     });
     // a pattern not in the list opens as an own pattern, in its text box
     const row = within(fields).getByText("invoice_number").closest("tr")!;
-    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    fireEvent.pointerDown(within(row).getByRole("button", { name: /^More for / }), { button: 0, ctrlKey: false });   // the row's ⋮ menu
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const edit = await screen.findByRole("dialog", { name: "Edit field" });
-    expect((within(edit).getByLabelText(/^Format check/) as HTMLSelectElement).value).toBe("own");
+    expect(valueOf(within(edit).getByLabelText(/^Format check/))).toBe("own");
     const own = within(edit).getByLabelText(/^Own pattern/) as HTMLInputElement;
     expect(own.value).toBe("INV-\\d{4}-\\d+");
     fireEvent.change(own, { target: { value: "(" } });
     expect(within(edit).getByText("This is not a valid pattern.")).toBeTruthy();
     expect((within(edit).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(within(edit).getByLabelText(/^Format check/), { target: { value: "" } });
+    choose(within(edit).getByLabelText(/^Format check/), "");
     expect(within(edit).queryByLabelText(/^Own pattern/)).toBeNull();
     expect((within(edit).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("has common format patterns that accept their examples and refuse near misses", () => {
-    const ok: Record<string, string[]> = {
-      digits: ["004512"], amount: ["1,250.00", "99.50", "-12.30", "1250.00"], "date-iso": ["2026-11-14"], "date-dmy": ["14/11/2026"],
-      email: ["name@example.com"], phone: ["+966 11 234 5678", "(022) 555-0101"], iban: ["SA0380000000608010167519", "SA03 8000 0000 6080 1016 7519"],
-      "ksa-vat": ["300012345600003"], "iban-sa": ["SA0380000000608010167519"], "ksa-vat-15": ["300012345600003"], "ksa-id": ["1012345678", "A1234567"], gstin: ["29ABCDE1234F1Z5"], pan: ["ABCDE1234F"], "us-ein": ["12-3456789"], "invoice-number": ["INV-2026-0187", "PO1234"],
-    };
-    const bad: Record<string, string[]> = {
-      digits: ["12a"], amount: ["12.5", "1,25.00"], "date-iso": ["2026-13-01"], "date-dmy": ["2026-11-14"], email: ["name@"], phone: ["12"],
-      iban: ["sa03"], "ksa-vat": ["300012345600004"], "iban-sa": ["GB12"], "ksa-vat-15": ["12345"], "ksa-id": ["ABC"], gstin: ["29ABCDE1234F1A5"], pan: ["ABCD1234F"], "us-ein": ["123456789"], "invoice-number": ["2026-0187"],
-    };
     for (const f of FORMATS) {
       const re = new RegExp(f.pattern);
-      for (const v of ok[f.id]) expect(re.test(v), `${f.id} accepts ${v}`).toBe(true);
-      for (const v of bad[f.id]) expect(re.test(v), `${f.id} refuses ${v}`).toBe(false);
+      for (const v of f.ok) expect(re.test(v), `${f.id} accepts ${v}`).toBe(true);
+      for (const v of f.bad) expect(re.test(v), `${f.id} refuses ${v}`).toBe(false);
     }
   });
 
@@ -746,30 +957,31 @@ describe("Document Automation", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Read samples" }));
     expect(await screen.findByText("Not saved yet")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Type name"), { target: { value: "Pro forma invoice" } });
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "An invoice sent before the goods, to ask for payment in advance." } });
     fireEvent.click(screen.getByRole("button", { name: "Create type" }));
     await waitFor(async () => expect((await api.docTypes()).some((t) => t.id === "pro-forma-invoice" && t.fields.length === 3)).toBe(true));
   });
 
   it("sets up a process's email inbox in step 2, Document ingestion", async () => {
-    const api = start(); await go("#/processes/supplier-invoices-ksa/intake");
+    const api = start(await mailboxApi()); await go("#/processes/supplier-invoices-ksa/intake");
     const intake = await screen.findByRole("region", { name: "Document ingestion" });
-    fireEvent.click(within(intake).getByRole("checkbox", { name: /Email inbox/ }));
+    await addWay(intake, "Own mailbox settings");
     fireEvent.change(within(intake).getByLabelText("Mailbox kind"), { target: { value: "email" } });
     fireEvent.change(within(intake).getByLabelText("Mail server"), { target: { value: "imap.example.com" } });
     fireEvent.change(within(intake).getByLabelText("User name"), { target: { value: "invoices@example.com" } });
     await within(intake).findByRole("option", { name: "mail · invoices · password" });   // DA-1: a saved value, picked
     fireEvent.change(within(intake).getByLabelText("Password"), { target: { value: "mail/invoices/password" } });
     fireEvent.change(within(intake).getByLabelText("Subject contains (optional)"), { target: { value: "invoice" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await screen.findByRole("button", { name: "Saved" });
     expect((await api.processDesign("supplier-invoices-ksa")).settings.email).toEqual({ enabled: true, kind: "email", host: "imap.example.com",
       username: "invoices@example.com", password_ref: "mail/invoices/password", subject_contains: "invoice" });
   });
 
   it("signs a Microsoft 365 inbox in with Microsoft: a code to type, then who is signed in (DA-1)", async () => {
-    const api = start(); await go("#/processes/supplier-invoices-ksa/intake");
+    const api = start(await mailboxApi()); await go("#/processes/supplier-invoices-ksa/intake");
     const intake = await screen.findByRole("region", { name: "Document ingestion" });
-    fireEvent.click(within(intake).getByRole("checkbox", { name: /Email inbox/ }));
+    await addWay(intake, "Own mailbox settings");
     expect((within(intake).getByLabelText("Mailbox kind") as HTMLSelectElement).value).toBe("outlook");
     expect(within(intake).queryByLabelText("Directory (tenant) id")).toBeNull();          // your own app is advanced
     fireEvent.click(await within(intake).findByRole("button", { name: "Sign in with Microsoft" }));
@@ -778,7 +990,7 @@ describe("Document Automation", () => {
     expect(within(dialog).getByRole("link", { name: "microsoft.com/devicelogin" }).getAttribute("href")).toBe("https://microsoft.com/devicelogin");
     expect(await within(intake).findByText("Signed in as invoices@example.com", {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Sign in with Microsoft" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await screen.findByRole("button", { name: "Saved" });
     expect((await api.processDesign("supplier-invoices-ksa")).settings.email).toMatchObject({ enabled: true, kind: "outlook", ms_signin: "ms" + "0".repeat(24), ms_account: "invoices@example.com" });
     // your own Microsoft app stays under Show advanced settings
@@ -793,9 +1005,10 @@ describe("Document Automation", () => {
   it("chooses the watched folder from the folders processes may use (DA-1)", async () => {
     const api = start(); await go("#/processes/supplier-invoices-ksa/intake");
     const intake = await screen.findByRole("region", { name: "Document ingestion" });
-    const field = await within(intake).findByLabelText("Watched folder") as HTMLInputElement;
+    await addWay(intake, "Watched folder");                                         // step 2's table of ways in (27 Nov 2026)
+    const field = await within(intake).findByLabelText("Folder path") as HTMLInputElement;
     await waitFor(() => expect(field.readOnly).toBe(true));                       // a list exists: choose, do not type
-    fireEvent.click(within(intake).getByRole("button", { name: "Browse for watched folder" }));
+    fireEvent.click(within(intake).getByRole("button", { name: "Browse for folder path" }));
     const picker = await screen.findByRole("dialog", { name: "Choose the watched folder" });
     const allowed = within(picker).getByRole("group", { name: "Allowed folders" });
     expect(within(allowed).getAllByRole("button").map((b) => b.textContent)).toEqual(["Scans\\\\scan01\\scans", "Accounts payableD:\\AP"]);
@@ -816,16 +1029,16 @@ describe("Document Automation", () => {
     await waitFor(() => expect(within(picker).getByText(/^Chosen:/).parentElement!.textContent).toContain("invoices\\returns"));
     fireEvent.click(within(picker).getByRole("button", { name: "Use this folder" }));
     expect(field.value).toBe("\\\\scan01\\scans\\invoices\\returns");
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await screen.findByRole("button", { name: "Saved" });
     expect((await api.processDesign("supplier-invoices-ksa")).settings.inputFolder).toBe("\\\\scan01\\scans\\invoices\\returns");
     // a folder outside the list says so; typing stays one click away
     fireEvent.click(within(intake).getByRole("button", { name: "Type the path" }));
-    fireEvent.change(within(intake).getByLabelText("Watched folder"), { target: { value: "\\\\old\\scans" } });
+    fireEvent.change(within(intake).getByLabelText("Folder path"), { target: { value: "\\\\old\\scans" } });
     fireEvent.click(within(intake).getByRole("button", { name: "Choose from the folders processes may use" }));
     expect(within(intake).getByText(/Not one of the folders processes may use/)).toBeTruthy();
     fireEvent.click(within(intake).getByRole("button", { name: "Clear" }));
-    expect((within(intake).getByLabelText("Watched folder") as HTMLInputElement).value).toBe("");
+    expect((within(intake).getByLabelText("Folder path") as HTMLInputElement).value).toBe("");
   });
 
   it("takes a process's emails from mail accounts set up once, by rules (MA-4)", async () => {
@@ -855,9 +1068,10 @@ describe("Document Automation", () => {
     start(api); await go("#/processes/supplier-invoices-ksa/intake");
     const intake = await screen.findByRole("region", { name: "Document ingestion" });
     await act(async () => { await api.folderRoots(); });
-    const field = within(intake).getByLabelText("Watched folder") as HTMLInputElement;
+    await addWay(intake, "Watched folder");
+    const field = within(intake).getByLabelText("Folder path") as HTMLInputElement;
     expect(field.readOnly).toBe(false);
-    expect(within(intake).queryByRole("button", { name: "Browse for watched folder" })).toBeNull();
+    expect(within(intake).queryByRole("button", { name: "Browse for folder path" })).toBeNull();
     fireEvent.change(field, { target: { value: "\\\\scan01\\ksa" } });
     expect(field.value).toBe("\\\\scan01\\ksa");
   });
@@ -865,9 +1079,9 @@ describe("Document Automation", () => {
   it("says when Sign in with Microsoft is not set up on the server", async () => {
     const api = new SampleApi();
     api.msSignInReady = async () => false;
-    start(api); await go("#/processes/supplier-invoices-ksa/intake");
+    start(await mailboxApi(api)); await go("#/processes/supplier-invoices-ksa/intake");
     const intake = await screen.findByRole("region", { name: "Document ingestion" });
-    fireEvent.click(within(intake).getByRole("checkbox", { name: /Email inbox/ }));
+    await addWay(intake, "Own mailbox settings");
     expect(await within(intake).findByText(/Sign in with Microsoft is not set up on this server/)).toBeTruthy();
     expect(within(intake).queryByRole("button", { name: "Sign in with Microsoft" })).toBeNull();
   });
@@ -877,10 +1091,9 @@ describe("Document Automation", () => {
     const all = await api.processes();
     api.processes = async () => all.map((p) => (p.id === "deliveries" ? { ...p, today: 0, done: 2, review: 1, processing: 0, failed: 0 } : p));
     start(api); await go("#/inbox");
-    const region = await screen.findByRole("region", { name: "Processes" });
-    const row = within(region).getByRole("link", { name: "Deliveries" }).closest("tr")!;
-    expect(within(row).getByText("3")).toBeTruthy();
-    expect(within(row).queryByText("No documents yet")).toBeNull();
+    // the Inbox's figures add up every document, whenever it came in
+    const kpi = (await screen.findAllByText("Waiting for review")).map((e) => e.closest(".df-kpi")).find(Boolean)!;
+    expect(kpi.querySelector(".df-kpi-value")!.textContent).toBe(String(all.reduce((n, p) => n + (p.id === "deliveries" ? 1 : p.review), 0)));
     expect(screen.queryByLabelText("Period")).toBeNull();
   });
 
@@ -905,7 +1118,7 @@ describe("Document Automation", () => {
 
   it("uploads files into a draft process in step 2 and shows its last documents", async () => {
     const api = start(); await go("#/processes/supplier-invoices-ksa/intake");
-    const upload = await screen.findByRole("region", { name: "Upload files" });
+    const upload = await screen.findByRole("region", { name: "Try it" });       // the upload box and the last documents (27 Nov 2026)
     expect(await within(upload).findByText("No documents yet.")).toBeTruthy();
     fireEvent.change(within(upload).getByLabelText("Choose files for Supplier invoices KSA"), { target: { files: [new File(["x"], "try-1.pdf")] } });
     fireEvent.click(within(upload).getByRole("button", { name: "Start processing" }));
@@ -923,14 +1136,14 @@ describe("Document Automation", () => {
     const region = await table("Processes");
     // 13 Nov 2026 (item 11): ten columns at a time so the table fits; Activity first, Set-up a click away
     const heads = () => within(region).getAllByRole("button").filter((b) => b.className === "df-sort").map((b) => b.textContent!.replace(/ .$/, ""));
-    expect(heads()).toEqual(["Process", "Status", "This month", "Today", "Done", "Straight through", "Waiting for review", "Overdue", "Failed", "Last document"]);
+    expect(heads()).toEqual(["Process", "Status", "This month", "Today", "Done", "Straight through", "Waiting for review", "Overdue", "Failed", "Rejected", "Last document"]);
     fireEvent.click(within(region).getByRole("button", { name: "Set-up" }));
     expect(heads()).toEqual(["Process", "Folder", "Status", "Document types", "Comes in from", "Classification", "Extraction engine", "Checks on", "Review", "Delivers to"]);
     const names = () => within(region).getAllByRole("row").slice(1).map((r) => r.querySelector("a")!.textContent);
     expect(names()).toEqual(["AP invoices", "Deliveries", "Expense claims", "One Inbox"]);
     const ap = within(region).getByRole("link", { name: "AP invoices" }).closest("tr")!;
     expect(within(ap).getByText("Live · v4")).toBeTruthy();
-    expect(within(ap).getByText("Upload, Watched folder, Bot")).toBeTruthy();
+    expect(within(ap).getByText("Upload, Watched folder, Agent")).toBeTruthy();
     expect(within(ap).getByText("5 of 6")).toBeTruthy();
     expect(within(ap).getByText("Under 85% · 24 h")).toBeTruthy();
     fireEvent.click(within(region).getByRole("button", { name: "Activity" }));
@@ -967,6 +1180,7 @@ describe("Document Automation", () => {
     expect(within(screen.getByRole("region", { name: "Review backlog" })).getByText("5 · 1 overdue")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Failures" })).getByRole("link", { name: "One Inbox" })).toBeTruthy();
     expect(screen.queryByText("Cloud cost this month")).toBeNull();                      // only with cloud opt-in
+    fireEvent.click(screen.getByRole("button", { name: /^How to use this page/ }));   // closed until asked for (DA-1)
     expect(within(screen.getByRole("region", { name: "How to use this page" })).getByText(/in charts/)).toBeTruthy();
     cleanup();
     await api.saveRouting({ ...(await api.engines()).routing, cloudOptIn: true });
@@ -976,9 +1190,14 @@ describe("Document Automation", () => {
 
   it("offers the administrator's languages for a document type, marking those not installed", async () => {
     const api = start(); await go("#/types");
-    const type = await screen.findByRole("region", { name: "Supplier invoice" });
-    const langs = within(type).getByRole("group", { name: "Languages" });
-    await waitFor(() => expect(within(langs).getAllByRole("checkbox").map((c) => c.parentElement!.textContent)).toEqual(["English", "Arabic"]));
+    await screen.findByRole("region", { name: "Supplier invoice" });
+    fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));       // DA-13: languages are advanced, a short pick
+    const pick = (await screen.findByRole("button", { name: /^Languages: / }));
+    expect(pick.textContent).toContain("English, Arabic");
+    fireEvent.click(pick);
+    let pop = screen.getByRole("dialog", { name: "Languages" });
+    await waitFor(() => expect(within(pop).getAllByRole("checkbox").map((c) => c.closest("label")!.textContent!.trim())).toEqual(["English", "Arabic"]));
+    fireEvent.click(within(pop).getByRole("button", { name: "Done" }));
 
     await go("#/engines/languages");
     const panel = await screen.findByRole("region", { name: "Languages" });
@@ -991,11 +1210,15 @@ describe("Document Automation", () => {
     await waitFor(async () => expect((await api.languages()).filter((l) => l.offered).map((l) => l.code)).toEqual(["en", "ar", "ur", "bn"]));
 
     await go("#/types");
-    const again = within(await screen.findByRole("region", { name: "Supplier invoice" })).getByRole("group", { name: "Languages" });
-    await waitFor(() => expect(within(again).getAllByRole("checkbox")).toHaveLength(4));
-    expect(within(again).getByText("Bengali").parentElement!.textContent).toContain("not installed");
-    fireEvent.click(within(again).getByRole("checkbox", { name: /Urdu/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("region", { name: "Supplier invoice" });
+    fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Languages: / }));
+    pop = screen.getByRole("dialog", { name: "Languages" });
+    await waitFor(() => expect(within(pop).getAllByRole("checkbox")).toHaveLength(4));
+    expect(within(pop).getByText(/Bengali/).textContent).toContain("not installed");
+    fireEvent.click(within(pop).getByLabelText(/Urdu/));
+    fireEvent.click(within(pop).getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save type" }));
     await waitFor(async () => expect((await api.docTypes()).find((t) => t.id === "supplier-invoice")!.languages).toEqual(["en", "ar", "ur"]));
   });
 
@@ -1003,8 +1226,11 @@ describe("Document Automation", () => {
     const api = new SampleApi();
     await api.saveOfferedLanguages(["en"]);
     start(api); await go("#/types");
-    const langs = within(await screen.findByRole("region", { name: "Supplier invoice" })).getByRole("group", { name: "Languages" });
-    await waitFor(() => expect(within(langs).getByText("not offered")).toBeTruthy());
-    expect((within(langs).getByRole("checkbox", { name: /Arabic/ }) as HTMLInputElement).checked).toBe(true);
+    await screen.findByRole("region", { name: "Supplier invoice" });
+    fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Languages: / }));
+    const pop = screen.getByRole("dialog", { name: "Languages" });
+    await waitFor(() => expect(within(pop).getByText(/not offered/)).toBeTruthy());
+    expect((within(pop).getByLabelText(/Arabic/) as HTMLInputElement).checked).toBe(true);
   });
 });

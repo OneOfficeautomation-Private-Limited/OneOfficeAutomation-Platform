@@ -42,7 +42,7 @@ public final class KeyNames {
 
     /**
      * The terminal name for a spelling: spaces and underscores dropped ("Page Up", "PAGE_UP" → PAGEUP), the other
-     * spellings above, AA's names (KEY_ENTER, NEXTFIELD, TABFORWARD), and on 3270 F5 → PF5. Text holding + or a
+     * spellings above, names such as KEY_ENTER, NEXTFIELD and TABFORWARD, and on 3270 F5 → PF5. Text holding + or a
      * prefix such as SEQ: (Ctrl+C, Alt+X, an escape sequence) is left as it is.
      */
     public static String terminal(String name) {

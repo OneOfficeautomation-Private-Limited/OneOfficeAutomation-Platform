@@ -4,3 +4,7 @@
 .cc-api-empty { display: block; white-space: normal; max-width: 760px; color: var(--ui-text-2); line-height: 1.5; padding: 8px 0; }
 .cc-api-empty strong { color: var(--ui-text); }
 .cc-api-addr .ui-mono { font-size: 12.5px; margin-right: 6px; }
+/* 4.9b Outside tools: the form's fields as one group (switched off when the person may only look), and the test's answer */
+.cc-ot-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cc-ot-tested { border: 1px solid var(--ui-border); border-radius: 6px; padding: 6px 10px; margin-top: 8px; }
+.cc-ot-tested p { margin: 2px 0; }

@@ -23,8 +23,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import static com.oneofficeautomation.controlroom.ControlRoom.*;
 
 /**
- * Event subscriptions (gap G38; UiPath's webhooks, a SIEM or log platform fed with run logs): One CommandCenter posts
- * its events, as they happen, to the addresses administrators subscribe (Administration > Event subscriptions).
+ * Event subscriptions (gap G38; webhooks, a SIEM or log platform fed with run logs): One CommandCenter posts
+ * its events, as they happen, to the addresses administrators subscribe (Manage > Event subscriptions).
  * <p>
  * Each event is one JSON POST with an event id (for de-duplication), its type, time and node, and data. With the json
  * format the body is signed: X-OOA-Signature is "sha256=" and the HMAC-SHA256, in hex, of the X-OOA-Timestamp value, a
@@ -60,6 +60,8 @@ public final class EventSubscriptions {
     private volatile List<Sub> subs;
     private volatile long subsAt;
     private volatile Thread dispatcher;
+    /** Trace export (Phase 4.11): each finished run's trace to an OpenTelemetry collector, set on the same page. */
+    public final TraceExport traces;
     /** The runners seen online at the leader's last look (null until its first look, which only takes note). */
     private Set<String> online;
 
@@ -72,6 +74,7 @@ public final class EventSubscriptions {
         this.db = cr.db;
         senders = new ScheduledThreadPoolExecutor(4, r -> { Thread t = new Thread(r, "ooa-events-send"); t.setDaemon(true); return t; });
         senders.setRemoveOnCancelPolicy(true);
+        traces = new TraceExport(cr);
     }
 
     // ===================== events in =====================
@@ -82,9 +85,10 @@ public final class EventSubscriptions {
         return false;
     }
 
-    /** Queues an event for the subscriptions that take it; never fails and never waits. */
+    /** Tells the modules (ModuleContext.onEvent), then queues the event for the subscriptions that take it; never fails and never waits. */
     public void emit(String type, Map<String, Object> data) {
         try {
+            if (cr.modules != null) cr.modules.event(type, data);
             if (!wanted(type)) return;
             Event e = new Event(id("evt"), type, now().toString(), new LinkedHashMap<>(data));
             if (!inbox.offer(e)) { dropped.incrementAndGet(); return; }
@@ -108,6 +112,7 @@ public final class EventSubscriptions {
             case "run.pause" -> emit("run.paused", Map.of("run_id", id, "by", String.valueOf(entry.get("actor"))));
             case "run.resume" -> emit("run.resumed", Map.of("run_id", id, "by", String.valueOf(entry.get("actor"))));
             case "run.finish", "run.lost" -> {
+                traces.runEnded(id);   // Phase 4.11: its trace to the OpenTelemetry collector, when trace export is on
                 String status = action.equals("run.lost") ? "failed" : statusOf(entry.get("details"));
                 Map<String, Object> d = new LinkedHashMap<>(Map.of("run_id", id, "status", status));
                 if (action.equals("run.lost")) d.put("error_code", "AGENT.LOST");
@@ -350,7 +355,7 @@ public final class EventSubscriptions {
             "Events go to public addresses only. To send them inside your own network, switch on Settings > E-mail, proxy and SIEM > Allow receivers in private networks.");
     }
 
-    // ===================== subscriptions (Administration > Event subscriptions) =====================
+    // ===================== subscriptions (Manage > Event subscriptions) =====================
 
     /** The enabled subscriptions, with their secrets decrypted, kept for 5 seconds (a change on this node clears the copy). */
     List<Sub> subscriptions() {

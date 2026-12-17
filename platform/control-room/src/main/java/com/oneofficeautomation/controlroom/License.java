@@ -15,7 +15,7 @@ import java.util.*;
  * signed with the vendor's Ed25519 key. The file holds {"format":"ooa-license-1","payload":"<Base64 JSON>",
  * "signature":"<Base64>"}, so the signed bytes never change shape. The vendor's public key is built into the product;
  * the private key stays with the vendor and signs licenses with "ooa license issue".
- * {@code installId} ties the license to one One CommandCenter (its install id, shown in Administration > Licenses); an
+ * {@code installId} ties the license to one One CommandCenter (its install id, shown in Manage > Licenses); an
  * empty one lets the file work on any installation.
  */
 public record License(String id, String customer, String edition, LocalDate issued, LocalDate expires, int graceDays, Map<String, Integer> seats, String notes, String installId,
@@ -45,8 +45,10 @@ public record License(String id, String customer, String edition, LocalDate issu
 
     /** Seat types: three per person, one per runner. */
     public static final List<String> USER_TYPES = List.of("developer", "citizen_developer", "attended_runner");
-    public static final List<String> DEVICE_TYPES = List.of("unattended_runner", "nonproduction_runner", "testing_runner");
-    public static final List<String> TYPES = List.of("developer", "citizen_developer", "attended_runner", "unattended_runner", "nonproduction_runner", "testing_runner");
+    public static final List<String> DEVICE_TYPES = List.of("unattended_runner", "nonproduction_runner");
+    public static final List<String> TYPES = List.of("developer", "citizen_developer", "attended_runner", "unattended_runner", "nonproduction_runner");
+    /** A seat type earlier licence files may carry (Testing Runner, until Agent tests left on 26 Nov 2026): it counts as Non-production Runner. */
+    static final String OLD_TESTING_RUNNER = "testing_runner";
 
     /** The vendor's public key (Ed25519, X.509, Base64) that every license must be signed with. */
     public static final String VENDOR_PUBLIC_KEY = "MCowBQYDK2VwAyEA5izC9CueL5Ke+I+88gmudgf4fs1wlxELhf9qRZ7J+uI=";
@@ -70,10 +72,12 @@ public record License(String id, String customer, String edition, LocalDate issu
         return fromTerms(asMap(JsonLite.parse(new String(payload, StandardCharsets.UTF_8))));
     }
 
-    static License fromTerms(Map<String, Object> t) {
+    /** The license the terms describe (as License.terms() writes them); the vendor's `ooa license sync` builds its files with it. */
+    public static License fromTerms(Map<String, Object> t) {
         Map<String, Integer> seats = new LinkedHashMap<>();
         Map<String, Object> s = t.get("seats") instanceof Map<?, ?> m ? asMap(m) : Map.of();
         for (String type : TYPES) seats.put(type, s.get(type) instanceof Number n ? Math.max(0, n.intValue()) : 0);
+        if (s.get(OLD_TESTING_RUNNER) instanceof Number n && n.intValue() > 0) seats.merge("nonproduction_runner", n.intValue(), Integer::sum);
         try {
             return new License(String.valueOf(t.get("id")), String.valueOf(t.get("customer")), String.valueOf(t.getOrDefault("edition", "Enterprise")),
                 LocalDate.parse(String.valueOf(t.get("issued"))), LocalDate.parse(String.valueOf(t.get("expires"))),
@@ -83,7 +87,8 @@ public record License(String id, String customer, String edition, LocalDate issu
         } catch (RuntimeException e) { throw bad("The license terms are incomplete (id, customer, issued and expires are needed)"); }
     }
 
-    Map<String, Object> terms() {
+    /** The signed terms, in the order the file carries them (empty notes, install id and features are left out). */
+    public Map<String, Object> terms() {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("id", id); t.put("customer", customer); t.put("edition", edition); t.put("issued", issued.toString()); t.put("expires", expires.toString());
         t.put("grace_days", graceDays); t.put("seats", new LinkedHashMap<>(seats));

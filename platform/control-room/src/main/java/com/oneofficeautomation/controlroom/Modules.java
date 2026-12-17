@@ -38,6 +38,7 @@ public final class Modules {
     public final List<ModuleContext.TemplatePart> templateParts = new CopyOnWriteArrayList<>();
     final Map<String, ModuleContext.JobPart> jobParts = new LinkedHashMap<>();
     final List<ModuleContext.RunEnded> runEnded = new CopyOnWriteArrayList<>();
+    final List<ModuleContext.EventListener> eventListeners = new CopyOnWriteArrayList<>();
     final Map<String, ModuleContext.TaskStage> taskStages = new LinkedHashMap<>();
     final List<ModuleContext.CheckinListener> checkins = new CopyOnWriteArrayList<>();
     volatile ModuleContext.ProductionGate productionGate;
@@ -151,6 +152,11 @@ public final class Modules {
         for (ModuleContext.RunEnded l : runEnded) try { l.ended(run, status, result); } catch (RuntimeException ignored) { /* the module's own clock catches up */ }
     }
 
+    /** Tells the modules about a kernel event; a listener that fails is skipped, the event's work goes on. */
+    void event(String type, Map<String, Object> data) {
+        for (ModuleContext.EventListener l : eventListeners) try { l.event(type, data); } catch (RuntimeException ignored) { /* events never fail the work they describe */ }
+    }
+
     /** The task kind rules a module registered, or null for the kernel's own kinds. */
     ModuleContext.TaskKind taskKind(String kind) { return taskKinds.get(kind); }
 
@@ -214,6 +220,10 @@ public final class Modules {
         public boolean roleExists(String role) { return cr.roleExists(role); }
         public String onlineRunner() { return cr.platform.onlineRunner(); }
         public Map<String, Object> modelConnectionsFor(List<String> roles) { return cr.platform.connectionsForJob(roles); }
+        public List<Map<String, Object>> adminTools(User u) { return new AdminTools(cr).tools(u); }
+        public Map<String, Object> runAdminTool(User u, String id, Map<String, Object> inputs, String ip) { return new AdminTools(cr).run(u, id, inputs, ip); }
+        public List<Map<String, Object>> toolkitManifests() { return cr.toolkitManifests(); }
+        public List<Map<String, Object>> checkAgent(Map<String, Object> flow) { return cr.problemsOf("check.flow.json", flow); }
         public void recordAiCalls(Map<String, Object> run, List<?> calls) { cr.platform.recordAiCalls(run, calls); }
         public List<String> principalsOf(String username, String role) { return cr.teams.principalsOf(username, role); }
         public String defaultTimeZone() { return cr.defaultTimeZone(); }
@@ -238,6 +248,9 @@ public final class Modules {
 
         public MailSource imapMailbox(String host, int port, boolean ssl, String user, String password, String folder, int timeoutMillis) {
             return new ImapMailSource(host, port, ssl, user, password, folder, timeoutMillis);
+        }
+        public MailSource pop3Mailbox(String host, int port, boolean ssl, String user, String password, int timeoutMillis) {
+            return new Pop3MailSource(host, port, ssl, user, password, timeoutMillis);
         }
         public MailSource graphMailbox(String tenantId, String clientId, String clientSecret, String mailbox, String folder) throws IOException {
             return new GraphMailSource(null, mailbox, folder, GraphMailSource.clientCredentialsToken(null, tenantId, clientId, clientSecret));
@@ -267,8 +280,12 @@ public final class Modules {
         public void agentRoute(String route, AgentRoute handler) { claim(agentRoutes, route, handler, "the runner route /api/agent/" + route); }
         public void callbackRoute(String route, CallbackRoute handler) { claim(callbacks, route, handler, "the callback /api/" + route); }
         public void publicRoute(String prefix, PublicRoute handler) { claim(publicRoutes, prefix, handler, "the public route /api/" + prefix); }
+        public void aiCaller(String name, String purpose, String recordedAs, java.util.function.Supplier<String> token) {
+            cr.aiGateway.register(new AiGateway.Caller(name, purpose, recordedAs, token));
+        }
         public void embeddablePage(String path, FrameOrigins origins) { claim(embeddablePages, path, origins, "the page /" + path + "/"); }
         public void onRunEnded(RunEnded listener) { runEnded.add(listener); }
+        @Override public void onEvent(EventListener listener) { eventListeners.add(listener); }
         public void taskStage(String stage, TaskStage rules) { claim(taskStages, stage, rules, "the task stage " + stage); }
         public void checkinListener(CheckinListener listener) { checkins.add(listener); }
         public void productionGate(ProductionGate gate) {

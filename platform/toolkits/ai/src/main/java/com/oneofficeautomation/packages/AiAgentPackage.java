@@ -156,6 +156,9 @@ public final class AiAgentPackage {
         return out;
     }
 
+    /** Whether a tool of the step's MCP server needs a person's approval: named as mcp:NAME, or every tool with mcp:* (4.6). */
+    static boolean sensitiveMcp(Set<String> sensitive, String tool) { return sensitive.contains("mcp:" + tool) || sensitive.contains("mcp:*"); }
+
     /** Checks required arguments and rejects unknown ones; returns an error text for the model, or null when valid. */
     @SuppressWarnings("unchecked")
     static String checkArgs(Tool t, Map<String, Object> args) {
@@ -185,9 +188,11 @@ public final class AiAgentPackage {
         if (cc == null) { ctx.warn("No One CommandCenter to ask for approval of " + what); return false; }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("tool", what);
-        for (var e : args.entrySet()) if (!(e.getValue() instanceof Map) && !(e.getValue() instanceof List)) data.put(e.getKey(), e.getValue());
+        // 4.7f: the inputs as the approvers see them, with personal data masked when the AI guardrails policy masks it
+        for (var e : args.entrySet()) if (!(e.getValue() instanceof Map) && !(e.getValue() instanceof List))
+            data.put(e.getKey(), e.getValue() instanceof String s ? AiAgentGuard.forPeople(ctx, s) : e.getValue());
         Map<String, Object> created = cc.apply(Map.of("call", "create_task", "args", Map.of("kind", "approval", "title", "AI agent: allow " + what + "?",
-                "description", "An AI agent wants to use " + what + " with: " + JsonLite.write(args), "assignee", extras.approvers().strip(), "data", data)));
+                "description", "An AI agent wants to use " + what + " with: " + AiAgentGuard.forPeople(ctx, JsonLite.write(args)), "assignee", extras.approvers().strip(), "data", data)));
         String task = String.valueOf(created.get("task_id"));
         trace.add(Out.of("type", "approval", "tool", what, "status", "asked", "task_id", task));
         long until = System.nanoTime() + Math.max(30, extras.approvalTimeout()) * 1_000_000_000L;
@@ -229,7 +234,7 @@ public final class AiAgentPackage {
         final boolean[] ok = {false};
         try {
             javax.swing.SwingUtilities.invokeAndWait(() -> {
-                JOptionPane pane = new JOptionPane("The AI agent wants to run the sensitive agent '" + t.botId() + "' with:\n" + JsonLite.write(args)
+                JOptionPane pane = new JOptionPane("The AI agent wants to run the sensitive agent '" + t.botId() + "' with:\n" + AiAgentGuard.forPeople(ctx, JsonLite.write(args))
                         + "\n\nAllow it? (No answer within " + timeout + " seconds means no.)", JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
                 javax.swing.JDialog dialog = pane.createDialog("ONEOFFICEAUTOMATION: approval needed");
                 dialog.setAlwaysOnTop(true);
@@ -248,7 +253,7 @@ public final class AiAgentPackage {
     @SuppressWarnings("unchecked")
     @Action(id = "run", name = "Run AI agent", category = "AI Agents", timeoutSeconds = 1800, capabilities = {"network", "ai"},
             description = "Give an agent a goal and a set of agents it may use; it plans, calls the agents and returns its final answer and a trace.",
-            panel = "(Goal: Typed here = goal / From a file = goal_file), instructions, tools, [Let the agent ask a person with forms: forms, form_timeout_seconds], (Model to use: A saved connection = connection / Set up here = provider, model, api_key, base_url, aws_access_key_id, aws_region) | sensitive_tools, role, action_plan, output_fields, allow_cancel, workspace_folder, credentials, [Toxicity guardrail: toxicity_guardrail, toxicity_level, blocked_terms], max_steps, max_tokens_total, max_duration_seconds, temperature, mask_pii, [Ask approvers in the Task inbox when nobody is at the runner: approvers, approval_timeout_seconds], knowledge_indexes, [Use an MCP server's tools: mcp_server_url, mcp_token, mcp_tools]")
+            panel = "(Goal: Typed here = goal / From a file = goal_file), instructions, tools, [Let the agent ask a person with forms: forms, form_timeout_seconds], (Model to use: A saved connection = connection / Set up here = provider, model, api_key, base_url, aws_access_key_id, aws_region) | sensitive_tools, role, action_plan, output_fields, allow_cancel, workspace_folder, credentials, [Toxicity guardrail: toxicity_guardrail, toxicity_level, blocked_terms], max_steps, max_tokens_total, max_duration_seconds, temperature, mask_pii, [Ask approvers in the Task inbox when nobody is at the runner: approvers, approval_timeout_seconds], knowledge_indexes, outside_tools, [Use an MCP server's tools: mcp_server_url, mcp_token, mcp_tools]")
     @Output(name = "answer", type = OoaType.STRING, description = "The agent's final answer.")
     @Output(name = "status", type = OoaType.STRING, description = "completed, limit_reached, stopped or blocked (by the toxicity guardrail); with output fields also failed or cancelled, as the agent decided.")
     @Output(name = "outputs", type = OoaType.DICTIONARY, description = "The output fields asked for (empty when none were).")
@@ -288,25 +293,41 @@ public final class AiAgentPackage {
                     description = "From which level the guardrail acts: high only threats, self-harm and hate; medium also insults and explicit content; low also swearing.") String toxicityLevel,
             @Input(name = "blocked_terms", type = OoaType.LIST, required = false, description = "Your own words or phrases the guardrail treats as high, e.g. competitor names or internal code names.") List<Object> blockedTerms,
             @Input(name = "approvers", type = OoaType.STRING, required = false, example = "role:supervisor",
-                    description = "When nobody is at the runner, a sensitive tool's approval goes to the Task inbox of these people (user:NAME or role:NAME, separated by commas). Empty: denied at once.") String approvers,
+                    description = "When nobody is at the runner, a sensitive tool's approval goes to the Task inbox of these people (user:NAME or role:NAME, separated by commas). "
+                            + "Empty: the approvers of the folder's AI guardrails policy, else denied at once.") String approvers,
             @Input(name = "approval_timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "600", min = 30, max = 1700,
                     description = "How long to wait for an answer in the Task inbox; no answer means no.") int approvalTimeout,
             @Input(name = "knowledge_indexes", type = OoaType.LIST, required = false, example = "[\"Knowledge/policies.kidx\"]",
                     description = "Knowledge indexes (Knowledge Q&A > Build index) the agent searches itself for facts, with a search_knowledge tool.") List<Object> knowledge,
             @Input(name = "mcp_server_url", type = OoaType.STRING, required = false, example = "https://mcp.example.com/mcp", description = "An MCP server whose tools the agent may use (Streamable HTTP).") String mcpUrl,
             @Input(name = "mcp_token", type = OoaType.CREDENTIAL, required = false, description = "The MCP server's bearer token, when it needs one.") Object mcpToken,
-            @Input(name = "mcp_tools", type = OoaType.LIST, required = false, description = "Which of the server's tools it may use (names); empty: all. Name them in sensitive_tools as mcp:NAME to need approval.") List<Object> mcpTools,
+            @Input(name = "mcp_tools", type = OoaType.LIST, required = false, description = "Which of the server's tools it may use (names); empty: all. Name them in sensitive_tools as mcp:NAME (or mcp:* for all of them) to need approval.") List<Object> mcpTools,
             @Input(name = "goal_file", type = OoaType.FILE, required = false, visibleWhen = "goal=", example = "Inbox/request.txt",
                     description = "A text file holding the goal, read as UTF-8 when the step runs (at most 1 MB).") String goalFile,
             @Input(name = "workspace_folder", type = OoaType.FILE, required = false, example = "Work/claims",
                     description = "The folder the agent's tools may work in: file paths the model gives agents are kept inside it (one outside is refused), agents with a workspace_folder input "
                             + "receive it, and forms and knowledge indexes must be inside it. Any folder when empty.") String workspaceFolder,
             @Input(name = "credentials", type = OoaType.DICTIONARY, required = false, example = "{\"erp_password\": \"$erpPassword$\"}",
-                    description = "Credentials from the vault the agents it runs may use, by the name of their Credential input. They are handed over directly and never shown to the model.") Map<String, Object> credentials) {
+                    description = "Credentials from the vault the agents it runs may use, by the name of their Credential input. They are handed over directly and never shown to the model.") Map<String, Object> credentials,
+            @Input(name = "outside_tools", type = OoaType.LIST, required = false, example = "[\"crm\", \"quotes\"]",
+                    description = "MCP servers and A2A agents from Manage > Outside tools the agent may use, by name (only those kept for this agent's folder; One CommandCenter keeps their addresses and tokens). "
+                            + "Rules and sensitive_tools name them mcp:NAME and a2a:NAME.") List<Object> outsideTools) {
         String g = goalText(ctx, goal, goalFile);
         return runAgent(ctx, g, instructions, toolIds, sensitiveIds, provider, connection, model, key, base, maxSteps, maxTotal, mask, awsKeyId, awsRegion,
                 role, plan, outputFields, allowCancel, maxSeconds, temperature, forms, formTimeout, Toxicity.setting(toxicityAction, toxicityLevel, blockedTerms, "AGENT"),
-                new Extras(approvers, approvalTimeout, knowledge, mcpUrl, McpPackage.secret(mcpToken), mcpTools, workspace(ctx, workspaceFolder), credentials(ctx, credentials)));
+                new Extras(approvers, approvalTimeout, knowledge, mcpUrl, McpPackage.secret(mcpToken), mcpTools, workspace(ctx, workspaceFolder), credentials(ctx, credentials), outsideTools));
+    }
+
+    /** Before outside tools (Phase 4.9d): the same agent without them. */
+    public Map<String, Object> run(ActionContext ctx, String goal, String instructions, List<Object> toolIds, List<Object> sensitiveIds, String provider, String connection,
+                                   String model, Object key, String base, int maxSteps, int maxTotal, boolean mask, Object awsKeyId, String awsRegion,
+                                   String role, String plan, Map<String, Object> outputFields, boolean allowCancel, int maxSeconds, double temperature,
+                                   List<Object> forms, double formTimeout, String toxicityAction, String toxicityLevel, List<Object> blockedTerms,
+                                   String approvers, int approvalTimeout, List<Object> knowledge, String mcpUrl, Object mcpToken, List<Object> mcpTools,
+                                   String goalFile, String workspaceFolder, Map<String, Object> credentials) {
+        return run(ctx, goal, instructions, toolIds, sensitiveIds, provider, connection, model, key, base, maxSteps, maxTotal, mask, awsKeyId, awsRegion,
+                role, plan, outputFields, allowCancel, maxSeconds, temperature, forms, formTimeout, toxicityAction, toxicityLevel, blockedTerms,
+                approvers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, goalFile, workspaceFolder, credentials, null);
     }
 
     /** Before the goal file, workspace folder and credentials (G6): the same agent without them. */
@@ -317,7 +338,7 @@ public final class AiAgentPackage {
                                    String approvers, int approvalTimeout, List<Object> knowledge, String mcpUrl, Object mcpToken, List<Object> mcpTools) {
         return run(ctx, goal, instructions, toolIds, sensitiveIds, provider, connection, model, key, base, maxSteps, maxTotal, mask, awsKeyId, awsRegion,
                 role, plan, outputFields, allowCancel, maxSeconds, temperature, forms, formTimeout, toxicityAction, toxicityLevel, blockedTerms,
-                approvers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, null, null, null);
+                approvers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, null, null, null, null);
     }
 
     /** The goal typed on the step, or read from its file as UTF-8 (G6). */
@@ -358,12 +379,21 @@ public final class AiAgentPackage {
                 role, plan, outputFields, allowCancel, maxSeconds, temperature, forms, formTimeout, Toxicity.setting(toxicityAction, toxicityLevel, blockedTerms, "AGENT"), Extras.NONE);
     }
 
-    /** G44: approvals through the Task inbox, knowledge indexes the agent searches, and an MCP server's tools. */
+    /** G44: approvals through the Task inbox, knowledge indexes the agent searches, and an MCP server's tools; 4.9d: outside tools by name. */
     record Extras(String approvers, int approvalTimeout, List<Object> knowledge, String mcpUrl, String mcpToken, List<Object> mcpTools,
-                  Path workspace, Map<String, SecureString> credentials) {
+                  Path workspace, Map<String, SecureString> credentials, List<Object> outside) {
         static final Extras NONE = new Extras(null, 600, null, null, null, null);
         Extras(String approvers, int approvalTimeout, List<Object> knowledge, String mcpUrl, String mcpToken, List<Object> mcpTools) {
-            this(approvers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, null, Map.of());
+            this(approvers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, null, Map.of(), null);
+        }
+        Extras(String approvers, int approvalTimeout, List<Object> knowledge, String mcpUrl, String mcpToken, List<Object> mcpTools, Path workspace, Map<String, SecureString> credentials) {
+            this(approvers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, workspace, credentials, null);
+        }
+
+        /** 4.7: the AI guardrails policy's approvers when the step names none (Q11). */
+        Extras orApprovers(String policyApprovers) {
+            if ((approvers != null && !approvers.isBlank()) || policyApprovers == null || policyApprovers.isBlank()) return this;
+            return new Extras(policyApprovers, approvalTimeout, knowledge, mcpUrl, mcpToken, mcpTools, workspace, credentials, outside);
         }
     }
     static final String KNOWLEDGE_TOOL = "search_knowledge";
@@ -399,6 +429,11 @@ public final class AiAgentPackage {
             extra.append("When finished, reply with one JSON object and no tool calls, with keys \"status\" (one of ").append(String.join(", ", states))
                  .append("), \"answer\" (a short summary), and \"outputs\" holding exactly these keys: ").append(JsonLite.write(outputFields)).append(". Use null for values you could not find.\n");
         }
+        // 4.7: the folder's AI guardrails policy: the prompt-injection check, tool rules and its approvers
+        AiAgentGuard guard = AiAgentGuard.of(ctx);
+        extras = extras.orApprovers(guard.approvers());
+        List<Object> trace0 = new ArrayList<>();
+        guard.checkStart(ctx, goal, (role == null ? "" : role + "\n") + (instructions == null ? "" : instructions) + (plan == null ? "" : "\n" + plan), trace0);
         AutomationRepository repo = ctx.service("repository", AutomationRepository.class);
         BotInvoker invoker = ctx.service("bot_invoker", BotInvoker.class);
         Set<String> sensitive = new HashSet<>();
@@ -434,12 +469,15 @@ public final class AiAgentPackage {
                 String local = ("mcp_" + n.replaceAll("[^A-Za-z0-9_-]", "_"));
                 if (local.length() > 64) local = local.substring(0, 64);
                 if (tools.containsKey(local) || forms.containsKey(local)) throw new ActionException("AGENT.BAD_OPTION", "Two tools are both named " + local, "Give one of the two tools another name; the agent tells them apart by name.");
+                guard.checkDescription(ctx, AiAgentGuard.ToolRef.mcp(n, null), mt.getOrDefault("description", "") + "\n" + JsonLite.write(mt.getOrDefault("inputSchema", Map.of())), trace0);
                 mcpTools.put(local, mt);
             }
             if (!allowed.isEmpty() && mcpTools.size() < allowed.size()) ctx.warn("The MCP server does not offer every tool named in mcp_tools");
         }
-        if (tools.isEmpty() && forms.isEmpty() && indexes.isEmpty() && mcpTools.isEmpty())
-            throw new ActionException("AGENT.NO_TOOLS", "Give the agent at least one agent, form, knowledge index or MCP tool to use", "Add at least one tool in the step: an agent it may run, a form, a knowledge index or an MCP server.");
+        AiAgentOutside outside = outsideTools(ctx, extras, sensitive, tools, forms, mcpTools, guard, trace0);
+        if (tools.isEmpty() && forms.isEmpty() && indexes.isEmpty() && mcpTools.isEmpty() && outside.isEmpty())
+            throw new ActionException("AGENT.NO_TOOLS", "Give the agent at least one agent, form, knowledge index, MCP tool or outside tool to use",
+                    "Add at least one tool in the step: an agent it may run, a form, a knowledge index, an MCP server or an outside tool.");
         List<Map<String, Object>> toolSpecs = new ArrayList<>();
         for (Tool t : tools.values())
             toolSpecs.add(Map.of("name", t.name(), "description", t.flow().get("description") + (t.sensitive() ? " (Needs human approval; may be denied.)" : ""), "input_schema", t.schema()));
@@ -447,11 +485,11 @@ public final class AiAgentPackage {
         if (!indexes.isEmpty()) toolSpecs.add(Map.of("name", KNOWLEDGE_TOOL, "description", "Search the company's documents for passages that answer a question. Use it for facts and rules; cite what you use.",
                 "input_schema", Map.of("type", "object", "properties", Map.of("query", Map.of("type", "string", "description", "The question or words to look for.")), "required", List.of("query"))));
         for (var e : mcpTools.entrySet()) {
-            boolean sens = sensitive.contains("mcp:" + e.getValue().get("name"));
+            boolean sens = sensitiveMcp(sensitive, String.valueOf(e.getValue().get("name")));
             toolSpecs.add(Map.of("name", e.getKey(), "description", String.valueOf(e.getValue().getOrDefault("description", "")) + (sens ? " (Needs human approval; may be denied.)" : ""),
                     "input_schema", e.getValue().get("inputSchema") instanceof Map<?, ?> sch ? sch : Map.of("type", "object")));
         }
-        List<Object> trace0 = new ArrayList<>();
+        toolSpecs.addAll(outside.specs());
         if (toxic != null && toxic.on()) {
             Toxicity.Rating g = Toxicity.check(ctx, toxic, goal, "goal", "AGENT.TOXIC", true);
             if (g != null && g.atLeast(toxic.level())) {
@@ -499,11 +537,18 @@ public final class AiAgentPackage {
                 Tool t = tools.get(tc.name());
                 FormTool ft = forms.get(tc.name());
                 String content;
-                if (t == null && ft == null && tc.name().equals(KNOWLEDGE_TOOL) && !indexes.isEmpty()) content = searchKnowledge(ctx, indexes, tc.args(), trace);
+                // 4.7: the tool rules before every call: block stops the step, ask waits for a person's answer
+                AiAgentGuard.ToolRef ref = t == null && ft == null && outside.has(tc.name()) ? outside.ref(tc.name()) : toolRef(tc.name(), t, ft, mcpTools.get(tc.name()), !indexes.isEmpty());
+                boolean ask = ref != null && guard.beforeCall(ctx, ref, trace);
+                boolean approved = ask && approve(ctx, ref.label(), tc.args(), extras, trace);
+                if (ask) trace.add(Map.of("type", "approval", "tool", ref.label(), "status", approved ? "approved" : "denied"));
+                if (ask && !approved) content = JsonLite.write(Map.of("status", "denied", "error", "A person did not approve this action. Do not retry; explain the outcome."));
+                else if (t == null && ft == null && tc.name().equals(KNOWLEDGE_TOOL) && !indexes.isEmpty()) content = searchKnowledge(ctx, indexes, tc.args(), trace);
+                else if (t == null && ft == null && outside.has(tc.name())) content = outside.call(ctx, tc.name(), tc.args(), ask, extras, deadline, trace);
                 else if (t == null && ft == null && mcpTools.containsKey(tc.name())) {
                     Map<String, Object> mt = mcpTools.get(tc.name());
                     String server = String.valueOf(mt.get("name"));
-                    if (sensitive.contains("mcp:" + server) && !approve(ctx, "mcp:" + server, tc.args(), extras, trace)) {
+                    if (!ask && sensitiveMcp(sensitive, server) && !approve(ctx, "mcp:" + server, tc.args(), extras, trace)) {
                         content = JsonLite.write(Map.of("status", "denied", "error", "A person did not approve this action. Do not retry; explain the outcome."));
                         trace.add(Map.of("type", "approval", "tool", "mcp:" + server, "status", "denied"));
                     } else {
@@ -524,12 +569,12 @@ public final class AiAgentPackage {
                 } else if (toolInputs(t, tc.args(), workspace, credentials, refused) == null) {
                     content = JsonLite.write(Map.of("status", "rejected", "error", refused[0]));
                     trace.add(Map.of("type", "guardrail", "message", "path outside the workspace folder for " + t.botId()));
-                } else if (t.sensitive() && !approve(ctx, t.botId(), tc.args(), extras, trace)) {
+                } else if (!ask && t.sensitive() && !approve(ctx, t.botId(), tc.args(), extras, trace)) {
                     content = JsonLite.write(Map.of("status", "denied", "error", "A person did not approve this action. Do not retry; explain the outcome."));
                     trace.add(Map.of("type", "approval", "tool", t.botId(), "status", "denied"));
                     ctx.warn("Sensitive agent " + t.botId() + " was not approved");
                 } else {
-                    if (t.sensitive()) trace.add(Map.of("type", "approval", "tool", t.botId(), "status", "approved"));
+                    if (!ask && t.sensitive()) trace.add(Map.of("type", "approval", "tool", t.botId(), "status", "approved"));
                     RunResult res = invoker.invoke(t.botId(), toolInputs(t, tc.args(), workspace, credentials, refused));
                     Map<String, Object> payload = res.ok() ? Out.of("status", "success", "outputs", Values.toJsonable(res.outputs()))
                             : Out.of("status", res.status(), "error", Values.toJsonable(res.error()));
@@ -537,10 +582,31 @@ public final class AiAgentPackage {
                     trace.add(Out.of("type", "tool", "tool", t.botId(), "arguments", tc.args(), "status", res.status(), "run_id", res.runId()));
                 }
                 if (content.length() > 8000) content = content.substring(0, 8000) + "...(truncated)";
+                if (ref != null && (approved || !ask)) guard.checkResult(ctx, ref, content, trace);   // 4.7: what goes back to the model
                 messages.add(Map.of("role", "tool", "tool_call_id", tc.id(), "name", tc.name(), "content", content));
             }
         }
         return result("limit_reached", "Stopped after " + maxSteps + " steps without a final answer.", trace, tokens);
+    }
+
+    /** 4.9d: the step's outside tools (registry names), with the names its other tools use kept apart. */
+    static AiAgentOutside outsideTools(ActionContext ctx, Extras extras, Set<String> sensitive, Map<String, Tool> tools, Map<String, FormTool> forms,
+                                       Map<String, Map<String, Object>> mcpTools, AiAgentGuard guard, List<Object> trace) {
+        if (extras.outside() == null || extras.outside().isEmpty()) return AiAgentOutside.NONE;
+        Set<String> taken = new HashSet<>(tools.keySet());
+        taken.addAll(forms.keySet());
+        taken.addAll(mcpTools.keySet());
+        taken.add(KNOWLEDGE_TOOL);
+        return AiAgentOutside.of(ctx, extras.outside(), sensitive, taken, guard, trace);
+    }
+
+    /** 4.7: the tool a call is for, as the tool rules see it; null for a tool the step does not have. */
+    static AiAgentGuard.ToolRef toolRef(String name, Tool t, FormTool ft, Map<String, Object> mcpTool, boolean knowledge) {
+        if (t != null) return AiAgentGuard.ToolRef.agent(t.botId());
+        if (ft != null) return AiAgentGuard.ToolRef.FORM;
+        if (knowledge && name.equals(KNOWLEDGE_TOOL)) return AiAgentGuard.ToolRef.KNOWLEDGE;
+        if (mcpTool != null) return AiAgentGuard.ToolRef.mcp(String.valueOf(mcpTool.get("name")), null);
+        return null;
     }
 
     /** Shows a form to the person and reports what happened to the model; unattended runners have nobody to ask. */

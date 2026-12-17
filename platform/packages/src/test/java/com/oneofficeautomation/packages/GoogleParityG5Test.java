@@ -13,7 +13,7 @@ import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G5 (AA parity, 22 Nov 2026), Google Workspace against a fake Google server: several labels, the oldest first, local
+ * G5 (22 Nov 2026), Google Workspace against a fake Google server: several labels, the oldest first, local
  * time, moving without keeping other labels, a label condition, Drive downloads without a path or with a new name, own
  * Drive rights, an owner hand-over, and the runner's time zone for events.
  */

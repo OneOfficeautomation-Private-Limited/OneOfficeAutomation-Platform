@@ -163,7 +163,7 @@ public final class PdfPackage {
     }
 
     /**
-     * G2 (AA parity, large item): AA's "Extract field": many named areas of a PDF read at once into a Dictionary (an
+     * G2 (large item), "Extract field": many named areas of a PDF read at once into a Dictionary (an
      * invoice number box, a date, a total). Each area is {page, x, y, width, height} in points from the page's top-left
      * corner, as Extract text from area measures them; the Studio area picker writes them.
      */
@@ -459,7 +459,7 @@ public final class PdfPackage {
             if (d.isEncrypted()) d.setAllSecurityToBeRemoved(true);
             PDAcroForm form = d.getDocumentCatalog().getAcroForm();
             if (form == null) throw new ActionException("PDF.NO_FORM", "This PDF has no form fields", "Use a PDF with form fields, or write the text onto the page instead.");
-            // G2 (AA parity): XFA forms. A dynamic one (XFA only) cannot be filled; one with both XFA and normal fields is
+            // G2: XFA forms. A dynamic one (XFA only) cannot be filled; one with both XFA and normal fields is
             // filled through the normal fields and its XFA copy dropped, so every viewer shows the new values
             if (form.xfaIsDynamic())
                 throw new ActionException("PDF.XFA_DYNAMIC", "This is a dynamic XFA form (Adobe LiveCycle), whose fields only Adobe Reader can fill",
@@ -542,7 +542,7 @@ public final class PdfPackage {
             ap.setCanFillInForm(fillForms);
             ap.setCanAssembleDocument(assemble);
             ap.setCanExtractForAccessibility(accessibility);
-            // G2 (AA parity): either password may be left out, not both
+            // G2: either password may be left out, not both
             if ((user == null || user.reveal().isEmpty()) && (owner == null || owner.reveal().isEmpty()))
                 throw new ActionException("PDF.NO_PASSWORD", "Give an opening password, a permissions password, or both", "Fill in user_password or owner_password from the vault.");
             String ownerPw = owner == null || owner.reveal().isEmpty() ? java.util.HexFormat.of().formatHex(new java.security.SecureRandom().generateSeed(24)) : owner.reveal();
@@ -663,7 +663,7 @@ public final class PdfPackage {
         } catch (IOException e) { throw new ActionException("PDF.RENDER_FAILED", e.getMessage(), "Check that the file is a PDF that is not damaged or password-protected."); }
     }
 
-    // G4 (AA parity): OCR's Read text from image and from an address hand PDFs to this toolkit
+    // G4: OCR's Read text from image and from an address hand PDFs to this toolkit
     static {
         com.oneofficeautomation.packages.OcrPackage.pdfOcr = (ctx, path, password, pages, lang, psm, after, before, trim) ->
                 new PdfPackage().readTextOcr(ctx, path, password, pages, lang, psm, 300, after, before, trim);

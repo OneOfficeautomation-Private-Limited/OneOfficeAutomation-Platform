@@ -1,0 +1,3632 @@
+[
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Add or Update Excel Sensitivity Label",
+  "what": "Sets or changes the Microsoft Purview sensitivity label on a workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Append Range",
+  "what": "Adds a table of data after the last used row of a sheet or range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Auto Fill",
+  "what": "Extends a pattern or formula from a source range into a target range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Autofit Range",
+  "what": "Resizes columns and/or rows of a range to fit their contents"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Change Pivot Data Source",
+  "what": "Points an existing pivot table at a different source range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Clear Sheet/Range/Table",
+  "what": "Empties the contents of a whole sheet, a range or a table"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Copy/Paste Range",
+  "what": "Copies a range (values, formats or all) and pastes it to another place"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Create Pivot Table",
+  "what": "Builds a pivot table from a source range or table"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Delete Column",
+  "what": "Removes a column from a sheet or table"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Delete Rows",
+  "what": "Removes chosen rows (all, visible, hidden, duplicates or by index) from a range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Delete Sheet",
+  "what": "Removes a worksheet from the workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Duplicate Sheet",
+  "what": "Makes a copy of a worksheet inside the same workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Export to CSV",
+  "what": "Saves a sheet, range or table to a CSV file"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Fill Range",
+  "what": "Puts the same value or formula into every cell of a range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Filter",
+  "what": "Applies or clears an AutoFilter on a column of a range or table"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Filter Pivot Table",
+  "what": "Filters a pivot table by the values of one field, or clears the filter"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Find First/Last Data Row",
+  "what": "Returns the first and last row numbers that hold data in a range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Find/Replace Value",
+  "what": "Searches a range for a value and optionally replaces it"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "For Each Excel Row",
+  "what": "Loops through each row of a range, table or sheet"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "For Each Excel Sheet",
+  "what": "Loops through every worksheet in a workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Format As Table",
+  "what": "Turns a plain range into a formatted Excel table"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Format Cells",
+  "what": "Sets number format, alignment, font, borders or fill on a range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Get Cell Color",
+  "what": "Returns the background colour of a cell"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Get Excel Chart",
+  "what": "Copies a chart to the clipboard or saves it as an image"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Get Excel Sensitivity Label",
+  "what": "Reads the sensitivity label applied to a workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Get Selected Range",
+  "what": "Returns the address of the range currently selected in Excel"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Insert Column",
+  "what": "Adds a new column to a sheet or table"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Insert Chart",
+  "what": "Creates a chart of a chosen type from a data range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Insert Rows",
+  "what": "Adds blank rows at a given position in a range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Insert Sheet",
+  "what": "Adds a new worksheet to the workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Invoke VBA",
+  "what": "Injects and runs a VBA function from an external file against the workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Lookup",
+  "what": "Uses the Excel LOOKUP function to find a value in a range"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Match Function",
+  "what": "Returns the relative position of a value within a range (MATCH)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Protect Sheet",
+  "what": "Locks a worksheet with an optional password"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Read Cell Formula",
+  "what": "Returns the formula stored in a cell"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Read Cell Value",
+  "what": "Returns the value of a single cell"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Read Range",
+  "what": "Reads a sheet, range or table into a DataTable"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Refresh Excel Data Connections",
+  "what": "Refreshes all external data connections in the workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Refresh Pivot Table",
+  "what": "Recalculates a pivot table from its source data"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Remove Duplicates",
+  "what": "Deletes duplicate rows from a range based on chosen columns"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Rename Sheet",
+  "what": "Changes the name of a worksheet"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Run Spreadsheet Macro",
+  "what": "Runs a macro stored in a macro-enabled workbook, with arguments"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Save Excel File",
+  "what": "Saves pending changes to the workbook"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Save Excel File As",
+  "what": "Saves the workbook under a new name or file type"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Save Excel File As PDF",
+  "what": "Exports the workbook or a sheet to a PDF file"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Select Range",
+  "what": "Selects a range in the open Excel window"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Sort Range",
+  "what": "Sorts a range or table by one or more columns"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Text to Columns",
+  "what": "Splits text in a column into several columns using a delimiter or fixed width"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Unprotect Sheet",
+  "what": "Removes protection from a worksheet"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Update Excel Chart",
+  "what": "Changes the data, title or axes of an existing chart"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Use Excel File",
+  "what": "Container that opens an Excel file so child activities can work on it"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "VLookup",
+  "what": "Finds a value in the first column of a range and returns a value from another column"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Write Cell",
+  "what": "Writes a value or formula to one cell"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Write CSV",
+  "what": "Writes, appends to or reads a CSV file from/to a DataTable"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Modern activities",
+  "activity": "Write DataTable to Excel",
+  "what": "Writes a DataTable into a sheet starting at a given cell"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Excel Application Scope",
+  "what": "Container that opens a workbook in Excel for classic activities (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Append To CSV",
+  "what": "Adds DataTable rows to the end of a CSV file (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Read CSV",
+  "what": "Loads a CSV file into a DataTable (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Write CSV",
+  "what": "Writes, appends to or reads a CSV file from/to a DataTable (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Column",
+  "what": "Removes a column from a sheet or table (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Filter Table",
+  "what": "Applies a filter to a column of an Excel table (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Get Table Range",
+  "what": "Returns the address range occupied by an Excel table (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Insert Column",
+  "what": "Adds a new column to a sheet or table (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Sort Table",
+  "what": "Sorts an Excel table by a column (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Append Range",
+  "what": "Adds a table of data after the last used row of a sheet or range (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Close Workbook",
+  "what": "Closes an open workbook (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Get Cell Color",
+  "what": "Returns the background colour of a cell (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Read Cell",
+  "what": "Reads the value of a single cell (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Read Cell Formula",
+  "what": "Returns the formula stored in a cell (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Read Column",
+  "what": "Reads a column of values starting from a cell (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Read Range",
+  "what": "Reads a sheet, range or table into a DataTable (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Read Row",
+  "what": "Reads a row of values starting from a cell (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Select Range",
+  "what": "Selects a range in the open Excel window (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Set Range Color",
+  "what": "Paints the background of a range with a colour (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Write Cell",
+  "what": "Writes a value or formula to one cell (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Write Range",
+  "what": "Writes a DataTable into a sheet from a starting cell (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Save Workbook",
+  "what": "Saves the workbook open in the scope (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Create Table",
+  "what": "Defines a table over a range (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Get Workbook Sheet",
+  "what": "Returns the name of a sheet by its index (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Get Workbook Sheets",
+  "what": "Returns the list of all sheet names (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Refresh Pivot Table",
+  "what": "Recalculates a pivot table from its source data (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Create Pivot Table",
+  "what": "Builds a pivot table from a source range or table (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Get Selected Range",
+  "what": "Returns the address of the range currently selected in Excel (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Copy Sheet",
+  "what": "Copies a sheet to the same or another workbook (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Range",
+  "what": "Deletes or clears a range of cells (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Auto Fill Range",
+  "what": "Fills a destination range from the pattern in a starting range (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Copy Paste Range",
+  "what": "Copies a range and pastes it to another place (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Execute Macro",
+  "what": "Runs a macro that exists in the workbook (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Insert/Delete Columns",
+  "what": "Adds or removes a number of columns at a position (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Insert/Delete Rows",
+  "what": "Adds or removes a number of rows at a position (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Invoke VBA",
+  "what": "Injects and runs a VBA function from an external file against the workbook (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "LookUp Range",
+  "what": "Searches a range for a value and returns the cell address (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Remove Duplicates Range",
+  "what": "Removes duplicate rows from a range (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Classic activities",
+  "activity": "Excel Process Scope",
+  "what": "Controls how Excel processes are started, reused and closed for the activities inside (classic, inside Excel Application Scope)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Append Range Workbook",
+  "what": "Adds a table of data after the last used row of a sheet or range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Auto Fit Workbook",
+  "what": "Resizes columns and rows to fit their content (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Clear Range Workbook",
+  "what": "Clears the contents of a range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Create New Workbook",
+  "what": "Creates a new empty .xlsx file (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Create Pivot Table Workbook",
+  "what": "Builds a pivot table from a source range or table (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Delete Columns Workbook",
+  "what": "Removes columns from a sheet (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Delete Rows Workbook",
+  "what": "Removes chosen rows (all, visible, hidden, duplicates or by index) from a range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Delete Sheet Workbook",
+  "what": "Removes a worksheet from the workbook (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Duplicate Sheet Workbook",
+  "what": "Makes a copy of a worksheet inside the same workbook (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Fill Range Workbook",
+  "what": "Puts the same value or formula into every cell of a range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Filter Range Workbook",
+  "what": "Filters rows of a range by column criteria (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Find First or Last Data Row Workbook",
+  "what": "Returns the first and last rows that contain data (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Format Range Workbook",
+  "what": "Applies number formats, fonts and alignment to a range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Get Cell Color Workbook",
+  "what": "Returns the background colour of a cell (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Get Sheets Workbook",
+  "what": "Returns the names of all sheets (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Get Table Range Workbook",
+  "what": "Returns the address range occupied by an Excel table (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Insert Chart Workbook",
+  "what": "Creates a chart of a chosen type from a data range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Insert Columns Workbook",
+  "what": "Adds columns at a position (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Insert Image Workbook",
+  "what": "Places an image file into a sheet (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Insert Rows Workbook",
+  "what": "Adds blank rows at a given position in a range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Insert Sheet Workbook",
+  "what": "Adds a new worksheet to the workbook (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Lookup Workbook",
+  "what": "Uses the Excel LOOKUP function to find a value in a range (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Match Function Workbook",
+  "what": "Returns the relative position of a value within a range (MATCH) (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Protect Sheet Workbook",
+  "what": "Locks a worksheet with an optional password (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Read Cell Formula Workbook",
+  "what": "Returns the formula stored in a cell (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Read Cell Workbook",
+  "what": "Reads the value of a single cell (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Read Column Workbook",
+  "what": "Reads a column of values starting from a cell (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Read Range Workbook",
+  "what": "Reads a sheet, range or table into a DataTable (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Read Row Workbook",
+  "what": "Reads a row of values starting from a cell (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Remove Duplicates Workbook",
+  "what": "Deletes duplicate rows from a range based on chosen columns (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Rename Sheet Workbook",
+  "what": "Changes the name of a worksheet (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Set Range Color Workbook",
+  "what": "Paints the background of a range with a colour (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Sort Range Workbook",
+  "what": "Sorts a range or table by one or more columns (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Unprotect Sheet Workbook",
+  "what": "Removes protection from a worksheet (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Update Chart Workbook",
+  "what": "Changes the data or look of an existing chart (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "VLookup Workbook",
+  "what": "Finds a value in the first column of a range and returns a value from another column (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Write Cell Workbook",
+  "what": "Writes a value or formula to one cell (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.Excel.Activities",
+  "category": "Workbook activities",
+  "activity": "Write Range Workbook",
+  "what": "Writes a DataTable into a sheet from a starting cell (file-level, Excel not needed)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities",
+  "activity": "Google Workspace HTTP Request",
+  "what": "Calls any Google Workspace API endpoint with the connection auth"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities",
+  "activity": "Run Script",
+  "what": "Runs a function in a Google Apps Script project"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Create Event",
+  "what": "Creates a Google Calendar event"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Delete Event",
+  "what": "Deletes a Google Calendar event"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Forward Event",
+  "what": "Forwards an event invitation to other people (Google Calendar)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "For Each Event",
+  "what": "Loops through calendar events in a time window (Google Calendar)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Respond to Event Invitation",
+  "what": "Accepts, declines or tentatively accepts an invitation (Google Calendar)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Update Event",
+  "what": "Changes details of an existing calendar event (Google Calendar)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Get Event List",
+  "what": "Returns events from a calendar matching filters (Google Calendar)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Get Event by ID",
+  "what": "Fetches one calendar event by its id (Google Calendar)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Get Calendars",
+  "what": "Lists the calendars the account can access (Google Calendar)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Apply File Labels",
+  "what": "Adds Drive labels to a file (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Clear File Label Fields",
+  "what": "Empties field values of a Drive label on a file (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Copy File",
+  "what": "Copies a file to another folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Create Folder",
+  "what": "Creates a new folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Delete File or Folder",
+  "what": "Deletes a file or folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Delete File or Folder Permission",
+  "what": "Removes a sharing permission from a file or folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Download File",
+  "what": "Downloads a file to the local machine (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "File or Folder Exists",
+  "what": "Checks whether a file or folder exists (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "For Each File or Folder",
+  "what": "Loops through files and folders in a location (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Get Drive Labels",
+  "what": "Lists the label definitions available in Drive (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Get File or Folder Info",
+  "what": "Returns details of a file or folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Get File Labels",
+  "what": "Returns the labels applied to a file (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Get File/Folder",
+  "what": "Gets a file or folder object by path, URL or id (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Get File List",
+  "what": "Returns files and folders matching search filters (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Get File or Folder Permissions",
+  "what": "Lists who has access to a file or folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Move File",
+  "what": "Moves a file to another folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Remove File Labels",
+  "what": "Removes Drive labels from a file (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Rename File or Folder",
+  "what": "Changes the name of a file or folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Share File or Folder",
+  "what": "Grants people access to a file or folder (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Update File or Folder Permission",
+  "what": "Changes the role on an existing sharing permission (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Drive activities",
+  "activity": "Upload Files",
+  "what": "Uploads one or more local files (Google Drive)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Apply Gmail Labels",
+  "what": "Adds labels to a Gmail message"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Archive Email",
+  "what": "Archives a Gmail message"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Delete Email",
+  "what": "Deletes a Gmail message"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Download Email",
+  "what": "Saves an email locally as an .eml file (Gmail)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Download Email Attachments",
+  "what": "Saves the attachments of an email locally (Gmail)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "For Each Email",
+  "what": "Loops through Gmail messages matching filters"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Forward Email",
+  "what": "Forwards a Gmail message"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Get Email by ID",
+  "what": "Fetches one Gmail message by id"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Get Email List",
+  "what": "Returns Gmail messages matching filters"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Get Gmail Labels List",
+  "what": "Lists all Gmail labels in the account"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Get Email Thread",
+  "what": "Returns all messages in a Gmail conversation"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Get Newest Email",
+  "what": "Returns the most recent Gmail message matching filters"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Get Single Gmail Label",
+  "what": "Returns one Gmail label by name or id"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Mark Email as Read/Unread",
+  "what": "Flags a Gmail message as read or unread"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Move Email",
+  "what": "Moves a Gmail message to another label/folder"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Remove Gmail Labels",
+  "what": "Removes labels from a Gmail message"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Reply to Email",
+  "what": "Replies to a Gmail message"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Send Email",
+  "what": "Sends an email from Gmail"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Turn On Automatic Replies",
+  "what": "Switches on the out-of-office auto reply (Gmail)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Gmail activities",
+  "activity": "Turn Off Automatic Replies",
+  "what": "Switches off the out-of-office auto reply (Gmail)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Add Sheet",
+  "what": "Adds a new sheet (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Auto Fill Range",
+  "what": "Fills a destination range from the pattern in a starting range (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Copy Paste Range",
+  "what": "Copies a range and pastes it to another place (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Create Spreadsheet",
+  "what": "Creates a new spreadsheet file (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Delete Column",
+  "what": "Removes a column from a sheet or table (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Delete Range",
+  "what": "Deletes or clears a range of cells (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Delete Rows",
+  "what": "Removes rows from a sheet (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Delete Sheet",
+  "what": "Removes a sheet from the spreadsheet (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "For Each Row in Spreadsheet",
+  "what": "Loops through each row of a Google Sheet"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "For Each Sheet in Spreadsheet",
+  "what": "Loops through each sheet of a Google spreadsheet"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Get Cell Color",
+  "what": "Returns the background colour of a cell (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Read Cell",
+  "what": "Reads the value of a single cell (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Read Column",
+  "what": "Reads a column of values starting from a cell (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Read Range",
+  "what": "Reads a sheet, range or table into a DataTable (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Read Row",
+  "what": "Reads a row of values starting from a cell (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Rename Sheet",
+  "what": "Changes the name of a worksheet (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Set Range Color",
+  "what": "Paints the background of a range with a colour (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Write Cell",
+  "what": "Writes a value or formula to one cell (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Write Range",
+  "what": "Writes a DataTable into a sheet from a starting cell (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Write Row",
+  "what": "Writes a list of values across a row (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Sheets activities",
+  "activity": "Write Column",
+  "what": "Writes a list of values down a column (Google Sheets)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Create Document",
+  "what": "Creates a new Google Doc"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Delete Text",
+  "what": "Removes text from a Google Doc"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Fill Document Template",
+  "what": "Fills placeholders in a template Doc with values (Google Docs)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Find and Replace Text",
+  "what": "Finds and replaces text in a Google Doc"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Get Document Data",
+  "what": "Returns content and metadata of a Google Doc"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Insert Image",
+  "what": "Inserts an image into a Google Doc"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Read Text",
+  "what": "Reads the text of a Google Doc"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Docs activities",
+  "activity": "Write Text",
+  "what": "Writes text into a Google Doc at a position"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Create Task",
+  "what": "Creates a task (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Create Task List",
+  "what": "Creates a new Google Tasks list"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Complete Task",
+  "what": "Marks a task as done (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Delete Task",
+  "what": "Deletes a task (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Delete Task List",
+  "what": "Deletes a Google Tasks list"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Get Task",
+  "what": "Returns one task by id (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Get Tasks or Subtasks",
+  "what": "Returns the tasks or subtasks of a list (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Get Task List",
+  "what": "Returns one task list (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Get Task Lists",
+  "what": "Returns all task lists (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Rename Task List",
+  "what": "Renames a Google Tasks list"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Tasks activities",
+  "activity": "Update Task",
+  "what": "Changes the details of a task (Google Tasks)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Forms activities",
+  "activity": "Get Form Info",
+  "what": "Returns the structure and settings of a Google Form"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Forms activities",
+  "activity": "Get Form Response List",
+  "what": "Returns the responses submitted to a Google Form"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Forms activities",
+  "activity": "Form Response Created",
+  "what": "Trigger that fires when a Google Form gets a new response"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Activities > Forms activities",
+  "activity": "Form Response Updated",
+  "what": "Trigger that fires when a Google Form response is edited"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Created",
+  "what": "Trigger that fires when a calendar event is created (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Received",
+  "what": "Trigger that fires when an event invitation is received (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Updated",
+  "what": "Trigger that fires when a calendar event changes (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Replied",
+  "what": "Trigger that fires when an attendee responds to an event (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "File Created",
+  "what": "Trigger that fires when a new file appears in a watched folder (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Folder Created",
+  "what": "Trigger that fires when a new folder is created (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "File Updated",
+  "what": "Trigger that fires when a watched file is modified (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Email Received",
+  "what": "Trigger that fires when a new email arrives (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Email Sent",
+  "what": "Trigger that fires when an email is sent from the mailbox (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Sheet Created",
+  "what": "Trigger that fires when a new sheet is added to a spreadsheet (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Cell in Sheet Updated",
+  "what": "Trigger that fires when a cell in a watched sheet changes (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Row Added to the Bottom of a Sheet",
+  "what": "Trigger that fires when a row is appended to a sheet (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Task Created",
+  "what": "Trigger that fires when a new task is created (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Trigger activities",
+  "activity": "Task Completed",
+  "what": "Trigger that fires when a task is marked complete (Google Workspace)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Created and Resume",
+  "what": "Pauses the job until \"calendar event created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Received and Resume",
+  "what": "Pauses the job until \"calendar event received\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Replied and Resume",
+  "what": "Pauses the job until \"calendar event replied\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Updated and Resume",
+  "what": "Pauses the job until \"calendar event updated\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Email Received and Resume",
+  "what": "Pauses the job until \"email received\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Email Sent and Resume",
+  "what": "Pauses the job until \"email sent\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for File Created and Resume",
+  "what": "Pauses the job until \"file created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for File Updated and Resume",
+  "what": "Pauses the job until \"file updated\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Folder Created and Resume",
+  "what": "Pauses the job until \"folder created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Sheet Created and Resume",
+  "what": "Pauses the job until \"sheet created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Sheet Cell Updated and Resume",
+  "what": "Pauses the job until \"sheet cell updated\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Row Added to the Bottom of a Sheet",
+  "what": "Pauses the job until \"row added to the bottom of a sheet\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Task Created and Resume",
+  "what": "Pauses the job until \"task created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Task Completed and Resume",
+  "what": "Pauses the job until \"task completed\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Add Attendee",
+  "what": "Adds a guest to a calendar event (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Create Event",
+  "what": "Creates a Google Calendar event (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Event",
+  "what": "Deletes a Google Calendar event (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Modify Event",
+  "what": "Changes an existing calendar event (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Search Events",
+  "what": "Finds calendar events matching criteria (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Use Google Drive",
+  "what": "Classic container for Google Drive activities"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Share File",
+  "what": "Gives a user access to a Drive file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Delete File Permission",
+  "what": "Removes a permission from a Drive file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get File Permissions",
+  "what": "Lists permissions on a Drive file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Update File Permission",
+  "what": "Changes a permission on a Drive file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Copy File",
+  "what": "Copies a file to another folder (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Create Folder",
+  "what": "Creates a new folder (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Delete File",
+  "what": "Deletes a Drive file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Download File",
+  "what": "Downloads a file to the local machine (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Find Files and Folders",
+  "what": "Searches Drive for files and folders (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get File Info",
+  "what": "Returns metadata of a Drive file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Move File",
+  "what": "Moves a file to another folder (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Upload File",
+  "what": "Uploads a local file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Create Document",
+  "what": "Creates a new Google Doc (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Create New Spreadsheet",
+  "what": "Creates a new Google spreadsheet (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get Mail Messages",
+  "what": "Retrieves Gmail messages matching a query (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Send Mail Messages",
+  "what": "Sends an email through Gmail (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Change Labels",
+  "what": "Adds or removes labels on a Gmail message (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Use Google Spreadsheet",
+  "what": "Classic container that opens a Google spreadsheet"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Add Delete Columns",
+  "what": "Adds or removes columns in a sheet (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Add Delete Rows",
+  "what": "Adds or removes rows in a sheet (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Auto Fill Range",
+  "what": "Fills a destination range from the pattern in a starting range (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Add New Sheet",
+  "what": "Adds a sheet to the spreadsheet (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Append Row",
+  "what": "Adds a row of values after the last used row (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Batch Spreadsheet Updates",
+  "what": "Sends several spreadsheet changes in one API call (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Copy Sheet",
+  "what": "Copies a sheet to the same or another workbook (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Copy Paste Range",
+  "what": "Copies a range and pastes it to another place (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Range",
+  "what": "Deletes or clears a range of cells (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Sheet",
+  "what": "Removes a sheet from the spreadsheet (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get Cell Color",
+  "what": "Returns the background colour of a cell (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get Sheets",
+  "what": "Returns the names of all sheets (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Read Cell",
+  "what": "Reads the value of a single cell (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Read Column",
+  "what": "Reads a column of values starting from a cell (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Read Range",
+  "what": "Reads a sheet, range or table into a DataTable (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Read Row",
+  "what": "Reads a row of values starting from a cell (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Rename Sheet",
+  "what": "Changes the name of a worksheet (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Write Cell",
+  "what": "Writes a value or formula to one cell (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Write Range",
+  "what": "Writes a DataTable into a sheet from a starting cell (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Clear Range",
+  "what": "Clears the contents of a range (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Download Spreadsheet",
+  "what": "Downloads a Google spreadsheet as an Excel/CSV file (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Use Google Document",
+  "what": "Classic container that opens a Google Doc"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Batch Document Updates",
+  "what": "Sends several document edits in one API call (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get Document",
+  "what": "Returns the content of a Google Doc (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get Text Index",
+  "what": "Finds the character index of text in a Doc (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Insert Text",
+  "what": "Inserts text into a Doc at an index (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Replace Text",
+  "what": "Replaces matching text in a Doc (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Read All Text",
+  "what": "Reads all the text of a Google Doc (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Create Script Project",
+  "what": "Creates a new Apps Script project (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Get Project Content",
+  "what": "Returns the files of an Apps Script project (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Upload Script File",
+  "what": "Uploads a script file into an Apps Script project (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Create Deployment",
+  "what": "Deploys a version of an Apps Script project (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Run Script",
+  "what": "Runs a function in a Google Apps Script project (classic, inside Google Workspace Scope)"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Archive Email",
+  "what": "Moves an email to the Archive folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Delete Email",
+  "what": "Deletes an email from the mailbox"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "For Each Email",
+  "what": "Loops through emails in a folder that match filters"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Forward Email",
+  "what": "Forwards an email to new recipients"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Get Email By Id",
+  "what": "Fetches one email using its unique id"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Get Mail Message from File",
+  "what": "Loads a saved .eml/.msg file as a mail message object"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Mark Email as Read/Unread",
+  "what": "Flags an email as read or unread"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Move Email",
+  "what": "Moves an email to another folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Reply to Email",
+  "what": "Replies (or replies all) to an email"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Save Email",
+  "what": "Saves an email to disk as a file"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Save Email Attachments",
+  "what": "Saves the attachments of an email to a folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Send Calendar Invite",
+  "what": "Sends a meeting invitation by email"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Send Email",
+  "what": "Composes and sends an email with optional attachments"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Use Desktop Outlook App",
+  "what": "Container that connects to the installed Outlook client and an account"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Use Outlook 365",
+  "what": "Container that connects to an Outlook 365 mailbox"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Gmail and Outlook",
+  "activity": "Use Gmail",
+  "what": "Container that connects to a Gmail mailbox"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Delete Outlook Mail Message",
+  "what": "Deletes a message in desktop Outlook"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Get Outlook Mail Messages",
+  "what": "Reads messages from a desktop Outlook folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Mark Outlook Mail As Read/Unread",
+  "what": "Flags a desktop Outlook message as read or unread"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Move Outlook Mail Message",
+  "what": "Moves a desktop Outlook message to another folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Outlook Mail Messages Trigger",
+  "what": "Watches desktop Outlook and runs actions when matching mail arrives or is sent"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Reply To Outlook Mail Message",
+  "what": "Replies to a desktop Outlook message"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Save Outlook Mail Message",
+  "what": "Saves a desktop Outlook message to a file"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Send Outlook Mail Message",
+  "what": "Sends an email through the desktop Outlook client"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Outlook Desktop",
+  "activity": "Set Outlook Mail Categories",
+  "what": "Assigns colour categories to a desktop Outlook message"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Exchange Server",
+  "activity": "Create Exchange Draft",
+  "what": "Creates a draft message in an Exchange mailbox"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Exchange Server",
+  "activity": "Delete Exchange Mail Message",
+  "what": "Deletes a message from Exchange"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Exchange Server",
+  "activity": "Exchange Scope",
+  "what": "Container that connects to an Exchange server for the activities inside"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Exchange Server",
+  "activity": "Get Exchange Mail Messages",
+  "what": "Reads messages from an Exchange folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Exchange Server",
+  "activity": "Move Exchange Mail Message",
+  "what": "Moves an Exchange message to another folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Exchange Server",
+  "activity": "Save Exchange Attachments",
+  "what": "Saves the attachments of an Exchange message"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Microsoft Exchange Server",
+  "activity": "Send Exchange Mail Message",
+  "what": "Sends an email through Exchange"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > IBM Notes",
+  "activity": "Delete IBM Notes Mail Message",
+  "what": "Deletes a message in IBM (Lotus) Notes"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > IBM Notes",
+  "activity": "Get IBM Notes Mail Messages",
+  "what": "Reads messages from an IBM (Lotus) Notes folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > IBM Notes",
+  "activity": "Move IBM Notes Mail Message",
+  "what": "Moves an IBM (Lotus) Notes message to another folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > IBM Notes",
+  "activity": "Send IBM Notes Mail Message",
+  "what": "Sends an email through IBM (Lotus) Notes"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > SMTP, IMAP, and POP3",
+  "activity": "Delete IMAP Email",
+  "what": "Deletes a message on an IMAP server"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > SMTP, IMAP, and POP3",
+  "activity": "Get IMAP Email List",
+  "what": "Retrieves messages from an IMAP server folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > SMTP, IMAP, and POP3",
+  "activity": "Move IMAP Email",
+  "what": "Moves a message to another folder on an IMAP server"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > SMTP, IMAP, and POP3",
+  "activity": "Get POP3 Email List",
+  "what": "Downloads messages from a POP3 server"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > SMTP, IMAP, and POP3",
+  "activity": "Send SMTP Mail Message",
+  "what": "Sends an email through an SMTP server"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Common",
+  "activity": "Create HTML Content",
+  "what": "Builds an HTML email body with variables and formatting"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Common",
+  "activity": "Save Attachments",
+  "what": "Saves the attachments of a mail message to a folder"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Activities > Common",
+  "activity": "Save Mail Message",
+  "what": "Saves a mail message to disk as .eml"
+ },
+ {
+  "package": "UiPath.Mail.Activities",
+  "category": "Trigger activities",
+  "activity": "IMAP Email Received",
+  "what": "Trigger that starts a process when a new IMAP email arrives"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities",
+  "activity": "Microsoft 365 HTTP Request",
+  "what": "Calls any Microsoft Graph endpoint with the connection auth"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities",
+  "activity": "List All Records",
+  "what": "Pages through a Microsoft 365 object list and returns all records"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Create Event",
+  "what": "Creates a calendar event (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Delete Event",
+  "what": "Deletes a calendar event (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Find Meeting Times",
+  "what": "Suggests meeting slots when attendees are free (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "For Each Event",
+  "what": "Loops through calendar events in a time window (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Forward Event",
+  "what": "Forwards an event invitation to other people (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Get Calendars",
+  "what": "Lists the calendars the account can access (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Get Event by ID",
+  "what": "Fetches one calendar event by id (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Get Event List",
+  "what": "Returns events from a calendar matching filters (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Respond To Event Invitation",
+  "what": "Accepts, declines or tentatively accepts an invitation (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Calendar activities",
+  "activity": "Update Event",
+  "what": "Changes details of an existing event (Outlook calendar)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Add Sheet",
+  "what": "Adds a new sheet (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Copy Range",
+  "what": "Copies a range to another place (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Create Table",
+  "what": "Defines a table over a range (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Create Workbook",
+  "what": "Creates a new Excel workbook in OneDrive/SharePoint"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Delete Column",
+  "what": "Removes a column from a sheet or table (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Delete Sheet",
+  "what": "Removes a worksheet from the workbook (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Delete Range",
+  "what": "Deletes or clears a range of cells (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Delete Rows",
+  "what": "Removes rows from a worksheet (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "For Each Row in Workbook",
+  "what": "Loops through each row of an online worksheet (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "For Each Sheet in Workbook",
+  "what": "Loops through each sheet of an online workbook (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Get Cell Color",
+  "what": "Returns the background colour of a cell (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Read Cell",
+  "what": "Reads the value of a single cell (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Read Column",
+  "what": "Reads a column of values starting from a cell (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Read Range",
+  "what": "Reads a sheet, range or table into a DataTable (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Read Row",
+  "what": "Reads a row of values starting from a cell (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Rename Sheet",
+  "what": "Changes the name of a worksheet (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Set Range Color",
+  "what": "Paints the background of a range with a colour (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "VLookup Range",
+  "what": "Looks up a value in a range VLOOKUP-style (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Write Cell",
+  "what": "Writes a value or formula to one cell (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Write Column",
+  "what": "Writes a list of values down a column (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Write Range",
+  "what": "Writes a DataTable into a sheet from a starting cell (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Excel Online activities",
+  "activity": "Write Row",
+  "what": "Writes a list of values across a row (Excel Online)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Assign Sensitivity Label",
+  "what": "Applies a sensitivity label to a file (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Create Folder",
+  "what": "Creates a new folder (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Copy File/Folder",
+  "what": "Copies a file or folder to another location (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Delete File or Folder",
+  "what": "Deletes a file or folder (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Download File",
+  "what": "Downloads a file to the local machine (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "File Check-in/Check-out",
+  "what": "Checks a SharePoint file out for editing or back in (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "File or Folder Exists",
+  "what": "Checks whether a file or folder exists (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "For Each File or Folder",
+  "what": "Loops through files and folders in a location (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Get File/Folder",
+  "what": "Gets a file or folder object by path, URL or id (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Get File or Folder Metadata",
+  "what": "Reads SharePoint column values of a file or folder (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Get Sensitivity Labels",
+  "what": "Lists available sensitivity labels (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Get File or Folder List",
+  "what": "Returns files and folders matching filters (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Move File/Folder",
+  "what": "Moves a file or folder (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Rename file or folder",
+  "what": "Changes the name of a file or folder (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Share File/Folder",
+  "what": "Creates a sharing link or invites people to a file or folder (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Upload Files",
+  "what": "Uploads one or more local files (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Files activities",
+  "activity": "Update File or Folder Metadata",
+  "what": "Writes SharePoint column values on a file or folder (OneDrive/SharePoint)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Archive Email",
+  "what": "Moves an email to the Archive folder (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Assign Sensitivity Label To Email",
+  "what": "Applies a sensitivity label to an email (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Delete Email",
+  "what": "Deletes an email (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Download Email",
+  "what": "Saves an email locally as an .eml file (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Download Email Attachments",
+  "what": "Saves the attachments of an email locally (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "List Email Attachments",
+  "what": "Lists the attachments of an email without downloading (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "For Each Email",
+  "what": "Loops through emails matching filters (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Forward Email",
+  "what": "Forwards an email (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Get Email By ID",
+  "what": "Fetches one email by id (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Get Email Folders List",
+  "what": "Lists the mail folders of the mailbox (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Get Email List",
+  "what": "Returns emails matching filters (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Get Email Thread",
+  "what": "Returns all messages in a conversation (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Get Newest Email",
+  "what": "Returns the most recent email matching filters (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Mark Email as Read or Unread",
+  "what": "Flags an email as read or unread (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Move Email",
+  "what": "Moves an email to another folder (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Reply to Email",
+  "what": "Replies or replies all to an email (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Send Draft Email",
+  "what": "Sends an existing draft (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Send Email",
+  "what": "Sends an email, or saves it as a draft (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Set Email Categories",
+  "what": "Assigns categories to an email (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Turn On Automatic Replies",
+  "what": "Switches on the out-of-office auto reply (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > Outlook activities",
+  "activity": "Turn Off Automatic Replies",
+  "what": "Switches off the out-of-office auto reply (Outlook 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "Add List Item",
+  "what": "Adds an item to a SharePoint list"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "Bulk Add List Items",
+  "what": "Adds many items to a SharePoint list from a DataTable"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "Delete List Items",
+  "what": "Deletes items from a SharePoint list"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "For Each List",
+  "what": "Loops through the lists of a SharePoint site"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "For Each List Item",
+  "what": "Loops through items of a SharePoint list"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "Get List Info",
+  "what": "Returns the columns and settings of a SharePoint list"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "Get List Items",
+  "what": "Returns items of a SharePoint list matching a query"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "Get Single List Item",
+  "what": "Returns one SharePoint list item by id"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Activities > SharePoint Lists activities",
+  "activity": "Update Single List Item",
+  "what": "Changes fields of one SharePoint list item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Created",
+  "what": "Trigger that fires when a calendar event is created (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Received",
+  "what": "Trigger that fires when an event invitation is received (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Replied",
+  "what": "Trigger that fires when an attendee responds to an event (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Calendar Event Updated",
+  "what": "Trigger that fires when a calendar event changes (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Cell in Worksheet Updated",
+  "what": "Trigger that fires when a cell in a watched worksheet changes (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Email Received",
+  "what": "Trigger that fires when a new email arrives (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Email Sent",
+  "what": "Trigger that fires when an email is sent from the mailbox (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "File Created",
+  "what": "Trigger that fires when a new file appears in a watched folder (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "File Updated",
+  "what": "Trigger that fires when a watched file is modified (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "List Item Added",
+  "what": "Trigger that fires when an item is added to a SharePoint list (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "List Item Updated",
+  "what": "Trigger that fires when a SharePoint list item changes (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Row Added to the Bottom of a Table",
+  "what": "Trigger that fires when a row is appended to an Excel table (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Trigger activities",
+  "activity": "Worksheet Created",
+  "what": "Trigger that fires when a worksheet is added to a workbook (Microsoft 365)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Created and Resume",
+  "what": "Pauses the job until \"calendar event created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Received and Resume",
+  "what": "Pauses the job until \"calendar event received\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Replied and Resume",
+  "what": "Pauses the job until \"calendar event replied\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Calendar Event Updated and Resume",
+  "what": "Pauses the job until \"calendar event updated\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Cell in Worksheet Updated and Resume",
+  "what": "Pauses the job until \"cell in worksheet updated\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Email Received and Resume",
+  "what": "Pauses the job until \"email received\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Email Sent and Resume",
+  "what": "Pauses the job until \"email sent\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for File Created and Resume",
+  "what": "Pauses the job until \"file created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for File Updated and Resume",
+  "what": "Pauses the job until \"file updated\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Row Added to the Bottom of a Table and Resume",
+  "what": "Pauses the job until \"row added to the bottom of a table\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for List Item Added and Resume",
+  "what": "Pauses the job until \"list item added\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for List Item Updated and Resume",
+  "what": "Pauses the job until \"list item updated\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Persistence activities",
+  "activity": "Wait for Worksheet Created and Resume",
+  "what": "Pauses the job until \"worksheet created\" happens, then resumes with the item"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Microsoft 365 Scope",
+  "what": "Classic container that authenticates to Microsoft 365 (Graph) for child activities"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Add Sheet",
+  "what": "Adds a new sheet (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Append Range",
+  "what": "Adds a table of data after the last used row of a sheet or range (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Clear Range",
+  "what": "Clears the contents of a range (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Copy Range",
+  "what": "Copies a range to another place (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Copy Sheet",
+  "what": "Copies a sheet to the same or another workbook (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Workbook",
+  "what": "Creates a new Excel workbook in OneDrive/SharePoint (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Range",
+  "what": "Deletes or clears a range of cells (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Sheet",
+  "what": "Removes a worksheet from the workbook (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Cell Color",
+  "what": "Returns the background colour of a cell (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Sheets",
+  "what": "Returns the names of all sheets (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Read Cell",
+  "what": "Reads the value of a single cell (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Read Column",
+  "what": "Reads a column of values starting from a cell (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Read Range",
+  "what": "Reads a sheet, range or table into a DataTable (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Read Row",
+  "what": "Reads a row of values starting from a cell (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Rename Sheet",
+  "what": "Changes the name of a worksheet (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Write Cell",
+  "what": "Writes a value or formula to one cell (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Write Range",
+  "what": "Writes a DataTable into a sheet from a starting cell (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Set Range Color",
+  "what": "Paints the background of a range with a colour (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Table",
+  "what": "Defines a table over a range (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Table Range",
+  "what": "Returns the address range occupied by an Excel table (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Insert Column",
+  "what": "Adds a new column to a sheet or table (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Column",
+  "what": "Removes a column from a sheet or table (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Insert Rows",
+  "what": "Adds blank rows at a given position in a range (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Rows",
+  "what": "Removes rows from a worksheet (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "VLookup Range",
+  "what": "Looks up a value in a range VLOOKUP-style (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Use OneDrive & SharePoint",
+  "what": "Classic container for OneDrive/SharePoint file activities"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Copy File/Folder",
+  "what": "Copies a file or folder to another location (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Folder",
+  "what": "Creates a new folder (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete File/Folder",
+  "what": "Deletes a file or folder (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Download File",
+  "what": "Downloads a file to the local machine (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Export File as PDF",
+  "what": "Converts an Office file in OneDrive/SharePoint to PDF (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Find Files And Folders",
+  "what": "Searches OneDrive/SharePoint for files and folders (deprecated) (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get File/Folder",
+  "what": "Gets a file or folder object by path, URL or id (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Move File/Folder",
+  "what": "Moves a file or folder (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Upload File",
+  "what": "Uploads a local file (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Share File/Folder",
+  "what": "Creates a sharing link or invites people to a file or folder (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "For Each File/Folder",
+  "what": "Loops through files and folders in a location (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Forward Mail",
+  "what": "Forwards an Outlook message (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Find Meeting Times",
+  "what": "Suggests meeting slots when attendees are free (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Mail",
+  "what": "Retrieves Outlook messages from a folder (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Move Mail",
+  "what": "Moves an Outlook message to another folder (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Send Mail",
+  "what": "Sends an Outlook email (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Reply to Mail",
+  "what": "Replies to an Outlook message (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Mail",
+  "what": "Deletes an Outlook message (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Set Mail Categories",
+  "what": "Sets categories on an Outlook message (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Add Attachment",
+  "what": "Attaches a file to a calendar event (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Add Attendee",
+  "what": "Adds a guest to a calendar event (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Add Location",
+  "what": "Adds a location to a calendar event (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Event",
+  "what": "Creates a calendar event (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Event",
+  "what": "Deletes a calendar event (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Calendars",
+  "what": "Lists the calendars the account can access (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Modify Event",
+  "what": "Changes an existing calendar event (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "RSVP",
+  "what": "Responds to a calendar invitation (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Search Events",
+  "what": "Finds calendar events matching criteria (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Group",
+  "what": "Creates a Microsoft 365 group (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Group",
+  "what": "Deletes a Microsoft 365 group (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Group",
+  "what": "Returns details of a Microsoft 365 group (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "List Groups",
+  "what": "Lists Microsoft 365 groups (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Bucket",
+  "what": "Creates a bucket in a Planner plan (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Bucket",
+  "what": "Deletes a Planner bucket (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "List Buckets",
+  "what": "Lists the buckets of a Planner plan (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "List Bucket Tasks",
+  "what": "Lists the tasks in a Planner bucket (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Plan",
+  "what": "Creates a Planner plan for a group (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Plan",
+  "what": "Returns details of a Planner plan (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "List Plans",
+  "what": "Lists the Planner plans of a group (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Create Task",
+  "what": "Creates a task (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete Task",
+  "what": "Deletes a task (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get Task",
+  "what": "Returns one task by id (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "List Tasks",
+  "what": "Lists the tasks of a Planner plan (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Update Task",
+  "what": "Changes the details of a task (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "For Each List",
+  "what": "Loops through the lists of a SharePoint site (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get List Info",
+  "what": "Returns the columns and settings of a SharePoint list (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "For Each List Item",
+  "what": "Loops through items of a SharePoint list (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Delete List Item",
+  "what": "Deletes a SharePoint list item (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Add List Items",
+  "what": "Adds items to a SharePoint list (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Update List Item",
+  "what": "Updates a SharePoint list item (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.MicrosoftOffice365.Activities",
+  "category": "Classic activities",
+  "activity": "Get List Items",
+  "what": "Returns items of a SharePoint list matching a query (classic, inside Microsoft 365 Scope)"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Add or Update Powerpoint Sensitivity Label",
+  "what": "Sets or changes the sensitivity label on a presentation"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Add Data Table to Slide",
+  "what": "Inserts a DataTable as a table on a slide"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Add File to Slide",
+  "what": "Embeds a file as an object on a slide"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Add Image or Video to Slide",
+  "what": "Places an image or video on a slide"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Add New Slide",
+  "what": "Adds a slide using a chosen layout"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Add Text to Slide",
+  "what": "Puts text into a placeholder or shape on a slide"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Copy Paste Slide",
+  "what": "Copies or moves a slide within or between presentations"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Create New PowerPoint Document",
+  "what": "Creates a new blank presentation file"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Delete Slide",
+  "what": "Removes a slide from the presentation"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Format Slide Content",
+  "what": "Changes formatting, order or name of an item on a slide"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Get Powerpoint Sensitivity Label",
+  "what": "Reads the sensitivity label on a presentation"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Paste Item Into Slide",
+  "what": "Pastes clipboard content onto a slide"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Replace Text in Presentation",
+  "what": "Finds and replaces text across all slides"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Run Presentation Macro",
+  "what": "Runs a macro stored in a macro-enabled presentation"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Save PowerPoint File As",
+  "what": "Saves the presentation under a new name or format"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Save Presentation as PDF",
+  "what": "Exports the presentation to PDF"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "Activities",
+  "activity": "Use PowerPoint Presentation",
+  "what": "Container that opens a presentation for the activities inside"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "OpenXML Activities",
+  "activity": "Add New Slide OpenXML",
+  "what": "Adds a slide using a chosen layout (OpenXML, PowerPoint not needed)"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "OpenXML Activities",
+  "activity": "Add Text to Slide OpenXML",
+  "what": "Puts text into a placeholder or shape on a slide (OpenXML, PowerPoint not needed)"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "OpenXML Activities",
+  "activity": "Replace Text in Presentation OpenXML",
+  "what": "Finds and replaces text across all slides (OpenXML, PowerPoint not needed)"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "OpenXML Activities",
+  "activity": "Delete Slide OpenXML",
+  "what": "Removes a slide from the presentation (OpenXML, PowerPoint not needed)"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "OpenXML Activities",
+  "activity": "Add Image or Video to Slide OpenXML",
+  "what": "Places an image or video on a slide (OpenXML, PowerPoint not needed)"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "OpenXML Activities",
+  "activity": "Add Data Table to Slide OpenXML",
+  "what": "Inserts a DataTable as a table on a slide (OpenXML, PowerPoint not needed)"
+ },
+ {
+  "package": "UiPath.Presentations.Activities",
+  "category": "OpenXML Activities",
+  "activity": "Format Slide Content OpenXML",
+  "what": "Changes formatting, order or name of an item on a slide (OpenXML, PowerPoint not needed)"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Word Application Scope / Use Word File",
+  "what": "Container that opens a Word document for the activities inside"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Add or Update Word Sensitivity Label",
+  "what": "Sets or changes the sensitivity label on a Word document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Add Hyperlink to Document",
+  "what": "Inserts a link at a chosen place in the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Add Picture",
+  "what": "Inserts an image at a chosen place in the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Add Comment (Desktop)",
+  "what": "Adds a review comment to text using installed Word"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Add Comment (Cross-platform)",
+  "what": "Adds a review comment to text without needing Word installed"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Append Text",
+  "what": "Adds text to the end of the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Create New Document",
+  "what": "Creates a new blank Word document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Disable Track Changes",
+  "what": "Turns off revision tracking in the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Enable Track Changes",
+  "what": "Turns on revision tracking in the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Get Word Sensitivity Label",
+  "what": "Reads the sensitivity label on a Word document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Insert DataTable in Document",
+  "what": "Inserts a DataTable as a Word table at a chosen place"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Paste Chart/Picture Into Document",
+  "what": "Pastes a chart or image from the clipboard into the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Read Text",
+  "what": "Returns all the text of the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Replace Picture",
+  "what": "Swaps every picture with a given alt text for another image"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Replace Text in Document",
+  "what": "Finds text and replaces it throughout the document"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Save Document As",
+  "what": "Saves the document under a new name or format"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Save Document as PDF",
+  "what": "Exports the document to PDF"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Set Bookmark Content",
+  "what": "Replaces the text inside a named bookmark"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "Activities",
+  "activity": "Set Content Property",
+  "what": "Sets a document property such as title, author or a custom field"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "System activities",
+  "activity": "Append Text",
+  "what": "Adds text to the end of the document (file-level, Word not needed)"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "System activities",
+  "activity": "Read Text",
+  "what": "Returns all the text of the document (file-level, Word not needed)"
+ },
+ {
+  "package": "UiPath.Word.Activities",
+  "category": "System activities",
+  "activity": "Replace Text in Document",
+  "what": "Finds text and replaces it throughout the document (file-level, Word not needed)"
+ },
+ {
+  "package": "UiPath.GSuite.Activities",
+  "category": "Classic activities",
+  "activity": "Google Workspace Scope",
+  "what": "Classic container that authenticates to Google Workspace for child activities"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Convert Email to PDF",
+  "what": "Renders an email message as a PDF file"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Convert HTML to PDF",
+  "what": "Renders HTML content or a file as PDF"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Convert Text to PDF",
+  "what": "Writes plain text into a new PDF file"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Export PDF Page As Image",
+  "what": "Saves one PDF page as an image file"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Extract Attachments from PDF",
+  "what": "Saves files embedded in a PDF to a folder"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Extract Images From PDF",
+  "what": "Saves all images found in a PDF to a folder"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Extract PDF Page Range",
+  "what": "Copies selected pages into a new PDF"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Get PDF Page Count",
+  "what": "Returns how many pages a PDF has"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Join PDF Files",
+  "what": "Merges several PDFs into one file"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Manage PDF Password",
+  "what": "Adds, changes or removes PDF open/permission passwords"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Read PDF Text",
+  "what": "Extracts the digital text of a PDF"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Read PDF With OCR",
+  "what": "Extracts text from a scanned PDF using an OCR engine"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Read XPS Text",
+  "what": "Extracts the text of an XPS file"
+ },
+ {
+  "package": "UiPath.PDF.Activities",
+  "category": "Activities",
+  "activity": "Read XPS With OCR",
+  "what": "Extracts text from an XPS file using OCR"
+ }
+]

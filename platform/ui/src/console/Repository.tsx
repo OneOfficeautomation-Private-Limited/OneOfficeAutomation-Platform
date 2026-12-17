@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, CrUser, FlowVariable, ProductionRequest, RepoAgent, RepoFolder, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
 import type { FlowStep } from "../api/client";
-import { AgentInputs, agentFilesBrowse, filesOf, Button, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom } from "../components";
+import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow,
+  FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { conditionText, describeAction, plainValue, stepRows, summarize } from "../studio/toolkits";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { AgentAnalysis, ExportAgents, ImportAgents, RepoFiles } from "./RepoTools";
 import { Analysis, ColumnsDialog, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText } from "../studio/columns";
 import { PageIntro } from "../shell/PageIntro";
+import { ShareTemplate } from "./ShareTemplate";
+import { NotifyMeDialog } from "../modules/insights/NotifyMe";
 import { HelpLinks } from "../shell/HelpLinks";
 import { varRef } from "../studio/variables";
+import { OpenStudioHint, OpenStudioLink } from "./OpenStudio";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { runtimeWarning } from "./runtimeRange";
 
 /**
- * Build > Agent Repository, built as AA's public workspace (checked 31 Oct 2026): a folder tree beside the agents in the
+ * Build > Agent Repository, the public workspace (reviewed 31 Oct 2026): a folder tree beside the agents in the
  * chosen folder, each with its latest and live versions, labels and who has it checked out; folder permissions; an
- * agent's inputs, dependencies, recent runs and version history (version, comment, author, date, newest first). From
- * UiPath's packages: two versions compared line by line, the check-in comment as release notes. From Blue Prism:
+ * agent's inputs, dependencies, recent runs and version history (version, comment, author, date, newest first);
+ * two versions compared line by line, the check-in comment as release notes;
  * one published (live) version per agent, set directly or through an approval by someone else. Export, promotion and
  * import, code analysis and the files kept in a folder are in RepoTools.
  */
@@ -31,9 +37,18 @@ export function FolderIcon({ open }: { open?: boolean }) {
 const AgentIcon = ({ kind }: { kind: string }) => <span className={"cc-aico is-" + kind.toLowerCase()} aria-hidden="true">{kind === "Workflow" ? "W" : kind === "Form" ? "F" : "A"}</span>;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const ACCESS = [["view", "View: see and export"], ["run", "Run: also run and schedule"], ["edit", "Edit: also check out, check in, move, delete"], ["manage", "Manage: also live version and labels"]];
+/** The list's filters (Phase 3.1): Type and Status, by the values the address uses (#/automation?type=agent&status=live). */
+const TYPES = [{ value: "agent", label: "Agents" }, { value: "workflow", label: "Workflows" }, { value: "form", label: "Forms" }];
+const STATES = [{ value: "live", label: "Live" }, { value: "notlive", label: "Not live yet" }, { value: "out", label: "Checked out" }];
+/** Group by, one line each (Phase 3.1). */
+const AGENT_GROUPS: GroupChoice<RepoAgent>[] = [
+  { key: "type", label: "Type", value: (a) => kindOf(a.path) },
+  { key: "status", label: "Status", value: (a) => a.locked_by ? "Checked out" : a.production_version ? "Live" : "Not live yet" },
+  { key: "folder", label: "Folder", value: (a) => folderOf(a.path) || "(top)" },
+];
 
-type Dlg = null | { kind: "agent"; a: RepoAgent } | { kind: "folder"; parent: string } | { kind: "rename" } | { kind: "permissions" } | { kind: "deleted" } | { kind: "approvals" }
-  | { kind: "run"; a: RepoAgent; from?: "agent" } | { kind: "export" } | { kind: "import" };
+type Dlg = null | { kind: "agent"; a: RepoAgent } | { kind: "notify"; a: RepoAgent } | { kind: "folder"; parent: string } | { kind: "rename" } | { kind: "permissions" } | { kind: "deleted" } | { kind: "approvals" }
+  | { kind: "run"; a: RepoAgent; from?: "agent" } | { kind: "export" } | { kind: "import" } | { kind: "share"; a: RepoAgent };
 
 const HELP: HelpTopic = { title: "Agents",
   about: "The shared (public) workspace: agents, workflows and forms checked in from people's Private workspaces, with every version. "
@@ -42,7 +57,10 @@ const HELP: HelpTopic = { title: "Agents",
     { name: "Folders", text: "Pick a folder in the tree to list what is in it; Open all unfolds every folder. A tag shows folders with permissions of their "
       + "own." },
     { name: "Include subfolders", text: "On lists the agents in the chosen folder and every folder below it; off lists only the chosen folder." },
-    { name: "Type and State", text: "Show only agents, workflows or forms, and only those that are live, not live yet or checked out by someone." },
+    { name: "Type and State", text: "Show only agents, workflows or forms, and only those that are live, not live yet or checked out by someone. "
+      + "The line above the list names each filter in use: × takes one off, Clear all shows everything in the folder again. "
+      + "The address keeps the folder and filters, so a link opens the same list." },
+    { name: "Group by", text: "Puts the agents under a heading per type, status or folder, with a count; click a heading to fold it." },
     { name: "Live and Status", text: "Live is the version that runs; Latest is the newest checked-in version. Status shows who has the agent checked out to "
       + "change it in their Private workspace." },
     { name: "Folder permissions", text: "Lets you say who sees the chosen folder's agents and what they may do: view, run, edit or manage. Roles still "
@@ -63,7 +81,8 @@ const HELP_AGENT: HelpTopic = { title: "Agent",
       + "Open all or Close all unfolds or folds blocks." },
     { name: "Inputs and details", text: "Where the agent is, its live and latest versions, who changed it last and your access; then the inputs and "
       + "outputs of the version you pick (the live one first)." },
-    { name: "Versions", text: "Every checked-in version with its comment, author and labels. Tick two and press Compare to see what changed line by line." },
+    { name: "Versions", text: "Every checked-in version with its comment, author and labels. Tick two and press Compare to see which steps were added, removed, "
+      + "moved or changed, and which variables and settings changed; pick a step there to see it in its version. Show as text compares the raw files." },
     { name: "Make live", text: "Makes a version the one that runs; runners, schedules and triggers use it from their next run. "
       + "When approval is on, Ask to make live sends it to someone else to approve." },
     { name: "Label", text: "Puts a name such as UAT on a version. A label is on one version at a time, so it moves from the version that had it." },
@@ -80,51 +99,71 @@ const HELP_AGENT: HelpTopic = { title: "Agent",
       + "make versions live." },
   ] };
 
-export function Repository({ api, user, onNotice, studio = false }: { api: CrApi; user: CrUser; onNotice: (t: string) => void; studio?: boolean }) {
+/** Where the Private tab opens: Create > Agent, or an agent's Edit (check out), Clone or Copy to Private. */
+export type PrivateGo = { startNew?: boolean; request?: { act: "checkout" | "clone" | "copy"; path: string } };
+
+export function Repository({ api, user, onNotice, studio = false, onPrivate }: { api: CrApi; user: CrUser; onNotice: (t: string) => void; studio?: boolean;
+  /** Opens the Private tab in this page (fix list 27 Nov, item 3b): with startNew, Create > Agent there; with a request,
+   *  an agent's Edit (check out), Clone or Copy to Private. */
+  onPrivate?: (go?: PrivateGo) => void }) {
   const [agents, setAgents] = useState<RepoAgent[] | null>(null);
   const [folders, setFolders] = useState<RepoFolder[]>([]);
   const [requests, setRequests] = useState<{ requests: ProductionRequest[]; approval_on: boolean }>({ requests: [], approval_on: false });
-  const [folder, setFolder] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("q") ?? "");   // #/automation?q=<agent>, from the top bar's search
-  const [kind, setKind] = useState("");
-  const [show, setShow] = useState("");
+  // the list in the address (Phase 3.1): #/automation?folder=Finance&q=<agent>&type=agent&status=live&group=type&page=2 (q from the top bar's search)
+  const filters = useListState({ page: "automation", keys: ["folder", "q", "type", "status", "group", "page"], text: ["q"] });
+  const { folder, q, type: kind, status: show } = filters.values;
+  const setFolder = (f: string) => filters.set({ folder: f });
+  const [size, setSize] = useRowsPerPage("agents", 50);
+  const group = groupChoice(AGENT_GROUPS, filters.values.group);
+  const [folded, fold] = useFolded(filters.values.group);
   const [dialog, setDialog] = useState<Dlg>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [atTop, setAtTop] = useState(0);   // agents in no folder: counted on Agents too (fix list 27 Nov: 194 here, 195 in Studio)
   const can = (p: string) => user.permissions.includes(p);
   const load = useCallback(async () => {
     try {
       const [a, f, r] = await Promise.all([api.repo(folder), api.repoFolders(), api.productionRequests("pending").catch(() => ({ requests: [], approval_on: false }))]);
       setAgents(a); setFolders(f); setRequests(r); setError(null);
+      if (!folder) setAtTop(a.filter((x) => !x.path.includes("/")).length);
     } catch (e) { setError(message(e)); }
   }, [api, folder]);
   useEffect(() => { load(); }, [load]);
   const cur = folders.find((f) => f.path === folder);
   const inside = cur ? folders.filter((f) => f.path === cur.path || f.path.startsWith(cur.path + "/")).reduce((n, f) => n + f.agents, 0) : 0;
   const shown = useMemo(() => (agents ?? []).filter((a) => (!q.trim() || (a.path + " " + (a.description ?? "") + " " + (a.bot_id ?? "")).toLowerCase().includes(q.trim().toLowerCase()))
-    && (!kind || kindOf(a.path) === kind)
-    && (!show || (show === "live" ? !!a.production_version : show === "notlive" ? !a.production_version : !!a.locked_by))), [agents, q, kind, show]);
+    && choiceHas(kind, kindOf(a.path).toLowerCase())
+    && (!show || choicesOf(show).some((s) => s === "live" ? !!a.production_version : s === "notlive" ? !a.production_version : !!a.locked_by))), [agents, q, kind, show]);
   const done = (m: string) => { onNotice(m); setDialog(null); load(); };
   const toDecide = requests.requests.filter((r) => r.can_decide).length;
   const filtered = !!(q.trim() || kind || show);
+  const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "type", label: "Type", options: TYPES }, { key: "status", label: "Status", options: STATES }]);
   const rowMenu = (a: RepoAgent) => [
     { key: "open", label: "Open", onSelect: () => setDialog({ kind: "agent", a }) },
     ...(can("runs.start") && a.production_version && kindOf(a.path) === "Agent" ? [{ key: "run", label: "Run…", onSelect: () => setDialog({ kind: "run", a }) }] : []),
+    // Notify me (29 Nov 2026): anyone who sees the agent can be told when its runs fail or succeed
+    ...(kindOf(a.path) === "Agent" ? [{ key: "notify", label: "Notify me…", onSelect: () => setDialog({ kind: "notify", a }) }] : []),
     { key: "folder", label: "Show its folder", onSelect: () => setFolder(folderOf(a.path)) },
     ...(can("apitasks.manage") && kindOf(a.path) === "Agent" ? [apis.has(a.path)
       ? { key: "api", label: "Open its Agent API", onSelect: () => { location.hash = "#/apitasks"; } }
       : { key: "api", label: "Make it an Agent API…", disabled: !a.production_version, onSelect: () => { location.hash = "#/apitasks?new=" + encodeURIComponent(a.path); } }] : []),
+    // review round (26 Nov 2026): share a live agent as a template from its own menu (it was on Agent Templates' page)
+    ...(sharing && kindOf(a.path) === "Agent" ? [{ key: "share", label: "Share as template…", disabled: !a.production_version, onSelect: () => setDialog({ kind: "share", a }) }] : []),
   ];
 
   const [opened, setOpened] = usePersistent<string[]>("repo.opened", []);
+  const [foldersHidden, setFoldersHidden] = usePersistent("panel.repo.folders.hidden", false);
   const [apis, setApis] = useState<Set<string>>(new Set());
+  // whether this person may share templates (the region's catalogue is on and they may export), and its categories
+  const [sharing, setSharing] = useState<string[] | null>(null);
+  useEffect(() => { if (can("lifecycle.export")) api.templates().then((t) => setSharing(t.can_share ? t.categories.filter((c) => !c.includes("/")) : null), (e) => reportMinor("whether templates can be shared", e)); }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (can("apitasks.manage")) api.agentApis().then((l) => setApis(new Set(l.map((t) => t.bot_path))), (e) => reportMinor("which agents have an API", e)); }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [withSub, setWithSub] = usePersistent<boolean>("repo.withSubfolders", true);
   // the same columns, and the same choice of them, as the Private workspace's Public tab
   const [hiddenCols, setHiddenCols] = usePersistent<string[]>(PUBLIC_HIDDEN_KEY, PUBLIC_HIDDEN);
   const [choosingCols, setChoosingCols] = useState(false);
   const kids = (p: string) => folders.filter((f) => folderOf(f.path) === p).sort((a, b) => a.path.localeCompare(b.path));
-  const total = (p: string) => folders.filter((f) => !p || f.path === p || f.path.startsWith(p + "/")).reduce((n, f) => n + f.agents, 0);
+  const total = (p: string) => folders.filter((f) => !p || f.path === p || f.path.startsWith(p + "/")).reduce((n, f) => n + f.agents, p ? 0 : atTop);
   const isOpen = (p: string) => opened.includes(p) || folder === p || folder.startsWith(p + "/");
   const toggle = (p: string) => setOpened(opened.includes(p) ? opened.filter((x) => x !== p) : [...opened, p]);
   const node = (f: RepoFolder, depth: number): ReactNode => {
@@ -139,14 +178,16 @@ export function Repository({ api, user, onNotice, studio = false }: { api: CrApi
     </li>;
   };
   const here = shown.filter((a) => withSub || folderOf(a.path) === folder);
-  const subfolders = filtered ? [] : kids(folder);
+  const inFolder = (agents ?? []).filter((a) => withSub || folderOf(a.path) === folder).length;
+  const pageOf = pageRows(here, filters.page, size);
+  const subfolders = filtered || filters.page > 1 ? [] : kids(folder);   // folders first, on the first page
   const crumbs = folder ? folder.split("/") : [];
   const manage = [
     ...(can("lifecycle.import") ? [{ key: "import", label: "Import", onSelect: () => setDialog({ kind: "import" }) }] : []),
     ...(can("lifecycle.export") ? [{ key: "export", label: "Export or promote", onSelect: () => setDialog({ kind: "export" }) }] : []),
     ...(requests.approval_on || requests.requests.length > 0 ? [{ key: "approvals", label: "Production approvals" + (requests.requests.length ? " (" + requests.requests.length + " waiting)" : ""), onSelect: () => setDialog({ kind: "approvals" }) }] : []),
     ...(can("repo.delete") ? [{ key: "deleted", label: "Deleted agents", onSelect: () => setDialog({ kind: "deleted" }) }] : []),
-    { key: "analysis", label: "Code analysis policies", description: "In Administration > Policies", onSelect: () => { location.hash = "#/policies"; } },
+    { key: "analysis", label: "Code analysis policies", description: "In Manage > Policies", onSelect: () => { location.hash = "#/policies"; } },
   ];
   const shownCols = PUBLIC_COLUMNS.filter((c) => !hiddenCols.includes(c.key));
   const showFolder = withSub || !!q.trim();   // agents from more than one folder
@@ -168,7 +209,7 @@ export function Repository({ api, user, onNotice, studio = false }: { api: CrApi
   };
   const create = [
     ...(can("repo.checkin") ? [{ key: "folder", label: "New folder" + (folder ? " in " + folder.split("/").pop() : ""), onSelect: () => setDialog({ kind: "folder", parent: folder }) }] : []),
-    ...(studio && can("repo.checkin") ? [{ key: "agent", label: "New agent", description: "In your Private workspace", onSelect: () => { location.href = "../studio/#private/new"; } }] : []),
+    ...(studio && can("repo.checkin") ? [{ key: "agent", label: "New agent", description: "In your Private workspace", onSelect: () => { if (onPrivate) onPrivate({ startNew: true }); else location.href = "../studio/#private/new"; } }] : []),
   ];
   const folderMenu = [
     ...(can("repo.checkin") ? [{ key: "sub", label: "New subfolder", onSelect: () => setDialog({ kind: "folder", parent: folder }) },
@@ -181,6 +222,7 @@ export function Repository({ api, user, onNotice, studio = false }: { api: CrApi
     return (
       <section className="st-page cc-home cc-explorer" aria-label={"Agents: " + agentName(a.path)}>
         <AgentView key={a.path} api={api} user={user} a={a} folders={folders} approvalOn={requests.approval_on} studio={studio} onClose={() => setDialog(null)}
+          onStudio={onPrivate ? (act) => onPrivate({ request: { act, path: a.path } }) : undefined}
           onFolder={(f) => { setDialog(null); setFolder(f); }} onRun={() => setDialog({ kind: "run", a, from: "agent" })} onDone={done} />
         {dialog.kind === "run" && <RunAgent api={api} a={a} onClose={() => setDialog({ kind: "agent", a })} onDone={done} />}
       </section>
@@ -190,34 +232,36 @@ export function Repository({ api, user, onNotice, studio = false }: { api: CrApi
   return (
     <section className="st-page cc-home cc-explorer" aria-labelledby="cc-repo-title">
       <header className="cc-list-head">
-        <h1 id="cc-repo-title">Agents</h1>
+        <PageTitle id="cc-repo-title" name="Agents" />
         <HelpButton topic={HELP} /><PageIntro k="page:automation" />
         {agents && <span className="cc-list-count">{total("")} agent{total("") === 1 ? "" : "s"} · {folders.length} folder{folders.length === 1 ? "" : "s"}{toDecide ? " · " + toDecide + " to approve" : ""}</span>}
         <span className="ov-fill" />
+        {/* Studio step S1: OneAgentStudio is not served here; it runs on the person's own computer */}
+        {!studio && <OpenStudioLink />}
         <Menu label="Manage" align="end" items={manage} trigger={<button type="button" className="ui-btn ui-btn-secondary" aria-label="Manage">Manage ▾</button>} />
         {create.length > 0 && <Menu label="Create" align="end" items={create} trigger={<button type="button" className="ui-btn ui-btn-primary" aria-label="Create">Create ▾</button>} />}
-      </header>
-      {/* AA's one Automation page: Public (agents checked in, to run) and Private (a developer's own workspace,
+        {!studio && <OpenStudioHint />}
+      </header><PageTabs />
+      {/* One Automation page: Public (agents checked in, to run) and Private (a developer's own workspace,
           for people who build agents); everyone sees the same page, only what they may open differs */}
       <div className="ov-tabs cc-ins-tabs" role="tablist" aria-label="Where">
         <button type="button" role="tab" className="ov-tab" aria-selected title="One CommandCenter agent repository: agents checked in, to run">Public</button>
         {studio && user.permissions.includes("repo.checkin")
-          ? <a className="ov-tab" role="tab" aria-selected={false} href="../studio/#private" title="Your own workspace: build and test agents, then check them in">Private</a>
+          ? <button type="button" className="ov-tab" role="tab" aria-selected={false} onClick={() => onPrivate?.()} title="Your own workspace: build and test agents, then check them in">Private</button>
           : <span className="ov-tab is-off" role="tab" aria-selected={false} aria-disabled title={!user.permissions.includes("repo.checkin")
             ? "Private workspaces are for people who build agents" : "Private workspaces are not set up on this One CommandCenter"}>Private</span>}
       </div>
       {error && <PageError text={error} />}
       <div className="cc-explorer-body">
-        <nav className="cc-tree-pane" aria-label="Folders">
-          <div className="cc-pane-head"><h2>Folders</h2><span className="ov-fill" />
-            <button type="button" className="cc-link" onClick={() => setOpened(folders.filter((f) => kids(f.path).length).map((f) => f.path))}>Open all</button></div>
+        {/* fix list 27 Nov, item 4: the folder pane folds to a strip, as Studio's (remembered) */}
+        <SidePanel as="nav" title="Folders" side="left" collapsed={foldersHidden} onToggle={() => setFoldersHidden(!foldersHidden)} className="cc-tree-pane" actions={<button type="button" className="cc-link" onClick={() => setOpened(folders.filter((f) => kids(f.path).length).map((f) => f.path))}>Open all</button>}>
           <ul className="cc-tree">
             <li><div className={"cc-tree-row" + (folder === "" ? " is-on" : "")} style={{ paddingLeft: 6 }}><span className="cc-tree-chev" />
               <button type="button" className="cc-tree-name" aria-current={folder === "" ? "page" : undefined} onClick={() => setFolder("")}><FolderIcon open />Agents<span className="cc-tree-n">{total("")}</span></button></div>
               <ul>{kids("").map((f) => node(f, 1))}</ul></li>
           </ul>
           <p className="cc-pane-foot">The shared (public) workspace. Each builder's own workspace is the Private tab.</p>
-        </nav>
+        </SidePanel>
         <div className="cc-files-pane">
           <div className="cc-pane-head">
             <span className="cc-crumbs-path"><FolderIcon open />
@@ -233,15 +277,17 @@ export function Repository({ api, user, onNotice, studio = false }: { api: CrApi
             <Button kind="plain" onClick={() => setConfirmDelete(false)}>Cancel</Button></div>}
           <div className="cc-list-tools cc-pane-tools">
             <div className="cc-list-filters" role="group" aria-label="Filters">
-              <span className="cc-list-search"><TextInput type="search" aria-label="Search agents" placeholder={"Search in " + (folder ? folder.split("/").pop() : "Agents")} value={q} onChange={(e) => setQ(e.target.value)} /></span>
-              <label className={"cc-chip-check" + (withSub ? " is-on" : "")}><input type="checkbox" checked={withSub} onChange={(e) => setWithSub(e.target.checked)} /> Include subfolders</label>
-              <span className={"cc-chip" + (kind ? " is-on" : "")}><Select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)} options={[{ value: "", label: "Type: Any" }, ...["Agent", "Workflow", "Form"].map((k) => ({ value: k, label: "Type: " + k + "s" }))]} /></span>
-              <span className={"cc-chip" + (show ? " is-on" : "")}><Select aria-label="Status" value={show} onChange={(e) => setShow(e.target.value)} options={[{ value: "", label: "Status: Any" }, { value: "live", label: "Status: Live" }, { value: "notlive", label: "Status: Not live yet" }, { value: "out", label: "Status: Checked out" }]} /></span>
-              {filtered && <Button kind="plain" onClick={() => { setQ(""); setKind(""); setShow(""); }}>Clear filters</Button>}
+              <span className="cc-list-search"><TextInput type="search" aria-label="Search agents" placeholder={"Search in " + (folder ? folder.split("/").pop() : "Agents")} value={q} onChange={(e) => filters.set({ q: e.target.value })} /></span>
+              <label className={"cc-chip-check" + (withSub ? " is-on" : "")}><input type="checkbox" checked={withSub} onChange={(e) => { setWithSub(e.target.checked); filters.setPage(1); }} /> Include subfolders</label>
+              <ChoiceFilter label="Type" value={choicesOf(kind)} onChange={(v) => filters.set({ type: choiceText(v) })} options={TYPES} />
+              <ChoiceFilter label="Status" value={choicesOf(show)} onChange={(v) => filters.set({ status: choiceText(v) })} options={STATES} />
             </div>
-            <div className="cc-list-right" role="toolbar" aria-label="Agents list tools"><Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button><RefreshButton onClick={load} /></div>
+            <div className="cc-list-right" role="toolbar" aria-label="Agents list tools">
+              <GroupBy choices={AGENT_GROUPS} value={group?.key ?? ""} onChange={(g) => filters.set({ group: g })} />
+              <Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button><RefreshButton onClick={load} /></div>
             {choosingCols && <ColumnsDialog columns={PUBLIC_COLUMNS} hidden={hiddenCols} onChange={setHiddenCols} onClose={() => setChoosingCols(false)} />}
           </div>
+          <FilterSummary table="Agents list" shown={here.length} total={agents ? inFolder : null} noun={["agent", "agents"]} chips={chips} onClear={() => filters.reset(["folder", "group"])} />
           <div className="cc-list-scroll">
             <table className="cc-list-table" aria-label="Agents list">
               <thead><tr><th scope="col">Name</th>{showFolder && <th scope="col">Folder</th>}{shownCols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}
@@ -253,20 +299,21 @@ export function Repository({ api, user, onNotice, studio = false }: { api: CrApi
                     {showFolder && <td>{folderOf(f.path) || <span className="cc-none">(top)</span>}</td>}{shownCols.map((c) => <td key={c.key}>{c.key === "type" ? "Folder" : ""}</td>)}<td className="cc-list-menu" />
                   </tr>
                 ))}
-                {here.map((a) => (
+                {groupedRows({ rows: pageOf, choice: group, folded, onFold: fold, span, row: (a) => (
                   <tr key={a.path} onClick={rowClick(() => setDialog({ kind: "agent", a }))}>
                     <td title={a.description ?? undefined}><AgentIcon kind={kindOf(a.path)} /><strong>{agentName(a.path)}</strong></td>
                     {showFolder && <td>{folderOf(a.path) || <span className="cc-none">(top)</span>}</td>}
                     {shownCols.map((c) => <td key={c.key}>{cellOf(c.key, a)}</td>)}
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + agentName(a.path)} items={rowMenu(a)} /></td>
                   </tr>
-                ))}
+                ) })}
                 {agents && !subfolders.length && !here.length && <tr className="is-static"><td colSpan={span} className="cc-none">{agents.length ? "Nothing matches." : "No agents here yet. Build one in Private and check it in."}</td></tr>}
                 {!agents && !error && <tr className="is-static"><td colSpan={span} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>
           </div>
-          {agents && <div className="cc-list-pager"><span>{subfolders.length ? subfolders.length + " folder" + (subfolders.length === 1 ? "" : "s") + " · " : ""}{here.length} agent{here.length === 1 ? "" : "s"}{withSub ? " here and in subfolders" : " in this folder"}{filtered ? " matching" : ""}</span></div>}
+          {agents && <Pager total={here.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize}
+            note={(subfolders.length ? subfolders.length + " folder" + (subfolders.length === 1 ? "" : "s") + " · " : "") + (withSub ? "here and in subfolders" : "in this folder")} />}
           <RepoFiles key={folder} api={api} user={user} folder={folder} onNotice={onNotice} />
         </div>
       </div>
@@ -277,15 +324,19 @@ export function Repository({ api, user, onNotice, studio = false }: { api: CrApi
       {dialog?.kind === "deleted" && <Deleted api={api} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); load(); }} />}
       {dialog?.kind === "approvals" && <Approvals api={api} user={user} onClose={() => { setDialog(null); load(); }} onNotice={onNotice} />}
       {dialog?.kind === "export" && <ExportAgents api={api} onClose={() => setDialog(null)} onNotice={onNotice} />}
+      {dialog?.kind === "notify" && <NotifyMeDialog api={api} path={dialog.a.path} onClose={() => setDialog(null)} onNotice={onNotice} />}
+      {dialog?.kind === "share" && sharing && <ShareTemplate api={api} categories={sharing} path={dialog.a.path} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); setDialog(null); }} />}
       {dialog?.kind === "import" && <ImportAgents api={api} folder={folder} onClose={() => { setDialog(null); load(); }} onDone={(m) => { onNotice(m); load(); }} />}
     </section>
   );
 }
 
 /** One agent: what it is, its inputs and outputs, what it calls and who calls it, recent runs, and its versions. */
-function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolder, onRun, onDone }: { api: CrApi; user: CrUser; a: RepoAgent; folders: RepoFolder[]; approvalOn: boolean; studio: boolean;
-  onClose: () => void; onFolder: (folder: string) => void; onRun: () => void; onDone: (m: string) => void }) {
+function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClose, onFolder, onRun, onDone }: { api: CrApi; user: CrUser; a: RepoAgent; folders: RepoFolder[]; approvalOn: boolean; studio: boolean;
+  /** Edit, Clone or Copy to Private on this page's Private tab (fix list 27 Nov, leftover 1); without it, Studio's own page. */
+  onStudio?: (act: "checkout" | "clone" | "copy") => void; onClose: () => void; onFolder: (folder: string) => void; onRun: () => void; onDone: (m: string) => void }) {
   const [tab, setTab] = useState<"steps" | "about" | "versions" | "runs" | "deps" | "findings">("steps");
+  const [lineHidden, setLineHidden] = usePersistent("panel.agent.line.hidden", false);
   const [shownVersion, setShownVersion] = useState<string>("latest");
   const [flow, setFlow] = useState<FlowStep[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -309,7 +360,8 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
   const [runs, setRuns] = useState<Run[]>([]);
   const [versions, setVersions] = useState<RepoVersion[] | null>(null);
   const [picks, setPicks] = useState<number[]>([]);
-  const [diff, setDiff] = useState<null | { a: number; b: number; lines: [string, string][]; added: number; removed: number }>(null);
+  // Phase 2.9: Compare shows the step-level diff; "Show as text" keeps the line diff of the raw file
+  const [diff, setDiff] = useState<null | { a: number; b: number; fa: DiffFlow; fb: DiffFlow; text: boolean }>(null);
   const [ask, setAsk] = useState<null | { kind: "label" | "live" | "move" | "delete"; version?: number }>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -330,7 +382,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
     const [x, y] = [...picks].sort((m, n) => m - n);
     try {
       const [fa, fb] = await Promise.all([api.agentFlow(a.path, x), api.agentFlow(a.path, y)]);
-      setDiff({ a: x, b: y, ...lineDiff(JSON.stringify(fa.flow, null, 2).split("\n"), JSON.stringify(fb.flow, null, 2).split("\n")) });
+      setDiff({ a: x, b: y, fa: fa.flow as DiffFlow, fb: fb.flow as DiffFlow, text: false });
     } catch (e) { fail(e); }
   };
   const confirm = () => {
@@ -352,13 +404,14 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
   const pick = picked ? rows.find((r) => r.kind === "step" && r.step.id === picked) : undefined;
   const sel = pick?.kind === "step" ? pick.step : null;
   const crumbs = folderOf(a.path) ? folderOf(a.path).split("/") : [];
-  // as AA (item 21, 9 Nov 2026): the repository is for running and versions. Copies and clones are made in the
+  // item 21, 9 Nov 2026: the repository is for running and versions. Copies and clones are made in the
   // builder's Private workspace (OneAgentStudio); moving a single agent here is for administrators.
   const toStudio = (act: "checkout" | "clone" | "copy") => "../studio/#public/" + act + "/" + encodeURIComponent(a.path);
+  const goStudio = (act: "checkout" | "clone" | "copy") => { if (onStudio) onStudio(act); else location.href = toStudio(act); };
   const more = [
     ...(studio && can("repo.checkin") ? [
-      { key: "copy", label: "Copy to Private…", description: "A new agent of your own, in OneAgentStudio", onSelect: () => { location.href = toStudio("copy"); } },
-      { key: "clone", label: "Clone to Private", description: "A read-only copy to look at; it follows the repository", onSelect: () => { location.href = toStudio("clone"); } }] : []),
+      { key: "copy", label: "Copy to Private…", description: "A new agent of your own, in OneAgentStudio", onSelect: () => goStudio("copy") },
+      { key: "clone", label: "Clone to Private", description: "A read-only copy to look at; it follows the repository", onSelect: () => goStudio("clone") }] : []),
     ...(can("repo.production") && editable ? [{ key: "move", label: "Move…", description: "Administrators: to another folder of the repository", onSelect: () => { setText(folderOf(a.path)); setAsk({ kind: "move" }); } }] : []),
     ...(a.locked_by && (a.locked_by === user.username || can("repo.production")) ? [{ key: "undo", label: "Undo check-out", onSelect: () => { api.undoCheckout(a.path).then(() => onDone("Undid the check-out of " + agentName(a.path) + "."), fail); } }] : []),
     ...(can("repo.delete") && editable ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => { setText(""); setAsk({ kind: "delete" }); } }] : []),
@@ -379,6 +432,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
         <span className="ov-fill" />
         {can("runs.start") && a.production_version && kind === "Workflow" && <a className="ui-btn ui-btn-secondary cc-btn-link" href="#/workflows">Start in Workflow</a>}
         {studio && can("repo.checkin") && <a className="ui-btn ui-btn-secondary cc-btn-link" href={toStudio("checkout")}
+          onClick={(e) => { if (onStudio) { e.preventDefault(); onStudio("checkout"); } }}
           title={a.locked_by && a.locked_by !== user.username ? "Checked out by " + a.locked_by + ": OneAgentStudio offers Clone or Copy to Private instead" : "Check this agent out to your Private workspace in OneAgentStudio, change it there, then check it in"}>Edit</a>}
         {can("runs.start") && a.production_version && kind === "Agent" && <Button kind="primary" onClick={onRun}>Run</Button>}
         {more.length > 0 && <RowMenu label={"More for " + agentName(a.path)} items={more} />}
@@ -417,6 +471,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
             : <ol className="st-step-list cc-agent-list" aria-label="Steps">
               <li aria-hidden="true"><span className="st-marker-row"><span className="st-marker st-start">START</span></span></li>
               {rows.map((r, i) => {
+              if (r.kind === "end") return null;   // no End rows here (stepRows draws them only when asked, Phase 2.2)
               if (r.kind === "section") return <li key={"s" + i}><div className="st-section cc-agent-section" style={{ paddingLeft: 46 + r.depth * 22 }}>{r.label}</div></li>;
               const st = r.step, d = describeAction(st.action ?? "", []), hasParts = !!(st.children || st.else || st.elseIf || st.catch || st.finally || st.cases || st.default || st.states || st.handlers);
               return <li key={st.id} className="st-step-row">
@@ -440,7 +495,8 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
               <li aria-hidden="true"><span className="st-marker-row"><span className="st-marker st-end">END</span></span></li>
             </ol>}
         </div>
-        <aside className="cc-agent-side" aria-label="The selected line">
+        {/* fix list 27 Nov, item 4: folds to a strip and back (remembered) */}
+        <SidePanel title="Selected line" label="The selected line" side="right" collapsed={lineHidden} onToggle={() => setLineHidden(!lineHidden)} className="cc-agent-side">
           {sel ? <>
             <div className="cc-pane-head"><IconTile name={describeAction(sel.action ?? "", []).mark.icon} color={describeAction(sel.action ?? "", []).mark.color} size={20} />
               <h2>Line {pick?.kind === "step" ? pick.n : ""} · {nameOf(sel.action ?? "")}</h2></div>
@@ -453,7 +509,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
               {can("runs.view") && <a href={"#/activity?tab=completed&status=failed&q=" + encodeURIComponent(a.path.split("/").pop()!.replace(/\.(flow|process|form)\.json$/, ""))}>Failed runs of this agent</a>}
             </div>
           </> : <p className="cc-none cc-agent-pad">Choose a line to see its settings.</p>}
-        </aside>
+        </SidePanel>
       </div>}
       <div className="cc-agent-tab" hidden={tab === "steps"}>
       {tab === "about" && <>
@@ -519,11 +575,23 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onClose, onFolde
       </>}
       </div>
       {diff && <Dialog open title={"v" + diff.a + " to v" + diff.b + " of " + agentName(a.path)} width={860} onClose={() => setDiff(null)} footer={null}>
-        <p className="st-muted">{diff.added} line(s) added, {diff.removed} removed.</p>
-        <ol className="cc-log" aria-label="Changes">{diff.lines.length ? diff.lines.map(([k, l], i) => <li key={i} className={k === "+" ? "cc-add" : k === "-" ? "cc-del" : undefined}>{k} {l}</li>) : <li>The versions are the same.</li>}</ol>
+        <div className="cc-bar"><span className="ov-fill" />
+          <Button kind="plain" onClick={() => setDiff({ ...diff, text: !diff.text })}>{diff.text ? "Show the steps" : "Show as text"}</Button></div>
+        {diff.text ? <TextDiff a={diff.fa} b={diff.fb} />
+          : <StepDiff a={diff.fa} b={diff.fb} labels={["v" + diff.a, "v" + diff.b]} nameOf={nameOf}
+            onOpenStep={(id, side) => { setShownVersion(String(side === "a" ? diff.a : diff.b)); setPicked(id); setTab("steps"); setDiff(null); }} />}
       </Dialog>}
     </div>
   );
+}
+
+/** The raw files compared line by line ("Show as text"). */
+function TextDiff({ a, b }: { a: DiffFlow; b: DiffFlow }) {
+  const d = useMemo(() => lineDiff(JSON.stringify(a, null, 2).split("\n"), JSON.stringify(b, null, 2).split("\n")), [a, b]);
+  return <>
+    <p className="st-muted">{d.added} line(s) added, {d.removed} removed.</p>
+    <ol className="cc-log" aria-label="Changes">{d.lines.length ? d.lines.map(([k, l], i) => <li key={i} className={k === "+" ? "cc-add" : k === "-" ? "cc-del" : undefined}>{k} {l}</li>) : <li>The versions are the same.</li>}</ol>
+  </>;
 }
 
 /** Line by line changes (longest common subsequence), with three lines of context around each change. */
@@ -555,6 +623,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
   const [opts, setOpts] = useState({ more: false, mode: "unattended", priority: "0", callback: "", window: "default" });
   const [vars, setVars] = useState<FlowVariable[]>([]);
   const [files, setFiles] = useState<string[]>([]);   // pickers (14 Nov 2026): the agent's files, for Browse… on File inputs
+  const [runtime, setRuntime] = useState<string | null>(null);   // the runner versions the agent needs (requires.runtime)
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [bad, setBad] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -563,7 +632,8 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
     Promise.all([api.devices().catch(() => []), api.pools().catch(() => [])]).then(([d, p]) => {
       setRunners(d); setPools(p); const first = d.find((r) => r.enabled && r.status === "online") ?? d.find((r) => r.enabled); setWhere(first ? "d:" + first.id : p[0] ? "p:" + p[0].id : "");
     });
-    api.agentFlow(a.path, "production").then((r) => { setVars((r.flow.variables ?? []).filter((v) => v.direction === "input" || v.direction === "in_out")); setFiles(filesOf(r.flow)); },
+    api.agentFlow(a.path, "production").then((r) => { setVars((r.flow.variables ?? []).filter((v) => v.direction === "input" || v.direction === "in_out")); setFiles(filesOf(r.flow));
+      setRuntime((r.flow as { requires?: { runtime?: string } }).requires?.runtime ?? null); },
       (e) => reportMinor("the agent's inputs", e));
   }, [api, a.path]);
   const run = () => {
@@ -582,6 +652,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
   };
   useEffect(() => { if (where === "users" && people === null) api.defaultRunners().then(setPeople, (e) => { setPeople([]); reportMinor("the run-as users", e); }); }, [where]);   // eslint-disable-line react-hooks/exhaustive-deps
   const missing = missingInputs(vars, values).length > 0 || !!bad;
+  const tooOld = where.startsWith("d:") ? runtimeWarning(runtime, runners.find((r) => r.id === where.slice(2))) : null;
   return (
     <Dialog open title={"Run " + agentName(a.path)} width={620} onClose={onClose} help={<HelpLinks k="dialog:run" label="Run" />} footer={<><Button kind="plain" onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={!where || missing || (where === "users" && !picked.length)} onClick={run}>Run</Button></>}>
@@ -590,6 +661,7 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
       <Field label="Run on">{(id) => <Select id={id} value={where} onChange={(e) => setWhere(e.target.value)} options={[...runners.filter((r) => r.enabled).map((r) => ({ value: "d:" + r.id, label: r.name + " (" + r.status + ")" })),
         ...pools.map((p) => ({ value: "p:" + p.id, label: "Pool " + p.name + " (least busy runner)" })),
         { value: "users", label: "Run-as users (each on their default runner)" }]} />}</Field>
+      {tooOld && <p className="cc-list-hint cc-sev is-warning" role="status">{tooOld}</p>}
       {where === "users" && <fieldset className="cc-run-as"><legend>Run-as users</legend>
         {people === null ? <p className="st-muted">Loading users…</p> : !people.length ? <p className="st-muted">No run-as users.</p>
           : people.map((p) => <label key={p.username} className="cc-check"><input type="checkbox" disabled={!p.device_id} checked={picked.includes(p.username)}
@@ -701,7 +773,7 @@ function Approvals({ api, user, onClose, onNotice }: { api: CrApi; user: CrUser;
     <Dialog open title="Production approvals" width={860} onClose={onClose} help={<HelpLinks k="dialog:production-approvals" label="Production approvals" />} footer={null}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {data && <p className="st-muted">{data.on ? "A version goes live only when someone with the approval right, other than the person who asked, approves it."
-        : "Approval before going live is off (Administration > Settings); requests made before still wait here."}</p>}
+        : "Approval before going live is off (Manage > Settings); requests made before still wait here."}</p>}
       <table className="st-table" aria-label="Waiting"><thead><tr><th scope="col">Agent</th><th scope="col">Version</th><th scope="col">Asked by</th><th scope="col">What changed</th><th scope="col">Note</th><th scope="col"></th></tr></thead>
         <tbody>{(data?.pending ?? []).map((r) => <tr key={r.id} className="is-static"><td>{agentName(r.path)}</td><td>v{r.version}</td><td>{r.requested_by}<div className="st-muted">{when(r.requested)}</div></td><td>{r.comment ?? ""}</td>
           <td>{r.can_decide && <TextInput aria-label={"Note on v" + r.version + " of " + agentName(r.path)} value={note[r.id] ?? ""} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />}</td>

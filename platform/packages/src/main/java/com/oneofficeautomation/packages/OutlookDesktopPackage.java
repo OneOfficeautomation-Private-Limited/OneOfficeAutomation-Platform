@@ -196,7 +196,7 @@ public final class OutlookDesktopPackage {
         return java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneOffset.UTC).format(t);
     }
 
-    /** G3 (AA parity): the mailbox named once by Use mailbox, for the steps after it that leave theirs empty. */
+    /** G3: the mailbox named once by Use mailbox, for the steps after it that leave theirs empty. */
     static final class MailboxSession {
         final String mailbox;
         MailboxSession(String mailbox) { this.mailbox = mailbox; }

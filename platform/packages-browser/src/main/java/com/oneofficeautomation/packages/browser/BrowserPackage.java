@@ -70,7 +70,7 @@ public final class BrowserPackage {
         if (value != null) a.put("value", value instanceof SecureString ss ? ss.reveal() : value instanceof List<?> ? value : Values.text(value));
         a.put("timeout_ms", BigDecimal.valueOf((long) timeoutMs));
         Map<String, Object> r = (Map<String, Object>) onTab(t, "element", a, timeoutMs);
-        if (r != null && r.get("healed_by") instanceof String h && !h.isBlank()) ctx.warn("Captured object found by its " + h + " (self-healing)");
+        if (r != null && r.get("healed_by") instanceof String h && !h.isBlank()) ctx.healed(h);
         return r == null ? null : r.get("result");
     }
 
@@ -132,7 +132,7 @@ public final class BrowserPackage {
      */
     /** The element from the captured object when given, otherwise from the selector (with its recorded alternatives). */
     static Locator target(ActionContext ctx, String session, Object object, String sel, Map<String, Object> alternatives, double timeoutMs) {
-        if (object != null) return WebObjects.locate(ctx, s(ctx, session), WebObjects.object(object), timeoutMs, false);
+        if (object != null) return outline(ctx, WebObjects.locate(ctx, s(ctx, session), WebObjects.object(object), timeoutMs, false), timeoutMs);
         if (sel == null || sel.isBlank()) throw new ActionException("BROWSER.NO_ELEMENT", "Give the captured object or a selector", "Use Pick or Capture in OneAgentStudio, or type a selector.");
         return element(ctx, session, sel, alternatives, timeoutMs);
     }
@@ -152,7 +152,29 @@ public final class BrowserPackage {
         return n;
     }
 
+    /** The script that outlines an element for two seconds (the Highlight command and debug highlighting). */
+    static final String OUTLINE_JS = "e => { const o = e.style.outline; e.style.outline = '3px solid #a371ed'; setTimeout(() => { e.style.outline = o; }, 2000); }";
+
+    /**
+     * Phase 2.7 debug setting "Highlight UI targets": in a Studio debug run that asked for it, outlines the element
+     * before the step acts on it and waits a moment so it can be seen. Best effort: an element that is not there within
+     * a second is left to the step, which reports it as usual. Otherwise the locator is returned untouched.
+     */
+    static Locator outline(ActionContext ctx, Locator l, double timeoutMs) {
+        if (l == null || !ctx.highlightTargets()) return l;
+        try {
+            l.evaluate(OUTLINE_JS, null, new Locator.EvaluateOptions().setTimeout(Math.max(1, Math.min(timeoutMs, 1000))));
+            Thread.sleep(300);
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        catch (RuntimeException ignored) { }
+        return l;
+    }
+
     static Locator element(ActionContext ctx, String session, String sel, Map<String, Object> alternatives, double timeoutMs) {
+        return outline(ctx, find(ctx, session, sel, alternatives, timeoutMs), timeoutMs);
+    }
+
+    private static Locator find(ActionContext ctx, String session, String sel, Map<String, Object> alternatives, double timeoutMs) {
         Page page = s(ctx, session).page;
         UiGuard.before(ctx);
         InterruptRules rules = InterruptRules.existing(ctx);
@@ -161,7 +183,7 @@ public final class BrowserPackage {
         List<SelfHealing.Candidate> chain = SelfHealing.chain(new SelfHealing.Candidate("selector", sel), alternatives, SelfHealing::webSelector);
         try {
             return ObjectRecorder.note(ctx, SelfHealing.locate(chain, c -> { Locator l = s(ctx, session).page.locator(c.query()); return l.count() > 0 ? Optional.of(l.first()) : Optional.empty(); },
-                    (long) timeoutMs, SelfHealing.SYSTEM, 250, () -> UiGuard.before(ctx), ctx::warn, ctx::checkCancelled).element(), sel, timeoutMs);
+                    (long) timeoutMs, SelfHealing.SYSTEM, 250, () -> UiGuard.before(ctx), ctx).element(), sel, timeoutMs);
         } catch (ActionException e) {
             if (noAlt && "UI.ELEMENT_NOT_FOUND".equals(e.code()))
                 throw new ActionException("BROWSER.TIMEOUT", "No element matches " + sel + " within " + (long) timeoutMs + " ms", "Check the selector matches an element on the page, or raise timeout_ms.", true);
@@ -328,7 +350,7 @@ public final class BrowserPackage {
     static String defaultBrowser() {
         if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return "chrome";
         try {
-            Process p = new ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", "/v", "ProgId")
+            Process p = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("reg"), "query", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", "/v", "ProgId")
                     .redirectErrorStream(true).start();
             String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -1370,12 +1392,14 @@ public final class BrowserPackage {
     }
 
     @Action(id = "switch_tab", name = "Switch tab", category = "Browser", capabilities = "browser", description = "Make another tab current, by number (0 = first) or by title text; new tabs opened by links are included.",
-            panel = "(Find the tab: By position = index / By title = title_contains) | session")
+            panel = "(Find the tab: By position = index / By title = title_contains) | session, wait_seconds")
     @Output(name = "title", type = OoaType.STRING, description = "Title of the tab now current.")
     public Map<String, Object> switchTab(ActionContext ctx,
             @Input(name = "index", type = OoaType.NUMBER, required = false, description = "Tab number, starting at 0; -1 for the newest.") Integer index,
             @Input(name = "title_contains", type = OoaType.STRING, required = false, description = "Pick the first tab whose title contains this text.") String title,
-            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"browser\"", description = "Session name.") String session) {
+            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"browser\"", description = "Session name.") String session,
+            @Input(name = "wait_seconds", type = OoaType.NUMBER, required = false, defaultValue = "5", min = 0, max = 120,
+                    description = "How long to wait for the tab to appear, for a tab a link is still opening.") Double waitSeconds) {
         if (tab(ctx, session) != null) {
             ExtensionBridge.TabSession t = tab(ctx, session);
             @SuppressWarnings("unchecked")
@@ -1392,14 +1416,32 @@ public final class BrowserPackage {
             return Map.of("title", String.valueOf(pick.get("title")), "count", BigDecimal.valueOf(same.size()));
         }
         BrowserSession bs = s(ctx, session);
-        List<Page> pages = bs.context.pages();
-        Page target = null;
-        if (title != null && !title.isBlank()) for (Page p : pages) if (p.title().toLowerCase(Locale.ROOT).contains(title.toLowerCase(Locale.ROOT))) { target = p; break; }
-        if (target == null && index != null) { int i = index < 0 ? pages.size() + index : index; if (i >= 0 && i < pages.size()) target = pages.get(i); }
-        if (target == null) throw new ActionException("BROWSER.NO_TAB", "No matching tab among " + pages.size() + " open tab(s)", "Check the tab number or title text.");
+        // A4: a tab a link opened (target=_blank) joins the context's page list only once the browser's events are read,
+        // which happens on the next call to the browser; so ask once first, and keep asking for a while when no tab matches
+        long until = System.currentTimeMillis() + (long) (1000 * Math.max(0, Math.min(120, waitSeconds == null ? 5 : waitSeconds)));
+        List<Page> pages;
+        Page target;
+        int seen = -1;
+        while (true) {
+            try { bs.page.waitForTimeout(seen < 0 ? 150 : 250); } catch (PlaywrightException ignored) { }   // reads pending events
+            pages = bs.context.pages();
+            target = pickPage(pages, title, index);
+            // the newest tab (-1) is right only once no further tab is arriving: one more look when the count just grew
+            if (target != null && (index == null || index >= 0 || pages.size() == seen)) break;
+            if (target == null && System.currentTimeMillis() >= until) break;
+            if (target != null && System.currentTimeMillis() >= until) break;
+            seen = pages.size();
+        }
+        if (target == null) throw new ActionException("BROWSER.NO_TAB", "No matching tab among " + pages.size() + " open tab(s)", "Check the tab number or title text, or wait longer (wait_seconds).");
         target.bringToFront();
         bs.page = target;
         return Map.of("title", target.title(), "count", BigDecimal.valueOf(pages.size()));
+    }
+
+    private static Page pickPage(List<Page> pages, String title, Integer index) {
+        if (title != null && !title.isBlank()) for (Page p : pages) if (p.title().toLowerCase(Locale.ROOT).contains(title.toLowerCase(Locale.ROOT))) return p;
+        if (index != null) { int i = index < 0 ? pages.size() + index : index; if (i >= 0 && i < pages.size()) return pages.get(i); }
+        return null;
     }
 
     @Action(id = "close", name = "Close browser", category = "Browser", description = "Close the browser session.",
@@ -1630,7 +1672,7 @@ public final class BrowserPackage {
           const keyName = (e) => [e.ctrlKey && 'CTRL', e.altKey && 'ALT', e.metaKey && 'WIN', e.shiftKey && (e.ctrlKey || e.altKey || e.metaKey || e.key.length > 1) && 'SHIFT',
             NAMES[e.key] || e.key.toUpperCase()].filter(Boolean).join('+');
           // keys that are not typing (Enter, Tab, Esc, arrows, page keys, F-keys) and shortcuts (Ctrl or Alt with a key)
-          // are steps of their own, as AA records keystrokes; text typed in the field before is recorded first, in order
+          // are steps of their own; text typed in the field before is recorded first, in order
           document.addEventListener('keydown', (e) => {
             if (window.__ooaRecOff || e.repeat || /^(Control|Alt|Shift|Meta|CapsLock|Dead|Unidentified|Process)$/.test(e.key)) return;
             const t = e.target && e.target.nodeType === 1 ? e.target : document.body;
@@ -2175,7 +2217,7 @@ public final class BrowserPackage {
                 case "is_checked" -> result = l.isChecked(new Locator.IsCheckedOptions().setTimeout(timeout));
                 case "is_enabled" -> result = l.isEnabled(new Locator.IsEnabledOptions().setTimeout(timeout));
                 case "scroll_into_view" -> l.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(timeout));
-                case "highlight" -> { l.evaluate("e => { const o = e.style.outline; e.style.outline = '3px solid #a371ed'; setTimeout(() => { e.style.outline = o; }, 2000); }"); result = true; }
+                case "highlight" -> { l.evaluate(OUTLINE_JS); result = true; }
                 case "wait_to_appear" -> { l.waitFor(new Locator.WaitForOptions().setTimeout(timeout).setState(WaitForSelectorState.VISIBLE)); result = true; }
                 case "drag_to" -> l.dragTo(bs.page.locator(need.get()), new Locator.DragToOptions().setTimeout(timeout).setForce(force));
                 case "upload_file" -> {
@@ -2674,8 +2716,8 @@ public final class BrowserPackage {
 
     /**
      * Pictures of a picked or recorded element at this rectangle of the page's view, from one screenshot: the element
-     * ("screenshot", a PNG with a small margin) and the whole view with where the element sits in it ("window_shot"),
-     * as AA shows a capture. Nothing is added when there is no picture to take.
+     * ("screenshot", a PNG with a small margin) and the whole view with where the element sits in it ("window_shot").
+     * Nothing is added when there is no picture to take.
      */
     static void addShots(Page page, Object rect, Map<String, Object> into) {
         if (page == null || !(rect instanceof Map<?, ?> r) || !(r.get("x") instanceof Number x) || !(r.get("y") instanceof Number y)

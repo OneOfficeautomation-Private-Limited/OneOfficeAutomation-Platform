@@ -73,9 +73,31 @@ scrape_configs:
       - targets: ["cc-node1.example.com:8443", "cc-node2.example.com:8443"]
 ```
 
-OpenTelemetry: One CommandCenter has no OTLP exporter of its own. Run the OpenTelemetry Collector with its
-`prometheus` receiver using the same scrape configuration, and send on with any Collector exporter (OTLP to your
-observability platform, for example).
+OpenTelemetry metrics: run the OpenTelemetry Collector with its `prometheus` receiver using the same scrape
+configuration, and send on with any Collector exporter (OTLP to your observability platform, for example).
+
+### Run traces over OTLP
+
+One CommandCenter sends each finished run's trace to an OpenTelemetry collector when **Trace export** is switched on
+(Manage > Event subscriptions > Set up trace export; off by default). It posts OTLP/HTTP JSON to
+`<address>/v1/traces` (the collector's OTLP HTTP receiver, usually port 4318), one request per run, a few seconds
+after the run ends, from the node where it ended. Spans: the run, child agents and tool runs, each step, and each AI
+call with OpenTelemetry's GenAI attribute names, tokens and cost; no values, prompts or answers. Headers (a
+collector's API key) are vault references. A failed send is retried for up to an hour; the page shows sent, failed,
+dropped and waiting counts for the node and the last answer. The address must be `https://` and public unless the
+event subscription settings allow http and private addresses, so a collector inside your own network needs
+**Allow receivers in private networks**. The outbound connection follows the server's proxy settings
+([document 04](04-network-ports-proxies-and-certificates.md)).
+
+A minimal Collector receiver:
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+```
 
 ## 3. Logs and where they are
 

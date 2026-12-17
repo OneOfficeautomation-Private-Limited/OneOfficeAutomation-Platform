@@ -5,10 +5,11 @@ import type { ConnectionKind, CrApi, CrUser, SavedConnection } from "../api/cr";
 import { Button, Dialog, Field, HelpButton, Select, TextInput, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Connections, after UiPath's Integration Service connections (checked against its docs; AA keeps a connector's
- * sign-in in the Credential vault, which is how secrets are held here too; 31 Oct 2026): a connector's address and
+ * Manage > Connections (a connector's sign-in is kept in the Credential vault, as all
+ * secrets are here; reviewed 31 Oct 2026): a connector's address and
  * settings kept once, chosen by name on agent steps. Each shows its toolkit, settings and which secrets come from the
  * vault, with a filter by toolkit. Secrets are never typed here: a connection keeps only vault references.
  * Review round 2 (31 Oct 2026): one line per connection (its description on hover), a menu per connection (Edit, Copy the
@@ -62,15 +63,16 @@ export function Connections({ api, user, onNotice }: { api: CrApi; user: CrUser;
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-conn-title">
       <header className="cc-list-head">
-        <h1 id="cc-conn-title">Connections</h1>
+        <PageTitle id="cc-conn-title" name="Connections" />
         <HelpButton topic={HELP} /><PageIntro k="page:savedconn" />
         {tab === "toolkit" && list && <span className="cc-list-count">{list.length} connection{list.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
         {tab === "toolkit" && manage && <Button kind="primary" disabled={!kinds.length} onClick={() => setDialog({ c: null })}>Create connection</Button>}
-      </header>
-      <div className="mail-tabs" role="tablist" aria-label="Kinds of connection">
-        <button type="button" role="tab" aria-selected={tab === "mail"} className={tab === "mail" ? "is-on" : undefined} onClick={() => setTab("mail")}>Mail accounts</button>
-        <button type="button" role="tab" aria-selected={tab === "toolkit"} className={tab === "toolkit" ? "is-on" : undefined} onClick={() => setTab("toolkit")}>Toolkit connections</button>
+      </header><PageTabs />
+      {/* a page's own views: a switch under the entry's tab row (fix list 27 Nov, item 3e) */}
+      <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Kinds of connection">
+        <button type="button" role="tab" aria-selected={tab === "mail"} className="ov-tab" onClick={() => setTab("mail")}>Mail accounts</button>
+        <button type="button" role="tab" aria-selected={tab === "toolkit"} className="ov-tab" onClick={() => setTab("toolkit")}>Toolkit connections</button>
       </div>
       {tab === "mail" ? <MailAccountsPanel api={api} user={user} onNotice={onNotice} /> : <>
       {error && <PageError text={error} />}
@@ -94,7 +96,7 @@ export function Connections({ api, user, onNotice }: { api: CrApi; user: CrUser;
                 <td className="cc-clip" title={c.description || undefined}>{c.name}</td>
                 <td>{kindName(c.package)}</td>
                 <td className="cc-clip">{Object.entries(c.values ?? {}).map(([n, v]) => n + ": " + String(v)).join("; ")}</td>
-                <td className="ui-mono cc-clip">{Object.entries(c.credentials ?? {}).map(([n, v]) => n + " → " + v).join("; ")}</td>
+                <td className="ui-mono cc-break">{Object.entries(c.credentials ?? {}).map(([n, v]) => n + " → " + v).join("; ")}</td>
                 <td>{when(c.updated)}{c.updated_by ? " by " + c.updated_by : ""}</td>
                 <td className="cc-list-menu"><RowMenu label={"Actions for " + c.name} items={rowMenu(c)} /></td>
               </tr>

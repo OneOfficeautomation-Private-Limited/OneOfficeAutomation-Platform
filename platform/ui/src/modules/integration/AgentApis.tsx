@@ -1,17 +1,18 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentApi, CrApi, CrUser, Runner, RunnerPool } from "../../api/cr";
-import { Button, Dialog, Field, HelpButton, Select, TextInput, type HelpTopic, reportMinor, PageError } from "../../components";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
 import { FolderIcon } from "../../console/Repository";
 import { PageIntro } from "../../shell/PageIntro";
+import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Build > Agent APIs, built as AA's API tasks (checked against AA's docs and UiPath's API triggers, 31 Oct 2026): an
+ * Run > Start agents > Agent APIs (reviewed 31 Oct 2026): an
  * agent behind its own address and token, for other systems to call like a web service; the call runs the agent and
  * answers with its outputs. Each shows its agent, where it runs (a runner, a pool, or serverless on the Command
  * Center), how long a caller waits, calls and last use. The token is shown once, with an example call.
- * As AA, where an API task is a kind of automation, an agent becomes an Agent API from its menu in Automation too
+ * An Agent API is a kind of automation, so an agent becomes an Agent API from its menu in Automation too
  * (#/apitasks?new=<agent> opens Create with it chosen). Laid out as Automation (review round 2, 31 Oct 2026): the
  * agents' folders on the left, the Agent APIs in one table with their address to copy.
  */
@@ -46,6 +47,7 @@ export function AgentApis({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [folder, setFolder] = useState("");
+  const [foldersHidden, setFoldersHidden] = usePersistent("panel.apis.folders.hidden", false);
   const [state, setState] = useState("");
   const [dialog, setDialog] = useState<null | { kind: "new"; bot?: string } | { kind: "open"; t: AgentApi } | { kind: "token"; name: string; url: string; token: string }>(() => {
     const bot = linkedNew();
@@ -62,7 +64,7 @@ export function AgentApis({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   useEffect(() => { load(); }, [load]);
   const where = (t: AgentApi) => t.serverless ? "One CommandCenter (serverless)" : t.pool_id ? "Pool " + (pools.find((p) => p.id === t.pool_id)?.name ?? t.pool_id) : runners.find((r) => r.id === t.device_id)?.name ?? t.device_id ?? "";
   const shown = useMemo(() => (list ?? []).filter((t) => (!q.trim() || (t.name + " " + t.bot_path).toLowerCase().includes(q.trim().toLowerCase()))
-    && (!folder || t.bot_path.startsWith(folder + "/")) && (!state || (state === "on") === t.enabled)), [list, q, folder, state]);
+    && (!folder || t.bot_path.startsWith(folder + "/")) && choiceHas(state, t.enabled ? "on" : "off")), [list, q, folder, state]);
   /** The agents' folders and every folder above them, so the tree has its parents. */
   const folders = useMemo(() => { const out = new Set<string>(); for (const t of list ?? []) { let f = folderOf(t.bot_path); while (f) { out.add(f); f = folderOf(f); } } return [...out].sort(); }, [list]);
   const count = (f: string) => (list ?? []).filter((t) => !f || t.bot_path.startsWith(f + "/")).length;
@@ -81,16 +83,16 @@ export function AgentApis({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   return (
     <section className="st-page cc-home cc-explorer" aria-labelledby="cc-apis-title">
       <header className="cc-list-head">
-        <h1 id="cc-apis-title">Agent APIs</h1>
+        <PageTitle id="cc-apis-title" name="Agent APIs" />
         <HelpButton topic={HELP} /><PageIntro k="page:apitasks" />
         {list && <span className="cc-list-count">{list.length} Agent API{list.length === 1 ? "" : "s"} · {list.filter((t) => t.enabled).length} on</span>}
         <span className="ov-fill" />
         {manage && <Button kind="primary" onClick={() => setDialog({ kind: "new" })}>Create Agent API</Button>}
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-explorer-body">
-        <nav className="cc-tree-pane" aria-label="Folders">
-          <div className="cc-pane-head"><h2>Folders</h2></div>
+        {/* fix list 27 Nov, item 4: the folder pane folds to a strip, as Studio's (remembered) */}
+        <SidePanel as="nav" title="Folders" side="left" collapsed={foldersHidden} onToggle={() => setFoldersHidden(!foldersHidden)} className="cc-tree-pane">
           <ul className="cc-tree">
             <li><div className={"cc-tree-row" + (folder === "" ? " is-on" : "")} style={{ paddingLeft: 6 }}><span className="cc-tree-chev" />
               <button type="button" className="cc-tree-name" aria-current={folder === "" ? "page" : undefined} onClick={() => setFolder("")}><FolderIcon open />All Agent APIs<span className="cc-tree-n">{count("")}</span></button></div>
@@ -98,15 +100,14 @@ export function AgentApis({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                 <button type="button" className="cc-tree-name" aria-current={folder === f ? "page" : undefined} onClick={() => setFolder(f)}><FolderIcon />{f.split("/").pop()}<span className="cc-tree-n">{count(f)}</span></button></div></li>)}</ul></li>
           </ul>
           <p className="cc-pane-foot">The folders of the agents behind them, as in Agents.</p>
-        </nav>
+        </SidePanel>
         <div className="cc-files-pane">
           <div className="cc-pane-head"><span className="cc-crumbs-path"><FolderIcon open /><button type="button" className="cc-link" onClick={() => setFolder("")}>Agent APIs</button>
             {folder.split("/").filter(Boolean).map((c, i, a) => <span key={i}> › {i === a.length - 1 ? <strong>{c}</strong> : <button type="button" className="cc-link" onClick={() => setFolder(a.slice(0, i + 1).join("/"))}>{c}</button>}</span>)}</span></div>
           <div className="cc-list-tools cc-pane-tools">
             <div className="cc-list-filters" role="group" aria-label="Filters">
               <span className="cc-list-search"><TextInput type="search" aria-label="Search Agent APIs" placeholder="Search Agent APIs" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-              <span className={"cc-chip" + (state ? " is-on" : "")}><Select aria-label="Status" value={state} onChange={(e) => setState(e.target.value)}
-                options={[{ value: "", label: "Status: Any" }, { value: "on", label: "Status: On" }, { value: "off", label: "Status: Off" }]} /></span>
+              <ChoiceFilter label="Status" value={choicesOf(state)} onChange={(v) => setState(choiceText(v))} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
               {(q.trim() || state) && <Button kind="plain" onClick={() => { setQ(""); setState(""); }}>Clear filters</Button>}
             </div>
             <div className="cc-list-right" role="toolbar" aria-label="Agent APIs list tools"><RefreshButton onClick={load} /></div>

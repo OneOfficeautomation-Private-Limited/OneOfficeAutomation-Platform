@@ -414,6 +414,16 @@ public final class Values {
         return s.length() <= 200 ? s : s.substring(0, 197) + "...";
     }
 
+    /**
+     * As {@link #safeRepr(Object)}, with each of the run's secrets (credential values, private variables' values) that
+     * appears in the text masked, before it is shortened.
+     */
+    public static String safeRepr(Object v, java.util.Collection<String> secrets) {
+        String s = JsonLite.write(toDisplay(v));
+        if (secrets != null) for (String sec : secrets) if (sec != null && !sec.isEmpty()) s = s.replace(sec, SecureString.MASK);
+        return s.length() <= 200 ? s : s.substring(0, 197) + "...";
+    }
+
     /** Deep copy of JSON-like data (defaults must never be shared between runs). */
     @SuppressWarnings("unchecked")
     public static Object deepCopy(Object v) {

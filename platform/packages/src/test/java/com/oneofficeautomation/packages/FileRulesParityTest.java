@@ -15,7 +15,7 @@ import java.util.zip.ZipFile;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** AA parity, files family (21 Nov 2026): many-files commands read the name-rule selection; File create/rename; Folder create choices. */
+/** Files family (21 Nov 2026): many-files commands read the name-rule selection; File create/rename; Folder create choices. */
 class FileRulesParityTest {
     @TempDir Path tmp;
     final FilePackage fp = new FilePackage();

@@ -6,8 +6,8 @@ What a toolkit is, the catalogue of toolkits grouped by area, and the behaviour 
 checked, sessions, saved connections, credentials in steps, the settings panel and its More options, conditions, and
 the error handling options of each step (continue on error, retries, timeouts, Try and Catch). The full list of
 actions with their inputs and outputs is generated from the toolkits themselves and kept in
-[../reference/toolkits/](../reference/toolkits/); the mapping to another vendor's packages is in
-[../COMMAND_CATALOG.md](../COMMAND_CATALOG.md).
+[../reference/toolkits/](../reference/toolkits/); see also
+[the command catalogue (research)](../research/COMMAND_CATALOG.md).
 
 ## Contents
 
@@ -226,6 +226,6 @@ Signed toolkits written with the SDK can be added by people with `toolkits.manag
 - [01 Agents and automation items](01-agents-and-automation-items.md)
 - [07 Vault, credentials and connections](07-vault-credentials-and-connections.md)
 - [14 OneAgentStudio](14-studio-features.md)
-- [Command catalogue](../COMMAND_CATALOG.md)
+- [The command catalogue (research)](../research/COMMAND_CATALOG.md)
 - [Toolkit reference](../reference/toolkits/)
 - [One CommandCenter and runner, sections 9a and 9b](../user-guide/00-README.md)

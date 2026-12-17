@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrRole } from "../api/cr";
-import { Button, Dialog, HelpButton, Select, TextInput, usePersistent, type HelpTopic, PageError } from "../components";
+import { Button, ChoiceFilter, Dialog, HelpButton, Select, choiceText, choicesOf, choiceHas, TextInput, usePersistent, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { roleName } from "./roleNames";
 import { PageIntro } from "../shell/PageIntro";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Administration > Roles, built as AA's Roles page (checked against AA's docs, UiPath's roles and Blue Prism's user
- * roles, 31 Oct 2026): the roles with their kind, permissions and holders; create, copy (UiPath's clone), delete
- * selected, export. A role opens as a permission matrix grouped by area, as Blue Prism's tree and UiPath's View /
+ * Manage > Roles (reviewed 31 Oct 2026): the roles with their kind, permissions and holders; create, copy, delete
+ * selected, export. A role opens as a permission matrix grouped by area, with View /
  * Run / Manage columns, with the people who hold it. Built-in roles are read-only; copy one to change it.
  * Laid out as the design plan's list pattern and permission matrix (step 4, approved on the canvas 31 Oct 2026):
  * a lock and a one-line summary on built-in roles, a permission bar, a ⋯ menu per row; the matrix with an icon per
@@ -65,13 +65,14 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "skills.manage": { area: "AI", kind: "change", label: "Manage own prompt skills" },
   "skills.all": { area: "AI", kind: "admin", label: "Every prompt skill" },
   "connections.manage": { area: "AI", kind: "admin", label: "Manage model connections" },
+  "outside_tools.manage": { area: "AI", kind: "admin", label: "Manage outside tools (MCP servers, A2A agents)" },
   "toolkits.manage": { area: "Administration", kind: "admin", label: "Manage agent toolkits" },
   "teams.manage": { area: "Administration", kind: "admin", label: "Manage teams" },
   "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles" },
   "audit.view": { area: "Administration", kind: "admin", label: "See the audit trail" },
   "settings.manage": { area: "Administration", kind: "admin", label: "Change settings" },
 };
-/** Permissions that reach people, secrets or the whole system: marked in the matrix (as AA marks its high-risk ones). */
+/** Permissions that reach people, secrets or the whole system: marked in the matrix as high-risk. */
 const HIGH_RISK = new Set(["users.manage", "settings.manage", "lockers.manage", "repo.production", "repo.permissions", "lifecycle.import", "devices.manage"]);
 const KINDS: [Kind, string][] = [["see", "See"], ["run", "Run"], ["change", "Change"], ["admin", "Administer"]];
 /** The icon tile of each area in the matrix: a short mark on the area's colour (white text at least 4.5:1). */
@@ -160,7 +161,7 @@ export function Roles({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   const shown = useMemo(() => {
     const text = (f.q ?? "").trim().toLowerCase();
     return (data?.roles ?? []).filter((r) => (!text || (r.name + " " + roleName(r.name) + " " + (r.description ?? "")).toLowerCase().includes(text))
-      && (!f.kind || (f.kind === "builtin") === r.builtin) && (!f.perm || r.permissions.includes(f.perm)));
+      && choiceHas(f.kind, r.builtin ? "builtin" : "custom") && (!f.perm || r.permissions.includes(f.perm)));
   }, [data, f]);
   const chosen = (data?.roles ?? []).filter((r) => selected.includes(r.name));
   const cols = COLS.filter((c) => !hidden.includes(c.key));
@@ -212,18 +213,17 @@ export function Roles({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-roles-title">
       <header className="cc-list-head">
-        <h1 id="cc-roles-title">Roles</h1>
+        <PageTitle id="cc-roles-title" name="Roles" />
         <HelpButton topic={HELP} /><PageIntro k="page:roles" />
         {data && <span className="cc-list-count">{builtins} built-in · {data.roles.length - builtins} custom</span>}
         <span className="ov-fill" />
         <Button kind="primary" onClick={() => setPage({ role: null })}>Create role</Button>
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <span className="cc-list-search"><TextInput type="search" aria-label="Search roles" placeholder="Search roles" value={f.q ?? ""} onChange={(e) => setF({ ...f, q: e.target.value })} /></span>
-          <span className={"cc-chip" + (f.kind ? " is-on" : "")}><Select aria-label="Kind" value={f.kind ?? ""} onChange={(e) => setF({ ...f, kind: e.target.value })}
-            options={[{ value: "", label: "Kind: Any" }, { value: "builtin", label: "Kind: Built-in" }, { value: "custom", label: "Kind: Custom" }]} /></span>
+          <ChoiceFilter label="Kind" value={choicesOf(f.kind)} onChange={(v) => setF({ ...f, kind: choiceText(v) })} options={[{ value: "builtin", label: "Built-in" }, { value: "custom", label: "Custom" }]} />
           {data && <span className={"cc-chip" + (f.perm ? " is-on" : "")}><Select aria-label="Grants" value={f.perm ?? ""} onChange={(e) => setF({ ...f, perm: e.target.value })}
             options={[{ value: "", label: "Grants: Any permission" }, ...[...data.permissions].sort(byOrder).map((p) => ({ value: p, label: "Grants: " + infoOf(p).area + ", " + infoOf(p).label }))]} /></span>}
           {filtered && <Button kind="plain" onClick={() => setF({})}>Clear filters</Button>}

@@ -52,7 +52,7 @@ Instead of repeating the provider, model and key on every step, name the setting
 3. Click **Save**. The settings go to `model-connections.json` in your workspace; keys are never stored there, only where
    to find them.
 
-**In One CommandCenter (for runs on runners):** AI > **Model Connections**. Administrators also set which roles may
+**In One CommandCenter (for runs on runners):** Manage > **Model Connections**. Administrators also set which roles may
 use each connection, monthly token budgets, call limits, personal-data detection and content checks. Runs receive the
 connections they are allowed to use.
 
@@ -108,7 +108,7 @@ A Prompt Skill is a prompt that someone has written and reviewed once, kept as a
 
 API keys never go into skill files: give the step a **Connection**, or an **API key** credential.
 
-In One CommandCenter (AI > **Prompt Skills**), skills are shared, versioned and can start from templates. A skill kept
+In One CommandCenter (Build > **Prompt Skills**), skills are shared, versioned and can start from templates. A skill kept
 there wins over a file of the same name in a runner's workspace.
 
 ## 5. AI agents that use your agents as tools
@@ -128,13 +128,15 @@ which tools to call, in which order, with which inputs, until the goal is reache
      **Role**, **Action plan** (the order to use the tools and when to stop, in plain words), **Output fields** (values
      it must return, name to description), **Allow cancel**, **Max steps** (8), **Max tokens total** (60000),
      **Max duration seconds**, **Temperature**, **Hide personal data**.
-3. Outputs: **answer**, **status** (`completed`, `limit_reached` or `stopped`; with output fields also `failed` or
-   `cancelled`), **outputs**, **trace** (each model turn and tool call, for review) and **tokens**.
+3. Outputs: **answer**, **status** (`completed`, `limit_reached`, `stopped`, or `blocked` by the step's toxicity
+   guardrail; with output fields also `failed` or `cancelled`), **outputs**, **trace** (each model turn and tool call,
+   for review) and **tokens**.
 
 Check the tool agents in to One CommandCenter too.
 
 **Approvals when nobody is at the runner.** In an unattended run, a sensitive tool is refused at once, unless you name
-**approvers** (`user:NAME` or `role:NAME`, separated by commas). Then the request goes to their Task inbox: the AI agent
+**approvers** (`user:NAME` or `role:NAME`, separated by commas) or the folder's AI guardrails policy names them (see
+below). Then the request goes to their Task inbox: the AI agent
 names the tool and its arguments, and waits up to **approval_timeout_seconds** (at most 1700). Approved, the tool runs.
 Rejected or unanswered, the agent is told no and does not try again. A comment the approver writes is kept in the
 run's log. When approval links are on (Administrator's guide), approvers can also answer from e-mail, Teams or their
@@ -149,7 +151,42 @@ and its **mcp_token** when it needs one. The server's tools are offered to the a
 limits which ones (empty: all), and naming a tool as `mcp:NAME` in **sensitive_tools** makes it need approval like a
 sensitive agent. The **MCP tools** toolkit lists a server's tools (**List MCP tools**) and calls one directly (**Call
 MCP tool**), outside an AI agent. One CommandCenter also offers your agents to outside assistants as an MCP server, the
-other direction.
+other direction. The server's address must start with `https://`, unless it is on this computer or on your private
+network.
+
+**Outside tools your administrator has set up.** In One CommandCenter an administrator can keep MCP servers and A2A
+agents (agents of other systems that speak the Agent2Agent protocol) for a folder, on **Manage > Connections > Outside
+tools**, with their addresses and tokens. Name them in **outside_tools**, for example `["crm", "quotes"]`; while Studio
+is signed in to One CommandCenter, the field lists the ones you may see (with their kind and folder) to tick, and
+**Other name** adds one that is not listed. Switch the field to **Variable** to take the names from a list
+variable instead. You do not
+need their addresses or tokens; the step gets them while it runs, and only when your agent is in that folder or below
+it. An MCP server gives the agent the tools the administrator allowed; an A2A agent becomes one tool the agent can send
+messages to and get answers from. To have a person approve their use, name them in **sensitive_tools** as `mcp:NAME` or
+`a2a:NAME` (`mcp:*` and `a2a:*` for all of them); the administrator may also have marked tools that always need
+approval.
+
+**Talking to an A2A agent directly.** The **A2A agents** toolkit has **Get agent card** (what the agent does and its
+skills), **Send message to agent** (sends a text and waits for the answer, or for the task it starts to finish or to need
+more input) and **Get agent task** (reads a task later by its id). Name the agent from **Manage > Outside tools** in
+**outside_tool**, or give its address and token. To go on in the same conversation, pass the `context_id` the last
+answer gave; to answer a task that needs more input, pass its `task_id` too.
+
+**What the folder's AI guardrails policy adds.** An administrator can give your folder an AI guardrails policy (Manage >
+Policies) that the AI agent follows when it runs in One CommandCenter:
+
+- **Prompt injection**: the goal and instructions, the descriptions of outside tools and every tool result are checked
+  for text that tries to take the agent over, such as "ignore the previous instructions", a request for its
+  instructions, or hidden text. *Log only* notes it in the run's log and the agent carries on; *Block* stops the step
+  with `AI.PROMPT_INJECTION`. The check runs on the runner, without any outside service.
+- **Tool rules**: for each tool (an agent, a folder of agents, `mcp:NAME`, `a2a:NAME`, `knowledge`, `form` or `*`),
+  allow it, allow and log it, ask a person first, or block it (the step stops with `AI.TOOL_BLOCKED`). The first rule
+  that matches decides; a tool no rule matches is allowed.
+- **Approvers**: asked when a rule says to ask a person, or a sensitive tool needs approval, and your step names nobody.
+  When the policy masks personal data, the approval task shows the tool's inputs masked.
+
+Each time a rule acts or the check finds something, the run's log gets an "AI guardrail" line saying what and where,
+never the text itself. Policies decide this per folder, so the same agent can be stricter in Finance than elsewhere.
 
 ## 6. The web goal agent
 
@@ -309,7 +346,9 @@ The **Assistant** button in the top bar opens **Agent assistant** with two tabs:
 - **Build from a description**: describe the job ("Read invoices.csv, and for every row with amount above 1000 send an
   email to approvals@company.com with the invoice number"), choose a **Model Connection** and click
   **Generate steps**. Review the proposed steps and click **Insert into the agent**. They go where the canvas hint says;
-  new variables come with them. Problems to fix are listed. Always review before running.
+  new variables come with them. Problems to fix are listed. Always review before running. When Studio is signed in to
+  One CommandCenter, **Helpful** and **Not helpful** under the suggestion tell your administrators whether it was
+  useful (with an optional comment; the description and the suggestion are kept with it, personal data masked).
 - **Explain this agent**: the agent in plain words (what it needs, what it returns, each step). **Copy** puts it on the
   clipboard, handy for documentation or a hand-over. **Word (.docx)** downloads a design document for the agent:
   its purpose, inputs, outputs and variables, the toolkits it uses, its steps in plain words (main steps, each subflow,
@@ -318,6 +357,40 @@ The **Assistant** button in the top bar opens **Agent assistant** with two tabs:
   this agent works without a model connection, and so do both exports.
 
 The assistant needs a model connection; without one it offers **Set up a Model Connection**.
+
+**While Studio is signed in to One CommandCenter**, the company's settings answer instead: the dialog says "Uses One
+CommandCenter's settings for the Studio assistant", and no connection of Studio's own is needed. An administrator sets
+them in **Settings › AI assistants › Studio assistant**:
+
+| Setting | What it does |
+| --- | --- |
+| **Model** | The One Model Connection used by default. Empty: the person's first allowed connection |
+| **Models people may choose** | Others a builder may pick in **My account › AI assistants** |
+| **Creativity** | 0 to 1. 0 (the default) gives the same steps for the same request |
+| **Longest answer** | 100 to 8,000 tokens; 4,000 by default |
+| **Answer language** | The language of step names and notes; command names, variables and values stay as they are |
+| **Company instructions** | Rules the model gets before every request, such as naming rules or preferred commands (up to 2,000 characters) |
+| **Prompt Skills it may use** | Shared Prompt Skills whose text the model also gets |
+| **People may add their own instructions** | Builders add theirs in My account; they come after the company's and never replace them |
+| **Tokens per person** | The most tokens one builder may use with the assistant each month, in thousands; 0 (the default) leaves only the Model Connection's budget |
+| **Wait for an answer** | 30 to 600 seconds; 300 by default |
+| **Mask personal data before the model** | Off by default, as before; on hides personal data in the request from the model |
+
+The company's Model Connection then applies its masking, budget and the record of each call (the call shows in AI
+governance as "Studio assistant"). Studio still checks every suggested step before it shows it, and the assistant
+only suggests: it never saves, checks in or runs anything. Studio on its own (not signed in) keeps using its own
+Model Connections, as before.
+
+When an administrator has chosen the **OneChat service** as One Chat's engine (Settings › AI assistants › One Chat ›
+Engine), the service answers Studio's assistant too, with the agent open in Studio as context. It works for
+development only: it may read Studio's commands, check steps and see the agents you may call, and it calls models with
+the settings above. Studio still checks what it suggests. When the service can't answer, the Studio assistant's own
+Model Connection answers instead, and the notes start with a sentence saying so.
+
+A **OneChat model** can also be one of your Model Connections: an OpenAI-compatible connection whose model is
+`ooa-flow-assistant` (Auto), `ooa-flow-assistant-fast`, `-smart` or `-ultra`. Settings › AI assistants › Studio
+assistant shows whether that model was built for this release's actions. With **Send results to the OneChat model for
+training** on (off by default), Studio tells it whether the builder inserted or discarded each suggestion.
 
 ## 10. Good practice: masking, budgets, testing
 
@@ -332,8 +405,8 @@ The assistant needs a model connection; without one it offers **Set up a Model C
   descriptions, or JSON answers, rather than free text that later steps must parse.
 - **Check before acting.** Use Min confidence and work-queue validation, approvals for sensitive tools, and **If**
   steps that check a value is sensible before it is used.
-- **Test with variety.** One CommandCenter's **Agent tests** can check outputs with `contains`, `one_of`, `approx` or
-  `not_empty`, which suit answers worded differently each time.
+- **Test with variety.** Run the agent on several kinds of input and compare the answers; check outputs with `contains`
+  or a range rather than an exact text, since AI answers are worded differently each time.
 - **Audit.** Every AI call of a run is listed in its **AI calls** tab and in **AI governance**; prompts and answers are
   never stored, only fingerprints.
 
@@ -348,12 +421,18 @@ The assistant needs a model connection; without one it offers **Set up a Model C
 | `AI.CONTENT_FLAGGED` | The provider's content check flagged the answer. Review the input. |
 | Extract fields returns empty values | The text is empty (a scanned PDF needs OCR) or the field descriptions are vague. |
 | The AI agent stops with `limit_reached` | Raise **Max steps** or **Max tokens total**, or give a clearer **Action plan**. |
+| `AI.PROMPT_INJECTION` | A goal, instruction, tool description or tool result looked like an attempt to take the agent over; the run's log says where. Check where the text came from; if it is safe, ask your administrator to set the check to Log only. |
+| `AI.TOOL_BLOCKED` | A tool rule of the folder's AI guardrails policy blocks a tool the agent tried to use. Take the tool out of the step, or ask your administrator about the rule. |
+| `OUTSIDE.NOT_FOR_FOLDER` / `OUTSIDE.NOT_FOUND` / `OUTSIDE.SWITCHED_OFF` | The outside tool is kept for another folder, has another name, or is switched off. Check the name on **Manage > Outside tools**, or ask your administrator to add it for your agent's folder or switch it on. |
+| `OUTSIDE.NOT_AVAILABLE` | Outside tools from the registry work only in runs from One CommandCenter. In Studio, give the MCP server's address on the step, or the A2A agent's address on the A2A step. |
+| `OUTSIDE.NOT_HTTPS` | The address starts with `http://` and the host is not on this computer or a private network. Use its `https://` address. |
+| `CR.FORBIDDEN` "a tool agent of an AI agent step" | The run's user may not run one of the step's tool agents (its folder). Ask for Run access on that folder, or take the agent out of the step's tools. |
 | The web goal agent wanders to other sites | Set **Allowed sites**. |
 
 ## Knowledge bases kept in One CommandCenter
 
 Instead of each agent carrying its own index file, keep shared documents in a **knowledge base**: make it in
-**AI > Knowledge bases** (a name, the folder whose agents may use it, what it holds), then:
+**Build > Knowledge bases** (a name, the folder whose agents may use it, what it holds), then:
 
 - **Fill and refresh it** with an indexing agent: Knowledge Q&A > **Build index** with **Knowledge base** set to its
   name. It reads files and folders (a share, a synced SharePoint library), **web pages** (intranet or public pages:

@@ -76,7 +76,7 @@ public final class Teams {
         return Map.of("id", id, "name", n);
     }
 
-    /** Where rules name the team: agent folders, work queues and vault folders (an access review, as UiPath and Blue Prism offer). */
+    /** Where rules name the team: agent folders, work queues and vault folders (an access review). */
     List<String> usedIn(String name) {
         String p = "team:" + name;
         List<String> used = new ArrayList<>();
@@ -118,7 +118,7 @@ public final class Teams {
         if (!admin && clean.stream().noneMatch(c -> c[0].equals(by.username()) && c[1].equals("lead")))
             throw new OoaException("CR.BAD_INPUT", "Keep yourself as a lead, or you could not change the team any more");
         if (!admin) {
-            // a lead changes the members; only administrators appoint or remove leads (as GitHub's maintainers, Blue Prism's rights)
+            // a lead changes the members; only administrators appoint or remove leads (as GitHub's maintainers)
             Set<String> before = new HashSet<>();
             for (Map<String, Object> m : db.query("SELECT username FROM team_members WHERE team_id = ? AND team_role = 'lead'", teamId)) before.add((String) m.get("username"));
             Set<String> after = new HashSet<>();

@@ -27,7 +27,9 @@ You need:
 
 - A Windows 10 or 11 computer, or Windows Server, where you may install programs. Agents that drive the desktop
   need a Windows runner; One CommandCenter itself also runs on Linux (see [Installation on Linux and in containers](../infrastructure/03-installation-linux-and-containers.md)).
-- One of the install packages from your ONEOFFICEAUTOMATION releases page:
+- One of the install packages from **https://downloads.oneofficeautomation.com**. Sign in with your
+  oneofficeautomation.com account; your licence decides which files you can download (a file outside it shows
+  **Request access**). Scripts download with a download key instead ([Installation on Windows](../infrastructure/02-installation-windows.md#1-packages)).
 
   | Package | Contains | Choose it when |
   | --- | --- | --- |
@@ -133,9 +135,10 @@ that folder is used instead, so an upgrade never starts empty. Back this folder 
 3. The **Choose a new password** page appears. Enter the one-time password as **Current password**, then a **New
    password** twice. It must have at least 12 characters, with letters and digits (an administrator can make the rule
    stricter later). Press **Change password**.
-4. You land on **Home**.
+4. You land on **Build > Agents**. To finish installing (database, HTTPS, licence, people, runners, developers and a
+   first run), follow the [Install and set up checklist](17-install-and-set-up-checklist.md).
 
-What you see on Home: two strips of figures. **Runs · last 24 hours** has **Running now**, **Waiting to start**,
+**Monitor > Overview > Status** shows how things stand: two strips of figures. **Runs · last 24 hours** has **Running now**, **Waiting to start**,
 **Succeeded**, **Failed**, **Success rate** and **Average run time**; **Platform** has **Runners online**,
 **Agents (Public)**, **Active schedules**, **Work items waiting**, **Hours saved (30 days)** and **Tasks waiting for
 you**. A figure turns red only when something is wrong (for example failed runs, or no runner online). Click a figure
@@ -176,12 +179,14 @@ password.
 
 - **☰** folds the menu on the left to icons, and opens it again.
 - The company logo, then the environment name when your administrator has set one (for example **Production** in red).
-- Where you are: the section and the page, for example **Agent Insights › Business**. Click the section to go to its
+- Where you are: the section and the page, for example **Monitor › Business**. Click the section to go to its
   first page.
 - **Search pages and agents** (Ctrl+K): type part of a page's or an agent's name, or paste a run id to open that run.
 - **OneOfficeAutomation**, in the middle (it hides on narrow windows).
-- The bell shows how many alerts are open; click it to open **Alerts**.
-- **Help** (the question mark): **Keyboard shortcuts**.
+- The bell shows how many notifications you have not read: failed runs of agents you may see, runners that stop reporting (for people who manage runners) and alerts. Click it for the list, newest first; **Needs attention** shows only critical ones and errors. Click a notification to open its run, runner or alert; **Mark all as read** clears the count. If an administrator switched notifications off, the bell shows the open alerts, as before.
+- **Help** (the question mark): **User guide**, **What's new**, **Release notes**, **Keyboard shortcuts**, **Get
+  support**, **Send feedback** and **Copy support details** (see [Getting help](#getting-help)). A dot on the question
+  mark means What's new has entries you have not seen.
 - Your account (the person icon): **My account**, **My devices** and **Sign out** (see [My account](#my-account)).
 
 Banners can appear under the top bar: an administrator's **announcement** (for example planned maintenance), a
@@ -190,7 +195,7 @@ left, a licence about to expire).
 
 ### The menu on the left
 
-The menu has **Home** and five sections, each a row with its icon and name. Click a section to open it; one section is
+The menu has four sections (Build, Run, Manage, Monitor; no Home, and no Setup since 16 Dec 2026), each a row with its icon and name. Click a section to open it; one section is
 open at a time, so the whole menu fits on the screen, and the section of the page you are on opens by itself. Type in
 **Find a page** at the top to search all pages; press Enter to open the first match. **☰** on the top bar makes the menu
 narrow (icons only) or full again; when it is narrow, point at (or click) a section's icon to see its pages and open
@@ -198,14 +203,13 @@ one. Drag the menu's edge to make it wider or narrower. The menu is the same in 
 
 | Section | Pages | What you do there |
 | --- | --- | --- |
-| **Build** | Agents (Public: the agent repository; Private: your own workspace), Agent Templates, Agent APIs, Agent tests | Find, build and run agents, install ready-made ones, publish agents as web services, test agents |
-| **Manage** | Agent Activity, Task inbox, Runner Machines, Schedules, Triggers, Work queues, Workflow, Shared Global values, Connections, Credential vault, Agent ToolKits | Daily running: runs, tasks for people, the machines, when agents start, queues, workflows, secrets and the shared settings agents use |
-| **AI** | One Chat, AI setup (Model Connections, Prompt Skills, Knowledge bases, AI governance), Document Automation | Asking in plain words, AI models and prompts, reading documents with AI (an add-on module; the page says when it is not installed) and the record of AI use |
-| **Administration** | Users, Roles, Teams, Settings, Policies, Audit Trail, Event subscriptions, Licenses | People, access, rules for agents' folders, audit, licences and system settings |
-| **Agent Insights** | Overview, Alerts, Operations, Business | How things stand now, alerts, how agents, runners and queues worked (Operations), and what the work is worth (Business). See [05 Operator's guide](05-operators-guide.md#11-operational-insights-overview-alerts-and-operations) |
+| **Build** | Agents, Document Automation, Workflows, Apps, AI building blocks (Prompt Skills, Knowledge bases), Ideas | Everything used to make automations: agents, documents read with AI (an add-on module), workflows, apps and AI prompts |
+| **Run** | Agent Activity, Start agents (Schedules, Triggers, Agent APIs, Upcoming runs), Work queues, Task inbox, Runners (Runner Machines, Environment locks), One Chat | Running agents and following them: runs, when agents start, queues, tasks for people, the machines, and asking in plain words |
+| **Manage** | People (Users, Roles, Teams), Security (Credential vault, Policies, Audit Trail), Connections (Connections, Model Connections), Shared data (Shared Global values, Data store), Toolkits, Platform (Settings, Licenses, Event subscriptions) | All administration: people and access, secrets and rules, connections and AI models, shared values, toolkits, licences and system settings |
+| **Monitor** | Overview (Status, Dashboards), Operations (Operations, Runner status), Business, Alerts (Alerts, Alert rules), AI usage (AI governance) | Dashboards and analytics: how things stand, how agents, runners and queues worked, what the work is worth, alerts and the record of AI use. See [05 Operator's guide](05-operators-guide.md#11-operational-insights-overview-alerts-and-operations) |
 
 You only see the pages your role allows. For example, a **Viewer** sees the agent repository, runs, runners,
-schedules, triggers, shared values, work queues, Agent Insights and Prompt Skills, but cannot change anything.
+schedules, triggers, shared values, work queues, Monitor and Prompt Skills, but cannot change anything.
 
 **Agents** has two tabs: **Public** (on the left) is the agent repository, with the agents
 checked in to run; **Private** (on the right) is a builder's own workspace. Everyone sees the same menu and pages; only
@@ -223,10 +227,28 @@ and roles. An agent's inputs (when running it, in a schedule, in a workflow stag
 input, with **Edit as JSON** for those who prefer it.
 
 Every page has a **? Help** button after its title: it opens a help panel that explains each part of the page. The
-**?** in the top bar opens the **User guide** and the keyboard shortcuts. After it comes one
-line saying what the page does, then **Docs** (the documentation, in a new tab) and **Video** (how to use it, played
-beside the page). Dialogs, Settings sections and each agent command have the same two links, and an error with a code
-has **Learn more**.
+**?** in the top bar opens the Help menu (see [Getting help](#getting-help)). After it comes one
+line saying what the page does, then **Docs** (the documentation) and **Video** (how to use it), both in a new tab.
+Anything not written or filmed yet opens a **Coming soon** page with links to the rest of the documentation. Dialogs,
+Settings sections and each agent command have the same two links, and an error with a code has **Learn more**.
+
+### Getting help
+
+The **?** on the top bar opens the Help menu. Its links open in a new tab.
+
+| Item | What it does |
+| --- | --- |
+| **User guide** | This guide, for the version you are on |
+| **What's new** | What changed in this release, newest first, each with **Read more**. Entries you have not seen are marked **New**, and the **?** shows a dot until you open the list. Your browser remembers what you have seen, for you only |
+| **Release notes** | The release page for this version: every change and fix |
+| **Keyboard shortcuts** | Every key, grouped by area (also the **?** key) |
+| **Get support** | The support site: help pages and how to reach the support team |
+| **Send feedback** | A form to tell us what to fix or add |
+| **Copy support details** | Copies a few lines a support person asks for first: the product version, the database schema, the page you are on, the time (UTC), your browser and your role. Administrators also get the installation id. It says **Copied** with a **Show** link, so you can read it before you paste it into a request |
+
+Your administrator can point **Release notes**, **Get support** and **Send feedback** at the company's own pages, or hide
+them (Settings > General > Help links). Pages marked **New** or **Preview** in the menu are new in this release, or
+still being finished; **New** goes once you have opened the page.
 
 ### My account
 
@@ -318,7 +340,7 @@ administrator has turned on **Approval before production**; then the version wai
 
 ### 6.4 Look at the result
 
-Open **Manage > Agent Activity**. Your run is on the **In progress** tab while it runs and on **Completed** once it
+Open **Run > Agent Activity**. Your run is on the **In progress** tab while it runs and on **Completed** once it
 has ended. Click it: its details open beside the list with the status, how long it took, the steps run, and these
 tabs:
 
@@ -341,7 +363,7 @@ runner takes work. Administrators see a banner with the days left (red in the la
 and only administrators can sign in, to install a licence.
 
 To license the product, an administrator moves One CommandCenter to SQL Server, sends the **install id** from
-**Administration > Licenses** to ONEOFFICEAUTOMATION and installs the `.lic` file received. See
+**Manage > Licenses** to ONEOFFICEAUTOMATION and installs the `.lic` file received. See
 [06 Administrator's guide](06-administrators-guide.md#licences-and-seats).
 
 ## 8. If it goes wrong
@@ -354,7 +376,7 @@ To license the product, an administrator moves One CommandCenter to SQL Server, 
 | You lost the one-time password, or forgot your password | Stop ONEOFFICEAUTOMATION (Ctrl+C in its window), run `bin\ooa.bat reset-admin` (or `reset-admin --user jane.doe`), start again and sign in with the new one-time password it prints. The reset is recorded in the audit trail. |
 | "Account locked" after wrong passwords | Five wrong passwords lock an account for 15 minutes. Wait, ask an administrator to **Reset password**, or run `reset-admin` (above), which also unlocks the account. |
 | **Run** is missing on an agent | The agent has no live production version yet, or your role cannot start runs (`runs.start`). |
-| The run stays **queued** | The chosen runner is offline. Check **Manage > Runner Machines**: a runner is online when it has checked in during the last minute. |
+| The run stays **queued** | The chosen runner is offline. Check **Run > Runner Machines**: a runner is online when it has checked in during the last minute. |
 | The check-in is refused with validation problems | Studio opens the problems list. Fix them, save and check in again. |
 | `bin\ooa.bat check` shows FAIL | Each line says what to fix (memory, disk, port, Java). Fix it and run the check again. |
 

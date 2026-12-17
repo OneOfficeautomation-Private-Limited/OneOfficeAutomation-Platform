@@ -89,6 +89,14 @@ export function FilterSelect<T extends string>({ label, value, onChange, options
 export const matches = (q: string, ...texts: string[]) => !q.trim() || texts.some((t) => t.toLowerCase().includes(q.trim().toLowerCase()));
 
 /** A failed call: the page's banner shows it (App listens), so a screen never waits on "Loading…" for ever. */
+/**
+ * Where Document Automation's own addresses start (fix list 27 Nov, item 3c): "#/" on its own page, "#/docautomation/"
+ * inside the console's frame, so its #/inbox never opens the console's Task inbox. Every link and hash change uses it.
+ */
+let hashBase = "#/";
+export const dfHash = () => hashBase;
+export function setDfHashBase(base: string) { hashBase = base; }
+
 export const DF_ERROR = "df-error";
 export function reportError(e: unknown) {
   window.dispatchEvent(new CustomEvent(DF_ERROR, { detail: e instanceof Error ? e.message : String(e) }));
@@ -106,17 +114,22 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): [T | null, 
   return [data, () => setN((x) => x + 1)];
 }
 
+/** Straight through in one way on every screen (Overview walkthrough, 28 Nov 2026): its share and the counts behind it. */
+export function straightText(straight: number, processed: number): string {
+  return processed ? `${straight.toLocaleString()} of ${processed.toLocaleString()} read so far needed no person` : "Nothing read yet";
+}
+export const straightPct = (straight: number, processed: number) => (processed ? Math.round(straight / processed * 100) : 0);
 export const Loading = () => <div className="df-empty" role="status">Loading…</div>;
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="df-empty">{children}</div>;
 }
 
-/** The header button that shows or hides "How to use this page". */
+/** The link that opens or closes "How to use this page" (DA-1, 27 Nov 2026): always there; the steps only when asked for. */
 export function HelpButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
-    <button type="button" className="df-help-btn" aria-expanded={open} aria-controls="df-help" onClick={onToggle}>
-      <span className="df-help-q" aria-hidden="true">?</span>How to use this page
+    <button type="button" className="df-help-link" aria-expanded={open} aria-controls="df-help" onClick={onToggle}>
+      How to use this page<span className="df-help-caret" aria-hidden="true">{open ? "▴" : "▾"}</span>
     </button>
   );
 }
@@ -125,8 +138,8 @@ export function HelpButton({ open, onToggle }: { open: boolean; onToggle: () => 
 export function HelpPanel({ summary, steps, onHide }: { summary: string; steps: string[]; onHide: () => void }) {
   return (
     <section id="df-help" className="df-help" aria-label="How to use this page">
-      <div className="df-help-head"><b>How to use this page.</b><span>{summary}</span><span className="df-grow" />
-        <button type="button" className="df-link" onClick={onHide}>Hide</button></div>
+      <div className="df-help-head"><span>{summary}</span><span className="df-grow" />
+        <button type="button" className="df-help-close" aria-label="Close how to use this page" title="Close" onClick={onHide}>✕</button></div>
       <ol className="df-help-steps">{steps.map((s, i) => <li key={i}><span className="df-help-n" aria-hidden="true">{i + 1}</span>{s}</li>)}</ol>
     </section>
   );
@@ -144,4 +157,40 @@ export function Hint({ about, text }: { about: string; text: string }) {
       {open && <span className={`df-hint-bubble${toLeft ? " is-left" : ""}`} role="note">{text}</span>}
     </span>
   );
+}
+
+/**
+ * A choice from common values, or any own value: the saved value is always shown (even when it is not one of the
+ * common ones), and "Other…" opens a box to type one. scale turns the typed number into the saved one (100 for
+ * percentages: 87 typed is 0.87 saved). Used for times, thresholds and limits, so none of them is fixed to a list.
+ */
+export function ChoiceOrOwn({ id, value, onChange, options, label, unit, scale = 1, min = 0, max, ariaLabel }:
+  { id: string; ariaLabel?: string; value: number; onChange: (v: number) => void; options: number[]; label: (v: number) => string; unit: string; scale?: number; min?: number; max?: number }) {
+  const known = options.some((o) => Math.abs(o - value) < 1e-9);
+  const [own, setOwn] = useState(false);
+  const typed = Math.round(value * scale * 100) / 100;
+  const list = [...new Set([...options, value])].sort((a, b) => a - b);
+  return (
+    <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <select id={id} aria-label={ariaLabel} className="ui-input ui-select" value={own ? "own" : String(value)} onChange={(e) => {
+        if (e.target.value === "own") { setOwn(true); return; }
+        setOwn(false); onChange(Number(e.target.value));
+      }}>
+        {list.map((v) => <option key={v} value={String(v)}>{label(v)}{!known && v === value ? " (saved)" : ""}</option>)}
+        <option value="own">Other…</option>
+      </select>
+      {own && <input className="ui-input" style={{ width: 96 }} type="number" aria-label={`Own value in ${unit}`} min={min} max={max} defaultValue={typed}
+        onChange={(e) => { const n = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(n) && n >= min && (max === undefined || n <= max)) onChange(n / scale); }} />}
+      {own && <span className="df-small">{unit}</span>}
+    </span>
+  );
+}
+
+/** Seconds, minutes, hours or days in words: 30 seconds, 2 minutes, 12 hours, 3 days. */
+export function duration(seconds: number): string {
+  const n = (v: number, w: string) => `${Math.round(v * 10) / 10} ${w}${Math.round(v * 10) / 10 === 1 ? "" : "s"}`;
+  if (seconds < 60) return n(seconds, "second");
+  if (seconds < 3600) return n(seconds / 60, "minute");
+  if (seconds < 86400 * 2 && seconds % 86400 !== 0) return n(seconds / 3600, "hour");
+  return n(seconds / 86400, "day");
 }

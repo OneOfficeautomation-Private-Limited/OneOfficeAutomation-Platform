@@ -24,7 +24,7 @@
      {"action": "ooa.file/unzip", "args": {"archive": "{tmp}/z.zip", "folder": "{tmp}/out"}, "out": {"files": "f"}},
      {"action": "core/set", "args": {"variable": "n", "value": {"expr": "len($f)"}}}], "expect": {"n": 1}, "expectFiles": {"out/a.txt": "A"}},
   {"command": "ooa.file/unzip", "name": "missing archive", "steps": [{"action": "ooa.file/unzip", "args": {"archive": "{tmp}/none.zip", "folder": "{tmp}/o"}}], "error": "FILE.NOT_FOUND"},
-  {"command": "ooa.file/read_variables", "name": "name=value file (new, AA Text file > Read variables)", "files": {"settings.ini": "# comment\nurl = https://x\n\nretries=3\n; other\nempty=\n"},
+  {"command": "ooa.file/read_variables", "name": "name=value file (new, Text file > Read variables)", "files": {"settings.ini": "# comment\nurl = https://x\n\nretries=3\n; other\nempty=\n"},
    "steps": [{"action": "ooa.file/read_variables", "args": {"path": "{tmp}/settings.ini"}, "out": {"values": "v", "count": "n"}}], "expect": {"v": {"url": "https://x", "retries": "3", "empty": ""}, "n": 3}},
   {"command": "ooa.file/wait_for_file", "name": "finished download found (new)", "files": {"dl/report.xlsx.crdownload": "partial", "dl/report.xlsx": "done"},
    "steps": [{"action": "ooa.file/wait_for_file", "args": {"path": "{tmp}/dl/report*", "timeout_seconds": 5, "stable_seconds": 0.2}, "out": {"path": "p", "found": "f"}}], "expect": {"f": true, "p": {"$contains": "report.xlsx"}}},

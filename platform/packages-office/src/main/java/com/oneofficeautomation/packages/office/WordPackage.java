@@ -1058,7 +1058,7 @@ public final class WordPackage {
             @Input(name = "text", type = OoaType.STRING, description = "Text to insert; line breaks are kept.") String text,
             @Input(name = "position", type = OoaType.STRING, required = false, defaultValue = "\"end\"",
                     enumValues = {"end", "start", "after_text", "before_text", "bookmark", "cursor"},
-                    description = "Where to insert: end, start of the document, after_text, before_text, bookmark, or cursor: where the last Insert text of this session ended (G3, AA's cursor; the end at first).") String position,
+                    description = "Where to insert: end, start of the document, after_text, before_text, bookmark, or cursor: where the last Insert text of this session ended (the end at first).") String position,
             @Input(name = "anchor", type = OoaType.STRING, required = false, description = "Marker text or bookmark name the position refers to.") String anchor,
             @Input(name = "new_paragraph", type = OoaType.BOOLEAN, required = false, defaultValue = "true",
                     description = "Put the text in its own paragraph; false adds it inside the existing paragraph.") boolean newParagraph,

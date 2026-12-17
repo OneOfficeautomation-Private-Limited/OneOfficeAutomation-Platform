@@ -64,9 +64,9 @@ the tenant's address name.
 
 | Permission | Roles that have it | Allows |
 | --- | --- | --- |
-| `docs.view` | viewer, bot runner, bot creator, admin | See processes, documents, document types, reference data, engines |
-| `docs.review` | bot runner, bot creator, admin | Review documents (Task inbox and the review screen) |
-| `docs.manage` | bot creator, admin | Add documents; change processes, document types, reference data; Test lab |
+| `docs.view` | viewer, Agent operator, Agent builder, admin | See processes, documents, document types, reference data, engines |
+| `docs.review` | Agent operator, Agent builder, admin | Review documents (Task inbox and the review screen) |
+| `docs.manage` | Agent builder, admin | Add documents; change processes, document types, reference data; Test lab |
 | `docs.engines` | admin (or a custom role) | Engines, routing, cloud opt-in, engine keys |
 
 **Folders.** A process can be put in a platform folder (the folders of the Agent repository). That folder's
@@ -216,8 +216,8 @@ assistants (MCP) > Document Automation tools** turns them off for everyone.
 
 ## 8. Templates with processes
 
-An agent template (Build > Agent Templates) can carry Document Automation processes with its agents. When you **share
-an agent** as a template (SaaS regions), tick the processes that go with it. The template carries each process's
+An agent template (Manage > Platform > Templates) can carry Document Automation processes with its agents. When you
+**share an agent as a template** (its menu in Build > Agents, SaaS regions), tick the processes that go with it. The template carries each process's
 settings and the document types it reads, but not what belongs to your company: its email inbox, its watched folder,
 the review webhook, passwords and tokens of its deliveries, and what its document types learned from your documents.
 
@@ -235,6 +235,80 @@ agents first, then:
 Then open the drafts in Document Automation, add an email inbox or watched folder, and make them live.
 ONEOFFICEAUTOMATION's own catalogue can carry processes the same way. Templates do not carry triggers: create those
 after installing.
+
+## 8a. For every country: own values, own rules (DocFlow 3.3, November 2026)
+
+Document Automation makes no country the default. Country rules are choices, and every list takes an own value.
+
+- **Document types.** The built-in types (invoice, credit note, purchase order, delivery note, receipt, bank statement,
+  ID document, utility bill, contract, **Other document**) carry labels in many languages and no national patterns. A
+  type may set how its numeric dates are written (day, month or year first) and its decimal mark; the server settings
+  `DOCAUTO_DATE_ORDER` and `DOCAUTO_DECIMAL_MARK` are the defaults. Field names may be written in any script.
+- **Fields.** Kinds: text, date, date and time, amount, number, percentage, yes/no, ticked, signed, choice, several
+  choices, e-mail, phone, address, table, group. Each field has *What it is* (plain words AI reading follows), *How it
+  is read* (copy as printed, work it out, pick a choice), choices with their meanings and *Keep other values too*, what a
+  failed format check does (send to review, only note it, ignore) and *Write it as* (the format in results and files).
+- **When no type fits.** Per process: send to review, keep it as an Other document, or reject it. A process that reads
+  one type can check each file really is that type (its recognition words).
+- **E-invoices.** *Read e-invoice data first* reads the standards a process chooses: UBL (Peppol, EN 16931, XRechnung
+  UBL, ZATCA...), CII (Factur-X, ZUGFeRD, XRechnung CII), and QR codes of ZATCA, India GST, the Swiss QR-bill and SEPA
+  payments. Credit notes go to a credit note type when the process has one.
+- **Checks.** *Tax check* with country presets (EU, UK, Germany, France, India GST, Saudi Arabia, UAE, Australia,
+  Singapore, Canada, Japan...) and own rates and tax id formats; *Format of a field*; *Date check*; thresholds with
+  not, between and outside. In arithmetic checks `value_or(field, 0)` counts a missing field as 0.
+- **Personal data.** Masked before cloud AI by kind (`DOCAUTO_PII_PATTERNS`: e-mails, IBANs, cards, phones and national
+  ids of many countries), plus own patterns (`DOCAUTO_PII_EXTRA`).
+- **Money.** Prices in any currency (`DOCAUTO_PRICE_CURRENCY`, `DOCAUTO_PRICE_RATE`) and own contract prices
+  (`DOCAUTO_PRICES`). A process may have a **monthly budget** for cloud and AI reading; once it is reached the process
+  reads on this server until the month ends.
+- **Limits and timings** are settings: largest upload, most pages, folder look and settle times, the processed folder's
+  name, web address timeout, teaching samples, reviewer corrections remembered; in One CommandCenter, how often reviews
+  and process mailboxes are looked at, and a DocFlow address with a path (behind a reverse proxy).
+
+## 8b. Reading better without training (ideas from AWS, Google and Azure)
+
+- **Improve with AI** (test set page): from what the last run read wrong, AI reading proposes clearer field
+  instructions; apply the ones you want and run the test again (like blueprint instruction optimisation in Amazon
+  Bedrock Data Automation).
+- **Fill from a reading** when adding a test document: the engine fills the right values, you correct them.
+- **Teach the type with it** (Review, on an approved document): its right values guide AI reading of that type.
+- **How well it reads** (process page): share needing no person, fields reviewers correct most, and for each review
+  level how many fields go straight through and how many wrong values would slip by.
+- **Change the split** of a scanned batch (process page), **an engine per document type**, folder deliveries that also
+  save a **searchable PDF** or the **text and tables as Markdown** for Knowledge bases.
+- Review stays in One CommandCenter's Task inbox: it does not depend on a cloud review service (Amazon A2I stopped
+  taking new customers in July 2026).
+
+## 8c. Engines for every cloud and AI model (DocFlow 3.4, November 2026)
+
+DocFlow 3.4 makes Document Automation a simple integrator: each job can be done by an engine on this server, a cloud
+document service or an AI model, chosen on **Engines › Overview › Who does each job**.
+
+**Recognise and split** (which type each document is; batch scans cut into documents). Choose one:
+
+| Choice | What it uses | What you set up |
+| --- | --- | --- |
+| Words on the page (default) | Each type's recognition words, on this server, offline | Nothing |
+| An AI model (Claude, Google Gemini, Amazon Bedrock, Azure OpenAI, any OpenAI-compatible or self-hosted model) | Each type's **name and description** (Document types: the description says what the document is) | The model's key |
+| Azure Content Understanding | The types' names and descriptions, no training; the whole file is sent | Endpoint, key, a completion model |
+| Google Document AI splitter or classifier | Kinds of document set up in Google, **named as your types** | Project, location, processor, service-account file |
+| Amazon Bedrock Data Automation | A project with one blueprint per type, **named as the type**; the file is sent directly (no S3) | Region, project ARN |
+
+When the chosen engine cannot run or fails, the document is recognised by the words on the page and a note on it
+says so. A part a cloud service leaves out becomes a document with no type, so no page is lost.
+
+**Read the fields** can now also use **Google Gemini** (AI Studio or Vertex AI), **Amazon Bedrock** (Claude, Nova and
+other models in your AWS account) and **Azure OpenAI** (a model deployed in your Azure resource), beside Claude and
+any OpenAI-compatible or self-hosted model. They read with the same instructions and the same check that every value
+is on the page.
+
+**Keys once, in Model connections.** On **Engines**, open an AI engine and **Configure**: *Where the key comes from*
+is **Typed here** or **Model connection: ‹name›** (only connections whose provider fits: Claude takes anthropic,
+Gemini google_vertex with an API key, Bedrock aws_bedrock with the key stored as `ACCESS_KEY_ID:SECRET`, Azure
+OpenAI azure_openai with the endpoint as address and the deployment as model, the cloud AI API openai or
+openai_compatible). Choosing needs **connections.manage**. DocFlow then asks One CommandCenter for the key when it
+loads its engines (each hand-out is audited as a vault use) and keeps it in memory only. After changing the key in the
+vault, save the engine's dialog again (or restart DocFlow) so it is read again.
 
 ## 9. Troubleshooting
 

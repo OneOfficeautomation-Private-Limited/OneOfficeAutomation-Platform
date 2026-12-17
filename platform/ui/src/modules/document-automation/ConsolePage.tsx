@@ -1,12 +1,16 @@
 import "./consoleApi";
+import "./docflow.css";
 import { useEffect, useState } from "react";
-import type { ConsolePlugin, CrApi } from "../../api/cr";
+import type { ConsolePlugin, CrApi, CrUser } from "../../api/cr";
+import { App } from "./App";
+import { HttpDocFlowApi } from "./http";
 import type { DocFlowVersion } from "./consoleApi";
 import { HelpButton, type HelpTopic, PageError } from "../../components";
 import { PageIntro } from "../../shell/PageIntro";
+import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * AI > Document Automation, as in AA's Control Room: a plug-in page. An optional module fills it (it lists itself as a
+ * Build > Document Automation: a plug-in page. An optional module fills it (it lists itself as a
  * ConsolePlugin on the server); without it, the page says what the module does and that it is not installed.
  * Review round 2 (1 Nov 2026): the title row of the other pages (what it does on hover, Installed or Not installed).
  * Item 15 (docs/research/input-help-check.md): a start screen. Open Document Automation on the left under the title,
@@ -19,7 +23,7 @@ const AREAS: { tab: string; title: string; about: string }[] = [
   { tab: "processes", title: "Processes", about: "How each kind of document is read, checked and delivered" },
   { tab: "types", title: "Document types", about: "The fields to read from each kind of document" },
   { tab: "refdata", title: "Reference data", about: "Lists that checks look values up in" },
-  { tab: "engines", title: "Engines", about: "Which engines read the pages, in this country or in the cloud" },
+  { tab: "engines", title: "Engines", about: "Which engines read the pages, on your own servers or in the cloud" },
   { tab: "testlab", title: "Test lab", about: "Try a document, or compare engines on sample sets" },
 ];
 const STEPS = ["Describe a document type: the fields to read", "Build a process: how documents arrive, are read, checked and delivered",
@@ -45,7 +49,7 @@ const PILL: Record<DocFlowVersion["status"], string> = {
   compatible: "active", newer: "pending", too_old: "failed", other_contract: "failed", unreachable: "failed", not_set_up: "disabled", unknown: "pending",
 };
 
-export function DocumentAutomation({ api }: { api: CrApi }) {
+export function DocumentAutomation({ api, user }: { api: CrApi; user?: CrUser }) {
   const [plugin, setPlugin] = useState<ConsolePlugin | null | undefined>(undefined);   // undefined: still asking
   const [error, setError] = useState<string | null>(null);
   const [service, setService] = useState<DocFlowVersion | null>(null);
@@ -59,13 +63,24 @@ export function DocumentAutomation({ api }: { api: CrApi }) {
   }, [api, plugin]);
 
   const open = (tab?: string) => plugin ? plugin.path + (tab ? "#/" + tab : "") : "#";
+  // fix list 27 Nov, item 3c: once installed, its pages open here in the console's frame (#/docautomation/<page>), as
+  // plug-in pages do; the service's state sits in their header. The start screen stays for "Not installed".
+  const [docflow] = useState(() => new HttpDocFlowApi());
+  if (plugin && user) {
+    const tenant = (user as CrUser & { tenant?: string }).tenant;
+    return <App api={docflow} embedded user={user.display_name || user.username} tenants={tenant ? [tenant] : []}
+      status={service ? <>
+        <span className={"cc-pill is-" + PILL[service.status]} title={service.message}><span className="cc-pill-dot" />DocFlow {service.version ?? ""} · {LABEL[service.status]}</span>
+        {service.callback === false && <span className="cc-pill is-pending" role="note" title={service.callbackMessage}><span className="cc-pill-dot" />Cannot call back</span>}
+      </> : undefined} />;
+  }
   return (
     <section className="st-page cc-home cc-list df-start" aria-labelledby="cc-da-title">
       <header className="cc-list-head">
-        <h1 id="cc-da-title">Document Automation</h1>
+        <PageTitle id="cc-da-title" name="Document Automation" />
         <HelpButton topic={HELP} /><PageIntro k="page:docautomation" />
         {plugin !== undefined && <span className={"cc-pill is-" + (plugin ? "active" : "disabled")}><span className="cc-pill-dot" />{plugin ? "Installed" : "Not installed"}</span>}
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       {plugin === undefined && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
       {plugin && <>
@@ -81,6 +96,7 @@ export function DocumentAutomation({ api }: { api: CrApi }) {
               <p className="df-start-state"><span className={"cc-pill is-" + PILL[service.status]}><span className="cc-pill-dot" />{LABEL[service.status]}</span>
                 {service.version && <strong>DocFlow {service.version}</strong>}</p>
               <p>{service.message}</p>
+              {service.callback === false && <p className="df-text-warn" role="note">{service.callbackMessage}</p>}
               <p className="st-muted">This release is tested with DocFlow {service.tested} (works from {service.minimum}).</p>
             </> : <p className="st-muted">The service's state is not available here.</p>}
           </div>

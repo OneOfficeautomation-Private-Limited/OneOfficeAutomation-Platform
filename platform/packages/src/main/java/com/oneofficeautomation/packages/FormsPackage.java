@@ -284,9 +284,9 @@ public final class FormsPackage {
             @Input(name = "element", type = OoaType.STRING, description = D_ELEMENT) String element,
             @Input(name = "value", type = OoaType.ANY, required = false, description = "New value (text, number, true/false for a checkbox, an option for a drop-down).") Object value,
             @Input(name = "how", type = OoaType.STRING, required = false, defaultValue = "\"replace\"", enumValues = {"replace", "append"},
-                    description = "G1 (AA parity): replace the field's value, or add the text after what it holds.") String how,
+                    description = "Replace the field's value, or add the text after what it holds.") String how,
             @Input(name = "credential", type = OoaType.CREDENTIAL, required = false,
-                    description = "G1 (AA parity): a credential from the vault for a password field, instead of a value; it never reaches the log.") Object credential) {
+                    description = "A credential from the vault for a password field, instead of a value; it never reaches the log.") Object credential) {
         if (credential != null) value = credential;
         FormWindow.Session s = session(ctx, name);
         if (!isInput(element(s, element))) throw new ActionException("FORMS.NOT_A_FIELD", "'" + element + "' is not a field with a value", "Choose an input field, not a button, heading or area.");
@@ -440,7 +440,7 @@ public final class FormsPackage {
             @Input(name = "label", type = OoaType.STRING, description = "The new label.") String label) {
         FormWindow.Session s = session(ctx, name); element(s, element); return changed(s, element.strip(), "label", label == null ? "" : label);
     }
-    // G1 (AA parity): the whole form out of the way while the agent works, and back
+    // G1: the whole form out of the way while the agent works, and back
     @Action(id = "hide_form", name = "Hide form", category = "Interactive forms", capabilities = "desktop",
             description = "Move the open form's window out of the way (minimised to the task bar) while the agent works; its answers are kept.", panel = "name")
     public Map<String, Object> hideForm(ActionContext ctx, @Input(name = "name", type = OoaType.STRING, description = D_NAME) String name) {
@@ -461,10 +461,19 @@ public final class FormsPackage {
             .orElseThrow(() -> new ActionException("FORMS.WINDOWS_ONLY", "Hiding and showing a form needs a Windows runner with the Window toolkit installed",
                     "Run this agent on a Windows runner with a signed-in desktop."));
 
+    /** How long Hide and Show look for the form window: a form just opened (or retitled) gets its title a moment later. */
+    static long findWindowMillis = 5000;
+
     private static void formWindow(ActionContext ctx, String name, boolean hide) {
         FormWindow.Session s = session(ctx, name);
         String title = s.title == null || s.title.isBlank() ? s.name : s.title;
-        if (!Boolean.TRUE.equals(minimise.apply(title, hide)))
+        long end = System.currentTimeMillis() + findWindowMillis;
+        boolean done;
+        while (!(done = Boolean.TRUE.equals(minimise.apply(title, hide))) && System.currentTimeMillis() < end) {
+            ctx.checkCancelled();
+            try { Thread.sleep(250); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        }
+        if (!done)
             throw new ActionException("FORMS.NO_WINDOW", "The window of form '" + s.name + "' was not found on the screen",
                     "Check that the form is still open; a form window renamed by the person cannot be found by its title.", true);
     }
@@ -488,9 +497,9 @@ public final class FormsPackage {
             @Input(name = "fields", type = OoaType.LIST, required = false, visibleWhen = "how!=clear",
                     description = "Fields as Dictionaries with id, type (text, number, checkbox, dropdown, paragraph, button ...), label and optionally options, default, required, read_only, tooltip.") List<Object> list,
             @Input(name = "how", type = OoaType.STRING, required = false, defaultValue = "\"replace\"", enumValues = {"replace", "append", "clear"},
-                    description = "G1 (AA parity): replace the area's fields, add these after them, or empty the area.") String how,
+                    description = "Replace the area's fields, add these after them, or empty the area.") String how,
             @Input(name = "height", type = OoaType.NUMBER, required = false, min = 40,
-                    description = "G1 (AA parity): the area's height in pixels; more fields then scroll inside it. As tall as its fields when empty.") Integer height) {
+                    description = "The area's height in pixels; more fields then scroll inside it. As tall as its fields when empty.") Integer height) {
         String h = how == null || how.isBlank() ? "replace" : how.strip();
         if (!Set.of("replace", "append", "clear").contains(h)) throw new ActionException("FORMS.BAD_MODE", "Unknown way '" + how + "'", "Use replace, append or clear.");
         if (h.equals("clear")) list = List.of();

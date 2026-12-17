@@ -4,7 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 /**
- * G4 (AA parity, 22 Nov 2026): the Telnet side of a VT host reached without SSH. Reads the host's bytes, answers its
+ * G4 (22 Nov 2026): the Telnet side of a VT host reached without SSH. Reads the host's bytes, answers its
  * option questions (terminal type and window size yes, echo and go-ahead suppression from the host yes, anything else
  * no) and hands on only the screen data.
  */

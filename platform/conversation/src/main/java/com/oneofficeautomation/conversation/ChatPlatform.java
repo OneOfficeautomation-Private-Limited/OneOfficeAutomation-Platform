@@ -27,6 +27,9 @@ public interface ChatPlatform {
     /** The person's latest runs, newest first: [{run_id, agent, status}]. */
     List<Map<String, Object>> recentRuns(Person p, int limit);
 
+    /** The person's latest failed runs, newest first: [{run_id, agent, code, finished}] (Phase 4.12). Default: none. */
+    default List<Map<String, Object>> failedRuns(Person p, int limit) { return List.of(); }
+
     /** Puts an approval request for a high-impact agent in front of the approvers; returns its id. */
     String requestApproval(Person p, ApprovalRequest request);
 
@@ -38,6 +41,47 @@ public interface ChatPlatform {
 
     /** A host setting (chat_mode, chat_connection, ...); empty when unset. */
     String setting(String name);
+
+    // ---- tools and permissions (S3, 20 Nov 2026; Settings > AI assistants > One Chat > Tools and permissions) ----
+
+    /** The tool groups: reading runs and tasks, running agents, and administration look-ups, changes and high-impact changes. */
+    List<String> GROUPS = List.of("read", "agents", "admin_read", "admin_change", "admin_high");
+
+    /**
+     * What the settings allow for a tool group, for this person: "always" (allowed, with the tool's own risk rules),
+     * "ask" (the administrator set Ask first), "ask_person" (the person asked to confirm first) or "never" (not offered,
+     * and refused). Settings only ever make a tool stricter. Default: always.
+     */
+    default String policy(Person p, String group) { return "always"; }
+
+    /**
+     * An administration tool (S3): offered like an agent ({@link ChatBot}, its path starting "admin:"), in one of the
+     * admin_ groups, with what undoing it takes (null when nothing changes) and the console page that shows more.
+     */
+    record Tool(ChatBot bot, String group, String undo, String page) {}
+
+    /** The administration tools this person may use now (their permissions decide). Default: none. */
+    default List<Tool> adminTools(Person p) { return List.of(); }
+
+    /**
+     * Uses an administration tool as this person, with the console's own checks: {text, rows?, columns?, page?}. Throws
+     * {@link Refused} when the host will not.
+     */
+    default Map<String, Object> runTool(Person p, String path, Map<String, Object> inputs) { throw new Refused("refused", "This host has no administration tools."); }
+
+    // ---- memory and how long chats are kept (S4, 20 Nov 2026) ----
+
+    /** One Chat's memory for this person: off, chat (this chat; the default) or across (also the notes they asked it to remember). */
+    default String memoryMode(Person p) { return "chat"; }
+
+    /** Keeps a note the person asked One Chat to remember; throws {@link Refused} when it cannot. */
+    default void remember(Person p, String note) { throw new Refused("refused", "This host keeps no notes."); }
+
+    /** How long a chat that is not used is kept. Default: 8 hours, as before. */
+    default java.time.Duration keepChats() { return java.time.Duration.ofHours(8); }
+
+    /** The person's stored chats, newest first, as {@link #saveSession} stored them (One Chat's Your chats). Default: none. */
+    default List<Map<String, Object>> storedChats(String username) { return List.of(); }
 
     /** One model call through the host's AI gateway: {text, tool_calls: [{id, name, args}]}. */
     Map<String, Object> callModel(Person p, String connection, List<Map<String, Object>> messages, List<Map<String, Object>> tools, String purpose);

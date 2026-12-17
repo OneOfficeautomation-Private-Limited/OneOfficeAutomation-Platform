@@ -4,15 +4,14 @@ import { Button, Dialog, Field, Icon, Select, TextInput, Tree, type TreeNode, re
 import { when } from "./ListParts";
 
 /**
- * Agent Repository, part 2 (checked 31 Oct 2026 against AA's Bot Lifecycle Management and code analysis, UiPath's
- * Automation Ops governance (analyzer before publish) and Blue Prism's Release Manager): export agents as a bundle with
+ * Agent Repository, part 2 (reviewed 31 Oct 2026): export agents as a bundle with
  * the agents they call, or promote them straight to another One CommandCenter; import a bundle after seeing what it holds;
  * the code analysis policy and a report for all agents; an agent's own analysis; and the files kept in a folder.
  */
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.(flow|process|form)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const size = (n: number) => n < 1024 ? n + " B" : n < 1_048_576 ? (n / 1024).toFixed(1) + " KB" : (n / 1_048_576).toFixed(1) + " MB";
-const rule = (id: string) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const rule = (id: string) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/^Ai /, "AI ");
 function save(fileName: string, text: string, type: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -112,7 +111,7 @@ function Results({ r, label }: { r: ImportResult["results"]; label: string }) {
   </table>;
 }
 
-/** Export ticked agents as a bundle file, or promote them to another One CommandCenter (AA's export, Blue Prism's release). */
+/** Export ticked agents as a bundle file, or promote them to another One CommandCenter. */
 export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: () => void; onNotice: (t: string) => void }) {
   const [agents, setAgents] = useState<RepoAgent[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -168,7 +167,7 @@ export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: 
   );
 }
 
-/** Import a bundle: what it holds first (Blue Prism's conflict check), then each agent's result; nothing is imported unless all pass. */
+/** Import a bundle: what it holds first (a conflict check), then each agent's result; nothing is imported unless all pass. */
 export function ImportAgents({ api, folder, onClose, onDone }: { api: CrApi; folder: string; onClose: () => void; onDone: (m: string) => void }) {
   const [existing, setExisting] = useState<Set<string>>(new Set());
   useEffect(() => { api.repo().then((a) => setExisting(new Set(a.map((x) => x.path))), (e) => reportMinor("the agents already in the repository", e)); }, [api]);
@@ -227,17 +226,21 @@ export function ruleText(pol: CodePolicy): Record<string, string> {
   return Object.fromEntries(Object.entries(pol.rules).flatMap(([id, r]) => Object.entries(r.params ?? {}).map(([k, v]) => [id + "." + k, Array.isArray(v) ? v.join(", ") : String(v)])));
 }
 
-/** The policy as it is saved: each rule's use, severity and settings (numbers as numbers, lists split on commas). */
+/**
+ * The policy as it is saved: each rule's use, severity and settings (numbers as numbers, yes/no settings as true or
+ * false, lists split on commas). Phase 4.6d: yes/no settings were saved as the text "true" or "false" before.
+ */
 export function rulesToSave(pol: CodePolicy, text: Record<string, string>) {
   const rules = Object.fromEntries(Object.entries(pol.rules).map(([id, r]) => [id, { enabled: r.enabled, severity: r.severity,
     params: Object.fromEntries(Object.entries(r.params ?? {}).map(([k, old]) => { const t = text[id + "." + k] ?? "";
-      return [k, Array.isArray(old) ? t.split(",").map((x) => x.trim()).filter(Boolean) : typeof old === "number" ? Number(t) : t]; })) }]));
+      return [k, Array.isArray(old) ? t.split(",").map((x) => x.trim()).filter(Boolean) : typeof old === "number" ? Number(t)
+        : typeof old === "boolean" ? t.trim().toLowerCase() === "true" : t]; })) }]));
   return { enforce_at_checkin: pol.enforce_at_checkin, rules };
 }
 
 /**
- * A code analysis policy's rules (as UiPath's analyzer rules and "before publish"): each rule used or not, its severity
- * and settings, and whether errors stop check-in. On a policy's own page under Administration > Policies (1 Nov 2026).
+ * A code analysis policy's rules (checked before publish): each rule used or not, its severity
+ * and settings, and whether errors stop check-in. On a policy's own page under Manage > Policies (1 Nov 2026).
  */
 export function CodeRules({ pol, text, edit, onPol, onText }:
   { pol: CodePolicy; text: Record<string, string>; edit: boolean; onPol: (p: CodePolicy) => void; onText: (t: Record<string, string>) => void }) {
@@ -251,7 +254,10 @@ export function CodeRules({ pol, text, edit, onPol, onText }:
         <td><strong>{rule(id)}</strong><div className="st-muted">{r.description}</div></td>
         <td><Select aria-label={"Severity of " + rule(id)} disabled={!edit} value={r.severity} onChange={(e) => set(id, { severity: e.target.value as "error" | "warning" })}
           options={[{ value: "error", label: "Error" }, { value: "warning", label: "Warning" }]} /></td>
-        <td>{Object.keys(r.params ?? {}).map((k) => <label key={k} className="cc-param">{k.replace(/_/g, " ")}
+        <td>{Object.entries(r.params ?? {}).map(([k, v]) => typeof v === "boolean"
+          ? <label key={k} className="st-check-line cc-param"><input type="checkbox" disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")}
+              checked={(text[id + "." + k] ?? String(v)) === "true"} onChange={(e) => onText({ ...text, [id + "." + k]: String(e.target.checked) })} /> {k.replace(/_/g, " ")}</label>
+          : <label key={k} className="cc-param">{k.replace(/_/g, " ")}
           <TextInput disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")} value={text[id + "." + k] ?? ""} onChange={(e) => onText({ ...text, [id + "." + k]: e.target.value })} /></label>)}</td>
       </tr>)}</tbody>
     </table>
@@ -261,7 +267,7 @@ export function CodeRules({ pol, text, edit, onPol, onText }:
 /** The report of every agent against its folder's policy, as CSV. */
 export const codeReportCsv = (api: CrApi) => api.codeAnalysisCsv().then((t) => save("code-analysis.csv", t, "text/csv"));
 
-/** An agent's own analysis (AA shows findings in the bot editor): the latest version's errors and warnings, analysed again on demand. */
+/** An agent's own analysis: the latest version's errors and warnings, analysed again on demand. */
 export function AgentAnalysis({ api, path }: { api: CrApi; path: string }) {
   const [r, setR] = useState<CodeReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -280,7 +286,7 @@ export function AgentAnalysis({ api, path }: { api: CrApi; path: string }) {
   </>;
 }
 
-/** The files kept in a folder (templates, workbooks, lists agents use), with upload, download and delete (AA's files in the public workspace). */
+/** The files kept in a folder (templates, workbooks, lists agents use), with upload, download and delete (files in the public workspace). */
 export function RepoFiles({ api, user, folder, onNotice }: { api: CrApi; user: CrUser; folder: string; onNotice: (t: string) => void }) {
   const [files, setFiles] = useState<RepoFile[] | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);

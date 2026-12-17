@@ -138,7 +138,7 @@ async function crop(tab, rect, ratio) { return cropOf(await tabBitmap(tab), rect
 
 /**
  * A picked or recorded element's pictures, from one picture of the tab: the element, and the whole tab with where the
- * element sits in it (a JPEG at most 960 px wide, the box as fractions), as AA shows a capture.
+ * element sits in it (a JPEG at most 960 px wide, the box as fractions).
  */
 async function shots(tab, rect, ratio) {
   const bmp = await tabBitmap(tab);

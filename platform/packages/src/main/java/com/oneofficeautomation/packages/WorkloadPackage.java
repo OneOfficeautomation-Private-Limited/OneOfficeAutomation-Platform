@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  * one device can share it safely. With "central" on, the same commands work a One CommandCenter queue of that name
  * (runs started from One CommandCenter only; the runner relays each command as the run's user).
  *
- * <p>G31 (4 Nov 2026), as UiPath's and Blue Prism's queues: tags on items (filters match items that have every tag
+ * <p>G31 (4 Nov 2026), work queues: tags on items (filters match items that have every tag
  * given), unlock, delete by filter, copy and move to another queue, waiting for an item, a reference that is unique in
  * its queue, and business exceptions (final, never retried) apart from system exceptions (retried). Encrypted item
  * data is a setting of One CommandCenter queues; a local queue file is protected by the workspace's file permissions.
@@ -159,7 +159,7 @@ public final class WorkloadPackage {
             throw new ActionException("QUEUE.NO_CENTRAL", "One CommandCenter work queues can only be used by runs started from One CommandCenter",
                     "Turn central off to use the queue file in the workspace, or start the agent from One CommandCenter.");
         }
-        if (queue == null || queue.isBlank()) throw new ActionException("QUEUE.BAD_NAME", "Give the name of the One CommandCenter queue", "Fill in the queue's name as Manage > Work queues shows it.");
+        if (queue == null || queue.isBlank()) throw new ActionException("QUEUE.BAD_NAME", "Give the name of the One CommandCenter queue", "Fill in the queue's name as Run > Work queues shows it.");
         Map<String, Object> req = new LinkedHashMap<>();
         req.put("op", op);
         req.put("queue", queue);

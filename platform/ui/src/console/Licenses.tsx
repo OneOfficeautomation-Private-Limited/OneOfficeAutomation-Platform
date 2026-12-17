@@ -3,12 +3,12 @@ import type { CrApi, CrPerson, CrUser, LicenseInfo, LicenseUsage, Runner } from 
 import { Button, HelpButton, TextArea, TextInput, type HelpTopic, PageError } from "../components";
 import { RefreshButton } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Administration > Licenses, built as AA's Licenses page (checked against AA's docs, UiPath's licence allocation and
- * Blue Prism's licensing, 31 Oct 2026): tabs Overview (the licence, its state and expiry, seats used of purchased with
- * an alert from 80 %, installing a licence file offline), Allocation (seats to people and runners, as AA's device
- * licences and UiPath's user and robot licences) and Usage (90 days, and idle seats to take back, from UiPath's usage).
+ * Manage > Licenses (reviewed 31 Oct 2026): tabs Overview (the licence, its state and expiry, seats used of purchased with
+ * an alert from 80 %, installing a licence file offline), Allocation (seats to people and runners: device
+ * licences and user and robot licences) and Usage (90 days, and idle seats to take back).
  * Laid out as the design plan's list pattern and Overview panels (applied 31 Oct 2026): the licence state in the title
  * row, seats in a panel beside the licence's facts, compact tables.
  * Review round 2 (1 Nov 2026): what each licence type allows on hover (so Seats fits beside the licence at 1366 px),
@@ -20,8 +20,7 @@ const TYPES: [string, string, "user" | "device", string][] = [
   ["citizen_developer", "Citizen Developer", "user", "Checks in simpler agents"],
   ["attended_runner", "Attended Runner", "user", "Runs agents on their own runner"],
   ["unattended_runner", "Unattended Runner", "device", "A runner that takes scheduled, triggered, API and queue work"],
-  ["nonproduction_runner", "Non-production Runner", "device", "A runner for development and test: runs started by hand, from Studio or by test sets"],
-  ["testing_runner", "Testing Runner", "device", "A runner that takes the runs of test sets only"],
+  ["nonproduction_runner", "Non-production Runner", "device", "A runner for development and test: runs started by hand or from Studio"],
 ];
 /** Features a licence can leave out (G45), in words. */
 const FEATURE_NAMES: Record<string, string> = { workflows: "Workflows", ai_agents: "AI agents", event_subscriptions: "Event subscriptions", git_sync: "Git sync",
@@ -29,7 +28,7 @@ const FEATURE_NAMES: Record<string, string> = { workflows: "Workflows", ai_agent
 /** What a holder can no longer do once a seat of the type is taken back. */
 const LOSES: Record<string, string> = { developer: "They can no longer check in agents", citizen_developer: "They can no longer check in simpler agents",
   attended_runner: "They can no longer run agents on their own runner", unattended_runner: "It no longer takes scheduled, triggered, API and queue work",
-  nonproduction_runner: "It no longer takes development and test runs", testing_runner: "It no longer takes test set runs" };
+  nonproduction_runner: "It no longer takes development and test runs" };
 const STATE: Record<string, [string, string]> = { unlicensed: ["No licence installed", "pending"], evaluation: ["Evaluation", "pending"], evaluation_ended: ["Evaluation ended", "failed"],
   active: ["Active", "success"], expiring: ["Expiring soon", "pending"], grace: ["Expired: grace period", "failed"], expired: ["Expired", "failed"], database_required: ["Needs SQL Server", "failed"] };
 const typeName = (t: string) => TYPES.find(([k]) => k === t)?.[1] ?? t;
@@ -110,13 +109,13 @@ export function Licenses({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-lic-title">
       <header className="cc-list-head">
-        <h1 id="cc-lic-title">Licenses</h1>
+        <PageTitle id="cc-lic-title" name="Licenses" />
         <HelpButton topic={HELP} /><PageIntro k="page:licenses" />
         {lic && <span className={"cc-pill is-" + stateCls}><span className="cc-pill-dot" />{stateText}</span>}
         {lic?.expires && <span className="cc-list-count">Valid until {lic.expires}{lic.days_left !== undefined && lic.days_left >= 0 ? " · " + lic.days_left + " days left" : ""}</span>}
         <span className="ov-fill" />
         <RefreshButton onClick={load} />
-      </header>
+      </header><PageTabs />
       <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Licenses">
         {([["overview", "Overview"], ["allocation", "Allocation"], ["usage", "Usage"]] as const).map(([t, l]) =>
           <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => setTab(t)}>{l}</button>)}
@@ -183,7 +182,7 @@ export function Licenses({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   );
 }
 
-/** Install a licence file: chosen from disk or pasted (offline, as AA's on-premises licence upload). */
+/** Install a licence file: chosen from disk or pasted (offline, an on-premises licence upload). */
 function InstallLicense({ api, current, onInstalled }: { api: CrApi; current: LicenseInfo | null; onInstalled: () => void }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);

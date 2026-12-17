@@ -227,7 +227,7 @@ export function CaptureEditor({ step, value, onChange, nested, parent }:
 }
 
 /**
- * The capture's picture, as AA shows it: the whole window with the element outlined (opens larger), and the element
+ * The capture's picture: the whole window with the element outlined (opens larger), and the element
  * itself. A capture from before window pictures shows the element alone.
  */
 function CapturePicture({ obj, desktop }: { obj: Captured; desktop: boolean }) {
@@ -332,7 +332,7 @@ const BROWSER_NAMES: Record<string, string> = { chrome: "Google Chrome", edge: "
 export const browserOf = (w: OpenWindow) => w.browser || (/^msedge$/i.test(w.process ?? "") ? "edge" : /^chrome$/i.test(w.process ?? "") ? "chrome" : /^firefox$/i.test(w.process ?? "") ? "firefox" : "");
 
 /**
- * Where to capture or record, as AA's recorder asks before it starts. Browser tabs Studio can reach (through the
+ * Where to capture or record, asked before the recorder starts. Browser tabs Studio can reach (through the
  * ONEOFFICEAUTOMATION Browser Connector, or in the browser agents keep open); for recording also every open application
  * window, where only that application's clicks and typing are recorded; or a new page at an address. A browser
  * window Studio cannot reach says how to connect it, and offers a new recording window or desktop recording instead.

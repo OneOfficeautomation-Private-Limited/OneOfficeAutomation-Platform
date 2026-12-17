@@ -29,7 +29,7 @@ oneofficeautomation/
 ├─ platform/                    the Java product (all modules)
 │  ├─ settings.gradle.kts       fixed modules + optional modules from gradle.properties
 │  ├─ gradle.properties         ooa.optionalModules=...
-│  ├─ build.gradle.kts          shared settings for every module: Java 21, JUnit 5, version 0.2.0
+│  ├─ build.gradle.kts          shared settings for every module: Java 21, JUnit 5, version 1.0.0
 │  ├─ gradle/libs.versions.toml version catalog (Jackson, networknt, JUnit)
 │  ├─ sdk/ runner/ packages/ packages-*/ adapters-jackson/
 │  ├─ control-room/ agent/ cli/ vendor-tools/
@@ -52,7 +52,7 @@ oneofficeautomation/
 - `settings.gradle.kts` always includes `sdk`, `runner`, `packages`, `adapters-jackson`, `control-room`, `agent`, `cli`
   and `vendor-tools`. It then includes every module named in the `ooa.optionalModules` property.
 - `build.gradle.kts` applies `java-library` to every subproject, sets `group = com.oneofficeautomation` and
-  `version = 0.2.0`, uses a Java 21 toolchain with `--release 21`, UTF-8 sources and JUnit 5.10.3.
+  `version = 1.0.0`, uses a Java 21 toolchain with `--release 21`, UTF-8 sources and JUnit 5.10.3.
 - Tests tagged `load` run only through `gradlew :cli:loadTest`.
 - Tests can run against SQL Server or PostgreSQL instead of H2 with `-Pooa.test.db=...`, `-Pooa.test.db.user` and
   `-Pooa.test.db.password`; each test data folder then gets its own `ooa_t_*` database.
@@ -74,8 +74,8 @@ oneofficeautomation/
 | `adapters-jackson` | `JacksonJsonCodec`, `NetworkntFlowSchemaValidator` (JSON Schema validation of agents against `flow.v1.json`) | Jackson 2.17.2, networknt json-schema-validator 1.4.0 |
 | `control-room` | One CommandCenter. Core services `ControlRoom` and `Platform`; `ControlRoomServer` (HTTP API and console); `Db`, `DbConfig`, `SqlServerDialect`; security (`Security`, `Rbac`, `Folders`, `Mfa`, `Sso`, `Saml`, `RateLimiter`, `IpAllowList`, `TlsConfig`, `NetGuard`); vault (`Vault`, `VaultAdmin`, `ExternalVaults`, `KeySources`); `Audit` and `SyslogForwarder`; automation (`TriggerKinds`, `TriggerPollers`, `ImapMailSource`, `GraphMailSource`, `PollHttp`, `JsonPath`, `Workflows`, `ApiTasks`, `ServerlessRuns`); repository (`RepoFiles`, `ProductionApproval`, `CodeAnalysis`, `Lifecycle`, `GitSync`, `Templates`, `TestSets`); `PromptSkills`, `McpServer`, `Analytics`, `Dashboards`, `Teams`, `Backups`, `Mailer`, `RunnerUpdates`, `CustomToolkits`, `Cluster`; licensing (`License`, `Licensing`); SaaS (`Tenants`, `TenantHost`, `RegionConfig`, `RegionDirectory`). Console UI in `src/main/resources/console` (`index.html`, `cr.js`, `cr.css`) | POI 5.3.0 (spreadsheet import/export), JGit 6.10 (Git mirror); runtime JDBC drivers H2 2.2.224, PostgreSQL 42.7.4, mssql-jdbc 12.8.1 |
 | `agent` | OneRunner. `Agent` (register, heartbeat, long poll, run jobs), `RunWorker` (the child process that runs one job), `AgentClient` (HTTP with device id and secret), `LocalTriggers` (machine events), `DesktopSession` (screen state, lock, sign-out), `Network` (proxy and certificate trust), `Updater` and `UpdateHelper` (self-update), `Diagnose` (`ooa agent diagnose`) | JNA platform 5.14.0 |
-| `cli` | The `ooa` program. `Ooa` and `OoaCli` (picocli command tree), `CoreCommands` and `FullCommands`, `OoaNative` (GraalVM entry point); `StudioServer` (Studio API), `Workspace` (My Workspace files), `ControlRoomLink` (check-in and check-out), `StudioDebugger`, `RunWindow`, `TriggerService` (Studio's local triggers), `EnvVault` (development vault from environment variables); `Assistant`/`AssistantClient` (desktop assistant); `NativeHost` and `BrowserConnector` (browser connector host and install); `DbCommand`, `TlsCommand`, `BackupCommand`, `WindowsService`, `ToolkitCommand`, `LicenseCommand`, `ReleaseCommand`, `ReleasePage`, `RegionCommand`, `CheckCommand`. Studio UI in `src/main/resources/studio` (`index.html`, `studio.js`, `studio.css`) | picocli 4.7.6, JNA 5.14.0, Logback 1.5.8 (runtime) |
-| `vendor-tools` | `LicenseStudio` (local web page for issuing licences) and `VendorLicenseTools` (`ooa license keygen`, `issue`, `ui`); its jar carries the marker `META-INF/ooa-vendor` | none |
+| `cli` | The `ooa` program. `Ooa` and `OoaCli` (picocli command tree), `CoreCommands` and `FullCommands`, `OoaNative` (GraalVM entry point); `StudioServer` (Studio API), `Workspace` (My Workspace files), `ControlRoomLink` (check-in and check-out), `StudioDebugger`, `RunWindow`, `TriggerService` (Studio's local triggers), `EnvVault` (development vault from environment variables); `NativeHost` and `BrowserConnector` (browser connector host and install); `DbCommand`, `TlsCommand`, `BackupCommand`, `WindowsService`, `ToolkitCommand`, `LicenseCommand`, `ReleaseCommand`, `ReleasePage`, `RegionCommand`, `CheckCommand`. Studio UI in `src/main/resources/studio` (`index.html`, `studio.js`, `studio.css`) | picocli 4.7.6, JNA 5.14.0, Logback 1.5.8 (runtime) |
+| `vendor-tools` | `LicenseStudio` (local web page for issuing licences) and `VendorLicenseTools` (`ooa license keygen`, `issue`, `ui`) and `LicenseSync` (`ooa license sync`, the PC side of the licenses. signing bridge); its jar carries the marker `META-INF/ooa-vendor` | none |
 
 Sizes at the time of writing (main Java code only, physical lines; many lines are long): `runner` about 2.7k,
 `sdk` about 1.2k, `agent` about 1.4k, `cli` about 5.1k, `control-room` about 14.7k. The two UIs are large single
@@ -150,7 +150,7 @@ ooa.optionalModules=packages-office,packages-email,packages-pdf,packages-browser
 | `packages-windows` | `ooa.window`, `ooa.dll`, `ooa.desktop_ui`, `ooa.java_apps`, `ooa.credential_manager` |
 
 Counted from the annotations in the code: 78 toolkits, 1,044 actions, 47 conditions and 12 loop iterators, before
-`ooa.aws_ec2`. `docs/COMMAND_CATALOG.md` lists every action.
+`ooa.aws_ec2`. The command catalogue (research), `docs/research/COMMAND_CATALOG.md`, lists every action.
 
 ## 7. Technology stack and reasons
 

@@ -37,11 +37,11 @@ import java.util.Set;
  *   start=2026-11           the first month (default: the month the schedule is made)
  *   missing=skip            a day the month does not have (31 in April): skip (default) or last (run on the month's last day)
  * </pre>
- * Like UiPath's (Quartz) triggers and Blue Prism's default, a day the month lacks is skipped; {@code last} names the last
- * day itself, and {@code missing=last} gives Blue Prism's other choice.
+ * By default, as in Quartz triggers, a day the month lacks is skipped; {@code last} names the last
+ * day itself, and {@code missing=last} runs on the last day of the month instead.
  *
  * <p><b>Cron</b>: the standard five fields (minute hour day-of-month month day-of-week, with 0 or 7 = Sunday), or
- * Quartz's six or seven (second minute hour day-of-month month day-of-week [year], 1 = Sunday) as UiPath uses. Lists,
+ * Quartz's six or seven (second minute hour day-of-month month day-of-week [year], 1 = Sunday). Lists,
  * ranges, steps ({@code *}/15, 5/10, 1-5/2), month and day names, {@code ?}, and Quartz's {@code L}, {@code L-3},
  * {@code 15W}, {@code LW}, {@code 6L} (last Friday) and {@code 6#2} (second Friday) are understood, as are
  * {@code @hourly @daily @weekly @monthly @yearly}. With five fields and both day fields given, either day matching is

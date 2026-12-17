@@ -58,4 +58,39 @@ class ToolkitInventoryTest {
         assertEquals(Set.of("ooa.sap"), ControlRoom.missingToolkits("core@1", main, bundle));
         assertEquals(Set.of(), ControlRoom.missingToolkits(null, main, bundle));
     }
+
+    /**
+     * Phase 0.2: an agent's requires.runtime. Pools pick only runners that meet it; a named runner that does not fails the
+     * run. Runner versions stay at or below this One CommandCenter's own (0.2.0), as newer runners get no work at all.
+     */
+    @Test void theRunnerVersionAnAgentNeedsIsEnforced() {
+        @SuppressWarnings("unchecked") Map<String, Object> flow = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"new\",\"name\":\"new\",\"description\":\"t\","
+            + "\"requires\":{\"runtime\":\">=0.2.0\"},\"variables\":[{\"name\":\"x\",\"type\":\"String\"}],"
+            + "\"steps\":[{\"id\":\"1\",\"action\":\"core/set\",\"args\":{\"variable\":\"x\",\"value\":\"1\"}}]}");
+        cr.checkin(admin, "T/NeedsNew.flow.json", flow, "v1", true, null);
+        String old = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "Old", "old", "Windows 11", "0.1.9", null).get("device_id");
+        String fresh = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "New", "new", "Windows 11", "0.2.0-SNAPSHOT", null).get("device_id");
+
+        // a named runner that is too old: the run fails when it is claimed, naming the range and the runner's version
+        String r1 = (String) cr.startRun("admin", "admin", "T/NeedsNew.flow.json", old, Map.of(), "manual", null).get("run_id");
+        assertNull(cr.claimNext(db.one("SELECT * FROM devices WHERE id = ?", old)));
+        Map<String, Object> run = db.one("SELECT status, error FROM runs WHERE id = ?", r1);
+        assertEquals("failed", run.get("status"));
+        String error = String.valueOf(run.get("error"));
+        assertTrue(error.contains("RUN.RUNTIME_MISMATCH") && error.contains(">=0.2.0") && error.contains("0.1.9"), error);
+
+        // a pool picks only the runner whose version meets it, even when it is busier
+        db.update("INSERT INTO device_pools (id, name, devices, created_by, created) VALUES (?,?,?,?,?)", "pool_v", "Versions", old + "," + fresh, "admin", java.time.Instant.now());
+        cr.startRun("admin", "admin", "T/Excel.flow.json", fresh, Map.of(), "manual", null);
+        assertEquals(old, cr.platform.pickDevice("pool_v"), "without a range the least busy runner");
+        assertEquals(fresh, cr.platform.pickDevice("pool_v", ">=0.2.0"));
+        assertNull(cr.platform.pickDevice("pool_v", ">=0.3.0"), "no runner meets it");
+        String r2 = (String) cr.startRun("admin", "admin", "T/NeedsNew.flow.json", null, "pool_v", Map.of(), "manual", null, 0, null, null, null, null).get("run_id");
+        assertEquals(fresh, db.one("SELECT device_id FROM runs WHERE id = ?", r2).get("device_id"));
+
+        assertTrue(ControlRoom.runtimeMet("0.2.0-SNAPSHOT", ">=0.2.0"));
+        assertTrue(ControlRoom.runtimeMet(null, null), "no range: any runner");
+        assertFalse(ControlRoom.runtimeMet(null, ">=0.1.0"), "an unknown version does not meet a range");
+        assertFalse(ControlRoom.runtimeMet("1.0.0", "newest"), "nor does a range that cannot be read");
+    }
 }

@@ -97,7 +97,7 @@ refused until it is recovered (`CR.DELETED`).
 
 ## 7. Approval before production
 
-When **Approval before production** is on (Administration > Settings > Security, setting `production_approval`):
+When **Approval before production** is on (Manage > Settings > Security, setting `production_approval`):
 
 - Check-in "as production", **Ask to make live** in the version list and imports as production create a **request**
   instead of making the version live. Setting the live version directly is refused (`CR.APPROVAL_REQUIRED`).
@@ -160,10 +160,14 @@ toolkits it uses.
 | Long fixed delays |
 | Too many steps |
 | Deep nesting |
+| AI agent limits: no time limit, more turns or tokens than the thresholds, or a limit from a variable (Phase 4.6) |
+| AI agent sensitive tools: listed tools not marked as needing approval, MCP servers with every tool offered, approval with no approvers |
+| AI agent tool description: a tool agent whose latest version has no description (an error; it needs the repository, so Studio's offline check skips it with a note) |
 
 - Every check-in is analysed and the report is kept with that version.
 - With **Refuse check-ins that have errors**, a check-in with error findings is refused (`CR.POLICY_VIOLATION`, with the findings).
 - An agent's **Code analysis** shows its report and can analyse again; a report for every agent can be downloaded.
+- Yes/no rule settings are saved as `true` or `false` (text values saved before are read as such).
 - Changing the policy needs `settings.manage`; analysing needs `repo.view`.
 - API: `POST /api/repo/analyze` with `{path, version}` (or `{flow}` for an agent not checked in yet),
   `GET /api/repo/analysis?path=&version=` (the stored report), `GET /api/repo/analysis/report` (every agent, CSV), and
@@ -171,7 +175,7 @@ toolkits it uses.
 
 ## 12. Git sync
 
-Administration > Settings > Git sync mirrors the repository to a branch of a Git server (GitHub, GitLab, Azure DevOps
+Manage > Settings > Git sync mirrors the repository to a branch of a Git server (GitHub, GitLab, Azure DevOps
 or any Git server).
 
 | Setting | Rule |
@@ -195,22 +199,28 @@ author. One CommandCenter stays the source of truth: changes made in Git are ove
 
 ## 14. Templates
 
-**Build > Templates** lists ready-made agents to install and adapt.
+**Manage > Platform > Templates** (administrators) keeps the library of ready-made agents to install and adapt;
+developers start from one in **Create > Start from > Template**.
 
 | Source | Rules |
 | --- | --- |
-| ONEOFFICEAUTOMATION catalogue | Published with each release (`templates.json`) and signed by ONEOFFICEAUTOMATION; a changed catalogue is refused as a whole. Setting `template_catalog_url` names another `https://` address, or `off`. Without internet, **Upload a catalogue file** (needs `settings.manage`). |
-| The region's shared templates (SaaS only) | **Share an agent** offers one agent's live version and the agents it calls to the other companies of the region. It appears once the service's operators approve it. Only agents are shared, never credentials, shared values or runs. Sharing needs `lifecycle.export`. |
+| The store's catalogue | Templates approved in the store (`store.oneofficeautomation.com/catalogue/templates.json`), signed by ONEOFFICEAUTOMATION; a changed catalogue is refused as a whole. Each template names its publisher, its store page, its version and the product version it needs (a template needing a newer one is listed but cannot be installed: `TEMPLATES.NEEDS_NEWER`). Setting `template_catalog_url` names another `https://` address (empty: the store's), or `off`. Without internet, **Upload a catalogue file** (needs `settings.manage`). |
+| The region's shared templates (SaaS only) | **Share as template…** (an agent's menu in Build > Agents) offers one agent's live version and the agents it calls to the other companies of the region. It appears once the service's operators approve it. Only agents are shared, never credentials, shared values or runs. Sharing needs `lifecycle.export`. |
 
 **Install** places the template's agents under a folder (default `Templates`) as an import does: every agent is
 checked first, nothing is installed unless all pass, and agents already there are kept. Installing needs
 `lifecycle.import`; seeing templates needs `repo.view`.
 
+One CommandCenter notes which version of each catalogue template it installed, and where. When the catalogue has a
+newer version the template shows **Update available**; **Update** installs it into the same folder as new versions of
+its agents and never changes the live version (`TEMPLATES.NOT_INSTALLED` for a template not installed from the
+catalogue). Installs and updates are recorded as `template.install` and `template.update` in the Audit Trail.
+
 ## 15. Minutes saved
 
 Each agent can record the minutes of manual work one successful run saves (setting it needs `repo.production`). Home
 and Operations show the hours saved; agents without a value use `default_minutes_saved` from Settings. Operational
-Insights > **Value** shows the hours and money saved (with `hourly_cost` and `currency` from Settings) and changes the
+Monitor > **Value** shows the hours and money saved (with `hourly_cost` and `currency` from Settings) and changes the
 minutes in place ([document 11](11-operations-audit-and-dashboards.md)).
 
 ## 16. Permissions and audit

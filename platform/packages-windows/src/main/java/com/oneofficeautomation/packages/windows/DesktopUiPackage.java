@@ -193,8 +193,9 @@ public final class DesktopUiPackage {
             chain.add(at, new SelfHealing.Candidate("anchor", "anchor"));
         }
         try {
+            // a heal is reported to the step (ActionContext.healed: the warning line and the run's Healed count); act() also returns it as healed_by
             return SelfHealing.locate(chain, c -> resolve(ctx, o, c), (long) (Math.max(0, timeoutSeconds) * 1000), SelfHealing.SYSTEM, 400,
-                    () -> UiGuard.before(ctx), ctx::warn, ctx::checkCancelled);
+                    () -> UiGuard.before(ctx), ctx);
         } catch (ActionException e) {
             if (!"UI.ELEMENT_NOT_FOUND".equals(e.code())) throw e;
             throw new ActionException("DESKTOP_UI.OBJECT_NOT_FOUND", "The desktop object " + describe(o) + " was not found within " + timeoutSeconds + " s",
@@ -210,6 +211,11 @@ public final class DesktopUiPackage {
     }
 
     static Object act(ActionContext ctx, Element e, String action, Map<String, Object> options) {
+        // Phase 2.7 debug setting "Highlight UI targets": a red frame round the control first (best effort)
+        if (ctx.highlightTargets()) {
+            try { call(ctx, "act", new LinkedHashMap<>(Map.of("ref", e.ref(), "action", "highlight", "ms", 600))); }
+            catch (RuntimeException ignored) { }
+        }
         Map<String, Object> args = new LinkedHashMap<>(options);
         args.put("ref", e.ref());
         args.put("action", action);
@@ -220,7 +226,7 @@ public final class DesktopUiPackage {
     public static final String[] ACTIONS = {"click", "set_text", "get_text", "get_property", "get_all_properties", "select_item", "expand", "collapse",
             "toggle", "check", "uncheck", "invoke", "focus", "get_children", "get_list_items", "get_table", "wait_appear", "wait_disappear",
             "scroll_into_view", "get_coordinates",
-            // G4 (AA parity)
+            // G4
             "get_status", "select", "get_total_rows", "get_total_columns", "get_cell_text", "get_cell_index_by_text", "set_cell_text", "click_cell",
             "click_cell_by_text", "set_cell_by_text", "get_selected", "get_selected_index", "get_total_items", "select_path", "set_date", "set_position", "scroll",
             "click_toolbar_button", "get_focused", "get_all_text", "get_children_values"};
@@ -371,7 +377,7 @@ public final class DesktopUiPackage {
 
     private static final Object NOT_MINE = new Object();
 
-    /** G4 (AA parity): states, grid cells, selections, menu paths, dates, sliders, scrolling, tool bars, focus and all text. */
+    /** G4: states, grid cells, selections, menu paths, dates, sliders, scrolling, tool bars, focus and all text. */
     @SuppressWarnings("unchecked")
     private static Object more(ActionContext ctx, String a, SelfHealing.Found<Element> f, Map<String, Object> opt, String clickType, Object text,
                                Integer row, Integer column, String findText, String dir, String amount, int times, Integer toolbarIndex) {
@@ -805,7 +811,7 @@ public final class DesktopUiPackage {
             description = "True when the captured control can be found now in a Windows application (self-healing applies), and, when asked, is enabled or has the keyboard focus.")
     public boolean objectExists(ActionContext ctx, @Input(name = "object", type = OoaType.DICTIONARY, description = D_OBJECT) Map<String, Object> object,
             @Input(name = "state", type = OoaType.STRING, required = false, defaultValue = "\"exists\"", enumValues = {"exists", "enabled", "focused"},
-                    description = "G1 (AA parity): what to check besides being there: nothing more, that it can be used (enabled), or that it has the keyboard focus.") String state,
+                    description = "What to check besides being there: nothing more, that it can be used (enabled), or that it has the keyboard focus.") String state,
             @Input(name = "wait_seconds", type = OoaType.NUMBER, required = false, defaultValue = "0", min = 0, max = 3600,
                     description = "Keep trying this many seconds until it is so; 0 checks once (G4).") double wait) {
         String want = state == null || state.isBlank() ? "exists" : state.strip();

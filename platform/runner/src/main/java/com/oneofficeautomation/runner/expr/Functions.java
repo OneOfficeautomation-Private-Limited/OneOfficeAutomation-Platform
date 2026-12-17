@@ -252,7 +252,7 @@ public final class Functions {
         });
         def("jsonStringify", 1, 1, a -> JsonLite.write(Values.toJsonable(a.get(0))));
         def("if", 3, 3, a -> Expressions.truthy(a.get(0)) ? a.get(1) : a.get(2));
-        // gap G05 (3 Nov 2026): Power Automate's guid, first, last, union, intersection, base64 and URI functions
+        // gap G05 (3 Nov 2026): guid, first, last, union, intersection, base64 and URI functions
         def("guid", 0, 0, a -> UUID.randomUUID().toString());
         def("first", 1, 1, a -> edge(a.get(0), true));
         def("last", 1, 1, a -> edge(a.get(0), false));

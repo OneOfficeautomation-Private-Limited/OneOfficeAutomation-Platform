@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** G5 (AA parity, 22 Nov 2026), FTP on a real embedded server: anonymous sign-in, the parent folder, Get files with a pattern and dates, Put files, folders by date. */
+/** G5 (22 Nov 2026), FTP on a real embedded server: anonymous sign-in, the parent folder, Get files with a pattern and dates, Put files, folders by date. */
 class FileTransferG5Test {
     @SuppressWarnings("unchecked")
     @Test void anonymousParentGetAndPutFiles() throws Exception {

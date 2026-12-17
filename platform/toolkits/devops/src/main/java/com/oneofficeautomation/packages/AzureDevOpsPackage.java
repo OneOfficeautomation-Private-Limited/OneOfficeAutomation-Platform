@@ -1435,7 +1435,7 @@ public final class AzureDevOpsPackage {
         return Out.of("ids", new ArrayList<>(ids), "count", BigDecimal.valueOf(ids.size()));
     }
 
-    // ------------------------------------------------------------------ Item 9 (AA parity): sign in once with a saved connection
+    // ------------------------------------------------------------------ Item 9: sign in once with a saved connection
 
     @Action(id = "connect", name = "Connect", category = "Connection",
             description = "Sign in once with a saved connection: the later Azure DevOps steps of this agent use it unless they choose another.",

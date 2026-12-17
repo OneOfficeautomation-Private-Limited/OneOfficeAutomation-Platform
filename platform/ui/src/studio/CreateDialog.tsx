@@ -5,7 +5,7 @@ import type { ItemType } from "./itemTypes";
 import { HelpLinks } from "../shell/HelpLinks";
 
 /**
- * Step 3 of creating, in AA's order: the type is picked from Create; here what to start from, the name and the folder.
+ * Step 3 of creating: the type is picked from Create; here what to start from, the name and the folder.
  * Create v2 (improvement list 13 Nov 2026, item 4, chosen on the design canvas): two columns. On the left the templates
  * as a table (Name, Category, Steps), sorted by a click on a heading, with a search and a Category filter that gives
  * each category's count; on the right Start from (Blank or Template, a two-way switch), the name and the folder tree.

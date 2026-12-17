@@ -1,6 +1,6 @@
 /**
  * A4 (command review, batch 7): the mail toolkits filter with two tick boxes, unread_only and read_only, which can
- * contradict each other. Studio shows them as one choice (AA's Read / Unread / Both) and stores the two ticks as before,
+ * contradict each other. Studio shows them as one choice (Read / Unread / Both) and stores the two ticks as before,
  * so agents and the runner are unchanged.
  */
 export type ReadState = "all" | "unread" | "read";

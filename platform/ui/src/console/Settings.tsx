@@ -1,18 +1,21 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, ScimToken } from "../api/cr";
-import { Button, HelpButton, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError } from "../components";
+import { Button, HelpButton, Select, TabPanel, Tabs, TextArea, TextInput, type HelpTopic, reportMinor, PageError } from "../components";
 import { SETTING_HELP } from "./settingsHelp";
 import { ROLE_NAMES } from "./roleNames";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
 import { modulePart } from "../modules/pages";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /** Document Automation's "Folders processes may use" (its module part), under that section when the module is installed. */
 const AllowedFolders = modulePart<{ onNotice: (t: string) => void; onError: (e: string) => void }>("allowed-folders");
+// S5: the OneChat service's version and whether it works with this release (One Chat tab of AI assistants)
+const OneChatStatus = modulePart<{ api: CrApi; engine: string }>("onechat-status");
+const OneChatModelStatus = modulePart<{ api: CrApi }>("onechat-model-status");
 
 /**
- * Administration > Settings, built as AA's Settings (checked against AA's docs, UiPath's tenant and organisation
- * settings and Blue Prism's System settings, 31 Oct 2026): sections down the side, as AA's and UiPath's tabs, each
+ * Manage > Settings (reviewed 31 Oct 2026): sections down the side as tabs, each
  * saved on its own and only with the values changed; a search across every setting (by name, hint or key); and each
  * section's own actions (send a test e-mail or syslog message, sync Git now, back up now, remove old runs now).
  * Laid out as the design plan's step 6 (approved on the canvas 31 Oct 2026): a setting is one row (its name, a short
@@ -21,16 +24,44 @@ const AllowedFolders = modulePart<{ onNotice: (t: string) => void; onError: (e: 
  * Review round 2 (1 Nov 2026): Remove old runs now asks first, with the saved numbers it uses (not the ones typed but
  * unsaved), and has nothing to do while both are 0 (always).
  */
-type Kind = "text" | "number" | "area" | "check" | "select" | "roles";
-type Setting = { key: string; label: string; hint?: string; unit?: string; kind: Kind; min?: number; max?: number; placeholder?: string; options?: [string, string][] };
+type Kind = "text" | "number" | "area" | "check" | "select" | "roles" | "pick" | "multi" | "seg";
+/**
+ * One setting. pick is one choice and multi a comma-separated list, both from a list the server gives (source: the
+ * One Model Connections or the shared Prompt Skills); empty is what an empty pick means.
+ */
+type Setting = { key: string; label: string; hint?: string; unit?: string; kind: Kind; min?: number; max?: number; step?: number; placeholder?: string;
+  options?: [string, string][]; source?: "connections" | "skills"; empty?: string };
 type Group = { title: string; settings: Setting[] };
-type Section = { id: string; title: string; about: string; mark: string; colour: string; groups: Group[] };
+/** A tab of a section (AI assistants, S2 20 Nov 2026): its own groups and its own Save. It shows only when its settings exist on the server. */
+type Tab = { id: string; title: string; mark: string; colour: string; note?: string; groups: Group[] };
+type Section = { id: string; title: string; about: string; mark: string; colour: string; groups: Group[]; tabs?: Tab[] };
+type Choices = { connections: [string, string][]; skills: [string, string][] };
+
+/** One Chat's tool rules (S3): always (with each tool's own risk rules), ask first, never. */
+const TOOL_RULES: [string, string][] = [["always", "Always"], ["ask", "Ask first"], ["never", "Never"]];
+const LANGUAGE_CHOICES: [string, string][] = [["", "The person's console language"], ["en", "English"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["ja", "日本語"]];
+/** Model and behaviour, and instructions and skills, for one AI assistant (p: chat_ or studio_); One Chat's model is chat_connection. */
+const assistantGroups = (p: "chat_" | "studio_", modelKey: string, extra: Setting[]): Group[] => [
+  { title: "Model and behaviour", settings: [
+    ...extra,
+    { key: modelKey, label: "Model", hint: "The One Model Connection used by default.", kind: "pick", source: "connections", empty: "The person's first allowed connection" },
+    { key: p + "models", label: "Models people may choose", hint: "People pick one of these in My account. None ticked: only the default.", kind: "multi", source: "connections" },
+    { key: p + "temperature", label: "Creativity", hint: "0 = the same answer every time, 1 = more varied.", unit: "0 to 1", kind: "number", min: 0, max: 1, step: 0.1 },
+    { key: p + "max_tokens", label: "Longest answer", hint: "100 to 8000.", unit: "tokens", kind: "number", min: 100, max: 8000 },
+    { key: p + "language", label: "Answer language", hint: "Agent names, codes and values are never translated.", kind: "select", options: LANGUAGE_CHOICES }] },
+  { title: "Instructions and skills", settings: [
+    { key: p + "instructions", label: "Company instructions", hint: "Given to the model before every request. Up to 2,000 characters.", kind: "area" },
+    { key: p + "skills", label: "Prompt Skills it may use", hint: "Shared skills from Build › Prompt Skills.", kind: "multi", source: "skills" },
+    { key: p + "own_instructions", label: "People may add their own instructions", hint: "Added after the company's, never instead of them.", kind: "check" }] },
+];
 
 const VAULT_REF = "A vault reference: folder/credential/attribute. The value stays in the vault.";
 const SECTIONS: Section[] = [
   { id: "general", title: "General", mark: "G", colour: "#2f6fde", about: "What everyone sees, and the address of this One CommandCenter.", groups: [
     { title: "For everyone", settings: [
       { key: "announcement", label: "Announcement", hint: "Shown to everyone at the top of the page. Empty: none.", kind: "area", placeholder: "Maintenance on Saturday 10:00–12:00 UTC" },
+      // G2 N1: the bell's list for everyone (the notifications module); off, the bell shows the open alerts as before
+      { key: "notifications_on", label: "Notifications", hint: "The bell lists failed runs, silent runners and alerts, for the people who may see them.", kind: "check" },
       { key: "public_url", label: "Public address", hint: "Of this One CommandCenter, for sign-in redirects and links in e-mails.", kind: "text", placeholder: "https://ooa.example.com" }] },
     { title: "This environment", settings: [
       { key: "environment_label", label: "Environment name", hint: "Shown in the top bar and on the sign-in page. Empty: none.", kind: "text", placeholder: "Production" },
@@ -45,12 +76,22 @@ const SECTIONS: Section[] = [
       { key: "default_minutes_saved", label: "Minutes saved per successful run", hint: "For agents without their own value.", unit: "minutes", kind: "number", min: 0, max: 100000 },
       { key: "hourly_cost", label: "Cost of an hour of the manual work", hint: "For money saved in Value.", kind: "number", min: 0, max: 100000 },
       { key: "currency", label: "Currency", hint: "A three-letter code: INR, USD, EUR.", kind: "text", placeholder: "INR" }] },
-    { title: "Templates", settings: [
-      { key: "template_catalog_url", label: "Template catalogue", hint: "An https address of templates.json. Empty: none.", kind: "text" }] },
+    { title: "Store and templates", settings: [
+      { key: "store_url", label: "Store address", hint: "Toolkits from the store. Empty: the ONEOFFICEAUTOMATION store; off: none.", kind: "text", placeholder: "https://store.oneofficeautomation.com" },
+      { key: "template_catalog_url", label: "Template catalogue", hint: "An https address of templates.json. Empty: the store's; off: none.", kind: "text", placeholder: "https://store.oneofficeautomation.com/catalogue/templates.json" }] },
     // round 3, item 6: where every Docs and Video link points; a company's own copy for servers with no internet
     { title: "Help links", settings: [
       { key: "help_docs_base", label: "Documentation address", hint: "Where every Docs link points. Empty: the product's documentation.", kind: "text", placeholder: "https://docs.example.com/ooa/" },
-      { key: "help_video_base", label: "Video address", hint: "Where every Video link points. Empty: the product's videos.", kind: "text", placeholder: "https://videos.example.com/ooa/" }] },
+      { key: "help_video_base", label: "Video address", hint: "Where every Video link points. Empty: the product's videos.", kind: "text", placeholder: "https://videos.example.com/ooa/" },
+      // G1 (16 Dec 2026): links go through the docs site's link service by default; Video opens in a new tab
+      { key: "help_link_mode", label: "How links are made", hint: "Link service: the docs site finds each page or video, or shows Coming soon. Direct: the address plus the page's path.", kind: "select",
+        options: [["service", "Link service (recommended)"], ["direct", "Direct addresses"]] },
+      { key: "help_video_open", label: "Video opens in", hint: "The side panel works with direct addresses only.", kind: "select",
+        options: [["tab", "A new tab"], ["panel", "The side panel"]] },
+      // Phase 3.10: the Help menu's other items; off hides one
+      { key: "help_release_notes_url", label: "Release notes address", hint: "Help > Release notes. Empty: the product's release page. off: hidden.", kind: "text", placeholder: "https://intranet.example.com/ooa/releases" },
+      { key: "help_support_url", label: "Support address", hint: "Help > Get support. Empty: the product's support site. off: hidden.", kind: "text", placeholder: "https://servicedesk.example.com/" },
+      { key: "help_feedback_url", label: "Feedback address", hint: "Help > Send feedback. Empty: the support site's request form. off: hidden.", kind: "text", placeholder: "https://servicedesk.example.com/new" }] },
   ] },
   { id: "security", title: "Sign-in and security", mark: "S", colour: "#be185d", about: "Sessions, passwords, two-step sign-in, and which addresses may connect. This computer is always allowed.", groups: [
     { title: "Sessions", settings: [
@@ -120,7 +161,9 @@ const SECTIONS: Section[] = [
       { key: "runner_require_https", label: "Runners connect only over HTTPS", hint: "This computer's own runner always may.", kind: "check" }] },
     { title: "Runs, triggers and work queues", settings: [
       { key: "runs_refuse_offline_runner", label: "Refuse runs for a runner that is offline", hint: "Off: the run waits until the runner is back.", kind: "check" },
+      { key: "run_max_hours", label: "Stop a run after", hint: "The longest a run may last on a runner. 1 to 168.", unit: "hours", kind: "number", min: 1, max: 168 },
       { key: "trigger_max_failures", label: "Switch a trigger off after", hint: "Failed runs in a row. 0 = never.", unit: "failed runs", kind: "number", min: 0, max: 100 },
+      { key: "trigger_failure_grace_days", label: "Only when failing for at least", hint: "Days since the first of those failed runs. 0 = no wait.", unit: "days", kind: "number", min: 0, max: 30 },
       { key: "queue_abandon_hours", label: "Mark work items abandoned after", hint: "In progress this long without an answer. 0 = never.", unit: "hours", kind: "number", min: 0, max: 720 }] },
     { title: "Screens", settings: [
       { key: "runner_screen_pictures", label: "Pictures of a runner's screen", hint: "Administrators may ask for one; each is recorded in the Audit Trail.", kind: "check" },
@@ -148,22 +191,72 @@ const SECTIONS: Section[] = [
       { key: "git_auto_push", label: "Push to Git after every change", hint: "After every check-in, production change and deletion.", kind: "check" }] },
     { title: "Files", settings: [
       { key: "repo_files_folder", label: "Shared folder for repository files", hint: "For several nodes. Empty: the data folder.", kind: "text" }] },
+    { title: "Studio", settings: [
+      { key: "studio_agents_md", label: "AGENTS.md for coding assistants", hint: "Studio writes AGENTS.md and CLAUDE.md into a workspace that has none. It never changes or removes them.", kind: "check" }] },
   ] },
-  { id: "mcp", title: "AI assistants (MCP)", mark: "AI", colour: "#6d28d9", about: "Assistants connect to /api/mcp with a person's API key, or an OAuth token from your identity provider, and run the agents listed here as tools, and Document Automation's tools.", groups: [
-    { title: "Tools", settings: [
-      { key: "mcp_agents", label: "Agents offered as tools", hint: "Paths, separated by commas; * for all.", kind: "text", placeholder: "Finance/Invoice lookup.flow.json" },
-      { key: "mcp_runner", label: "Runner or runner pool id", hint: "Empty: any online runner.", kind: "text" },
-      { key: "mcp_timeout_seconds", label: "Wait for a result", hint: "10 to 3600.", unit: "seconds", kind: "number", min: 10, max: 3600 },
-      { key: "mcp_documents", label: "Document Automation tools", hint: "Send documents, read results, review: as the person, with their permissions.", kind: "check" }] },
-    { title: "OAuth", settings: [
-      { key: "mcp_oauth_audience", label: "Token audience", hint: "Empty: API keys only.", kind: "text", placeholder: "api://ooa-mcp" },
-      { key: "mcp_oauth_scope", label: "Scope the token must carry", hint: "Optional.", kind: "text", placeholder: "mcp.use" }] },
+  // S2 (20 Nov 2026), layout A from the design plan: one section, a tab per assistant, each with its own Save
+  { id: "mcp", title: "AI assistants", mark: "AI", colour: "#6d28d9", about: "Studio's assistant, One Chat and outside assistants (MCP). You set the company rules here; each person adjusts within them under My account › AI assistants.", groups: [], tabs: [
+    { id: "studio", title: "Studio assistant", mark: "S", colour: "#2f6fde", note: "Development only. Studio follows these settings while it is signed in to One CommandCenter; on its own it keeps its own Model Connections.",
+      groups: [...assistantGroups("studio_", "studio_connection", []),
+        { title: "Limits and privacy", settings: [
+          { key: "studio_ktokens_per_person", label: "Tokens per person", hint: "0 = only the Model Connection's own budget.", unit: "thousand a month", kind: "number", min: 0, max: 100000 },
+          { key: "studio_timeout_seconds", label: "Wait for an answer", hint: "30 to 600.", unit: "seconds", kind: "number", min: 30, max: 600 },
+          { key: "studio_mask_pii", label: "Mask personal data before the model", hint: "Names, e-mail addresses and numbers in the request are hidden from the model and put back in the answer.", kind: "check" },
+          { key: "studio_onechat_mode", label: "How hard a OneChat model works", hint: "Where Studio's dialog starts; builders change it for each request.", kind: "select",
+            options: [["auto", "Auto: picks for each request"], ["fast", "Fast"], ["smart", "Smart"], ["ultra", "Ultra: several answers, up to 3 minutes"]] },
+          { key: "studio_fallback_connection", label: "If the OneChat model fails, try", hint: "Another Model Connection answers instead, with a note saying so. Empty: Studio shows the error.", kind: "pick", source: "connections", empty: "No other connection" },
+          { key: "studio_training_feedback", label: "Send results to the OneChat model for training", hint: "Only for a OneChat model connection: the request as typed, the suggested steps, and whether the person inserted them. Off by default.", kind: "check" }] }] },
+    { id: "chat", title: "One Chat", mark: "C", colour: "#7c3aed", note: "Every setting below applies to both engines: the built-in one and the OneChat service.",
+      groups: [
+        { title: "Engine", settings: [
+          { key: "chat_engine", label: "Chat engine", hint: "OneChat service: messages go to it, and it acts only through One CommandCenter, as the person. It also answers Studio's assistant.", kind: "seg",
+            options: [["builtin", "Built in"], ["service", "OneChat service"]] },
+          { key: "onechat_url", label: "OneChat address", hint: "Empty: OOA_ONECHAT_URL, then http://127.0.0.1:8086.", kind: "text", placeholder: "http://127.0.0.1:8086" },
+          { key: "onechat_token_ref", label: "Service token", hint: VAULT_REF + " Empty: OOA_ONECHAT_TOKEN.", kind: "text", placeholder: "onechat/service/token" },
+          { key: "onechat_fallback", label: "When OneChat is not available", hint: "Built-in engine: it answers, with a note saying so. Show the error: nothing answers until OneChat is back.", kind: "seg",
+            options: [["builtin", "Built-in engine answers"], ["off", "Show the error"]] },
+          { key: "onechat_pause_seconds", label: "Pause OneChat after 3 failures", hint: "30 to 3600. It is not asked during the pause; Check again ends it.", unit: "seconds", kind: "number", min: 30, max: 3600 }] },
+        ...assistantGroups("chat_", "chat_connection", [
+        { key: "chat_mode", label: "How chat understands requests", hint: "Rules need no model; the AI model is asked only when the rules are unsure.", kind: "select",
+          options: [["deterministic", "Rules only (no AI model)"], ["hybrid", "Rules first, the AI model when unsure"], ["llm", "AI model"]] },
+        { key: "chat_mode_by_role", label: "A different mode for some roles", hint: "One role=mode per line, such as admin=hybrid. A person's main role decides.", kind: "area", placeholder: "bot_runner=deterministic" }]),
+        { title: "Tools and permissions", settings: [
+          { key: "chat_tool_read", label: "Read runs and tasks", hint: "My runs and their status.", kind: "seg", options: TOOL_RULES },
+          { key: "chat_tool_agents", label: "Run agents", hint: "Agents the person may run; each agent's risk class still applies.", kind: "seg", options: TOOL_RULES },
+          { key: "chat_tool_admin_read", label: "Administration: look up", hint: "People, runners, failed runs, schedules and work queues, as the console shows them to the person.", kind: "seg", options: TOOL_RULES },
+          { key: "chat_tool_admin_change", label: "Administration: changes", hint: "Disable or enable a person, pause or resume a schedule, stop a run, switch a runner off or on. Always waits for a yes.", kind: "seg", options: TOOL_RULES },
+          { key: "chat_tool_admin_high", label: "Administration: high impact", hint: "Delete a person. Someone other than the person who asked approves it in the Task inbox.", kind: "seg", options: TOOL_RULES }] },
+        { title: "Memory, limits and privacy", settings: [
+          { key: "chat_memory", label: "Memory", hint: "What the model is given besides the current message.", kind: "select",
+            options: [["chat", "This chat only"], ["off", "Off: only the current message"], ["across", "Across chats: also what people ask it to remember"]] },
+          { key: "chat_keep_hours", label: "Keep chats for", hint: "Unused chats are deleted after this. 1 to 2160 (90 days).", unit: "hours", kind: "number", min: 1, max: 2160 },
+          { key: "chat_ktokens_per_person", label: "Tokens per person", hint: "0 = only the Model Connection's own budget.", unit: "thousand a month", kind: "number", min: 0, max: 100000 },
+          { key: "chat_timeout_seconds", label: "Wait for an answer", hint: "10 to 300. The chat says so when the model takes longer.", unit: "seconds", kind: "number", min: 10, max: 300 },
+          { key: "chat_mask_pii", label: "Mask personal data before the model", hint: "Names, e-mail addresses and numbers are hidden from the model and put back in the answer.", kind: "check" }] },
+        { title: "Runs and approvals", settings: [
+          { key: "chat_runner", label: "Runner or runner pool id", hint: "Where chat runs go. Empty: any online runner.", kind: "text" },
+          { key: "chat_approvers", label: "Who approves high-impact (R3) requests", hint: "user:name and role:name, separated by commas. Never the person who asked.", kind: "text", placeholder: "role:admin" }] }] },
+    { id: "mcp", title: "Outside assistants (MCP)", mark: "M", colour: "#0e7490", note: "Copilot, Claude and other assistants connect to /api/mcp as the person, with their API key or a company sign-in token. Their model, instructions and memory are set in the assistant itself.",
+      groups: [
+        { title: "Connection", settings: [
+          { key: "mcp_oauth_audience", label: "Company sign-in token audience", hint: "Lets assistants sign in with your identity provider. Empty: API keys only.", kind: "text", placeholder: "api://ooa-mcp" },
+          { key: "mcp_oauth_scope", label: "Scope the token must carry", hint: "Optional.", kind: "text", placeholder: "mcp.use" }] },
+        { title: "Tools", settings: [
+          { key: "mcp_agents", label: "Agents offered as tools", hint: "Paths, separated by commas; * for all. People still see only the agents they may run.", kind: "text", placeholder: "Finance/Invoice lookup.flow.json" },
+          { key: "mcp_documents", label: "Document Automation tools", hint: "Send documents, read results, review: as the person, with their permissions.", kind: "check" }] },
+        { title: "Limits", settings: [
+          { key: "mcp_runner", label: "Runner or runner pool id", hint: "Empty: any online runner.", kind: "text" },
+          { key: "mcp_timeout_seconds", label: "Wait for a result", hint: "10 to 3600.", unit: "seconds", kind: "number", min: 10, max: 3600 },
+          { key: "mcp_runs_per_hour", label: "Runs per person", hint: "0 = no limit.", unit: "an hour", kind: "number", min: 0, max: 10000 }] }] },
   ] },
-  { id: "documents", title: "Document Automation", mark: "DA", colour: "#0d9488", about: "AI > Document Automation reads documents with the DocFlow service. One CommandCenter forwards each request with the person's tenant and name; the browser never sees DocFlow's address or token.", groups: [
+  { id: "documents", title: "Document Automation", mark: "DA", colour: "#0f766e", about: "Build > Document Automation reads documents with the DocFlow service. One CommandCenter forwards each request with the person's tenant and name; the browser never sees DocFlow's address or token.", groups: [
     { title: "DocFlow service", settings: [
       { key: "docflow_autostart", label: "Start with One CommandCenter", hint: "Starts DocFlow installed on this server, and stops it with One CommandCenter.", kind: "check" },
-      { key: "docflow_url", label: "DocFlow address", hint: "Empty: http://127.0.0.1:8085.", kind: "text", placeholder: "http://127.0.0.1:8085" },
+      { key: "docflow_url", label: "DocFlow address", hint: "Empty: http://127.0.0.1:8085. A path is allowed behind a reverse proxy.", kind: "text", placeholder: "http://127.0.0.1:8085" },
       { key: "docflow_token_ref", label: "Service token", hint: VAULT_REF, kind: "text", placeholder: "docflow/service/token" }] },
+    { title: "Timing", settings: [
+      { key: "docflow_review_sync_seconds", label: "Look at reviews every", hint: "5 or more; applies after a restart.", unit: "seconds", kind: "number", min: 5, max: 3600 },
+      { key: "docflow_mail_poll_seconds", label: "Look at process email inboxes every", hint: "10 or more; applies after a restart.", unit: "seconds", kind: "number", min: 10, max: 86400 }] },
   ] },
   { id: "connections", title: "E-mail, proxy and SIEM", mark: "E", colour: "#b45309", about: "One CommandCenter's own e-mail, its proxy to the internet, and audit forwarding to your SIEM.", groups: [
     { title: "Outgoing e-mail", settings: [
@@ -204,9 +297,13 @@ const SECTIONS: Section[] = [
       { key: "run_retention_days", label: "Keep runs for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "audit_retention_days", label: "Keep audit entries for", hint: "At least 90; 0 = always. Older ones are archived first.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "ai_call_retention_days", label: "Keep AI call records for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
+      { key: "ai_feedback_retention_days", label: "Keep feedback on AI answers for", hint: "365 at first; 0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "ai_enabled", label: "AI in agents", hint: "Off: every AI step fails with AI.DISABLED.", kind: "check" },
       { key: "ai_log_content", label: "Keep AI prompts and answers", hint: "Off: only the model, tokens and time are kept. On: also the prompt and answer, masked.", kind: "check" },
-      { key: "work_item_retention_days", label: "Keep finished work-queue items for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 }] },
+      { key: "notification_retention_days", label: "Keep notifications for", hint: "1 to 3650.", unit: "days", kind: "number", min: 1, max: 3650 },
+      { key: "work_item_retention_days", label: "Keep finished work-queue items for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
+      { key: "runner_usage_retention_days", label: "Keep runners' CPU and memory history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
+      { key: "trigger_history_retention_days", label: "Keep trigger history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 }] },
     { title: "Backups", settings: [
       { key: "backup_hours", label: "Back up every", hint: "0 = never.", unit: "hours", kind: "number", min: 0, max: 168 },
       { key: "backup_keep_days", label: "Keep backups for", hint: "1 to 3650.", unit: "days", kind: "number", min: 1, max: 3650 },
@@ -215,7 +312,11 @@ const SECTIONS: Section[] = [
   { id: "about", title: "This One CommandCenter", mark: "i", colour: "#475569", about: "The database and the nodes serving this One CommandCenter (read-only here; the database is changed with the ooa db command).", groups: [] },
 ];
 const ROLES = Object.entries(ROLE_NAMES).filter(([r]) => r !== "admin");   // the administrator role cannot be switched off
-const settingsOf = (s: Section) => s.groups.flatMap((g) => g.settings);
+/** A section's groups, with its tabs' groups named after their tab. */
+const groupsOf = (s: Section): Group[] => [...s.groups, ...(s.tabs ?? []).flatMap((t) => t.groups.map((g) => ({ ...g, title: t.title + ": " + g.title })))];
+const settingsOf = (s: Section) => groupsOf(s).flatMap((g) => g.settings);
+/** A tab as a section of its own, for its Save bar: only its settings, under its name. */
+const tabSection = (s: Section, t: Tab): Section => ({ id: s.id + ":" + t.id, title: t.title, about: s.about, mark: t.mark, colour: t.colour, groups: t.groups });
 /** The Help panel's text for settings: how to use each one (settingsHelp.ts), or its hint. */
 const helpOf = (title: string, list: Setting[], about?: string): HelpTopic => ({ title, about, items: list.map((x) => ({ name: x.label, text: SETTING_HELP[x.key] ?? x.hint ?? "" })) });
 const PAGE_HELP: HelpTopic = { title: "Settings", about: "Settings for everyone, by section. Change a value, then save its section with the bar that appears; each section saves on its own and every change is recorded in the Audit Trail. Find a setting searches every section.",
@@ -225,7 +326,7 @@ const str = (v: unknown) => v === null || v === undefined ? "" : String(v);
 /** A value as people read it: a choice's words, On / Off, the roles in use, or "empty". */
 function shown(x: Setting, v: string) {
   if (x.kind === "check") return v === "1" ? "On" : "Off";
-  if (x.kind === "select") return x.options!.find(([k]) => k === (v || x.options![0][0]))?.[1] ?? v;
+  if (x.kind === "select" || x.kind === "seg") return x.options!.find(([k]) => k === (v || x.options![0][0]))?.[1] ?? v;
   if (x.kind === "roles") { const off = v.split(",").filter(Boolean); return off.length ? off.map((r) => ROLES.find(([k]) => k === r)?.[1] ?? r).join(", ") + " off" : "all on"; }
   return v === "" ? "empty" : v.length > 28 ? v.slice(0, 26) + "…" : v;
 }
@@ -241,21 +342,37 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   // the section open (its own full-width page, in the address as #/settings?section=<id>), or null for the start page
   const sectionInAddress = () => { const id = new URLSearchParams(location.hash.split("?")[1] ?? "").get("section"); return SECTIONS.some((x) => x.id === id) ? id : null; };
   const [section, setSectionState] = useState<string | null>(sectionInAddress);
-  const setSection = (id: string | null) => { setSectionState(id); history.replaceState(null, "", "#/settings" + (id ? "?section=" + id : "")); };
-  useEffect(() => { const on = () => setSectionState(sectionInAddress()); addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
+  // a tabbed section's tab (AI assistants), in the address as &tab=<id>
+  const tabInAddress = () => new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
+  const [tabId, setTabState] = useState<string | null>(tabInAddress);
+  const setSection = (id: string | null, tab: string | null = null) => { setSectionState(id); setTabState(tab);
+    history.replaceState(null, "", "#/settings" + (id ? "?section=" + id + (tab ? "&tab=" + tab : "") : "")); };
+  useEffect(() => { const on = () => { setSectionState(sectionInAddress()); setTabState(tabInAddress()); }; addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [choices, setChoices] = useState<Choices>({ connections: [], skills: [] });
 
   const load = useCallback(async () => {
     try { const s = await api.settings(); const m = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, str(v)])); setSaved(m); setForm(m); setError(null); }
     catch (e) { setError(message(e)); }
   }, [api]);
   useEffect(() => { load(); }, [load]);
+  // the AI assistants' lists to choose from (the One Chat module's; without it the tabs that need them are not there)
+  const assistants = !!saved && "chat_models" in saved;
+  useEffect(() => {
+    if (!assistants) return;
+    api.request<{ connections: { name: string; provider: string; model: string }[]; skills: { name: string; description: string }[] }>("GET", "assistants/options").then((o) => setChoices({
+      connections: o.connections.map((c) => [c.name, c.name + " (" + c.provider + (c.model ? ", " + c.model : "") + ")"]),
+      skills: o.skills.map((s) => [s.name, s.name + (s.description ? " · " + s.description : "")]) }), (e) => reportMinor("the AI assistants' choices", e));
+  }, [api, assistants]);
+  /** A setting the server has (a module's settings are there only with the module). */
+  const has = (x: Setting) => !saved || x.key in saved;
+  const tabsOf = (s: Section) => (s.tabs ?? []).filter((t) => t.groups.some((g) => g.settings.some(has)));
 
   const text = q.trim().toLowerCase();
-  const found = useMemo(() => text ? SECTIONS.map((s) => ({ s, groups: s.groups.map((g) => ({ ...g, settings: g.settings.filter((x) => (x.label + " " + (x.hint ?? "") + " " + x.key).toLowerCase().includes(text)) }))
-    .filter((g) => g.settings.length) })).filter((r) => r.groups.length) : [], [text]);
-  const changedIn = (s: Section) => saved ? settingsOf(s).filter((x) => form[x.key] !== saved[x.key]) : [];
+  const found = useMemo(() => text ? SECTIONS.map((s) => ({ s, groups: groupsOf(s).map((g) => ({ ...g, settings: g.settings.filter((x) => (!saved || x.key in saved) && (x.label + " " + (x.hint ?? "") + " " + x.key).toLowerCase().includes(text)) }))
+    .filter((g) => g.settings.length) })).filter((r) => r.groups.length) : [], [text, saved]);
+  const changedIn = (s: Section) => saved ? settingsOf(s).filter((x) => has(x) && form[x.key] !== saved[x.key]) : [];
   const save = async (s: Section) => {
     const changes: Record<string, string | number> = {};
     for (const x of changedIn(s)) changes[x.key] = x.kind === "number" || x.kind === "check" || (x.kind === "select" && (x.key === "mfa_required" || x.key === "run_window_size")) ? Number(form[x.key] || 0) : form[x.key].trim();
@@ -283,14 +400,31 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
       control = <TextArea id={id} aria-describedby={hintId} rows={x.key === "saml_idp_certificate" || x.key === "sso_group_roles" ? 4 : 2} value={v} placeholder={x.placeholder} onChange={(e) => set(e.target.value)} />;
     } else if (x.kind === "select") {
       control = <Select id={id} aria-describedby={hintId} value={v || x.options![0][0]} onChange={(e) => set(e.target.value)} options={x.options!.map(([value, label]) => ({ value, label }))} />;
+    } else if (x.kind === "seg") {
+      // a few choices side by side (S3's tool rules): radio buttons drawn as one segmented control
+      const on = v || x.options![0][0];
+      control = <span className="cc-set-seg" role="radiogroup" aria-label={x.label}>{x.options!.map(([k, l]) =>
+        <label key={k} className={"cc-set-seg-opt" + (on === k ? " is-on" : "")}><input type="radio" name={id} value={k} checked={on === k} onChange={() => set(k)} />{l}</label>)}</span>;
+    } else if (x.kind === "pick") {
+      // one from the server's list; a value no longer on it stays shown, so it is not lost by accident
+      const list = choices[x.source!];
+      const opts: [string, string][] = [["", x.empty ?? "None"], ...list, ...(v && !list.some(([k]) => k === v) ? [[v, v + " (not found)"] as [string, string]] : [])];
+      control = <Select id={id} aria-describedby={hintId} value={v} onChange={(e) => set(e.target.value)} options={opts.map(([value, label]) => ({ value, label }))} />;
+    } else if (x.kind === "multi") {
+      const on = v.split(",").map((s) => s.trim()).filter(Boolean);
+      const list = choices[x.source!];
+      const all: [string, string][] = [...list, ...on.filter((n) => !list.some(([k]) => k === n)).map((n) => [n, n + " (not found)"] as [string, string])];
+      control = all.length ? <span className="cc-set-chips" role="group" aria-label={x.label}>{all.map(([k, l]) => <label key={k} className="cc-set-chip">
+          <input type="checkbox" checked={on.includes(k)} onChange={(e) => set((e.target.checked ? [...on, k] : on.filter((o) => o !== k)).join(","))} />{l}</label>)}</span>
+        : <span className="cc-set-hint">{x.source === "connections" ? "No One Model Connections yet: add them in AI › One Model Connections." : "No shared Prompt Skills yet: share them in Build › Prompt Skills."}</span>;
     } else {
       control = <TextInput id={id} aria-describedby={hintId} className={x.kind === "number" ? "cc-set-num" : undefined} type={x.kind === "number" ? "number" : "text"}
-        min={x.min} max={x.max} value={v} placeholder={x.placeholder} onChange={(e) => set(e.target.value)} />;
+        min={x.min} max={x.max} step={x.step} value={v} placeholder={x.placeholder} onChange={(e) => set(e.target.value)} />;
     }
     return (
       <div key={x.key} className={"cc-set-row" + (changed ? " is-changed" : "")}>
         <div className="cc-set-text">
-          {x.kind === "roles" ? <span className="cc-set-name">{marked(x.label, text)}</span> : <label htmlFor={id} className="cc-set-name">{marked(x.label, text)}</label>}
+          {x.kind === "roles" || x.kind === "multi" || x.kind === "seg" ? <span className="cc-set-name">{marked(x.label, text)}</span> : <label htmlFor={id} className="cc-set-name">{marked(x.label, text)}</label>}
           {x.hint && <div id={hintId} className="cc-set-hint">{x.hint}</div>}
         </div>
         <div className="cc-set-ctl">{control}{x.unit && <span className="cc-set-unit">{x.unit}</span>}{changed && <span className="cc-set-was">was {shown(x, saved![x.key] ?? "")}</span>}</div>
@@ -312,12 +446,12 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-settings-title">
       <header className="cc-list-head">
-        <h1 id="cc-settings-title">Settings</h1>
+        <PageTitle id="cc-settings-title" name="Settings" />
         <HelpButton topic={PAGE_HELP} /><PageIntro k="page:settings" />
         <span className="cc-list-count">For everyone · each section saves on its own · every change goes to the Audit Trail</span>
         <span className="ov-fill" />
         <span className="cc-list-search"><TextInput type="search" aria-label="Search settings" placeholder="Find a setting" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       {!saved && !error && <p className="cc-none" role="status">Loading…</p>}
       {saved && (text ? <div className="cc-set cc-set-full">
@@ -333,7 +467,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
           {found.length > 0 && <p className="cc-set-foot">Searches names, hints and setting keys (such as <code>password_min_length</code>).</p>}
         </div>
       </div> : !current ? <nav className="cc-set-start" aria-label="Settings sections">
-        {SECTIONS.map((s) => { const n = changedIn(s).length, count = settingsOf(s).length;
+        {SECTIONS.map((s) => { const n = changedIn(s).length, count = settingsOf(s).filter(has).length;
           return <button key={s.id} type="button" className="cc-set-card" aria-label={s.title} onClick={() => setSection(s.id)}>
             <span className="cc-set-card-head">{tile(s)}<span className="cc-set-card-title">{s.title}</span>
               {n > 0 && <span className="cc-set-badge" title="Changed, not saved yet">{n}</span>}</span>
@@ -356,8 +490,30 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
               <div className="cc-set-group">{g.title}<HelpButton topic={helpOf(current.title + ": " + g.title, g.settings)} /></div>
               {g.settings.map(row)}
             </Fragment>)}
+            {(() => {
+              // a tabbed section (AI assistants): a tab per assistant, each with its note, its groups and its own Save
+              const tabs = tabsOf(current);
+              if (!tabs.length) return null;
+              const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];
+              return <Tabs label={current.title} value={tab.id} onChange={(v) => setSection(current.id, v)}
+                tabs={tabs.map((t) => { const n = changedIn(tabSection(current, t)).length;
+                  return { value: t.id, label: <span className="cc-set-tablabel"><span className="cc-set-tile" style={{ background: t.colour }} aria-hidden="true">{t.mark}</span>{t.title}
+                    {n > 0 && <span className="cc-set-badge" title="Changed, not saved yet">{n}</span>}</span> }; })}>
+                <TabPanel value={tab.id}>
+                  {tab.note && <p className="cc-set-note">{tab.note}</p>}
+                  {tab.id === "studio" && OneChatModelStatus && "chat_engine" in (saved ?? {}) && <OneChatModelStatus api={api} />}
+                  {tab.id === "chat" && OneChatStatus && "chat_engine" in (saved ?? {}) &&
+                    <OneChatStatus key={[saved?.chat_engine, saved?.onechat_url, saved?.onechat_token_ref, saved?.onechat_fallback].join("|")} api={api} engine={String(saved?.chat_engine ?? "builtin")} />}
+                  {tab.groups.map((g) => { const list = g.settings.filter(has); return list.length > 0 && <Fragment key={g.title}>
+                    <div className="cc-set-group">{g.title}<HelpButton topic={helpOf(tab.title + ": " + g.title, list)} /></div>
+                    {list.map(row)}
+                  </Fragment>; })}
+                  {saveBar(tabSection(current, tab))}
+                </TabPanel>
+              </Tabs>;
+            })()}
             <div className="cc-set-extras"><Extras api={api} section={current.id} form={form} saved={saved ?? {}} onNotice={onNotice} onError={setError} /></div>
-            {saveBar(current)}
+            {!current.tabs && saveBar(current)}
         </div>
       </div>)}
     </section>
@@ -382,8 +538,15 @@ function Extras({ api, section, form, saved, onNotice, onError }: { api: CrApi; 
         : "Git: last sync failed " + new Date(g.at!).toLocaleString() + ": " + g.error}</p>), (e) => reportMinor("the Git status", e));
     if (section === "data") api.backups().then((b) => setInfo(<p className="st-muted">{b.backups.length ? b.backups.length + " backup(s) in " + b.folder + ", newest " + new Date(b.backups[0].created).toLocaleString() + " (" + b.backups[0].size_mb + " MB)."
       : "No backups in " + b.folder + " yet."}{b.state === "failed" ? " Last attempt failed: " + b.error : ""} {b.key_note}</p>), (e) => reportMinor("the backups", e));
+    // Phase 3.10: the product version, and the installation id the server sends administrators, each with Copy
+    const copy = (text: string, what: string) => { navigator.clipboard?.writeText(text).then(() => onNotice("Copied the " + what + "."), () => onError("Copying did not work here: select the " + what + " and copy it.")); };
     if (section === "about") Promise.all([api.database().catch(() => null), api.cluster().catch(() => null),
-      Promise.resolve().then(() => api.modules()).catch(() => null)]).then(([d, c, mods]) => setInfo(<>
+      Promise.resolve().then(() => api.modules()).catch(() => null), Promise.resolve().then(() => api.helpLinks()).catch(() => null)]).then(([d, c, mods, h]) => setInfo(<>
+      {h && <dl className="cc-facts" aria-label="Product">
+        <dt>Product version</dt><dd>{h.version} <Button kind="plain" aria-label="Copy the product version" onClick={() => copy(h.version, "product version")}>Copy</Button></dd>
+        {h.install_id && <><dt>Installation id</dt><dd><span className="ui-mono">{h.install_id}</span> <Button kind="plain" aria-label="Copy the installation id"
+          onClick={() => copy(h.install_id!, "installation id")}>Copy</Button></dd></>}
+      </dl>}
       {d && <dl className="cc-facts">
         <dt>Database</dt><dd>{str(d.engine)} {str(d.version)}{d.edition ? " (" + d.edition + ")" : ""}</dd>
         {d.server && <><dt>Server</dt><dd>{str(d.server)}</dd></>}

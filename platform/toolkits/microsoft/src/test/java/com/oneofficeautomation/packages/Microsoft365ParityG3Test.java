@@ -13,7 +13,7 @@ import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G3 (AA parity, 21 Nov 2026), OneDrive and Outlook on Microsoft 365, against a fake Graph: a download with no local
+ * G3 (21 Nov 2026), OneDrive and Outlook on Microsoft 365, against a fake Graph: a download with no local
  * path, an upload into a folder, one's own permissions, a forward with an HTML note, and a missing attachment skipped.
  */
 class Microsoft365ParityG3Test {

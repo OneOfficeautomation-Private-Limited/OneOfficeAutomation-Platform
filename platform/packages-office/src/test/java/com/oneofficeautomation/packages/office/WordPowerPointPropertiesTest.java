@@ -19,7 +19,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Options added to the Word and PowerPoint actions after comparing them with the equivalent AA actions. */
+/** Options added to the Word and PowerPoint actions. */
 class WordPowerPointPropertiesTest {
     private final WordPackage word = new WordPackage();
     private final PowerPointPackage ppt = new PowerPointPackage();

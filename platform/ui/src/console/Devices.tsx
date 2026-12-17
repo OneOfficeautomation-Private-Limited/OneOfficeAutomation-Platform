@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, Runner, RunnerFile, RunnerPool } from "../api/cr";
-import { Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, usePersistent, type HelpTopic, PageError } from "../components";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, usePersistent, type HelpTopic, PageError,
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { modulePart } from "../modules/pages";
 import { PageIntro } from "../shell/PageIntro";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /** Auto-scaling a pool, when the runner-management module is installed. */
 /** Who registered a runner; "self:<name>" is a person who connected their own computer (My devices, round 3 item 9 B3). */
@@ -11,13 +13,12 @@ const byWhom = (by: string) => by.startsWith("self:") ? by.slice(5) + " (own com
 const PoolScalingDialog = modulePart<{ api: CrApi; pool: RunnerPool; onClose: () => void; onSaved: (t: string) => void }>("pool-scaling");
 
 /**
- * Manage > Runners, built as AA's Devices page (checked against AA's live Control Room and docs, UiPath Machines and
- * Blue Prism Resources, 30 Oct 2026): two tabs, Runners and Runner pools. Runners: search in a chosen field, filters,
+ * Run > Runners (reviewed 30 Oct 2026): two tabs, Runners and Runner pools. Runners: search in a chosen field, filters,
  * a column chooser, and for the selected runners: update settings (with CPU and memory limits), update the runner
- * program, maintenance (no new work; runs finish or are stopped, as UiPath's), disable or enable, delete, export. A
+ * program, maintenance (no new work; runs finish or are stopped), disable or enable, delete, export. A
  * runner's details open from its row, with its nickname and description, CPU and memory use, and its logs and a
  * screen picture on request. Pools: runners that share work, with owners and users (roles). Refreshes every 15 s.
- * Review round 2 (31 Oct 2026): the columns shown at first are AA's (status, name, pool, type, users) and what an
+ * Review round 2 (31 Oct 2026): the columns shown at first are the essentials (status, name, pool, type, users) and what an
  * operator watches (running, CPU, version, last seen), so the list fits the screen; the rest are in Columns. A pool is
  * one line (its runners counted, named on hover) with a menu.
  */
@@ -61,9 +62,16 @@ const COLS: Col[] = [
   { key: "program", label: "Program", cell: program },
   { key: "registered", label: "Registered", cell: (d) => when(d.registered) + (d.registered_by ? " by " + byWhom(d.registered_by) : "") },
 ];
-/** The fields the search box can look in, as AA's search chooser. */
+/** The fields the search box can look in. */
 const SEARCH_IN: [string, string][] = [["name", "Runner name"], ["nickname", "Nickname"], ["os", "Platform"], ["users", "Default users"], ["type", "Runner type"], ["lifespan", "Lifespan"], ["pools", "Runner pools"]];
-const PAGE = 50;
+/** The list in the address (Phase 3.1): #/devices?tab=pools, or #/devices?searchIn=os&q=…&status=online&pool=<id>&group=pool&page=2. */
+const LIST_KEYS = ["tab", "searchIn", "q", "status", "pool", "group", "page"] as const;
+/** Group by, one line each (Phase 3.1); a runner in several pools is grouped under all their names. */
+const runnerGroups = (pools: RunnerPool[]): GroupChoice<Runner>[] => [
+  { key: "status", label: "Status", value: (d) => STATUS[stateOf(d)] },
+  { key: "pool", label: "Pool", value: (d) => poolsOf(d, pools) },
+  { key: "type", label: "Type", value: (d) => TYPE[d.device_type ?? "multi_user"] ?? d.device_type },
+];
 const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -71,11 +79,13 @@ const HELP: HelpTopic = { title: "Runner Machines", about: "Machines running the
   + "A runner is online when it checked in during the last minute; the list refreshes every 15 seconds. "
   + "Click a runner to see its details, health, logs and screen.",
   items: [
-    { name: "Register a runner", text: "Creates a one-time key, valid for 24 hours, and shows the command to run on the new runner machine. "
+    { name: "Create runner", text: "Creates a one-time key, valid for 24 hours, and shows the command to run on the new runner machine. "
       + "Tick Temporary runner for VDI or pooled desktops; they are removed by themselves after a time without contact. "
       + "It needs the Manage runners permission." },
     { name: "Search in", text: "Choose the field the search box looks in, such as the runner name, nickname, platform or default users." },
-    { name: "Status, Pool", text: "Show only runners that are online, busy, in maintenance, offline or disabled, or only the runners of one pool." },
+    { name: "Status, Pool", text: "Show only runners that are online, busy, in maintenance, offline or disabled, or only the runners of one pool. "
+      + "The line above the list names each filter in use: × takes one off, Clear all shows every runner again. The address keeps them, so a link opens the same list." },
+    { name: "Group by", text: "Puts the runners under a heading per status, pool or type, with a count; click a heading to fold it." },
     { name: "Columns", text: "Choose which columns the list shows, such as memory, platform or log level; your choice is kept for next time." },
     { name: "Update settings", text: "For the selected runners: the log level, runner type, what happens to the screen after an unattended run, "
       + "and the CPU and memory use above which they take no new work. Only what you choose changes." },
@@ -91,20 +101,30 @@ const HELP: HelpTopic = { title: "Runner Machines", about: "Machines running the
   ] };
 
 export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
-  const [tab, setTab] = usePersistent<Tab>("devices.tab", "runners");
+  const [stored, setStored] = usePersistent<Tab>("devices.tab", "runners");
   // v2: the shorter first choice of review round 2 (earlier choices kept under the old key are not carried over)
   const [hidden, setHidden] = usePersistent<string[]>("devices.hidden.v2", ["nickname", "os", "lifespan", "log", "screen", "after", "mem", "program", "registered"]);
   const [runners, setRunners] = useState<Runner[] | null>(null);
   const [pools, setPools] = useState<RunnerPool[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [searchIn, setSearchIn] = useState("name");
-  const [f, setF] = useState<Record<string, string>>({});
-  const [offset, setOffset] = useState(0);
+  // the tab used last, unless the address names the list: then its tab, Runners when none is named
+  // (#/devices?status=online shows the runners for everyone; the default tab is not written)
+  const list = useListState({ page: "devices", keys: LIST_KEYS, defaults: { tab: "runners", searchIn: "name" }, text: ["q"],
+    initial: { tab: LIST_KEYS.some((k) => addressQuery().has(k)) ? "runners" : stored } });
+  const f = list.values;
+  const tab: Tab = f.tab === "pools" ? "pools" : "runners";
+  const setTab = (t: Tab) => list.set({ tab: t });
+  useEffect(() => { if (tab !== stored) setStored(tab); }, [tab]);   // eslint-disable-line react-hooks/exhaustive-deps -- the tab is remembered for next time
+  const searchIn = SEARCH_IN.some(([k]) => k === f.searchIn) ? f.searchIn : "name";
+  const [size, setSize] = useRowsPerPage("devices", 50);
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<null | { kind: "columns" | "register" | "settings" | "delete" | "maintenance" } | { kind: "details"; id: string } | { kind: "pool"; pool: RunnerPool | null; members?: string[] }>(() => {
-    const id = new URLSearchParams(location.hash.split("?")[1] ?? "").get("runner");   // #/devices?runner=<id> opens that runner
+    const id = addressQuery().get("runner");   // #/devices?runner=<id> opens that runner
     return id ? { kind: "details", id } : null;
   });
+  const groups = useMemo(() => runnerGroups(pools), [pools]);
+  const group = groupChoice(groups, f.group);
+  const [folded, fold] = useFolded(f.group);
   const can = (p: string) => user.permissions.includes(p);
   const manage = can("devices.manage");
   const [scaling, setScaling] = useState<RunnerPool | null>(null);   // a pool's auto-scaling (G52)
@@ -117,19 +137,24 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
     } catch (e) { setError(message(e)); }
   }, [api]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (location.hash.includes("?")) history.replaceState(null, "", "#/devices"); }, []);
+  useEffect(() => { setAddressKeys("devices", { runner: null }); }, []);   // the runner named in the address is open; the address then keeps the list
   useEffect(() => { const t = setInterval(() => { if (!dialog) load(); }, 15_000); return () => clearInterval(t); }, [load, dialog]);
 
   const shown = useMemo(() => {
     const text = (f.q ?? "").trim().toLowerCase();
     const col = COLS.find((c) => c.key === searchIn)!;
     return (runners ?? []).filter((d) => (!text || col.cell(d, pools).toLowerCase().includes(text) || (searchIn === "name" && (d.hostname ?? "").toLowerCase().includes(text)))
-      && (!f.status || stateOf(d) === f.status) && (!f.pool || pools.some((p) => p.id === f.pool && p.devices.includes(d.id))));
-  }, [runners, pools, f, searchIn]);
-  const page = shown.slice(offset, offset + PAGE);
+      && choiceHas(f.status, stateOf(d)) && (!f.pool || pools.some((p) => choicesOf(f.pool).includes(p.id) && p.devices.includes(d.id))));
+  }, [runners, pools, f.q, f.status, f.pool, searchIn]);
+  const page = pageRows(shown, list.page, size);
   const chosen = (runners ?? []).filter((d) => selected.includes(d.id));
   const cols = COLS.filter((c) => !hidden.includes(c.key));
-  const setFilter = (k: string, v: string) => { setF({ ...f, [k]: v }); setOffset(0); };
+  const setFilter = (k: string, v: string) => list.set({ [k]: v });
+  const chips = chipsOf(list, [
+    { key: "q", label: "Search", text: (v) => (searchIn === "name" ? "" : (SEARCH_IN.find(([k]) => k === searchIn)?.[1] ?? "") + " has ") + v },
+    { key: "status", label: "Status", options: Object.entries(STATUS).map(([value, label]) => ({ value, label })) },
+    { key: "pool", label: "Pool", options: pools.map((p) => ({ value: p.id, label: p.name })) },
+  ]);
 
   /** One action on each selected runner; counts what worked and shows the first failure. */
   const each = async (what: string, fn: (d: Runner) => Promise<unknown>) => {
@@ -149,7 +174,6 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
   };
 
   const online = (runners ?? []).filter((d) => d.status === "online").length;
-  const filtered = Object.values(f).some(Boolean);
   /** A row's own actions run on that runner alone (the dialogs act on the selected runners). */
   const only = (d: Runner, next: NonNullable<typeof dialog>) => { setSelected([d.id]); setDialog(next); };
   const rowMenu = (d: Runner) => [
@@ -168,13 +192,13 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-dev-title">
       <header className="cc-list-head">
-        <h1 id="cc-dev-title">Runner Machines</h1>
+        <PageTitle id="cc-dev-title" name="Runner Machines" />
         <HelpButton topic={HELP} /><PageIntro k="page:devices" />
         {runners && <span className="cc-list-count">{runners.length} runner{runners.length === 1 ? "" : "s"} · {online} of {runners.length} online · {pools.length} pool{pools.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
-        {tab === "runners" && manage && <Button kind="primary" onClick={() => setDialog({ kind: "register" })}>Register a runner</Button>}
+        {tab === "runners" && manage && <Button kind="primary" onClick={() => setDialog({ kind: "register" })}>Create runner</Button>}
         {tab === "pools" && can("pools.manage") && <Button kind="primary" onClick={() => setDialog({ kind: "pool", pool: null })}>New runner pool</Button>}
-      </header>
+      </header><PageTabs />
       <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Runner Machines">
         {(["runners", "pools"] as const).map((t) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { setTab(t); setSelected([]); }}>
           {t === "runners" ? "Runners" : "Runner pools"}{runners && <span className="ov-cnt">{t === "runners" ? runners.length : pools.length}</span>}</button>)}
@@ -183,21 +207,20 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
       {tab === "runners" ? <>
         <div className="cc-list-tools">
           <div className="cc-list-filters" role="group" aria-label="Filters">
-            <span className="cc-chip"><Select aria-label="Search in" value={searchIn} onChange={(e) => { setSearchIn(e.target.value); setOffset(0); }} options={SEARCH_IN.map(([value, label]) => ({ value, label }))} /></span>
+            <span className="cc-chip"><Select aria-label="Search in" value={searchIn} onChange={(e) => list.set({ searchIn: e.target.value })} options={SEARCH_IN.map(([value, label]) => ({ value, label }))} /></span>
             <span className="cc-list-search"><TextInput type="search" aria-label="Search runners" placeholder="Search" value={f.q ?? ""} onChange={(e) => setFilter("q", e.target.value)} /></span>
-            <span className={"cc-chip" + (f.status ? " is-on" : "")}><Select aria-label="Status" value={f.status ?? ""} onChange={(e) => setFilter("status", e.target.value)}
-              options={[{ value: "", label: "Status: Any" }, ...Object.entries(STATUS).map(([value, label]) => ({ value, label: "Status: " + label }))]} /></span>
-            {pools.length > 0 && <span className={"cc-chip" + (f.pool ? " is-on" : "")}><Select aria-label="Runner pool" value={f.pool ?? ""} onChange={(e) => setFilter("pool", e.target.value)}
-              options={[{ value: "", label: "Pool: Any" }, ...pools.map((p) => ({ value: p.id, label: "Pool: " + p.name }))]} /></span>}
-            {filtered && <Button kind="plain" onClick={() => { setF({}); setOffset(0); }}>Clear filters</Button>}
+            <ChoiceFilter label="Status" value={choicesOf(f.status)} onChange={(v) => setFilter("status", choiceText(v))} options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))} />
+            {pools.length > 0 && <ChoiceFilter label="Pool" value={choicesOf(f.pool)} onChange={(v) => setFilter("pool", choiceText(v))} options={pools.map((p) => ({ value: p.id, label: p.name }))} />}
           </div>
           <div className="cc-list-right" role="toolbar" aria-label="Runners list tools">
+            <GroupBy choices={groups} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
             <Button kind="plain" onClick={() => setDialog({ kind: "columns" })}>Columns</Button>
             <Button kind="plain" onClick={exportCsv}>{chosen.length ? "Export selected" : "Export CSV"}</Button>
             <RefreshButton onClick={load} />
           </div>
         </div>
         <div className="cc-list-panel">
+          <FilterSummary table="Runners list" shown={shown.length} total={runners?.length ?? null} noun={["runner", "runners"]} chips={chips} onClear={() => list.reset(["tab", "searchIn", "group"])} />
           {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Runner actions">
             <strong>{chosen.length} selected</strong>
             {manage && <>
@@ -222,29 +245,24 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>
               </tr></thead>
               <tbody>
-                {page.map((d) => (
+                {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: cols.length + 2, row: (d) => (
                   <tr key={d.id} className={selected.includes(d.id) ? "is-selected" : ""} onClick={rowClick(() => setDialog({ kind: "details", id: d.id }))}>
                     <td className="cc-check"><input type="checkbox" aria-label={"Select " + d.name} checked={selected.includes(d.id)}
                       onChange={(e) => setSelected(e.target.checked ? [...selected, d.id] : selected.filter((x) => x !== d.id))} /></td>
                     {cols.map((c) => <td key={c.key}>{cell(c, d)}</td>)}
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + d.name} items={rowMenu(d)} /></td>
                   </tr>
-                ))}
-                {runners && !shown.length && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none">{runners.length ? "No runners match these filters." : "No runners yet. Register one, or start ooa server on this computer."}</td></tr>}
+                ) })}
+                {runners && !shown.length && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none">{runners.length ? "No runners match these filters." : "No runners yet. Add one from My devices > Connect to my computer, or with Create runner."}</td></tr>}
                 {!runners && !error && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>
           </div>
-          {runners && <div className="cc-list-pager">
-            <span>{shown.length ? (offset + 1) + "–" + Math.min(offset + PAGE, shown.length) + " of " + shown.length : "0 of 0"}{filtered ? " matching · " + runners.length + " in all" : ""} · refreshes every 15 seconds</span>
-            <span className="ov-fill" />
-            <button type="button" className="cc-list-icon" aria-label="Previous page" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>‹</button>
-            <button type="button" className="cc-list-icon" aria-label="Next page" disabled={offset + PAGE >= shown.length} onClick={() => setOffset(offset + PAGE)}>›</button>
-          </div>}
+          {runners && <Pager total={shown.length} page={list.page} size={size} onPage={list.setPage} onSize={setSize} note="refreshes every 15 seconds" />}
         </div>
       </> : <Pools pools={pools} runners={runners ?? []} canManage={can("pools.manage")} onOpen={(p) => setDialog({ kind: "pool", pool: p })}
         onScaling={manage && PoolScalingDialog ? (p) => setScaling(p) : undefined}
-        onRunners={(p) => { setTab("runners"); setF({ pool: p.id }); setOffset(0); }} />}
+        onRunners={(p) => { setSelected([]); list.set({ tab: "runners", searchIn: "", q: "", status: "", pool: p.id }); }} />}
 
       {dialog?.kind === "columns" && (
         <Dialog open title="Columns" width={360} onClose={() => setDialog(null)} footer={<Button kind="primary" onClick={() => setDialog(null)}>Done</Button>}>
@@ -303,7 +321,7 @@ function Pools({ pools, runners, canManage, onOpen, onRunners, onScaling }: { po
   );
 }
 
-/** A runner's details by topic, as AA's device page (General, sessions, logs, program), with its own actions. */
+/** A runner's details by topic (General, sessions, logs, program), with its own actions. */
 function RunnerDetails({ api, runner: d, pools, manage, onClose, onChanged }:
   { api: CrApi; runner: Runner; pools: RunnerPool[]; manage: boolean; onClose: () => void; onChanged: (t: string) => void }) {
   const [name, setName] = useState(d.name);
@@ -415,7 +433,7 @@ function RegisterRunner({ api, onClose }: { api: CrApi; onClose: () => void }) {
   );
 }
 
-/** Round 4 A1, as AA's Connect local device: the runner installer with this address and key in it, when this server has a setup package. */
+/** Round 4 A1, Connect local device: the runner installer with this address and key in it, when this server has a setup package. */
 export function RunnerDownload({ api, runnerKey }: { api: CrApi; runnerKey: string }) {
   const [info, setInfo] = useState<{ available: boolean; why?: string } | null>(null);
   useEffect(() => { api.runnerPackageInfo().then(setInfo, () => setInfo({ available: false })); }, [api]);
@@ -478,7 +496,7 @@ function Maintenance({ runners, onClose, onStart }: { runners: Runner[]; onClose
   );
 }
 
-/** A runner's nickname and description, as on AA's device page. */
+/** A runner's nickname and description, as on the runner's page. */
 function DescribeRunner({ api, runner: d, onChanged }: { api: CrApi; runner: Runner; onChanged: (t: string) => void }) {
   const [nickname, setNickname] = useState(d.nickname ?? "");
   const [description, setDescription] = useState(d.description ?? "");

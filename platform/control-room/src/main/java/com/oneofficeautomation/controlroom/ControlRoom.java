@@ -57,6 +57,8 @@ public final class ControlRoom {
     /** Approving from e-mail, Teams and a phone (G43). */
     final ApprovalChannels taskChannels;
     public final CustomToolkits customToolkits;
+    /** Toolkits in the store (Get from Store). */
+    public final com.oneofficeautomation.controlroom.repository.StoreToolkits storeToolkits;
     public final ServerlessRuns serverless;
     /** Repository folders and folder permissions. */
     public final Folders folders;
@@ -90,6 +92,7 @@ public final class ControlRoom {
     final Directory directory = new Directory(this);
     final Scim scim;
     public final Licensing licensing;
+    /** Setup > Install and set up: the install guide's live checks (26 Nov 2026). */
     public final Mfa mfa;
     public final Cluster cluster;
     public final RunnerUpdates runnerUpdates;
@@ -98,6 +101,8 @@ public final class ControlRoom {
     final MyAccount myAccount;
     /** Environment locks (gap G33): named locks one run holds at a time. */
     public final EnvironmentLocks locks;
+    /** The AI gateway (/api/ai/v1, ADR-002, 4.0): model calls from other services, through Model connections and aliases. */
+    public final AiGateway aiGateway;
     /** Long-running agents (G36): suspended runs, what they wait for, callback URLs. */
     public final RunWaits runWaits;
     /** Auto-scaling runner pools (G52). */
@@ -177,6 +182,7 @@ public final class ControlRoom {
         this.runnerCare = new RunnerCare(this);
         this.myAccount = new MyAccount(this);
         this.locks = new EnvironmentLocks(this);
+        this.aiGateway = new AiGateway(this);
         this.runWaits = new RunWaits(this);
         this.events = new EventSubscriptions(this);
         this.metrics = new Metrics(this);
@@ -198,6 +204,7 @@ public final class ControlRoom {
         this.vaultAdmin = new VaultAdmin(this);
         this.repoFiles = new RepoFiles(this, dataDir);
         this.customToolkits = new CustomToolkits(this, registry);
+        this.storeToolkits = new com.oneofficeautomation.controlroom.repository.StoreToolkits(this);
         customToolkits.loadAll();
         this.serverless = new ServerlessRuns(this, registry, dataDir);
         loadRoles();
@@ -223,6 +230,16 @@ public final class ControlRoom {
     public static String mailAddressChecked(String address) { return Mailer.address(address); }
     public static List<String> csvList(Object value) { return csv(value); }
     public static int intOrDefault(String value, int dflt) { return intOr(value, dflt); }
+    /** The values of a filter that may name several, as a comma list ("failed,stopped"); empty when none is given. */
+    public static List<String> listParam(String value) {
+        if (value == null || value.isBlank()) return List.of();
+        return Arrays.stream(value.split(",")).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
+    }
+    /** "column = ?" for one value, "column IN (?, ?)" for several, adding the values to the parameters. */
+    public static String sqlIn(String column, List<String> values, List<Object> params) {
+        params.addAll(values);
+        return values.size() == 1 ? column + " = ?" : column + " IN (" + String.join(", ", Collections.nCopies(values.size(), "?")) + ")";
+    }
     public static final java.time.Duration ONLINE_WINDOW = ONLINE;
     public static final String SERVERLESS_DEVICE_ID = ServerlessRuns.DEVICE;
     public static byte[] textPdfOf(String title, List<String> lines) { return TextPdf.of(title, lines); }
@@ -289,7 +306,7 @@ public final class ControlRoom {
     /** Refuses a role that does not exist or is switched off, for giving it to someone. */
     void requireAssignable(String role) {
         if (!roleExists(role)) throw new OoaException("CR.BAD_INPUT", "Unknown role '" + role + "'", "Use a built-in role or create the role first.");
-        if (roleSwitchedOff(role)) throw new OoaException("CR.BAD_INPUT", "The built-in role '" + role + "' is switched off", "Choose another role, or switch it on again in Administration > Settings > Security.");
+        if (roleSwitchedOff(role)) throw new OoaException("CR.BAD_INPUT", "The built-in role '" + role + "' is switched off", "Choose another role, or switch it on again in Manage > Settings > Security.");
     }
 
     void loadRoles() {
@@ -367,7 +384,7 @@ public final class ControlRoom {
     }
 
     /**
-     * Sign-in with Active Directory or LDAP (as AA's Control Room on premises): the directory checks the password. The
+     * Sign-in with Active Directory or LDAP (on premises): the directory checks the password. The
      * first time, a person in a group the groups-to-roles list maps gets an account with that role; others are refused.
      * At every sign-in the groups decide the role again, and someone no longer in a mapped group is refused. Their name
      * and e-mail come from the directory. An account switched off here stays off; lockout counts wrong passwords too.
@@ -418,7 +435,7 @@ public final class ControlRoom {
 
     /**
      * A wrong password or too many wrong codes: after lockout_attempts of them (5 by default; 0: never) the account is
-     * locked for lockout_minutes (15 by default), as AA's and UiPath's lockout settings.
+     * locked for lockout_minutes (15 by default).
      */
     public void countFailedSignIn(Map<String, Object> r, String ip) {
         int attempts = platform.intSetting("lockout_attempts"), minutes = Math.max(1, platform.intSetting("lockout_minutes"));
@@ -444,11 +461,17 @@ public final class ControlRoom {
 
     /**
      * Exchanges an API key for a session token (8 hours, extended while used), so systems that sign in once and then
-     * send a token can use the key. The key itself keeps working as a Bearer token.
+     * send a token can use the key. The key itself keeps working as a Bearer token. A Repository-only key (Phase 4.1) is
+     * not exchanged: a session token would reach everything its owner may do.
      */
     public Map<String, Object> tokenFromApiKey(String apiKey, String ip) {
-        User u = apiKey == null || !apiKey.startsWith("ooak_") ? null : platform.apiKeyUser(apiKey);
-        if (u == null) { audit.record("api key", "auth.token", "user", null, null, "failed", ip); throw new OoaException("CR.LOGIN_FAILED", "Unknown, expired or revoked API key", "Make a new API key in Administration > Settings > API access and use it in place of the old one."); }
+        Platform.ApiKeyUse key = apiKey == null || !apiKey.startsWith("ooak_") ? null : platform.apiKey(apiKey);
+        User u = key == null ? null : key.user();
+        if (u == null) { audit.record("api key", "auth.token", "user", null, null, "failed", ip); throw new OoaException("CR.LOGIN_FAILED", "Unknown, expired or revoked API key", "Make a new API key in My account > Your API keys (the menu under your name) and use it in place of the old one."); }
+        if (key.repositoryOnly()) {
+            audit.record(u.username(), "auth.token", "user", u.username(), Map.of("via", "api key", "scope", key.scope()), "failed", ip);
+            throw new OoaException("CR.FORBIDDEN", "This API key may only use the repository", "Send it as a Bearer token to the /api/repo routes (ooa repo does this); a Repository-only key is not exchanged for a session token.");
+        }
         Map<String, Object> r = db.one("SELECT * FROM users WHERE username = ?", u.username());
         audit.record(u.username(), "auth.token", "user", u.username(), Map.of("via", "api key"), "ok", ip);
         return newSession(r, ip);
@@ -467,8 +490,8 @@ public final class ControlRoom {
     /** Whether a token is valid now, for whom and until when, without extending it. */
     public Map<String, Object> verifyToken(String token) {
         if (token != null && token.startsWith("ooak_")) {
-            User u = platform.apiKeyUser(token);
-            return u == null ? Map.of("valid", false) : Map.of("valid", true, "username", u.username(), "kind", "api_key");
+            Platform.ApiKeyUse k = platform.apiKey(token);
+            return k == null ? Map.of("valid", false) : Map.of("valid", true, "username", k.user().username(), "kind", "api_key", "scope", k.scope());
         }
         Map<String, Object> r = token == null || token.isBlank() ? null
                 : db.one("SELECT u.username, u.enabled, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?", Security.sha256(token));
@@ -493,8 +516,8 @@ public final class ControlRoom {
 
     /**
      * The role an identity provider's groups give (setting sso_group_roles, one "group = role" a line, first match
-     * wins; group names compared without case), or null when no group matches or nothing is set. As UiPath's and AA's
-     * group rules do, the mapping decides the role at every sign-in, so a change of group in the identity provider
+     * wins; group names compared without case), or null when no group matches or nothing is set. The
+     * mapping decides the role at every sign-in, so a change of group in the identity provider
      * reaches One CommandCenter the next time the person signs in.
      */
     public String roleFromGroups(Object groups) {
@@ -574,7 +597,7 @@ public final class ControlRoom {
         if (audience.isEmpty()) throw new OoaException("CR.UNAUTHENTICATED", "MCP sign-in with OAuth is not set up", "An administrator sets the MCP audience in Settings > AI assistants.");
         Map<String, Object> claims;
         try { claims = sso.verify(jwt, audience, null); }
-        catch (OoaException e) { audit.record("mcp", "auth.mcp_oauth", "user", null, e.getMessage(), "failed", ip); throw new OoaException("CR.UNAUTHENTICATED", "The access token was refused: " + e.getMessage(), "Get a new access token (Administration > Settings > API access) and use it in place of the old one."); }
+        catch (OoaException e) { audit.record("mcp", "auth.mcp_oauth", "user", null, e.getMessage(), "failed", ip); throw new OoaException("CR.UNAUTHENTICATED", "The access token was refused: " + e.getMessage(), "Get a new access token from your identity provider and use it in place of the old one."); }
         String scope = String.valueOf(platform.setting("mcp_oauth_scope")).trim();
         if (!scope.isEmpty()) {
             String granted = claims.get("scp") instanceof String sc ? sc : claims.get("scope") instanceof String sc2 ? sc2 : "";
@@ -586,7 +609,7 @@ public final class ControlRoom {
             if (claims.get(k) instanceof String v && !v.isBlank()) r = db.one("SELECT * FROM users WHERE LOWER(username) = ?", v.trim().toLowerCase(Locale.ROOT));
         }
         if (r == null) throw new OoaException("CR.UNAUTHENTICATED", "No One CommandCenter account belongs to this access token", "Sign in to One CommandCenter once with single sign-on, or ask an administrator for an account.");
-        if (!Boolean.TRUE.equals(r.get("enabled"))) throw new OoaException("CR.UNAUTHENTICATED", "This account is disabled", "Ask an administrator to enable your account in Administration > Users.");
+        if (!Boolean.TRUE.equals(r.get("enabled"))) throw new OoaException("CR.UNAUTHENTICATED", "This account is disabled", "Ask an administrator to enable your account in Manage > Users.");
         User u = user(r);
         licensing.checkSignIn(u);
         // signed in through the identity provider: the local first-time password change does not apply (as for SSO sign-in)
@@ -613,7 +636,7 @@ public final class ControlRoom {
      */
     public String recoverUser(String username) {
         Map<String, Object> r = db.one("SELECT id, role FROM users WHERE username = ?", username);
-        if (r == null) throw new OoaException("CR.NOT_FOUND", "There is no user called " + username, "Check the user name in Administration > Users.");
+        if (r == null) throw new OoaException("CR.NOT_FOUND", "There is no user called " + username, "Check the user name in Manage > Users.");
         String temp = Security.token(12);
         db.update("UPDATE users SET password_hash = ?, must_change = TRUE, enabled = TRUE, failed = 0, locked_until = NULL WHERE id = ?",
                 Security.hashPassword(temp.toCharArray()), r.get("id"));
@@ -651,6 +674,9 @@ public final class ControlRoom {
         if (tenant != null) m.put("tenant", tenant);
         // team leads change their own team's members; the console shows them the Teams page for it
         m.put("leads_team", count("SELECT COUNT(*) AS n FROM team_members WHERE username = ? AND team_role = 'lead'", u.username()) > 0);
+        // Setup > Install and set up in the menu: administrators, unless an administrator switched it off for everyone
+        // Studio, once signed in, writes AGENTS.md for coding assistants only while this is on (Phase 1.8)
+        m.put("studio_agents_md", platform.intSetting("studio_agents_md") == 1);
         if (mfa.setupNeeded(u)) m.put("mfa_setup_required", true);
         Object note = platform.setting("announcement");
         if (note instanceof String n && !n.isBlank()) m.put("announcement", n);
@@ -687,7 +713,7 @@ public final class ControlRoom {
         }
         String problem = Security.passwordProblem(next, u.username(), platform.intSetting("password_min_length"),
                 platform.intSetting("password_needs_mixed_case") == 1, platform.intSetting("password_needs_symbol") == 1);
-        if (problem != null) throw new OoaException("CR.WEAK_PASSWORD", problem, "Choose a password that meets the rule the message names (Administration > Policies shows the password rules).");
+        if (problem != null) throw new OoaException("CR.WEAK_PASSWORD", problem, "Choose a password that meets the rule the message names (Manage > Policies shows the password rules).");
         // a new password stays for at least password_min_days, unless it must be changed (a reset or an expired one)
         int minDays = platform.intSetting("password_min_days");
         Map<String, Object> when = db.one("SELECT password_changed, must_change FROM users WHERE id = ?", u.id());
@@ -857,7 +883,7 @@ public final class ControlRoom {
         audit.record(by.username(), "user.update", "user", (String) r.get("username"), changes, "ok", ip);
     }
 
-    /** Unlocks an account locked after failed sign-ins (as Blue Prism's Unlock); the password stays as it is. */
+    /** Unlocks an account locked after failed sign-ins ; the password stays as it is. */
     public void unlockUser(User by, String userId, String ip) {
         require(by, "users.manage", "manage users");
         Map<String, Object> r = db.one("SELECT username FROM users WHERE id = ?", userId);
@@ -884,7 +910,7 @@ public final class ControlRoom {
     /**
      * Agents the caller may see (folder permissions), optionally in one folder and below, with the caller's access and
      * the version labels. deleted lists deleted agents instead, for recovery. Each also says, for its latest version, where
-     * it can run (platform), its size and the code analysis found (errors and warnings), as AA's Public list shows them.
+     * it can run (platform), its size and the code analysis found (errors and warnings), as the Public list shows them.
      */
     public List<Map<String, Object>> repoList(User by, String q, String folder, boolean deleted) {
         require(by, "repo.view", "view the agent repository");
@@ -974,7 +1000,7 @@ public final class ControlRoom {
 
     public Map<String, Object> checkout(User by, String path, String ip) { return checkout(by, path, null, ip); }
 
-    /** Checks an agent out: locks it for the person and gives its latest version, or the version asked for (AA's check-out of a chosen version). */
+    /** Checks an agent out: locks it for the person and gives its latest version, or the version asked for. */
     public Map<String, Object> checkout(User by, String path, Object version, String ip) {
         require(by, "repo.checkin", "check out agents");
         folders.require(by, path, "edit", "check out agents");
@@ -1008,6 +1034,9 @@ public final class ControlRoom {
         licensing.checkCitizen(by, flow);
         return storeVersion(by, path, flow, comment, makeProduction, true, ip);
     }
+
+    /** The toolkits' manifests, what Studio shows for each command (S5: the Studio area of AI assistants). */
+    public List<Map<String, Object>> toolkitManifests() { return registry.allManifests(); }
 
     /** Validates a flow for the path as check-in does (toolkits, schema, workflow or form rules); returns the problems. */
     public List<Map<String, Object>> problemsOf(String path, Map<String, Object> flow) {
@@ -1109,8 +1138,8 @@ public final class ControlRoom {
 
     /**
      * Deletes an agent (it can be recovered). Refused while it is checked out by someone else, or while a schedule,
-     * trigger, work queue, API task or another agent uses it (as AA: remove the references first). The reason, when
-     * given, goes into the audit trail (as Blue Prism asks for one).
+     * trigger, work queue, API task or another agent uses it (remove the references first). The reason, when
+     * given, goes into the audit trail.
      */
     public Map<String, Object> deleteBot(User by, String path, String reason, String ip) {
         require(by, "repo.delete", "delete agents");
@@ -1136,7 +1165,7 @@ public final class ControlRoom {
      * runs it. Refused while someone else has it checked out, or a workflow names it by path.
      */
     public Map<String, Object> moveBot(User by, String path, String toFolder, String ip) {
-        // as AA, builders move agents in their Private workspace before check-in; in the repository only an administrator does
+        // builders move agents in their Private workspace before check-in; in the repository only an administrator does
         require(by, "repo.production", "move agents in the repository");
         Map<String, Object> b = db.one("SELECT locked_by FROM bots WHERE path = ?", path);
         if (b == null) throw notFound("Agent " + path);
@@ -1174,7 +1203,7 @@ public final class ControlRoom {
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> copyBot(User by, String path, String toPath, String ip) {
-        // as AA, a copy is made in the person's Private workspace (OneAgentStudio's Copy to Private); a copy straight into
+        // a copy is made in the person's Private workspace (OneAgentStudio's Copy to Private); a copy straight into
         // the repository is for administrators only (for example while reorganising)
         if (!can(by, "repo.production"))
             throw new OoaException("CR.COPY_TO_PRIVATE", "Copies are made in your Private workspace",
@@ -1226,7 +1255,10 @@ public final class ControlRoom {
         audit.record(by.username(), "repo.unlabel", "bot", path, Map.of("label", label), "ok", ip);
     }
 
-    /** Agent ids an agent calls: Run Agent steps and the tools of AI agent steps. */
+    /**
+     * Agent ids an agent calls: Run Agent steps and the tools of AI agent steps. Outside tools named in sensitive_tools
+     * (mcp:NAME, a2a:NAME; Phase 4.9d) are not agents and are left out.
+     */
     @SuppressWarnings("unchecked")
     public static List<String> childBotIds(Map<String, Object> flow) {
         List<String> ids = new ArrayList<>();
@@ -1235,7 +1267,8 @@ public final class ControlRoom {
             if ("core/run_bot".equals(s.get("action")) && a.get("automation") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("core/run_bot".equals(s.get("action")) && a.get("bot") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("ooa.ai_agent/run".equals(s.get("action")))
-                for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l) if (x instanceof String xs && !ids.contains(xs)) ids.add(xs);
+                for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l)
+                    if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:") && !ids.contains(xs)) ids.add(xs);
         }
         return ids;
     }
@@ -1588,7 +1621,8 @@ public final class ControlRoom {
         }
         if ((deviceId == null || deviceId.isBlank()) && poolId != null && !poolId.isBlank()) {
             platform.requirePoolUse(requestedBy, role, poolId);
-            deviceId = platform.pickDevice(poolId);
+            // only a runner whose version meets the agent's requires.runtime
+            deviceId = platform.pickDevice(poolId, runtimeRange((Map<String, Object>) content(path, "production").get("flow")));
             if (deviceId == null) {
                 if (modules != null) modules.noRunner(poolId);   // demand for an auto-scaling pool (G52, runner-management)
                 throw new OoaException("CR.NO_RUNNER", "No runner of the pool is online", "Start a runner of the pool, or pick another pool.", true, null);
@@ -1607,8 +1641,8 @@ public final class ControlRoom {
             throw new OoaException("CR.BAD_INPUT", "This agent needs a desktop, so it cannot run headless", "Run it unattended or attended.");
         Map<String, Object> dev = db.one("SELECT enabled, last_seen, name FROM devices WHERE id = ?", deviceId);
         if (dev == null) throw notFound("Runner " + deviceId);
-        if (!Boolean.TRUE.equals(dev.get("enabled"))) throw new OoaException("CR.DEVICE_DISABLED", "That runner is disabled", "Enable the runner in Manage > Runners, or choose another runner.");
-        // Settings: a run for a runner that is offline is refused, rather than waiting for it (AA's "when the default device is down")
+        if (!Boolean.TRUE.equals(dev.get("enabled"))) throw new OoaException("CR.DEVICE_DISABLED", "That runner is disabled", "Enable the runner in Run > Runners, or choose another runner.");
+        // Settings: a run for a runner that is offline is refused, rather than waiting for it
         if (!serverlessRun && platform.intSetting("runs_refuse_offline_runner") == 1
                 && (dev.get("last_seen") == null || Instant.parse(dev.get("last_seen").toString()).isBefore(now().minus(Duration.ofMinutes(2)))))
             throw new OoaException("CR.RUNNER_OFFLINE", "The runner " + dev.get("name") + " is offline, so the run was not started", "Start the runner, or choose another runner or a pool.", true, null);
@@ -1620,15 +1654,12 @@ public final class ControlRoom {
             if (java.util.Arrays.asList("input", "in_out").contains(m.get("direction"))) declared.put(String.valueOf(m.get("name")), m);
         }
         for (var e : (inputs == null ? Map.<String, Object>of() : inputs).entrySet()) {
-            // a test case's mocks (G61) ride in a reserved input, for test-set runs only
-            if (com.oneofficeautomation.runner.Runner.MOCKS_INPUT.equals(e.getKey())) {
-                if (source != null && source.startsWith("test:") && e.getValue() instanceof Map<?, ?>) { clean.put(e.getKey(), e.getValue()); continue; }
-                throw new OoaException("CR.BAD_INPUT", "Only test-set runs take mocks", "Put mocks on a test case (Agent tests).");
-            }
             Map<String, Object> var = declared.get(e.getKey());
             if (var == null) throw new OoaException("CR.BAD_INPUT", "The agent has no input named '" + e.getKey() + "'", "Inputs: " + declared.keySet());
             if ("Credential".equals(var.get("type")) && !(e.getValue() instanceof Map<?, ?> m && m.get("$credential") instanceof String))
                 throw new OoaException("CR.BAD_INPUT", "Input '" + e.getKey() + "' is a Credential: give a vault reference {\"$credential\": \"locker/credential/attribute\"}, never the secret itself");
+            // Phase 2.12: a private input is kept encrypted in run history; the runner gets the real value with its job
+            if (Boolean.TRUE.equals(var.get("private")) && e.getValue() != null) { clean.put(e.getKey(), privateInput(path, e.getKey(), e.getValue())); continue; }
             clean.put(e.getKey(), e.getValue());
         }
         String runId = id("run");
@@ -1727,6 +1758,7 @@ public final class ControlRoom {
             }
             db.update("DELETE FROM license_assignments WHERE principal_type = 'device' AND principal = ?", deviceId);   // its seat is free again
             db.update("DELETE FROM runner_files WHERE device_id = ?", deviceId);
+            db.update("DELETE FROM runner_samples WHERE device_id = ?", deviceId);
             db.update("DELETE FROM devices WHERE id = ?", deviceId);
             return null;
         });
@@ -1764,7 +1796,7 @@ public final class ControlRoom {
     public static final String VERSION = com.oneofficeautomation.sdk.BuildInfo.VERSION;
 
     /** Compares dotted versions numerically (0.10.0 is newer than 0.9.2); missing parts count as 0. */
-    static int compareVersions(String a, String b) {
+    public static int compareVersions(String a, String b) {
         String[] x = String.valueOf(a).split("[.-]"), y = String.valueOf(b).split("[.-]");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
             int p = i < x.length && x[i].matches("\\d+") ? Integer.parseInt(x[i]) : 0, q = i < y.length && y[i].matches("\\d+") ? Integer.parseInt(y[i]) : 0;
@@ -1855,7 +1887,31 @@ public final class ControlRoom {
         return missing;
     }
 
+    /** The runner versions an agent needs (its requires.runtime), or null when it names none. */
+    public static String runtimeRange(Map<String, Object> flow) {
+        return flow != null && flow.get("requires") instanceof Map<?, ?> req && req.get("runtime") instanceof String r && !r.isBlank() ? r.trim() : null;
+    }
+
+    /**
+     * Whether a runner's version meets an agent's requires.runtime (PackageRegistry.satisfies; a build suffix such as
+     * -SNAPSHOT is ignored). A runner whose version is unknown, or a range that cannot be read, does not.
+     */
+    public static boolean runtimeMet(Object runnerVersion, String range) {
+        if (range == null || range.isBlank()) return true;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+\\.\\d+)").matcher(runnerVersion == null ? "" : String.valueOf(runnerVersion).trim());
+        if (!m.find()) return false;
+        try { return com.oneofficeautomation.sdk.PackageRegistry.satisfies(m.group(1), range); }
+        catch (RuntimeException e) { return false; }
+    }
+
     private void requireToolkits(Map<String, Object> d, Map<String, Object> main, Map<String, Object> bundle) {
+        String range = runtimeRange(main);
+        if (!runtimeMet(d.get("agent_version"), range)) {
+            String has = d.get("agent_version") == null || String.valueOf(d.get("agent_version")).isBlank() ? "an unknown version" : String.valueOf(d.get("agent_version"));
+            throw new OoaException("RUN.RUNTIME_MISMATCH", "The agent needs runner version " + range + ", and the runner " + d.get("name") + " has " + has,
+                "Update the runner (Runners > Update), or send the run to a runner that has a version in that range.", false,
+                Map.of("needs", range, "runner_version", String.valueOf(d.get("agent_version"))));
+        }
         Set<String> missing = new TreeSet<>(missingToolkits(d.get("toolkits"), main, bundle));
         missing.removeIf(customToolkits::isCustom);   // custom toolkits go with the run
         if (!missing.isEmpty()) throw new OoaException("RUN.TOOLKIT_MISSING", "The runner " + d.get("name") + " does not have the toolkit(s) " + String.join(", ", missing),
@@ -1875,13 +1931,21 @@ public final class ControlRoom {
             String licenseProblem = licensing.runProblem(did, String.valueOf(run.get("run_as") != null ? run.get("run_as") : run.get("requested_by")), String.valueOf(run.get("source")));
             if (licenseProblem != null) {
                 db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ?", now(),
-                    JsonLite.write(new OoaException(licensing.expired() ? "CR.LICENSE_EXPIRED" : "CR.LICENSE_REQUIRED", licenseProblem, "An administrator adds or renews the license in Administration > Licenses.").toMap()), run.get("id"));
+                    JsonLite.write(new OoaException(licensing.expired() ? "CR.LICENSE_EXPIRED" : "CR.LICENSE_REQUIRED", licenseProblem, "An administrator adds or renews the license in Manage > Licenses.").toMap()), run.get("id"));
                 audit.record("agent:" + d.get("name"), "run.finish", "run", (String) run.get("id"), Map.of("status", "failed", "code", "CR.LICENSE_REQUIRED"), "failed", null);
                 continue;
             }
             Map<String, Object> main = (Map<String, Object>) content((String) run.get("bot_path"), run.get("version")).get("flow");
             Map<String, Object> bundle = new LinkedHashMap<>();
-            collect(main, bundle, 0);
+            // 4.9f: tool agents of AI agent steps come along only from folders the run's user may run
+            Object runUser = run.get("run_as") != null ? run.get("run_as") : run.get("requested_by");
+            Map<String, Object> runUserRow = runUser == null ? null : db.one("SELECT username, role FROM users WHERE username = ?", runUser);
+            try { collect(main, bundle, 0, runUserRow == null ? null : (String) runUserRow.get("username"), runUserRow == null ? null : (String) runUserRow.get("role")); }
+            catch (OoaException refused) {
+                db.update("UPDATE runs SET status = 'failed', finished = ?, error = ? WHERE id = ?", now(), JsonLite.write(refused.toMap()), run.get("id"));
+                audit.record("agent:" + d.get("name"), "run.finish", "run", (String) run.get("id"), Map.of("status", "failed", "code", refused.code()), "failed", null);
+                continue;
+            }
             Map<String, Object> globals = new LinkedHashMap<>();
             for (Map<String, Object> g : db.query("SELECT name, json_value FROM global_values")) globals.put((String) g.get("name"), JsonLite.parse((String) g.get("json_value")));
             // a run-as user's runs use that user's identity (credentials, audit of the agent's own actions)
@@ -1899,7 +1963,9 @@ public final class ControlRoom {
             Map<String, Object> files;
             Map<String, Map<String, Object>> moduleParts = new LinkedHashMap<>();
             List<Map<String, Object>> custom;
+            Map<String, Object> jobInputs;
             try {
+                jobInputs = inputsForJob(String.valueOf(run.get("bot_path")), (String) run.get("inputs"));
                 requireToolkits(d, main, bundle);
                 custom = customToolkits.forJob(main, bundle);
                 files = repoFiles.forJob(main, String.valueOf(principal), role);
@@ -1912,7 +1978,7 @@ public final class ControlRoom {
                 continue;
             }
             Map<String, Object> job = new LinkedHashMap<>(Map.of("run_id", run.get("id"), "bot_path", run.get("bot_path"), "version", run.get("version"), "flow", main, "bots", bundle,
-                    "inputs", JsonLite.parse((String) run.get("inputs")), "principal", principal, "global_values", globals));
+                    "inputs", jobInputs, "principal", principal, "global_values", globals));
             job.put("mode", run.get("run_mode") == null ? "unattended" : run.get("run_mode"));
             job.put("model_connections", platform.connectionsForJob(rolesOf(String.valueOf(principal), role)));
             Map<String, Object> saved = new LinkedHashMap<>(mailAccounts.forJob());   // mail accounts, as the Email toolkit's connections (MA-4)
@@ -1928,6 +1994,8 @@ public final class ControlRoom {
                 if (platform.intSetting("ai_log_content") == 1) guardrails.put("log_content", true);
             }
             if (guardrails != null) job.put("guardrails", guardrails);
+            // Settings: the run time limit; runners older than this release ignore it and keep 24 hours
+            job.put("max_run_seconds", platform.intSetting("run_max_hours") * 3600L);
             if (platform.intSetting("runner_error_screenshots") == 0) job.put("error_screenshots", false);   // Settings: no pictures of the screen
             Map<String, Object> window = runWindowForJob(String.valueOf(job.get("mode")), run.get("run_window"));   // the run window on the runner's screen
             if (window != null) job.put("run_window", window);
@@ -1941,19 +2009,44 @@ public final class ControlRoom {
     }
 
     /** Adds production versions of child bots (Run bot) and AI agent tools, transitively. */
+    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth) { collect(flow, bundle, depth, null, null); }
+
+    /**
+     * The same for a run of this user (4.9f): a tool agent of an AI agent step in a folder the user may not run is
+     * refused (CR.FORBIDDEN, with the agent and the folder). No user (a run by no known person): not checked, as before.
+     */
     @SuppressWarnings("unchecked")
-    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth) {
+    public void collect(Map<String, Object> flow, Map<String, Object> bundle, int depth, String username, String role) {
         if (depth > 10 || bundle.size() > 100) return;
+        Set<String> toolAgents = username == null ? Set.of() : new HashSet<>(toolBotIds(flow));
         for (String botId : childBotIds(flow)) {
             if (bundle.containsKey(botId)) continue;
             Map<String, Object> b = db.one("SELECT path FROM bots WHERE bot_id = ? AND deleted_at IS NULL", botId);
             if (b == null) continue;  // the Runner reports a clear error if the bot is really needed
-            try {
-                Map<String, Object> child = (Map<String, Object>) content((String) b.get("path"), "production").get("flow");
-                bundle.put(botId, child);
-                collect(child, bundle, depth + 1);
-            } catch (OoaException ignored) { }
+            String path = (String) b.get("path");
+            if (toolAgents.contains(botId) && !Folders.atLeast(folders.access(username, role, path), "run")) {
+                String f = Folders.folderOf(path);
+                throw new OoaException("CR.FORBIDDEN", "The run's user " + username + " may not run " + path.replaceAll("\\.flow\\.json$", "") + ", a tool agent of an AI agent step (folder '" + (f.isEmpty() ? "(root)" : f) + "')",
+                        "Ask someone who manages the folder's permissions for Run access for the run's user, or take the agent out of the AI agent step's tools.");
+            }
+            Map<String, Object> child;
+            try { child = (Map<String, Object>) content(path, "production").get("flow"); }
+            catch (OoaException ignored) { continue; }
+            bundle.put(botId, child);
+            collect(child, bundle, depth + 1, username, role);
         }
+    }
+
+    /** The tool agents (ids) of a flow's AI agent steps, without outside tools (mcp:NAME, a2a:NAME). */
+    @SuppressWarnings("unchecked")
+    static List<String> toolBotIds(Map<String, Object> flow) {
+        List<String> ids = new ArrayList<>();
+        for (Map<String, Object> s : com.oneofficeautomation.runner.Steps.walkFlow(flow)) {
+            if (!"ooa.ai_agent/run".equals(s.get("action")) || !(s.get("args") instanceof Map<?, ?> a)) continue;
+            for (String k : List.of("tools", "sensitive_tools")) if (a.get(k) instanceof List<?> l) for (Object x : l)
+                if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:") && !ids.contains(xs)) ids.add(xs);
+        }
+        return ids;
     }
 
     public Map<String, Object> runOnDevice(Map<String, Object> d, String runId) {
@@ -1969,20 +2062,71 @@ public final class ControlRoom {
         List<Object> fresh = new ArrayList<>();   // the entries not stored before (a runner may send a batch again)
         db.tx(() -> {
             fresh.clear();
+            int healed = 0;
+            // the numbers already kept in this batch's range, read once (a runner may send a batch again)
+            long low = Long.MAX_VALUE, high = Long.MIN_VALUE;
+            for (Object o : events) if (o instanceof Map<?, ?> m && m.get("seq") instanceof Number n) { low = Math.min(low, n.longValue()); high = Math.max(high, n.longValue()); }
+            Set<Long> kept = new HashSet<>();
+            if (low <= high) for (Map<String, Object> k : db.query("SELECT seq FROM run_events WHERE run_id = ? AND seq >= ? AND seq <= ?", runId, low, high)) kept.add(((Number) k.get("seq")).longValue());
             for (Object o : events) {
                 Map<String, Object> e = (Map<String, Object>) o;
                 Object seq = e.get("seq");
                 if (!(seq instanceof Number)) continue;
-                if (db.one("SELECT seq FROM run_events WHERE run_id = ? AND seq = ?", runId, ((Number) seq).longValue()) != null) continue;
-                String json = JsonLite.write(e);
-                db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", runId, ((Number) seq).longValue(), json.length() > 19000 ? json.substring(0, 19000) : json);
+                if (!kept.add(((Number) seq).longValue())) continue;
+                db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", runId, ((Number) seq).longValue(), fittedEvent(e, EVENT_MAX));
                 fresh.add(e);
+                if ("step.healed".equals(e.get("type"))) healed++;
             }
+            // Phase 3.7: steps a fallback locator found (self-healing), counted once, as the events above are stored once
+            if (healed > 0) db.update("UPDATE runs SET healed_steps = COALESCE(healed_steps, 0) + ? WHERE id = ?", healed, runId);
             return null;
         });
         // run log streaming (G38): the new entries as one run.log event, when a subscription takes them
         if (!fresh.isEmpty() && this.events.wanted("run.log"))
             this.events.emit("run.log", Map.of("run_id", runId, "bot_path", String.valueOf(r.get("bot_path")), "runner_id", String.valueOf(d.get("id")), "lines", fresh));
+    }
+
+    /** The longest event the run_events column takes, with room to spare (it holds 20,000 characters). */
+    static final int EVENT_MAX = 19000;
+
+    /**
+     * An event as it is stored: its JSON, with long texts and lists shortened until it fits the column, so it is always
+     * valid JSON (Phase 4 G-b; cutting the JSON itself made the event unreadable). When even short values do not fit,
+     * only what places the event is kept (run, number, type, time, step) and its data says it was cut.
+     */
+    static String fittedEvent(Map<String, Object> e, int max) {
+        String json = JsonLite.write(e);
+        for (int limit : new int[] { 4000, 1000, 200, 40 }) {
+            if (json.length() <= max) return json;
+            json = JsonLite.write(shortened(e, limit));
+        }
+        if (json.length() <= max) return json;
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (String k : List.of("runId", "seq", "type", "ts", "stepId")) if (e.containsKey(k)) m.put(k, e.get(k));
+        m.put("data", Map.of("cut", true));
+        return JsonLite.write(m);
+    }
+
+    /** A value with each text longer than limit cut (saying how much was left out), and long lists cut the same way. */
+    static Object shortened(Object v, int limit) {
+        if (v instanceof String s) {
+            if (s.length() <= limit) return s;
+            int end = Character.isHighSurrogate(s.charAt(limit - 1)) ? limit - 1 : limit;
+            return s.substring(0, end) + "... (" + (s.length() - end) + " more characters)";
+        }
+        if (v instanceof Map<?, ?> m) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> en : m.entrySet()) out.put(String.valueOf(en.getKey()), en.getKey().equals("seq") ? en.getValue() : shortened(en.getValue(), limit));
+            return out;
+        }
+        if (v instanceof List<?> l) {
+            int keep = Math.max(3, limit / 20);
+            List<Object> out = new ArrayList<>();
+            for (int i = 0; i < Math.min(keep, l.size()); i++) out.add(shortened(l.get(i), limit));
+            if (l.size() > keep) out.add("... (" + (l.size() - keep) + " more)");
+            return out;
+        }
+        return v;
     }
 
     @SuppressWarnings("unchecked")
@@ -2023,7 +2167,8 @@ public final class ControlRoom {
         platform.itemFinished(runId, status, result.get("error"), result.get("outputs"));
         // a queue's runner is free again: give it the next item now rather than at the next clock tick (the leader only)
         if (r.get("queue_item_id") != null && cluster.isLeader()) Thread.ofVirtual().start(() -> { try { platform.dispatch(); } catch (RuntimeException ignored) { } });
-        if (status.equals("failed") && r.get("source") instanceof String src && src.startsWith("trigger:")) switchOffFailingTrigger(src.substring(8));
+        // B1: every kind of trigger, not only polling ones (webhook, file, mail rule, document, runner events)
+        if (status.equals("failed") && r.get("source") instanceof String src && triggerOfSource(src) instanceof String tid) switchOffFailingTrigger(tid);
         if (status.equals("failed") && platform.intSetting("notify_run_failed") == 1) runFailedMail(r, result.get("error"));
         // feature modules, with the chain's first run as the kernel's own follow-up gets it (test sets, KPIs, One Chat)
         if (modules != null) modules.runEnded(first, status, result);
@@ -2036,7 +2181,7 @@ public final class ControlRoom {
         return z.isEmpty() ? "UTC" : z;
     }
 
-    /** Settings: e-mails the person who started a run that failed (AA's "notify me when my bot fails"). */
+    /** Settings: e-mails the person who started a run that failed. */
     List<String> runFailedMail(Map<String, Object> run, Object error) {
         String bot = String.valueOf(run.get("bot_path")).replaceAll("\\.(flow|process)\\.json$", "");
         String why = error instanceof Map<?, ?> e ? String.valueOf(e.get("message")) : error == null ? "No reason was given" : String.valueOf(error);
@@ -2084,21 +2229,51 @@ public final class ControlRoom {
     }
 
     /**
-     * Settings: a trigger whose last trigger_max_failures runs all failed is switched off (paused) with the reason, as
-     * UiPath's "disable a trigger after N failed jobs", so a broken agent does not run again and again.
+     * Settings: a trigger whose last trigger_max_failures runs all failed is switched off (paused) with the reason,
+     * so a broken agent does not run again and again.
      */
     void switchOffFailingTrigger(String triggerId) {
         int most = platform.intSetting("trigger_max_failures");
         if (most <= 0) return;
-        List<Map<String, Object>> last = db.query("SELECT status FROM runs WHERE source = ? AND status IN ('success', 'failed', 'stopped') ORDER BY created DESC LIMIT " + Math.min(most, 100),
-                "trigger:" + triggerId);
+        List<Map<String, Object>> last = db.query("SELECT status FROM runs WHERE " + TRIGGER_RUNS + " AND status IN ('success', 'failed', 'stopped') ORDER BY created DESC LIMIT " + Math.min(most, 100),
+                triggerRunParams(triggerId));
         if (last.size() < most || last.stream().anyMatch(x -> !"failed".equals(x.get("status")))) return;
+        // a grace period (Settings): only when the run of failures began at least that many days ago, by runs.created
+        int grace = platform.intSetting("trigger_failure_grace_days");
+        if (grace > 0) {
+            Map<String, Object> ok = db.one("SELECT MAX(created) AS t FROM runs WHERE " + TRIGGER_RUNS + " AND status IN ('success', 'stopped')", triggerRunParams(triggerId));
+            Map<String, Object> first = ok == null || ok.get("t") == null
+                    ? db.one("SELECT MIN(created) AS t FROM runs WHERE " + TRIGGER_RUNS + " AND status = 'failed'", triggerRunParams(triggerId))
+                    : db.one("SELECT MIN(created) AS t FROM runs WHERE " + TRIGGER_RUNS + " AND status = 'failed' AND created > ?", triggerRunParams(triggerId, Instant.parse(String.valueOf(ok.get("t")))));
+            if (first == null || first.get("t") == null || Instant.parse(String.valueOf(first.get("t"))).isAfter(now().minus(Duration.ofDays(grace)))) return;
+        }
         if (db.update("UPDATE triggers SET enabled = FALSE, last_error = ? WHERE id = ? AND enabled = TRUE",
-                "Switched off after " + most + " failed runs in a row (Settings)", triggerId) > 0)
-            audit.record("system", "trigger.switched_off", "trigger", triggerId, Map.of("failed_runs", most), "ok", null);
+                "Switched off after " + most + " failed runs in a row" + (grace > 0 ? " over at least " + grace + " day" + (grace == 1 ? "" : "s") : "") + " (Settings)", triggerId) > 0)
+            audit.record("system", "trigger.switched_off", "trigger", triggerId, Map.of("failed_runs", most, "grace_days", grace), "ok", null);
     }
 
-    /** Settings: work items in progress longer than queue_abandon_hours are marked failed as abandoned (UiPath's abandoned items). */
+    /**
+     * B1: the runs a trigger started, of every kind: by the run's source (trigger:, webhook: and file: carry the trigger's
+     * id, so runs from before the trigger history count too) or by the trigger's history (Phase 3.9), which also holds the
+     * runs a mail rule started for it (their source names the rule). Placeholders: triggerRunParams.
+     */
+    static final String TRIGGER_RUNS = "(source IN (?, ?, ?) OR id IN (SELECT run_id FROM trigger_firings WHERE trigger_id = ? AND run_id IS NOT NULL))";
+
+    static Object[] triggerRunParams(String triggerId, Object... more) {
+        List<Object> p = new ArrayList<>(List.of("trigger:" + triggerId, "webhook:" + triggerId, "file:" + triggerId, triggerId));
+        p.addAll(java.util.Arrays.asList(more));
+        return p.toArray();
+    }
+
+    /** B1: the trigger that started a run with this source, or null when no trigger did (manual, schedule, API, ...). */
+    String triggerOfSource(String source) {
+        for (String kind : List.of("trigger:", "webhook:", "file:")) if (source.startsWith(kind)) return source.substring(kind.length());
+        if (!source.startsWith("mail-rule:")) return null;
+        Map<String, Object> rule = db.one("SELECT target FROM mail_rules WHERE id = ? AND target_kind = 'trigger'", source.substring("mail-rule:".length()));
+        return rule == null ? null : (String) rule.get("target");
+    }
+
+    /** Settings: work items in progress longer than queue_abandon_hours are marked failed as abandoned. */
     void abandonStaleItems() {
         int hours = platform.intSetting("queue_abandon_hours");
         if (hours <= 0) return;
@@ -2184,11 +2359,11 @@ public final class ControlRoom {
                 String cal = args.get("name") instanceof String s ? s.strip() : "";
                 out = platform.calendarFor(as, cal);
                 if (out == null) throw new OoaException("CALENDAR.NOT_FOUND", "There is no holiday calendar '" + cal + "' in One CommandCenter",
-                        "Check the name under Manage > Schedules > Holiday calendars, or give the holidays and weekend on the step.");
+                        "Check the name under Run > Schedules > Holiday calendars, or give the holidays and weekend on the step.");
                 audit.record(actor, "agent.calendar", "calendar", cal, Map.of("from_run", runId), "ok", null);
                 return out;
             }
-            case "repo_file" -> {   // G2 (AA parity): a file kept in One CommandCenter, named while the agent runs, read as the run's user
+            case "repo_file" -> {   // G2: a file kept in One CommandCenter, named while the agent runs, read as the run's user
                 String path = args.get("path") instanceof String s ? s.strip() : "";
                 Map<String, Object> f = repoFiles.get(as, path);
                 byte[] b = (byte[]) f.get("content");
@@ -2252,13 +2427,30 @@ public final class ControlRoom {
         require(by, "runs.view", "view runs");
         String where = "active".equals(filter) ? "WHERE r.status IN ('queued', 'running')" : "history".equals(filter) ? "WHERE r.status IN ('success', 'failed', 'stopped')"
                 : "suspended".equals(filter) ? "WHERE r.status = 'suspended'" : "";
-        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
-                "r.error, r.pause_requested, r.cancel_requested, r.steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id " + where + " ORDER BY r.created DESC LIMIT " + Math.max(1, Math.min(500, limit)));
+        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
+                "r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id " + where + " ORDER BY r.created DESC LIMIT " + Math.max(1, Math.min(500, limit)));
     }
 
     /**
-     * Runs with filters (filter=active|history, status, bot, device, user, source, q, from, to) and paging (offset, limit).
-     * Running runs carry their progress: steps finished, total steps and the step running now.
+     * Phase 3.7: a run waiting for a person is a suspended run whose open wait is a Task inbox task. Runs waiting for a
+     * time, a work item, another run or a callback go on by themselves, so they are only "suspended".
+     */
+    static final String WAITING_PERSON = "(r.status = 'suspended' AND EXISTS (SELECT 1 FROM run_waits w WHERE w.run_id = r.id AND w.status = 'waiting' AND w.kind = 'task'))";
+    /** Phase 3.7 runner kinds: Serverless from the runner's type; the others from the run's mode (empty: unattended). */
+    static final Map<String, String> RUNNER_KINDS = Map.of(
+        "serverless", "d.device_type = 'serverless'",
+        "attended", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND r.run_mode = 'attended'",
+        "headless", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND r.run_mode = 'headless'",
+        "unattended", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND (r.run_mode IS NULL OR r.run_mode NOT IN ('attended', 'headless'))");
+
+    /**
+     * Runs with filters (filter=active|progress|history|suspended, status, bot, device, user, source, kind, healed, q,
+     * from, to: when the run was asked for, or for filter=history when it ended) and paging (offset, limit). Status, bot,
+     * device, source and kind take one value or several as a comma
+     * list (tables and filters, item 2d). filter=progress is Agent Activity's In progress tab: queued and running runs
+     * and runs waiting for a person (status value waiting_person, Phase 3.7). Running runs carry their progress: steps
+     * finished, total steps and the step running now; suspended runs carry what they wait for (waiting_for: kind, ref),
+     * read for the whole page at once.
      */
     public Map<String, Object> runsPage(User by, Map<String, String> q) {
         require(by, "runs.view", "view runs");
@@ -2266,16 +2458,31 @@ public final class ControlRoom {
         List<Object> p = new ArrayList<>();
         String filter = q.getOrDefault("filter", "all");
         if ("active".equals(filter)) where.add("r.status IN ('queued', 'running')");
+        else if ("progress".equals(filter)) where.add("(r.status IN ('queued', 'running') OR " + WAITING_PERSON + ")");
         else if ("history".equals(filter)) where.add("r.status IN ('success', 'failed', 'stopped')");
         else if ("suspended".equals(filter)) where.add("r.status = 'suspended'");
-        String status = q.get("status");
-        if (status != null && Set.of("queued", "running", "success", "failed", "stopped", "suspended").contains(status)) { where.add("r.status = ?"); p.add(status); }
-        for (String[] f : new String[][] {{"bot", "r.bot_path"}, {"device", "r.device_id"}, {"user", "r.requested_by"}}) {
-            String v = q.get(f[0]);
-            if (v != null && !v.isBlank()) { where.add(f[1] + " = ?"); p.add(v); }
+        List<String> statuses = listParam(q.get("status")).stream().filter(Set.of("queued", "running", "success", "failed", "stopped", "suspended", "waiting_person")::contains).toList();
+        if (!statuses.isEmpty()) {
+            List<String> plain = statuses.stream().filter(s -> !s.equals("waiting_person")).toList(), any = new ArrayList<>();
+            if (!plain.isEmpty()) any.add(sqlIn("r.status", plain, p));
+            if (statuses.contains("waiting_person")) any.add(WAITING_PERSON);
+            where.add("(" + String.join(" OR ", any) + ")");
         }
-        String source = q.get("source");
-        if (source != null && !source.isBlank()) { where.add("(r.source = ? OR r.source LIKE ?)"); p.add(source); p.add(source + ":%"); }
+        List<String> kinds = listParam(q.get("kind")).stream().filter(RUNNER_KINDS::containsKey).toList();
+        if (!kinds.isEmpty()) where.add("(" + String.join(" OR ", kinds.stream().map(k -> "(" + RUNNER_KINDS.get(k) + ")").toList()) + ")");
+        if ("1".equals(q.get("healed")) || "true".equals(q.get("healed"))) where.add("r.healed_steps > 0");
+        for (String[] f : new String[][] {{"bot", "r.bot_path"}, {"device", "r.device_id"}}) {
+            List<String> v = listParam(q.get(f[0]));
+            if (!v.isEmpty()) where.add(sqlIn(f[1], v, p));
+        }
+        String user = q.get("user");
+        if (user != null && !user.isBlank()) { where.add("r.requested_by = ?"); p.add(user); }
+        List<String> sources = listParam(q.get("source"));
+        if (!sources.isEmpty()) {
+            List<String> any = new ArrayList<>();
+            for (String source : sources) { any.add("r.source = ? OR r.source LIKE ?"); p.add(source); p.add(source + ":%"); }
+            where.add("(" + String.join(" OR ", any) + ")");
+        }
         String text = q.get("q");
         if (text != null && !text.isBlank()) {
             String like = "%" + text.toLowerCase(Locale.ROOT) + "%";
@@ -2283,20 +2490,43 @@ public final class ControlRoom {
             p.add(like); p.add(like); p.add(like); p.add(like);
         }
         Instant from = instant(q.get("from"), false), to = instant(q.get("to"), true);
-        if (from != null) { where.add("r.created >= ?"); p.add(from); }
-        if (to != null) { where.add("r.created < ?"); p.add(to); }
+        // Phase 3.6 (P3): runs that ended are counted by when they ended, as the Home figures count them; the others by when
+        // they were asked for
+        String at = "history".equals(filter) ? "r.finished" : "r.created";
+        if (from != null) { where.add(at + " >= ?"); p.add(from); }
+        if (to != null) { where.add(at + " < ?"); p.add(to); }
         String w = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
         int limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100))), offset = Math.max(0, intOr(q.get("offset"), 0));
-        long total = count("SELECT COUNT(*) AS n FROM runs r" + w, p.toArray());
+        long total = count("SELECT COUNT(*) AS n FROM runs r" + (kinds.isEmpty() ? "" : " LEFT JOIN devices d ON d.id = r.device_id") + w, p.toArray());
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
-                "r.duration_ms, r.error, r.pause_requested, r.cancel_requested, r.steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id" + w +
+        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
+                "r.duration_ms, r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id" + w +
                 " ORDER BY r.created DESC LIMIT " + limit + " OFFSET " + offset, p.toArray())) {
             Map<String, Object> m = new LinkedHashMap<>(r);
             if ("running".equals(r.get("status"))) m.put("progress", progress((String) r.get("id")));
             out.add(m);
         }
+        // what the page's suspended runs wait for, in one query (Phase 3.7); a callback's own id says nothing to people
+        List<String> suspended = out.stream().filter(r -> "suspended".equals(r.get("status"))).map(r -> (String) r.get("id")).toList();
+        if (!suspended.isEmpty()) {
+            Map<String, Map<String, Object>> waits = waitingFor(suspended);
+            for (Map<String, Object> r : out) if (waits.containsKey(r.get("id"))) r.put("waiting_for", waits.get(r.get("id")));
+        }
         return Map.of("runs", out, "total", total, "offset", offset, "limit", limit);
+    }
+
+    /** What each of these suspended runs waits for (kind and ref), in one query; a callback's own id is left out. */
+    private Map<String, Map<String, Object>> waitingFor(List<String> runIds) {
+        List<Object> wp = new ArrayList<>();
+        String where = sqlIn("run_id", runIds, wp);   // run_id IN (?,?,...): placeholders only
+        Map<String, Map<String, Object>> waits = new HashMap<>();
+        for (Map<String, Object> w : db.query("SELECT run_id, kind, ref FROM run_waits WHERE status = 'waiting' AND step_id IS NOT NULL AND " + where, wp.toArray())) {
+            Map<String, Object> wf = new LinkedHashMap<>();
+            wf.put("kind", w.get("kind"));
+            wf.put("ref", "callback".equals(w.get("kind")) ? null : w.get("ref"));
+            waits.put((String) w.get("run_id"), wf);
+        }
+        return waits;
     }
 
     public static int intOr(String v, int dflt) { try { return v == null ? dflt : Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return dflt; } }
@@ -2316,7 +2546,10 @@ public final class ControlRoom {
         catch (RuntimeException e) { throw new OoaException("CR.BAD_INPUT", "Not a date: " + v, "Use YYYY-MM-DD."); }
     }
 
-    /** Steps finished, total steps (top-level bot) and the step running now, from the run's live events. */
+    /**
+     * Steps finished, total steps (top-level bot) and the step running now, from the run's live events. Only the agent's
+     * own steps count: child agents and AI agent tool runs (events with another run id, Phase 4 G-b) are its steps' work.
+     */
     @SuppressWarnings("unchecked")
     Map<String, Object> progress(String runId) {
         int total = 0, finished = 0;
@@ -2324,6 +2557,7 @@ public final class ControlRoom {
         for (Map<String, Object> row : db.query("SELECT event FROM run_events WHERE run_id = ? ORDER BY seq", runId)) {
             Map<String, Object> e;
             try { e = (Map<String, Object>) JsonLite.parse((String) row.get("event")); } catch (RuntimeException bad) { continue; }
+            if (e.get("runId") != null && !runId.equals(e.get("runId"))) continue;
             Map<String, Object> d = e.get("data") instanceof Map ? (Map<String, Object>) e.get("data") : Map.of();
             String type = String.valueOf(e.get("type"));
             if (type.equals("run.started") && total == 0 && d.get("totalSteps") instanceof Number n && (!(d.get("depth") instanceof Number dp) || dp.intValue() == 0)) total = n.intValue();
@@ -2336,6 +2570,44 @@ public final class ControlRoom {
         m.put("step_id", stepId);
         m.put("action", action);
         return m;
+    }
+
+    /** Marker of a private input in runs.inputs (Phase 2.12): {"$private": ciphertext}, bound to the agent and the input. */
+    static final String PRIVATE_INPUT = "$private";
+
+    /** A private input as runs.inputs keeps it: encrypted; one already kept so (Run again, a resumed run) stays as it is. */
+    Map<String, Object> privateInput(String path, String name, Object value) {
+        String bound = "run-input:" + path + ":" + name;
+        if (value instanceof Map<?, ?> m && m.size() == 1 && m.get(PRIVATE_INPUT) instanceof String ct) {
+            try { vault.decrypt(ct, bound); } catch (RuntimeException ex) {
+                throw new OoaException("CR.BAD_INPUT", "Input '" + name + "' is private and its kept value cannot be read", "Give the value again.");
+            }
+            return Map.of(PRIVATE_INPUT, ct);
+        }
+        return Map.of(PRIVATE_INPUT, vault.encrypt(JsonLite.write(value), bound));
+    }
+
+    /** The inputs a runner gets: private inputs decrypted (Phase 2.12). */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> inputsForJob(String path, String stored) {
+        Object parsed = stored == null ? null : JsonLite.parse(stored);
+        Map<String, Object> in = parsed instanceof Map<?, ?> m ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
+        for (var e : in.entrySet())
+            if (e.getValue() instanceof Map<?, ?> m && m.size() == 1 && m.get(PRIVATE_INPUT) instanceof String ct)
+                try { e.setValue(JsonLite.parse(vault.decrypt(ct, "run-input:" + path + ":" + e.getKey()))); }
+                catch (RuntimeException ex) { throw new OoaException("CR.BAD_INPUT", "Private input '" + e.getKey() + "' cannot be read", "Start the run again and give the value."); }
+        return in;
+    }
+
+    /** The inputs as people see them (run details): private inputs as ****. */
+    @SuppressWarnings("unchecked")
+    static String inputsShown(String stored) {
+        if (stored == null || !stored.contains(PRIVATE_INPUT)) return stored;
+        Object parsed = JsonLite.parse(stored);
+        if (!(parsed instanceof Map<?, ?> m)) return stored;
+        Map<String, Object> in = new LinkedHashMap<>((Map<String, Object>) m);
+        in.replaceAll((k, v) -> v instanceof Map<?, ?> pm && pm.size() == 1 && pm.containsKey(PRIVATE_INPUT) ? com.oneofficeautomation.sdk.SecureString.MASK : v);
+        return JsonLite.write(in);
     }
 
     /** Runs the bot again on the same device with the same inputs (the current production version). */
@@ -2364,8 +2636,12 @@ public final class ControlRoom {
         Map<String, Object> r = db.one("SELECT r.*, d.name AS device_name FROM runs r LEFT JOIN devices d ON d.id = r.device_id WHERE r.id = ?", runId);
         if (r == null) throw notFound("Run");
         List<Object> events = new ArrayList<>();
-        for (Map<String, Object> e : db.query("SELECT event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) events.add(JsonLite.parse((String) e.get("event")));
+        for (Map<String, Object> e : db.query("SELECT seq, event FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT 2000", runId, afterSeq)) {
+            // Phase 4 G-b: an event that cannot be read (one cut by an older release) is left out, not the whole run view
+            try { events.add(JsonLite.parse((String) e.get("event"))); } catch (RuntimeException unreadable) { /* skipped */ }
+        }
         Map<String, Object> out = new LinkedHashMap<>(r);
+        out.put("inputs", inputsShown((String) r.get("inputs")));
         out.put("events", events);
         out.putAll(runWaits.chain(runId));   // suspended and resumed runs (G36): what it waits for, the runs before and after
         return out;
@@ -2452,7 +2728,7 @@ public final class ControlRoom {
             if (t.toInstant().isAfter(after) && (days.isEmpty() || days.contains(t.getDayOfWeek()))) return t.toInstant();
             t = t.plusDays(1).with(at);
         }
-        throw new OoaException("CR.BAD_SCHEDULE", "No next run could be computed", "Correct the schedule in Manage > Scheduling and save it again.");
+        throw new OoaException("CR.BAD_SCHEDULE", "No next run could be computed", "Correct the schedule in Run > Start agents and save it again.");
     }
 
     static final Set<String> SCHEDULE_KINDS = Set.of("every", "daily", "weekly", "monthly", "cron");
@@ -2569,13 +2845,30 @@ public final class ControlRoom {
             else if (cur.get("device_id") == null && cur.get("pool_id") == null) throw new OoaException("CR.BAD_INPUT", "The schedule has no runner of its own; keep a run-as user or set a runner");
             db.update("UPDATE schedules SET run_as = ? WHERE id = ?", ra, sid);
         }
+        if (changes.get("kind") instanceof String) {
+            // 29 Nov 2026: the timing changes in place (it was changed by making a copy); the next run is worked out again
+            Map<String, Object> before = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", sid));
+            Map<String, Object> t = scheduleTiming(changes);
+            Instant next = nextRun(t, now());
+            // skipped or moved runs belong to the old timing: they go with it
+            int dropped = db.update("DELETE FROM schedule_run_changes WHERE schedule_id = ?", sid);
+            db.update("UPDATE schedules SET kind = ?, every_minutes = ?, at_time = ?, days = ?, time_zone = ?, timing_rule = ?, next_run = ? WHERE id = ?",
+                    t.get("kind"), t.get("every_minutes"), t.get("at_time"), t.get("days"), t.get("time_zone"), t.get("rule"),
+                    Boolean.TRUE.equals(before.get("enabled")) ? next : before.get("next_run"), sid);
+            Map<String, Object> was = new LinkedHashMap<>();
+            for (String k : List.of("kind", "every_minutes", "at_time", "days", "time_zone", "rule")) if (before.get(k) != null) was.put(k, before.get(k));
+            Map<String, Object> timingWhat = new LinkedHashMap<>();
+            timingWhat.put("was", was); timingWhat.put("now", t);
+            if (dropped > 0) timingWhat.put("run_changes_dropped", dropped);
+            audit.record(by.username(), "schedule.timing", "schedule", sid, timingWhat, "ok", ip);
+        }
         if (changes.containsKey("missed_runs")) db.update("UPDATE schedules SET missed_runs = ? WHERE id = ?", scheduleOption(changes.get("missed_runs"), MISSED_RUNS), sid);
         if (changes.containsKey("overlap")) db.update("UPDATE schedules SET overlap = ? WHERE id = ?", scheduleOption(changes.get("overlap"), OVERLAP), sid);
         if (changes.containsKey("enabled")) setScheduleEnabled(by, sid, Boolean.TRUE.equals(changes.get("enabled")), ip);
         audit.record(by.username(), "schedule.update", "schedule", sid, changes, "ok", ip);
     }
 
-    /** The schedules, each with its last run's id and how it ended (as Blue Prism's Scheduler shows the last result). */
+    /** The schedules, each with its last run's id and how it ended. */
     public List<Map<String, Object>> schedules(User by) {
         require(by, "schedules.view", "view schedules");
         List<Map<String, Object>> out = new ArrayList<>();
@@ -2585,6 +2878,286 @@ public final class ControlRoom {
             if (last != null) { m.put("last_run_id", last.get("id")); m.put("last_status", last.get("status")); }
             out.add(m);
         }
+        return out;
+    }
+
+    /**
+     * A schedule's history (29 Nov 2026): the runs it started (newest first) and the times it did not start one (skipped
+     * for a holiday, a missed time or a run still going, or a start that failed), from the audit trail; at most limit
+     * (1 to 200, default 50) of each.
+     */
+    public Map<String, Object> scheduleHistory(User by, String sid, int limit) {
+        require(by, "schedules.view", "view schedules");
+        if (db.one("SELECT id FROM schedules WHERE id = ?", sid) == null) throw notFound("Schedule");
+        int n = Math.max(1, Math.min(200, limit <= 0 ? 50 : limit));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT 200", "schedule:" + sid)) {
+            if (rows.size() >= n) break;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("at", r.get("created")); m.put("what", "run"); m.put("run_id", r.get("id")); m.put("status", r.get("status"));
+            m.put("duration_ms", r.get("duration_ms")); m.put("error", r.get("error"));
+            rows.add(m);
+        }
+        for (Map<String, Object> a : db.query("SELECT ts, actor, action, details, result FROM audit WHERE object_type = 'schedule' AND object_id = ? AND action IN "
+                + "('schedule.skip_holiday', 'schedule.skip_missed', 'schedule.skip_overlap', 'schedule.fire', 'schedule.timing', 'schedule.run_skip', 'schedule.run_move', 'schedule.run_undo') "
+                + "ORDER BY seq DESC LIMIT 400", sid)) {
+            String action = (String) a.get("action");
+            if (action.equals("schedule.fire") && !"failed".equals(a.get("result"))) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("at", a.get("ts"));
+            m.put("what", switch (action) {
+                case "schedule.skip_holiday" -> "skipped: holiday";
+                case "schedule.skip_missed" -> "skipped: time missed";
+                case "schedule.skip_overlap" -> "skipped: previous run still going";
+                case "schedule.timing" -> "timing changed";
+                case "schedule.run_skip" -> "one run skipped";
+                case "schedule.run_move" -> "one run moved";
+                case "schedule.run_undo" -> "change to one run undone";
+                default -> "not started";
+            });
+            m.put("details", a.get("details"));
+            if (!"scheduler".equals(a.get("actor"))) m.put("by", a.get("actor"));
+            rows.add(m);
+        }
+        rows.sort((x, y) -> String.valueOf(y.get("at")).compareTo(String.valueOf(x.get("at"))));
+        return Map.of("history", rows.size() > n ? rows.subList(0, n) : rows);
+    }
+
+    /** How long an agent's runs usually take (its last 20 finished runs), or 10 minutes when it has none yet. */
+    long typicalRunMinutes(String botPath) {
+        long sum = 0, n = 0;
+        for (Map<String, Object> r : db.query("SELECT duration_ms FROM runs WHERE bot_path = ? AND duration_ms IS NOT NULL ORDER BY created DESC LIMIT 20", botPath))
+            if (r.get("duration_ms") instanceof Number x) { sum += x.longValue(); n++; }
+        return n == 0 || sum <= 0 ? 10 : Math.max(1, (sum / n + 59_999) / 60_000);
+    }
+
+    /**
+     * Would this schedule's runs overlap another enabled schedule's on the same runner or pool, in the next days (1 to 14,
+     * default 7)? Each run is taken to last as long as its agent's runs usually take. Returns up to 20 overlaps, each with
+     * the other schedule and when. Nothing is stored.
+     */
+    public Map<String, Object> scheduleConflicts(User by, Map<String, Object> s) {
+        require(by, "schedules.view", "view schedules");
+        Map<String, Object> t = scheduleTiming(s);
+        String device = s.get("device_id") instanceof String d && !d.isBlank() ? d : null, pool = s.get("pool_id") instanceof String p && !p.isBlank() ? p : null;
+        String self = s.get("id") instanceof String i ? i : "";
+        int days = s.get("days_ahead") instanceof Number n ? Math.max(1, Math.min(14, n.intValue())) : 7;
+        Instant until = now().plus(Duration.ofDays(days));
+        long mine = s.get("bot_path") instanceof String b ? typicalRunMinutes(b) : 10;
+        return Map.of("conflicts", overlaps(device, pool, self, upcoming(t, until), mine, until), "minutes", mine);
+    }
+
+    /**
+     * Where runs at these times (each lasting {@code mine} minutes) overlap the runs of other enabled schedules on the
+     * same runner or pool before {@code until}: at most 20, each with the other schedule and both times.
+     */
+    private List<Map<String, Object>> overlaps(String device, String pool, String self, List<Instant> runs, long mine, Instant until) {
+        List<Map<String, Object>> found = new ArrayList<>();
+        if (device == null && pool == null) return found;
+        for (Map<String, Object> o : scheduleRows(db.query(device != null ? "SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND device_id = ?"
+                : "SELECT * FROM schedules WHERE enabled = TRUE AND id <> ? AND pool_id = ?", self,
+                device != null ? device : pool))) {
+            long theirs = typicalRunMinutes((String) o.get("bot_path"));
+            Map<String, Object> ot = new HashMap<>(o);
+            ot.put("rule", o.get("rule"));
+            for (Instant b : upcoming(ot, until))
+                for (Instant a : runs)
+                    if (a.isBefore(b.plus(Duration.ofMinutes(theirs))) && b.isBefore(a.plus(Duration.ofMinutes(mine)))) {
+                        Map<String, Object> c = new LinkedHashMap<>();
+                        c.put("schedule_id", o.get("id")); c.put("schedule", o.get("name")); c.put("at", a.toString()); c.put("theirs_at", b.toString());
+                        found.add(c);
+                        if (found.size() >= 20) return found;
+                    }
+        }
+        return found;
+    }
+
+    // ----- one run skipped or moved (29 Nov 2026, step 4 of the pending list) -----
+
+    /** How far ahead one run may be skipped or moved, and how many upcoming runs the schedule's page lists at most. */
+    static final Duration RUN_CHANGE_AHEAD = Duration.ofDays(90);
+    static final int UPCOMING_MAX = 30;
+
+    private static Instant instant(Object v) { return v == null ? null : Instant.parse(String.valueOf(v)); }
+
+    /**
+     * The schedule's next run after {@code after}, taking its one-run changes into account: a run that was skipped or
+     * moved is passed over, and a moved run comes at its new time.
+     */
+    Instant nextWithChanges(Map<String, Object> s, Instant after) {
+        Instant regular = nextRun(s, after);
+        List<Map<String, Object>> changes = db.query("SELECT original_at, change_kind, new_at FROM schedule_run_changes WHERE schedule_id = ?", s.get("id"));
+        if (changes.isEmpty()) return regular;
+        Set<Instant> changed = new HashSet<>();
+        Instant moved = null;
+        for (Map<String, Object> c : changes) {
+            changed.add(instant(c.get("original_at")));
+            Instant to = instant(c.get("new_at"));
+            if ("move".equals(c.get("change_kind")) && to != null && to.isAfter(after) && (moved == null || to.isBefore(moved))) moved = to;
+        }
+        for (int i = 0; regular != null && changed.contains(regular) && i < 1000; i++) regular = nextRun(s, regular);
+        if (moved == null) return regular;
+        return regular == null || moved.isBefore(regular) ? moved : regular;
+    }
+
+    /** The schedule's own run times (its timing only) from now, at most {@code count} and none beyond {@code until}. */
+    private static List<Instant> regularRuns(Map<String, Object> s, int count, Instant until) {
+        List<Instant> out = new ArrayList<>();
+        Instant at = now();
+        while (out.size() < count && (at = nextRun(s, at)) != null && !at.isAfter(until)) out.add(at);
+        return out;
+    }
+
+    private Map<String, Object> scheduleOrThrow(String sid) {
+        Map<String, Object> s = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", sid));
+        if (s == null) throw notFound("Schedule");
+        return s;
+    }
+
+    /**
+     * A schedule's next runs as they will happen (default 10, at most 30): skipped runs marked, moved runs at their new
+     * time with where they came from, each with whether its holiday calendar skips it. Schedules that repeat every few
+     * minutes have no single runs to change (can_change false).
+     */
+    public Map<String, Object> scheduleUpcoming(User by, String sid, int count) {
+        require(by, "schedules.view", "view schedules");
+        Map<String, Object> s = scheduleOrThrow(sid);
+        int n = Math.max(1, Math.min(UPCOMING_MAX, count <= 0 ? 10 : count));
+        ZoneId zone = ZoneId.of(String.valueOf(s.getOrDefault("time_zone", "UTC")));
+        Map<Instant, Map<String, Object>> byOriginal = new HashMap<>();
+        List<Map<String, Object>> moves = new ArrayList<>();
+        for (Map<String, Object> c : db.query("SELECT * FROM schedule_run_changes WHERE schedule_id = ? ORDER BY original_at", sid)) {
+            byOriginal.put(instant(c.get("original_at")), c);
+            if ("move".equals(c.get("change_kind"))) moves.add(c);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        List<Instant> regular = new ArrayList<>();
+        try { regular = regularRuns(s, n, now().plus(RUN_CHANGE_AHEAD)); } catch (RuntimeException ignored) { /* a timing that cannot be read lists nothing */ }
+        for (Instant at : regular) {
+            Map<String, Object> c = byOriginal.get(at);
+            if (c != null && "move".equals(c.get("change_kind"))) continue;   // listed at its new time below
+            Map<String, Object> r = upcomingRow(s, at, zone);
+            if (c != null) { r.put("change", "skipped"); changeDetails(r, c); }
+            out.add(r);
+        }
+        Instant last = regular.isEmpty() ? now().plus(RUN_CHANGE_AHEAD) : regular.get(regular.size() - 1);
+        for (Map<String, Object> c : moves) {
+            Instant to = instant(c.get("new_at"));
+            if (to == null || !to.isAfter(now()) || to.isAfter(last)) continue;
+            Map<String, Object> r = upcomingRow(s, to, zone);
+            r.put("change", "moved");
+            r.put("moved_from", instant(c.get("original_at")).toString());
+            changeDetails(r, c);
+            out.add(r);
+        }
+        out.sort(Comparator.comparing(r -> String.valueOf(r.get("time"))));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("can_change", !"every".equals(s.get("kind")));
+        m.put("time_zone", zone.getId());
+        m.put("runs", out);
+        return m;
+    }
+
+    private Map<String, Object> upcomingRow(Map<String, Object> s, Instant at, ZoneId zone) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("time", at.toString());
+        r.put("local", at.atZone(zone).toOffsetDateTime().toString());
+        r.put("holiday", platform.isHoliday(s, at));
+        return r;
+    }
+
+    private static void changeDetails(Map<String, Object> r, Map<String, Object> c) {
+        r.put("change_id", c.get("id"));
+        r.put("reason", c.get("reason"));
+        r.put("by", c.get("created_by"));
+    }
+
+    /**
+     * Skips one run of a schedule, or moves it to another time, leaving the timing as it is. {@code at} is the run as the
+     * timing has it (one of its next runs, within 90 days); {@code to} is where a moved run goes (in the future, within 90
+     * days). With {@code check}, nothing is stored: only the overlaps a move would make with other schedules on the same
+     * runner or pool are returned. The run's next time is worked out again.
+     */
+    public Map<String, Object> changeScheduleRun(User by, String sid, Map<String, Object> b, String ip) {
+        require(by, "schedules.manage", "manage schedules");
+        Map<String, Object> s = scheduleOrThrow(sid);
+        if ("every".equals(s.get("kind")))
+            throw new OoaException("CR.BAD_SCHEDULE", "A schedule that repeats every few minutes has no single runs to skip or move", "Switch the schedule off for a while instead.");
+        String kind = String.valueOf(b.get("change"));
+        if (!kind.equals("skip") && !kind.equals("move")) throw new OoaException("CR.BAD_INPUT", "change is skip or move", "Send change: skip or change: move.");
+        Instant at = timeIn(b.get("at"), "at");
+        Instant limit = now().plus(RUN_CHANGE_AHEAD);
+        boolean known = false;
+        for (Instant r : regularRuns(s, 1000, limit)) if (r.equals(at)) { known = true; break; }
+        if (!known) throw new OoaException("CR.BAD_SCHEDULE", "The schedule has no run at " + at + " in the next 90 days", "Pick one of the runs the schedule lists as upcoming.");
+        if (db.one("SELECT id FROM schedule_run_changes WHERE schedule_id = ? AND original_at = ?", sid, at) != null)
+            throw new OoaException("CR.BAD_SCHEDULE", "That run is already skipped or moved", "Undo the change first, then change it again.");
+        Instant to = null;
+        if (kind.equals("move")) {
+            to = timeIn(b.get("to"), "to");
+            if (!to.isAfter(now())) throw new OoaException("CR.BAD_SCHEDULE", "A run can only be moved to a time still to come", "Pick a later time.");
+            if (to.isAfter(limit)) throw new OoaException("CR.BAD_SCHEDULE", "A run can be moved at most 90 days ahead", "Pick an earlier time.");
+            if (to.equals(at)) throw new OoaException("CR.BAD_SCHEDULE", "The new time is the run's own time", "Pick another time.");
+        }
+        String reason = b.get("reason") instanceof String r && !r.isBlank() ? r.trim() : null;
+        if (reason != null && reason.length() > 500) throw new OoaException("CR.BAD_INPUT", "The reason has at most 500 characters", "Shorten the reason.");
+        long mine = typicalRunMinutes((String) s.get("bot_path"));
+        List<Map<String, Object>> conflicts = to == null ? List.of()
+                : overlaps((String) s.get("device_id"), (String) s.get("pool_id"), sid, List.of(to), mine, to.plus(Duration.ofDays(1)));
+        if (Boolean.TRUE.equals(b.get("check"))) return Map.of("conflicts", conflicts, "minutes", mine);
+        String cid = id("src");
+        db.update("INSERT INTO schedule_run_changes (id, schedule_id, original_at, change_kind, new_at, reason, created_by, created) VALUES (?,?,?,?,?,?,?,?)",
+                cid, sid, at, kind, to, reason, by.username(), now());
+        Instant next = refreshNextRun(s);
+        Map<String, Object> what = new LinkedHashMap<>();
+        what.put("at", at.toString());
+        if (to != null) what.put("to", to.toString());
+        if (reason != null) what.put("reason", reason);
+        audit.record(by.username(), kind.equals("skip") ? "schedule.run_skip" : "schedule.run_move", "schedule", sid, what, "ok", ip);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", cid);
+        out.put("next_run", next == null ? null : next.toString());
+        out.put("conflicts", conflicts);
+        return out;
+    }
+
+    /** Undoes one skipped or moved run: the run happens at its own time again. */
+    public Map<String, Object> undoScheduleRunChange(User by, String sid, String cid, String ip) {
+        require(by, "schedules.manage", "manage schedules");
+        Map<String, Object> s = scheduleOrThrow(sid);
+        Map<String, Object> c = db.one("SELECT * FROM schedule_run_changes WHERE id = ? AND schedule_id = ?", cid, sid);
+        if (c == null) throw notFound("Change of a run");
+        db.update("DELETE FROM schedule_run_changes WHERE id = ?", cid);
+        Instant next = refreshNextRun(s);
+        Map<String, Object> what = new LinkedHashMap<>();
+        what.put("change", c.get("change_kind"));
+        what.put("at", instant(c.get("original_at")).toString());
+        if (c.get("new_at") != null) what.put("to", instant(c.get("new_at")).toString());
+        audit.record(by.username(), "schedule.run_undo", "schedule", sid, what, "ok", ip);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("next_run", next == null ? null : next.toString());
+        return out;
+    }
+
+    /** Works out an enabled schedule's next run again after its run changes changed; a paused schedule keeps none. */
+    private Instant refreshNextRun(Map<String, Object> s) {
+        if (!Boolean.TRUE.equals(s.get("enabled"))) return null;
+        Instant next = nextWithChanges(s, now());
+        db.update("UPDATE schedules SET next_run = ? WHERE id = ? AND enabled = TRUE", next, s.get("id"));
+        return next;
+    }
+
+    private static Instant timeIn(Object v, String name) {
+        try { return Instant.parse(String.valueOf(v)); }
+        catch (DateTimeException e) { throw new OoaException("CR.BAD_INPUT", name + " must be a time like 2026-12-03T09:00:00Z", "Send the time in ISO 8601, in UTC."); }
+    }
+
+    /** A schedule's run times from now until a time (at most 500). */
+    private static List<Instant> upcoming(Map<String, Object> t, Instant until) {
+        List<Instant> out = new ArrayList<>();
+        Instant at = now();
+        try { while (out.size() < 500 && (at = nextRun(t, at)) != null && at.isBefore(until)) out.add(at); }
+        catch (RuntimeException ignored) { /* a timing that cannot be read has no runs here */ }
         return out;
     }
 
@@ -2616,7 +3189,7 @@ public final class ControlRoom {
             Map<String, Object> s = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", id));
             if (s == null) continue;
             switch (action) {
-                case "enable" -> n += db.update("UPDATE schedules SET enabled = TRUE, next_run = ? WHERE id = ?", nextRun(s, now()), id);
+                case "enable" -> n += db.update("UPDATE schedules SET enabled = TRUE, next_run = ? WHERE id = ?", nextWithChanges(s, now()), id);
                 case "disable" -> n += db.update("UPDATE schedules SET enabled = FALSE, next_run = NULL WHERE id = ?", id);
                 case "owner" -> n += db.update("UPDATE schedules SET created_by = ? WHERE id = ?", owner, id);
                 default -> throw new OoaException("CR.BAD_INPUT", "The action is enable, disable or owner");
@@ -2639,13 +3212,14 @@ public final class ControlRoom {
         require(by, "schedules.manage", "manage schedules");
         Map<String, Object> s = scheduleRow(db.one("SELECT * FROM schedules WHERE id = ?", sid));
         if (s == null) throw notFound("Schedule");
-        db.update("UPDATE schedules SET enabled = ?, next_run = ? WHERE id = ?", en, en ? nextRun(s, now()) : null, sid);
+        db.update("UPDATE schedules SET enabled = ?, next_run = ? WHERE id = ?", en, en ? nextWithChanges(s, now()) : null, sid);
         audit.record(by.username(), en ? "schedule.enable" : "schedule.disable", "schedule", sid, null, "ok", ip);
     }
 
     public void deleteSchedule(User by, String sid, String ip) {
         require(by, "schedules.manage", "manage schedules");
         if (db.update("DELETE FROM schedules WHERE id = ?", sid) == 0) throw notFound("Schedule");
+        db.update("DELETE FROM schedule_run_changes WHERE schedule_id = ?", sid);
         audit.record(by.username(), "schedule.delete", "schedule", sid, null, "ok", ip);
     }
 
@@ -2670,7 +3244,7 @@ public final class ControlRoom {
         for (Map<String, Object> s : scheduleRows(db.query("SELECT * FROM schedules WHERE enabled = TRUE AND next_run <= ?", now()))) {
             Instant due = Instant.parse(s.get("next_run").toString());
             Instant next;
-            try { next = nextRun(s, now()); }
+            try { next = nextWithChanges(s, now()); }
             catch (RuntimeException e) {   // a rule that cannot be read stops this schedule only, not the others
                 if (db.update("UPDATE schedules SET next_run = NULL WHERE id = ? AND next_run = ?", s.get("id"), due) == 1)
                     audit.record("scheduler", "schedule.fire", "schedule", (String) s.get("id"), "its timing cannot be read: " + e.getMessage(), "failed", null);
@@ -2694,6 +3268,9 @@ public final class ControlRoom {
                 started++;
             } catch (OoaException e) { audit.record("scheduler", "schedule.fire", "schedule", (String) s.get("id"), e.getMessage(), "failed", null); }
         }
+        // one-run changes whose times have both passed are done with (the audit trail keeps them)
+        Instant done = now().minus(Duration.ofHours(1));
+        db.update("DELETE FROM schedule_run_changes WHERE original_at < ? AND (new_at IS NULL OR new_at < ?)", done, done);
         return started;
     }
 
@@ -2790,6 +3367,7 @@ public final class ControlRoom {
     public void deleteTrigger(User by, String tid, String ip) {
         require(by, "triggers.manage", "manage triggers");
         if (db.update("DELETE FROM triggers WHERE id = ?", tid) == 0) throw notFound("Trigger");
+        db.update("DELETE FROM trigger_firings WHERE trigger_id = ?", tid);   // its history goes with it (Phase 3.9)
         mailRouter.forgetTarget("trigger", tid);   // its mail rule, if it was a New email (any mail account) trigger
         audit.record(by.username(), "trigger.delete", "trigger", tid, null, "ok", ip);
     }
@@ -2815,21 +3393,67 @@ public final class ControlRoom {
             Map<String, Object> r = startRun((String) t.get("created_by"), creator == null ? "viewer" : (String) creator.get("role"), (String) t.get("bot_path"), (String) t.get("device_id"), null,
                     in, source, ip, 0, null, (String) t.get("run_as"), null);
             db.update("UPDATE triggers SET last_fired = ?, fire_count = COALESCE(fire_count, 0) + 1, last_error = NULL WHERE id = ?", now(), t.get("id"));
+            recordFiring(t, "started", (String) r.get("run_id"), source, null);
             return r;
         } catch (OoaException e) {
             String msg = e.getMessage() == null ? e.code() : e.getMessage();
             db.update("UPDATE triggers SET last_error = ? WHERE id = ?", msg.length() > 1900 ? msg.substring(0, 1900) : msg, t.get("id"));
+            recordFiring(t, "failed", null, source, msg);
+            audit.record("trigger", "trigger.fire", "trigger", (String) t.get("id"), Map.of("source", String.valueOf(source), "error", msg), "failed", ip);
             throw e;
         }
+    }
+
+    /** One row of a trigger's history (Phase 3.9): when it fired and whether the run started; the event data is not kept. */
+    private void recordFiring(Map<String, Object> t, String outcome, String runId, String source, String detail) {
+        db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, run_id, source, detail) VALUES (?,?,?,?,?,?,?)", id("tfr"), t.get("id"), now(), outcome, runId,
+                source == null ? null : source.length() > 60 ? source.substring(0, 60) : source, detail == null ? null : detail.length() > 2000 ? detail.substring(0, 2000) : detail);
+    }
+
+    /**
+     * A trigger's history (Phase 3.9), newest first: when it fired, whether its run started (with the run's status, end
+     * and duration) or why it could not start. Counts cover the days the history is kept (trigger_history_retention_days).
+     */
+    public Map<String, Object> triggerHistory(User by, String tid, Map<String, String> q) {
+        require(by, "triggers.view", "view triggers");
+        Map<String, Object> t = db.one("SELECT id, bot_path FROM triggers WHERE id = ?", tid);
+        if (t == null) throw notFound("Trigger");
+        folders.require(by, String.valueOf(t.get("bot_path")), "view", "see this trigger's history");
+        int limit = Math.max(1, Math.min(200, intOr(q.get("limit"), 50))), offset = Math.max(0, intOr(q.get("offset"), 0));
+        String outcome = q.get("outcome");
+        if (outcome != null && !outcome.isBlank() && !List.of("started", "failed").contains(outcome))
+            throw new OoaException("CR.BAD_INPUT", "Outcome is started or failed", "Leave it out for every firing.");
+        boolean byOutcome = outcome != null && !outcome.isBlank();
+        List<Object> args = new ArrayList<>(List.of(tid));
+        if (byOutcome) args.add(outcome);
+        String where = "f.trigger_id = ?" + (byOutcome ? " AND f.outcome = ?" : "");
+        long total = count("SELECT COUNT(*) AS n FROM trigger_firings f WHERE " + where, args.toArray());
+        List<Object> page = new ArrayList<>(args);
+        page.add(limit); page.add(offset);
+        // the run's status, end and duration joined (a run removed by its own retention leaves them empty)
+        List<Map<String, Object>> rows = db.query("SELECT f.id, f.fired, f.outcome, f.run_id, f.source, f.detail, r.status AS run_status, r.finished AS run_finished, r.duration_ms "
+                + "FROM trigger_firings f LEFT JOIN runs r ON r.id = f.run_id WHERE " + where + " ORDER BY f.fired DESC, f.id DESC LIMIT ? OFFSET ?", page.toArray());
+        // started and failed in the days kept (0 = kept always: every firing), in one query
+        int days = platform.intSetting("trigger_history_retention_days");
+        Instant since = days > 0 ? now().minus(Duration.ofDays(days)) : Instant.EPOCH;
+        Map<String, Object> n = db.one("SELECT SUM(CASE WHEN outcome = 'started' THEN 1 ELSE 0 END) AS started, SUM(CASE WHEN outcome = 'failed' THEN 1 ELSE 0 END) AS failed "
+                + "FROM trigger_firings WHERE trigger_id = ? AND fired >= ?", tid, since);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("firings", rows);
+        out.put("total", total);
+        out.put("started", n == null || n.get("started") == null ? 0L : ((Number) n.get("started")).longValue());
+        out.put("failed", n == null || n.get("failed") == null ? 0L : ((Number) n.get("failed")).longValue());
+        out.put("days", days);
+        return out;
     }
 
     public Map<String, Object> webhook(String tid, String secret, Object payload, String ip) {
         Map<String, Object> t = db.one("SELECT * FROM triggers WHERE id = ? AND kind = 'webhook'", tid);
         if (t == null || !Security.constantEquals(secret == null ? "" : Security.sha256(secret), (String) t.get("secret_hash"))) {
             audit.record("webhook", "trigger.fire", "trigger", tid, null, "denied", ip);
-            throw new OoaException("CR.FORBIDDEN", "Unknown webhook or wrong secret", "Check the webhook's address and secret in Manage > Triggers; copy them again if the secret was replaced.");
+            throw new OoaException("CR.FORBIDDEN", "Unknown webhook or wrong secret", "Check the webhook's address and secret in Run > Triggers; copy them again if the secret was replaced.");
         }
-        if (!Boolean.TRUE.equals(t.get("enabled"))) throw new OoaException("CR.TRIGGER_DISABLED", "This webhook is disabled", "Enable the trigger in Manage > Triggers.");
+        if (!Boolean.TRUE.equals(t.get("enabled"))) throw new OoaException("CR.TRIGGER_DISABLED", "This webhook is disabled", "Enable the trigger in Run > Triggers.");
         return fireTrigger(t, payload == null ? Map.of() : Map.of("payload", payload), "webhook:" + tid, ip);
     }
 
@@ -2843,7 +3467,7 @@ public final class ControlRoom {
         String secret = header.apply("X-OOA-Secret");
         if (t == null) {
             audit.record("webhook", "trigger.fire", "trigger", tid, null, "denied", ip);
-            throw new OoaException("CR.FORBIDDEN", "Unknown webhook or wrong secret", "Check the webhook's address and secret in Manage > Triggers; copy them again if the secret was replaced.");
+            throw new OoaException("CR.FORBIDDEN", "Unknown webhook or wrong secret", "Check the webhook's address and secret in Run > Triggers; copy them again if the secret was replaced.");
         }
         Map<String, Object> cfg = TriggerPollers.config(t);
         Object payload = com.oneofficeautomation.controlroom.runs.Webhooks.payload(raw, contentType);
@@ -2855,11 +3479,11 @@ public final class ControlRoom {
         boolean secretOk = secret != null && Security.constantEquals(Security.sha256(secret), (String) t.get("secret_hash"));
         if (secret != null ? !secretOk : !com.oneofficeautomation.controlroom.runs.Webhooks.signed(cfg)) {
             audit.record("webhook", "trigger.fire", "trigger", tid, null, "denied", ip);
-            throw new OoaException("CR.FORBIDDEN", "Unknown webhook or wrong secret", "Check the webhook's address and secret in Manage > Triggers; copy them again if the secret was replaced.");
+            throw new OoaException("CR.FORBIDDEN", "Unknown webhook or wrong secret", "Check the webhook's address and secret in Run > Triggers; copy them again if the secret was replaced.");
         }
         try { com.oneofficeautomation.controlroom.runs.Webhooks.check(cfg, header, raw, ref -> triggerPollers.triggerSecret(t, ref)); }
         catch (OoaException e) { audit.record("webhook", "trigger.fire", "trigger", tid, Map.of("reason", String.valueOf(e.getMessage())), "denied", ip); throw e; }
-        if (!Boolean.TRUE.equals(t.get("enabled"))) throw new OoaException("CR.TRIGGER_DISABLED", "This webhook is disabled", "Enable the trigger in Manage > Triggers.");
+        if (!Boolean.TRUE.equals(t.get("enabled"))) throw new OoaException("CR.TRIGGER_DISABLED", "This webhook is disabled", "Enable the trigger in Run > Triggers.");
         Map<String, Object> in = new LinkedHashMap<>();
         in.put("payload", payload);
         in.putAll(com.oneofficeautomation.controlroom.runs.Webhooks.inputs(cfg, payload));
@@ -2881,7 +3505,7 @@ public final class ControlRoom {
         if (t == null) throw notFound("Trigger");
         String kind = String.valueOf(t.get("kind"));
         TriggerKinds.Kind k = TriggerKinds.KINDS.get(kind);
-        if (k == null || k.where() != TriggerKinds.Where.RUNNER) throw new OoaException("CR.BAD_TRIGGER", "Trigger " + tid + " is not a runner trigger", "Choose a trigger of the kind This runner watches in Manage > Triggers.");
+        if (k == null || k.where() != TriggerKinds.Where.RUNNER) throw new OoaException("CR.BAD_TRIGGER", "Trigger " + tid + " is not a runner trigger", "Choose a trigger of the kind This runner watches in Run > Triggers.");
         Map<String, Object> ev = new LinkedHashMap<>(event == null ? Map.of() : event);
         ev.put("kind", kind);
         ev.put("trigger_id", tid);
@@ -3427,7 +4051,7 @@ public final class ControlRoom {
     /**
      * Audit search: free text (q), who (actor), action (a prefix such as repo. or the exact action), object type and id,
      * result, a date range (from, to: dates or times), sort (newest or oldest first), paging (limit up to 1000, offset)
-     * and the total. The hash chain is unchanged by searching.
+     * and the total. Who, action and result take several values as a comma list. The hash chain is unchanged by searching.
      */
     public Map<String, Object> auditSearch(User by, Map<String, String> f) {
         require(by, "audit.view", "view the audit trail");
@@ -3439,13 +4063,20 @@ public final class ControlRoom {
             where.add("(LOWER(actor) LIKE ? OR LOWER(action) LIKE ? OR LOWER(COALESCE(object_id, '')) LIKE ? OR LOWER(COALESCE(details, '')) LIKE ?)");
             p.add(like); p.add(like); p.add(like); p.add(like);
         }
-        if (f.get("actor") != null && !f.get("actor").isBlank()) { where.add("LOWER(actor) = ?"); p.add(f.get("actor").toLowerCase(Locale.ROOT)); }
-        if (f.get("action") != null && !f.get("action").isBlank()) {
-            String a = f.get("action").trim();
-            if (a.endsWith(".") || a.endsWith("*")) { where.add("action LIKE ?"); p.add(a.replace("*", "") + "%"); } else { where.add("action = ?"); p.add(a); }
+        List<String> actors = listParam(f.get("actor")).stream().map(a -> a.toLowerCase(Locale.ROOT)).toList();
+        if (!actors.isEmpty()) where.add(sqlIn("LOWER(actor)", actors, p));
+        List<String> actions = listParam(f.get("action"));
+        if (!actions.isEmpty()) {
+            List<String> any = new ArrayList<>();
+            for (String a : actions) {
+                if (a.endsWith(".") || a.endsWith("*")) { any.add("action LIKE ?"); p.add(a.replace("*", "") + "%"); } else { any.add("action = ?"); p.add(a); }
+            }
+            where.add("(" + String.join(" OR ", any) + ")");
         }
-        for (String[] k : new String[][] {{"object_type", "object_type"}, {"object_id", "object_id"}, {"result", "result"}})
+        for (String[] k : new String[][] {{"object_type", "object_type"}, {"object_id", "object_id"}})
             if (f.get(k[0]) != null && !f.get(k[0]).isBlank()) { where.add(k[1] + " = ?"); p.add(f.get(k[0])); }
+        List<String> results = listParam(f.get("result"));
+        if (!results.isEmpty()) where.add(sqlIn("result", results, p));
         // checkpoints=hide leaves out the hash checkpoints the system writes after activity (they seal history, but crowd the list)
         if ("hide".equals(f.get("checkpoints"))) { where.add("action <> ?"); p.add("audit.checkpoint"); }
         if (f.get("from") != null && !f.get("from").isBlank()) { where.add("ts >= ?"); p.add(instant(f.get("from"), false)); }
@@ -3502,6 +4133,7 @@ public final class ControlRoom {
         m.put("devices_total", count("SELECT COUNT(*) AS n FROM devices"));
         m.put("running", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'"));
         m.put("queued", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'queued'"));
+        m.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r WHERE " + WAITING_PERSON));   // Phase 3.6: runs a person must act on
         m.put("success_24h", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'success' AND finished > ?", day));
         m.put("failed_24h", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'failed' AND finished > ?", day));
         m.put("schedules", count("SELECT COUNT(*) AS n FROM schedules WHERE enabled = TRUE"));

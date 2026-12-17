@@ -108,12 +108,41 @@ class LlmChatTest {
         assertEquals(before + 1, requests.size(), "one the deterministic mode cannot place goes to the model");
     }
 
+    /** Phase 4 G-c: with AI switched off in Settings, One Chat asks no model and says why. */
+    @Test void aiSwitchedOffAsksNoModel() {
+        cr.platform.updateSettings(admin, Map.of("ai_enabled", 0), null);
+        int before = requests.size();
+        try {
+            Map<String, Object> r = chat.message(admin, null, "post the acme invoices", null);
+            assertEquals("not_understood", r.get("kind"), String.valueOf(r));
+            assertTrue(String.valueOf(r.get("reply")).contains("switched off"), String.valueOf(r));
+            assertEquals(before, requests.size(), "no call reached the model");
+        } finally { cr.platform.updateSettings(admin, Map.of("ai_enabled", 1), null); }
+    }
+
     @Test void anUnknownConnectionIsReportedNotHidden() {
         cr.platform.updateSettings(admin, Map.of("chat_connection", "missing"), null);
         try {
             Map<String, Object> r = chat.message(admin, null, "post the acme invoices", null);
             assertEquals("not_understood", r.get("kind"));
             assertTrue(String.valueOf(r.get("reply")).contains("not available"), String.valueOf(r));
+        } finally { cr.platform.updateSettings(admin, Map.of("chat_connection", "local"), null); }
+    }
+
+    /** 4.8e: One Chat moves to the connection's fallback as agents do, and AI governance names the one that answered. */
+    @Test void aFailingConnectionMovesToItsFallback() {
+        model.createContext("/down/v1/chat/completions", ex -> { ex.sendResponseHeaders(503, -1); ex.close(); });
+        cr.platform.saveModelConnection(admin, Map.of("name", "down", "provider", "openai_compatible", "model", "down-model",
+                "base_url", "http://127.0.0.1:" + model.getAddress().getPort() + "/down/v1", "fallback", "local"), null);
+        cr.platform.updateSettings(admin, Map.of("chat_connection", "down"), null);
+        try {
+            int before = requests.size();
+            Map<String, Object> r = chat.message(admin, null, "can you post some invoices", null);
+            assertEquals("question", r.get("kind"), String.valueOf(r));
+            assertEquals(before + 1, requests.size(), "the fallback answered");
+            Map<String, Object> ai = db.one("SELECT connection, model FROM ai_calls WHERE requested_by = ? ORDER BY ts DESC LIMIT ?", "admin", 1);
+            assertEquals("local", ai.get("connection"));
+            assertEquals("stub-model", ai.get("model"));
         } finally { cr.platform.updateSettings(admin, Map.of("chat_connection", "local"), null); }
     }
 }

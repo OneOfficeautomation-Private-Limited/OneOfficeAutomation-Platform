@@ -13,11 +13,12 @@ import java.util.*;
 import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
 
 /**
- * Alerts (Operational Insights > Alerts), as UiPath's real-time monitoring alerts on processes, queues and machines and
- * AA's notifications (checked 31 Oct 2026). A rule watches one condition; the server clock checks the rules once a
+ * Alerts (Monitor > Alerts): real-time monitoring alerts on processes, queues and machines
+ * (31 Oct 2026). A rule watches one condition; the server clock checks the rules once a
  * minute on the leader node. Each condition met raises one alert per subject (a run, an agent, a runner, a queue, a
- * connection) and sends it to the task inbox (user:NAME, role:NAME), to e-mail addresses (Settings > E-mail) and to a
- * webhook. Alerts on a state (a failure rate, a runner offline, a queue overdue, a run running long) clear by
+ * connection) and sends it to the task inbox (user:NAME, role:NAME), to e-mail addresses (Settings > E-mail), to Microsoft
+ * Teams (teams:FOLDER/CREDENTIAL/ATTRIBUTE: the Teams Workflows or incoming-webhook address kept in the vault; an Adaptive
+ * Card) and to a webhook. Alerts on a state (a failure rate, a runner offline, a queue overdue, a run running long) clear by
  * themselves when the state ends; alerts on an event (a failed run) stay open until someone acknowledges them.
  * <pre>
  *   kind            scope (optional)   threshold                   window_minutes
@@ -28,6 +29,7 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  *   queue_overdue   queue id           overdue items (1)           -
  *   ai_budget       model connection   % of the monthly budget (80) -
  *   agent_raised    agent path         -                           -
+ *   schedule_missed schedule id        -                           -
  * </pre>
  * agent_raised: an agent's Raise alert step (gap G32) raises the alert itself, when it runs; the rule only says who
  * gets the alerts of all agents, or of one. An agent's alert that no rule takes is still listed, for those who see alerts.
@@ -35,10 +37,26 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  * rules needs alerts.manage.
  */
 public final class Alerts {
-    public static final List<String> KINDS = List.of("run_failed", "failure_rate", "run_long", "runner_offline", "queue_overdue", "ai_budget", "agent_raised");
+    public static final List<String> KINDS = List.of("run_failed", "failure_rate", "run_long", "runner_offline", "queue_overdue", "ai_budget", "agent_raised",
+            "schedule_missed", "run_succeeded", "run_ended");
     /** Kinds that raise an alert per event (cleared by acknowledging); the others follow a state. */
-    public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised");
-    public static final Set<String> AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised");
+    public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised", "schedule_missed", "run_succeeded", "run_ended");
+    /**
+     * Notify me (29 Nov 2026): anyone who may see an agent can ask to be told, in their own task inbox, when its runs fail
+     * or succeed (rules run_failed / run_succeeded scoped to the agent), or when one run ends (run_ended, scoped to the run,
+     * removed once it has told them). These personal rules need no alerts.manage; their owner lists and removes them.
+     */
+    static final String MINE = "My notice: ";
+    static final Set<String> RUN_ENDS = Set.of("success", "failed", "stopped");
+    /**
+     * schedule_missed (29 Nov 2026): a schedule's run did not start: its time was missed, the previous run was still
+     * going, or starting it failed (its owner disabled, no runner, a licence limit...). A holiday skip is meant, so it
+     * raises nothing. What the scheduler wrote to the audit trail is read.
+     */
+    static final List<String> SCHEDULE_PROBLEMS = List.of("schedule.skip_missed", "schedule.skip_overlap", "schedule.fire");
+    /** Teams recipients: teams:FOLDER/CREDENTIAL/ATTRIBUTE, the Teams address kept in the vault (anyone with it can post). */
+    static final String TEAMS = "teams:[A-Za-z0-9_.\\- ]{1,80}/[A-Za-z0-9_.\\- ]{1,120}/[A-Za-z0-9_.\\- ]{1,80}";
+    public static final Set<String> AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised", "run_succeeded");
     /** Alerts one run may raise: an agent stuck in a loop cannot flood people. */
     public static final int PER_RUN = 20;
     /** At most this many new alerts per rule per check: a storm of failures raises a summary for the rest (up to 1,000 failures a check are read). */
@@ -90,8 +108,11 @@ public final class Alerts {
         if (b.get("notify_to") instanceof List<?> l) for (Object o : l) {
             String s = String.valueOf(o).trim();
             if (s.isEmpty()) continue;
-            if (!s.matches("(role|user):[A-Za-z0-9_.@-]{1,80}") && !s.matches("[^@\\s,]{1,80}@[^@\\s,]{1,200}"))
-                throw new OoaException("CR.BAD_INPUT", "Send to user:NAME, role:NAME or an e-mail address: " + s);
+            if (!s.matches("(role|user):[A-Za-z0-9_.@-]{1,80}") && !s.matches("[^@\\s,]{1,80}@[^@\\s,]{1,200}") && !s.matches(TEAMS))
+                throw new OoaException("CR.BAD_INPUT", "Send to user:NAME, role:NAME, an e-mail address or teams:FOLDER/CREDENTIAL/ATTRIBUTE (the Teams address in the vault): " + s);
+            if (s.startsWith("teams:") && !ctx.consumesVaultFolder(by.username(), by.role(), s.substring(6, s.indexOf('/'))))
+                throw new OoaException("CR.FORBIDDEN", "You may not use the vault folder " + s.substring(6, s.indexOf('/')) + " for the Teams address",
+                        "Ask the folder's owner to add you as a consumer, or keep the Teams address in a vault folder you may use.");
             to.add(s);
         }
         if (to.size() > 30) throw new OoaException("CR.BAD_INPUT", "At most 30 recipients");
@@ -125,6 +146,13 @@ public final class Alerts {
             case "runner_offline" -> { if (db.one("SELECT id FROM devices WHERE id = ?", scope) == null) throw notFound("Runner"); }
             case "queue_overdue" -> { if (db.one("SELECT id FROM queues WHERE id = ?", scope) == null) throw notFound("Work queue"); }
             case "ai_budget" -> { if (db.one("SELECT name FROM model_connections WHERE name = ?", scope) == null) throw notFound("Model connection"); }
+            case "schedule_missed" -> { if (db.one("SELECT id FROM schedules WHERE id = ?", scope) == null) throw notFound("Schedule"); }
+            case "run_succeeded" -> ctx.requirePathAccess(by.username(), by.role(), scope, "view", "watch this agent");
+            case "run_ended" -> {
+                Map<String, Object> run = db.one("SELECT bot_path FROM runs WHERE id = ?", scope);
+                if (run == null) throw notFound("Run");
+                ctx.requirePathAccess(by.username(), by.role(), (String) run.get("bot_path"), "view", "watch this run");
+            }
             default -> { }
         }
     }
@@ -161,9 +189,68 @@ public final class Alerts {
         return sent;
     }
 
+    // ---------- Notify me (personal rules) ----------
+
+    /**
+     * Tells the person in their task inbox: when the agent's runs fail, succeed or either (b.agent, b.on), or when one run
+     * ends (b.run). Needs only that they may see the agent. Asking again for the same thing changes nothing.
+     */
+    public Map<String, Object> notifyMe(User by, Map<String, Object> b, String ip) {
+        String to = "user:" + by.username();
+        List<String[]> wanted = new ArrayList<>();   // {kind, scope, label}
+        if (b.get("run") instanceof String run && !run.isBlank()) {
+            checkScope(by, "run_ended", run.strip());
+            Map<String, Object> r = db.one("SELECT bot_path FROM runs WHERE id = ?", run.strip());
+            wanted.add(new String[] {"run_ended", run.strip(), name((String) r.get("bot_path")) + " (this run) ends"});
+        } else if (b.get("agent") instanceof String agent && !agent.isBlank()) {
+            String on = String.valueOf(b.getOrDefault("on", "failure"));
+            if (!Set.of("failure", "success", "either").contains(on)) throw new OoaException("CR.BAD_INPUT", "on is failure, success or either");
+            ctx.requirePathAccess(by.username(), by.role(), agent.strip(), "view", "be told about this agent");
+            if (!on.equals("success")) wanted.add(new String[] {"run_failed", agent.strip(), name(agent.strip()) + " fails"});
+            if (!on.equals("failure")) wanted.add(new String[] {"run_succeeded", agent.strip(), name(agent.strip()) + " succeeds"});
+        } else throw new OoaException("CR.BAD_INPUT", "Give the agent (and on: failure, success or either) or the run to be told about");
+        List<String> ids = new ArrayList<>();
+        for (String[] w : wanted) {
+            Map<String, Object> have = db.one("SELECT id FROM alert_rules WHERE kind = ? AND scope = ? AND notify_to = ? AND created_by = ?", w[0], w[1], to, by.username());
+            if (have != null) { ids.add((String) have.get("id")); continue; }
+            String id = id("alrule");
+            db.update("INSERT INTO alert_rules (id, name, kind, scope, threshold, window_minutes, notify_to, webhook_url, severity, enabled, created_by, created, updated, updated_by, last_checked) "
+                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, MINE + w[2], w[0], w[1], null, null, to, null, "warning", true, by.username(), now(), now(), by.username(), now());
+            ctx.audit(by.username(), "alert.notify_me", "alert_rule", id, Map.of("kind", w[0], "scope", w[1]), "ok", ip);
+            ids.add(id);
+        }
+        return Map.of("ids", ids, "notices", mine(by));
+    }
+
+    /** The person's own notices: what each tells them about. */
+    public List<Map<String, Object>> mine(User by) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id, name, kind, scope, created FROM alert_rules WHERE created_by = ? AND notify_to = ? ORDER BY created",
+                by.username(), "user:" + by.username())) {
+            if (!String.valueOf(r.get("name")).startsWith(MINE)) continue;
+            Map<String, Object> m = new LinkedHashMap<>(r);
+            m.put("name", String.valueOf(r.get("name")).substring(MINE.length()));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** Removes one of the person's own notices. */
+    public void removeMine(User by, String id, String ip) {
+        Map<String, Object> r = db.one("SELECT name FROM alert_rules WHERE id = ? AND created_by = ? AND notify_to = ?", id, by.username(), "user:" + by.username());
+        if (r == null || !String.valueOf(r.get("name")).startsWith(MINE)) throw notFound("Notice");
+        db.update("DELETE FROM alert_rules WHERE id = ?", id);
+        db.update("UPDATE alerts SET status = 'cleared', cleared = ? WHERE rule_id = ? AND status <> 'cleared'", now(), id);
+        ctx.audit(by.username(), "alert.notify_me.remove", "alert_rule", id, null, "ok", ip);
+    }
+
     // ---------- alerts ----------
 
-    /** Alerts, newest first: status open (the default), acknowledged, cleared or all; rule; paged. */
+    /**
+     * Alerts, newest first: status open (the default), acknowledged, cleared or all; rule; severity (critical or
+     * warning); q, words in the message, rule or subject; paged by limit and offset. more says a next page exists
+     * (Phase 3.1: the console pages the list, so its filters are applied here, not to one page in the browser).
+     */
     public Map<String, Object> list(User by, Map<String, String> q) {
         ctx.require(by, "analytics.view", "view alerts");
         List<String> conds = new ArrayList<>();
@@ -171,19 +258,27 @@ public final class Alerts {
         String status = q.getOrDefault("status", "open");
         if (Set.of("open", "acknowledged", "cleared").contains(status)) { conds.add("status = ?"); p.add(status); }
         if (q.get("rule") != null && !q.get("rule").isBlank()) { conds.add("rule_id = ?"); p.add(q.get("rule")); }
+        if (Set.of("critical", "warning").contains(q.getOrDefault("severity", ""))) { conds.add("severity = ?"); p.add(q.get("severity")); }
+        String words = q.getOrDefault("q", "").trim().toLowerCase(Locale.ROOT);
+        if (!words.isEmpty()) {
+            conds.add("(LOWER(COALESCE(message, '')) LIKE ? OR LOWER(COALESCE(rule_name, '')) LIKE ? OR LOWER(COALESCE(subject_label, '')) LIKE ? OR LOWER(COALESCE(subject, '')) LIKE ?)");
+            String like = "%" + words + "%";
+            p.addAll(List.of(like, like, like, like));
+        }
         String where = conds.isEmpty() ? "" : " WHERE " + String.join(" AND ", conds);   // constant conditions with ? placeholders
         int limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100))), offset = Math.max(0, intOr(q.get("offset"), 0));
         List<Map<String, Object>> out = new ArrayList<>();
         int skipped = 0;
-        for (Map<String, Object> a : db.query("SELECT * FROM alerts" + where + " ORDER BY raised DESC LIMIT " + (limit + offset + 500), p.toArray())) {
+        boolean more = false;
+        for (Map<String, Object> a : db.query("SELECT * FROM alerts" + where + " ORDER BY raised DESC, id DESC LIMIT " + (limit + offset + 500), p.toArray())) {
             if (a.get("bot_path") != null && !ctx.mayView(by, (String) a.get("bot_path"))) continue;
             if (skipped++ < offset) continue;
+            if (out.size() >= limit) { more = true; break; }   // one more the person may see: there is a next page
             Map<String, Object> m = new LinkedHashMap<>(a);
             if (a.get("delivery") instanceof String d && !d.isBlank()) { try { m.put("delivery", JsonLite.parse(d)); } catch (RuntimeException ignored) { } }
             out.add(m);
-            if (out.size() >= limit) break;
         }
-        return Map.of("alerts", out, "open", ctx.count("SELECT COUNT(*) AS n FROM alerts WHERE status = 'open'"));
+        return Map.of("alerts", out, "open", ctx.count("SELECT COUNT(*) AS n FROM alerts WHERE status = 'open'"), "more", more);
     }
 
     /** Marks alerts as seen: an event alert is then done; a state alert stays until its state ends. */
@@ -233,6 +328,39 @@ public final class Alerts {
                         + " ORDER BY finished LIMIT 1000", scope == null ? new Object[] {since, now} : new Object[] {since, now, scope}))
                     hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), name((String) r.get("bot_path")) + " failed" + errorText(r.get("error")),
                             "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+            }
+            case "run_succeeded" -> {
+                for (Map<String, Object> r : db.query("SELECT id, bot_path FROM runs WHERE status = 'success' AND finished > ? AND finished <= ?" + (scope == null ? "" : " AND bot_path = ?")
+                        + " ORDER BY finished LIMIT 1000", scope == null ? new Object[] {since, now} : new Object[] {since, now, scope}))
+                    hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), name((String) r.get("bot_path")) + " finished successfully",
+                            "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+            }
+            case "run_ended" -> {   // one run: told once when it ends, however it ends (it may have ended before the check)
+                Map<String, Object> r = scope == null ? null : db.one("SELECT id, bot_path, status, error FROM runs WHERE id = ?", scope);
+                if (r != null && RUN_ENDS.contains(String.valueOf(r.get("status")))) {
+                    String st = String.valueOf(r.get("status"));
+                    hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), name((String) r.get("bot_path")) + (st.equals("success") ? " finished successfully"
+                            : st.equals("failed") ? " failed" + errorText(r.get("error")) : " ended: " + st.replace('_', ' ')), "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+                } else if (r == null) db.update("DELETE FROM alert_rules WHERE id = ?", rule.get("id"));   // the run is gone: nothing to wait for
+            }
+            case "schedule_missed" -> {
+                for (Map<String, Object> r : db.query("SELECT seq, object_id, action, details, result FROM audit WHERE action IN (?,?,?) AND ts > ? AND ts <= ?"
+                        + (scope == null ? "" : " AND object_id = ?") + " ORDER BY seq LIMIT 1000",
+                        scope == null ? new Object[] {SCHEDULE_PROBLEMS.get(0), SCHEDULE_PROBLEMS.get(1), SCHEDULE_PROBLEMS.get(2), since, now}
+                                : new Object[] {SCHEDULE_PROBLEMS.get(0), SCHEDULE_PROBLEMS.get(1), SCHEDULE_PROBLEMS.get(2), since, now, scope})) {
+                    String action = (String) r.get("action");
+                    if (action.equals("schedule.fire") && !"failed".equals(r.get("result"))) continue;
+                    String sid = (String) r.get("object_id");
+                    Map<String, Object> s = db.one("SELECT name, bot_path FROM schedules WHERE id = ?", sid);
+                    String label = s == null ? sid : String.valueOf(s.get("name"));
+                    String why = switch (action) {
+                        case "schedule.skip_missed" -> "its time was missed (the server was off or busy) and it is set to skip missed runs";
+                        case "schedule.skip_overlap" -> "the previous run was still going and it is set to skip overlapping runs";
+                        default -> "it could not be started" + detailText(r.get("details"));
+                    };
+                    hits.add(new Hit("audit:" + r.get("seq"), label, "Schedule " + label + " did not run: " + why, "#/schedules",
+                            s == null ? null : (String) s.get("bot_path")));
+                }
             }
             case "failure_rate" -> {
                 Instant from = now.minus(Duration.ofMinutes(window));
@@ -338,6 +466,7 @@ public final class Alerts {
             raised++;
         }
         if (held > 0) insert(rule, "burst@" + now, String.valueOf(rule.get("name")), held + (held == 1 ? " more alert" : " more alerts") + " of this rule held back: look at the agents' runs", "#/activity?tab=completed&status=failed", null, now);
+        if (kind.equals("run_ended") && !hits.isEmpty()) db.update("DELETE FROM alert_rules WHERE id = ?", ruleId);   // a one-run notice has told
         if (!event)
             for (Map<String, Object> a : db.query("SELECT id, subject FROM alerts WHERE rule_id = ? AND status <> 'cleared'", ruleId))
                 if (!current.contains((String) a.get("subject"))) db.update("UPDATE alerts SET status = 'cleared', cleared = ? WHERE id = ?", now, a.get("id"));
@@ -359,8 +488,8 @@ public final class Alerts {
 
     /** Sends an alert to the rule's inbox recipients, e-mail addresses and webhook; says what was sent and what was not. */
     private Map<String, Object> deliver(Map<String, Object> rule, String alertId, String message, String link, String bot) {
-        List<String> inbox = new ArrayList<>(), mail = new ArrayList<>();
-        for (String t : csv(rule.get("notify_to"))) if (t.startsWith("user:") || t.startsWith("role:")) inbox.add(t); else mail.add(t);
+        List<String> inbox = new ArrayList<>(), mail = new ArrayList<>(), teams = new ArrayList<>();
+        for (String t : csv(rule.get("notify_to"))) if (t.startsWith("user:") || t.startsWith("role:")) inbox.add(t); else if (t.startsWith("teams:")) teams.add(t.substring(6)); else mail.add(t);
         String title = ("critical".equals(rule.get("severity")) ? "Critical alert: " : "Alert: ") + rule.get("name");
         Map<String, Object> sent = new LinkedHashMap<>();
         if (!inbox.isEmpty()) {
@@ -369,12 +498,24 @@ public final class Alerts {
             sent.put("inbox", inbox);
         }
         if (!mail.isEmpty()) {
-            if (!ctx.mailConfigured()) { sent.put("not_emailed", mail); sent.put("note", "E-mail is not set up (Administration > Settings > E-mail)"); }
+            if (!ctx.mailConfigured()) { sent.put("not_emailed", mail); sent.put("note", "E-mail is not set up (Manage > Settings > E-mail)"); }
             else {
-                try { ctx.sendMail(mail, title, message + "\n\nOpen ONEOFFICEAUTOMATION One CommandCenter to see it (Operational Insights > Alerts)."); sent.put("emailed", mail); }
+                try { ctx.sendMail(mail, title, message + "\n\nOpen ONEOFFICEAUTOMATION One CommandCenter to see it (Monitor > Alerts)."); sent.put("emailed", mail); }
                 catch (OoaException e) { sent.put("not_emailed", mail); sent.put("note", e.getMessage()); }
             }
         }
+        List<String> teamsSent = new ArrayList<>(), teamsNot = new ArrayList<>();
+        for (String ref : teams) {
+            String url;
+            try { url = ctx.systemCredential(ref); }
+            catch (OoaException e) { teamsNot.add(ref); sent.put("teams_note", "The Teams address in the vault (" + ref + ") cannot be read: " + e.getMessage()); continue; }
+            if (url == null || !url.trim().startsWith("https://")) { teamsNot.add(ref); sent.put("teams_note", "The vault value " + ref + " is not an https address"); continue; }
+            Object base = ctx.setting("public_url");
+            post(url.trim(), alertId, teamsCard(title, message, rule, link, bot, base == null ? "" : String.valueOf(base)));
+            teamsSent.add(ref);
+        }
+        if (!teamsSent.isEmpty()) sent.put("teams", teamsSent);
+        if (!teamsNot.isEmpty()) sent.put("not_teams", teamsNot);
         if (rule.get("webhook_url") instanceof String url && !url.isBlank()) {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("alert_id", alertId); body.put("rule", rule.get("name")); body.put("kind", rule.get("kind")); body.put("severity", rule.get("severity"));
@@ -383,6 +524,32 @@ public final class Alerts {
             sent.put("webhook", "sent in the background");
         }
         return sent;
+    }
+
+    /**
+     * A Microsoft Teams message with an Adaptive Card, as Teams Workflows ("When a Teams webhook request is received") and
+     * incoming webhooks take it: the title in red for critical alerts, the message, the rule and agent, and a button to
+     * the alert in One CommandCenter when its address is known.
+     */
+    public static Map<String, Object> teamsCard(String title, String message, Map<String, Object> rule, String link, String bot, String publicUrl) {
+        List<Object> facts = new ArrayList<>();
+        facts.add(Map.of("title", "Rule", "value", String.valueOf(rule.get("name"))));
+        facts.add(Map.of("title", "Severity", "value", "critical".equals(rule.get("severity")) ? "Critical" : "Warning"));
+        if (bot != null) facts.add(Map.of("title", "Agent", "value", name(bot)));
+        facts.add(Map.of("title", "Raised", "value", now().toString()));
+        List<Object> body = new ArrayList<>();
+        body.add(new LinkedHashMap<>(Map.of("type", "TextBlock", "text", title, "weight", "Bolder", "size", "Medium", "wrap", true,
+                "color", "critical".equals(rule.get("severity")) ? "Attention" : "Warning")));
+        body.add(Map.of("type", "TextBlock", "text", message, "wrap", true));
+        body.add(Map.of("type", "FactSet", "facts", facts));
+        Map<String, Object> card = new LinkedHashMap<>();
+        card.put("type", "AdaptiveCard");
+        card.put("$schema", "http://adaptivecards.io/schemas/adaptive-card.json");
+        card.put("version", "1.4");
+        card.put("body", body);
+        String base = publicUrl == null ? "" : publicUrl.trim().replaceAll("/+$", "");   // Settings > public_url
+        if (link != null && !base.isBlank()) card.put("actions", List.of(Map.of("type", "Action.OpenUrl", "title", "Open in One CommandCenter", "url", base + "/next/" + link)));
+        return Map.of("type", "message", "attachments", List.of(Map.of("contentType", "application/vnd.microsoft.card.adaptive", "content", card)));
     }
 
     /** Posts to the webhook in the background (3 attempts, like run callbacks); the outcome is audited, never raised. */
@@ -423,6 +590,13 @@ public final class Alerts {
             if (e instanceof Map<?, ?> m) return ": " + (m.get("code") != null ? m.get("code") + " " : "") + (m.get("message") != null ? m.get("message") : "");
         } catch (RuntimeException ignored) { }
         return ": " + error;
+    }
+
+    /** ": why" from an audit entry's details (text or JSON), empty when there is none. */
+    static String detailText(Object details) {
+        if (details == null || String.valueOf(details).isBlank()) return "";
+        String d = String.valueOf(details);
+        return ": " + (d.length() > 300 ? d.substring(0, 300) : d);
     }
 
     private static List<String> csv(Object v) {

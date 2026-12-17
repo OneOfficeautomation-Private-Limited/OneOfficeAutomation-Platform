@@ -2,13 +2,14 @@ import "./consoleApi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CodePolicy, CrApi, CrUser, ModelConnection, RepoFolder } from "../../api/cr";
 import type { Policy } from "./consoleApi";
-import { Button, HelpButton, Menu, Select, TextArea, TextInput, type HelpTopic, PageError } from "../../components";
+import { Button, ChoiceFilter, DateRange, HelpButton, Menu, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, rangeParams, type DateRangeValue, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "../../console/ListParts";
 import { CodeRules, codeReportCsv, ruleText, rulesToSave } from "../../console/RepoTools";
 import { PageIntro } from "../../shell/PageIntro";
+import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
 /**
- * Administration > Policies, as AA's (item 5, drawn on the design canvas and approved 1 Nov 2026): named policies given
+ * Manage > Policies (item 5, drawn on the design canvas and approved 1 Nov 2026): named policies given
  * to folders. A folder uses its own policy of a kind, or the nearest folder's above it; one of each kind per folder.
  * Code analysis policies hold the rules agents are checked against at check-in, and whether errors stop it; folders with
  * none use Default code analysis (the policy that was a dialog under Automation). Seeing needs repo.view; changing,
@@ -17,7 +18,11 @@ import { PageIntro } from "../../shell/PageIntro";
  * masked, only the model connections ticked, and answers checked for harmful content (logged, or the step stopped).
  */
 type Toxicity = { action: "off" | "log" | "block"; level: "low" | "medium" | "high"; terms: string[] };
-type Guardrails = { mask: boolean; mask_kinds?: string[]; models: string[]; content: "off" | "log" | "block"; toxicity?: Toxicity };
+/** Phase 4.7 (Q11): a tool-call rule; the first that matches a tool decides, no match allows it. */
+type ToolRule = { tool: string; action: "allow" | "log" | "block" | "ask" };
+type Guardrails = { mask: boolean; mask_kinds?: string[]; models: string[]; content: "off" | "log" | "block"; toxicity?: Toxicity;
+  injection?: "off" | "log" | "block"; tool_rules?: ToolRule[]; approvers?: string; data_regions?: string[] };
+const TOOL_ACTIONS: Record<ToolRule["action"], string> = { allow: "Allow", log: "Allow and log", ask: "Ask a person first", block: "Block (the step stops)" };
 const TOXICITY_LEVELS: Record<Toxicity["level"], string> = { high: "High: threats, self-harm and hate", medium: "Medium: also insults and explicit content", low: "Low: also swearing" };
 /** The kinds of personal data a policy can mask (LlmClient.MASK_KINDS). */
 const MASK_KINDS: [string, string][] = [["names", "Names and places (with a Presidio analyzer set on the model connection)"], ["contacts", "E-mail addresses and phone numbers"],
@@ -49,6 +54,11 @@ const HELP_POLICY: HelpTopic = {
     { name: "Mask personal data", text: "AI guardrails: contact details, ID, account and card numbers are replaced before they reach a model, and put back in the answer. AI steps cannot switch it off." },
     { name: "Models agents may use", text: "AI guardrails: only the model connections ticked; a step asking for another, or with a model typed on it, stops with a clear message. None ticked: any model." },
     { name: "Content check", text: "AI guardrails: Log only notes a harmful answer in the run log; Block stops the step. It uses the model provider's moderation service (OpenAI and Azure OpenAI)." },
+    { name: "Prompt injection", text: "AI guardrails: checks what reaches an AI agent (its goal and instructions, outside tools' descriptions, every tool result) for text that tries to take it over. Log only notes it in the run; Block stops the step. It runs on the runner, without any outside service." },
+    { name: "Tool rules", text: "AI guardrails: what an AI agent may do with each tool: allow, allow and log, ask a person first, or block. The first rule that matches a tool decides; a tool no rule matches is allowed." },
+    { name: "Approvers", text: "AI guardrails: who is asked when a tool rule says Ask a person first, or a tool needs approval, and the AI agent step names nobody (user:NAME or role:NAME)." },
+    { name: "Allowed data regions", text: "AI guardrails: the data regions (where the provider keeps the data, set on each model connection) the folder's AI steps may use. "
+      + "A connection outside them, or with no data region, goes to its fallback in an allowed region, or the step stops. None ticked: any data region." },
     { name: "Folders", text: "Add the folders the policy applies to; sub-folders follow it too. A folder can have one policy of each kind." },
     { name: "Save changes", text: "Saves the policy. It is used from the next check-in or analysis; every change is recorded in the Audit Trail." },
   ] };
@@ -59,7 +69,10 @@ const summary = (p: Policy) => {
   if (p.kind === "ai") {
     const g = p.rules as unknown as Guardrails;
     return [g.mask ? (g.mask_kinds && g.mask_kinds.length < MASK_KINDS.length ? "masks " + g.mask_kinds.length + " kinds of personal data" : "masks personal data") : "no masking", g.models?.length ? g.models.length + " model" + (g.models.length === 1 ? "" : "s") + " allowed" : "any model",
-      g.content === "block" ? "blocks harmful answers" : g.content === "log" ? "logs harmful answers" : "no content check"].join(" · ");
+      g.content === "block" ? "blocks harmful answers" : g.content === "log" ? "logs harmful answers" : "no content check",
+      ...(g.injection === "block" ? ["blocks prompt injection"] : g.injection === "log" ? ["logs prompt injection"] : []),
+      ...(g.tool_rules?.length ? [g.tool_rules.length + " tool rule" + (g.tool_rules.length === 1 ? "" : "s")] : []),
+      ...(g.data_regions?.length ? ["data in " + g.data_regions.join(", ")] : [])].join(" · ");
   }
   const on = Object.values(p.rules.rules ?? {}).filter((r) => r.enabled).length, all = Object.keys(p.rules.rules ?? {}).length;
   return on + " of " + all + " rules on · " + (p.rules.enforce_at_checkin ? "errors stop check-in" : "findings shown only");
@@ -76,7 +89,7 @@ export function Policies({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const load = useCallback(() => { api.policies().then((l) => { setList(l); setError(null); }, (e) => setError(message(e))); }, [api]);
   useEffect(() => { load(); }, [load]);
   const text = q.trim().toLowerCase();
-  const shown = (list ?? []).filter((p) => (!kind || p.kind === kind) && (!text || (p.name + " " + p.folders.join(" ")).toLowerCase().includes(text)));
+  const shown = (list ?? []).filter((p) => choiceHas(kind, p.kind) && (!text || (p.name + " " + p.folders.join(" ")).toLowerCase().includes(text)));
   const remove = async (p: Policy) => {
     setAsking(null);
     try { await api.deletePolicy(p.id); onNotice("Deleted the policy " + p.name + "."); load(); } catch (e) { setError(message(e)); }
@@ -89,20 +102,19 @@ export function Policies({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-policies-title">
       <header className="cc-list-head">
-        <h1 id="cc-policies-title">Policies</h1>
+        <PageTitle id="cc-policies-title" name="Policies" />
         <HelpButton topic={HELP} /><PageIntro k="page:policies" />
         {list && <span className="cc-list-count">{list.length} polic{list.length === 1 ? "y" : "ies"} · rules agents follow, given to folders</span>}
         <span className="ov-fill" />
         {edit && <Menu label="Create policy" title="Create policy" trigger={<Button kind="primary">Create policy ▾</Button>}
           items={[{ key: "code", label: "Code analysis policy", description: "Rules agents are checked against at check-in", onSelect: () => setOpen("code") },
             { key: "ai", label: "AI guardrails policy", description: "Masking, models allowed and content check for AI steps", onSelect: () => setOpen("ai") }]} />}
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <span className="cc-list-search"><TextInput type="search" aria-label="Search policies" placeholder="Search policies" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-          <span className={"cc-chip" + (kind ? " is-on" : "")}><Select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}
-            options={[{ value: "", label: "Kind: Any" }, ...Object.entries(KINDS).map(([value, l]) => ({ value, label: "Kind: " + l }))]} /></span>
+          <ChoiceFilter label="Kind" value={choicesOf(kind)} onChange={(v) => setKind(choiceText(v))} options={Object.entries(KINDS).map(([value, label]) => ({ value, label }))} />
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Policies list tools">
           <Button kind="plain" onClick={() => codeReportCsv(api).catch((e) => setError(message(e)))}>Report (CSV)</Button>
@@ -205,6 +217,7 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
             {!models.length && <p className="cc-none">No model connections yet.</p>}
             <p className="cc-list-hint">{guard.models.length ? "Any other model stops the step with a clear message." : "None ticked: any model."}</p>
           </fieldset>
+          <DataRegions chosen={guard.data_regions ?? []} models={models} edit={edit} onChange={(data_regions) => setGuard({ ...guard, data_regions })} />
           <label className="cc-role-field">Content check<Select disabled={!edit} value={guard.content} onChange={(e) => setGuard({ ...guard, content: e.target.value as Guardrails["content"] })}
             options={Object.entries(CONTENT).map(([value, label]) => ({ value, label }))} /></label>
           <p className="cc-list-hint">Checks answers for harmful content with the provider's moderation service: Log only notes it in the run log, Block stops the step.</p>
@@ -220,6 +233,14 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
               </>}
               <p className="cc-list-hint">Rates every AI step's prompt and answer with any model provider, without sending them anywhere else: Log only notes it in the run log, Block stops the step. Blocked terms always count as high.</p>
             </fieldset>; })()}
+          <label className="cc-role-field">Prompt injection<Select disabled={!edit} value={guard.injection ?? "off"} onChange={(e) => setGuard({ ...guard, injection: e.target.value as Guardrails["injection"] })}
+            options={Object.entries(CONTENT).map(([value, label]) => ({ value, label }))} /></label>
+          <p className="cc-list-hint">Checks an AI agent's goal and instructions, the descriptions of outside tools and every tool result for text that tries to take the agent over
+            (new instructions, asking for its instructions, a new role, hidden text, sending data to an address). Log only notes it in the run; Block stops the step. Nothing is sent anywhere else.</p>
+          <ToolRules rules={guard.tool_rules ?? []} edit={edit} onChange={(tool_rules) => setGuard({ ...guard, tool_rules })} />
+          <label className="cc-role-field">Approvers (user:NAME or role:NAME, separated by commas)<TextInput disabled={!edit} value={guard.approvers ?? ""} placeholder="role:supervisor"
+            onChange={(e) => setGuard({ ...guard, approvers: e.target.value })} /></label>
+          <p className="cc-list-hint">Asked in their Task inbox when a tool rule says Ask a person first, or a tool needs approval, and the AI agent step names no approvers of its own.</p>
         </div>
           : pol ? <CodeRules pol={pol} text={text} edit={edit} onPol={setPol} onText={setText} /> : <p className="cc-none" role="status">Loading…</p>}
       </div>}
@@ -242,17 +263,72 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
   );
 }
 
+/**
+ * 4.8 (Q14): the data regions a folder's AI steps may use: those the model connections name, any already chosen, and any
+ * other typed (an open list; names are compared without regard to case).
+ */
+function DataRegions({ chosen, models, edit, onChange }: { chosen: string[]; models: ModelConnection[]; edit: boolean; onChange: (r: string[]) => void }) {
+  const [other, setOther] = useState("");
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const named = [...new Set(models.map((m) => m.data_region).filter((r): r is string => !!r))];
+  const all = [...named, ...chosen.filter((c) => !named.some((n) => same(n, c)))];
+  const add = () => { const r = other.trim(); if (r && !chosen.some((c) => same(c, r))) onChange([...chosen, r]); setOther(""); };
+  return <fieldset className="cc-guard-models"><legend>Allowed data regions</legend>
+    {all.map((r) => { const used = models.filter((m) => m.data_region && same(m.data_region, r)).map((m) => m.name);
+      return <label key={r} className="st-check-line"><input type="checkbox" disabled={!edit} checked={chosen.some((c) => same(c, r))}
+        onChange={(e) => onChange(e.target.checked ? [...chosen, r] : chosen.filter((c) => !same(c, r)))} /> {r} <span className="cc-none">({used.length ? used.join(", ") : "no model connection yet"})</span></label>; })}
+    {!all.length && <p className="cc-none">No model connection names a data region yet.</p>}
+    {edit && <div className="cc-inline">
+      <TextInput aria-label="Other data region" value={other} maxLength={60} placeholder="Other region" onChange={(e) => setOther(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+      <Button kind="secondary" disabled={!other.trim()} onClick={add}>Add region</Button>
+    </div>}
+    <p className="cc-list-hint">{chosen.length ? "A call to a model connection outside these regions, or with no data region, goes to its fallback in one of them, or the step stops."
+      : "None ticked: any data region."}</p>
+  </fieldset>;
+}
+
+/** Q11: the tool rules of an AI guardrails policy, in order; the first that matches a tool decides. */
+function ToolRules({ rules, edit, onChange }: { rules: ToolRule[]; edit: boolean; onChange: (r: ToolRule[]) => void }) {
+  const set = (i: number, r: Partial<ToolRule>) => onChange(rules.map((x, j) => j === i ? { ...x, ...r } : x));
+  const move = (i: number, by: number) => { const r = [...rules]; const [x] = r.splice(i, 1); r.splice(i + by, 0, x); onChange(r); };
+  return <fieldset className="cc-guard-models"><legend>Tool rules</legend>
+    <table className="st-table" aria-label="Tool rules">
+      <thead><tr><th scope="col">Order</th><th scope="col">Tool</th><th scope="col">What to do</th><th scope="col"><span className="st-sr">Change</span></th></tr></thead>
+      <tbody>{rules.map((r, i) => <tr key={i}>
+        <td>{i + 1}</td>
+        <td><TextInput disabled={!edit} aria-label={"Tool of rule " + (i + 1)} value={r.tool} placeholder="Finance/Payments/" onChange={(e) => set(i, { tool: e.target.value })} /></td>
+        <td><Select disabled={!edit} aria-label={"What to do, rule " + (i + 1)} value={r.action} onChange={(e) => set(i, { action: e.target.value as ToolRule["action"] })}
+          options={Object.entries(TOOL_ACTIONS).map(([value, label]) => ({ value, label }))} /></td>
+        <td className="cc-inline">{edit && <>
+          <Button kind="plain" disabled={i === 0} aria-label={"Move rule " + (i + 1) + " up"} onClick={() => move(i, -1)}>Up</Button>
+          <Button kind="plain" disabled={i === rules.length - 1} aria-label={"Move rule " + (i + 1) + " down"} onClick={() => move(i, 1)}>Down</Button>
+          <Button kind="plain" aria-label={"Remove rule " + (i + 1)} onClick={() => onChange(rules.filter((_, j) => j !== i))}>Remove</Button></>}</td>
+      </tr>)}
+        {!rules.length && <tr><td colSpan={4} className="cc-none">No tool rules: AI agents may use every tool their step gives them.</td></tr>}</tbody>
+    </table>
+    {edit && <Button kind="secondary" onClick={() => onChange([...rules, { tool: "", action: "ask" }])}>Add rule</Button>}
+    <p className="cc-list-hint">The first rule that matches a tool decides; a tool no rule matches is allowed. A tool is an agent id, an agent path, a folder (end it with /),
+      mcp:NAME or a2a:NAME (an outside tool), mcp:* or a2a:* (all of them), knowledge (knowledge searches), form (forms shown to a person), or * for every tool.
+      Block stops the step; Ask a person first waits for the approvers' answer, and no answer is no.</p>
+  </fieldset>;
+}
+
+/** Why an AI guardrails policy stopped a step, by the error code (Phase 4.7 adds toxicity, prompt injection and tool rules; 4.8 data regions). */
+const STOP_WHY: Record<string, string> = { "AI.MODEL_NOT_ALLOWED": "A model not allowed", "AI.CONTENT_FLAGGED": "An answer flagged as harmful",
+  "AI.TOXIC_PROMPT": "Toxic language in a prompt", "AI.TOXIC_ANSWER": "Toxic language in an answer", "AI.PROMPT_INJECTION": "Prompt injection",
+  "AI.TOOL_BLOCKED": "A tool blocked by a tool rule", "AI.REGION_NOT_ALLOWED": "A data region not allowed" };
+
 /** An AI guardrails policy's What it stopped: the steps it stopped and the personal data it masked, over a period. */
 function Stopped({ api, policy }: { api: CrApi; policy: Policy }) {
-  const [days, setDays] = useState("30");
+  const [range, setRange] = useState<DateRangeValue>({ key: "30d" });
   const [s, setS] = useState<Awaited<ReturnType<CrApi["policyStopped"]>> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setS(null); api.policyStopped(policy.id, days).then((r) => { setS(r); setError(null); }, (e) => setError(message(e))); }, [api, policy.id, days]);
+  useEffect(() => { setS(null); api.policyStopped(policy.id, rangeParams(range)).then((r) => { setS(r); setError(null); }, (e) => setError(message(e))); }, [api, policy.id, range]);
   const masked = s ? Object.entries(s.masked).sort((a, b) => b[1] - a[1]) : [];
   return <div className="cc-agent-tab">
     <div className="cc-list-filters" role="group" aria-label="Period">
-      <span className="cc-chip"><Select aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)}
-        options={[["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last year"]].map(([value, label]) => ({ value, label }))} /></span>
+      <DateRange label="Period" value={range} onChange={setRange} choices={["today", "yesterday", "7d", "30d", "90d", "365d", "month", "last-month", "custom"]} />
     </div>
     {error && <PageError text={error} />}
     {!s && !error && <p className="cc-none" role="status">Loading…</p>}
@@ -266,7 +342,7 @@ function Stopped({ api, policy }: { api: CrApi; policy: Policy }) {
         <tbody>{masked.map(([k, v]) => <tr key={k}><td>{ENTITY[k] ?? k}</td><td>{v}</td></tr>)}</tbody></table>}
       <table className="st-table" aria-label="Steps stopped"><thead><tr><th scope="col">Event time</th><th scope="col">Agent</th><th scope="col">Why</th><th scope="col">Run</th></tr></thead>
         <tbody>{s.stopped.map((x) => <tr key={x.run_id}><td>{new Date(x.created).toLocaleString()}</td><td>{x.agent.replace(/\.(flow|process)\.json$/, "")}</td>
-          <td title={x.message}>{x.code === "AI.MODEL_NOT_ALLOWED" ? "A model not allowed" : "An answer flagged as harmful"}</td>
+          <td title={x.message}>{STOP_WHY[x.code] ?? x.code}</td>
           <td><a href={"#/activity?run=" + encodeURIComponent(x.run_id)}>{x.run_id.slice(0, 12)}…</a></td></tr>)}
           {!s.stopped.length && <tr><td colSpan={4} className="cc-none">Nothing stopped in the period.</td></tr>}</tbody></table>
     </>}

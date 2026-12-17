@@ -13,7 +13,7 @@ ERP" agent or a "book one invoice" agent that several parent agents use.
 6. [Open the child, and find the way back](#6-open-the-child-and-find-the-way-back)
 7. [Which agents run this one: the "Run by" note](#7-which-agents-run-this-one-the-run-by-note)
 8. [Test child agents](#8-test-child-agents)
-9. [Child agents in One CommandCenter](#9-child-agents-in-one-command-center)
+9. [Child agents in One CommandCenter](#9-child-agents-in-one-commandcenter)
 10. [If it goes wrong](#10-if-it-goes-wrong)
 11. [Related guides](#related-guides)
 

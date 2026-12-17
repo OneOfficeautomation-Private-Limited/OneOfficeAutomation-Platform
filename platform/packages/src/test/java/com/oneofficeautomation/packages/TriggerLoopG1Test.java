@@ -16,7 +16,7 @@ import static com.oneofficeautomation.packages.TriggerLoopTest.later;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G1 (AA parity, 21 Nov 2026): the trigger loop's new events (files changed, gone or renamed; windows opening and
+ * G1 (21 Nov 2026): the trigger loop's new events (files changed, gone or renamed; windows opening and
  * closing; services changing state; new or changed items of any loop type or list command) and interrupt rules that
  * fire on any condition. Desktop and service states are fakes; files are real.
  */

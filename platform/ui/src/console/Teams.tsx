@@ -3,10 +3,10 @@ import type { CrApi, CrPerson, CrTeam, CrUser } from "../api/cr";
 import { Button, Field, HelpButton, Select, TextInput, type HelpTopic, reportMinor, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Administration > Teams. AA has no teams of its own (it maps directory groups to roles); this follows UiPath's groups
- * and Blue Prism's team-based access (checked against their docs, 31 Oct 2026): a team is named team:NAME in agent
+ * Manage > Teams: groups with team-based access (reviewed 31 Oct 2026): a team is named team:NAME in agent
  * folder permissions, vault folders and work queues, so adding someone gives them all of it. The list shows leads,
  * members and where each team is used (an access review); a team opens with its members, which administrators and
  * the team's leads change (only administrators appoint or remove leads, as GitHub's maintainers).
@@ -93,12 +93,12 @@ export function Teams({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-teams-title">
       <header className="cc-list-head">
-        <h1 id="cc-teams-title">Teams</h1>
+        <PageTitle id="cc-teams-title" name="Teams" />
         <HelpButton topic={HELP} /><PageIntro k="page:teams" />
         {teams && <span className="cc-list-count">{teams.length} team{teams.length === 1 ? "" : "s"} · {inTeams} {inTeams === 1 ? "person" : "people"} in them</span>}
         <span className="ov-fill" />
         {admin && <Button kind="primary" onClick={() => setPage({ team: null })}>Create team</Button>}
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">

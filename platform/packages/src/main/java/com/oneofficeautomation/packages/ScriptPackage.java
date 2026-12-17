@@ -120,7 +120,7 @@ public final class ScriptPackage {
     private static final String D_INPUT = "Text sent to the script's standard input (e.g. JSON).";
 
     /**
-     * G1 (AA parity): If a script succeeded. Runs the script as its Run step would and is true when it ends with exit
+     * G1: If a script succeeded. Runs the script as its Run step would and is true when it ends with exit
      * code 0, false when it ends with another code; a script that cannot start (no interpreter, no file) or runs past its
      * time limit stops the step, as it is not an answer about the script.
      */

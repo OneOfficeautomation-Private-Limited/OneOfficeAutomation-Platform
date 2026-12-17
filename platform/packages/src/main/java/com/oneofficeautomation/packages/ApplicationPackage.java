@@ -76,7 +76,7 @@ public final class ApplicationPackage {
     /** The default value of an App Paths registry key (the program's full path), or null. */
     private static String appPath(String key) {
         try {
-            Process proc = new ProcessBuilder("reg", "query", key, "/ve").redirectErrorStream(true).start();
+            Process proc = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("reg"), "query", key, "/ve").redirectErrorStream(true).start();
             String out = new String(proc.getInputStream().readAllBytes(), java.nio.charset.Charset.defaultCharset());
             if (!proc.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) || proc.exitValue() != 0) return null;
             for (String line : out.split("\\R")) {
@@ -118,7 +118,7 @@ public final class ApplicationPackage {
     }
 
     /**
-     * Open program/file (usage review item 26, 9 Nov 2026): AA's one command for both. A program (.exe, .bat, .cmd, .com,
+     * Open program/file (usage review item 26, 9 Nov 2026): one command for both. A program (.exe, .bat, .cmd, .com,
      * or a name such as notepad found on the PATH) starts with its parameters in its start-in folder, as Start program; any
      * other file opens in its default application, as Open file (which stays for older agents but is no longer offered).
      */
@@ -162,7 +162,7 @@ public final class ApplicationPackage {
     static boolean hasWindow(long pid) {
         if (!ProcessRunner.WINDOWS) return true;
         try {
-            Process p = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command",
+            Process p = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("powershell"), "-NoProfile", "-NonInteractive", "-Command",
                     "@(Get-CimInstance Win32_Process -Filter 'ParentProcessId=" + pid + "' | ForEach-Object { $_.ProcessId }) + " + pid
                             + " | ForEach-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).MainWindowHandle } | Where-Object { $_ -ne 0 } | Select-Object -First 1")
                     .redirectErrorStream(true).start();

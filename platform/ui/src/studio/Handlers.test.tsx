@@ -7,7 +7,7 @@ import { handlerText, stepRows } from "./toolkits";
 import { VarsContext, type VarsCtx } from "./VariablesPanel";
 
 /**
- * G1 (AA parity, 21 Nov 2026) in OneAgentStudio: Watch for interruptions and a trigger loop hold handlers, each a part
+ * G1 (21 Nov 2026) in OneAgentStudio: Watch for interruptions and a trigger loop hold handlers, each a part
  * of the block with its own steps; lines are numbered as the runner numbers them (a block's own steps, then its
  * handlers); value checks have Match case, Ignore line breaks and Compare the date only; any condition can keep checking.
  */
@@ -76,7 +76,7 @@ describe("the condition builder's ticks and keep checking", () => {
     return onCommit;
   };
 
-  it("Match case is on, as AA; unticked it compares without case", () => {
+  it("Match case is on; unticked it compares without case", () => {
     const onCommit = show({ op: "eq", left: "$status$", right: "Approved" });
     const match = screen.getByRole("checkbox", { name: "Match case" }) as HTMLInputElement;
     expect(match.checked).toBe(true);

@@ -93,6 +93,19 @@ class DocFlowProxyTest {
             ex.getResponseBody().write(b);
             ex.close();
         });
+        // API v2's two reads (console screens): recorded like v1, answered with a small document
+        docflow.createContext("/api/docs/v2/", ex -> {
+            Map<String, String> m = new HashMap<>();
+            m.put("method", ex.getRequestMethod());
+            m.put("uri", ex.getRequestURI().toString());
+            m.put("auth", String.valueOf(ex.getRequestHeaders().getFirst("Authorization")));
+            seen.add(m);
+            byte[] b = "{\"schemaVersion\":\"2.0\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
         docflow.start();
         cr.platform.updateSettings(admin, Map.of("docflow_url", "http://127.0.0.1:" + docflow.getAddress().getPort(), "docflow_token_ref", "docflow/service/token"), null);
         @SuppressWarnings("unchecked") Map<String, Object> agent = (Map<String, Object>) JsonLite.parse("{\"kind\":\"TaskBot\",\"id\":\"post_invoice\",\"name\":\"Post invoice\",\"description\":\"Posts to the ERP\","
@@ -141,6 +154,31 @@ class DocFlowProxyTest {
         assertTrue(seen.isEmpty());
     }
 
+    @Test void apiV2sTwoReadsAreForwardedAndNothingElseOfIt() throws Exception {
+        seen.clear();
+        HttpResponse<String> doc = call("GET", "/api/docflow/v2/documents/d7?include=elements&include=markdown", null);
+        assertEquals(200, doc.statusCode(), doc.body());
+        assertEquals("{\"schemaVersion\":\"2.0\"}", doc.body());
+        Map<String, String> m = got("GET", "/api/docs/v2/documents/d7?include=elements&include=markdown");
+        assertEquals("Bearer svc-123", m.get("auth"));
+        assertTrue(seen.stream().anyMatch(x -> x.get("uri").equals("/api/docs/v1/df/documents/d7")), "the document's process folder is checked first");
+        assertEquals(200, call("GET", "/api/docflow/v2/plugins", null).statusCode());
+        got("GET", "/api/docs/v2/plugins");
+        // DocFlow 4.1: a document's value history, with its process folder checked like the document's
+        seen.clear();
+        assertEquals(200, call("GET", "/api/docflow/v2/documents/d7/history?field=total", null).statusCode());
+        got("GET", "/api/docs/v2/documents/d7/history?field=total");
+        assertTrue(seen.stream().anyMatch(x -> x.get("uri").equals("/api/docs/v1/df/documents/d7")), "the history's process folder is checked first");
+        seen.clear();
+        assertEquals(404, call("GET", "/api/docflow/v2/documents/d7/history/all", null).statusCode());
+        assertEquals(404, call("DELETE", "/api/docflow/v2/documents/d7/history", null).statusCode(), "the history is only read");
+        assertEquals(404, call("POST", "/api/docflow/v2/plugins", "{}").statusCode(), "v2 is only read");
+        assertEquals(404, call("GET", "/api/docflow/v2/schemas/document", null).statusCode(), "only the two reads the screens use");
+        assertEquals(404, call("GET", "/api/docflow/v2/documents/../plugins", null).statusCode());
+        // nothing forwarded (the Command Center's mail poll may list the processes meanwhile, every 60 seconds)
+        assertTrue(seen.stream().allMatch(x -> x.get("uri").equals("/api/docs/v1/df/flows") && x.get("method").equals("GET")), seen.toString());
+    }
+
     @Test void docFlowVersionsAreComparedWithTheTestedOne() {
         assertEquals("compatible", DocFlowProxy.compare("3.1.0", "3.1.0", "3.1.0"));
         assertEquals("compatible", DocFlowProxy.compare("3.1.4", "3.1.0", "3.2.0"));     // between the minimum and the tested version
@@ -148,6 +186,11 @@ class DocFlowProxyTest {
         assertEquals("too_old", DocFlowProxy.compare("3.0.9", "3.1.0", "3.1.0"));
         assertEquals("too_old", DocFlowProxy.compare("2.5.0", "3.1.0", "3.1.0"));
         assertEquals("other_contract", DocFlowProxy.compare("4.0.0", "3.1.0", "3.1.0"));
+        // 1 Dec 2026: DocFlow 4.0.0 pinned: a 3.x at or above the minimum still fits (API v1 only grows); a 5.x does not
+        assertEquals("compatible", DocFlowProxy.compare("3.4.3", "3.1.0", "4.0.0"));
+        assertEquals("too_old", DocFlowProxy.compare("3.0.9", "3.1.0", "4.0.0"));
+        assertEquals("newer", DocFlowProxy.compare("4.1.0", "3.1.0", "4.0.0"));
+        assertEquals("other_contract", DocFlowProxy.compare("5.0.0", "3.1.0", "4.0.0"));
         assertEquals("compatible", DocFlowProxy.compare("v3.1", "3.1.0", "3.1.0"));
         assertEquals("unknown", DocFlowProxy.compare("dev", "3.1.0", "3.1.0"));
     }
@@ -158,7 +201,7 @@ class DocFlowProxyTest {
             assertEquals(200, r.statusCode(), r.body());
             Map<?, ?> v = (Map<?, ?>) JsonLite.parse(r.body());
             assertEquals(List.of("compatible", true, PINNED, PINNED), List.of(v.get("status"), v.get("compatible"), v.get("version"), v.get("tested")));
-            versionJson = "{\"version\":\"4.0.0\"}";
+            versionJson = "{\"version\":\"9.0.0\"}";   // a newer major version than the one pinned
             Map<String, Object> other = proxy(cr).version();
             assertEquals(List.of("other_contract", false), List.of(other.get("status"), other.get("compatible")));
             assertTrue(String.valueOf(other.get("message")).contains("Install DocFlow " + PINNED));
@@ -166,6 +209,15 @@ class DocFlowProxyTest {
             assertEquals("too_old", proxy(cr).version().get("status"));
             versionJson = "{}";
             assertEquals("unknown", proxy(cr).version().get("status"));
+            // 28 Nov 2026: DocFlow 3.4.3 says whether it can call this One CommandCenter back
+            versionJson = "{\"version\":\"" + PINNED + "\",\"platformCallback\":false}";
+            Map<String, Object> noCall = proxy(cr).version();
+            assertEquals(false, noCall.get("callback"));
+            assertTrue(String.valueOf(noCall.get("callbackMessage")).contains("DOCAUTO_PLATFORM_URL"));
+            versionJson = "{\"version\":\"" + PINNED + "\",\"platformCallback\":true}";
+            Map<String, Object> calls = proxy(cr).version();
+            assertEquals(true, calls.get("callback"));
+            assertNull(calls.get("callbackMessage"));
         } finally { versionJson = "{\"version\":\"" + PINNED + "\"}"; }
         assertTrue(Rbac.allowed("viewer", "docs.view"));                       // everyone who may see the page may see this
     }
@@ -297,7 +349,7 @@ class DocFlowProxyTest {
         try {
             HttpResponse<String> r = call("GET", "/api/docflow/df/overview", null);
             assertTrue(r.body().contains("DOCS.NOT_SET_UP"), r.body());
-            assertTrue(r.body().contains("Administration > Settings > Document Automation"), r.body());
+            assertTrue(r.body().contains("Manage > Settings > Document Automation"), r.body());
         } finally {
             DocFlowProxy.env = System::getenv;
             cr.platform.updateSettings(admin, Map.of("docflow_url", url, "docflow_token_ref", ref), null);
@@ -365,6 +417,95 @@ class DocFlowProxyTest {
         assertEquals(deviceId, run.get("device_id"));
         assertEquals("docflow:ap", run.get("source"));
         assertEquals(Map.of("document_id", "doc9", "invoice_number", "INV-9"), JsonLite.parse((String) run.get("inputs")));
+    }
+
+    HttpResponse<String> callbackOf(String route, String body) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(URI.create(base + "/api/docflow-callback/" + route)).header("Authorization", "Bearer svc-123").header("X-OOA-Tenant", "default")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** O6 (25 Nov 2026): e-mail deliveries go out through Settings > Mail; storage keys come from the vault, for the delivery's author only. */
+    @Test void docFlowSendsMailAndReadsDeliverySecretsThroughTheCommandCenter() throws Exception {
+        HttpResponse<String> mail = callbackOf("send-mail", "{\"requestedBy\":\"admin\",\"to\":[\"ap@example.com\"],\"subject\":\"AP: inv.pdf\",\"body\":\"total: 5\","
+                + "\"attachments\":[{\"name\":\"inv.json\",\"contentType\":\"application/json\",\"base64\":\"e30=\"}]}");
+        assertTrue(mail.body().contains("MAIL.NOT_SET_UP"), "reached the mail service (not set up in this test): " + mail.body());
+        assertEquals(403, callbackOf("send-mail", "{\"requestedBy\":\"ghost\",\"to\":[\"a@example.com\"]}").statusCode());
+        HttpResponse<String> nobody = callbackOf("send-mail", "{\"requestedBy\":\"admin\",\"to\":[]}");
+        assertTrue(nobody.body().contains("nobody with a mail address"), nobody.body());
+
+        HttpResponse<String> secret = callbackOf("secret", "{\"requestedBy\":\"admin\",\"ref\":\"docflow/service/token\"}");
+        assertEquals(200, secret.statusCode(), secret.body());
+        assertEquals("svc-123", ((Map<?, ?>) JsonLite.parse(secret.body())).get("value"));
+        assertNotNull(cr.db.one("SELECT seq FROM audit WHERE action = 'vault.use' AND object_id = 'docflow/service/token'"));
+        ControlRoom.User admin = cr.session(token);
+        cr.createLocker(admin, "private", "Not for the author", "role:viewer", null);
+        assertEquals(403, callbackOf("secret", "{\"requestedBy\":\"admin\",\"ref\":\"private/key/value\"}").statusCode());
+        // a storage delivery is stamped with its author, who must be allowed to use its vault secret
+        String store = "{\"name\":\"AP\",\"deliveries\":[{\"type\":\"cloud_storage\",\"params\":{\"provider\":\"azure_blob\",\"container\":\"https://acct.blob.core.windows.net/in\",\"secretRef\":\"SECRET\"}}]}";
+        seen.clear();
+        assertEquals(200, call("PUT", "/api/docflow/df/flows/ap", store.replace("SECRET", "docflow/service/token")).statusCode());
+        assertTrue(got("PUT", "/api/docs/v1/df/flows/ap").get("body").contains("\"requestedBy\":\"admin\""));
+        HttpResponse<String> denied = call("PUT", "/api/docflow/df/flows/ap", store.replace("SECRET", "private/key/value"));
+        assertEquals(403, denied.statusCode(), denied.body());
+        // a webhook header from the vault (DocFlow 3.4.1): stamped with its author, who must be allowed to use the entry
+        String hook = "{\"name\":\"AP\",\"deliveries\":[{\"type\":\"webhook\",\"params\":{\"url\":\"https://erp.example.com/in\",\"headers\":{\"X-Api-Key\":\"vault:SECRET\",\"X-Tenant\":\"acme\"}}}]}";
+        seen.clear();
+        assertEquals(200, call("PUT", "/api/docflow/df/flows/ap", hook.replace("SECRET", "docflow/service/token")).statusCode());
+        String sentHook = got("PUT", "/api/docs/v1/df/flows/ap").get("body");
+        assertTrue(sentHook.contains("\"requestedBy\":\"admin\"") && sentHook.contains("\"X-Api-Key\":\"vault:docflow/service/token\""), sentHook);
+        assertEquals(403, call("PUT", "/api/docflow/df/flows/ap", hook.replace("SECRET", "private/key/value")).statusCode());
+        assertEquals(401, HTTP.send(HttpRequest.newBuilder(URI.create(base + "/api/docflow-callback/secret")).header("Authorization", "Bearer nope")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"requestedBy\":\"admin\",\"ref\":\"docflow/service/token\"}")).build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
+    /**
+     * I-4 (28 Nov 2026): an AI engine takes its key from a Model connection. The key exists only in the vault; DocFlow
+     * gets it at /api/docflow-callback/credentials, only for a connection chosen for that engine and fitting it.
+     */
+    @Test void aiEnginesTakeTheirKeysFromModelConnections() throws Exception {
+        ControlRoom.User admin = cr.session(token);
+        cr.createLocker(admin, "ai", "AI keys", "user:admin", null);
+        cr.setCredential(admin, "ai", "anthropic", "key", "sk-ant-vault-only", null);
+        cr.setCredential(admin, "ai", "aws", "key", "AKIA123:aws-secret", null);
+        cr.platform.saveModelConnection(admin, new HashMap<>(Map.of("name", "claude-prod", "provider", "anthropic", "model", "claude-haiku-5-5", "key_ref", "ai/anthropic/key")), null);
+        cr.platform.saveModelConnection(admin, new HashMap<>(Map.of("name", "bedrock-eu", "provider", "aws_bedrock", "model", "eu.anthropic.claude-test",
+                "base_url", "https://bedrock-runtime.eu-central-1.amazonaws.com", "key_ref", "ai/aws/key")), null);
+
+        // nothing chosen: DocFlow is told nothing, and uses a key typed on its Engines page
+        Map<?, ?> none = (Map<?, ?>) JsonLite.parse(callbackOf("credentials", "{\"engines\":[\"claude\",\"bedrock\"]}").body());
+        assertEquals(Map.of(), none.get("engines"));
+
+        // a connection that does not fit the engine is refused; one that fits is chosen, and DocFlow is told to reload
+        HttpResponse<String> wrong = call("PUT", "/api/docflow/engine-connections", "{\"engine\":\"claude\",\"connection\":\"bedrock-eu\"}");
+        assertEquals(400, wrong.statusCode(), wrong.body());
+        assertTrue(wrong.body().contains("takes anthropic"), wrong.body());
+        seen.clear();
+        assertEquals(200, call("PUT", "/api/docflow/engine-connections", "{\"engine\":\"claude\",\"connection\":\"claude-prod\"}").statusCode());
+        assertEquals(200, call("PUT", "/api/docflow/engine-connections", "{\"engine\":\"bedrock\",\"connection\":\"bedrock-eu\"}").statusCode());
+        assertNotNull(got("POST", "/api/docs/v1/admin/reload"));
+        Map<?, ?> listed = (Map<?, ?>) JsonLite.parse(call("GET", "/api/docflow/engine-connections", null).body());
+        assertEquals(Map.of("claude", "claude-prod", "bedrock", "bedrock-eu"), listed.get("choices"));
+        assertTrue(listed.get("connections").toString().contains("claude-prod"));
+
+        // DocFlow gets the keys from the vault: the Bedrock key split, its region from the connection's address
+        HttpResponse<String> r = callbackOf("credentials", "{\"engines\":[\"claude\",\"bedrock\",\"gemini\"]}");
+        assertEquals(200, r.statusCode(), r.body());
+        Map<?, ?> engines = (Map<?, ?>) ((Map<?, ?>) JsonLite.parse(r.body())).get("engines");
+        Map<?, ?> claude = (Map<?, ?>) engines.get("claude"), bedrock = (Map<?, ?>) engines.get("bedrock");
+        assertEquals("sk-ant-vault-only", claude.get("apiKey"));
+        assertEquals("claude-haiku-5-5", claude.get("model"));
+        assertEquals("AKIA123", bedrock.get("accessKeyId"));
+        assertEquals("aws-secret", bedrock.get("secretAccessKey"));
+        assertEquals("eu-central-1", bedrock.get("region"));
+        assertFalse(engines.containsKey("gemini"));
+        assertNotNull(cr.db.one("SELECT seq FROM audit WHERE action = 'vault.use' AND object_id = 'ai/anthropic/key'"));
+        assertEquals(401, HTTP.send(HttpRequest.newBuilder(URI.create(base + "/api/docflow-callback/credentials")).header("Authorization", "Bearer nope")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"engine\":\"claude\"}")).build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        // cleared: back to the typed key
+        assertEquals(200, call("PUT", "/api/docflow/engine-connections", "{\"engine\":\"claude\",\"connection\":\"\"}").statusCode());
+        assertFalse(((Map<?, ?>) ((Map<?, ?>) JsonLite.parse(callbackOf("credentials", "{\"engine\":\"claude\"}").body())).get("engines")).containsKey("claude"));
+        assertEquals(200, call("PUT", "/api/docflow/engine-connections", "{\"engine\":\"bedrock\",\"connection\":\"\"}").statusCode());
     }
 
     @Test void attachmentsAreReadFromARawMessage() {
@@ -464,6 +605,8 @@ class DocFlowProxyTest {
                 + "\"validated_by\":\"ann\",\"fields\":{\"total\":115,\"lines\":[{\"item\":\"Laptop\",\"qty\":3}]},\"confidence\":{\"total\":0.62}}"});
         canned.put("GET df/documents/r2", new Object[]{200, "{\"id\":\"r2\",\"flowId\":\"ap-results\",\"status\":\"success\",\"fields\":{}}"});
         canned.put("GET df/documents/gone", new Object[]{404, "{\"detail\":\"not found\"}"});
+        // 28 Nov 2026: DocFlow answers a document it no longer has with 400 "unknown document": not found as well
+        canned.put("GET df/documents/removed", new Object[]{400, "{\"code\":\"INVALID_INPUT\",\"message\":\"unknown document 'removed'\"}"});
         canned.put("GET df/flows/ap-results/documents", new Object[]{200, "[{\"id\":\"r1\",\"status\":\"validated\",\"file_name\":\"INV-1.pdf\",\"validated_by\":\"ann\"},"
                 + "{\"id\":\"r2\",\"status\":\"success\",\"file_name\":\"INV-2.pdf\"},{\"id\":\"r3\",\"status\":\"processing\"},{\"id\":\"r4\",\"status\":\"validation\"}]"});
         java.util.function.Function<String, HttpResponse<String>> ask = body -> {
@@ -483,6 +626,7 @@ class DocFlowProxyTest {
             assertFalse(((Map<?, ?>) g.get("fields")).containsKey("lines"), "a list of rows is a table, not a field");
             assertEquals(1, ((List<?>) ((Map<?, ?>) g.get("tables")).get("lines")).size());
             assertEquals(404, ask.apply("{\"run_id\":\"RUN\",\"op\":\"get\",\"document_id\":\"gone\"}").statusCode());
+            assertEquals(404, ask.apply("{\"run_id\":\"RUN\",\"op\":\"get\",\"document_id\":\"removed\"}").statusCode());
             assertEquals(400, ask.apply("{\"run_id\":\"RUN\",\"op\":\"get\",\"document_id\":\"../admin\"}").statusCode());
 
             java.util.function.Supplier<List<Object>> ids = () -> ((List<Object>) ((Map<String, Object>) JsonLite.parse(
@@ -549,6 +693,35 @@ class DocFlowProxyTest {
         } finally {
             reviewQueue = "[]";
             proxy(cr).syncReviews();
+            flowsJson = "[]";
+            cr.folders.setPermissions(admin, "Finance/Accounts payable", List.of(), null);
+        }
+    }
+
+    @Test void heldFilesFollowTheirProcessFolders() throws Exception {
+        // DocFlow 4.1 (safe intake): files held at intake are listed, released and deleted with their process folder's checks
+        assertEquals("docs.view", DocFlowProxy.permission("GET", "df/quarantine"));
+        assertEquals("docs.manage", DocFlowProxy.permission("POST", "df/quarantine/q1/release"));
+        assertEquals("docs.manage", DocFlowProxy.permission("DELETE", "df/quarantine/q1"));
+        ControlRoom.User admin = cr.session(token);
+        String fiona = sessionFor("quinn", "bot_creator"), rob = sessionFor("ravi", "bot_runner");
+        cr.folders.setPermissions(admin, "Finance/Accounts payable", List.of(Map.of("principal", "user:quinn", "access", "run")), null);
+        flowsJson = "[{\"id\":\"ap\",\"name\":\"AP\",\"folder\":\"Finance / Accounts payable\",\"status\":\"live\"},{\"id\":\"open\",\"name\":\"Open\",\"folder\":\"\",\"status\":\"live\"}]";
+        canned.put("GET df/quarantine", new Object[]{200, "[{\"id\":\"q1\",\"flowId\":\"ap\",\"fileName\":\"a.pdf\"},{\"id\":\"q2\",\"flowId\":\"open\",\"fileName\":\"b.pdf\"},"
+                + "{\"id\":\"q3\",\"flowId\":null,\"fileName\":\"c.pdf\"}]"});
+        canned.put("GET df/quarantine/q1", new Object[]{200, "{\"id\":\"q1\",\"flowId\":\"ap\"}"});
+        canned.put("GET df/quarantine/q3", new Object[]{200, "{\"id\":\"q3\",\"flowId\":null}"});
+        canned.put("POST df/quarantine/q1/release", new Object[]{200, "{\"documentId\":\"d9\"}"});
+        try {
+            assertEquals("[\"q1\", \"q2\", \"q3\"]", ids(as(fiona, "GET", "/api/docflow/df/quarantine", null, "application/json").body()));
+            assertEquals("[\"q2\"]", ids(as(rob, "GET", "/api/docflow/df/quarantine", null, "application/json").body()), "not AP's, not one without a process");
+            assertEquals(200, as(fiona, "POST", "/api/docflow/df/quarantine/q1/release", "{}", "application/json").statusCode());   // run: may add it
+            assertEquals(403, as(fiona, "DELETE", "/api/docflow/df/quarantine/q1", null, "application/json").statusCode());         // edit: may not delete
+            assertEquals(403, as(rob, "GET", "/api/docflow/df/quarantine/q1", null, "application/json").statusCode());
+            assertEquals(403, as(rob, "GET", "/api/docflow/df/quarantine/q3", null, "application/json").statusCode());
+            assertEquals(403, as(rob, "POST", "/api/docflow/df/quarantine/q2/release", "{}", "application/json").statusCode());    // docs.manage
+        } finally {
+            for (String k : List.of("GET df/quarantine", "GET df/quarantine/q1", "GET df/quarantine/q3", "POST df/quarantine/q1/release")) canned.remove(k);
             flowsJson = "[]";
             cr.folders.setPermissions(admin, "Finance/Accounts payable", List.of(), null);
         }
@@ -680,6 +853,22 @@ class DocFlowProxyTest {
         }
     }
 
+    /** Follow-up B2: a trigger whose agent cannot start is written to the audit trail once, by the platform. */
+    @Test void aFailedStartIsAuditedOnce() throws Exception {
+        flowsJson = "[{\"id\":\"ap-invoices\",\"name\":\"AP invoices\",\"folder\":\"\",\"status\":\"live\"}]";
+        String t = trigger("doc_processed", Map.of());
+        cr.db.update("UPDATE triggers SET bot_path = ? WHERE id = ?", "Finance/Not there.flow.json", t);   // the agent is gone
+        try {
+            HttpResponse<String> r = event("svc-123", "default", "{\"event\":\"processed\",\"document_id\":\"doc9\",\"process_id\":\"ap-invoices\",\"process\":\"AP invoices\",\"status\":\"success\",\"fields\":{}}");
+            assertEquals("processed 0 1", counts(r.body()));
+            assertEquals(1, cr.db.query("SELECT seq FROM audit WHERE action = 'trigger.fire' AND object_id = ? AND result = 'failed'", t).size(), "one entry, not two");
+            assertEquals("failed", cr.db.one("SELECT outcome FROM trigger_firings WHERE trigger_id = ?", t).get("outcome"));
+        } finally {
+            cr.deleteTrigger(cr.session(token), t, null);
+            flowsJson = "[]";
+        }
+    }
+
     @Test void documentTriggerSettings() {
         assertEquals(Map.of("process", "AP invoices", "doc_type", "Invoice"), TriggerKinds.validate("doc_rejected", Map.of("process", " AP invoices ", "doc_type", "Invoice", "fire_existing", true)));
         assertEquals(Map.of(), TriggerKinds.validate("doc_review_overdue", Map.of()));
@@ -691,7 +880,7 @@ class DocFlowProxyTest {
         assertFalse(DocFlowProxy.documentMatches(Map.of("process", "AP"), e));
         assertFalse(DocFlowProxy.documentMatches(Map.of("doc_type", "Invoice"), Map.of("process_id", "ap")));   // no type known: not a match
         assertEquals("Document needs review", TriggerKinds.KINDS.get(DocFlowProxy.DOCUMENT_EVENTS.get("needs_review")).label());
-        assertEquals(6, DocFlowProxy.DOCUMENT_EVENTS.size());
+        assertEquals(8, DocFlowProxy.DOCUMENT_EVENTS.size());
     }
 
     @Test void startBotAndEventsShareTheDocumentInputs() {
@@ -764,6 +953,27 @@ class DocFlowProxyTest {
             cr.platform.updateSettings(admin, Map.of("mcp_documents", 1), null);
             flowsJson = "[]";
         }
+    }
+
+    /** 25 Nov 2026: one list of readable files everywhere (XML e-invoices too), and a plain reason when a file is not one. */
+    @Test @SuppressWarnings("unchecked")
+    void assistantsSendXmlEInvoicesAndHearWhyAFileIsRefused() {
+        ControlRoom.User admin = cr.session(token);
+        McpServer s = cr.modules.service(McpServer.class);
+        flowsJson = "[{\"id\":\"ap-invoices\",\"name\":\"AP invoices\",\"folder\":\"\",\"status\":\"live\"}]";
+        try {
+            seen.clear();
+            Map<String, Object> sent = tool(s, admin, "documents_send", Map.of("process", "AP invoices", "file_name", "INV-7.xml",
+                    "content_base64", Base64.getEncoder().encodeToString("<Invoice/>".getBytes(StandardCharsets.UTF_8))));
+            assertEquals(false, sent.get("isError"), String.valueOf(sent));
+            assertTrue(got("POST", "/api/docs/v1/df/flows/ap-invoices/documents").get("body").contains("Content-Type: application/xml"));
+            Map<String, Object> refused = tool(s, admin, "documents_send", Map.of("process", "AP invoices", "file_name", "notes.docx", "content_base64", "JVBERg=="));
+            String text = String.valueOf(((Map<String, Object>) ((List<Object>) refused.get("content")).get(0)).get("text"));
+            assertTrue(text.contains("XML e-invoices") && text.contains("Send the document as one of these files"), text);
+            assertFalse(text.contains("service is running"), "a file type is not a service problem");
+        } finally { flowsJson = "[]"; }
+        assertFalse(DocTemplates.portableType(Map.of("id", "t", "name", "T", "examples", List.of("doc1"))).containsKey("examples"),
+                "a template never carries the company's own documents");
     }
 
     @Test @SuppressWarnings("unchecked")
@@ -1000,6 +1210,12 @@ class DocFlowProxyTest {
             String err = String.valueOf(cr.db.one("SELECT last_error FROM docflow_mail WHERE process_id = 'ms-ap'").get("last_error"));
             assertTrue(err.contains("invoices@contoso.com no longer works") && err.contains("revoked"), err);
             assertEquals("expired", cr.db.one("SELECT status FROM ms_signins WHERE id = ?", id).get("status"));
+
+            // DA-B1: an inbox saved without its secret says what is missing, not "'admin' may not use vault folder 'null'"
+            flowsJson = "[{\"id\":\"no-secret\",\"status\":\"live\",\"intake\":{\"email\":{\"enabled\":true,\"kind\":\"outlook\",\"mailbox\":\"x@contoso.com\",\"tenant_id\":\"t\",\"client_id\":\"c\",\"requestedBy\":\"admin\"}}}]";
+            proxy(cr).pollMail();
+            String unfinished = String.valueOf(cr.db.one("SELECT last_error FROM docflow_mail WHERE process_id = 'no-secret'").get("last_error"));
+            assertTrue(unfinished.contains("not finished") && unfinished.contains("step 2") && !unfinished.contains("'null'"), unfinished);
         } finally {
             System.clearProperty("ooa.microsoft.login.url");
             System.clearProperty("ooa.microsoft.graph.url");

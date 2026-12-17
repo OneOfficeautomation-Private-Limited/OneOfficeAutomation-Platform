@@ -56,7 +56,7 @@ public final class JsonPackage {
         } else sb.append(JsonLite.write(v));
     }
 
-    // ---------- sessions: Start session, End session and the session field of later steps (AA parity, 21 Nov 2026) ----------
+    // ---------- sessions: Start session, End session and the session field of later steps (21 Nov 2026) ----------
 
     static final String DEFAULT_SESSION = "json";
     private static final String D_VALUE = "Dictionary, List or JSON text (or use an open JSON session).";

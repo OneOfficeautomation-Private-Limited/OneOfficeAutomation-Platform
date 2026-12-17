@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import { CrApi } from "../api/cr";
 import { ConsoleApp } from "./ConsoleApp";
+import { initials } from "./TopBar";
+import { chooseIn, dayStartParam, filterButton, pickPeriod } from "../components/filterTestKit";
 import { groupOf, MENU_SECTIONS } from "../shell/menu";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -71,7 +73,8 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       user = { ...user, mfa_setup_required: false } as typeof user; return ok({ recovery_codes: ["aaaa-1111", "bbbb-2222"] });
     }
     if (route === "dashboard") return ok(dashboard);
-    if (route === "alerts") return ok({ open: 1, alerts: url.includes("status=cleared") ? [] : [{ id: "al1", rule_id: "ar1", rule_name: "Any failure", kind: "run_failed", subject: "r3",
+    // Phase 3.1: the alerts list is paged, so its search is done here (words in the message)
+    if (route === "alerts") return ok({ open: 1, alerts: url.includes("status=cleared") || !"invoice intake failed".includes(new URLSearchParams(url.split("?")[1]).get("q")?.toLowerCase() ?? "") ? [] : [{ id: "al1", rule_id: "ar1", rule_name: "Any failure", kind: "run_failed", subject: "r3",
       message: "Invoice intake failed: EXCEL.NOT_FOUND No such file", severity: "critical", status: "open", raised: "2026-10-31T08:00:00Z", link: "#/activity?run=r3",
       delivery: { inbox: ["role:admin"], not_emailed: ["ops@example.com"], note: "E-mail is not set up" } }] });
     if (route === "alerts/acknowledge") return ok({ acknowledged: (body.ids as string[]).length });
@@ -79,7 +82,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "alert-rules") return ok({ rules: [
       { id: "ar1", name: "Any failure", kind: "run_failed", notify_to: ["role:admin", "ops@example.com"], severity: "critical", enabled: true, open: 1, last_checked: "2026-10-31T08:01:00Z" },
       { id: "ar2", name: "Backup failing", kind: "failure_rate", scope: "Finance/Invoice intake.flow.json", threshold: 50, window_minutes: 60, notify_to: ["user:admin"], severity: "warning", enabled: false, open: 0 }] });
-    if (route === "alert-rules/ar1/test") return ok({ inbox: ["role:admin"], not_emailed: ["ops@example.com"], note: "E-mail is not set up (Administration > Settings > E-mail)" });
+    if (route === "alert-rules/ar1/test") return ok({ inbox: ["role:admin"], not_emailed: ["ops@example.com"], note: "E-mail is not set up (Manage > Settings > E-mail)" });
     if (/^alert-rules\/ar\d$/.test(route)) return ok({ ok: true });
     if (route === "analytics") {
       calls.push({ method: "GET", route: "analytics?" + (url.split("?")[1] ?? "") });
@@ -269,6 +272,10 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       { id: "acme.sap", name: "Acme SAP", version: "0.3.0", actions: 5, enabled: false, used_by: 0, custom: true, publisher: "acme" }] });
     if (route === "toolkits/excel/versions") return ok({ installed: "2.1.0", agents: [{ path: "Finance/Invoice intake.flow.json", version: 3, required: "^1.0.0", satisfied: false }] });
     if (route === "toolkits/excel/update-agents") return ok({ results: [{ path: "Finance/Invoice intake.flow.json", status: "updated", version: 4 }] });
+    if (route === "toolkits/store") return ok({ store: "https://store.oneofficeautomation.com", toolkits: [
+      { id: "acme.excel", name: "Acme Excel", publisher: "acme", version: "1.2.0", publisher_key: "MCowBQYDK2VwAyEA", fingerprint: "ab12 cd34 ef56 7890", trusted: "yes", compatible: true, page: "https://store.oneofficeautomation.com/items/acme-excel", installed: ["1.0.0"] },
+      { id: "beta.pdf", name: "Beta PDF", publisher: "beta", version: "2.0.0", publisher_key: "MCowBQYDK2VwAyEB", fingerprint: "1111 2222 3333 4444", trusted: "no", min_product: "0.1.0", compatible: true, page: "https://store.oneofficeautomation.com/items/beta-pdf", installed: [] },
+      { id: "gamma.ocr", name: "Gamma OCR", publisher: "gamma", version: "3.0.0", publisher_key: "MCowBQYDK2VwAyEC", fingerprint: "9999 8888 7777 6666", trusted: "other_key", min_product: "99.0.0", compatible: false, installed: [] }] });
     if (route === "toolkits/publishers" && (init.method ?? "GET") === "GET") return ok({ publishers: [{ publisher: "acme", public_key: "MCowBQYDK2VwAyEA", added_by: "admin" }] });
     if (/^toolkits\/[\w.]+$/.test(route)) return ok({ ok: true });
     if (route === "mail-accounts/detect") return ok(String(url).includes("acme-trading") ? { domain: "acme-trading.com", provider: "gmail", how: "mx", mx: "aspmx.l.google.com" } : { domain: "x.example", provider: null, how: "none" });
@@ -295,14 +302,17 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       { name: "max_amount", value: 1000, changeable: false, updated: "2026-10-30T08:00:00Z", updated_by: "admin" }] });
     if (/^globals\/\w+(\/mine)?$/.test(route)) return ok({ ok: true });
     if (route === "workflows/runs") return ok({ runs: [
-      { id: "w1", path: "Finance/Purchase approval.process.json", version: 2, status: "waiting", stage: "Manager approval", reference: "PO-42", started_by: "vic", created: "2026-10-31T08:00:00Z", updated: "2026-10-31T08:01:00Z" },
+      { id: "w1", path: "Finance/Purchase approval.process.json", version: 2, status: "waiting", stage: "approve", stage_name: "Manager approval", reference: "PO-42", started_by: "vic", created: "2026-10-31T08:00:00Z", updated: "2026-10-31T08:01:00Z",
+        waiting_on: "role:admin", waiting_kind: "person", due: "2026-10-31T09:00:00Z", late: true },
       { id: "w2", path: "Finance/Purchase approval.process.json", version: 2, status: "completed", stage: "Pay", reference: "PO-41", started_by: "vic", created: "2026-10-30T08:00:00Z", finished: "2026-10-30T09:00:00Z" },
       { id: "w3", path: "Finance/Purchase approval.process.json", version: 2, status: "failed", stage: "Pay", reference: "PO-40", started_by: "vic", created: "2026-10-29T08:00:00Z", finished: "2026-10-29T08:30:00Z",
         error: { code: "ERP.DOWN", message: "The ERP did not answer" } }] });
-    if (route === "workflows/runs/w1") return ok({ id: "w1", path: "Finance/Purchase approval.process.json", version: 2, status: "waiting", stage: "Manager approval", reference: "PO-42",
-      created: "2026-10-31T08:00:00Z", data: { amount: 1200 }, history: [{ event: "agent_finished", stage: "Check budget", ts: "2026-10-31T08:00:30Z" }, { event: "task_created", stage: "Manager approval", ts: "2026-10-31T08:01:00Z" }],
-      tasks: [{ id: "k1", stage: "Manager approval", kind: "approval", title: "Approve PO-42", assignee: "role:admin", status: "open" }] });
-    if (route === "workflows/runs/w1/cancel") return ok({ ok: true });
+    if (route === "workflows/runs/w1") return ok({ id: "w1", path: "Finance/Purchase approval.process.json", version: 2, status: "waiting", stage: "approve", stage_name: "Manager approval", reference: "PO-42",
+      created: "2026-10-31T08:00:00Z", data: { amount: 1200 }, history: [{ event: "agent_finished", stage: "budget", ts: "2026-10-31T08:00:30Z" }, { event: "task_created", stage: "approve", ts: "2026-10-31T08:01:00Z" }],
+      tasks: [{ id: "k1", stage: "approve", kind: "approval", title: "Approve PO-42", assignee: "role:admin", status: "open", due: "2026-10-31T09:00:00Z" }],
+      waiting_on: "role:admin", waiting_kind: "person", due: "2026-10-31T09:00:00Z", late: true,
+      steps: [{ id: "budget", name: "Check budget", type: "bot" }, { id: "approve", name: "Manager approval", type: "approval" }, { id: "pay", name: "Pay", type: "bot" }], children: [] });
+    if (/^workflows\/runs\/w1\/(cancel|remind|reassign|skip)$/.test(route)) return ok({ ok: true, tasks: 1 });
     if (route === "workflows/form") return ok({ form: { fields: [{ id: "amount", type: "number", label: "Amount", required: true }] } });
     if (route === "workflows/start") return ok({ id: "w1", reference: body.reference });
     if (route === "queues") return ok({ queues: [{ id: "q1", name: "Vendor invoices", bot_path: "Finance/Invoice intake.flow.json", pool_id: "p1", max_attempts: 2, sla_minutes: 240,
@@ -351,7 +361,28 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (/^tasks\/k\d\/(claim|release|complete)$/.test(route)) return ok({ ok: true });
     if (route === "settings" && init.method === "PUT") return ok({ ok: true });
     if (route === "settings") return ok({ ldap_urls: "ldaps://dc1.example.com:636", announcement: "", session_hours: 8, mfa_required: 0, runner_auto_update: 0, switched_off_roles: "", syslog_target: "", mail_smtp_port: 587, public_url: "",
-      run_retention_days: 90, run_log_retention_days: 30 });
+      run_retention_days: 90, run_log_retention_days: 30,
+      // AI assistants (S2): the MCP settings, and One Chat's module settings for One Chat and Studio's assistant
+      mcp_agents: "", mcp_runner: "", mcp_timeout_seconds: 120, mcp_documents: 1, mcp_oauth_audience: "", mcp_oauth_scope: "",
+      chat_mode: "deterministic", chat_mode_by_role: "", chat_connection: "", chat_runner: "", chat_approvers: "role:admin", chat_models: "", chat_temperature: "0.2",
+      chat_max_tokens: 2048, chat_language: "", chat_instructions: "", chat_skills: "", chat_own_instructions: 1, studio_connection: "", studio_models: "",
+      studio_temperature: "0", studio_max_tokens: 4000, studio_language: "", studio_instructions: "", studio_skills: "", studio_own_instructions: 1,
+      chat_tool_read: "always", chat_tool_agents: "always", chat_tool_admin_read: "never", chat_tool_admin_change: "never", chat_tool_admin_high: "never",
+      chat_memory: "chat", chat_keep_hours: 8, chat_ktokens_per_person: 0, chat_timeout_seconds: 90, chat_mask_pii: 1, studio_ktokens_per_person: 0,
+      studio_timeout_seconds: 300, studio_mask_pii: 0, mcp_runs_per_hour: 0,
+      // S5: One Chat's engine
+      chat_engine: "builtin", onechat_url: "", onechat_token_ref: "" });
+    if (route.startsWith("onechat/version")) return ok({ contract: "v1", tested: "1.0.0", minimum: "1.0.0", version: null, status: "not_set_up", compatible: false,
+      message: "The OneChat service has no token yet: set Service token (a vault reference), or OOA_ONECHAT_TOKEN.", engine: "builtin", url: "http://127.0.0.1:8086" });
+    if (route === "assistants/options") return ok({ connections: [{ name: "company", provider: "anthropic", model: "claude" }, { name: "llama", provider: "openai_compatible", model: "llama3.1" }],
+      skills: [{ name: "tone", description: "How to word answers" }], languages: { en: "English", de: "German" } });
+    if (route.startsWith("assistants/me")) {
+      const area = (m: string) => ({ mine: { model: m, language: "", instructions: init.method === "PUT" ? body.instructions : "" }, default_model: "company", models: ["llama"],
+        language_fixed: "", own_instructions: true, company_instructions: "Always name the run id." });
+      const notes = route === "assistants/me/memory/mem_1" ? [] : [{ id: "mem_1", note: "my vendor is Acme", created: "2026-11-20T09:00:00Z" }];
+      return ok({ assistants: { chat: area(init.method === "PUT" ? body.model : ""), studio: area("") }, languages: { en: "English", de: "German" },
+        memory: { mode: "across", notes } });
+    }
     if (route === "settings/mail-test") return ok({ to: body.to });
     if (route === "settings/scim-tokens" && init.method === "POST") return ok({ id: "scim2", name: body.name, token: "scim_secret123" });
     if (route === "settings/scim-tokens") return ok({ tokens: [{ id: "scim1", name: "Entra ID", created: "2026-10-30T08:00:00Z", created_by: "admin", last_used: null }] });
@@ -363,7 +394,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       const all = [
         { seq: 12, ts: "2026-10-31T09:00:00Z", actor: "admin", action: "user.create", object_type: "user", object_id: "ravi", details: JSON.stringify({ role: "bot_creator" }), result: "ok", ip: "10.0.0.5" },
         { seq: 11, ts: "2026-10-31T08:00:00Z", actor: "vic", action: "auth.login", object_type: "user", object_id: "vic", details: null, result: "failed", ip: "10.0.0.9" }];
-      const list = all.filter((a) => (!q.get("result") || a.result === q.get("result")) && (!q.get("object_id") || a.object_id === q.get("object_id")));
+      const list = all.filter((a) => (!q.get("result") || q.get("result")!.split(",").includes(a.result)) && (!q.get("object_id") || a.object_id === q.get("object_id")));
       return ok({ records: list, total: list.length });
     }
     if (route === "audit/verify") return ok({ valid: true, records: 12 });
@@ -392,27 +423,19 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       calls: 7, last_used: "2026-10-31T08:00:00Z", url: "/api/apitasks/a1/run", created_by: "admin", created: "2026-10-01T08:00:00Z" }] });
     if (route === "apitasks/a1/token") return ok({ token: "tok-again" });
     if (/^apitasks\/a\d$/.test(route)) return ok({ ok: true });
-    if (route === "test-sets" && init.method === "POST") return ok({ id: "x2" });
-    if (route === "test-sets") return ok({ sets: [
-      { id: "x1", name: "Triage checks", bot_path: "Finance/Invoice intake.flow.json", cases: [{ name: "urgent", inputs: { text: "Down!" }, expect: { status: "success" } }, { name: "calm" }],
-        last_run: { id: "tr0", started: "2026-10-30T08:00:00Z", total: 2, passed: 1, status: "done", version: 3 } },
-      { id: "x3", name: "Onboarding checks", bot_path: "HR/Onboard.flow.json", cases: [{ name: "new hire" }], last_run: null }] });
-    if (route === "test-sets/x1/history") return ok({ runs: [{ id: "tr0", started: "2026-10-30T08:00:00Z", total: 2, passed: 1, status: "done", version: 3 }] });
-    if (route === "test-sets/x1/run") return ok({ test_run_id: "tr1", started: 2, cases: 2 });
-    if (route === "test-sets/runs/tr1") return ok({ id: "tr1", bot_path: "Finance/Invoice intake.flow.json", version: 3, started: "2026-10-31T09:00:00Z", started_by: "admin", total: 2, passed: 1, status: "done",
-      results: [{ case_name: "urgent", status: "done", passed: true }, { case_name: "calm", status: "done", passed: false, detail: "label was high, expected low" }] });
     if (route === "templates") return ok({ can_share: true, can_arrange: true, categories: ["Finance", "IT"], problem: null, templates: [
       { id: "inv", source: "vendor", name: "Invoice intake", description: "Reads invoices into the ERP", category: "Finance", folder: "Finance", publisher: "ONEOFFICEAUTOMATION", agents: ["Invoice intake.flow.json", "Read PDF.flow.json"] },
       { id: "pw", source: "region", name: "Password reset", description: "Resets a user's password", category: "IT", folder: "IT", publisher: "Contoso", agents: ["Password reset.flow.json"] }] });
     if (route === "templates/folders") return ok({});
     if (route === "templates/install") return ok({ ok: true, folder: body.folder, results: [{ path: body.folder + "/Invoice intake.flow.json", status: "installed" }] });
     if (route === "templates/share") return ok({ ok: true });
+    if (route === "templates/update") return ok({ ok: true, folder: "Finance", version: "1.1.0", results: [{ path: "Finance/Invoice intake.flow.json", status: "updated" }] });
     if (route === "pools") return ok({ pools: [{ id: "p1", name: "Finance pool", description: "Month end", devices: ["d1"], created_by: "admin" }] });
     if (route === "runs") {
       const q = new URLSearchParams(url.split("?")[1]);
       calls.push({ method: "GET", route: "runs?" + q.toString() });
-      const list = runs.filter((r) => (q.get("filter") === "active" ? ["queued", "running"] : ["success", "failed", "stopped"]).includes(r.status)
-        && (!q.get("status") || r.status === q.get("status")));
+      const list = runs.filter((r) => (["active", "progress"].includes(q.get("filter") ?? "") ? ["queued", "running"] : ["success", "failed", "stopped"]).includes(r.status)
+        && (!q.get("status") || q.get("status")!.split(",").includes(r.status)));
       return ok({ runs: list.slice(0, Number(q.get("limit") ?? 100)), total: list.length });
     }
     if (route === "catalog") return ok({ actions: { "ooa.excel/open": "Open workbook" } });
@@ -486,7 +509,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await screen.findByText("Your password must be changed within 3 days.")).toBeTruthy();
   });
 
-  it("signs in with the two-step code, then shows Home with its figures and the person's recent work", async () => {
+  it("signs in with the two-step code, lands on Build > Agents (no Home since 26 Nov 2026), and Monitor > Overview > Status has Home's figures", async () => {
     const { api, calls } = fakeServer({ mfa: true });
     render(<ConsoleApp api={api} />);
     const form = await screen.findByRole("form", { name: "Sign in" });
@@ -498,14 +521,17 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Sign in" })); });
     fireEvent.change(await screen.findByLabelText("Code from your authenticator app"), { target: { value: "123456" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Continue" })); });
-    expect(await screen.findByRole("heading", { name: "Home" })).toBeTruthy();
+    const here = await screen.findByRole("navigation", { name: "You are here" });
+    expect(here.textContent).toBe("Build›Agents");
+    await go("Status");
+    expect(await screen.findByRole("heading", { name: "Overview", level: 1 })).toBeTruthy();   // the menu entry's name (27 Nov 2026, board B1)
     expect(screen.getByText("Welcome, Asha Admin. Here is what your agents have been doing.")).toBeTruthy();
     const figures = await screen.findByRole("group", { name: "Figures" });
     expect(within(figures).getByRole("list", { name: "Runs · last 24 hours" })).toBeTruthy();   // round 2 item 1: two labelled strips
     expect(within(figures).getByRole("list", { name: "Platform" })).toBeTruthy();
     expect(within(figures).getByText("93%")).toBeTruthy();
-    expect(within(figures).getByText("Work items waiting").closest("a")!.getAttribute("href")).toBe("#/queues");
-    expect(within(figures).getByText("Succeeded").closest("a")!.getAttribute("href")).toBe("#/activity");
+    expect(within(figures).getByText("Work items waiting").closest("a")!.getAttribute("href")).toBe("#/queues?waiting=1");   // Phase 3.6: lists open filtered
+    expect(within(figures).getByText("Succeeded").closest("a")!.getAttribute("href")).toBe("#/activity?tab=completed&status=success&period=24h");
     expect(within(figures).getByText("Hours saved (30 days)").closest("a")).toBeNull();   // no page for it
     expect(screen.getAllByText("Invoice intake", { selector: "li strong" })).toHaveLength(2);   // an agent and a run
     expect(screen.getByRole("img", { name: "Runs per day for the last 7 days" })).toBeTruthy();
@@ -513,33 +539,33 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.filter((c) => c.method === "POST").every((c) => c.headers?.["X-OOA-Request"] === "1")).toBe(true);
   });
 
-  it("shows the menu by task; every page opens here, with no OneAgentStudio page (as AA's one Control Room)", async () => {
+  it("shows the menu in four sections by task (Setup left on 16 Dec 2026); every page opens here, with no OneAgentStudio page", async () => {
     render(<ConsoleApp api={fakeServer({ signedIn: admin }).api} />);
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
-    for (const s of ["Build", "Manage", "Agent Insights", "Administration", "AI"]) expect(within(menu).getByText(s)).toBeTruthy();
-    // round 2 item 2 (M1, 13 Nov 2026): one section open at a time; on Home none is, so every heading fits
+    for (const s of ["Build", "Run", "Manage", "Monitor"]) expect(within(menu).getByText(s)).toBeTruthy();
+    expect(within(menu).queryByText("Setup")).toBeNull();   // installing is in the docs' checklist
+    expect(within(menu).queryByRole("button", { name: "Home" })).toBeNull();   // no Home
+    // one section open at a time; the page on screen (Build > Agents, where a person lands) opens its own
     const entries = () => within(menu).getAllByRole("button").filter((b) => b.classList.contains("st-menu-entry")).map((b) => b.textContent);
-    expect(entries()).toEqual([]);
     const all: (string | null)[] = [];
-    for (const s of ["Build", "Manage", "Agent Insights", "Administration", "AI"]) {
-      fireEvent.click(within(menu).getByRole("button", { name: s }));
+    for (const s of ["Build", "Run", "Manage", "Monitor"]) {
+      if (within(menu).getByRole("button", { name: s }).getAttribute("aria-expanded") !== "true") fireEvent.click(within(menu).getByRole("button", { name: s }));
       expect(within(menu).getByRole("button", { name: s }).getAttribute("aria-expanded")).toBe("true");
       all.push(...entries());   // opening one closes the one before
     }
-    expect(all).toEqual(["Agents", "Ideas", "Apps",
-      "Activity", "Runners", "Scheduling", "Work queues", "Shared data", "Credentials", "Overview", "Alerts", "Operations", "Business",
-      "Users", "Roles", "Teams", "Settings", "Policies", "Audit trail", "Licenses", "One Chat", "AI setup", "Document Automation"]);   // improvement list 12 Nov 2026, items 4, 7, 9
-    fireEvent.click(within(menu).getByRole("button", { name: "AI" }));   // the open one folds from its heading too
+    expect(all).toEqual(["Agents", "Document Automation", "Apps", "AI building blocks", "Ideas",
+      "Agent Activity", "Workflow runs", "Start agents", "Work queues", "Task inbox", "Runners", "One Chat",
+      "People", "Security", "Connections", "Shared data", "Agent ToolKits", "Platform",
+      "Overview", "Operations", "Business", "Alerts", "AI governance"]);
+    fireEvent.click(within(menu).getByRole("button", { name: "Monitor" }));   // the open one folds from its heading too
     expect(entries()).toEqual([]);
     expect(within(menu).queryAllByRole("link")).toEqual([]);   // every page is rebuilt here
     expect(within(menu).queryByText(/AgentStudio/)).toBeNull();   // only the agent editor carries that name
-    expect(within(menu).getByRole("button", { name: "Home" }).getAttribute("aria-current")).toBe("page");
-    expect(await screen.findByRole("button", { name: "Help: Home" })).toBeTruthy();   // Home has the i too
     fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
     expect(within(await screen.findByRole("menu")).queryByRole("menuitem", { name: /^Classic console/ })).toBeNull();   // one console: the classic one was removed (13 Nov 2026)
   });
 
-  it("lets a person edit their profile, choose their runner, connect their computer and set device credentials, as AA's My settings (round 3, item 9 B)", async () => {
+  it("lets a person edit their profile, choose their runner, connect their computer and set device credentials (round 3, item 9 B)", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     fireEvent.keyDown(await screen.findByRole("button", { name: /^Account: / }), { key: "Enter" });
@@ -561,7 +587,7 @@ describe("rebuilt One CommandCenter console", () => {
 
     await act(async () => { fireEvent.click(within(dlg).getByRole("button", { name: "Connect to my computer" })); });
     expect(await within(dlg).findByText(/agent register --url .* --key ooareg_mine/)).toBeTruthy();
-    // round 4 A1: a ready installer with the address and key in it, as AA's Connect local device
+    // round 4 A1: a ready installer with the address and key in it
     expect((await within(dlg).findByRole("link", { name: "Download the runner installer" })).getAttribute("href")).toBe("/api/runner-package?key=ooareg_mine");
 
     fireEvent.click(within(dlg).getByRole("button", { name: "Set credentials" }));
@@ -575,7 +601,37 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.method === "POST" && /^me\/devices\/d[12]\/check-login$/.test(c.route))).toBe(true);
   });
 
-  it("shows My account and My devices from the account icon, as AA's user menu (round 3, item 9); API keys and the password open from it", async () => {
+  it("offers Open OneAgentStudio on Agents and My devices only where this server does not serve Studio (S1)", async () => {
+    for (const studio of [false, true]) {
+      location.hash = "#/automation";
+      const { api } = fakeServer({ signedIn: admin, studio });
+      render(<ConsoleApp api={api} />);
+      await screen.findByRole("heading", { name: "Agents" });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });   // the health check has answered
+      const link = screen.queryByRole("link", { name: "Open OneAgentStudio" });
+      if (studio) expect(link).toBeNull();
+      else {
+        expect(link?.getAttribute("href")).toBe("http://localhost:8710/");
+        expect(link?.getAttribute("target")).toBe("_blank");
+        expect(link?.getAttribute("rel")).toContain("noopener");
+        expect(screen.getByText(/Start OneAgentStudio from the Start menu first; it comes with the runner/)).toBeTruthy();
+      }
+      fireEvent.keyDown(screen.getByRole("button", { name: /^Account: / }), { key: "Enter" });
+      fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^My devices/ }));
+      const dlg = await screen.findByRole("dialog", { name: "My account" });
+      await within(dlg).findByRole("button", { name: "Connect to my computer" });
+      const mine = within(dlg).queryByRole("link", { name: "Open OneAgentStudio" });
+      if (studio) expect(mine).toBeNull();
+      else {
+        expect(mine?.getAttribute("href")).toBe("http://localhost:8710/");
+        expect(within(dlg).getByText(/Connect to my computer gives you the runner/)).toBeTruthy();
+      }
+      cleanup();
+    }
+    location.hash = "";
+  });
+
+  it("shows My account and My devices from the account icon (round 3, item 9); API keys and the password open from it", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     const account = await screen.findByRole("button", { name: /^Account: / });
@@ -604,29 +660,38 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await within(keys).findByText("ERP sync")).toBeTruthy();
     fireEvent.change(within(keys).getByLabelText("Name"), { target: { value: "Nightly" } });
     await act(async () => { fireEvent.click(within(keys).getByRole("button", { name: "Create key" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "apikeys", body: { name: "Nightly", days: 90 } }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "apikeys", body: { name: "Nightly", days: 90, scope: "all" } }));
     expect(within(keys).getByText("ooa_k_shown_once")).toBeTruthy();   // shown once
+    // Phase 4.1: a key's scope, in the list and when made (a build pipeline's key reaches the repository only)
+    expect(within(within(keys).getByRole("table", { name: "Your API keys" })).getByText("Everything you may do")).toBeTruthy();
+    fireEvent.change(within(keys).getByLabelText("Name"), { target: { value: "Pipeline" } });
+    fireEvent.change(within(keys).getByLabelText("Scope"), { target: { value: "repo" } });
+    await act(async () => { fireEvent.click(within(keys).getByRole("button", { name: "Create key" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "apikeys", body: { name: "Pipeline", days: 90, scope: "repo" } }));
   });
 
   it("shows only the pages a person may open, and signs out", async () => {
     const { api } = fakeServer({ signedIn: viewer });
     render(<ConsoleApp api={api} />);
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
-    fireEvent.click(within(menu).getByRole("button", { name: "Manage" }));
+    expect(within(menu).queryByText("Setup")).toBeNull();   // no install guide in the console
+    fireEvent.click(within(menu).getByRole("button", { name: "Run" }));
     expect(within(menu).getByRole("button", { name: "Runners" })).toBeTruthy();
-    expect(within(menu).getByRole("button", { name: "Credentials" })).toBeTruthy();   // the vault is for everyone, under MANAGE as AA's
-    expect(within(menu).queryByText("Administration")).toBeNull();   // no page in it is open to a viewer
-    expect(within(menu).queryByRole("link", { name: "Users" })).toBeNull();
-    expect(within(menu).queryByText("Agent Insights")).toBeNull();   // no page in it is open to a viewer
-    fireEvent.click(within(menu).getByRole("button", { name: "AI" }));
-    expect(within(menu).getByRole("button", { name: "Document Automation" })).toBeTruthy();   // AI shows only what a viewer may open
+    fireEvent.click(within(menu).getByRole("button", { name: "Manage" }));
+    expect(within(menu).getByRole("button", { name: "Security" })).toBeTruthy();   // the vault is for everyone
+    expect(within(menu).queryByRole("button", { name: "People" })).toBeNull();   // Users, Roles, Teams: not for a viewer
+    fireEvent.click(within(menu).getByRole("button", { name: "Monitor" }));   // Status (Home's figures) is open to everyone, as Home was
+    expect(within(menu).getByRole("button", { name: "Overview" })).toBeTruthy();
+    expect(within(menu).queryByRole("button", { name: "AI governance" })).toBeNull();
+    fireEvent.click(within(menu).getByRole("button", { name: "Build" }));
+    expect(within(menu).getByRole("button", { name: "Document Automation" })).toBeTruthy();   // now in Build (26 Nov 2026)
     expect(within(menu).queryByRole("link", { name: "Model Connections" })).toBeNull();
     fireEvent.keyDown(screen.getByRole("button", { name: "Account: Vic Viewer" }), { key: "Enter" });
     await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Sign out" })); });
     expect(await screen.findByRole("form", { name: "Sign in" })).toBeTruthy();
   });
 
-  it("shows AI > Document Automation as a plug-in page: what it does when not installed, the module's page when it is", async () => {
+  it("shows Build > Document Automation as a plug-in page: what it does when not installed, the module's page when it is", async () => {
     render(<ConsoleApp api={fakeServer({ signedIn: admin }).api} />);
     const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
     await go("Document Automation");
@@ -636,22 +701,20 @@ describe("rebuilt One CommandCenter console", () => {
     cleanup();
     render(<ConsoleApp api={fakeServer({ signedIn: admin, plugins: [{ id: "document-automation", name: "Document Automation", description: "Learning instances and validation.", path: "/plugins/document-automation/" }] }).api} />);
     await go("Document Automation");
-    expect((await screen.findByRole("link", { name: "Open Document Automation" })).getAttribute("href")).toBe("/plugins/document-automation/");
-    expect(screen.getByText("Installed").closest(".cc-pill")).toBeTruthy();
-    // the service it uses: its version against the one this release is tested with
-    const service = await screen.findByRole("generic", { name: "Document Automation service" });
-    expect(within(service).getByText("DocFlow 3.2.0")).toBeTruthy();
-    // the start screen (item 15): each area opens at its own address in the module's pages, and the first steps
-    const areas = screen.getByRole("navigation", { name: "Document Automation areas" });
-    expect(within(areas).getByRole("link", { name: /^Inbox/ }).getAttribute("href")).toBe("/plugins/document-automation/#/inbox");
-    expect(within(areas).getAllByRole("link")).toHaveLength(7);
-    expect(screen.getByRole("link", { name: "Open the Inbox" }).getAttribute("href")).toBe("/plugins/document-automation/#/inbox");
-    expect(within(screen.getByRole("generic", { name: "First steps" })).getAllByRole("listitem")).toHaveLength(4);
-    expect(within(service).getByText("Newer than tested").closest(".cc-pill")?.className).toContain("is-pending");
-    expect(within(service).getByText(/tested with DocFlow 3\.1\.0 \(works from 3\.1\.0\)/)).toBeTruthy();
+    // fix list 27 Nov, item 3c: once installed, its own pages open here, in the console's frame, at #/docautomation/<page>
+    const tabs = await screen.findByRole("navigation", { name: "Document Automation" });
+    expect(within(within(tabs).getByRole("group", { name: "Pages" })).getAllByRole("link").map((a) => a.getAttribute("href")))
+      .toEqual(["#/docautomation/overview", "#/docautomation/inbox", "#/docautomation/processes"]);
+    expect(screen.getByRole("heading", { name: "Document Automation", level: 1 })).toBeTruthy();
+    expect(screen.queryByRole("banner", { name: /Document Automation/ })).toBeNull();
+    // the service it uses, in its header: the version against the one this release is tested with
+    const pill = (await screen.findByText(/DocFlow 3\.2\.0/)).closest(".cc-pill")!;
+    expect(pill.textContent).toContain("Newer than tested");
+    expect(pill.className).toContain("is-pending");
+    location.hash = "";
   });
 
-  it("shows Agent Activity as AA's Activity: a summary, In progress and Completed, filters, selected runs stopped or run again, columns, CSV", async () => {
+  it("shows Agent Activity: a summary, In progress and Completed, filters, selected runs stopped or run again, columns, CSV", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.stop", "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agent Activity");
@@ -676,7 +739,7 @@ describe("rebuilt One CommandCenter console", () => {
     const done = await screen.findByRole("table", { name: "Completed runs" });
     expect(await within(done).findByText("EXCEL.NOT_FOUND: No such file")).toBeTruthy();   // why it ended, in the list
     expect(within(done).getAllByRole("row").some((r) => r.classList.contains("cc-au-day"))).toBe(false);   // one plain list, no date rows (round 2 item 6)
-    expect(within(done).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["", "Status", "Agent", "Runner", "Started by", "Trigger", "Start time", "End time", "Duration", "Error message", "Actions"]);
+    expect(within(done).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["", "Status", "Agent", "Runner", "Started by", "Trigger", "Start time", "End time", "Duration", "Healed", "Error message", "Actions"]);
     // one line per run at 1366 px: the agent with its version and a row menu; Folder and Ended start under Columns
     expect(within(done).queryByRole("columnheader", { name: "Folder" })).toBeNull();
     expect(within(done).getByRole("columnheader", { name: "Error message" })).toBeTruthy();
@@ -691,7 +754,9 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=history") && c.route.includes("from="))).toBe(true);   // the last 90 days
     const agentCell = (name: string) => (_: string, el: Element | null) => el?.tagName === "TD" && !!el.textContent?.endsWith(name);
     expect(within(done).getAllByText(agentCell("Onboard v1")).length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "failed" } });
+    chooseIn("Status", "Failed", "Stopped");   // several statuses at once (item 2d), as one comma list to the server
+    expect(filterButton("Status").textContent).toContain("Failed, Stopped");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("status=failed%2Cstopped"))).toBe(true));
     await waitFor(() => expect(within(screen.getByRole("table", { name: "Completed runs" })).queryByText(agentCell("Onboard v1"))).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Columns" })).getByLabelText("Duration"));
@@ -702,6 +767,53 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Export CSV" })); });
     expect(made).toEqual(["csv"]);
     expect(await screen.findByText("Exported 1 run.")).toBeTruthy();
+  });
+
+  it("shows runs waiting for a person in progress with their task, healed steps on completed runs, and the runner kind under Columns (Phase 3.7)", async () => {
+    history.replaceState(null, "", "#/");   // an earlier test may leave a list address behind (Phase 3.1 keeps filters there)
+    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.stop", "runs.start"] } as typeof admin });
+    const waiting = { id: "r7", bot_path: "Finance/Approve.flow.json", version: 2, device_id: "d1", device_name: "Runner A", status: "suspended", requested_by: "admin", source: "manual",
+      created: "2026-10-30T08:02:00Z", started: "2026-10-30T08:02:05Z", waiting_for: { kind: "task" as const, ref: "task_7" } };
+    const plainRuns = api.runs.bind(api);
+    api.runs = async (p: Record<string, string>) => {
+      const r = await plainRuns(p);
+      const statuses = p.status ? p.status.split(",") : [];
+      if (p.filter === "progress" && (!statuses.length || statuses.includes("waiting_person")))
+        return { runs: [...r.runs.filter((x) => !statuses.length || statuses.includes(x.status)), waiting], total: r.total + 1 };
+      return { ...r, runs: r.runs.map((x) => x.id === "r4" ? { ...x, healed_steps: 2 } : x) };
+    };
+    render(<ConsoleApp api={api} />);
+    await go("Agent Activity");
+    const live = await screen.findByRole("table", { name: "Runs in progress" });
+    expect(await within(live).findByText("Waiting for a person")).toBeTruthy();
+    const task = within(live).getByRole("link", { name: "Task task_7 to be done" });
+    expect(task.getAttribute("href")).toBe("#/inbox?task=task_7");   // the task, in the Task inbox
+    expect(within(live).getAllByRole("columnheader").map((h) => h.textContent)).toContain("Waiting for");
+    expect(within(live).queryByRole("columnheader", { name: "Runner kind" })).toBeNull();   // under Columns
+    expect(await screen.findByText(/· 1 waiting for a person/)).toBeTruthy();
+    expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress"))).toBe(true);
+    chooseIn("Status", "Waiting for a person");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress") && c.route.includes("status=waiting_person"))).toBe(true));
+    fireEvent.keyDown(within(screen.getByRole("table", { name: "Runs in progress" })).getAllByRole("button", { name: /^Actions for the run of / }).at(-1)!, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Stop" })).toBeTruthy();   // it has not ended: stop, not run again
+    expect(within(menu).queryByRole("menuitem", { name: "Run again" })).toBeNull();
+    fireEvent.keyDown(menu, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Completed/ }));
+    const done = await screen.findByRole("table", { name: "Completed runs" });
+    const healed = await within(done).findByText("2 steps");
+    expect(healed.getAttribute("title")).toBe("Found by a fallback locator; update the captured objects");
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Columns" })).getByLabelText("Runner kind"));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(within(screen.getByRole("table", { name: "Completed runs" })).getByRole("columnheader", { name: "Runner kind" })).toBeTruthy();
+    expect(within(screen.getByRole("table", { name: "Completed runs" })).getAllByText("Unattended").length).toBeGreaterThan(0);   // no mode: Unattended
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+    chooseIn("Runner kind", "Serverless");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("kind=serverless"))).toBe(true));
+    fireEvent.click(screen.getByLabelText("Healed steps only"));
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=history") && c.route.includes("healed=1"))).toBe(true));
   });
 
   it("opens Scheduled from the summary: each schedule's next run, soonest first; selected ones turned off or run now", async () => {
@@ -725,7 +837,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows a run as UiPath's job details: why it ended and the fix, steps, the log with times, variables, inputs, AI calls; Run again opens the new run", async () => {
+  it("shows a run's details: why it ended and the fix, steps, the log with times, variables, inputs, AI calls; Run again opens the new run", async () => {
     location.hash = "#/activity?run=r3";
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
@@ -752,10 +864,10 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Operational Insights > Overview, dense and clean: one row of figures, what needs attention in tabs, the latest runs, side panels", async () => {
+  it("shows Monitor > Overview, dense and clean: one row of figures, what needs attention in tabs, the latest runs, side panels", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "alerts.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Overview");
+    await go("Dashboards");
     const figs = await screen.findByRole("group", { name: "Figures" });
     expect(await within(figs).findByText("1 / 2")).toBeTruthy();
     expect(within(figs).getByText("2 need attention")).toBeTruthy();
@@ -785,26 +897,27 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(upcoming).getByText("Next: Nightly invoices")).toBeTruthy();
     expect(within(more).getByRole("link", { name: /^Runners/ }).getAttribute("href")).toBe("#/runner-status");
     expect(screen.queryByRole("list", { name: "Set up next" })).toBeNull();
-    expect(screen.getByRole("link", { name: "New alert rule" }).getAttribute("href")).toBe("#/alerts?new=1");
+    expect(screen.getByRole("link", { name: "Create alert rule" }).getAttribute("href")).toBe("#/alerts?new=1");
     // the period, then a failure reason opens Agent Activity's Completed runs, filtered to it
-    fireEvent.click(screen.getByRole("button", { name: "7 days" }));
-    await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics?") && c.route.includes("days=7"))).toBe(true));
+    pickPeriod("Period", "Last 7 days");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics?") && c.route.includes(dayStartParam(6)))).toBe(true));
     fireEvent.click(screen.getByRole("tab", { name: /^Failed runs/ }));
     const link = within(screen.getByRole("table", { name: "Why runs failed" })).getByRole("link", { name: "EXCEL.NOT_FOUND" });
     expect(link.getAttribute("href")).toBe("#/activity?tab=completed&status=failed&q=EXCEL.NOT_FOUND&period=7d");
     await act(async () => { location.hash = link.getAttribute("href")!; });
     expect(await screen.findByRole("table", { name: "Completed runs" })).toBeTruthy();
-    expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("failed");
+    expect(filterButton("Status").textContent).toContain("Failed");
+    expect(filterButton("Period").textContent).toContain("Last 7 days");
     expect((screen.getByLabelText("Search runs") as HTMLInputElement).value).toBe("EXCEL.NOT_FOUND");
     await waitFor(() => expect(calls.some((c) => c.route.startsWith("runs?") && c.route.includes("status=failed") && c.route.includes("q=EXCEL.NOT_FOUND"))).toBe(true));
-    expect(location.hash).toBe("#/activity");
+    expect(location.hash).toBe("#/activity?tab=completed&status=failed&period=7d&q=EXCEL.NOT_FOUND");   // the address keeps the list (Phase 3.1)
     location.hash = "";
   });
 
-  it("shows Alerts as UiPath's monitoring alerts: open alerts acknowledged, rules turned off, tested, made for a work queue and deleted", async () => {
+  it("shows Alerts: open alerts acknowledged, rules turned off, tested, made for a work queue and deleted", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "alerts.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Alerts");
+    await go("Open alerts");
     const list = await screen.findByRole("table", { name: "Alerts list" });
     const alert = await within(list).findByRole("link", { name: "Invoice intake failed: EXCEL.NOT_FOUND No such file" });
     expect(alert.getAttribute("href")).toBe("#/activity?run=r3");
@@ -813,8 +926,9 @@ describe("rebuilt One CommandCenter console", () => {
     expect(alert.closest("td")!.getAttribute("title")).toBe("Invoice intake failed: EXCEL.NOT_FOUND No such file");
     expect(list.querySelector(".cc-pill")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Search alerts"), { target: { value: "backup" } });
-    expect(within(list).getByText("No alerts match.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await within(list).findByText("No alerts match.")).toBeTruthy();
+    expect(calls).toContainEqual(expect.objectContaining({ method: "GET", route: "alerts", url: expect.stringContaining("q=backup") }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(await within(list).findByLabelText(/^Select the alert/)).toBeTruthy();
     fireEvent.click(within(list).getByLabelText(/^Select the alert/));
     await act(async () => { fireEvent.click(within(screen.getByRole("toolbar", { name: "Alert actions" })).getByRole("button", { name: "Acknowledge" })); });
@@ -823,8 +937,10 @@ describe("rebuilt One CommandCenter console", () => {
 
     // item 12: the rules are their own page
     fireEvent.click(screen.getByRole("link", { name: /rules? ›$/ }));
-    expect(await screen.findByRole("heading", { name: "Alert rules", level: 1 })).toBeTruthy();
-    const rules = await screen.findByRole("table", { name: "Alert rules" });
+    expect(await screen.findByRole("heading", { name: "Alerts", level: 1 })).toBeTruthy();   // the entry's name; Alert rules is its tab
+    // both pages carry the entry's title, so wait for the rules themselves, not the heading (CI's Windows machines are slower)
+    expect(await screen.findByText("Too many runs fail · Invoice intake", {}, { timeout: 10000 })).toBeTruthy();
+    const rules = screen.getByRole("table", { name: "Alert rules" });
     expect(within(rules).getByText("Too many runs fail · Invoice intake")).toBeTruthy();
     expect(within(rules).getByText("Failed share of finished runs: 50% · Over the last 60 min")).toBeTruthy();
     const menu = async (rule: string, item: string) => {
@@ -836,7 +952,7 @@ describe("rebuilt One CommandCenter console", () => {
     await menu("Any failure", "Turn off");
     expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "alert-rules/ar1", body: { enabled: false } }));
 
-    fireEvent.click(screen.getByRole("button", { name: "New alert rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create alert rule" }));
     const d = await screen.findByRole("dialog", { name: "New alert rule" });
     fireEvent.change(within(d).getByLabelText("Name"), { target: { value: "Queue late" } });
     fireEvent.change(within(d).getByLabelText("Watch for"), { target: { value: "queue_overdue" } });
@@ -847,6 +963,16 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Make the rule" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "alert-rules", body: { name: "Queue late", kind: "queue_overdue", scope: "q1", severity: "warning",
       enabled: true, threshold: 3, window_minutes: null, notify_to: ["role:admin", "ops@example.com"], webhook_url: null } }));
+    // 29 Nov 2026: a schedule that did not run, told in Teams through an address kept in the vault
+    fireEvent.click(screen.getByRole("button", { name: "Create alert rule" }));
+    const s = await screen.findByRole("dialog", { name: "New alert rule" });
+    fireEvent.change(within(s).getByLabelText("Name"), { target: { value: "Schedules" } });
+    fireEvent.change(within(s).getByLabelText("Watch for"), { target: { value: "schedule_missed" } });
+    expect(within(within(s).getByLabelText("In")).getByRole("option", { name: "Any schedule" })).toBeTruthy();
+    fireEvent.change(within(s).getByLabelText("Microsoft Teams (address in the vault)"), { target: { value: "ops/teams/url" } });
+    await act(async () => { fireEvent.click(within(s).getByRole("button", { name: "Make the rule" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "alert-rules", body: expect.objectContaining({ name: "Schedules", kind: "schedule_missed",
+      scope: null, notify_to: ["role:admin", "teams:ops/teams/url"] }) }));
     await menu("Backup failing", "Delete…");
     const ask = screen.getByRole("alert");
     expect(ask.textContent).toContain("Delete the alert rule Backup failing?");
@@ -855,18 +981,90 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "alert-rules/ar2" }));
     // a rule's alerts, on the Alerts tab
     await menu("Any failure", "Show its alerts");
-    await waitFor(() => expect(calls.some((c) => c.route === "alerts" && c.method === "GET")).toBe(true));
-    expect((screen.getByLabelText("Rule") as HTMLSelectElement).value).toBe("ar1");
+    await waitFor(() => expect(calls.some((c) => c.route === "alerts" && c.method === "GET" && /[?&]rule=ar1/.test(c.url ?? "") && /[?&]status=all/.test(c.url ?? ""))).toBe(true));
+    await waitFor(() => expect((screen.getByLabelText("Rule") as HTMLSelectElement).value).toBe("ar1"));
     expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("all");
+    expect(location.hash).toBe("#/alerts?status=all&rule=ar1");   // Phase 3.1: the filters are in the address
+    // the summary line names them; × takes one off
+    const line = screen.getByRole("group", { name: "Filters in use" });
+    expect(line.textContent).toContain("Rule: Any failure");
+    fireEvent.click(within(line).getByRole("button", { name: "Remove Status: Every state" }));
+    expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("open");
+    expect(location.hash).toBe("#/alerts?rule=ar1");
+    location.hash = "";
   });
 
-  it("shows Operations as AA's operational dashboards: figures against the period before, when runs start, failure reasons, CSVs and an agent's statistics", async () => {
+  it("opens a list from a shared link with its filters set, named in the summary line, and the address kept as shared (Phase 3.1)", async () => {
+    const open = async (hash: string) => {
+      cleanup(); localStorage.clear();
+      location.hash = hash;
+      const server = fakeServer({ signedIn: admin });
+      render(<ConsoleApp api={server.api} />);
+      return server;
+    };
+    const summary = () => screen.getByRole("group", { name: "Filters in use" }).textContent ?? "";
+    // failed runs of the last 24 hours
+    let s = await open("#/activity?tab=completed&status=failed&period=24h");
+    const completed = await screen.findByRole("table", { name: "Completed runs" });
+    await waitFor(() => expect(s.calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=history") && c.route.includes("status=failed") && c.route.includes("from="))).toBe(true));
+    expect(await within(completed).findAllByText(/Invoice intake/)).not.toHaveLength(0);
+    expect(within(completed).queryAllByText(/Onboard/)).toHaveLength(0);   // its run succeeded
+    expect(summary()).toContain("Period: Last 24 hours");
+    expect(summary()).toContain("Status: Failed");
+    expect(location.hash).toBe("#/activity?tab=completed&status=failed&period=24h");
+    // runs going now
+    s = await open("#/activity?tab=progress&status=running");
+    const progress = await screen.findByRole("table", { name: "Runs in progress" });
+    await waitFor(() => expect(s.calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress") && c.route.includes("limit=200") && c.route.includes("status=running"))).toBe(true));
+    expect(await within(progress).findAllByText(/Invoice intake/)).not.toHaveLength(0);
+    expect(within(progress).queryAllByText(/Onboard/)).toHaveLength(0);   // queued, not running
+    expect(summary()).toContain("Status: Running");
+    expect(location.hash).toBe("#/activity?status=running");   // In progress is the default tab, not written
+    // the tab used last does not change a shared list: the link opens In progress for everyone
+    cleanup(); localStorage.clear();
+    localStorage.setItem("ooa.studio.activity.tab", JSON.stringify("completed"));
+    location.hash = "#/activity?status=running";
+    render(<ConsoleApp api={fakeServer({ signedIn: admin }).api} />);
+    expect(await screen.findByRole("table", { name: "Runs in progress" })).toBeTruthy();
+    // online runners: Runner A is busy (above its CPU limit), Runner B offline
+    await open("#/devices?status=online");
+    const runners = await screen.findByRole("table", { name: "Runners list" });
+    await waitFor(() => expect(summary()).toContain("Showing 0 of 2 runners"));
+    expect(summary()).toContain("Status: Online");
+    expect(within(runners).queryByText("Runner B")).toBeNull();
+    expect(location.hash).toBe("#/devices?status=online");
+    // schedules that are on
+    await open("#/schedules?state=on");
+    const schedules = await screen.findByRole("table", { name: "Schedules list" });
+    expect(await within(schedules).findByText("Nightly invoices")).toBeTruthy();
+    expect(within(schedules).queryByText("Hourly onboarding")).toBeNull();
+    expect(summary()).toContain("Showing 3 of 4 schedules");
+    expect(summary()).toContain("Status: Enabled");
+    expect(location.hash).toBe("#/schedules?state=on");
+    // tasks I have taken: none here
+    await open("#/inbox?mine=1");
+    await screen.findByRole("table", { name: "Tasks to do" });
+    await waitFor(() => expect(summary()).toContain("Showing 0 of 2 tasks"));
+    expect(summary()).toContain("Taken by: me");
+    expect((screen.getByLabelText("Taken by me") as HTMLInputElement).checked).toBe(true);
+    expect(location.hash).toBe("#/inbox?mine=1");
+    // agents only, not workflows
+    await open("#/automation?type=agent");
+    const agents = await screen.findByRole("table", { name: "Agents list" });
+    expect(await within(agents).findByText("Invoice intake")).toBeTruthy();
+    expect(within(agents).queryByText("Purchase approval")).toBeNull();
+    expect(summary()).toContain("Type: Agents");
+    expect(location.hash).toBe("#/automation?type=agent");
+    location.hash = "";
+  });
+
+  it("shows Operations dashboards: figures against the period before, when runs start, failure reasons, CSVs and an agent's statistics", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
-    await go("Operations");
+    await go("Runs");
     const figs = await screen.findByRole("group", { name: "Figures" });
     expect(await within(figs).findByText("Runs · +150% on before")).toBeTruthy();
-    // AA's order: all runs, succeeded, in progress, failed, stopped
+    // order: all runs, succeeded, in progress, failed, stopped
     expect(within(figs).getByText(/^Succeeded · \d+% · \+25 points on before$/)).toBeTruthy();
     expect(within(figs).getByText("In progress or waiting")).toBeTruthy();
     expect(within(figs).getByText("Stopped by someone")).toBeTruthy();
@@ -884,14 +1082,14 @@ describe("rebuilt One CommandCenter console", () => {
     expect((await screen.findByRole("tab", { name: /^Agents run most/ })).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByRole("tab", { name: /^Why runs failed/ }));
     expect(within(screen.getByRole("table", { name: "Why runs failed" })).getByRole("link", { name: "EXCEL.NOT_FOUND" }).getAttribute("href"))
-      .toBe("#/activity?tab=completed&status=failed&q=EXCEL.NOT_FOUND");
+      .toBe("#/activity?tab=completed&status=failed&q=EXCEL.NOT_FOUND&period=30d");
     expect(screen.queryByRole("button", { name: /^CSV of/ })).toBeNull();   // no CSV of failure reasons
     fireEvent.click(screen.getByRole("tab", { name: /^Agents run most/ }));
-    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "7" } });
-    await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics?") && c.route.includes("days=7") && c.route.includes("tz="))).toBe(true));
+    pickPeriod("Period", "Last 7 days");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics?") && c.route.includes(dayStartParam(6)) && c.route.includes("tz="))).toBe(true));
     URL.createObjectURL = (() => "blob:x") as typeof URL.createObjectURL;
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "CSV of agents run most" })); });
-    expect(calls.some((c) => c.route.startsWith("analytics/export?") && c.route.includes("report=most_run") && c.route.includes("days=7"))).toBe(true);
+    expect(calls.some((c) => c.route.startsWith("analytics/export?") && c.route.includes("report=most_run") && c.route.includes(dayStartParam(6)))).toBe(true);
     fireEvent.click(screen.getByRole("tab", { name: /^Agents that fail most/ }));
     const failing = within(screen.getByRole("table", { name: "Agents that fail most" })).getByRole("row", { name: /Invoice intake/ }) as HTMLTableRowElement;
     expect(within(failing).getByText("Finance")).toBeTruthy();   // its folder
@@ -900,9 +1098,10 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await within(d).findByText("10 – 90 (average 50)")).toBeTruthy();
     expect(within(d).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["#/activity?run=r4", "#/activity?run=r3",   // last run, last failure
       "#/activity?tab=completed&bot=Finance%2FInvoice+intake.flow.json"]);
+    expect(calls.some((c) => c.route === "analytics/agent" && String((c as { url?: string }).url).includes(dayStartParam(6)))).toBe(true);   // the statistics cover the page's period
   });
 
-  it("shows Operations > Audit as AA's Audit dashboard, and opens the old Insights pages' addresses in their tabs", async () => {
+  it("shows Operations > Audit dashboard, and opens the old Insights pages' addresses in their tabs", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     location.hash = "#/capacity";   // an old address: the Runners tab
     render(<ConsoleApp api={api} />);
@@ -926,13 +1125,13 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Runner capacity as Blue Prism's utilisation views: time in use, waits, each runner with its pools, when runners are busy, advice when short", async () => {
+  it("shows Runner capacity utilisation: time in use, waits, each runner with its pools, when runners are busy, advice when short", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
-    await go("Operations");
+    await go("Runs");
     fireEvent.click(within(await screen.findByRole("tablist", { name: "Operations" })).getByRole("tab", { name: "Runners" }));
     expect(location.hash).toBe("#/operations?tab=runners");
-    const figs = (await screen.findByText("Online now · of 2 switched on")).closest("[role=group]") as HTMLElement;   // AA's Devices dashboard: online, offline, scheduled
+    const figs = (await screen.findByText("Online now · of 2 switched on")).closest("[role=group]") as HTMLElement;   // runners: online, offline, scheduled
     expect(within(figs).getByText("Offline now")).toBeTruthy();
     expect(within(figs).getByText(/^Schedules on · next /)).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Most common errors on runners" })).getByRole("link", { name: "AGENT.LOST" })).toBeTruthy();
@@ -949,8 +1148,8 @@ describe("rebuilt One CommandCenter console", () => {
     const heat = screen.getByRole("table", { name: "Runner time in use, by weekday and hour (UTC)" });
     expect(within(heat).getByTitle("Mon 09:00 · 95% in use").className).toBe("cc-heat-l4");
     expect(within(heat).getByTitle("Sun 09:00 · not in the period").className).toBe("cc-heat-l0");
-    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "30" } });
-    await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics/capacity?") && c.route.includes("days=30"))).toBe(true));
+    pickPeriod("Period", "Last 30 days");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics/capacity?") && c.route.includes(dayStartParam(29)))).toBe(true));
     // a runner's state as a pill; its row opens the runner on Runner Machines
     expect(within(a).getByText("Busy (limit)").closest(".cc-pill")!.className).toContain("is-failed");
     await act(async () => { fireEvent.click((a as HTMLTableRowElement).cells[3]); });
@@ -959,10 +1158,10 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Work queue insights as UiPath's queue monitoring: waiting, overdue and at risk, speed, runners needed against the pool, and advice", async () => {
+  it("shows Work queue insights: waiting, overdue and at risk, speed, runners needed against the pool, and advice", async () => {
     const { api } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
-    await go("Operations");
+    await go("Runs");
     fireEvent.click(within(await screen.findByRole("tablist", { name: "Operations" })).getByRole("tab", { name: "Work queues" }));
     const figs = (await screen.findByText("Finished · 60% completed · last 7 days")).closest("[role=group]") as HTMLElement;
     expect(within(figs).getByText("14")).toBeTruthy();
@@ -984,11 +1183,11 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.keyDown(within(table).getByRole("button", { name: "Actions for Vendor invoices" }), { key: "Enter" });
     await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Open the queue" })); });
     expect(await screen.findByRole("dialog", { name: "Work queue Vendor invoices" })).toBeTruthy();
-    expect(location.hash).toBe("#/queues");
+    expect(location.hash).toBe("#/queues?queue=q1");   // the open queue stays in the address
     location.hash = "";
   });
 
-  it("shows Value as AA's CoE dashboard: hours and money saved against the period before, by agent and folder in tabs, minutes saved changed in a dialog", async () => {
+  it("shows Value: hours and money saved against the period before, by agent and folder in tabs, minutes saved changed in a dialog", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.production"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Business");
@@ -1016,7 +1215,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await screen.findByText("Saved the savings of Onboard.")).toBeTruthy();
   });
 
-  it("shows Business > Agents as AA's Business dashboards: an agent's own dashboard, data profile and Compare, and a copy as one's own", async () => {
+  it("shows Business > Agents dashboards: an agent's own dashboard, data profile and Compare, and a copy as one's own", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Business");   // Agents is its first tab
@@ -1049,7 +1248,7 @@ describe("rebuilt One CommandCenter console", () => {
     const close = await screen.findByRole("button", { name: /Close/ });
     expect(close).toBeTruthy();                                                  // the person's view is open
     const menu = screen.getByRole("navigation", { name: "One CommandCenter" });
-    fireEvent.click(within(menu).getByRole("button", { name: "Users" }));       // the page already open
+    fireEvent.click(within(menu).getByRole("button", { name: "People" }));      // the page already open (Manage > People, 26 Nov 2026)
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Close/ })).toBeNull());
     expect(screen.getByRole("table")).toBeTruthy();                             // back at the list
   });
@@ -1058,7 +1257,7 @@ describe("rebuilt One CommandCenter console", () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Business");
-    fireEvent.click(within(await screen.findByRole("tablist", { name: "Business" })).getByRole("tab", { name: "Dashboards" }));
+    fireEvent.click(within(await screen.findByRole("tablist", { name: "Business" })).getByRole("tab", { name: "Business dashboards" }));
     expect(await screen.findByRole("article", { name: "Amount paid" })).toBeTruthy();
     expect(location.hash).toBe("#/business?tab=dashboards&dashboard=db1");   // a link to this dashboard
     fireEvent.keyDown(screen.getByRole("button", { name: "More for Finance" }), { key: "Enter" });
@@ -1075,12 +1274,18 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Agents as AA's one page: Public on the left, Private on the right for people who build agents", async () => {
+  it("shows Agents on one page: Public on the left, Private on the right for people who build agents", async () => {
     render(<ConsoleApp api={fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin"] } as typeof admin }).api} />);
     await go("Agents");
     const where = await screen.findByRole("tablist", { name: "Where" });
     expect(within(where).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Public", "Private"]);
-    await waitFor(() => expect(within(where).getByRole("tab", { name: "Private" }).getAttribute("href")).toBe("../studio/#private"));
+    // fix list 27 Nov, item 3b (P1): Private opens in this page, in the console's frame, not as Studio's own page
+    await waitFor(() => expect(within(where).getByRole("tab", { name: "Private" }).tagName).toBe("BUTTON"));
+    // fix list 27 Nov, item 4: the Folders pane folds to a strip and back, and the page remembers it
+    fireEvent.click(screen.getByRole("button", { name: "Hide folders" }));
+    expect(screen.getByRole("navigation", { name: "Folders" }).className).toContain("ui-panel-strip");
+    fireEvent.click(screen.getByRole("button", { name: "Show folders" }));
+    expect(screen.getByRole("navigation", { name: "Folders" }).className).toContain("cc-tree-pane");
     const create = screen.getByRole("button", { name: "Create" });
     await act(async () => { create.focus(); fireEvent.keyDown(create, { key: "ArrowDown" }); });
     expect(await screen.findByRole("menuitem", { name: /^New agent/ })).toBeTruthy();   // made in Private (#private/new)
@@ -1139,7 +1344,7 @@ describe("rebuilt One CommandCenter console", () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Business");
-    fireEvent.click(within(await screen.findByRole("tablist", { name: "Business" })).getByRole("tab", { name: "Dashboards" }));
+    fireEvent.click(within(await screen.findByRole("tablist", { name: "Business" })).getByRole("tab", { name: "Business dashboards" }));
     expect(await screen.findByText("Yours · shared with role:viewer")).toBeTruthy();
     expect(within(await screen.findByRole("article", { name: "Amount paid" })).getByText("1,200")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Runs per day: from 3 (2026-10-29) to 5 (2026-10-30)" })).toBeTruthy();
@@ -1193,7 +1398,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "dashboards/db1" }));
   });
 
-  it("exports, promotes and imports agents, keeps the code analysis policy and an agent's findings, and the files of a folder (AA's Bot Lifecycle Management)", async () => {
+  it("exports, promotes and imports agents, keeps the code analysis policy and an agent's findings, and the files of a folder", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin", "repo.delete", "lifecycle.export", "lifecycle.import"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agents");
@@ -1258,7 +1463,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await screen.findByText("Imported 2 agents.")).toBeTruthy();
     fireEvent.click(within(im).getByRole("button", { name: "Done" }));
 
-    // the code analysis policies moved to Administration > Policies; the Manage menu points there
+    // the code analysis policies moved to Manage > Policies; the Manage menu points there
     fireEvent.keyDown(screen.getAllByRole("button", { name: "Manage" }).find((b) => !b.closest("nav"))!, { key: "Enter" });
     expect(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Code analysis policies/ })).toBeTruthy();
     fireEvent.keyDown(within(screen.getByRole("menu")).getAllByRole("menuitem")[0], { key: "Escape" });
@@ -1289,37 +1494,47 @@ describe("rebuilt One CommandCenter console", () => {
   it("shows the frame of the design plan's step 1: where you are, one search, open alerts, help; a menu that finds a page, keeps one section open and collapses from the bottom", async () => {
     location.hash = "";
     render(<ConsoleApp api={fakeServer({ signedIn: admin }).api} />);
-    // Console A (13 Nov 2026): where you are is a line above the page title, not in the top bar; Home needs none
+    // Console A (13 Nov 2026): where you are is a line above the page title, not in the top bar; a person lands on Build > Agents
     expect((await screen.findByRole("link", { name: "Open alerts: 1" })).getAttribute("href")).toBe("#/alerts");
-    expect(screen.queryByRole("navigation", { name: "You are here" })).toBeNull();
-    // round 3 (T1): ☰, then the company's logo; no product name on the bar; the company name in the free space
-    expect(document.querySelector(".cc-top .st-brand")!.textContent).toBe("");
-    expect(within(document.querySelector(".cc-top .st-brand") as HTMLElement).getByAltText("ONEOFFICEAUTOMATION")).toBeTruthy();
-    expect(document.querySelector(".cc-top .st-company")!.textContent).toBe("OneOfficeAutomation");
+    expect((await screen.findByRole("navigation", { name: "You are here" })).textContent).toBe("Build›Agents");
+    // fix list 27 Nov round 2, item 1 (A2): the round ‹, the logo (white lettering, no plate) and the product's name; no company name in the bar
+    expect(document.querySelector(".cc-top .st-brand")!.textContent).toBe("One CommandCenter");
+    expect(within(document.querySelector(".cc-top .st-brand") as HTMLElement).getByAltText("ONEOFFICEAUTOMATION").className).toBe("st-brand-logo");
+    expect(document.querySelector(".cc-top .st-brand .st-menu-round")).toBeTruthy();   // the same round button as at the menu's foot
+    expect(document.querySelector(".st-company, .st-brand-plate")).toBeNull();
+    // the account: the person's initials in a badge, then their name
+    const account = screen.getByRole("button", { name: "Account: " + admin.display_name });
+    expect(account.querySelector(".cc-user-badge")!.textContent).toBe(initials(admin.display_name));
+    expect(account.querySelector(".cc-user-name")!.textContent).toBe(admin.display_name);
     await go("Users");
-    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Administration›Users"));
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Manage›People›Users"));   // section › menu entry › page (27 Nov 2026)
     const menu = screen.getByRole("navigation", { name: "One CommandCenter" });
-    // improvement list item 9: each Administration page is an entry of its own, with no tabs above it
-    expect(within(menu).getByRole("button", { name: "Users" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.queryByRole("navigation", { name: "Users" })).toBeNull();
-    fireEvent.click(within(menu).getByRole("button", { name: "Roles" }));
-    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Administration›Roles"));
+    // 26 Nov 2026: Users, Roles and Teams are one entry, People, with the three pages as tabs above the page
+    expect(within(menu).getByRole("button", { name: "People" }).getAttribute("aria-current")).toBe("page");
+    const people = screen.getByRole("navigation", { name: "People" });
+    fireEvent.click(within(people).getByRole("button", { name: "Roles" }));
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Manage›People›Roles"));
     // item 2: the section of the page on screen folds from its heading like the others, and opens again when a page in it is chosen
-    const adminHead = within(menu).getByRole("button", { name: "Administration" });
+    const adminHead = within(menu).getByRole("button", { name: "Manage" });
     fireEvent.click(adminHead);
     expect(adminHead.getAttribute("aria-expanded")).toBe("false");
-    expect(within(menu).queryByRole("button", { name: "Roles" })).toBeNull();
+    expect(within(menu).queryByRole("button", { name: "People" })).toBeNull();
     fireEvent.click(adminHead);
     expect(adminHead.getAttribute("aria-expanded")).toBe("true");
-    // option B still holds in Manage: a group's entry is current on any of its pages, and its pages are tabs above the page
+    // option B still holds in Run: a group's entry is current on any of its pages, and its pages are tabs above the page
     await go("Schedules");
-    const scheduling = screen.getByRole("navigation", { name: "Scheduling" });
-    expect(within(scheduling).getAllByRole("button").map((b) => b.textContent)).toEqual(["Schedules", "Triggers", "Upcoming runs"]);
-    expect(within(menu).getByRole("button", { name: "Scheduling" }).getAttribute("aria-current")).toBe("page");
+    const scheduling = screen.getByRole("navigation", { name: "Start agents" });
+    expect(within(scheduling).getAllByRole("button").map((b) => b.textContent)).toEqual(["Schedules", "Triggers", "Agent APIs", "Upcoming runs"]);
+    expect(within(menu).getByRole("button", { name: "Start agents" }).getAttribute("aria-current")).toBe("page");
     expect(within(menu).queryByRole("button", { name: "Triggers" })).toBeNull();   // pages are tabs, not menu entries
     expect(within(menu).queryByText("Favourites")).toBeNull();   // taken out on 1 Nov 2026
-    // round 3 (T1): the menu folds from ☰ on the top bar; no buttons at its foot; its edge still sets the width
-    expect(within(menu).queryByRole("button", { name: "Collapse menu" })).toBeNull();
+    // round 3 (T1): the menu folds from ☰ on the top bar; its edge still sets the width; since 27 Nov 2026 a round ‹ at its foot folds it too
+    const foot = within(menu).getByRole("button", { name: "Collapse menu" });
+    fireEvent.click(foot);
+    expect(menu.className).toContain("is-mini");
+    expect(within(document.querySelector(".cc-top") as HTMLElement).getByRole("button", { name: "Expand menu" }).getAttribute("aria-expanded")).toBe("false");   // the ☰ follows
+    fireEvent.click(within(menu).getByRole("button", { name: "Expand menu" }));
+    expect(menu.className).not.toContain("is-mini");
     expect(within(menu).queryByRole("group", { name: "Menu width" })).toBeNull();
     expect(menu.style.width).toBe("232px");
     const fold = within(document.querySelector(".cc-top") as HTMLElement).getByRole("button", { name: "Collapse menu" });
@@ -1331,9 +1546,9 @@ describe("rebuilt One CommandCenter console", () => {
     expect(screen.getByRole("separator", { name: "Menu width" })).toBeTruthy();   // the edge can be dragged too
     fireEvent.change(within(menu).getByLabelText("Find a page"), { target: { value: "queue" } });
     const found = within(menu).getByRole("list", { name: "Pages found" });
-    expect(within(found).getAllByRole("button").map((b) => b.textContent)).toEqual(["Work queuesManage"]);
+    expect(within(found).getAllByRole("button").map((b) => b.textContent)).toEqual(["Work queuesRun"]);
     fireEvent.click(within(found).getByRole("button", { name: /^Work queues/ }));
-    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Manage›Work queues"));
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Run›Work queues"));
 
     // one search: pages and agents; an agent opens the repository searched for it
     const search = screen.getByLabelText("Search pages and agents");
@@ -1344,11 +1559,11 @@ describe("rebuilt One CommandCenter console", () => {
     expect(agent.getAttribute("href")).toBe("#/automation?q=Invoice%20intake");
     fireEvent.change(search, { target: { value: "audit" } });
     fireEvent.click(within(screen.getByRole("group", { name: "Search results" })).getByRole("button", { name: /^Audit Trail/ }));
-    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Administration›Audit Trail"));
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Manage›Security›Audit Trail"));
     location.hash = "";
   });
 
-  it("shows Runners as AA's Devices: search in a chosen field, filters, settings for selected runners, out of service, details, pools", async () => {
+  it("shows Runners: search in a chosen field, filters, settings for selected runners, out of service, details, pools", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "devices.manage", "pools.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Runner Machines");
@@ -1357,19 +1572,19 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(list).getByText("Finance pool")).toBeTruthy();
     expect(screen.getByText(/1 of 2 online/)).toBeTruthy();
     expect(within(list).getByRole("button", { name: "Actions for Runner B" })).toBeTruthy();   // the list pattern: a menu per row
-    // the first columns are AA's and what an operator watches; the rest wait in Columns, and the version says when an update is out
+    // the first columns are what an operator watches; the rest wait in Columns, and the version says when an update is out
     expect(within(list).queryByRole("columnheader", { name: "Platform" })).toBeNull();
     expect(within(list).queryByRole("columnheader", { name: "Program" })).toBeNull();
     expect(within(within(list).getByText("Runner B").closest("tr")!).getByText(/update available/)).toBeTruthy();
     expect(screen.queryByRole("toolbar", { name: "Runner actions" })).toBeNull();   // the bar shows only while runners are ticked
-    // search in a chosen field (AA's search chooser), then a status filter
+    // search in a chosen field, then a status filter
     fireEvent.change(screen.getByLabelText("Search in"), { target: { value: "os" } });
     fireEvent.change(screen.getByLabelText("Search runners"), { target: { value: "server" } });
     await waitFor(() => expect(within(list).queryByText("Runner A")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "online" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    chooseIn("Status", "Online");
     await waitFor(() => expect(within(list).queryByText("Runner B")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     // settings for the selected runners: only what is chosen changes
     fireEvent.click(await within(list).findByLabelText("Select Runner B"));
     fireEvent.click(screen.getByRole("button", { name: "Update settings" }));
@@ -1379,7 +1594,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "devices", body: { ids: ["d2"], log_level: "warning" } }));
     // above its CPU limit: busy, taking no new work
     expect(within(list).getByText("Busy")).toBeTruthy();
-    // maintenance: no new work; the runs going on now are stopped (as UiPath's), or finish
+    // maintenance: no new work; the runs going on now are stopped, or finish
     fireEvent.click(await within(list).findByLabelText("Select Runner B"));
     fireEvent.click(screen.getByRole("button", { name: "Maintenance" }));
     const mt = await screen.findByRole("dialog", { name: "Maintenance" });
@@ -1421,7 +1636,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(pools).getByText("1 runner").getAttribute("title")).toBe("Runner A");   // counted, named on hover
     fireEvent.keyDown(within(pools).getByRole("button", { name: "Actions for Finance pool" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Show its runners" }));
-    expect((await screen.findByLabelText("Runner pool") as HTMLSelectElement).value).toBe("p1");
+    expect((await screen.findByRole("button", { name: "Pool: Finance pool" }))).toBeTruthy();
   });
 
   it("asks the server once at start, with its own client: no request loop", async () => {
@@ -1438,7 +1653,7 @@ describe("rebuilt One CommandCenter console", () => {
     } finally { globalThis.fetch = real; }
   });
 
-  it("shows Users as AA's Users page: filters, enable or disable selected, details in AA's order with Unlock, create with a one-time password", async () => {
+  it("shows Users: filters, enable or disable selected, details with Unlock, create with a one-time password", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Users");
@@ -1448,13 +1663,13 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(list).getByText("Runner A")).toBeTruthy();              // the default runner
     expect(screen.queryByRole("toolbar", { name: "User actions" })).toBeNull();   // the bulk bar shows only while rows are ticked
     expect(screen.getByText(/^1–\d+ of \d+$/)).toBeTruthy();            // the pager under the table
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "disabled" } });
+    chooseIn("Status", "Disabled");
     await waitFor(() => expect(within(list).queryByText("vic")).toBeNull());
     fireEvent.click(within(list).getByLabelText("Select old"));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Enable" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "users/u3", body: { enabled: true } }));
     expect(await screen.findByText("Enabled 1 user.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     // a person opens as their own page: Details (general details, roles), then Sign-in and security
     fireEvent.click(await within(list).findByText("vic"));
     const d = await screen.findByRole("dialog", { name: "User vic" });
@@ -1494,7 +1709,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "users/u2/reset-mfa" }));
   });
 
-  it("shows Roles as AA's Roles page in the list pattern: kinds, a permission matrix by area, built-in roles read-only and copied, custom roles saved and deleted", async () => {
+  it("shows Roles in the list pattern: kinds, a permission matrix by area, built-in roles read-only and copied, custom roles saved and deleted", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Roles");
@@ -1555,7 +1770,7 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Teams as UiPath's groups: leads, members and where each team is used; members changed, a team created", async () => {
+  it("shows Teams: leads, members and where each team is used; members changed, a team created", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Teams");
@@ -1606,7 +1821,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "vault/credential", body: expect.objectContaining({ expires: "2027-01-31" }) }));
   });
 
-  it("shows the Credential vault as AA's: credentials, vault folders, my requests; flags saved, a credential created, members changed", async () => {
+  it("shows the Credential vault: credentials, vault folders, my requests; flags saved, a credential created, members changed", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "lockers.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Credential vault");
@@ -1662,7 +1877,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "vault/my-value", body: { locker: "finance", name: "bank", attribute: "pin", value: "1234" } }));
   });
 
-  it("shows the Audit Trail as AA's audit log: last 24 hours first, filters, a record in full, related records, export, history check", async () => {
+  it("shows the Audit Trail: last 24 hours first, filters, a record in full, related records, export, history check", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Audit Trail");
@@ -1673,9 +1888,10 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(list).getAllByRole("row").some((r) => /^(Today|Yesterday) · |^\w{3},? \w/.test(r.textContent ?? ""))).toBe(true);   // a day heading, whatever today is
     expect(calls.some((c) => c.route.startsWith("audit?") && c.route.includes("from=") && c.route.includes("checkpoints=hide"))).toBe(true);   // the last 24 hours
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));   // 13 Nov 2026: Who and Result are under More filters
-    fireEvent.change(screen.getByLabelText("Result"), { target: { value: "failed" } });
+    chooseIn("Result", "Failed", "Refused");
+    await waitFor(() => expect(calls.some((c) => c.route.startsWith("audit?") && c.route.includes("result=failed%2Cdenied"))).toBe(true));
     await waitFor(() => expect(within(list).queryByText("user.create")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     // a record opens in a side panel beside the list, with its details by name
     fireEvent.click(await within(list).findByText("user.create"));
     const d = await screen.findByRole("dialog", { name: "Audit record 12" });
@@ -1697,7 +1913,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.route === "audit/export")).toBe(true);
   });
 
-  it("shows Licenses as AA's: the licence and seats with a nearly-full alert, allocation to people and runners, idle seats taken back", async () => {
+  it("shows Licenses: the licence and seats with a nearly-full alert, allocation to people and runners, idle seats taken back", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Licenses");
@@ -1733,7 +1949,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "license/assignments", body: { license_type: "developer", principal: "old", assigned: false } }));
   });
 
-  it("shows Policies as AA's: the default and folder policies, a policy's rules saved, a new one for a folder, deleting asked first", async () => {
+  it("shows Policies: the default and folder policies, a policy's rules saved, a new one for a folder, deleting asked first", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Policies");
@@ -1771,13 +1987,31 @@ describe("rebuilt One CommandCenter console", () => {
     expect((within(guard).getByLabelText("Mask personal data before it reaches a model") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(await within(guard).findByRole("checkbox", { name: /company-gpt/ }));
     fireEvent.change(within(guard).getByLabelText("Content check"), { target: { value: "log" } });
+    // Phase 4.7a: the prompt-injection check, tool rules in order (a new one asks a person first) and the approvers
+    fireEvent.change(within(guard).getByLabelText("Prompt injection"), { target: { value: "block" } });
+    expect(within(guard).getByText(/No tool rules/)).toBeTruthy();
+    fireEvent.click(within(guard).getByRole("button", { name: "Add rule" }));
+    fireEvent.change(within(guard).getByLabelText("Tool of rule 1"), { target: { value: "Finance/Payments/" } });
+    expect((within(guard).getByLabelText("What to do, rule 1") as HTMLSelectElement).value).toBe("ask");
+    fireEvent.click(within(guard).getByRole("button", { name: "Add rule" }));
+    fireEvent.change(within(guard).getByLabelText("Tool of rule 2"), { target: { value: "mcp:*" } });
+    fireEvent.change(within(guard).getByLabelText("What to do, rule 2"), { target: { value: "block" } });
+    fireEvent.click(within(guard).getByRole("button", { name: "Move rule 2 up" }));
+    expect((within(guard).getByLabelText("Tool of rule 1") as HTMLInputElement).value).toBe("mcp:*");
+    fireEvent.change(within(guard).getByLabelText(/^Approvers/), { target: { value: "role:supervisor" } });
+    // 4.8d: allowed data regions, an open list (any other region can be added)
+    expect(within(guard).getByText("None ticked: any data region.")).toBeTruthy();
+    fireEvent.change(within(guard).getByLabelText("Other data region"), { target: { value: " Gulf Cooperation Council " } });
+    fireEvent.click(within(guard).getByRole("button", { name: "Add region" }));
+    expect((within(guard).getByRole("checkbox", { name: /Gulf Cooperation Council/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(guard).getByRole("tab", { name: "Folders (0)" }));
     expect([...(within(guard).getByLabelText("Folder to add") as HTMLSelectElement).options].map((o) => o.value)).toEqual(["", "HR"]);
     fireEvent.change(within(guard).getByLabelText("Folder to add"), { target: { value: "HR" } });
     fireEvent.click(within(guard).getByRole("button", { name: "Add folder" }));
     await act(async () => { fireEvent.click(within(guard).getByRole("button", { name: "Create policy" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "policies", body: expect.objectContaining({ name: "HR AI", kind: "ai", folders: ["HR"],
-      rules: { mask: true, models: ["company-gpt"], content: "log" } }) }));
+      rules: { mask: true, models: ["company-gpt"], content: "log", injection: "block",
+        tool_rules: [{ tool: "mcp:*", action: "block" }, { tool: "Finance/Payments/", action: "ask" }], approvers: "role:supervisor", data_regions: ["Gulf Cooperation Council"] } }) }));
     // deleting asks first; the default cannot be deleted
     const list2 = await screen.findByRole("table", { name: "Policies list" });
     fireEvent.keyDown(within(list2).getByRole("button", { name: "Actions for Default code analysis" }), { key: "Enter" });
@@ -1791,7 +2025,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "policies/pol1" }));
   });
 
-  it("shows Settings as AA's: sections, only the changed values saved, a search across settings, a section's own test", async () => {
+  it("shows Settings: sections, only the changed values saved, a search across settings, a section's own test", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Settings");
@@ -1859,7 +2093,78 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "runs/purge", body: { run_days: 90, log_days: 30 } }));
   });
 
-  it("shows the Task inbox as AA's task list: one line per task with where it comes from and its state, take it from the row, overdue filter, approve with a comment, a form with a required field", async () => {
+  it("shows AI assistants in Settings as three tabs with their own Save, and each person's choices in My account (S2, layout A)", async () => {
+    const { api, calls } = fakeServer({ signedIn: admin });
+    render(<ConsoleApp api={api} />);
+    await go("Settings");
+    fireEvent.click(within(await screen.findByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "AI assistants" }));
+    const sec = await screen.findByRole("region", { name: "AI assistants" });
+    const tabs = within(sec).getByRole("tablist", { name: "AI assistants" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["SStudio assistant", "COne Chat", "MOutside assistants (MCP)"]);
+    // One Chat: its settings have a screen at last; the models and skills to tick come from the server
+    fireEvent.mouseDown(within(tabs).getByRole("tab", { name: /One Chat/ }));
+    fireEvent.change(await within(sec).findByLabelText("How chat understands requests"), { target: { value: "hybrid" } });
+    const models = await within(sec).findByRole("group", { name: "Models people may choose" });
+    fireEvent.click(within(models).getByRole("checkbox", { name: /llama/ }));
+    fireEvent.change(within(sec).getByLabelText("Company instructions"), { target: { value: "Always name the run id." } });
+    fireEvent.click(within(within(sec).getByRole("group", { name: "Prompt Skills it may use" })).getByRole("checkbox", { name: /tone/ }));
+    expect(within(tabs).getByRole("tab", { name: /One Chat/ }).textContent).toContain("4");   // changed, not saved yet
+    await act(async () => { fireEvent.click(within(sec).getByRole("button", { name: "Save One Chat" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "settings",
+      body: { chat_mode: "hybrid", chat_models: "llama", chat_instructions: "Always name the run id.", chat_skills: "tone" } }));
+    // S3: the tool rules, Always / Ask first / Never side by side
+    const agents = within(sec).getByRole("radiogroup", { name: "Run agents" });
+    fireEvent.click(within(agents).getByRole("radio", { name: "Ask first" }));
+    fireEvent.click(within(within(sec).getByRole("radiogroup", { name: "Administration: look up" })).getByRole("radio", { name: "Always" }));
+    await act(async () => { fireEvent.click(within(sec).getByRole("button", { name: "Save One Chat" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "settings", body: { chat_tool_agents: "ask", chat_tool_admin_read: "always" } }));
+    // S4: memory, how long chats are kept, limits and privacy
+    fireEvent.change(within(sec).getByLabelText("Memory"), { target: { value: "across" } });
+    fireEvent.change(within(sec).getByLabelText("Keep chats for"), { target: { value: "720" } });
+    fireEvent.change(within(sec).getByLabelText("Tokens per person"), { target: { value: "500" } });
+    await act(async () => { fireEvent.click(within(sec).getByRole("button", { name: "Save One Chat" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "settings", body: { chat_memory: "across", chat_keep_hours: 720, chat_ktokens_per_person: 500 } }));
+    // S5: the engine, and the OneChat service's state under the tab's note
+    const status = await within(sec).findByRole("status", { name: "OneChat service" });
+    expect(status.textContent).toContain("Engine: Built in");
+    expect(await within(status).findByText("Not set up")).toBeTruthy();
+    expect(calls).toContainEqual(expect.objectContaining({ method: "GET", route: "onechat/version", url: "/api/onechat/version?fresh=1" }));
+    fireEvent.click(within(within(sec).getByRole("radiogroup", { name: "Chat engine" })).getByRole("radio", { name: "OneChat service" }));
+    fireEvent.change(within(sec).getByLabelText("OneChat address"), { target: { value: "http://onechat.example:8086" } });
+    fireEvent.change(within(sec).getByLabelText("Service token"), { target: { value: "onechat/service/token" } });
+    await act(async () => { fireEvent.click(within(sec).getByRole("button", { name: "Save One Chat" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "settings",
+      body: { chat_engine: "service", onechat_url: "http://onechat.example:8086", onechat_token_ref: "onechat/service/token" } }));
+    // Studio assistant: its own Save sends only its own changes
+    fireEvent.mouseDown(within(tabs).getByRole("tab", { name: /Studio assistant/ }));
+    expect(await within(sec).findByText(/Development only/)).toBeTruthy();
+    fireEvent.change(within(sec).getByLabelText("Creativity"), { target: { value: "0.3" } });
+    fireEvent.change(within(sec).getByLabelText("Model"), { target: { value: "company" } });
+    await act(async () => { fireEvent.click(within(sec).getByRole("button", { name: "Save Studio assistant" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "settings", body: { studio_connection: "company", studio_temperature: 0.3 } }));
+    fireEvent.mouseDown(within(tabs).getByRole("tab", { name: /Outside assistants/ }));
+    expect(await within(sec).findByLabelText("Agents offered as tools")).toBeTruthy();
+    // My account > AI assistants: the person's own model and instructions, under the company's
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Account: / }), { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^My account/ }));
+    const dlg = await screen.findByRole("dialog", { name: "My account" });
+    fireEvent.mouseDown(within(dlg).getByRole("tab", { name: "AI assistants" }));
+    expect(await within(dlg).findByText("Always name the run id.")).toBeTruthy();
+    fireEvent.change(within(dlg).getByLabelText("My model"), { target: { value: "llama" } });
+    fireEvent.change(within(dlg).getByLabelText("My own instructions"), { target: { value: "Amounts in euros." } });
+    fireEvent.click(within(dlg).getByRole("switch", { name: "Always ask me before an agent runs or something changes" }));
+    await act(async () => { fireEvent.click(within(dlg).getByRole("button", { name: "Save" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "assistants/me/chat", body: { model: "llama", language: "", instructions: "Amounts in euros.", ask_first: true } }));
+    expect(await within(dlg).findByText("Your choices for One Chat are saved.")).toBeTruthy();
+    // S4: the notes One Chat remembers, each with Forget
+    const notes = within(dlg).getByRole("list", { name: "Notes One Chat remembers" });
+    expect(notes.textContent).toContain("my vendor is Acme");
+    await act(async () => { fireEvent.click(within(notes).getAllByRole("button", { name: "Forget" })[0]); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "assistants/me/memory/mem_1" }));
+    expect(await within(dlg).findByText("No notes.")).toBeTruthy();
+  });
+
+  it("shows the Task inbox: one line per task with where it comes from and its state, take it from the row, overdue filter, approve with a comment, a form with a required field", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Task inbox");
@@ -1877,7 +2182,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(screen.queryByRole("dialog", { name: "Vendor details" })).toBeNull();   // the menu does not open the task too
     fireEvent.click(screen.getByLabelText("Overdue only"));
     await waitFor(() => expect(within(list).queryByText("Vendor details")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     // an approval: the workflow's data, a comment, Approve
     fireEvent.click(within(list).getByText("Approve invoice 42"));
     const a = await screen.findByRole("dialog", { name: "Approve invoice 42" });
@@ -1898,7 +2203,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await within(await screen.findByRole("table", { name: "Tasks done" })).findByText("Approved")).toBeTruthy();
   });
 
-  it("shows Schedules as AA's: what runs where and when, enable selected, a schedule copied for new timing, a weekly one created in AA's order", async () => {
+  it("shows Schedules: what runs where and when, enable selected, a schedule copied for new timing, a weekly one created", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "schedules.manage", "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Schedules");
@@ -1979,7 +2284,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect((sent.body as Record<string, unknown>).at_time).toBeUndefined();
   });
 
-  it("shows Triggers as AA's event triggers: one line each, where each listens, its health and last problem, Check now; a webhook created shows its secret once", async () => {
+  it("shows event Triggers: one line each, where each listens, its health and last problem, Check now; a webhook created shows its secret once", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "triggers.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Triggers");
@@ -1991,12 +2296,12 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(mail).getByText("Sign-in failed").closest("td")).toBeTruthy();
     expect(within(mail).getByText("Never")).toBeTruthy();
     expect(within(within(list).getByText("New invoices").closest("tr")!).getByText("3")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Health"), { target: { value: "error" } });
+    chooseIn("Health", "Error");
     await waitFor(() => expect(within(list).queryByText("New invoices")).toBeNull());
     fireEvent.keyDown(within(list).getByRole("button", { name: "Actions for Support mail" }), { key: "Enter" });
     await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Check now" })); });
     expect(await screen.findByText("Checked Support mail: 2 new.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
     const c = await screen.findByRole("dialog", { name: "Create trigger" });
     fireEvent.change(within(c).getByLabelText("Event"), { target: { value: "webhook" } });
@@ -2056,7 +2361,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(Object.keys(sent.body as object)).not.toContain("tenant_id");
   });
 
-  it("shows Work queues as AA's: counts, items past the service level; a queue's own page with status chips, one line per item, details and members; retry, validate, start processing", async () => {
+  it("shows Work queues: counts, items past the service level; a queue's own page with status chips, one line per item, details and members; retry, validate, start processing", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "queues.work", "queues.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Work queues");
@@ -2093,6 +2398,24 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "queues/q1/items/i2/validate", body: { fields: { total: "125" } } }));
     await act(async () => { fireEvent.click(within(view).getByRole("button", { name: "Start processing" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "queues/q1/start" }));
+  });
+
+  it("opens Work queues from the Home figure with only the queues that have waiting items, most first (Phase 3.6)", async () => {
+    history.replaceState(null, "", "#/queues?waiting=1");
+    const { api } = fakeServer({ signedIn: admin });
+    const base = api.queues.bind(api);
+    api.queues = async () => [...await base(), { id: "q2", name: "Exceptions", max_attempts: 1, processing: false, counts: {} },
+      { id: "q3", name: "Refunds", max_attempts: 1, processing: false, counts: { new: 9 } }];
+    render(<ConsoleApp api={api} />);
+    const table = await screen.findByRole("table", { name: "Work queues list" });
+    await within(table).findByText("Refunds");
+    expect(within(table).queryByText("Exceptions")).toBeNull();   // nothing waiting
+    const names = within(table).getAllByRole("row").map((r) => r.textContent ?? "").filter((t) => /Refunds|Vendor invoices/.test(t));
+    expect(names[0]).toContain("Refunds");   // 9 waiting before 4
+    expect(screen.getByRole("group", { name: "Filters in use" }).textContent).toContain("Has waiting items");
+    fireEvent.click(screen.getByLabelText("Has waiting items"));
+    await within(table).findByText("Exceptions");
+    await waitFor(() => expect(location.hash).toBe("#/queues"));
   });
 
   it("shows a queue's tags and exception kinds, filters by tag, and unlocks, tags, copies, moves and deletes finished items (G31)", async () => {
@@ -2145,12 +2468,22 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "queues/q1", body: expect.objectContaining({ encrypt_data: true }) }));
   });
 
-  it("shows Workflow as UiPath Maestro's instances: in progress and finished, a run's timeline and tasks, cancel, start with the start form", async () => {
-    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.start"] } as typeof admin });
+  it("shows Run > Workflow runs: counts, where each run is and who it waits on, late; a run's steps and diagram; remind, skip, cancel; start with the start form", async () => {
+    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.start", "runs.stop"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Workflow");
+    await go("Workflow runs");
     const list = await screen.findByRole("table", { name: "Workflow runs in progress" });
-    expect(await within(list).findByText("Waiting for a person")).toBeTruthy();
+    const row = (await within(list).findByText("PO-42")).closest("tr")!;
+    expect(within(row).getByText("Manager approval")).toBeTruthy();
+    expect(within(row).getByText("admin")).toBeTruthy();   // waiting on, without the role: prefix
+    expect(within(row).getByText("Late")).toBeTruthy();
+    // the counts filter the list
+    const counts = screen.getByRole("group", { name: "Counts" });
+    expect(within(counts).getByRole("button", { name: /Failed/ }).textContent).toContain("1");
+    fireEvent.click(within(counts).getByRole("button", { name: /Failed/ }));
+    expect(await within(screen.getByRole("table", { name: "Finished workflow runs" })).findByText("PO-40")).toBeTruthy();
+    expect(screen.queryByText("PO-41")).toBeNull();
+    fireEvent.click(within(counts).getByRole("button", { name: /Failed/ }));
     expect(within(list).queryByText("PO-41")).toBeNull();
     // a menu per run: Cancel from the list, asked first
     fireEvent.keyDown(within(list).getByRole("button", { name: "Actions for PO-42" }), { key: "Enter" });
@@ -2162,12 +2495,27 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Finished/ }));
     expect(await within(screen.getByRole("table", { name: "Finished workflow runs" })).findByText("ERP.DOWN: The ERP did not answer")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /^In progress/ }));
-    fireEvent.click(within(list).getByText("PO-42"));
+    fireEvent.click(within(screen.getByRole("table", { name: "Workflow runs in progress" })).getByText("PO-42"));
     const run = await screen.findByRole("dialog", { name: "Workflow run PO-42" });
-    expect(await within(run).findByText("Task given")).toBeTruthy();
-    expect(within(run).getByRole("list", { name: "Stages" })).toBeTruthy();
+    // every step: done, now (late, with who has it), to come
+    const steps = await within(run).findByRole("list", { name: "Steps" });
+    expect(within(steps).getAllByRole("listitem").map((l) => l.className)).toEqual(["cc-wf-step is-done", "cc-wf-step is-now", "cc-wf-step is-todo"]);
+    expect(within(steps).getByText("now · late · admin")).toBeTruthy();
+    fireEvent.click(within(run).getByRole("tab", { name: "Diagram" }));
+    expect(within(run).getByRole("button", { name: "2 Manager approval, Approval, now" })).toBeTruthy();
+    fireEvent.click(within(run).getByRole("tab", { name: /^History/ }));
+    expect(within(run).getByText("Task given")).toBeTruthy();
     fireEvent.click(within(run).getByRole("tab", { name: /^People's tasks/ }));
     expect(within(run).getByText("Approve PO-42")).toBeTruthy();
+    // operators: remind, and skip with a reason
+    await act(async () => { fireEvent.click(within(run).getByRole("button", { name: "Remind" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "workflows/runs/w1/remind" }));
+    fireEvent.click(within(run).getByRole("button", { name: "Skip step…" }));
+    const skip = within(run).getByRole("group", { name: "Skip step" });
+    expect((within(skip).getByRole("button", { name: "Skip step" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(skip).getByLabelText(/^Why skip/), { target: { value: "Approved by phone" } });
+    await act(async () => { fireEvent.click(within(skip).getByRole("button", { name: "Skip step" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "workflows/runs/w1/skip", body: { reason: "Approved by phone" } }));
     fireEvent.click(within(run).getByRole("button", { name: "Cancel run" }));
     await act(async () => { fireEvent.click(within(run).getAllByRole("button", { name: "Cancel run" }).at(-1)!); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "workflows/runs/w1/cancel" }));
@@ -2213,7 +2561,7 @@ describe("rebuilt One CommandCenter console", () => {
   it("keeps mail accounts once: health and details, Test now, the vendor from the address, the password from the vault, rules and Not matched (MA-3)", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "globals.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Connections");
+    await go("App connections");
     const list = await screen.findByRole("table", { name: "Mail accounts" });
     expect(within(list).getByText("Working")).toBeTruthy();
     const detail = screen.getByRole("complementary", { name: "Mail account AP invoices mailbox" });
@@ -2261,7 +2609,7 @@ describe("rebuilt One CommandCenter console", () => {
   it("shows Connections with settings and vault references, and creates one by its toolkit's inputs", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "globals.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Connections");
+    await go("App connections");
     fireEvent.click(await screen.findByRole("tab", { name: "Toolkit connections" }));   // MA-3: mail accounts come first
     const list = await screen.findByRole("table", { name: "Connections list" });
     expect(await within(list).findByText("password → snow/api/password")).toBeTruthy();
@@ -2285,7 +2633,7 @@ describe("rebuilt One CommandCenter console", () => {
       body: { package: "salesforce", description: "", values: { domain: "acme.my.salesforce.com" }, credentials: { token: "sf/api/token" } } }));
   });
 
-  it("shows Agent ToolKits as AA's Packages: versions and usage, a warning before switching off, agents updated to a new version range", async () => {
+  it("shows Agent ToolKits: versions and usage, a warning before switching off, agents updated to a new version range", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agent ToolKits");
@@ -2324,6 +2672,89 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.method === "DELETE" && c.route === "toolkits/publishers/acme")).toBe(false);
     await act(async () => { fireEvent.click(within(within(pubs).getByRole("alert")).getByRole("button", { name: "Stop trusting" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", route: "toolkits/publishers/acme" }));
+  });
+
+  it("gets toolkits from the store: trust state, fingerprint confirmed before trusting, works-with, links to the store page (Get from Store, 3 Dec 2026)", async () => {
+    const { api, calls } = fakeServer({ signedIn: admin });
+    render(<ConsoleApp api={api} />);
+    await go("Agent ToolKits");
+    fireEvent.click(await screen.findByRole("button", { name: "From the store" }));
+    const d = await screen.findByRole("dialog", { name: "Toolkits from the store" });
+    const t = await within(d).findByRole("table", { name: "Toolkits in the store" });
+    const excel = within(t).getByText("Acme Excel").closest("tr")!;
+    expect(within(excel).getByText("Trusted")).toBeTruthy();
+    expect(within(excel).getByText("1.0.0")).toBeTruthy();
+    expect(within(excel).getByRole("link", { name: "Open in store ↗" }).getAttribute("href")).toBe("https://store.oneofficeautomation.com/items/acme-excel");
+    expect(within(excel).getByRole("link", { name: "Open in store ↗" }).getAttribute("rel")).toContain("noopener");
+    expect(within(excel).queryByRole("button", { name: /Trust publisher/ })).toBeNull();
+    const ocr = within(t).getByText("Gamma OCR").closest("tr")!;
+    expect(within(ocr).getByText("Needs 99.0.0 or later")).toBeTruthy();
+    expect(within(ocr).getByText("Other key trusted")).toBeTruthy();
+    // trusting is confirmed with the fingerprint; nothing is sent before
+    fireEvent.click(within(within(t).getByText("Beta PDF").closest("tr")!).getByRole("button", { name: "Trust publisher…" }));
+    expect(within(d).getByRole("alert").textContent).toContain("1111 2222 3333 4444");
+    expect(calls.some((c) => c.method === "POST" && c.route === "toolkits/publishers")).toBe(false);
+    await act(async () => { fireEvent.click(within(within(d).getByRole("alert")).getByRole("button", { name: "Trust" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "toolkits/publishers", body: { publisher: "beta", public_key: "MCowBQYDK2VwAyEB" } }));
+    // another key already trusted under the name: said so, and the button says it replaces it
+    fireEvent.click(within(ocr).getByRole("button", { name: "Replace key…" }));
+    expect(within(d).getByRole("alert").textContent).toContain("trusted here with another key");
+    fireEvent.click(within(within(d).getByRole("alert")).getByRole("button", { name: "Cancel" }));
+    // download in the store, then upload as before
+    fireEvent.click(within(d).getByRole("button", { name: "Upload toolkit" }));
+    expect(await screen.findByRole("dialog", { name: "Upload toolkit" })).toBeTruthy();
+  });
+
+  it("shows a store template's publisher, store page, version and update; one needing a newer product cannot be installed (Get from Store, 3 Dec 2026)", async () => {
+    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "lifecycle.import"] } as typeof admin });
+    api.templates = async () => ({ can_share: false, can_arrange: false, categories: ["Finance"], problem: null, templates: [
+      { id: "inv", source: "vendor", name: "Invoice intake", category: "Finance", publisher: "Sample Partner Ltd", agents: ["Invoice intake.flow.json"], version: "1.1.0",
+        page: "https://store.oneofficeautomation.com/items/invoice-intake", compatible: true, installed_version: "1.0.0", installed_folder: "Finance", update_available: true },
+      { id: "fut", source: "vendor", name: "Future thing", category: "Finance", publisher: "ONEOFFICEAUTOMATION", agents: ["Future thing.flow.json"], version: "1.0.0", min_product: "99.0.0", compatible: false }] });
+    render(<ConsoleApp api={api} />);
+    await go("Templates");
+    const list = await screen.findByRole("table", { name: "Templates" });
+    const row = (await within(list).findByText("Invoice intake")).closest("tr")!;
+    expect(within(row).getByText("Sample Partner Ltd")).toBeTruthy();
+    expect(within(row).getByText("1.1.0")).toBeTruthy();
+    expect(within(row).getByText("Update available")).toBeTruthy();
+    expect(within(within(list).getByText("Future thing").closest("tr")!).getByText("Needs 99.0.0+")).toBeTruthy();
+    fireEvent.click(within(list).getByText("Future thing"));
+    const fut = await screen.findByRole("dialog", { name: "About Future thing" });
+    expect((within(fut).getByRole("button", { name: "Install" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(fut).getByText(/Needs ONEOFFICEAUTOMATION 99.0.0 or later/)).toBeTruthy();
+    fireEvent.click(within(fut).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(await screen.findByRole("table", { name: "Templates" })).getByText("Invoice intake"));
+    const about = await screen.findByRole("dialog", { name: "About Invoice intake" });
+    expect(within(about).getByRole("link", { name: "View in store ↗" }).getAttribute("href")).toBe("https://store.oneofficeautomation.com/items/invoice-intake");
+    fireEvent.click(within(about).getByRole("button", { name: "Update to 1.1.0…" }));
+    const up = await screen.findByRole("dialog", { name: "Update Invoice intake" });
+    expect(within(up).getByText(/The live versions do not change/)).toBeTruthy();
+    await act(async () => { fireEvent.click(within(up).getByRole("button", { name: "Update" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "templates/update", body: { source: "vendor", id: "inv" } }));
+  });
+
+  it("opens Build > Agents from an old Setup address (#/setup), as the install guide left the console (16 Dec 2026)", async () => {
+    const { api, calls } = fakeServer({ signedIn: admin });
+    history.replaceState(null, "", "#/setup");
+    render(<ConsoleApp api={api} />);
+    await waitFor(() => expect(location.hash).toBe("#/automation"));
+    expect(calls.some((c) => c.route === "setup" || c.route.startsWith("setup/"))).toBe(false);
+  });
+
+  it("fills in a new connection from the OneChat flow assistant preset and keeps the choice shown (S6)", async () => {
+    const { api } = fakeServer({ signedIn: admin });
+    render(<ConsoleApp api={api} />);
+    await screen.findByRole("navigation", { name: "One CommandCenter" });
+    await go("Model Connections");
+    await screen.findByRole("table", { name: "Model connections list" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Create connection" })[0]);
+    const d = await screen.findByRole("dialog", { name: "Create model connection" });
+    fireEvent.change(within(d).getByLabelText("Start from"), { target: { value: "onechat" } });
+    expect((within(d).getByLabelText("Start from") as HTMLSelectElement).value).toBe("onechat");
+    expect((within(d).getByLabelText("Model or deployment") as HTMLInputElement).value).toBe("ooa-flow-assistant");
+    expect((within(d).getByLabelText("Provider") as HTMLSelectElement).value).toBe("openai_compatible");
+    expect(within(d).getByRole("note").textContent).toContain("A OneChat model");
   });
 
   it("shows the AI pages: model connections with budget and test, a prompt skill saved as a new version, AI governance by model and agent", async () => {
@@ -2378,7 +2809,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(screen.getByText(/^Only Invoice intake/)).toBeTruthy();
   });
 
-  it("shows Agent APIs as AA's API tasks: where each runs and its calls; a new one shows its token once with an example call", async () => {
+  it("shows Agent APIs: where each runs and its calls; a new one shows its token once with an example call", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await go("Agent APIs");
@@ -2402,7 +2833,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(t).getByLabelText("Token").textContent).toBe("tok-new");
     expect(within(t).getByText(/curl -X POST/).textContent).not.toContain("tok-new");   // the example never repeats the token
     fireEvent.click(within(t).getByRole("button", { name: "Done" }));
-    // as AA, where an API task is a kind of automation: Automation marks the agent, and its menu leads to its Agent API
+    // an Agent API is a kind of automation: Automation marks the agent, and its menu leads to its Agent API
     await go("Agents");
     const agents = await screen.findByRole("table", { name: "Agents list" });
     const row = (await within(agents).findByText("Invoice intake")).closest("tr")!;
@@ -2420,43 +2851,10 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Agent tests laid out as Agents: folders, the last result, a test set's page with its cases, a run on a pool and each case's checks", async () => {
-    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.start", "repo.checkin"] } as typeof admin });
+  it("shows Templates (Manage > Platform) laid out as Agents: a folder tree, folders made and templates moved, install into a folder; an agent shared as a template from its own menu", async () => {
+    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "lifecycle.import", "lifecycle.export"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Agent tests");
-    const list = await screen.findByRole("table", { name: "Test sets list" });
-    const row = (await within(list).findByText("Triage checks")).closest("tr")!;
-    expect(within(row).getByText("Failing")).toBeTruthy();
-    expect(within(row).getByText("v3")).toBeTruthy();
-    expect(within(within(list).getByText("Onboarding checks").closest("tr")!).getByText("Not run")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Last result"), { target: { value: "never" } });
-    await waitFor(() => expect(within(list).queryByText("Triage checks")).toBeNull());
-    fireEvent.change(screen.getByLabelText("Last result"), { target: { value: "" } });
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Folders" })).getByRole("button", { name: /^HR/ }));
-    await waitFor(() => expect(within(list).queryByText("Triage checks")).toBeNull());
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Folders" })).getByRole("button", { name: /^All test sets/ }));
-    fireEvent.click(await within(list).findByText("Triage checks"));
-    // its own page: the cases, a case's inputs and checks beside
-    const d = await screen.findByRole("dialog", { name: "Test set Triage checks" });
-    fireEvent.click(within(within(d).getByRole("table", { name: "Cases" })).getByText("urgent"));
-    const side = within(d).getByRole("complementary", { name: "The selected case" });
-    expect(within(side).getByText("Down!")).toBeTruthy();
-    expect(within(within(side).getByRole("list", { name: "Checks" })).getByText(/finishes with success/)).toBeTruthy();
-    fireEvent.change(within(d).getByLabelText("Run on"), { target: { value: "p:p1" } });
-    await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Run" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "test-sets/x1/run", body: { pool_id: "p1" } }));
-    // the run's cases, scored, with the reason a case failed
-    const results = await within(d).findByRole("table", { name: "Case results" });
-    expect(await within(results).findByText("label was high, expected low")).toBeTruthy();
-    expect(within(within(d).getByRole("table", { name: "Runs" })).getByText("v3")).toBeTruthy();
-    fireEvent.click(within(results).getByText("calm"));
-    expect(within(within(d).getByRole("complementary", { name: "The selected case" })).getByText("Failed")).toBeTruthy();
-  });
-
-  it("shows Agent Templates laid out as Agents: a folder tree, folders made and templates moved, install into a folder, an agent shared for approval", async () => {
-    const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "lifecycle.import"] } as typeof admin });
-    render(<ConsoleApp api={api} />);
-    await go("Agent Templates");
+    await go("Templates");
     const list = await screen.findByRole("table", { name: "Templates" });   // laid out as Automation: a category tree and one table
     expect(await within(list).findByText("Shared by Contoso")).toBeTruthy();
     fireEvent.click(within(screen.getByRole("navigation", { name: "Folders" })).getByRole("button", { name: /^Finance/ }));
@@ -2493,27 +2891,33 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(within(i).getByRole("button", { name: "Install" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "templates/install", body: { source: "vendor", id: "inv", folder: "Finance/From templates" } }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "About Invoice intake" })).getByRole("button", { name: "Close" }));
+    // review round (26 Nov 2026): no Share here any more; a developer shares a live agent from its menu in Build > Agents
     fireEvent.keyDown(screen.getAllByRole("button", { name: "Manage" }).find((b) => !b.closest("nav"))!, { key: "Enter" });
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Share an agent" }));
-    const sh = await screen.findByRole("dialog", { name: "Share an agent as a template" });
+    expect(within(await screen.findByRole("menu")).queryByRole("menuitem", { name: /Share/ })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await go("Agents");
+    const agents = await screen.findByRole("table", { name: "Agents list" });
+    fireEvent.keyDown(within(within(agents).getByText("Invoice intake").closest("tr")!).getByRole("button", { name: "Actions for Invoice intake" }), { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Share as template…" }));
+    const sh = await screen.findByRole("dialog", { name: "Share as template" });
     await waitFor(() => expect((within(sh).getByLabelText("Agent") as HTMLSelectElement).value).toBe("Finance/Invoice intake.flow.json"));
     await act(async () => { fireEvent.click(within(sh).getByRole("button", { name: "Share" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "templates/share", body: { path: "Finance/Invoice intake.flow.json", name: "Invoice intake", description: "", category: "Finance" } }));
   });
 
-  it("shows Agents as AA's public workspace: a folder tree pane, files and folders, folder permissions, an agent's versions compared, a version asked to go live, a run, approvals, recovery", async () => {
+  it("shows Agents in the public workspace: a folder tree pane, files and folders, folder permissions, an agent's versions compared, a version asked to go live, a run, approvals, recovery", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "repo.checkin", "repo.delete", "repo.permissions", "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await go("Agents");
     const list = await screen.findByRole("table", { name: "Agents list" });
     expect(await within(list).findByText("By vic")).toBeTruthy();
-    // AA's columns, the same as the Private workspace's Public tab; the folder because subfolders are included
+    // the columns are the same as the Private workspace's Public tab; the folder because subfolders are included
     expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Folder", "Type", "Version", "Live", "Checked out", "Last modified", "Actions"]);
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
     fireEvent.click(within(await screen.findByRole("group", { name: "Columns shown" })).getByLabelText("Code analysis"));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(within(list).getByRole("columnheader", { name: "Code analysis" })).toBeTruthy();
-    // AA's Automation page: the folder tree pane, and subfolders listed first in the files-and-folders pane
+    // the Automation page: the folder tree pane, and subfolders listed first in the files-and-folders pane
     expect(screen.getByRole("heading", { name: "Agents" })).toBeTruthy();
     expect(within(list).getAllByRole("row").some((r) => r.classList.contains("cc-folder-row"))).toBe(true);
     expect(screen.getByLabelText("Include subfolders")).toBeTruthy();
@@ -2532,7 +2936,7 @@ describe("rebuilt One CommandCenter console", () => {
 
     fireEvent.click(within(list).getByText("Invoice intake"));
     const d = await screen.findByRole("dialog", { name: "Invoice intake" });
-    // the agent line by line, as AA's View: numbered steps, a block that closes, the chosen line's settings
+    // the agent line by line: numbered steps, a block that closes, the chosen line's settings
     const steps = await within(d).findByRole("list", { name: "Steps" });
     expect(within(steps).getByText("Open workbook")).toBeTruthy();
     expect(within(steps).getByText("$total is greater than 1000")).toBeTruthy();
@@ -2553,9 +2957,19 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(await within(versions).findByLabelText("Select v2"));
     fireEvent.click(within(versions).getByLabelText("Select v3"));
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Compare" })); });
-    expect(await screen.findByText(/line\(s\) added, 0 removed/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("dialog", { name: "v2 to v3 of Invoice intake" })).getByRole("button", { name: /close/i }));
-    fireEvent.click(within(versions).getByRole("button", { name: "Ask to make live" }));
+    // Phase 2.9: the steps compared by id (v3 adds an If with a Log inside), and the raw files with Show as text
+    const cmp = await screen.findByRole("dialog", { name: "v2 to v3 of Invoice intake" });
+    expect(within(cmp).getByRole("status").textContent).toBe("Steps: 2 added");
+    expect(within(within(cmp).getByRole("list", { name: "Step changes" })).getByRole("button", { name: /^Line 3, .*, added$/ })).toBeTruthy();
+    fireEvent.click(within(cmp).getByRole("button", { name: "Show as text" }));
+    expect(within(cmp).getByText(/line\(s\) added, 0 removed/)).toBeTruthy();
+    fireEvent.click(within(cmp).getByRole("button", { name: "Show the steps" }));
+    fireEvent.click(within(cmp).getByRole("button", { name: /^Line 2, .*, added$/ }));   // opens the step in its version's view
+    expect(screen.queryByRole("dialog", { name: "v2 to v3 of Invoice intake" })).toBeNull();
+    expect(within(d).getByRole("tab", { name: /^Steps/ }).getAttribute("aria-selected")).toBe("true");
+    expect((within(d).getByLabelText("Version shown") as HTMLSelectElement).value).toBe("3");
+    fireEvent.click(within(d).getByRole("tab", { name: /^Versions/ }));
+    fireEvent.click(within(within(d).getByRole("table", { name: "Versions" })).getByRole("button", { name: "Ask to make live" }));
     fireEvent.change(within(d).getByLabelText(/Ask for v2 to go live/), { target: { value: "Roll back" } });
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Ask" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "repo/production", body: { path: "Finance/Invoice intake.flow.json", version: 2, comment: "Roll back" } }));

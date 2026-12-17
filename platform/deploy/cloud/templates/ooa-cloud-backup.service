@@ -1,0 +1,8 @@
+# Nightly backup of the One CommandCenter cloud, environment @T_ENV@ (platform/deploy/cloud/backup.sh)
+[Unit]
+Description=One CommandCenter cloud (@T_ENV@): nightly backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=@T_LIB@/backup.sh @T_ENV@ nightly

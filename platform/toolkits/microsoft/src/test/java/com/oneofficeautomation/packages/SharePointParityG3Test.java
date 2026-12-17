@@ -14,7 +14,7 @@ import static com.oneofficeautomation.packages.PackagesTest.tmp;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * G3 (AA parity, 22 Nov 2026), SharePoint against a fake server: a site signed in to once and reached through its own
+ * G3 (22 Nov 2026), SharePoint against a fake server: a site signed in to once and reached through its own
  * REST API (items, lists and the four attachment steps), and on Microsoft Graph new lists from templates, column types
  * and items picked by field values.
  */

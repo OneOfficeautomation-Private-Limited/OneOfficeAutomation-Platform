@@ -73,17 +73,7 @@ public final class Runner {
 
     public RunResult run(Map<String, Object> flow, Map<String, Object> inputs) { return run(flow, inputs, new RunOptions()); }
 
-    /** The input that carries a test case's mocks (One CommandCenter test sets put them there, G61); taken out before the run. */
-    public static final String MOCKS_INPUT = "__ooa_mocks";
-
-    @SuppressWarnings("unchecked")
     public RunResult run(Map<String, Object> flow, Map<String, Object> inputs, RunOptions opts) {
-        if (inputs != null && inputs.containsKey(MOCKS_INPUT)) {
-            Map<String, Object> rest = new LinkedHashMap<>(inputs);
-            Object m = rest.remove(MOCKS_INPUT);
-            if (opts.mocks == null && m instanceof Map<?, ?> mm) opts.mocks((Map<String, Object>) mm);
-            inputs = rest;
-        }
         String runId = opts.runId != null ? opts.runId : "run_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         Run r = new Run(flow, runId, opts.cancel != null ? opts.cancel : new AtomicBoolean(), opts.maxRunSeconds, 0);
         r.pause = opts.pause != null ? opts.pause : new AtomicBoolean();
@@ -92,14 +82,24 @@ public final class Runner {
         r.onlyStep = opts.onlyStep;
         r.carryOver = opts.carryOver;
         r.resumeAnswer = opts.resumeAnswer;
-        r.mocks = opts.mocks;
         r.trail = opts.trail;
         r.maxJumps = opts.maxJumps;
+        r.stepDelayMs = opts.stepDelayMs;
+        r.highlightTargets = opts.highlightTargets;
+        r.parentRunId = opts.parentRunId;
+        r.parentStep = opts.parentStep;
         return r.execute(inputs == null ? Map.of() : inputs, true);
     }
 
     /** Debug hook, called before every step (also in child agents). It may block to stop at breakpoints or step, and may read or change variables. */
-    public interface Debugger { void beforeStep(Frame frame); }
+    public interface Debugger {
+        void beforeStep(Frame frame);
+        /**
+         * Phase 2.7: a step failed (the error as code, message, fix and details, with secrets masked), before Catch or
+         * "continue on error" deals with it. It may block, as beforeStep does; the run then goes on with normal handling.
+         */
+        default void stepFailed(Frame frame, Map<String, Object> error) { }
+    }
 
     /** What a debugger sees while a run is stopped before a step. */
     public interface Frame {
@@ -121,6 +121,22 @@ public final class Runner {
         Map<String, Object> variables();
         /** Change a variable while stopped (the value is converted to the variable's type). */
         void setVariable(String name, Object value);
+        /**
+         * The real value of a variable (or a built-in such as $sys) of this agent, for breakpoint conditions: never
+         * shown, so credentials and private values come as they are.
+         */
+        default Object lookup(String name) { throw new OoaException("DEBUG.UNSUPPORTED", "This debugger view cannot read values", "Update the runner."); }
+        /**
+         * Phase 2.6: works out an expression read-only with this agent's values. The result is masked as Debug values
+         * are (a private variable, or a value holding one of the run's secrets, shows as ****); an expression whose value
+         * is a Credential is refused. Expressions cannot assign or call actions.
+         */
+        default Object evaluate(String expression) { throw new OoaException("DEBUG.UNSUPPORTED", "This debugger view cannot evaluate", "Update the runner."); }
+        /**
+         * Phase 2.5: a logpoint's message, with $name$ and ${...} filled in, written to the run log at this step (secrets
+         * and private values masked, as every log line is).
+         */
+        default void log(String message) { }
     }
 
     /**
@@ -141,12 +157,7 @@ public final class Runner {
      */
     public static final class RunOptions {
         String runId; AtomicBoolean cancel; Double maxRunSeconds; AtomicBoolean pause; Debugger debugger; String startAt; boolean onlyStep;
-        Map<String, Object> carryOver; ValueTrail trail; int maxJumps = DEFAULT_MAX_JUMPS; Map<String, Object> resumeAnswer; Map<String, Object> mocks;
-        /**
-         * Test mocks (gap G61): step id to what the step gives instead of running its action, {"outputs": {...}} or
-         * {"error": {"code", "message"}}. Only steps of the agent being run (not of its child agents); blocks are not mocked.
-         */
-        public RunOptions mocks(Map<String, Object> m) { mocks = m == null || m.isEmpty() ? null : m; return this; }
+        Map<String, Object> carryOver; ValueTrail trail; int maxJumps = DEFAULT_MAX_JUMPS; Map<String, Object> resumeAnswer;
         /** Go to jumps allowed in the run (each child agent gets the same allowance); more fail the run with GOTO.LIMIT. */
         public RunOptions maxJumps(int n) { maxJumps = Math.max(0, n); return this; }
         public RunOptions startAt(String stepId) { startAt = stepId == null || stepId.isBlank() ? null : stepId; return this; }
@@ -165,11 +176,22 @@ public final class Runner {
         public RunOptions resume(String stepId, Map<String, Object> values, Map<String, Object> answer) {
             startAt(stepId); carryOver = values == null ? Map.of() : values; resumeAnswer = answer == null ? Map.of() : answer; return this;
         }
+        String parentRunId, parentStep;
+        /**
+         * Phase 4 G-b: this run is a tool run of another run's step (an AI agent's tool): its run.started names them, so
+         * One CommandCenter places it in that run's trace.
+         */
+        public RunOptions parent(String runId, String stepId) { parentRunId = runId; parentStep = stepId; return this; }
         public RunOptions debugger(Debugger d) { debugger = d; return this; }
         public RunOptions pause(AtomicBoolean p) { pause = p; return this; }
         public RunOptions runId(String id) { runId = id; return this; }
         public RunOptions cancel(AtomicBoolean c) { cancel = c; return this; }
         public RunOptions maxRunSeconds(double s) { maxRunSeconds = s; return this; }
+        long stepDelayMs; boolean highlightTargets;
+        /** Phase 2.7, Studio debug runs only (never set on runners): waits this long before each step, up to 10 s. */
+        public RunOptions stepDelayMs(long ms) { stepDelayMs = Math.max(0, Math.min(ms, 10_000)); return this; }
+        /** Phase 2.7, Studio debug runs only: toolkits outline each UI element before acting on it (ActionContext.highlightTargets). */
+        public RunOptions highlightTargets(boolean on) { highlightTargets = on; return this; }
     }
 
     /**
@@ -260,6 +282,23 @@ public final class Runner {
      * {source: "toolkit/id", inputs, connection, list_output, step} to a List.
      */
     public static final String ITEM_SOURCE_SERVICE = "item_source";
+
+    /** Phase 2.12: the names of a flow's private variables (flag `private`). */
+    public static Set<String> privateNames(Map<String, Object> flow) {
+        Set<String> out = new HashSet<>();
+        if (flow != null && flow.get("variables") instanceof List<?> vars)
+            for (Object o : vars) if (o instanceof Map<?, ?> v && Boolean.TRUE.equals(v.get("private")) && v.get("name") instanceof String n) out.add(n);
+        return out;
+    }
+
+    /** Phase 2.12: outputs as run history keeps them: a private output's value is masked. */
+    public static Map<String, Object> maskPrivateOutputs(Map<String, Object> flow, Map<String, Object> outputs) {
+        Set<String> priv = privateNames(flow);
+        if (outputs == null || priv.isEmpty()) return outputs;
+        Map<String, Object> out = new LinkedHashMap<>(outputs);
+        out.replaceAll((n, v) -> priv.contains(n) && v != null ? SecureString.MASK : v);
+        return out;
+    }
     /** Most items one look at a source reads. */
     static final int MAX_SOURCE_ITEMS = 10_000;
 
@@ -269,6 +308,9 @@ public final class Runner {
         final Map<String, java.util.function.Supplier<Object>> builtins = new HashMap<>();
         /** Where relative file paths given to Image and Binary variables are read from (the run's working folder). */
         Path baseDir;
+        /** Phase 2.12: the private variables, and what is told each value one of them is set to (the run masks it). */
+        final Set<String> privates = new HashSet<>();
+        java.util.function.Consumer<Object> onPrivate;
 
         synchronized Object get(String name) {
             java.util.function.Supplier<Object> b = builtins.get(name);
@@ -284,6 +326,7 @@ public final class Runner {
             if (!types.containsKey(name)) throw new OoaException("VAR.UNDECLARED", "Variable '" + name + "' is not declared", "Add the variable in the Variables panel, or correct its name.");
             Object v = Values.coerce(value, types.get(name), name, baseDir);
             values.put(name, v);
+            if (onPrivate != null && privates.contains(name)) onPrivate.accept(v);
             return v;
         }
     }
@@ -310,6 +353,9 @@ public final class Runner {
         final ThreadLocal<ExecutorService> worker = new ThreadLocal<>();
         AtomicBoolean pause = new AtomicBoolean();
         Debugger debugger;
+        /** Debug settings (Phase 2.7, see RunOptions): a wait before each step, and outlined UI targets. Child agents get them too. */
+        long stepDelayMs;
+        boolean highlightTargets;
         /** Run from here / run this step only (see RunOptions): the start step, the ids of the blocks around it, and progress. */
         String startAt;
         boolean onlyStep;
@@ -318,11 +364,14 @@ public final class Runner {
         Map<String, Object> carryOver;
         /** A resumed run (G36): the answer for the start step's action, handed over once. */
         Map<String, Object> resumeAnswer;
-        Map<String, Object> mocks;
         final java.util.concurrent.atomic.AtomicBoolean resumeGiven = new java.util.concurrent.atomic.AtomicBoolean();
         ValueTrail trail;
         Run parent;
         String parentStep;
+        /** The run that started this one when it is a tool run (Phase 4 G-b; a child agent has parent instead). */
+        String parentRunId;
+        /** Tool runs this run's steps started (AI agent tools), for their run ids. */
+        final AtomicInteger toolRuns = new AtomicInteger();
         volatile int nesting;
         final List<ExecutorService> workers = new CopyOnWriteArrayList<>();
         /** Go to: the jumps allowed and made in this run. */
@@ -338,6 +387,11 @@ public final class Runner {
             @Override protected Watch initialValue() { return new Watch(); }
             @Override protected Watch childValue(Watch parent) { return parent.copy(); }
         };
+        /**
+         * Phase 4.11: the step this thread is inside (a block, a loop, a parallel branch, a subflow call), told in each
+         * step.started, so the run's trace nests exactly even when parallel branches interleave. Branches start inside it.
+         */
+        final InheritableThreadLocal<String> enclosing = new InheritableThreadLocal<>();
 
         @SuppressWarnings("unchecked")
         Run(Map<String, Object> flow, String runId, AtomicBoolean cancel, Double maxRunSeconds, int depth) {
@@ -346,7 +400,9 @@ public final class Runner {
             for (Object o : (List<Object>) flow.getOrDefault("variables", List.of())) {
                 Map<String, Object> v = (Map<String, Object>) o;
                 scope.types.put((String) v.get("name"), (String) v.get("type"));
+                if (Boolean.TRUE.equals(v.get("private"))) scope.privates.add((String) v.get("name"));
             }
+            scope.onPrivate = this::notePrivate;
             Map<String, Object> req = (Map<String, Object>) flow.getOrDefault("requires", Map.of());
             this.requires = (Map<String, Object>) req.getOrDefault("packages", Map.of());
             scope.builtins.put("sys", this::systemValues);
@@ -504,6 +560,55 @@ public final class Runner {
             return m;
         }
 
+        /**
+         * Phase 2.12: a private variable's value, as text when it has 4 or more characters, joins the run's secrets, so
+         * it is masked wherever a secret is (step logs, events, debug views).
+         */
+        void notePrivate(Object v) {
+            if (v == null || v instanceof SecureString) return;
+            String t;
+            try { t = Values.text(v); } catch (RuntimeException e) { return; }
+            if (t.length() >= 4 && !secrets.contains(t)) secrets.add(t);
+        }
+
+        /** Whether a variable's value is never shown: a credential, a private variable, or a value that is one of the run's secrets. */
+        boolean hidden(String name, Object v) {
+            return v instanceof SecureString || (name != null && scope.privates.contains(name)) || (v instanceof String str && secrets.contains(str));
+        }
+
+        /** A value with the run's secrets masked inside it: text has each secret replaced; other values that hold one are masked whole. */
+        Object masked(Object v) {
+            if (v instanceof String str) { for (String sec : secrets) if (!sec.isEmpty()) str = str.replace(sec, SecureString.MASK); return str; }
+            if (v instanceof Map || v instanceof List) {
+                String t = JsonLite.write(Values.toDisplay(v));
+                for (String sec : secrets) if (!sec.isEmpty() && t.contains(sec)) return SecureString.MASK;
+            }
+            return v;
+        }
+
+        /** Phase 2.6: an expression worked out at a pause, masked as Debug values are; a Credential result is refused. */
+        Object evaluateForDebug(String expression) {
+            String src = com.oneofficeautomation.runner.expr.Expressions.plain(expression == null ? "" : expression.strip());
+            if (src.isEmpty()) throw new OoaException("DEBUG.BAD_EXPRESSION", "Type an expression to evaluate", "For example $total * 2 or $rows.length.");
+            if (src.startsWith("${") && src.endsWith("}")) src = src.substring(2, src.length() - 1);
+            Object v;
+            try { v = com.oneofficeautomation.runner.expr.Expressions.evaluate(src, this::lookup); }
+            catch (OoaException e) {
+                // an error message could quote a value: it is masked as values are
+                String msg = String.valueOf(masked(e.getMessage()));
+                throw new OoaException(e.code(), msg, e.suggestedFix());
+            }
+            if (v instanceof SecureString)
+                throw new OoaException("DEBUG.SECRET", "The expression gives a credential, which is never shown", "Evaluate a value that is not a credential.");
+            for (String ref : com.oneofficeautomation.runner.expr.Expressions.references(Map.of("expr", src)))
+                if (scope.privates.contains(ref)) return SecureString.MASK;
+            if (v instanceof String s && secrets.contains(s)) return SecureString.MASK;
+            return Values.toDisplay(masked(v));
+        }
+
+        /** A variable's value as events show it: masked when it is hidden, otherwise short, with the run's secrets masked. */
+        String repr(String name, Object v) { return hidden(name, v) ? SecureString.MASK : Values.safeRepr(v, secrets); }
+
         void log(String level, String message, String stepId) {
             for (String s : secrets) if (!s.isEmpty()) message = message.replace(s, SecureString.MASK);
             emit("log", stepId, logData(level, message));
@@ -541,13 +646,17 @@ public final class Runner {
                     startPath = Set.copyOf(path.subList(0, path.size() - 1));
                 }
                 List<String> carried = startAt != null && carryOver != null ? applyCarryOver(inputs) : List.of();
-                emit("run.started", null, data("automation", aid, "kind", flow.get("kind"), "planHash", planHash, "depth", depth,
-                        "totalSteps", Steps.walkFlow(flow).size() - Steps.walk(Steps.onErrorSteps(flow)).size(), "startAt", startAt, "onlyStep", onlyStep));
+                Map<String, Object> started = data("automation", aid, "kind", flow.get("kind"), "planHash", planHash, "depth", depth,
+                        "totalSteps", Steps.walkFlow(flow).size() - Steps.walk(Steps.onErrorSteps(flow)).size(), "startAt", startAt, "onlyStep", onlyStep);
+                // Phase 4 G-b: a child agent or a tool run says which run and step started it, so its events are placed under that step
+                String calledFrom = parent != null ? parent.runId : parentRunId;
+                if (calledFrom != null) { started.put("parentRunId", calledFrom); started.put("parentStep", parentStep); }
+                emit("run.started", null, started);
                 if (startAt != null) log("info", (onlyStep ? "Running only step " : "Running from step ") + startAt
                         + (startIn == null ? "" : " in subflow " + startIn + " (the run ends with the subflow)") + "; earlier steps are skipped", null);
                 if (!carried.isEmpty()) {
                     log("info", "Values from the last run: " + String.join(", ", carried), null);
-                    for (String n : carried) emit("variable.set", null, data("name", n, "value", Values.safeRepr(scope.values.get(n)), "carried", true));
+                    for (String n : carried) emit("variable.set", null, data("name", n, "value", repr(n, scope.values.get(n)), "carried", true));
                 }
                 try {
                     if (startIn != null) runSubflow(startIn, null);
@@ -586,9 +695,12 @@ public final class Runner {
                 Map<String, Object> v = (Map<String, Object>) o;
                 if (java.util.Arrays.asList("output", "in_out").contains(v.get("direction"))) outputs.put((String) v.get("name"), scope.values.get(v.get("name")));
             }
+            // a private output is masked in the event; the result still carries it, for a parent agent
+            Map<String, Object> shownOutputs = new LinkedHashMap<>(outputs);
+            shownOutputs.replaceAll((n, v) -> v == null ? null : hidden(n, v) ? SecureString.MASK : masked(v));
             long dur = (System.nanoTime() - t0) / 1_000_000;
             if (trail != null && depth == 0) { trail.endedEarly = !"success".equals(status); trail.atEnd = snapshot(); }
-            Map<String, Object> finished = data("status", status, "durationMs", dur, "error", error, "outputs", outputs);
+            Map<String, Object> finished = data("status", status, "durationMs", dur, "error", error, "outputs", shownOutputs);
             if (handled != null) finished.put("handledError", handled.toMap());   // ended as succeeded by the error handler
             emit("run.finished", null, finished);
             if (depth == 0) { secureValues.forEach(SecureString::wipe); secrets.clear(); }
@@ -610,7 +722,7 @@ public final class Runner {
                 String name = e.getKey();
                 Map<String, Object> v = e.getValue();
                 boolean isInput = java.util.Arrays.asList("input", "in_out").contains(v.get("direction"));
-                // as AA (14 Nov 2026): an input given as nothing (null, or empty text for a type that is not text) counts
+                // 14 Nov 2026: an input given as nothing (null, or empty text for a type that is not text) counts
                 // as not given: its default applies, and only a Required one stops the run
                 if (isInput && inputs.containsKey(name) && !givenEmpty(inputs.get(name), (String) v.get("type"))) {
                     Object val = inputs.get(name);
@@ -634,7 +746,7 @@ public final class Runner {
                             v.get("description") != null ? (String) v.get("description") : "Provide a " + v.get("type") + " value for '" + name + "'.");
                 }
             }
-            // as AA: a variable with no value starts empty for its type (text "", an empty list, dictionary or table, No),
+            // a variable with no value starts empty for its type (text "", an empty list, dictionary or table, No),
             // so steps that read it carry on; a Number or a date stays empty until something sets it
             for (var e : declared.entrySet()) {
                 String name = e.getKey(), type = String.valueOf(e.getValue().get("type"));
@@ -662,7 +774,7 @@ public final class Runner {
             List<String> set = new ArrayList<>();
             for (var e : carryOver.entrySet()) {
                 String name = e.getKey(), type = scope.types.get(name);
-                if (type == null || "Credential".equals(type) || inputs.containsKey(name) || e.getValue() == null) continue;
+                if (type == null || "Credential".equals(type) || scope.privates.contains(name) || inputs.containsKey(name) || e.getValue() == null) continue;
                 try { scope.set(name, Values.deepCopy(e.getValue())); set.add(name); }
                 catch (OoaException ignored) { /* the variable's type changed since: keep its default */ }
             }
@@ -675,7 +787,7 @@ public final class Runner {
             synchronized (scope) {
                 for (var e : scope.types.entrySet()) {
                     Object v = scope.values.get(e.getKey());
-                    if (v == null || "Credential".equals(e.getValue()) || v instanceof SecureString || (v instanceof String s && secrets.contains(s))) continue;
+                    if (v == null || "Credential".equals(e.getValue()) || hidden(e.getKey(), v)) continue;
                     out.put(e.getKey(), Values.toJsonable(v));
                 }
             }
@@ -720,7 +832,7 @@ public final class Runner {
                 emit("run.resumed", null, data());
             }
             if (System.nanoTime() > deadlineNanos)
-                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit or split the bot.");
+                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
         }
 
         @SuppressWarnings("unchecked")
@@ -896,16 +1008,24 @@ public final class Runner {
                     synchronized (run.scope) {
                         for (String name : run.scope.types.keySet()) {
                             Object v = run.scope.values.get(name);
-                            out.put(name, v instanceof SecureString || (v instanceof String str && run.secrets.contains(str)) ? SecureString.MASK : Values.toDisplay(v));
+                            out.put(name, run.hidden(name, v) ? SecureString.MASK : Values.toDisplay(v));
                         }
                     }
                     return out;
+                }
+                public Object lookup(String name) { return run.lookup(name); }
+                public Object evaluate(String expression) { return run.evaluateForDebug(expression); }
+                public void log(String message) {
+                    String text;
+                    try { text = Values.text(Expressions.resolve(message == null ? "" : message, run::lookup)); }
+                    catch (OoaException e) { text = message + " (could not fill in: " + e.getMessage() + ")"; }
+                    run.log("info", text, stepId());
                 }
                 public void setVariable(String name, Object value) {
                     if (run.scope.types.containsKey(name) && "Credential".equals(run.scope.types.get(name)))
                         throw new OoaException("DEBUG.READ_ONLY", "Credentials cannot be changed while debugging", "Stop debugging to change credentials.");
                     Object stored = run.scope.set(name, value);
-                    emit("variable.set", stepId(), data("name", name, "value", Values.safeRepr(stored), "edited", true));
+                    emit("variable.set", stepId(), data("name", name, "value", repr(name, stored), "edited", true));
                 }
             };
         }
@@ -915,37 +1035,69 @@ public final class Runner {
             return step.get(key) instanceof List<?> l ? (List<Object>) l : List.of();
         }
 
+        /** Phase 2.7 slow step: waits before a step in short slices, so Stop and Pause still answer at once. */
+        void stepDelay() {
+            if (stepDelayMs <= 0) return;
+            long end = System.nanoTime() + stepDelayMs * 1_000_000;
+            for (long left; (left = end - System.nanoTime()) > 0; ) {
+                check();
+                try { Thread.sleep(Math.min(left / 1_000_000 + 1, 50)); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new OoaException("RUN.CANCELLED", "Run thread interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
+            }
+        }
+
         void execStep(Map<String, Object> step, boolean forceContinue) {
             check();
+            stepDelay();
             if (debugger != null) { debugger.beforeStep(frame(step)); check(); }
             String sid = String.valueOf(step.get("id")), act = String.valueOf(step.get("action"));
             if (trail != null && depth == 0 && !trail.atStep.containsKey(sid)) trail.atStep.put(sid, snapshot());
-            emit("step.started", sid, data("action", act));
+            // Phase 4.11: where the step sits: the step it is inside, and the sub-run (child agent or tool run) it belongs to
+            String outer = enclosing.get();
+            Map<String, Object> started = data("action", act);
+            if (outer != null) started.put("parent", outer);
+            if (parent != null || parentRunId != null) started.put("subRun", runId);
+            emit("step.started", sid, started);
             long t0 = System.nanoTime();
             try {
                 String pid = act.substring(0, act.indexOf('/')), aid = act.substring(act.indexOf('/') + 1);
-                if (pid.equals("core")) execCore(step, aid); else execLeaf(step, pid, aid);
+                enclosing.set(sid);
+                try { if (pid.equals("core")) execCore(step, aid); else execLeaf(step, pid, aid); }
+                finally { enclosing.set(outer); }
                 stepsExecuted.incrementAndGet();
             } catch (BreakSignal | ContinueSignal | StopSignal | GotoSignal | ExitSubflowSignal sig) {
+                reportHealed(sid);
                 emit("step.finished", sid, data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000));
                 throw sig;
             } catch (OoaException e) {
-                if ("RUN.CANCELLED".equals(e.code())) throw e;
+                if ("RUN.CANCELLED".equals(e.code())) { healedSteps.remove(sid); throw e; }
                 if (RunSuspension.CODE.equals(e.code())) {   // the run is suspended here (G36): no continue-on-error
                     e.atStep(sid);
+                    reportHealed(sid);
                     emit("step.finished", sid, data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000, "suspended", true));
                     throw e;
                 }
                 e.atStep(sid);
                 Map<String, Object> d = data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000);
                 d.putAll(e.toMap());
+                reportHealed(sid);   // the element was found by a fallback even if the step then failed: the captured object is out of date
                 emit("step.failed", sid, d);
+                // Phase 2.7 break on failure: the debugger hears of it first, then Catch or continue-on-error takes over.
+                // Only once, on the step where the error started: not again on each block it leaves, nor on the step
+                // that ran a child agent (the child shares this debugger and was stopped on its own failing step).
+                if (debugger != null && sid.equals(e.stepId()) && !e.details().containsKey("childRunId")) {
+                    Map<String, Object> err = new LinkedHashMap<>();
+                    for (var en : e.toMap().entrySet()) err.put(en.getKey(), masked(en.getValue()));
+                    debugger.stepFailed(frame(step), err);
+                    check();
+                }
                 if (Boolean.TRUE.equals(step.get("continueOnError")) || forceContinue) {
                     log("warning", "Continuing after error " + e.code(), sid);
                     return;
                 }
                 throw e;
             }
+            reportHealed(sid);
             emit("step.finished", sid, data("action", act, "durationMs", (System.nanoTime() - t0) / 1_000_000));
         }
 
@@ -1003,7 +1155,7 @@ public final class Runner {
                     Object fix = resolve(a.get("suggested_fix"));
                     Object details = resolve(a.get("details"));
                     boolean retryable = Boolean.TRUE.equals(Values.coerce(resolve(a.get("retryable")), "Boolean", "retryable"));
-                    // the message is optional, as AA's Throw (command review C6): without one, the code says what happened
+                    // the message of Throw is optional (command review C6): without one, the code says what happened
                     String code = Values.text(resolve(a.get("code")));
                     Object msg = resolve(a.get("message"));
                     String message = msg == null || Values.text(msg).isBlank() ? "Error " + code : Values.text(msg);
@@ -1049,7 +1201,7 @@ public final class Runner {
             if ("Credential".equals(scope.types.get(variable)) && value instanceof Map<?, ?> m && m.containsKey("$credential"))
                 value = credentialArg(variable, value);
             Object stored = scope.set(variable, value);
-            emit("variable.set", sid, data("name", variable, "value", Values.safeRepr(stored)));
+            emit("variable.set", sid, data("name", variable, "value", repr(variable, stored)));
         }
 
         Object resolve(Object v) { return Expressions.resolve(v, this::lookup); }
@@ -1066,7 +1218,7 @@ public final class Runner {
             boolean byCondition = match.equals("expression");
             Object value = byCondition ? null : resolve(a.get("value"));
             Map<String, Object> opts = !byCondition && flag(a, "ignore_case", false) ? Map.of("ignoreCase", true) : Map.of();
-            String shown = byCondition ? "" : " (value " + Values.safeRepr(value) + ")";
+            String shown = byCondition ? "" : " (value " + Values.safeRepr(value, secrets) + ")";
             List<Object> cases = list(step, "cases");
             for (int i = 0; i < cases.size(); i++) {
                 Map<String, Object> c = cases.get(i) instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
@@ -1778,6 +1930,8 @@ public final class Runner {
                 Run child = new Run(childFlow, runId + "." + step.get("id") + (numbered ? "." + (r + 1) : ""), cancel, timeout, depth + 1);
                 child.pause = pause;
                 child.debugger = debugger;
+                child.stepDelayMs = stepDelayMs;
+                child.highlightTargets = highlightTargets;
                 child.parent = this;
                 child.parentStep = String.valueOf(step.get("id"));
                 child.maxJumps = maxJumps;
@@ -1814,7 +1968,7 @@ public final class Runner {
                     }
                     Object v = outputs.get(e.getKey());
                     Object stored = scope.set(Values.text(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v));
-                    emit("variable.set", String.valueOf(step.get("id")), data("name", Values.text(e.getValue()), "value", Values.safeRepr(stored)));
+                    emit("variable.set", String.valueOf(step.get("id")), data("name", Values.text(e.getValue()), "value", repr(Values.text(e.getValue()), stored)));
                 }
             }
             Map<String, Object> result = new LinkedHashMap<>();
@@ -1833,6 +1987,8 @@ public final class Runner {
             Run child = new Run(repo.get(automation, "production"), runId + ".handler-" + UUID.randomUUID().toString().substring(0, 8), cancel, null, depth + 1);
             child.pause = pause;
             child.debugger = debugger;
+            child.stepDelayMs = stepDelayMs;
+            child.highlightTargets = highlightTargets;
             child.parent = this;
             child.parentStep = "interrupt";
             RunResult res = child.executeAsChild(inputs == null ? Map.of() : inputs, deadlineNanos, secrets);
@@ -1849,7 +2005,10 @@ public final class Runner {
         RunResult executeAsChild(Map<String, Object> inputs, long parentDeadline, List<String> parentSecrets) {
             secrets.addAll(parentSecrets);
             deadlineNanos = Math.min(deadlineNanos, parentDeadline);  // a child agent cannot outlive the run that started it
-            return execute(inputs, true);
+            RunResult res = execute(inputs, true);
+            // the child's secrets and private values stay masked in the parent (a private output it hands back, say)
+            for (String sec : secrets) if (!parentSecrets.contains(sec)) parentSecrets.add(sec);
+            return res;
         }
 
         // ----- leaf actions -----
@@ -1877,6 +2036,9 @@ public final class Runner {
                 m.putIfAbsent(ActionContext.LOOP_ITEM_SERVICE, (java.util.function.Supplier<Object>) () -> { Object o = loopItems.peek(); return o == NO_ITEM ? null : o; });
                 // the agent's name: dialogs use it as their window title when the step gives none
                 m.putIfAbsent(ActionContext.AGENT_NAME_SERVICE, String.valueOf(flow.getOrDefault("name", "")));
+                if (highlightTargets) m.put(ActionContext.HIGHLIGHT_TARGETS_SERVICE, Boolean.TRUE);
+                // Phase 4.7: events a command adds to the run (guardrail), under its step
+                m.putIfAbsent(ActionContext.RUN_EVENTS_SERVICE, (ActionContext.RunEvents) (type, sid, d) -> { if (ActionContext.COMMAND_EVENTS.contains(type)) emit(type, sid, new LinkedHashMap<>(d)); });
                 stepServices = java.util.Collections.unmodifiableMap(m);
             }
             return stepServices;
@@ -1994,8 +2156,33 @@ public final class Runner {
         }
 
         ActionContext ctx(String stepId) {
-            return new ActionContext(runId, stepId, tenantId, workDir, sessions, stepServices(), cancel, () -> List.copyOf(secrets),
-                    (lvl, msg) -> emit("log", stepId, logData(lvl, msg)));
+            Map<String, Object> svc = stepServices();
+            // Phase 4 G-b: an agent the step runs as a tool (AI agent tools) is a tool run of this run and step, with its own run id
+            if (stepId != null && svc.get("bot_invoker") instanceof BotInvoker host) {
+                svc = new HashMap<>(svc);
+                svc.put("bot_invoker", toolInvoker(host, stepId));
+            }
+            return new ActionContext(runId, stepId, tenantId, workDir, sessions, svc, cancel, () -> List.copyOf(secrets),
+                    (lvl, msg) -> emit("log", stepId, logData(lvl, msg))).onHealed(by -> { if (stepId != null) healedSteps.put(stepId, by); });
+        }
+
+        /** The host's bot invoker for one step: each agent it runs gets the run id <run>.<step>.tool-N and knows this run and step. */
+        BotInvoker toolInvoker(BotInvoker host, String stepId) {
+            return new BotInvoker() {
+                public RunResult invoke(String automationId, Map<String, Object> inputs) {
+                    return host.invoke(automationId, inputs, new SubRun(runId + "." + stepId + ".tool-" + toolRuns.incrementAndGet(), runId, stepId));
+                }
+                public RunResult invoke(String automationId, Map<String, Object> inputs, SubRun sub) { return host.invoke(automationId, inputs, sub); }
+            };
+        }
+
+        /** Phase 3.7: steps whose element a fallback locator found (self-healing), with the strategy; reported once the step ends. */
+        final Map<String, String> healedSteps = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** Emits step.healed {by} when the step healed (before its step.finished or step.failed); older servers ignore it. */
+        void reportHealed(String sid) {
+            String by = healedSteps.remove(sid);
+            if (by != null) emit("step.healed", sid, data("by", by));
         }
 
         /** Key under which prepareArgs hands the files chosen by name rules to invoke (never an input name). */
@@ -2143,10 +2330,11 @@ public final class Runner {
             long start = System.nanoTime();
             long stepEnd = start + (long) Math.min(timeoutSeconds * 1e9, Long.MAX_VALUE / 4.0);
             if (deadlineNanos != Long.MAX_VALUE && start >= deadlineNanos)
-                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit or split the bot.");
+                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
             // the step's Watch for interruptions goes with it, so a UI toolkit's check on the worker sees the same scopes
             Watch caller = watch.get().copy();
-            Future<Object> f = ex.submit(() -> { watch.set(caller); try { return fn.call(); } finally { watch.remove(); } });
+            String inside = enclosing.get();   // and the step it is in, as the worker thread was made for an earlier step
+            Future<Object> f = ex.submit(() -> { watch.set(caller); enclosing.set(inside); try { return fn.call(); } finally { watch.remove(); enclosing.remove(); } });
             try {
                 // the step's own timeout, the run's time limit and Stop all end a running step (a long Databricks wait used to
                 // run far past the run limit, and Stop waited for the step to finish)
@@ -2167,7 +2355,7 @@ public final class Runner {
                 worker.remove();
                 if (System.nanoTime() >= deadlineNanos && deadlineNanos < stepEnd)
                     throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration while a step was running; the step was stopped",
-                            "Raise the run time limit or split the bot.");
+                            "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
                 throw new OoaException("STEP.TIMEOUT", "Action did not finish within " + timeoutSeconds + " s",
                         "Raise timeoutSeconds on the step or check the target application.", true, null);
             } catch (ExecutionException e) {
@@ -2178,15 +2366,6 @@ public final class Runner {
                 Thread.currentThread().interrupt();
                 throw new OoaException("RUN.CANCELLED", "Run thread interrupted", "The run was stopped before this step finished. Run the agent again when it should go on.");
             }
-        }
-
-        /** A mocked step's result (G61): its outputs, or its error raised as the action's own. */
-        @SuppressWarnings("unchecked")
-        Object mocked(String sid, Map<String, Object> mock) {
-            log("info", "Mocked by the test: the action did not run", sid);
-            if (mock.get("error") instanceof Map<?, ?> e)
-                throw new ActionException(String.valueOf(((Map<String, Object>) e).getOrDefault("code", "TEST.MOCKED_ERROR")), String.valueOf(((Map<String, Object>) e).getOrDefault("message", "Mocked error")), "Nothing to fix: the test's mock returns this error on purpose.");
-            return mock.get("outputs") instanceof Map<?, ?> o ? new LinkedHashMap<>((Map<String, Object>) o) : new LinkedHashMap<String, Object>();
         }
 
         @SuppressWarnings("unchecked")
@@ -2213,7 +2392,6 @@ public final class Runner {
                     if (cn != null) raw = withConnection(cn, pid, spec, raw);
                     Map<String, Object> args = prepareArgs(spec, raw);
                     ActionContext c = ctx(sid);
-                    if (mocks != null && mocks.get(sid) instanceof Map<?, ?> mock) { result = mocked(sid, (Map<String, Object>) mock); break; }
                     result = callWithTimeout(() -> invoke(pkg, spec, args, c), timeout);
                     break;
                 } catch (OoaException e) {
@@ -2223,7 +2401,7 @@ public final class Runner {
                     err = new ActionException("ACTION.UNEXPECTED", pid + "/" + aid + " raised " + e.getClass().getSimpleName() + ": " + e.getMessage(),
                             "Report this to the toolkit publisher with the run id.");
                 }
-                if (!againAfterInterrupt && mocks == null && retryAfterInterrupt(sid, err)) { againAfterInterrupt = true; continue; }
+                if (!againAfterInterrupt && retryAfterInterrupt(sid, err)) { againAfterInterrupt = true; continue; }
                 List<Object> codes = policy.get("codes") instanceof List<?> l ? (List<Object>) l : null;
                 boolean retry = attempt < maxRetry && (codes != null ? !codes.isEmpty() && ErrorCodes.anyMatches(codes, err.code()) : err.retryable());
                 if (!retry) throw err;
@@ -2245,7 +2423,7 @@ public final class Runner {
                 Object v = result.get(e.getKey());
                 if (v instanceof SecureString s) { secrets.add(s.reveal()); secureValues.add(s); }
                 Object stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v));
-                emit("variable.set", String.valueOf(step.get("id")), data("name", e.getValue(), "value", Values.safeRepr(stored)));
+                emit("variable.set", String.valueOf(step.get("id")), data("name", e.getValue(), "value", repr(String.valueOf(e.getValue()), stored)));
             }
         }
 

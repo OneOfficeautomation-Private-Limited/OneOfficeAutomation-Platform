@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 /**
- * Code-first agents (gap G70, after UiPath's coded workflows): an agent's work written as a Python module, kept in the
+ * Code-first agents (gap G70): an agent's work written as a Python module, kept in the
  * repository and in Git like any file, with a function main(inputs, ooa) that returns the outputs. The module calls any
  * toolkit command as ooa.call("ooa.excel/read_range", file="a.xlsx", ...), logs with ooa.log(...), and reads the
  * agent's inputs; the runner does each call as a step of the run (vault, connections, logs and audit as usual).

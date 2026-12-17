@@ -19,7 +19,6 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 7. [Work queues](#7-work-queues)
 8. [Workflow and the Task inbox](#8-workflow-and-the-task-inbox)
 9. [Agent APIs](#9-agent-apis)
-10. [Agent tests](#10-agent-tests)
 11. [Operational Insights: Overview, Alerts and Operations](#11-operational-insights-overview-alerts-and-operations)
 12. [Business: agents, value and dashboards](#12-business-agents-value-and-dashboards)
 13. [Handling failures](#13-handling-failures)
@@ -27,16 +26,61 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 
 ## 1. Your working day at a glance
 
-1. Open **Home**, or **Agent Insights > Overview** for everything that needs attention in one list. Check
-   failed runs, open alerts and runners online.
-2. Open **Manage > Agent Activity**: the **In progress** tab shows what runs now and what waits.
-3. Look at **Manage > Work queues** for items past their service level (a red "overdue" pill).
-4. Look at **Manage > Triggers** for any trigger whose **Status** is **error**.
+1. Open **Monitor > Overview** (Status and Dashboards) for everything that needs attention in one list. Check
+   failed runs, open alerts and runners online. Each figure on Status opens its list already filtered: **Failed**
+   opens the runs that failed in the last 24 hours, **Waiting for a person** (shown when some run waits) the runs
+   waiting for a task, and **Work items waiting** the queues that have waiting items, most first.
+2. Open **Run > Agent Activity**: the **In progress** tab shows what runs now and what waits.
+3. Look at **Run > Work queues** for items past their service level (a red "overdue" pill).
+4. Look at **Run > Triggers** for any trigger whose **Status** is **error**.
 5. Deal with failures (section 13), then rerun what needs rerunning.
+
+### Finding things in lists
+
+Every list works the same way: Agent Activity, Runner Machines, Schedules, Triggers, Work queues and their items, the
+Task inbox, Agents, Users, Alerts and the Audit Trail.
+
+- **Shared links.** The filters, the tab, the grouping and the page are kept in the page's address, for example
+  `#/activity?tab=completed&status=failed&period=24h`. Copy the address to send someone exactly the list you see, or
+  bookmark it; a reload opens the list the same way. Changing a filter does not add a step to the browser's **Back**.
+  Quick filters typed in a column heading, and the filters of a queue's work items, stay on your screen only.
+- **The summary line.** While a filter is set, a line above the list says what it shows, such as "Showing 25 of 340
+  runners", and names each filter, such as **Status: Failed**. Click **×** beside a filter to take it off, or
+  **Clear all** to take them all off. Column-heading filters show in the same line.
+- **Group by.** Above the list on the right, choose what to group by. The rows go under a heading for each value,
+  with its count; click a heading to fold or unfold its rows. Lists that load one page at a time (Completed runs, a
+  queue's work items, Alerts and the Audit Trail) group the page shown and say "on this page".
+- **Pages.** Under the list: which rows you see ("1–50 of 340"), **‹** and **›** for the page before and after, and
+  **Rows per page** (25, 50 or 100), remembered for each list in this browser.
+
+| List | Group by |
+| --- | --- |
+| Agent Activity | Status, Agent, Folder, Runner, How started, Runner kind |
+| Work queues | Folder, Status |
+| A queue's work items | Status, Tag, Attempts |
+| Runner Machines (runners) | Status, Pool, Type |
+| Agents | Type, Status, Folder |
+| Triggers | Event, Agent, Health |
+| Schedules | Status, Agent |
+| Task inbox | Kind, Assigned to, Overdue |
+| Alerts | Severity, Kind, Status |
+| Audit Trail | Action, User, Object type |
+| Users | Role, Status |
+
+Some addresses worth keeping:
+
+| Address | What it shows |
+| --- | --- |
+| `#/activity?tab=completed&status=failed&period=24h` | Runs that failed in the last 24 hours |
+| `#/activity?status=running` | Runs going now (In progress is the first tab) |
+| `#/devices?status=online` | Runners that are online |
+| `#/schedules?state=on` | Schedules that are on |
+| `#/inbox?mine=1` | Tasks you have taken |
+| `#/automation?type=agent` | Agents only, without workflows and forms |
 
 ## 2. Agent Activity: what is running and what ran
 
-**Manage > Agent Activity** (needs `runs.view`) has four tabs: **In progress** and **Scheduled**, each with a count,
+**Run > Agent Activity** (needs `runs.view`) has four tabs: **In progress** and **Scheduled**, each with a count,
 **Suspended** and **Completed**. The figures above them (**Running now**, **Waiting for a runner**, **Failed in the last 24 hours**,
 **Ended in the last 24 hours** and the next scheduled run) open the runs behind them. **Scheduled** (with
 `schedules.view`) lists the next run of each schedule, soonest first; tick schedules to **Run now**, **Turn on** or
@@ -44,10 +88,20 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 
 ### The In progress tab
 
-Every queued and running run, one line each; the list refreshes every 5 seconds. Columns: **Status** (**Queued**,
-**Running**, **Paused**, **Stopping**), **Agent** (with its version), **Folder**, **Current step** (**Step n of m: action
-name**, or "Waiting for the runner"), **Runner**, **Started by**, **Run as user** (whose account it runs as; under
+Every queued and running run, and every run waiting for a person, one line each; the list refreshes every 5 seconds.
+Columns: **Status** (**Queued**, **Running**, **Paused**, **Stopping**, **Waiting for a person**), **Agent** (with its
+version), **Folder**, **Current step** (**Step n of m: action name**, or "Waiting for the runner"), **Waiting for**,
+**Runner**, **Runner kind** (under **Columns**), **Started by**, **Run as user** (whose account it runs as; under
 **Columns**), **Trigger** (for example **Schedule**), **Queue time** and **Start time**.
+
+A long-running agent that waits for a task in the Task inbox (an approval or a form) cannot carry on until someone does
+it, so it shows here as **Waiting for a person** as well as on the **Suspended** tab. **Waiting for** names the task;
+click it to open the task in the Task inbox. The line above the list adds "· N waiting for a person", and **Status** has
+a **Waiting for a person** choice. Its **⋯** menu has **Stop**, which stops the run and cancels its wait. Runs waiting for
+a time, a work item, another run or a callback carry on by themselves and show only on **Suspended**.
+
+**Runner kind** is **Attended**, **Unattended**, **Headless** or **Serverless**: Serverless for a serverless runner,
+otherwise the run's mode (Unattended when none was chosen).
 
 With `runs.stop`, tick runs and use these buttons above the list (a run's **⋯** menu also has **Stop**):
 
@@ -85,10 +139,13 @@ disabled, its runner removed or disabled, no licence) ends **Failed** with `LONG
 
 ### The Completed tab
 
-Runs that ended (completed, failed, stopped) in the chosen period, 25 per page, as one list with the newest first.
-Columns: **Status**, **Agent**, **Runner**, **Started by**, **Trigger**, **Start time**, **End time**, **Duration** and
-**Error message** (the error code and message, cut short to the room left; hover for the whole text). **Columns** adds
-**Folder**, **Run as user** and **Steps** (they start hidden so a run fits on one line at 1366 px). Every tab shows how
+Runs that ended (completed, failed, stopped) in the chosen period, 25 per page (or as set in **Rows per page**), as one list with the newest first.
+Columns: **Status**, **Agent**, **Runner**, **Started by**, **Trigger**, **Start time**, **End time**, **Duration**,
+**Healed** and **Error message** (the error code and message, cut short to the room left; hover for the whole text).
+**Columns** adds **Folder**, **Runner kind**, **Run as user** and **Steps** (they start hidden so a run fits on one line
+at 1366 px). **Healed** shows how many steps found their screen element by a fallback locator instead of the captured
+one, for example "2 steps": the run went on, but update the captured objects of that agent before the fallback stops
+working too. Runs from runners older than this release show nothing there. Every tab shows how
 many runs it holds. Tick
 runs and press **Run again**, or choose **Run again** in a run's **⋯** menu.
 
@@ -99,10 +156,14 @@ Filters (above the table):
 - **Status**: Completed, Failed, Stopped;
 - **Agent**;
 - **More filters** opens a second row: **Runner**, **Trigger** (Run now, Schedule, Trigger, Work queue, API, Run
-  again, AI assistant (MCP)), **Started by (user name)** and, for Chosen dates, **From** and **To** (whole days in
-  your time zone). The row stays open while one of them is set;
-- **Clear filters**, **Columns**, and **Export CSV** (every run that matches the filters; with runs ticked, **Export
-  selected**).
+  again, AI assistant (MCP)), **Runner kind** (also on In progress), **Healed steps only**, **Started by (user name)**
+  and, for Chosen dates, **From** and **To** (whole days in your time zone). The row stays open while one of them is
+  set;
+- **Group by**, **Columns**, and **Export CSV** (every run that matches the filters, with every column of the tab,
+  shown or not; with runs ticked, **Export selected**).
+
+The line above the list names each filter in use: **×** takes one off, **Clear all** takes them all off (see
+[Finding things in lists](#finding-things-in-lists)).
 
 > **Tip.** On **Schedules**, click a schedule's **Last run** to open that run here.
 
@@ -114,17 +175,25 @@ top bar's search) to open its details beside the list:
 1. The status, "Running for ...", "Finished in ..." or "Ended after ...", and a progress bar with the step running
    now.
 2. When the run failed: a red box with the **error code**, the message, **At step** *id*, whether running it again may
-   help, **Fix:** a suggested fix, and **Every run that failed this way**.
-3. **Agent** (with version), **Runner**, **Started by** (and how), **Queued**, **Started**, **Ended**, **Steps run** and
-   **Run id**.
+   help, **Fix:** a suggested fix, **Why did this fail?** and **Every run that failed this way**.
+3. **Agent** (with version), **Runner**, **Started by** (and how), **Queued**, **Started**, **Ended**, **Steps run**,
+   **Healed** (when steps healed) and **Run id**.
 4. Tabs:
-   - **Steps**: a timeline of each step with its duration, retries and error.
+   - **Steps**: a timeline of each step with its duration, retries and error. A step that found its screen element by
+     a fallback locator says "healed: found by its ..." and the locator kind; the **Log** has a **Healed** line for it.
+     A finished **Run AI agent** step has **Helpful** and **Not helpful** buttons, so you can say whether the AI did a
+     good job; the values the step set are kept with your choice, personal data masked. The same buttons sit under the
+     AI-written part of **Why did this fail?**.
    - **Log**: every event with its time from the start. Filter with **Everything**, **Errors and retries**, **Log
      messages**, **Variables set**.
    - **Variables**: the last value of each variable. Credentials always show as `****`.
    - **Inputs and outputs**: as JSON. Outputs appear when the run ends.
+   - **Trace**: the run as a waterfall: each step as a bar in time, with child agents and an AI agent's tool runs
+     under the step that started them and parallel branches inside their step; each line shows its time, status, AI
+     tokens and AI cost, with totals above. Click a step's name to open it in **Steps**.
    - **AI calls**: shown when the run made AI model calls: each call's time, purpose, model and connection, tokens in
-     and out, time taken, what was masked and which tools it asked for. Prompts and answers are never stored.
+     and out, cost (from the connection's prices), time taken, what was masked and which tools it asked for. Prompts
+     and answers are never stored.
 5. Buttons: **Pause**/**Resume** and **Stop** while it runs; **Run again** once it ended; **Download log** at any time;
    **‹ Newer** and **Older ›** open the run above or below in the list.
 
@@ -169,7 +238,7 @@ files it lists under `requires.files` (up to 50 MB per run) and any custom toolk
 
 ## 4. Runners and runner pools from the operator's side
 
-**Manage > Runner Machines** (needs `devices.view`) has two tabs, **Runners** and **Runner pools**. A runner is
+**Run > Runner Machines** (needs `devices.view`) has two tabs, **Runners** and **Runner pools**. A runner is
 **online** when it checked in during the last minute; the list refreshes every 15 seconds. The columns shown at first:
 
 | Column | Meaning |
@@ -191,7 +260,7 @@ available**).
 
 Click a runner to see its details by topic: **General** (name, status, **Computer**, **Platform**, pools), **Health**
 (CPU and memory), **Sessions** (runner type, default users, screen, after a run, **Running now**) and **Logs and
-program** (log level, version, program, toolkits). To see its runs, filter **Manage > Agent Activity** by **Runner**;
+program** (log level, version, program, toolkits). To see its runs, filter **Run > Agent Activity** by **Runner**;
 to run an agent on it, choose it under **Run on** (section 3).
 
 The **Runner pools** tab lists each pool with its **Description**, **Runners** (a count; hover for their names),
@@ -204,7 +273,7 @@ runners** lists them on the **Runners** tab. Administrators handle registering, 
 
 ## 5. Schedules
 
-**Manage > Schedules** (needs `schedules.view`; changing needs `schedules.manage`).
+**Run > Schedules** (needs `schedules.view`; changing needs `schedules.manage`).
 
 ### Create a schedule
 
@@ -234,12 +303,11 @@ runners** lists them on the **Runners** tab. Administrators handle registering, 
   first Monday or the last Friday.
 
 **Every (months)** repeats every N months (1 to 120), counted from the month the schedule is made. **A day the month
-does not have** (31 in April, 29 to 31 in February) is **Skip that month** by default, as UiPath's and Blue Prism's
-schedules do; choose **Run on the month's last day** to run on the 30th or 28th instead. A Fifth weekday is skipped in
+does not have** (31 in April, 29 to 31 in February) is **Skip that month** by default; choose **Run on the month's last day** to run on the 30th or 28th instead. A Fifth weekday is skipped in
 months that have only four.
 
-**Cron expression** takes the standard five fields `minute hour day month weekday` (0 or 7 is Sunday), or Quartz's six
-or seven as UiPath's advanced triggers use (`second minute hour day month weekday [year]`, 1 is Sunday, with `?` in one
+**Cron expression** takes the standard five fields `minute hour day month weekday` (0 or 7 is Sunday), or the six
+or seven fields of Quartz-style cron (`second minute hour day month weekday [year]`, 1 is Sunday, with `?` in one
 of the day fields). Both understand lists (`1,15`), ranges (`MON-FRI`), steps (`*/15`), names (`JAN`, `MON`), `L`
 (last day), `L-3`, `15W` (nearest weekday), `LW`, `6L` / `FRIL` (last Friday) and `6#1` / `FRI#1` (first Friday), and
 the shortcuts `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`. With five fields and both day fields given,
@@ -303,7 +371,7 @@ A calendar is used in two places:
 
 ## 6. Triggers
 
-**Manage > Triggers** (needs `triggers.view`; changing needs `triggers.manage`) start an agent when something
+**Run > Triggers** (needs `triggers.view`; changing needs `triggers.manage`) start an agent when something
 happens.
 
 ### Create a trigger
@@ -371,12 +439,25 @@ Columns: **Trigger**, **Kind** ("Checked by One CommandCenter" or "Watched on th
 **paused** or **error**). Row buttons: **Check now** (server triggers: check at once instead of waiting),
 **Pause**/**Resume**, **Edit** (name, owner, run-as user) and **Delete**.
 
+### A trigger's history
+
+Open a trigger and choose the **History** tab, or click its **Times fired** or **Last problem** in the list. Each time
+the trigger fired is one line, newest first: **Time**, **Outcome** (**Started**, or **Failed** when the agent could not
+start), **Run** (click it to open the run in Agent Activity), **Run status**, **Duration** and **Problem** (why it could
+not start; hover for the whole text). Above the list, **Outcome** shows only started or only failed firings, and a line
+says "Started N · Failed N in the last 90 days". The list shows 50 at a time; **‹** and **›** move between pages.
+
+Every kind of trigger is kept, mail rules and webhooks included. What the event carried (a file name, an email, a
+webhook body) is not kept; the run keeps the inputs it was given. Calls refused before they reach the agent, such as a
+webhook with a wrong secret, are only in the Audit Trail. The history is kept 90 days unless an administrator changes
+**Keep trigger history for** in Settings, and it is deleted with the trigger.
+
 > **Tip.** The universal poller only remembers the items present at its first check; it fires for items that appear
 > after that.
 
 ## 7. Work queues
 
-**Manage > Work queues** (needs `queues.view`) hold items such as invoices, tickets or orders that an agent works
+**Run > Work queues** (needs `queues.view`) hold items such as invoices, tickets or orders that an agent works
 one by one on a runner pool, with retries and a service level.
 
 ### Set up a queue (`queues.manage`)
@@ -386,8 +467,9 @@ one by one on a runner pool, with retries and a service level.
    list**; then **Save model**. While queues using a model have items, it can gain optional fields but not lose or
    change fields.
 2. Press **Create work queue**: **Name**, **Description**, **Work item model**, **Agent that works the items**,
-   **Runner pool**, **Service level (minutes from added to done)**, **Attempts per item** (1 to 10) and **Encrypt
-   item data**.
+   **Runner pool**, **Service level (minutes from added to done)**, **Attempts per item** (1 to 10), **When an item
+   fails** (**Wait before trying again**, **Double the wait each time**, **Longest wait**, and **Move items that fail
+   for good to** another queue) and **Encrypt item data**.
 3. Press **Create work queue** in the dialog.
 
 **Encrypt item data** keeps each item's data encrypted in the database with the credential vault's key (the same
@@ -410,7 +492,7 @@ or `update`). With `_if_exists` the item's `_reference` is unique in the queue: 
 refused (the whole list is then not added), left as it is, or given the new data and tags. Items added without
 `_if_exists` may share references, as before.
 
-> **Tip.** Large Excel files travel inside a JSON request, which is limited by **Administration > Settings > General >
+> **Tip.** Large Excel files travel inside a JSON request, which is limited by **Manage > Settings > General >
 > Largest upload** (MB; 25 MB by default). Ask an administrator to raise it, or split the file.
 
 ### Work the queue
@@ -432,13 +514,20 @@ refused (the whole list is then not added), left as it is, or given the new data
 - **Unlock** puts ticked items that are stuck in progress back to new, keeping their attempts (also **Unlock** in an
   item's **⋯** menu). An item whose run is still queued or running stays locked: stop the run first.
 - **Tags…** adds or removes tags on the ticked items (**Add tags**, **Remove tags**, separated by commas).
+- **Change…** sets the **Priority** or some **Data fields** of the ticked items at once (up to 1,000). Leave
+  **Priority** empty to keep each item's own. With a work item model, pick a field under **Field** and give its new
+  value (a number, true or false, or a date, by the field's type); without a model, type the field name and its value.
+  An empty value clears the field. Before you save, the dialog says how many items change and how many in progress
+  are skipped, for example "Changes 37 items. 3 in progress are skipped." If one item would break the model, nothing
+  is changed and the message names that item. The reference is changed one item at a time, as it may have to be
+  unique. The audit trail keeps the count, the priorities and the names of the fields, not their values.
 - **Copy to…** and **Move to…** put the ticked items in another queue (**To the queue**) as new items with the same
   data, reference, priority and tags; their attempts start again. Items being worked on stay, and so do items whose
   reference the other queue has already. You need to add items to the other queue (participant or owner when it has
   members).
 - **Delete finished items…** (in the queue's **⋯** menu) deletes **Succeeded and failed**, **Succeeded** or **Failed**
   items, optionally only those **Older than** some hours. Items waiting or in progress are never deleted here.
-- Unlock, tags, copy, move and every delete are recorded in the audit trail, whether a person or an agent did them.
+- Unlock, tags, change, copy, move and every delete are recorded in the audit trail, whether a person or an agent did them.
 - Click an item (or **Open** in its **⋯** menu) to change its data, reference or priority (the form follows the model)
   and press **Save changes**; while it is in progress you can only look at it.
 - **Validate** appears in the **⋯** menu of items **To validate**: the agent was unsure of some fields (marked red with
@@ -463,24 +552,28 @@ an agent started by processing marks its own item, that mark stays when its run 
 
 ## 8. Workflow and the Task inbox
 
-**Manage > Workflow** (needs `runs.view`) lists every workflow run with **Workflow** (and version), **Status**
-(running, waiting, completed, failed, cancelled), **Current stage**, **Started by**, **Started** and **Updated**.
+Workflows are designed in OneAgentStudio (Build). **Run > Workflow runs** (needs `runs.view`) lists the runs with
+**Status**, **Reference**, **Workflow**, **Now at** (the step), **Waiting on** (the people, runner, agent, time or
+branches), **Start time** and **Due** (**Late** in red). The counts **Waiting on a person**, **Late**, **Finished
+today** and **Failed** filter the list.
 
 To start one (`runs.start`): press **Start a workflow**, choose the **Workflow (live production version)**, fill in
 its start form (or **Starting data (JSON, optional)**), optionally a **Reference** such as `PO-2026-0042` to find the
 request again, and press **Start**.
 
-Click a run to monitor it: **Reference**, **Status**, **Current stage**, **Started**, **Finished**, **Error**, a
-**Timeline** of events (agent started, finished or failed, task created or completed, approved, rejected, decided,
-notified) with **Open agent run** links, and the workflow **Data**. **Cancel run** withdraws its open tasks.
+Click a run to monitor it: its **Steps** (done, now with who has it, failed, skipped, to come; a parallel step's
+branches inside), the **Diagram** coloured the same way, the **History** of events, **People's tasks** with their due
+times, and the **Data**. With `runs.stop`: **Remind** tells the people again, **Reassign…** gives the open task to
+someone else, **Skip step…** goes on without it (with a reason), and **Cancel run** stops it; each is recorded in the
+history and the audit trail.
 
-People's steps arrive in **Manage > Task inbox** (tabs **To do** and **Done**). Administrators can tick
+People's steps arrive in **Run > Task inbox** (tabs **To do** and **Done**). Administrators can tick
 **Everyone's tasks** to see who is holding what. Each task can be taken (**Take it**), given back (**Give back**),
 filled in and submitted, approved or rejected, or marked as read. See [14 Business users](14-business-users.md).
 
 ## 9. Agent APIs
 
-**Build > Agent APIs** (needs `apitasks.manage`) put an agent behind its own web address and token for other systems.
+**Run > Start agents > Agent APIs** (needs `apitasks.manage`) put an agent behind its own web address and token for other systems.
 
 1. Press **New API task**: **Name**, **Agent**, and either a **Runner** / **Or a runner pool**, or tick **Run on the
    One CommandCenter, with no runner (serverless)** for agents that only call web services and work on data (at most 5
@@ -493,31 +586,6 @@ Callers send `POST` with `X-OOA-Task-Token` (or `Authorization: Bearer`) and `{"
 run as the person who made the task, at high priority, and show in Agent Activity like any run. The list shows **Runs on**,
 **Waits up to**, **Calls** (and last use) and **Status**; buttons **Switch off**/**Switch on**, **New token** (the old
 one stops at once) and **Delete**.
-
-## 10. Agent tests
-
-**Build > Agent tests** keep test sets: an agent and cases with inputs and expected results. Press **Run**, choose a
-runner or pool, and each case runs the live production version once. The test run is scored when every case answered
-(for example "4 / 5"); each case says why it passed or failed. **History** shows the scores over time. Builders write
-the cases ([04 Running and debugging](04-studio-running-and-debugging.md)); operators run them after changes to
-runners, toolkits or connected systems.
-
-**Mocks.** A case can stand in for toolkit steps that reach other systems, so a test does not book an order or send an
-e-mail. In the case's JSON, `"mocks": {"<step id>": {"outputs": {...}}}` gives the step's outputs without running it, and
-`{"error": {"code": "ERP.DOWN", "message": "..."}}` makes it fail as that error, to test the agent's error handling.
-Only steps of the agent under test are mocked (not of its child agents), and Core's own steps (If, Assign, Log...) are
-not. The run's log says "Mocked by the test" at each mocked step. Mocks travel with the test case's run; other runs
-refuse them.
-
-**Pipelines (CI/CD).** Run a test set from a pipeline and fail the build when a case fails:
-
-- **GitHub Actions**: `uses: OneOfficeautomation-Private-Limited/OneOfficeAutomation-Platform/platform/deploy/ci/github-action@master`
-  with `url`, `token` (an API key in a secret), `test-set`, and `runner` or `pool`. Its outputs are `test-run`, `passed`
-  and `total`.
-- **Azure DevOps**: the step template `platform/deploy/ci/azure-devops/ooa-test-set.yml` with `url`, `testSet`, and
-  `runner` or `pool`, with the API key in the secret variable `OOA_API_KEY`.
-
-Both start the test set, wait for every case (30 minutes at first), print each case's verdict and fail on any failure.
 
 ## 10a. Process mining: how a process really runs
 
@@ -648,8 +716,9 @@ The page refreshes every 30 seconds.
 
 ### Alerts
 
-An **alert rule** watches one thing and tells people when it happens: in their **Task inbox**, by e-mail, or by a
-webhook (for example to Teams or Slack).
+An **alert rule** watches one thing and tells people when it happens: in their **Task inbox**, by e-mail, in a
+**Microsoft Teams** channel, or by a webhook (for example to Slack). For Teams, keep the channel's Teams Workflows (or
+incoming webhook) address in the vault and give its reference, such as `ops/teams-alerts/url`; each alert arrives as a card.
 
 | Watch for | Clears |
 | --- | --- |
@@ -660,6 +729,11 @@ webhook (for example to Teams or Slack).
 | Work queue items are overdue | When no item is overdue |
 | An AI budget is nearly used | The next month |
 | An agent raises an alert (its **Raise alert** step) | When someone acknowledges it |
+| A schedule did not run (skipped, or could not start; not on holidays) | When someone acknowledges it |
+
+**Notify me** (anyone, for themselves): in **Agents**, an agent's menu has **Notify me…**: choose to be told when a run
+fails, succeeds or either. In **Activity**, a running run's menu has **Notify me when it ends**: you are told once, then
+that notice goes. Notices arrive in your own **Task inbox**; the agent's **Notify me…** lists yours with **Remove**.
 
 An agent can raise an alert itself with the **Jobs and alerts** toolkit's **Raise alert** step: a message, Warning or
 Critical, and what it is about. It goes to the people of the rules of kind **An agent raises an alert** (for every
@@ -678,11 +752,17 @@ To make a rule (needs `alerts.manage`):
 5. Press **Make the rule**. Use **Send a test** in the rule's **⋯** menu to check the people and addresses get it.
 
 On the **Alerts** tab, tick open alerts and press **Acknowledge** to show that someone is on it. Filter by status,
-severity or rule. A new rule only counts what happens after it is made. The bell in the top bar shows how many alerts
-are open.
+severity or rule. A new rule only counts what happens after it is made.
+
+**The bell** in the top bar lists your notifications: every alert about something you may see, failed runs of the
+agents you may see, and runners that stop reporting (if you manage runners; the notice clears itself when the runner is
+back). The number is what you have not read. **Needs attention** shows only critical ones and errors, **Acknowledge**
+acknowledges an alert in place, and **See all alerts** opens this page. Read state is your own: marking a notification
+read does not change it for anyone else. Administrators switch notifications on or off and set how long they are kept
+(30 days at first) in **Settings**.
 
 Alerts can also reach other systems as they happen: an administrator subscribes a receiver to `alert.raised`, run,
-work-item and runner events, or run log lines in **Administration > Event subscriptions** (see the
+work-item and runner events, or run log lines in **Manage > Event subscriptions** (see the
 [Administrator's guide](06-administrators-guide.md#event-subscriptions-events-and-run-logs-to-other-systems)).
 
 ### Operations > Agents: how agents ran
@@ -739,7 +819,7 @@ export them.
 
 ### Operations > AI usage
 
-**AI usage ↗** opens **AI > AI governance**: every AI call, its tokens and cost, by model and by agent
+**AI usage ↗** opens **Monitor > AI governance**: every AI call, its tokens and cost, by model and by agent
 ([06 Administrator's guide](06-administrators-guide.md#15-ai-model-connections-prompt-skills-and-ai-governance)).
 
 ## 12. Business: agents, value and dashboards
@@ -749,7 +829,7 @@ export them.
 A builder can mark an output of an agent as **Business figure (KPI)** in OneAgentStudio, but every value an agent's
 runs return (its outputs) can be looked at here.
 
-1. Open **Agent Insights > Business**. The **Agents** tab lists every agent whose runs returned values in the
+1. Open **Monitor > Business**. The **Agents** tab lists every agent whose runs returned values in the
    period, KPI-marked ones first. Choose the period, or search for an agent or a value.
 2. Click an agent. Its page has three tabs:
    - **Dashboard**: made for you from its values: runs that returned values, the total of each number value, the first
@@ -859,8 +939,11 @@ it up; the calls are described in
 
 ### A step-by-step routine
 
-1. Open the failed run (Home > **Recent failures**, or **Agent Activity > Completed** filtered to **Failed**).
-2. Read the red error box: the **code**, the message, the step and the **Fix**.
+1. Open the failed run (Monitor > **Overview > Status > Recent failures**, or **Agent Activity > Completed** filtered to **Failed**).
+2. Read the red error box: the **code**, the message, the step and the **Fix**. Click **Why did this fail?** for what
+   the code means and what to do, from the error catalogue. When AI is switched on and you have a model, a short
+   explanation follows, marked **AI-written**: it is made from the error and the run's last log lines (personal data
+   masked), so check it before acting on it.
 3. Open **Steps** to see where it stopped and whether it retried; **Log** with **Errors** for the detail;
    **Variables** for the values just before the failure.
 4. Decide: a passing problem (a slow system, a locked file) → **Run again**. A problem with the runner → section 4 and
@@ -888,9 +971,9 @@ it up; the calls are described in
 
 | Symptom | Likely cause |
 | --- | --- |
-| Runs stay **queued** on one runner | The runner is offline, disabled, or busy with a long run; check **Manage > Runner Machines** |
+| Runs stay **queued** on one runner | The runner is offline, disabled, or busy with a long run; check **Run > Runner Machines** |
 | A run for one runner is refused at once, saying the runner is offline | Your administrator has switched on **Refuse runs for a runner that is offline**. Start the runner, or send the run to a runner pool |
-| A trigger stopped by itself: "Switched off after n failed runs in a row" | Its last runs all failed, as many times in a row as your administrator allows. Fix the agent, then **Resume** the trigger |
+| A trigger stopped by itself: "Switched off after n failed runs in a row" | Its last runs all failed, as many times in a row as your administrator allows (and, when your administrator set a grace period, for at least that many days). Fix the agent, then **Resume** the trigger |
 | A work item failed as abandoned | It stayed in progress longer than your administrator allows (for example after a runner crashed). Retry it |
 | A failed step has no screenshot | Your administrator has switched off **Screenshots when a step fails**, for example where screens show private data; the run log says so |
 | A runner shows "update One CommandCenter" in **Agent** | The runner is newer than One CommandCenter and gets no work until One CommandCenter is updated |

@@ -35,8 +35,8 @@ public final class DocuSignPackage {
     private static final Map<String, String> BASES = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * K6 (command review, batch 10): the account's REST address from DocuSign's userinfo (production, then demo), as AA
-     * works it out from the account id, so choosing demo or na4 is not a set-up step.
+     * K6 (command review, batch 10): the account's REST address from DocuSign's userinfo (production, then demo), worked
+     * out from the account id, so choosing demo or na4 is not a set-up step.
      */
     @SuppressWarnings("unchecked")
     static String baseFor(ActionContext ctx, String account, Object token) {
@@ -621,7 +621,7 @@ public final class DocuSignPackage {
         return Out.of("values", out);
     }
 
-    // ------------------------------------------------------------------ Item 9 (AA parity): sign in once with a saved connection
+    // ------------------------------------------------------------------ Item 9: sign in once with a saved connection
 
     @Action(id = "connect", name = "Connect", category = "Connection",
             description = "Sign in once with a saved connection: the later DocuSign steps of this agent use it unless they choose another.",

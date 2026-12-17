@@ -46,7 +46,7 @@ describe("capture and recording", () => {
     expect(v("password")).toMatchObject({ type: "Credential", direction: "input" });
   });
 
-  it("puts a captured or recorded application window in a window variable, one per window, as AA does", () => {
+  it("puts a captured or recorded application window in a window variable, one per window", () => {
     const notepad = { title: "Untitled - Notepad", title_match: "wildcard", process: "notepad", resize: { width: 800, height: 600 } };
     const c = shareDesktopWindow(flow(), { technology: "desktop", window: { ...notepad }, properties: [] });
     expect(c.obj.window).toBe("$Window_1$");

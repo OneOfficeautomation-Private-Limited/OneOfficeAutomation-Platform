@@ -56,6 +56,16 @@ class StudioControlRoomTest {
             assertEquals(true, call(sa, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "alice", "password", "alice-Passw0rd-99"), null).get("connected"));
             assertEquals(true, call(sb, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "bob", "password", "bob-Passw0rd-99"), null).get("connected"));
 
+            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at
+            call(crUrl, "POST", "/api/policies", Map.of("name", "Strict bots", "kind", "code", "folders", List.of("Strict"), "rules", Map.of("rules",
+                    Map.of("forbidden_actions", Map.of("enabled", true, "severity", "error", "params", Map.of("actions", List.of("core/log")))))), admin);
+            Map<String, Object> logFlow = Map.of("kind", "TaskBot", "id", "chk", "name", "Check", "steps", List.of(Map.of("id", "s1", "action", "core/log", "args", Map.of("message", "hi"))));
+            Map<String, Object> strict = call(sa, "POST", "/api/cr/analyze", Map.of("flow", logFlow, "path", "Strict/Check.flow.json"), null);
+            assertEquals("Strict bots", strict.get("policy"), String.valueOf(strict));
+            assertEquals(true, strict.get("signed_in"));
+            assertTrue(String.valueOf(strict.get("violations")).contains("forbidden_actions"));
+            assertEquals("Default code analysis", call(sa, "POST", "/api/cr/analyze", Map.of("flow", logFlow, "path", "Other/Check.flow.json"), null).get("policy"));
+
             Files.createDirectories(wsA.resolve("My Bots"));
             String bot = "{\"kind\":\"TaskBot\",\"id\":\"invoice_bot\",\"name\":\"Invoice bot\",\"description\":\"Processes invoices\",\"variables\":[],\"steps\":[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"v1\"}}]}";
             Files.writeString(wsA.resolve("My Bots/Invoice bot.flow.json"), bot);
@@ -63,13 +73,13 @@ class StudioControlRoomTest {
             assertEquals(1, ((Number) in1.get("version")).intValue(), String.valueOf(in1));
             List<Object> bots = (List<Object>) call(sb, "GET", "/api/cr/repo", null, null).get("bots");
             assertEquals("My Bots/Invoice bot.flow.json", ((Map<String, Object>) bots.get(0)).get("path"));
-            // the repository's facts for AA's columns: where it can run, its size, and the code analysis of its latest version
+            // the repository's facts for the list's columns: where it can run, its size, and the code analysis of its latest version
             assertEquals("Any", ((Map<String, Object>) bots.get(0)).get("platform"));
             assertTrue(((Number) ((Map<String, Object>) bots.get(0)).get("size")).intValue() > 0);
             assertEquals("alice", ((Map<String, Object>) bots.get(0)).get("updated_by"));
 
             Map<String, Object> co = call(sb, "POST", "/api/cr/checkout", Map.of("path", "My Bots/Invoice bot.flow.json"), null);
-            assertEquals("My Bots/Invoice bot.flow.json", co.get("local"), "checked out to the same folder path, as AA's check-out");
+            assertEquals("My Bots/Invoice bot.flow.json", co.get("local"), "checked out to the same folder path");
             assertTrue(Files.exists(wsB.resolve("My Bots/Invoice bot.flow.json")), "checked-out copy lands in Bob's private workspace");
             Map<String, Object> blocked = call(sa, "POST", "/api/cr/checkout", Map.of("path", "My Bots/Invoice bot.flow.json"), null);
             assertEquals(409, blocked.get("_status"));
@@ -77,7 +87,7 @@ class StudioControlRoomTest {
             assertEquals("CR.NOT_CHECKED_OUT", ((Map<String, Object>) call(sa, "POST", "/api/cr/checkin", Map.of("local", "My Bots/Invoice bot.flow.json", "comment", "x"), null).get("error")).get("code"));
 
             Path bobCopy = wsB.resolve("My Bots/Invoice bot.flow.json");
-            assertEquals("checked_out", stateOf(sb, "My Bots/Invoice bot.flow.json"), "AA's statuses: checked out to Bob, unchanged");
+            assertEquals("checked_out", stateOf(sb, "My Bots/Invoice bot.flow.json"), "status: checked out to Bob, unchanged");
             Files.writeString(bobCopy, Files.readString(bobCopy).replace("\"v1\"", "\"draft\""));
             assertEquals("checked_out_edited", stateOf(sb, "My Bots/Invoice bot.flow.json"));
             // Revert edits: the copy goes back to the checked-out version
@@ -103,6 +113,12 @@ class StudioControlRoomTest {
             assertTrue(Files.readString(wsA.resolve("My Bots/Invoice bot.flow.json")).contains("v2 by bob"), "Alice's unchanged copy becomes Bob's latest version");
             assertEquals(200, call(sa, "POST", "/api/cr/undo-checkout", Map.of("path", "My Bots/Invoice bot.flow.json"), null).get("_status"));
             assertEquals(2, ((List<Object>) call(sa, "GET", "/api/cr/versions?path=My%20Bots/Invoice%20bot.flow.json", null, null).get("versions")).size());
+            // Phase 2.9: one version's file, read only, to compare versions step by step
+            Map<String, Object> one = call(sa, "GET", "/api/cr/version?path=My%20Bots/Invoice%20bot.flow.json&version=1", null, null);
+            assertEquals(1, ((Number) one.get("version")).intValue(), String.valueOf(one));
+            assertTrue(JsonLite.write(one.get("flow")).contains("\"v1\""), "version 1's own steps");
+            assertTrue(JsonLite.write(call(sa, "GET", "/api/cr/version?path=My%20Bots/Invoice%20bot.flow.json", null, null).get("flow")).contains("v2 by bob"), "the latest when no version is given");
+            assertEquals("STUDIO.BAD_REQUEST", ((Map<String, Object>) call(sa, "GET", "/api/cr/version?path=My%20Bots/Invoice%20bot.flow.json&version=1%26x", null, null).get("error")).get("code"));
             // Alice changes her copy without checking it in; checking out again keeps her changes instead of overwriting them
             Path aliceCopy = wsA.resolve("My Bots/Invoice bot.flow.json");
             Files.writeString(aliceCopy, Files.readString(aliceCopy).replace("v2 by bob", "alice's draft"));
@@ -142,7 +158,7 @@ class StudioControlRoomTest {
             assertEquals("checked_out", stateOf(sb, "Shared/Main.flow.json"));
             assertEquals("checked_in", stateOf(sb, "Shared/Child.flow.json"), "the copied agent is not checked out");
 
-            // Clone (AA): a read-only private copy that does not lock the agent and follows the repository
+            // Clone: a read-only private copy that does not lock the agent and follows the repository
             Files.createDirectories(wsA.resolve("Team"));
             Files.writeString(wsA.resolve("Team/Report.flow.json"), bot.replace("invoice_bot", "report_bot").replace("Invoice bot", "Report"));
             assertEquals(200, call(sa, "POST", "/api/cr/checkin", Map.of("local", "Team/Report.flow.json", "comment", "report"), null).get("_status"));
@@ -157,7 +173,7 @@ class StudioControlRoomTest {
             assertEquals(200, call(sa, "POST", "/api/cr/checkin", Map.of("local", "Team/Report.flow.json", "comment", "v2"), null).get("_status"));
             assertEquals("cloned", stateOf(sb, "Team/Report.flow.json"));
             assertTrue(Files.readString(wsB.resolve("Team/Report.flow.json")).contains("report v2"), "the clone follows the repository's latest version");
-            // Copy to Private (AA): a new agent of Bob's own, with its own id; names stay unique across Public and Private
+            // Copy to Private: a new agent of Bob's own, with its own id; names stay unique across Public and Private
             assertEquals("STUDIO.NAME_TAKEN", ((Map<String, Object>) call(sb, "POST", "/api/cr/copy", Map.of("path", "Team/Report.flow.json", "to", "Team/Report"), null).get("error")).get("code"));
             assertEquals("STUDIO.BAD_NAME", ((Map<String, Object>) call(sb, "POST", "/api/cr/copy", Map.of("path", "Team/Report.flow.json", "to", "Mine/CON"), null).get("error")).get("code"));
             Map<String, Object> cp = call(sb, "POST", "/api/cr/copy", Map.of("path", "Team/Report.flow.json", "to", "Mine/Report copy"), null);
@@ -170,7 +186,7 @@ class StudioControlRoomTest {
             assertEquals(200, call(sb, "POST", "/api/cr/checkout", Map.of("path", "Team/Report.flow.json"), null).get("_status"));
             assertEquals("checked_out", stateOf(sb, "Team/Report.flow.json"));
 
-            // F1: the files kept in One CommandCenter, as Studio's file fields list them (AA's Control Room files)
+            // F1: the files kept in One CommandCenter, as Studio's file fields list them (Control Room files)
             assertEquals(200, call(crUrl, "PUT", "/api/repo/files?path=Templates/rates.csv", "a,b", aliceToken).get("_status"));
             List<Object> repoFiles = (List<Object>) call(sb, "GET", "/api/cr/files", null, null).get("files");
             assertTrue(repoFiles.stream().anyMatch(f -> "Templates/rates.csv".equals(((Map<String, Object>) f).get("path"))), String.valueOf(repoFiles));
@@ -180,6 +196,89 @@ class StudioControlRoomTest {
             assertEquals("CR.INVALID_BOT", ((Map<String, Object>) bad.get("error")).get("code"));
             assertTrue(String.valueOf(bad.get("error")).contains("not declared"), "the problem list explains why");
         } finally { server.stop(); db.close(); }
+    }
+
+    /**
+     * S2 (20 Nov 2026): while Studio is signed in, Build from a description is answered by One CommandCenter with the
+     * Studio assistant's settings (its model connection, not Studio's), recorded in AI governance as the person's call.
+     */
+    @SuppressWarnings("unchecked")
+    @Test void studiosAssistantUsesOneCommandCentersSettingsWhileSignedIn() throws Exception {
+        Path data = Files.createTempDirectory("ooa-cr-assist"), ws = Files.createTempDirectory("ooa-ws-assist");
+        Db db = Db.embedded(data);
+        ControlRoom cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
+        String pw = cr.bootstrap();
+        com.sun.net.httpserver.HttpServer model = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        List<Map<String, Object>> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        model.createContext("/v1/chat/completions", ex -> {
+            asked.add((Map<String, Object>) JsonLite.parse(new String(ex.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)));
+            byte[] out = JsonLite.write(Map.of("choices", List.of(Map.of("message", Map.of("role", "assistant", "content",
+                    "{\"steps\":[{\"id\":\"a1\",\"action\":\"core/log\",\"args\":{\"message\":\"hello\"}}],\"notes\":\"from the company model\"}"))),
+                    "usage", Map.of("prompt_tokens", 10, "completion_tokens", 5))).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        model.start();
+        ControlRoomServer server = new ControlRoomServer(cr, "127.0.0.1", 0);
+        server.start();
+        String crUrl = "http://127.0.0.1:" + server.port();
+        int port = freePort();
+        new StudioServer(ws, port, Path.of("/nonexistent")).start();
+        String studio = "http://127.0.0.1:" + port;
+        try {
+            String t0 = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
+            call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), t0);
+            String admin = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", "Admin-Passw0rd-2026"), null).get("token");
+            ControlRoom.User adminUser = cr.session(admin);
+            cr.platform.saveModelConnection(adminUser, Map.of("name", "company", "provider", "openai_compatible", "model", "company-model",
+                    "base_url", "http://127.0.0.1:" + model.getAddress().getPort() + "/v1"), null);
+            cr.platform.updateSettings(adminUser, Map.of("studio_connection", "company", "studio_instructions", "Name agents as Verb Noun."), null);
+            String tmp = (String) call(crUrl, "POST", "/api/users", Map.of("username", "alice", "role", "bot_creator"), admin).get("temporary_password");
+            String t = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "alice", "password", tmp), null).get("token");
+            call(crUrl, "POST", "/api/auth/password", Map.of("current", tmp, "new", "alice-Passw0rd-99"), t);
+            assertEquals(true, call(studio, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "alice", "password", "alice-Passw0rd-99"), null).get("connected"));
+
+            Map<String, Object> flow = Map.of("kind", "TaskBot", "id", "greet", "name", "Greet", "variables", List.of(), "steps", List.of());
+            Map<String, Object> built = call(studio, "POST", "/api/assistant/build", Map.of("prompt", "log hello", "connection", "studio-own", "flow", flow), null);
+            assertEquals(200, built.get("_status"), String.valueOf(built));
+            assertEquals("from the company model", built.get("notes"));
+            assertEquals("core/log", ((Map<String, Object>) ((List<Object>) built.get("steps")).get(0)).get("action"));
+            assertEquals("company-model", asked.get(0).get("model"), "the company's connection answered, not Studio's own");
+            String system = String.valueOf(((List<Map<String, Object>>) asked.get(0).get("messages")).get(0).get("content"));
+            assertTrue(system.contains("Use only actions from this catalog") && system.contains("Name agents as Verb Noun."), "Studio's step format plus the company's instructions");
+            assertEquals("Studio assistant", db.one("SELECT bot_path FROM ai_calls WHERE requested_by = ?", "alice").get("bot_path"));
+        } finally { server.stop(); model.stop(0); }
+    }
+
+    /** The AI agent step's Outside tools picker reads the registry through Studio: names, kinds and folders, no addresses. */
+    @SuppressWarnings("unchecked")
+    @Test void studioListsTheOutsideToolsThePersonMaySee() throws Exception {
+        Path data = Files.createTempDirectory("ooa-cr-outside"), ws = Files.createTempDirectory("ooa-ws-outside");
+        ControlRoom cr = new ControlRoom(Db.embedded(data), data, FirstPartyPackages.registry(), null);
+        String pw = cr.bootstrap();
+        ControlRoomServer server = new ControlRoomServer(cr, "127.0.0.1", 0);
+        server.start();
+        String crUrl = "http://127.0.0.1:" + server.port();
+        int port = freePort();
+        new StudioServer(ws, port, Path.of("/nonexistent")).start();
+        String studio = "http://127.0.0.1:" + port;
+        try {
+            String t0 = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
+            call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), t0);
+            String admin = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", "Admin-Passw0rd-2026"), null).get("token");
+            Map<String, Object> saved = call(crUrl, "POST", "/api/outside-tools", Map.of("name", "tickets", "kind", "mcp", "url", "https://tickets.example.com/mcp",
+                    "folder", "Service", "tools", List.of("find_ticket"), "description", "The service desk"), admin);
+            assertEquals(200, saved.get("_status"), String.valueOf(saved));
+            assertEquals(true, call(studio, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "admin", "password", "Admin-Passw0rd-2026"), null).get("connected"));
+            List<Map<String, Object>> tools = (List<Map<String, Object>>) call(studio, "GET", "/api/cr/outside-tools", null, null).get("tools");
+            assertEquals(1, tools.size(), String.valueOf(tools));
+            assertEquals("tickets", tools.get(0).get("name"));
+            assertEquals("mcp", tools.get(0).get("kind"));
+            assertEquals("Service", tools.get(0).get("folder"));
+            assertFalse(tools.get(0).containsKey("url"), "the picker gets no address");
+        } finally { server.stop(); }
     }
 
     @SuppressWarnings("unchecked")

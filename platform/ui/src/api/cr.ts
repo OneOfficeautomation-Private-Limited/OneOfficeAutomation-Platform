@@ -13,11 +13,12 @@ export type CrUser = { id: string; username: string; display_name: string; role:
 /** This One CommandCenter's name and colour (Settings > General). */
 export type Environment = { label: string; colour: string };
 /** Signing in: the person, or (two-step sign-in) a token to send with the code. */
-export type ApiKey = { id: string; name: string; created?: string; expires?: string | null; last_used?: string | null };
+/** An API key: its scope is "all" (everything the person may do) or "repo" (the repository only, for build pipelines; Phase 4.1). */
+export type ApiKey = { id: string; name: string; created?: string; expires?: string | null; last_used?: string | null; scope?: "all" | "repo" };
 export type SignIn = { user?: CrUser; token?: string; mfa_required?: boolean; mfa_token?: string };
 /** The Home page's figures (GET dashboard). */
 export type Dashboard = {
-  running: number; queued: number; success_24h: number; failed_24h: number; success_rate_24h?: number | null; avg_duration_ms_24h?: number | null;
+  running: number; queued: number; waiting_person?: number; success_24h: number; failed_24h: number; success_rate_24h?: number | null; avg_duration_ms_24h?: number | null;
   devices_online: number; devices_total: number; bots: number; schedules: number; queue_items_waiting?: number; hours_saved_30d?: number; open_tasks?: number;
   my_recent_agents?: { path: string; latest_version: number; locked_by?: string | null; updated?: string }[];
   my_recent_runs?: { id: string; bot_path: string; status: string; created?: string; finished?: string }[];
@@ -42,11 +43,26 @@ export type CodeReport = { path: string; version: number; errors: number; warnin
   violations: { rule: string; severity: "error" | "warning"; step?: string | null; message: string }[] };
 /** A file kept in the repository (a template, workbook or list agents use); runners receive it before a run. */
 export type RepoFile = { path: string; size: number; sha256?: string; content_type?: string; updated?: string; updated_by?: string; version: number; folder: string; access: string };
-export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised";
+export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised" | "schedule_missed";
+/** A notification in the bell (G2 N1): about a run, a runner or an alert; read is this person's own. */
+export interface AppNotification {
+  id: string; event: string; severity: "critical" | "error" | "warning" | "info" | "success"; title: string; message?: string | null; link?: string | null;
+  alert_id?: string | null; created: string; cleared?: string | null; read: boolean;
+}
+export interface NotificationList { enabled: boolean; notifications?: AppNotification[]; unread?: number; more?: boolean }
+/** How a person is told about one event (G2 N2): in the app, e-mail at once, in the summary; locked by an administrator. */
+export interface NotificationChoice { in_app: boolean; email_now: boolean; summary: boolean; locked: boolean; from: "default" | "workspace" | "role" | "person" }
+export type NotificationChannel = "in_app" | "email_now" | "summary";
+export interface NotificationPrefs { events: ({ event: string; label: string; severity: AppNotification["severity"] } & NotificationChoice)[]; channels: NotificationChannel[]; may_set_defaults: boolean }
+export interface NotificationDefaults {
+  events: { event: string; label: string; severity: AppNotification["severity"]; catalogue: NotificationChoice }[];
+  rows: ({ scope: "workspace" | "role"; role: string | null; event: string; updated?: string; updated_by?: string } & NotificationChoice)[];
+  channels: NotificationChannel[];
+}
 /** An alert a rule raised: open, acknowledged (seen) or cleared (its state ended, or its rule was deleted). */
 export type Alert = { id: string; rule_id: string; rule_name?: string; kind: AlertKind; subject: string; subject_label?: string; message: string; severity: "warning" | "critical";
   status: "open" | "acknowledged" | "cleared"; raised: string; cleared?: string | null; acknowledged?: string | null; acknowledged_by?: string | null; link?: string | null;
-  delivery?: { inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string } | null };
+  delivery?: { inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string; teams?: string[]; not_teams?: string[]; teams_note?: string } | null };
 /** A feature module running in this One CommandCenter (Settings > This One CommandCenter). */
 export type ModuleInfo = { id: string; name: string; version: string; schema: number };
 
@@ -63,15 +79,47 @@ export type CrError = { code: string; message: string; hint?: string; suggestedF
 export type Run = { id: string; bot_path: string; version?: number; device_id?: string; device_name?: string | null; status: string;
   requested_by?: string; run_as?: string | null; run_mode?: string; source?: string; created?: string; started?: string | null; finished?: string | null;
   duration_ms?: number | null; error?: string | null; pause_requested?: boolean; cancel_requested?: boolean; steps?: number | null;
-  progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null };
-/** One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. */
+  progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null;
+  /** Phase 3.7: the runner's type (serverless for serverless runs), steps found by a fallback locator, and what a suspended run waits for. */
+  device_type?: string | null; healed_steps?: number | null; waiting_for?: { kind: RunWait["kind"]; ref?: string | null } | null };
+/**
+ * One model call a run made: what for, which model, tokens, time, what was masked and the tools it asked for. Phase 4.11:
+ * its cost (from the connection's prices, in the connection's currency), the step and the sub-run it came from.
+ */
 export type AiCall = { ts: string; purpose?: string; provider?: string; model?: string; connection?: string; input_tokens?: number; output_tokens?: number;
-  latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null };
-/** One event a run reported (step started, finished or failed, a log line, a variable set). */
-export type RunEvent = { seq: number; type: string; ts?: number | string; stepId?: string; data?: Record<string, unknown> };
+  latency_ms?: number; masked?: Record<string, number> | null; tool_calls?: string[] | null; cost?: number; currency?: string; step_id?: string | null; sub_run_id?: string | null };
+/** Amounts per currency ("" when the connection names none); amounts in different currencies are never added together. */
+export type Costs = Record<string, number>;
+/**
+ * One span of a run's trace (Phase 4.11): the run itself, a child agent or an AI agent's tool run ("run"), or one pass of
+ * a step ("step"), nested by parent. Times are in milliseconds since 1970. ai: the step's own AI calls.
+ */
+export type TraceSpan = { id: string; parent: string | null; depth: number; kind: "run" | "step"; run: string; step?: string; name: string;
+  start: number | null; end: number | null; duration_ms: number | null; status: string | null; code?: string; retries?: number; healed?: string;
+  ai?: { calls: number; input_tokens: number; output_tokens: number; cost: Costs }; ai_calls?: AiCall[] };
+/**
+ * "Why did this fail?" (Phase 4.12): the plain answer from the error catalogue, always; and a short explanation from the
+ * person's allowed model, marked as AI-written, when AI is on (otherwise ai is null and ai_note says why).
+ */
+export type RunExplanation = { run_id: string; bot_path: string; status: string;
+  plain: { code: string; message: string; meaning: string; fix: string; catalogue_fix?: string; in_catalogue: boolean; retryable?: boolean;
+    step?: { id: string; action?: string }; child?: { run_id: string; step_id?: string } };
+  ai: { text: string; ai_written: true; connection?: string | null; language: string } | null; ai_note?: string; log_lines_sent: number };
+/** Phase 4.13: feedback on an AI answer; question and answer are kept as a snapshot with personal data masked. */
+export type AiFeedbackInput = { kind: "chat" | "run_explain" | "studio_assistant" | "agent_step"; rating: 1 | -1; comment?: string; ref: string;
+  run_id?: string; step_id?: string; connection?: string; question?: string; answer?: string };
+/** A run's trace, built from its events: spans in the order they started, totals, and whether it was cut (very long runs). */
+export type RunTraceData = { run: { id: string; bot_path: string; status: string; error_code?: string; duration_ms?: number | null }; spans: TraceSpan[];
+  totals: { spans: number; steps: number; failed_steps: number; sub_runs: number; ai_calls: number; input_tokens: number; output_tokens: number; cost: Costs; duration_ms: number | null };
+  truncated: boolean };
+/**
+ * One event a run reported (step started, finished or failed, a log line, a variable set). runId is the run that emitted
+ * it: the run itself, or a child agent or an AI agent's tool run inside it (Phase 4 G-b), whose step ids may repeat the run's.
+ */
+export type RunEvent = { seq: number; type: string; ts?: number | string; stepId?: string; runId?: string; data?: Record<string, unknown> };
 /** A page an optional module adds (Document Automation, for one): where its own pages are. */
 export type ConsolePlugin = { id: string; name: string; description: string; path: string };
-/** A machine running the OneRunner (AA: a device), as GET devices gives it. */
+/** A machine running the OneRunner (a device), as GET devices gives it. */
 export type Runner = { id: string; name: string; hostname?: string; os?: string; agent_version?: string; enabled: boolean;
   status: "online" | "offline" | "disabled"; last_seen?: string | null; registered?: string; registered_by?: string; log_level?: string;
   device_type?: string; session_state?: string | null; after_run?: string; lifespan?: string; up_to_date?: boolean; update_requested?: boolean | string | null;
@@ -90,7 +138,7 @@ export type CrRole = { name: string; builtin: boolean; description?: string | nu
 /** A team: named team:NAME in folder permissions, vault folders and work queues. */
 export type CrTeam = { id: string; name: string; description?: string | null; created?: string; created_by?: string;
   members: { username: string; team_role: "member" | "lead" }[]; used_in?: string[] };
-/** A vault folder (AA: locker) as the caller sees it: their place in it, members, credentials, an external vault link. */
+/** A vault folder (a locker) as the caller sees it: their place in it, members, credentials, an external vault link. */
 export type VaultFolder = { name: string; description?: string | null; owners: string; consumers?: string | null; managers: string[]; participants: string[];
   my_role: "owner" | "manager" | "participant" | "consumer"; can_manage: boolean; created_by?: string;
   external?: { provider: string; url?: string; region?: string; [k: string]: string | undefined } | null;
@@ -122,7 +170,9 @@ export type HumanTask = { id: string; title: string; description?: string | null
   claimed_by?: string | null; completed_by?: string | null; created?: string; due?: string | null; completed?: string | null; overdue?: boolean; can_act?: boolean; outcome?: string | null;
   form?: { fields?: TaskFormField[]; submitLabel?: string } | null; data?: Record<string, unknown>; result?: Record<string, unknown> | null; workflow_run_id?: string; stage?: string | null; stages?: { id: string; name: string }[];
   /** Where it comes from: its workflow's name and the request's reference. */
-  workflow?: string | null; reference?: string | null };
+  workflow?: string | null; reference?: string | null;
+  /** An approval's own button labels, and whether rejecting needs a reason (the workflow step says; 26 Nov 2026). */
+  approve_label?: string; reject_label?: string; reason_required?: boolean };
 /** A holiday calendar: dates schedules skip, and (gap G34) the weekend agents' working-day steps skip too. */
 export type HolidayCalendar = { name: string; dates: string[]; weekend?: string[]; updated?: string; updated_by?: string };
 /**
@@ -136,28 +186,54 @@ export type Schedule = { id: string; name: string; bot_path: string; device_id?:
   last_run_id?: string | null; last_status?: string | null };
 /** A draft schedule's next times: UTC (time), in its time zone (local, with the offset), and whether a holiday skips it. */
 export type SchedulePreview = { kind: string; time_zone: string; rule?: string; next_runs: { time: string; local: string; holiday: boolean }[] };
+/** 29 Nov 2026: runs of other schedules on the same runner or pool that this schedule's runs would overlap. */
+export type ScheduleConflicts = { minutes: number; conflicts: { schedule_id: string; schedule: string; at: string; theirs_at: string }[] };
+/** 29 Nov 2026: what a schedule did: the runs it started, and the times it did not start one. */
+/** One of a schedule's next runs as it will happen (29 Nov 2026): skipped, or moved here from its own time. */
+export type ScheduleUpcomingRun = { time: string; local: string; holiday: boolean; change?: "skipped" | "moved"; moved_from?: string; change_id?: string; reason?: string | null; by?: string };
+export type ScheduleUpcoming = { can_change: boolean; time_zone: string; runs: ScheduleUpcomingRun[] };
+export type ScheduleRunChange = { id?: string; next_run?: string | null; minutes?: number; conflicts: ScheduleConflicts["conflicts"] };
+export type ScheduleHistoryRow = { at: string; what: string; run_id?: string; status?: string; duration_ms?: number | null; error?: string | null; details?: string | null; by?: string };
 /** A trigger: an event that starts an agent, watched on a runner or checked by One CommandCenter (evaluated_on). */
 export type Trigger = { id: string; name: string; kind: string; bot_path: string; device_id?: string | null; run_as?: string | null; created_by?: string; enabled: boolean;
   status?: string | null; evaluated_on?: "runner" | "server" | null; windows_only?: boolean; fire_count?: number; last_fired?: string | null; last_error?: string | null;
   folder?: string | null; pattern?: string | null; config?: Record<string, unknown> | null };
+/** Phase 3.9: one time a trigger fired: the run it started (with that run's status, end and duration) or why it could not start (detail). */
+export type TriggerFiring = { id: string; fired: string; outcome: "started" | "failed"; run_id?: string | null; source?: string | null; detail?: string | null;
+  run_status?: string | null; run_finished?: string | null; duration_ms?: number | null };
+/** A trigger's history page: total for the filter; started and failed over the days the history is kept (0 = always). */
+export type TriggerHistory = { firings: TriggerFiring[]; total: number; started: number; failed: number; days: number };
 /** A work queue: items an agent works one by one on a runner pool, with a service level and attempts per item. */
 export type WorkQueue = { id: string; name: string; description?: string | null; bot_path?: string | null; pool_id?: string | null; sla_minutes?: number | null; max_attempts: number;
-  model_id?: string | null; processing: boolean; run_as?: string | null; counts: Record<string, number>; overdue?: number; encrypt_data?: boolean | null };
+  model_id?: string | null; processing: boolean; run_as?: string | null; counts: Record<string, number>; overdue?: number; encrypt_data?: boolean | null;
+  /** Retry policy (29 Nov 2026): wait before trying a failed item again, doubled each time up to the longest wait; dead-letter queue for items failing for good. */
+  retry_delay_seconds?: number | null; retry_doubling?: boolean | null; retry_max_delay_seconds?: number | null; dead_letter_queue?: string | null };
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
   data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null };
-/** The fields every item of a queue has (AA's work item template). */
+/** GET /api/help-links (Phase 3.10): the help addresses, "off" for a hidden Help item, the schema, and the installation id for administrators. */
+export type HelpLinksInfo = { version: string; docs_base?: string; video_base?: string; links?: Record<string, { doc?: string; video?: string }>;
+  release_notes_url?: string; support_url?: string; feedback_url?: string; schema?: number; install_id?: string };
+/** An entry of What's new, in Studio's format. */
+export type ConsoleNewsEntry = { date: string; title: string; text: string; doc?: string };
+/** The fields every item of a queue has (its work item template). */
 export type ItemModel = { id: string; name: string; description?: string | null; queues?: number; fields: { name: string; type: "text" | "number" | "boolean" | "date"; required?: boolean; display?: boolean }[] };
 export type GlobalValue = { name: string; value: unknown; changeable: boolean; my_value?: unknown; updated?: string; updated_by?: string;
   /** Checked by the server: text, number, boolean, date, list, record, or any (values made before types). */
   type?: "text" | "number" | "boolean" | "date" | "list" | "record" | "any";
   /** Values per team (user group): runs of the team's members use them unless the person set their own. */
   team_values?: { team_id: string; team_name: string; value: unknown }[] };
-/** A subscription to One CommandCenter's events (Administration > Event subscriptions); the secret itself is never sent back. */
+/** A subscription to One CommandCenter's events (Manage > Event subscriptions); the secret itself is never sent back. */
 export type EventSubscription = { id: string; name: string; url: string; events: string[]; format: "json" | "splunk"; filters: string[]; enabled: boolean;
   has_secret: boolean; last_status?: string | null; last_error?: string | null; last_delivery?: string | null; failures: number; created?: string; created_by?: string;
   this_node?: { delivered: number; failed: number; dropped: number } };
 export type EventSubscriptionList = { subscriptions: EventSubscription[]; types: string[]; allow_http: boolean; allow_private: boolean; metrics_token: boolean; node?: string };
-/** An environment lock a run holds (Manage > Environment locks); expired: its lease ran out, so another run may take it. */
+/**
+ * Trace export to an OpenTelemetry collector (Phase 4.11): on or off, the address, headers whose values are vault
+ * references (never the values), and how sending goes on this node.
+ */
+export type TraceExportSettings = { enabled?: boolean; url?: string; headers?: { name: string; ref: string }[];
+  this_node?: { sent: number; failed: number; dropped: number; waiting: number; last_status?: string | null; last_error?: string | null; last_at?: string | null } };
+/** An environment lock a run holds (Run > Environment locks); expired: its lease ran out, so another run may take it. */
 /** A suspended run's wait (long-running agents, G36): what it waits for, until when, and the run that carried on. */
 export type RunWait = { id: string; run_id: string; bot_path: string; version?: number; step_id?: string | null; kind: "time" | "task" | "queue_item" | "callback" | "job";
   ref?: string | null; status: "waiting" | "resumed" | "timed_out" | "cancelled"; resume_at?: string | null; timeout_at?: string | null; created?: string;
@@ -185,11 +261,21 @@ export type Toolkit = { id: string; name: string; version?: string; versions?: s
   enabled: boolean; used_by: number; custom?: boolean };
 export type ModelConnection = { name: string; provider: string; model?: string | null; model_type?: string | null; base_url?: string | null; key_ref?: string | null;
   description?: string | null; allowed_roles?: string[]; monthly_tokens?: number | null; tokens_this_month?: number; calls_per_minute?: number | null; calls_per_run?: number | null;
-  pii_analyzer_url?: string | null; content_check?: string | null; updated?: string; updated_by?: string };
+  pii_analyzer_url?: string | null; content_check?: string | null; updated?: string; updated_by?: string;
+  /** The model catalogue (1 Dec 2026): where the provider keeps the data, prices per 1,000 tokens, the provider's retirement date (YYYY-MM-DD). */
+  region?: string | null; price_in_per_1k?: number | null; price_out_per_1k?: number | null; currency?: string | null; retires_on?: string | null;
+  /** 4.8: where the provider keeps the data (Q14), the one fallback connection (Q12), and the connections that name this one as theirs (from the server). */
+  data_region?: string | null; fallback?: string | null; fallback_of?: string[];
+  /** Worked out by the server: retiring within the warning time; a model on this computer or network. */
+  retiring?: boolean; local?: boolean };
+/** A model name (alias) of the AI gateway: the name services ask for, its connection and fallbacks, and this month's use. */
+export type ModelAlias = { alias: string; connection: string; fallbacks: string[]; description?: string | null; provider?: string; model?: string; local?: boolean; retiring?: boolean;
+  missing?: boolean; updated?: string; updated_by?: string | null;
+  thisMonth?: { calls: number; tokens: number; cost: Record<string, number>; byConnection: Record<string, number>; askedBy: string[] } };
+/** The gateway's default connection: the one chosen (may be empty: the first by name) and the one used now. */
+export type ModelDefault = { chosen: string; defaultConnection: string | null };
 export type AgentApi = { id: string; name: string; bot_path: string; device_id?: string | null; pool_id?: string | null; serverless?: boolean; timeout_seconds: number; enabled: boolean;
   created_by?: string; created?: string; last_used?: string | null; calls: number; url: string };
-export type TestRunSummary = { id: string; started: string; finished?: string | null; total: number; passed: number; status: string; version?: number; started_by?: string | null };
-export type TestSet = { id: string; name: string; description?: string | null; bot_path: string; cases: { name: string; inputs?: Record<string, unknown>; expect?: Record<string, unknown> }[]; last_run?: TestRunSummary | null };
 export type RepoAgent = { path: string; bot_id?: string; name?: string; description?: string | null; latest_version: number; production_version?: number | null; locked_by?: string | null;
   updated?: string; updated_by?: string; folder?: string; access?: string; labels?: { label: string; version: number }[]; deleted_at?: string; deleted_by?: string;
   platform?: "Windows" | "Any"; size?: number; analysis?: { errors: number; warnings: number } };
@@ -197,10 +283,17 @@ export type RepoFolder = { path: string; description?: string | null; agents: nu
 export type RepoVersion = { version: number; comment?: string | null; author?: string; created?: string; labels: string[] };
 export type ProductionRequest = { id: string; path: string; version: number; requested_by: string; requested?: string; comment?: string | null; status: string;
   can_decide?: boolean; decided_by?: string | null; decided?: string | null; note?: string | null };
-export type FlowVariable = { name: string; type?: string; direction?: string; required?: boolean; description?: string; default?: unknown; enum?: unknown[] };
+export type FlowVariable = { name: string; type?: string; direction?: string; required?: boolean; description?: string; default?: unknown; enum?: unknown[]; private?: boolean };
 export type AgentTemplate = { id: string; source: string; name: string; description?: string; category: string; publisher: string; agents: string[]; folder?: string;
   /** Document Automation processes that install with it (as drafts). */
-  processes?: string[] };
+  processes?: string[];
+  /** From the store's catalogue (Get from Store): its version, its page in the store, the product version it needs. */
+  version?: string; page?: string; min_product?: string; compatible?: boolean;
+  /** Installed here: which version, into which folder, and whether the catalogue has a newer one. */
+  installed_version?: string; installed_folder?: string; update_available?: boolean };
+/** A toolkit in the store's list, with whether its publisher is trusted here and which versions are installed. */
+export type StoreToolkit = { id: string; name: string; summary?: string; publisher: string; version: string; publisher_key?: string; fingerprint?: string;
+  trusted: "yes" | "no" | "other_key"; reserved?: boolean; min_product?: string; compatible: boolean; sha256?: string; page?: string; installed: string[] };
 /** How installing one of a template's Document Automation processes went. */
 export type TemplateProcessResult = { name: string; folder?: string; status: "created" | "skipped" | "failed"; error?: string; note?: string };
 /** Runners that share work: a run sent to a pool goes to its least busy online runner. */
@@ -266,6 +359,10 @@ export class CrApi {
 
   /** The signed-in person (CR.UNAUTHENTICATED when there is no session). */
   me() { return this.call<CrUser>("GET", "auth/me"); }
+  /** Where help points and what Copy support details needs (Phase 3.10); install_id only for administrators and users.manage. */
+  helpLinks() { return this.call<HelpLinksInfo>("GET", "help-links"); }
+  /** Help > What's new in the console (Phase 3.10); an older server has none. */
+  async whatsNew() { return (await this.call<{ entries?: ConsoleNewsEntry[] }>("GET", "whats-new")).entries ?? []; }
   login(username: string, password: string, accepted = false) { return this.call<SignIn>("POST", "auth/login", accepted ? { username, password, accepted } : { username, password }); }
   loginCode(mfaToken: string, code: string) { return this.call<SignIn>("POST", "auth/mfa", { mfa_token: mfaToken, code }); }
   async logout() { await this.call("POST", "auth/logout"); }
@@ -285,12 +382,19 @@ export class CrApi {
   async studio() { return !!(await this.call<{ studio?: string }>("GET", "health")).studio; }
   /** The optional modules installed, each filling a page of the menu. */
   async plugins() { return (await this.call<{ plugins?: ConsolePlugin[] }>("GET", "plugins")).plugins ?? []; }
-  /** Runs: filter=active (queued, running) or history (finished), with status, bot, device, user, source, q, from, to, limit, offset. */
+  /** Runs: filter=active (queued, running), progress (those and runs waiting for a person) or history (finished), with status (also waiting_person),
+   * bot, device, user, source, kind (attended, unattended, headless, serverless), healed=1, q, from, to, limit, offset. */
   runs(params: Record<string, string>) { return this.call<{ runs: Run[]; total: number }>("GET", "runs?" + new URLSearchParams(params).toString()); }
   /** One run with its events (only those after event number `after`, to follow a run as it goes). */
   run(id: string, after = 0) { return this.call<Run & { events: RunEvent[] }>("GET", "runs/" + encodeURIComponent(id) + (after ? "?after=" + after : "")); }
   /** The model calls a run made (recorded when it ends; prompts are never kept). */
   async runAiCalls(id: string) { return (await this.call<{ calls?: AiCall[] }>("GET", "runs/" + encodeURIComponent(id) + "/ai-calls")).calls ?? []; }
+  /** Phase 4.11: the run's trace: nested spans with times, status, and each step's AI calls, tokens and cost. */
+  runTrace(id: string) { return this.call<RunTraceData>("GET", "runs/" + encodeURIComponent(id) + "/trace"); }
+  /** Phase 4.13: thumbs up (1) or down (-1) on an AI answer, with an optional comment; the same kind and ref again changes it. */
+  aiFeedback(b: AiFeedbackInput) { return this.call<{ id: string; kind: string; rating: number; changed: boolean }>("POST", "ai/feedback", b); }
+  /** Phase 4.12: why a run failed (lang: en, de, fr, es or ja; left out: the person's assistant language). */
+  explainRun(id: string, lang?: string) { return this.call<RunExplanation>("POST", "runs/" + encodeURIComponent(id) + "/explain", lang ? { lang } : {}); }
   /** Readable names of the commands, e.g. "ooa.excel/open" to "Open workbook", for run logs. */
   async actionNames() { return (await this.call<{ actions?: Record<string, string> }>("GET", "catalog")).actions ?? {}; }
   /** Pause, resume or stop a run (stop ends a queued run at once, a running one after its current step). */
@@ -344,7 +448,7 @@ export class CrApi {
   saveTeam(id: string | null, name: string, description: string) { return this.call<{ id: string; name: string }>(id ? "PUT" : "POST", "teams" + (id ? "/" + encodeURIComponent(id) : ""), { name, description }); }
   async deleteTeam(id: string) { await this.call("DELETE", "teams/" + encodeURIComponent(id)); }
   async setTeamMembers(id: string, members: { username: string; role: "member" | "lead" }[]) { await this.call("PUT", "teams/" + encodeURIComponent(id) + "/members", { members }); }
-  // ---- Credential vault: folders (AA's lockers), credentials, people's own values, external vaults, the master key ----
+  // ---- Credential vault: folders (lockers), credentials, people's own values, external vaults, the master key ----
   async vaultFolders() { return (await this.call<{ lockers?: VaultFolder[] }>("GET", "lockers")).lockers ?? []; }
   async vaultRequests() { return (await this.call<{ requests?: VaultRequest[] }>("GET", "vault/requests")).requests ?? []; }
   credential(folder: string, name: string) { return this.call<VaultCredential>("GET", "vault/credential?" + new URLSearchParams({ locker: folder, name })); }
@@ -432,6 +536,15 @@ export class CrApi {
   runSchedule(id: string) { return this.call<{ run_id: string }>("POST", "schedules/" + encodeURIComponent(id) + "/run"); }
   /** The next times a draft schedule would run (nothing is saved); each says whether its holiday calendar skips it. */
   previewSchedule(b: Record<string, unknown>) { return this.call<SchedulePreview>("POST", "schedules/preview", b); }
+  scheduleConflicts(b: Record<string, unknown>) { return this.call<ScheduleConflicts>("POST", "schedules/conflicts", b); }
+  async scheduleHistory(id: string, limit = 30) { return (await this.call<{ history?: ScheduleHistoryRow[] }>("GET", "schedules/" + encodeURIComponent(id) + "/history?limit=" + limit)).history ?? []; }
+  /** A schedule's next runs as they will happen, with one-run changes (skipped, moved). */
+  scheduleUpcoming(id: string, count = 8) { return this.call<ScheduleUpcoming>("GET", "schedules/" + encodeURIComponent(id) + "/upcoming?count=" + count); }
+  /** Skips one run or moves it to another time (check: only the overlaps a move would make; nothing is saved). */
+  changeScheduleRun(id: string, b: { change: "skip" | "move"; at: string; to?: string; reason?: string; check?: boolean }) {
+    return this.call<ScheduleRunChange>("POST", "schedules/" + encodeURIComponent(id) + "/run-changes", b);
+  }
+  undoScheduleRunChange(id: string, change: string) { return this.call<{ next_run?: string | null }>("DELETE", "schedules/" + encodeURIComponent(id) + "/run-changes/" + encodeURIComponent(change)); }
   bulkSchedules(ids: string[], action: "enable" | "disable" | "owner", owner?: string) { return this.call<{ changed: number }>("POST", "schedules/bulk", { ids, action, ...(owner ? { owner } : {}) }); }
   async calendars() { return (await this.call<{ calendars?: HolidayCalendar[] }>("GET", "calendars")).calendars ?? []; }
   /** Saves a calendar's dates; its weekend too when given (days MON..SUN; an empty list means every day is a working day). */
@@ -454,14 +567,16 @@ export class CrApi {
   triggerMsSignInStart() { return this.call<MsSignInStart>("POST", "triggers/ms-signin"); }
   triggerMsSignInPoll(id: string) { return this.call<MsSignInState>("GET", "triggers/ms-signin/" + encodeURIComponent(id)); }
   async deleteTrigger(id: string) { await this.call("DELETE", "triggers/" + encodeURIComponent(id)); }
-  // ---- Work queues: queues, their items, item models (AA's work item templates), members ----
+  /** Phase 3.9: the trigger's firings, newest first (limit, offset, outcome started or failed). */
+  triggerHistory(id: string, params: Record<string, string>) { return this.call<TriggerHistory>("GET", "triggers/" + encodeURIComponent(id) + "/history?" + new URLSearchParams(params).toString()); }
+  // ---- Work queues: queues, their items, item models (work item templates), members ----
   async queues() { return (await this.call<{ queues?: WorkQueue[] }>("GET", "queues")).queues ?? []; }
   queue(id: string) { return this.call<WorkQueue & { members: { principal: string; member_role: string }[]; model?: ItemModel | null }>("GET", "queues/" + encodeURIComponent(id)); }
   saveQueue(id: string | null, b: Record<string, unknown>) { return this.call<{ id: string }>(id ? "PUT" : "POST", "queues" + (id ? "/" + encodeURIComponent(id) : ""), b); }
   async deleteQueue(id: string) { await this.call("DELETE", "queues/" + encodeURIComponent(id)); }
   async setProcessing(id: string, on: boolean) { await this.call("POST", "queues/" + encodeURIComponent(id) + (on ? "/start" : "/stop")); }
   async setQueueMembers(id: string, members: { principal: string; role: string }[]) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/members", { members }); }
-  queueItems(id: string, status: string, q: string, limit = 200, tag = "") { return this.call<{ items: WorkItem[]; total: number }>("GET", "queues/" + encodeURIComponent(id) + "/items?" + new URLSearchParams({ status, q, limit: String(limit), ...(tag ? { tag } : {}) })); }
+  queueItems(id: string, status: string, q: string, limit = 200, tag = "", offset = 0) { return this.call<{ items: WorkItem[]; total: number }>("GET", "queues/" + encodeURIComponent(id) + "/items?" + new URLSearchParams({ status, q, limit: String(limit), ...(tag ? { tag } : {}), ...(offset ? { offset: String(offset) } : {}) })); }
   queueItem(id: string, itemId: string) { return this.call<WorkItem>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId)); }
   async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
   /** retry, defer (until a time, or until someone presses Retry) or delete several items. */
@@ -474,6 +589,8 @@ export class CrApi {
   purgeItems(id: string, b: { status: string; older_than_hours?: number; tags?: string[]; force?: boolean }) { return this.call<{ deleted: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/purge", b); }
   /** Copies or moves items to another queue as new items (G31). */
   transferItems(id: string, how: "copy" | "move", toQueue: string, ids: string[]) { return this.call<{ count: number; skipped: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/" + how, { to_queue: toQueue, ids }); }
+  /** Changes the priority and data fields of up to 1000 items; items in progress are skipped (Phase 3.11). A null value clears a field. */
+  changeItems(id: string, ids: string[], b: { priority?: number; set?: Record<string, unknown> }) { return this.call<{ changed: number; skipped: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/change", { ids, ...b }); }
   addItems(id: string, items: unknown[]) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items", { items }); }
   addItemsCsv(id: string, csv: string) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/csv", { csv }); }
   addItemsXlsx(id: string, file: string, sheet: string | null) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/xlsx", { file, sheet }); }
@@ -534,6 +651,10 @@ export class CrApi {
   async setEventSubscriptionEnabled(id: string, enabled: boolean) { await this.call("PATCH", "event-subscriptions/" + encodeURIComponent(id), { enabled }); }
   async deleteEventSubscription(id: string) { await this.call("DELETE", "event-subscriptions/" + encodeURIComponent(id)); }
   testEventSubscription(id: string) { return this.call<{ ok: boolean; status?: number; error?: string; event_id: string }>("POST", "event-subscriptions/" + encodeURIComponent(id) + "/test"); }
+  /** Phase 4.11: trace export (OTLP) as set, and how sending goes on this node. */
+  traceExport() { return this.call<TraceExportSettings>("GET", "event-subscriptions/otlp"); }
+  saveTraceExport(b: { enabled?: boolean; url?: string; headers?: { name: string; ref: string }[] }) { return this.call<TraceExportSettings>("PUT", "event-subscriptions/otlp", b); }
+  testTraceExport() { return this.call<{ ok: boolean; status?: number; error?: string }>("POST", "event-subscriptions/otlp/test"); }
   makeMetricsToken() { return this.call<{ token: string }>("POST", "metrics-token"); }
   async deleteMetricsToken() { await this.call("DELETE", "metrics-token"); }
   // ---- Environment locks: named locks one run holds at a time; administrators give one back ----
@@ -568,11 +689,13 @@ export class CrApi {
   async saveModelConnection(name: string, b: Record<string, unknown>) { await this.call("PUT", "connections/" + encodeURIComponent(name), b); }
   async deleteModelConnection(name: string) { await this.call("DELETE", "connections/" + encodeURIComponent(name)); }
   testModelConnection(b: Record<string, unknown>) { return this.call<{ ok: boolean; ms?: number; answer?: string; message?: string }>("POST", "connections/test", b); }
+  /** Model names (the AI gateway's aliases), with this month's use and the default connection. */
+  modelAliases() { return this.call<{ aliases: ModelAlias[]; default: ModelDefault }>("GET", "ai/v1/aliases"); }
+  saveModelAlias(alias: string, b: { connection: string; fallbacks: string[]; description?: string }) { return this.call<ModelAlias>("PUT", "ai/v1/aliases/" + encodeURIComponent(alias), b); }
+  async deleteModelAlias(alias: string) { await this.call("DELETE", "ai/v1/aliases/" + encodeURIComponent(alias)); }
+  saveModelDefault(connection: string) { return this.call<ModelDefault>("PUT", "ai/v1/default", { connection }); }
   // ---- Agent APIs: an agent behind its own address and token ----
   async agentApis() { return (await this.call<{ tasks?: AgentApi[] }>("GET", "apitasks")).tasks ?? []; }
-  // ---- Agent tests: test sets of cases, runs scored per case ----
-  async testSets() { return (await this.call<{ sets?: TestSet[] }>("GET", "test-sets")).sets ?? []; }
-  async deleteTestSet(id: string) { await this.call("DELETE", "test-sets/" + encodeURIComponent(id)); }
   // ---- Agent Repository: folders and their permissions, agents with versions, labels, live production and approvals ----
   async repo(folder?: string) { return (await this.call<{ bots?: RepoAgent[] }>("GET", "repo" + (folder ? "?folder=" + encodeURIComponent(folder) : ""))).bots ?? []; }
   async deletedAgents() { return (await this.call<{ bots?: RepoAgent[] }>("GET", "repo?deleted=true")).bots ?? []; }
@@ -615,7 +738,7 @@ export class CrApi {
   async mySessions() { return (await this.call<{ sessions: MySession[] }>("GET", "me/sessions")).sessions; }
   async endOtherSessions() { return (await this.call<{ ended: number }>("POST", "me/sessions/end-others", {})).ended; }
   myDevices() { return this.call<MyDevices>("GET", "me/devices"); }
-  // stage B (as AA's My settings): edit the profile, choose the default runner, connect this computer, device credentials
+  // stage B (My settings): edit the profile, choose the default runner, connect this computer, device credentials
   updateMyProfile(b: { first_name?: string; last_name?: string; email?: string }) { return this.call<MyProfile>("PUT", "me/profile", b); }
   async runnerChoices() { return (await this.call<{ runners: { id: string; name: string; computer: string }[] }>("GET", "me/runner-choices")).runners; }
   chooseDefaultRunner(deviceId: string) { return this.call<MyDevices>("PUT", "me/default-runner", { device_id: deviceId }); }
@@ -626,7 +749,7 @@ export class CrApi {
   setDeviceCredentials(b: { username: string; password: string; device_id?: string | null }) { return this.call<{ ok: boolean }>("PUT", "me/device-credentials", b); }
   removeDeviceCredentials(deviceId?: string | null) { return this.call<{ ok: boolean }>("DELETE", "me/device-credentials" + (deviceId ? "?device_id=" + encodeURIComponent(deviceId) : "")); }
   checkDeviceLogin(deviceId: string, apply = false) { return this.call<{ asked: boolean }>("POST", "me/devices/" + encodeURIComponent(deviceId) + (apply ? "/apply-login" : "/check-login"), {}); }
-  createApiKey(name: string, days: number) { return this.call<{ name?: string; key: string }>("POST", "apikeys", { name, days }); }
+  createApiKey(name: string, days: number, scope: "all" | "repo" = "all") { return this.call<{ name?: string; key: string; scope?: string }>("POST", "apikeys", { name, days, scope }); }
   async revokeApiKey(id: string) { await this.call("DELETE", "apikeys/" + encodeURIComponent(id)); }
   // ---- Agent Templates: ready-made agents to install, share to the region, or load from a signed catalogue file ----
   templates() { return this.call<{ templates: AgentTemplate[]; categories: string[]; can_share?: boolean; can_arrange?: boolean; problem?: string | null }>("GET", "templates"); }
@@ -636,6 +759,13 @@ export class CrApi {
     return this.call<{ ok: boolean; folder: string; results: { path: string; status: string; error?: { message?: string } }[]; processes?: TemplateProcessResult[]; processes_ok?: boolean }>(
       "POST", "templates/install", { source, id, folder });
   }
+  /** Installs the catalogue's newer version as new versions of the agents in the same folder; live versions stay. */
+  updateTemplate(source: string, id: string) {
+    return this.call<{ ok: boolean; folder: string; version?: string; results: { path: string; status: string; error?: { message?: string } }[]; processes?: TemplateProcessResult[] }>(
+      "POST", "templates/update", { source, id });
+  }
+  /** The store's toolkits (empty when the store is off). */
+  storeToolkits() { return this.call<{ store: string | null; toolkits: StoreToolkit[] }>("GET", "toolkits/store"); }
   async shareTemplate(b: { path: string; name: string; description: string; category: string; processes?: string[] }) { await this.call("POST", "templates/share", b); }
   /** Document Automation's processes the person may see (none when it is not set up or not allowed). */
   async documentProcesses() {
@@ -649,7 +779,18 @@ export class CrApi {
   async deletePool(id: string) { await this.call("DELETE", "pools/" + encodeURIComponent(id)); }
   /** Home's figures; the runs-per-day chart counts days in the given time zone. */
   // ---- Alerts: rules checked once a minute, and the alerts they raised ----
-  alerts(params: Record<string, string>) { return this.call<{ alerts: Alert[]; open: number }>("GET", "alerts?" + new URLSearchParams(params).toString()); }
+  /** A page of alerts (limit, offset); more says a next page exists (Phase 3.1). */
+  alerts(params: Record<string, string>) { return this.call<{ alerts: Alert[]; open: number; more?: boolean }>("GET", "alerts?" + new URLSearchParams(params).toString()); }
+  // ---- Notifications (G2 N1): the bell's list, each person's own; enabled false = switched off or not installed ----
+  notifications(params: Record<string, string>) { return this.call<NotificationList>("GET", "notifications?" + new URLSearchParams(params).toString()); }
+  notificationCount() { return this.call<{ enabled: boolean; unread?: number }>("GET", "notifications/count"); }
+  readNotifications(b: { ids?: string[]; all?: boolean }) { return this.call<{ read: number }>("POST", "notifications/read", b); }
+  notificationPrefs() { return this.call<NotificationPrefs>("GET", "notifications/preferences"); }
+  setNotificationPref(b: { event: string; reset?: boolean } & Partial<Record<NotificationChannel, boolean>>) { return this.call<NotificationPrefs>("PUT", "notifications/preferences", b); }
+  notificationDefaults() { return this.call<NotificationDefaults>("GET", "notifications/preferences/defaults"); }
+  setNotificationDefault(b: { scope: "workspace" | "role"; role?: string; event: string; locked?: boolean; reset?: boolean } & Partial<Record<NotificationChannel, boolean>>) {
+    return this.call<NotificationDefaults>("PUT", "notifications/preferences/defaults", b);
+  }
   async queueInsights(params: Record<string, string>) { return (await this.call<{ queues?: QueueInsight[] }>("GET", "analytics/queues?" + new URLSearchParams(params).toString())).queues ?? []; }
   /** Minutes of manual work one successful run of the agent saves; null uses the default in Settings. */
   async setMinutesSaved(path: string, minutes: number | null) { await this.call("POST", "repo/roi", { path, minutes_saved: minutes }); }

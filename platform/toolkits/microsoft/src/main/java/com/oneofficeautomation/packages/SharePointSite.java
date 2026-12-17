@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * G3 (AA parity, 22 Nov 2026): a SharePoint site reached through its own REST API (/_api), opened once by "Sign in to
+ * G3 (22 Nov 2026): a SharePoint site reached through its own REST API (/_api), opened once by "Sign in to
  * SharePoint site" and used by later steps. It covers what Microsoft Graph does not: list item attachments, and SharePoint
  * on premises (Graph reaches SharePoint Online only). It signs in with an access token for the site, or with Windows
  * (the runner's own account through Kerberos or NTLM, or a Windows user name and password through NTLM); the calls go

@@ -1,14 +1,14 @@
 import { errorText } from "../api/client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ClipboardEvent, type PointerEvent as ReactPointerEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ClipboardEvent, type PointerEvent as ReactPointerEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { simplePackages } from "./simpleMode";
 import { SapImportDialog } from "./sapRecording";
-import type { AgentSummary, Builtins, DebugCommand, Flow, FlowStep, OpenWindow, PackageManifest, Problem, RetryPolicy, StudioApi } from "../api/client";
+import type { AgentSummary, Breakpoint, Builtins, DebugCommand, Flow, FlowStep, OpenWindow, PackageManifest, Problem, RetryPolicy, StudioApi } from "../api/client";
 import { RetryFields } from "./ErrorPolicy";
 import { AgentRepoFiles } from "./RepoFiles";
 import { actionFor, desktopActionFor, fillWindowFromCapture, longRecordedVariables, recordedVariables, shareDesktopWindow, shortenRecordedNames, type Captured } from "./capture";
 import { WhereDialog } from "./CaptureEditor";
 import { AssistantDialog, DependenciesPanel, FlowDiagram } from "./AgentsTogether";
-import { Button, Dialog, Field, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, usePanelSize, usePersistent, withKey, type MenuItem, reportMinor } from "../components";
+import { Button, Dialog, Field, fromMenu, HelpButton, Icon, IconButton, IconTile, is, keyOf, Menu, pointerOf, Select, SidePanel, Splitter, TabPanel, Tabs, TextArea, TextInput, TreeTools, usePaletteCommands, usePanelSize, usePersistent, withKey, type MenuItem, type MenuPoint, type PaletteCommand, reportMinor } from "../components";
 import { ACTIONS_HELP, DETAILS_HELP, EDITOR_HELP, OUTPUT_HELP } from "./studioHelp";
 import { ConditionEditor, SpecFields } from "./ConditionEditor";
 import {
@@ -19,13 +19,19 @@ import {
   addTransition, moveState, moveTransition, renameState, setStateFinal, setTransition,
   addSubflow, listOf, removeSubflow, renameSubflow, swapSubflow,
 } from "./flowEdit";
-import { DebugValues, RunOutput, runningStep, type LiveRun } from "./RunPanel";
+import { RunOutput, runningStep, StepTimings, type LiveRun } from "./RunPanel";
+import { DebugValuesPanel, WatchPanel } from "./DebugTools";
+import { BreakpointDialog, BreakpointMark, BreakpointsTab } from "./BreakpointsTab";
+import { analysisProblems, describeCounts, ProblemsPanel, type AnalysisSource } from "./ProblemsPanel";
 import { CommitInput, StepForm } from "./StepForm";
 import { TriggersPanel } from "./TriggersPanel";
 import { KINDS, TRIGGER_GROUPS } from "../shell/triggerKinds";
 import { lastValues, varRef } from "./variables";
+import { densityMenu, fitFlow, OverviewStrip, useDensity, useScrollToStep, useZoom, ZoomBox } from "./EditorView";
 import { ConnectorsDialog, SavedConnectionsDialog } from "./WorkspaceTools";
 import { useVars, VariableDialog, VariablesPanel, VarsContext, type NewVariable, type VarsCtx, type WhereChoice } from "./VariablesPanel";
+import type { OpenTabsHost } from "./RenameCallers";
+import { SaveSnippetDialog } from "./Snippets";
 
 /** The address of the agent's first Open page step, to suggest when a capture opens a new page. */
 const openUrl = (flow: Flow): string | undefined => {
@@ -35,7 +41,9 @@ const openUrl = (flow: Flow): string | undefined => {
   return find(flow.steps);
 };
 import { VariableChooser } from "./ValueSources";
-import { agentRows, describeAction, startState, stepRows, summarize, toolkitMark, type StepRow } from "./toolkits";
+import { agentRows, describeAction, startState, stepRows, summarize, summaryParts, toolkitMark, type StepRow } from "./toolkits";
+import { EndRow, SummaryPills } from "./StepCard";
+import { focusField, InlineFields } from "./InlineFields";
 import { AA_NAMES } from "./aaNames";
 import { FORMER_NAMES, FORMER_TOOLKIT_NAMES } from "./formerNames";
 import { MailSwitchDialog } from "./MailSwitchDialog";
@@ -44,10 +52,10 @@ import { commandKey } from "../shell/helpCatalogue";
 
 /**
  * Actions kept so older agents still run, but no longer offered in the library (usage review item 26): Open file is
- * part of Open program/file, as in AA.
+ * part of Open program/file.
  */
 export const RETIRED_ACTIONS = new Set(["ooa.application/open_file"]);
-/** The AA command name that matched a search, when the action's own name did not. */
+/** The other command name that matched a search, when the action's own name did not. */
 const aaMatch = (id: string, q: string) => q ? AA_NAMES[id]?.find((n) => n.toLowerCase().includes(q)) : undefined;
 /** A name the action had before it was renamed, when it matched a search and its own name did not. */
 const formerMatch = (id: string, q: string) => q ? FORMER_NAMES[id]?.find((n) => n.toLowerCase().includes(q)) : undefined;
@@ -55,6 +63,8 @@ const formerMatch = (id: string, q: string) => q ? FORMER_NAMES[id]?.find((n) =>
 /** Drag data: a step being moved, or an action from the library being added. */
 const STEP_DRAG = "application/x-ooa-step";
 const ACTION_DRAG = "application/x-ooa-action";
+/** Phase 2.13: the Details panel's tabs as palette commands, so typing "variab" or "trig" finds them. */
+const DETAILS_TABS = [["variables", "Open the Variables tab"], ["properties", "Open Properties"], ["triggers", "Open Triggers"], ["deps", "Open Dependencies"]] as const;
 
 /**
  * The action library on the left: toolkits with their mark and count, searchable, one open at a time. Clicking an
@@ -63,8 +73,15 @@ const ACTION_DRAG = "application/x-ooa-action";
 /** The triggers in the command list: the workspace's own (Details > Triggers) and One CommandCenter's (after check-in). */
 const STUDIO_TRIGGERS: [string, string][] = [["schedule", "On a schedule"], ["file", "When a file arrives in a folder"], ["webhook", "When a web address is called (webhook)"]];
 
-/** Asks the Actions panel to open with the cursor in its search (a step's "+ Add step"). */
+/**
+ * Asks the Actions panel to open with the cursor in its search (a step's "+ Add step"). With a place (the "+" between two
+ * steps, Ctrl+Alt+A; Phase 1.3) the next action picked there goes to that place instead of after the selection.
+ */
 const ADD_STEP_EVENT = "ooa:add-step";
+export type AddStepPlace = { targetId: string | null; where: Place; label: string };
+const askToAdd = (at?: AddStepPlace) => window.dispatchEvent(new CustomEvent<AddStepPlace | undefined>(ADD_STEP_EVENT, { detail: at }));
+/** The status bar's problem count (Phase 1.5) opens the Problems tab of the open agent's Output panel. */
+export const SHOW_PROBLEMS_EVENT = "ooa:show-problems";
 
 /** A Catch's common choices: error kinds the runner knows (ErrorCodes.KINDS) and whole toolkits, in words (item 18). */
 const CATCH_CHOICES: [string, string][] = [
@@ -75,32 +92,68 @@ const CATCH_CHOICES: [string, string][] = [
 ];
 const CATCH_CODES = new Set(CATCH_CHOICES.map(([c]) => c));
 
-export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, onSimple }: { packages: PackageManifest[]; onAdd: (action: string) => void;
+export function ActionsPanel({ packages: all, onAdd: addAfterSelection, onInsert, onTrigger, simple = false, onSimple, snippets }: { packages: PackageManifest[]; onAdd: (action: string) => void;
+  /** Phase 2.10: the Snippets tab beside the toolkits; without it the panel shows the toolkits only. */
+  snippets?: ReactNode;
+  /** Adds an action at a place asked for with the "+" between two steps or Ctrl+Alt+A. */
+  onInsert?: (action: string, targetId: string | null, where: Place) => void;
   onTrigger?: (kind: string, where: "studio" | "server") => void; simple?: boolean; onSimple?: (on: boolean) => void }) {
   // Simple mode (G47): everyday toolkits under plain names; no triggers
   const packages = (simple ? simplePackages(all) : all).map((p) => ({ ...p, actions: p.actions.filter((a) => !RETIRED_ACTIONS.has(p.id + "/" + a.id)) }));
   if (simple) onTrigger = undefined;
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [tab, setTab] = usePersistent<"toolkits" | "snippets">("panel.actions.tab", "toolkits");   // Phase 2.10
+  // the toolkits open (a click opens one and closes the rest; Expand all opens every one, item 3 of the fix list of 27 Nov 2026, 3e)
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const flip = (id: string, on: boolean) => setOpen(on ? new Set([id]) : new Set([...open].filter((x) => x !== id)));
   // 14 Nov usability round, item 11: what the action under the pointer or the keyboard does, shown at the panel's foot
   const [about, setAbout] = useState<{ name: string; text: string } | null>(null);
   const q = query.trim().toLowerCase();
   const [hidden, setHidden] = usePersistent("panel.actions.hidden", false);
   const [width, setWidth] = usePanelSize("actions");
   const panel = useRef<HTMLElement | null>(null);
-  // 14 Nov usability round, item 7: "+ Add step" under a step opens this panel with the cursor in its search
+  // Phase 1.2: Ctrl+B shows or hides the panel from anywhere in the editor; shown again, the cursor goes to its search
+  const hiddenNow = useRef(hidden);
+  hiddenNow.current = hidden;
   useEffect(() => {
-    const open = () => { setHidden(false); setTimeout(() => panel.current?.querySelector<HTMLInputElement>('input[aria-label="Search actions"]')?.focus(), 30); };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!is(e, "panel.actions")) return;
+      e.preventDefault();
+      const show = hiddenNow.current;
+      setHidden(!show);
+      if (show) setTimeout(() => panel.current?.querySelector<HTMLInputElement>('input[aria-label="Search actions"]')?.focus(), 30);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // 14 Nov usability round, item 7: "+ Add step" under a step opens this panel with the cursor in its search
+  // Phase 1.3: the place the next action goes, when one was asked for; it is used once
+  const [place, setPlace] = useState<AddStepPlace | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => {
+      setPlace((e as CustomEvent<AddStepPlace | undefined>).detail ?? null);
+      setHidden(false); setTimeout(() => panel.current?.querySelector<HTMLInputElement>('input[aria-label="Search actions"]')?.focus(), 30);
+    };
     window.addEventListener(ADD_STEP_EVENT, open);
     return () => window.removeEventListener(ADD_STEP_EVENT, open);
   }, [setHidden]);
+  // Phase 1.4: favourites (the star on an action) and the last 10 actions added, kept per person in this browser
+  const [favourites, setFavourites] = usePersistent<string[]>("actions.favourites", []);
+  const [recent, setRecent] = usePersistent<string[]>("actions.recent", []);
+  const added = (addr: string) => setRecent([addr, ...recent.filter((x) => x !== addr)].slice(0, 10));
+  const star = (addr: string) => setFavourites(favourites.includes(addr) ? favourites.filter((x) => x !== addr) : [...favourites, addr]);
+  const onAdd = (action: string) => {
+    added(action);
+    if (place && onInsert) { onInsert(action, place.targetId, place.where); setPlace(null); }
+    else addAfterSelection(action);
+  };
   const total = packages.reduce((n, p) => n + p.actions.length, 0);
-  // a search also finds an action by its AA command name ("Open program/file") or a name it had before; the match is
+  // a search also finds an action by another command name ("Open program/file") or a name it had before; the match is
   // not written under the name (Studio defects 21 Nov 2026, item 5: one line per command), only in its tooltip
   const toolkitHit = (p: PackageManifest) => p.name.toLowerCase().includes(q) || !!FORMER_TOOLKIT_NAMES[p.id]?.some((n) => n.toLowerCase().includes(q));
   const list = packages.map((p) => ({ p, actions: q ? p.actions.filter((a) => a.name.toLowerCase().includes(q) || toolkitHit(p) || !!aaMatch(p.id + "/" + a.id, q) || !!formerMatch(p.id + "/" + a.id, q)) : p.actions }))
     .filter((x) => x.actions.length).sort((a, b) => a.p.name.localeCompare(b.p.name));
-  // the results in the order shown, for the arrow keys in the search (AA's Quick add: Down, Up, Enter)
+  // the results in the order shown, for the arrow keys in the search (Quick add: Down, Up, Enter)
   const results = q ? list.flatMap(({ p, actions }) => actions.map((a) => ({ id: p.id + "/" + a.id, name: a.name }))) : [];
   const [hi, setHi] = useState(0);
   useEffect(() => setHi(0), [q]);
@@ -133,10 +186,36 @@ export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, 
     if (p.actions.length < 25 || cats.length < 2 || q) return [["", actions]];
     return cats.map((c) => [c, actions.filter((a) => (a.category || "") === c)]);
   };
+  /** One action of the list: its name (click to add, drag to place) and its star. */
+  const actionRow = (p: PackageManifest, a: PackageManifest["actions"][number], from: string) => {
+    const addr = p.id + "/" + a.id;
+    const idx = from === "kit" ? results.findIndex((r) => r.id === addr) : -1;
+    const own = a.name.toLowerCase().includes(q);
+    const alias = q && !own ? aaMatch(addr, q) ?? formerMatch(addr, q) : undefined;
+    const fav = favourites.includes(addr);
+    return <li key={from + ":" + a.id} className="st-action-row"><button type="button" id={idx >= 0 ? "st-result-" + idx : undefined}
+      className={"st-action" + (q && idx === hi ? " is-hi" : "")} title={(alias ? "Found by: " + alias + ". " : "") + (a.description ?? "")} draggable
+      onMouseEnter={() => setAbout(a.description ? { name: a.name, text: a.description } : null)} onFocus={() => setAbout(a.description ? { name: a.name, text: a.description } : null)}
+      onDragStart={(e) => { e.dataTransfer.setData(ACTION_DRAG, addr); e.dataTransfer.effectAllowed = "copy"; }}
+      onDragEnd={(e) => { if (e.dataTransfer?.dropEffect && e.dataTransfer.dropEffect !== "none") added(addr); }}
+      onClick={(e) => { if (e.detail > 1) return; onAdd(addr); }}>{a.name}{from !== "kit" && <span className="st-action-kit"> · {p.name}</span>}</button>
+      <button type="button" className={"st-fav" + (fav ? " is-on" : "")} aria-pressed={fav}
+        aria-label={fav ? "Remove " + a.name + " from favourites" : "Add " + a.name + " to favourites"}
+        title={fav ? "Remove from Favourites" : "Add to Favourites, at the top of this list"} onClick={() => star(addr)}><Icon name="star" size={12} /></button>
+    </li>;
+  };
+  // Favourites and Recent sit at the top, above Triggers, while nothing is searched (a search lists every match anyway)
+  const byAddr = new Map(packages.flatMap((p) => p.actions.map((a) => [p.id + "/" + a.id, { p, a }] as const)));
+  const own: [id: string, name: string, icon: "star" | "clock", addrs: string[]][] = q ? [] : [
+    ["favourites", "Favourites", "star", favourites], ["recent", "Recent", "clock", recent]];
   return (
     <><SidePanel title="Actions" side="left" collapsed={hidden} onToggle={() => setHidden(!hidden)} className="st-actions"
       actions={<HelpButton topic={ACTIONS_HELP} />}
       style={width ? { width } : undefined} panelRef={(el) => { panel.current = el; }}>
+      {snippets && <div className="ov-tabs st-actions-tabs" role="tablist" aria-label="Actions or snippets">
+        <button type="button" role="tab" className="ov-tab" aria-selected={tab === "toolkits"} onClick={() => setTab("toolkits")}>Toolkits</button>
+        <button type="button" role="tab" className="ov-tab" aria-selected={tab === "snippets"} onClick={() => setTab("snippets")}>Snippets</button></div>}
+      {snippets && tab === "snippets" ? snippets : <>
       {/* Editor A (improvement list 12 Nov 2026, item 6): Simple became Common, a two-way switch beside All */}
       {onSimple && <div className="st-common-switch" role="radiogroup" aria-label="Which actions">
         <button type="button" role="radio" aria-checked={simple} onClick={() => onSimple(true)}
@@ -150,19 +229,37 @@ export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, 
           if (e.key === "ArrowDown" && results.length) { e.preventDefault(); setHi((h) => Math.min(results.length - 1, h + 1)); }
           else if (e.key === "ArrowUp" && results.length) { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
           else if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); }
+          else if (e.key === "Escape" && place) { e.preventDefault(); setPlace(null); }
           else if (e.key === "Enter" && q) { e.preventDefault(); const b = best(); if (b) onAdd(b); }
         }} /></div>
+      {place && onInsert && <p className="st-add-place" role="status"><span>The next action goes {place.label}.</span>
+        <button type="button" className="ui-icon-btn" aria-label="Cancel: add after the selected step instead" title="Cancel: the next action goes after the selected step"
+          onClick={() => setPlace(null)}><Icon name="close" size={12} /></button></p>}
+      <div className="st-actions-tools"><TreeTools what="toolkits" onExpandAll={() => setOpen(new Set(["favourites", "recent", ...(onTrigger ? ["triggers"] : []), ...list.map((x) => x.p.id)]))}
+        onCollapseAll={() => setOpen(new Set())} /></div>
       <ul className="st-groups" onKeyDown={jump} aria-label="Toolkits: type a letter to jump to a toolkit">
+        {own.map(([id, name, icon, addrs]) => {
+          const rows = addrs.map((x) => byAddr.get(x)).filter((x): x is NonNullable<typeof x> => !!x);
+          if (!rows.length) return null;
+          const isOpen = open.has(id);
+          return <li key={id}>
+            <button type="button" className={`st-group${isOpen ? " is-open" : ""}`} data-name={name} aria-expanded={isOpen} onClick={() => flip(id, !isOpen)}
+              title={id === "favourites" ? "The actions you starred" : "The last 10 actions you added"}>
+              <IconTile name={icon} color={id === "favourites" ? "#b45309" : "#475569"} size={18} /><span className="st-group-name">{name}</span><span className="st-count">{rows.length}</span>
+            </button>
+            {isOpen && <ul className="st-group-actions">{rows.map(({ p, a }) => actionRow(p, a, id))}</ul>}
+          </li>;
+        })}
         {onTrigger && (() => {
-          // as AA's editor, the triggers that start the agent sit beside its actions
+          // the triggers that start the agent sit beside its actions
           type Item = [kind: string, label: string, where: "studio" | "server"];
           const all: [string, Item[]][] = [["In this workspace", STUDIO_TRIGGERS.map(([k, l]): Item => [k, l, "studio"])],
             ...TRIGGER_GROUPS.map(([g, ks]): [string, Item[]] => ["One CommandCenter: " + g.toLowerCase() + " (after check-in)", ks.map((k): Item => [k, KINDS[k]?.label ?? k, "server"])])];
           const kinds = all.map(([g, ks]): [string, Item[]] => [g, ks.filter(([, l]) => !q || l.toLowerCase().includes(q) || "trigger".includes(q))]).filter(([, ks]) => ks.length);
           if (!kinds.length) return null;
-          const isOpen = open === "triggers" || (!!q && list.length <= 3);
+          const isOpen = open.has("triggers") || (!!q && list.length <= 3);
           return <li>
-            <button type="button" className={`st-group${isOpen ? " is-open" : ""}`} data-name="Triggers" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : "triggers")}>
+            <button type="button" className={`st-group${isOpen ? " is-open" : ""}`} data-name="Triggers" aria-expanded={isOpen} onClick={() => flip("triggers", !isOpen)}>
               <IconTile name="bolt" color="#b45309" size={18} /><span className="st-group-name">Triggers</span><span className="st-count">{kinds.reduce((n, [, ks]) => n + ks.length, 0)}</span>
             </button>
             {isOpen && <ul className="st-group-actions">{kinds.map(([g, ks]) => <li key={g}>
@@ -173,34 +270,24 @@ export function ActionsPanel({ packages: all, onAdd, onTrigger, simple = false, 
           </li>;
         })()}
         {list.map(({ p, actions }) => {
-          const isOpen = open === p.id || (!!q && list.length <= 3);
+          const isOpen = open.has(p.id) || (!!q && list.length <= 3);
           const m = toolkitMark(p.id);
           return (
             <li key={p.id}>
               <button type="button" className={`st-group${isOpen ? " is-open" : ""}`} data-name={p.name} aria-expanded={isOpen} title={p.description}
-                onClick={() => setOpen(isOpen ? null : p.id)}
-                onKeyDown={(e) => { if (e.key === "ArrowRight" && !isOpen) { e.preventDefault(); setOpen(p.id); } else if (e.key === "ArrowLeft" && isOpen) { e.preventDefault(); setOpen(null); } }}>
+                onClick={() => flip(p.id, !isOpen)}
+                onKeyDown={(e) => { if (e.key === "ArrowRight" && !isOpen) { e.preventDefault(); setOpen(new Set(open).add(p.id)); } else if (e.key === "ArrowLeft" && isOpen) { e.preventDefault(); flip(p.id, false); } }}>
                 <IconTile name={m.icon} color={m.color} size={18} /><span className="st-group-name">{p.name}</span><span className="st-count">{actions.length}</span>
               </button>
               {isOpen && <ul className="st-group-actions" style={{ "--kit": m.color } as CSSProperties}>{byCategory(p, actions).flatMap(([cat, acts]) => [
                 ...(cat ? [<li key={"cat-" + cat} className="st-action-cat" aria-hidden="true">{cat}</li>] : []),
-                ...acts.map((a) => {
-                  const addr = p.id + "/" + a.id;
-                  const idx = results.findIndex((r) => r.id === addr);
-                  const own = a.name.toLowerCase().includes(q);
-                  const alias = q && !own ? aaMatch(addr, q) ?? formerMatch(addr, q) : undefined;
-                  return <li key={a.id} className="st-action-row"><button type="button" id={idx >= 0 ? "st-result-" + idx : undefined}
-                    className={"st-action" + (q && idx === hi ? " is-hi" : "")} title={(alias ? "Found by: " + alias + ". " : "") + (a.description ?? "")} draggable
-                    onMouseEnter={() => setAbout(a.description ? { name: a.name, text: a.description } : null)} onFocus={() => setAbout(a.description ? { name: a.name, text: a.description } : null)}
-                    onDragStart={(e) => { e.dataTransfer.setData(ACTION_DRAG, addr); e.dataTransfer.effectAllowed = "copy"; }}
-                    onClick={() => onAdd(addr)}>{a.name}</button>
-                  </li>;
-                })])}</ul>}
+                ...acts.map((a) => actionRow(p, a, "kit"))])}</ul>}
             </li>
           );
         })}
       </ul>
       {about && <p className="st-actions-about" role="status" title={about.text}><strong>{about.name}</strong> {about.text}</p>}
+      </>}
     </SidePanel>
     {!hidden && <Splitter label="Resize the actions panel" axis="x" grow={1} value={width} min={200} max={520}
       measure={() => panel.current?.getBoundingClientRect().width ?? 272} onChange={setWidth} />}</>
@@ -227,7 +314,7 @@ export type StepsClipboard = Clip & { system: boolean };
  * selection, Shift+click (or Shift+Up/Down) a range.
  */
 /**
- * With no step selected, the agent's own settings, as AA's bot properties: its id, by which One CommandCenter's agent
+ * With no step selected, the agent's own settings: its id, by which One CommandCenter's agent
  * repository and Run agent steps know it (each agent needs its own), and its description, which people and AI agents read.
  */
 /** The agent's error handling with a change; empty settings are left out. */
@@ -276,7 +363,7 @@ function AgentProperties({ flow, onEdit }: { flow: Flow; onEdit: (next: Flow) =>
 }
 
 export function AgentView({ api, path, flow: whole, list: shown = null, onList: setShown = () => {}, packages, selected, onSelect, onEdit: onEditWhole, onInsert, problems, checked, canUndo, canRedo, onUndo, onRedo, askTrigger,
-  run, breakpoints, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty }:
+  run, breakpoints, breakpointInfo, onBreakpoints = () => {}, onToggleBreakpoint, onStop, onDebug, clipboard, onClipboard, onRunFrom, onRunTo = () => {}, onNotice, onError, onOpenChild, onOpenPath, onNewConnection, onChecked, dirty, tabs }:
   { api: StudioApi; path: string; flow: Flow;
     /** The subflow shown (null: the main steps), and switching it. */
     list?: string | null; onList?: (name: string | null) => void; packages: PackageManifest[]; selected: string[]; onSelect: (ids: string[]) => void;
@@ -285,11 +372,17 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     /** A workspace trigger kind picked in the command list (n changes each time). */
     askTrigger?: { kind: string; n: number } | null;
     run: LiveRun | null; breakpoints: string[]; onToggleBreakpoint: (id: string) => void; onStop: () => void; onDebug: (c: DebugCommand) => void;
+    /** Phase 2.5: the breakpoints with their options (the ui block's), and replacing them. */
+    breakpointInfo?: Breakpoint[]; onBreakpoints?: (next: Breakpoint[]) => void;
     clipboard: StepsClipboard | null; onClipboard: (c: StepsClipboard) => void;
-    onRunFrom: (stepId: string, only: boolean, defaults: boolean, note?: string) => void; onNotice: (text: string) => void; onError: (e: unknown) => void;
+    onRunFrom: (stepId: string, only: boolean, defaults: boolean, note?: string) => void;
+    /** Run to here: Debug with a one-time breakpoint on the step (Phase 1.6). */
+    onRunTo?: (stepId: string) => void; onNotice: (text: string) => void; onError: (e: unknown) => void;
     onOpenChild: (stepId: string) => void; onOpenPath: (path: string) => void; onNewConnection: () => void;
     /** The problems a check without saving found. */
-    onChecked: (problems: Problem[]) => void; dirty: boolean }) {
+    onChecked: (problems: Problem[]) => void; dirty: boolean;
+    /** Phase 2.11: the agents open in tabs, so a renamed input or output updates callers open there. */
+    tabs?: OpenTabsHost }) {
   // Subflows: the steps list shows the main steps or one subflow. Everything below edits `flow`, a view of the agent with
   // the shown subflow's steps as its steps (swapSubflow); each edit is swapped back before it reaches the agent. The
   // Studio keeps which list is shown (library clicks and drops go into it too).
@@ -320,7 +413,9 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     wrapRef.current?.requestFullscreen?.().catch(() => {});   // refused or not offered: the page area is used
   };
   const folded = useMemo(() => foldedSet(flow), [flow]);
-  const { rows, handlerFrom } = useMemo(() => agentRows(flow, folded, packages), [flow, folded, packages]);
+  // Phase 2.2: End rows close the blocks; an empty Else is drawn only while it is selected (the If's menu has Add Else)
+  const elseShown = selected.flatMap((k) => { const p = parseSection(k); return p?.part === "else" ? [p.id] : []; }).join("\n");
+  const { rows, handlerFrom } = useMemo(() => agentRows(flow, folded, packages, { ends: true, showElse: new Set(elseShown.split("\n")) }), [flow, folded, packages, elseShown]);
   const [rightTab, setRightTab] = useState("properties");
   useEffect(() => { if (askTrigger) { setRightTab("triggers"); setRightHidden(false); } }, [askTrigger]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [rightHidden, setRightHidden] = usePersistent("panel.details.hidden", false);
@@ -334,6 +429,17 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   const [outWidth, setOutWidth] = usePanelSize("output.right");
   const [outPos, setOutPos] = usePersistent<{ x: number; y: number } | null>("output.float", null);
   const outPanel = useRef<HTMLElement | null>(null);
+  // Phase 1.2: Ctrl+Alt+B shows or hides Details (Space too, in the steps), Ctrl+` the Output panel, from anywhere in the editor
+  const panelsNow = useRef({ rightHidden, outMin });
+  panelsNow.current = { rightHidden, outMin };
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (is(e, "panel.details")) { e.preventDefault(); setRightHidden(!panelsNow.current.rightHidden); }
+      else if (is(e, "panel.output")) { e.preventDefault(); setOutMin(!panelsNow.current.outMin); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const moveOutput = (e: ReactPointerEvent<HTMLElement>) => {
     const box = outPanel.current?.getBoundingClientRect();
     if (!box || e.button !== 0) return;
@@ -351,22 +457,34 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   const rightPanel = useRef<HTMLElement | null>(null);
   const [drop, setDrop] = useState<{ key: string | null; where: Place } | null>(null);
   const [bottomTab, setBottomTab] = useState("problems");
+  const [editingBp, setEditingBp] = useState<string | null>(null);   // Phase 2.5: Edit breakpoint… for this step
+  const bpList: Breakpoint[] = breakpointInfo ?? breakpoints.map((step) => ({ step }));
+  useEffect(() => {
+    const show = () => { setBottomTab("problems"); setOutMin(false); };
+    window.addEventListener(SHOW_PROBLEMS_EVENT, show);
+    return () => window.removeEventListener(SHOW_PROBLEMS_EVENT, show);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [tool, setTool] = useState<"connections" | "connectors" | "sap" | "mail" | null>(null);
   const [checking, setChecking] = useState(false);
-  /** Checks the agent as it is in the editor, without saving it. */
+  const [analysis, setAnalysis] = useState<AnalysisSource>(null);   // Phase 2.8: which rules the last Check now used
+  /** Checks the agent as it is in the editor, without saving it: its schema, then code analysis (Phase 2.8). */
   const checkNow = async () => {
     setChecking(true);
     try {
-      const found = await api.validate(whole);
+      const [schema, report] = await Promise.all([api.validate(whole),
+        api.analyze(whole, path).catch((e) => { reportMinor("code analysis", e); return null; })]);
+      const found = [...schema.map((p) => ({ ...p, severity: p.severity ?? "error" as const })), ...(report ? analysisProblems(report) : [])];
+      setAnalysis(report ? { policy: report.policy, signedIn: !!report.signed_in } : null);
       onChecked(found);
       setBottomTab("problems");
-      onNotice(found.length ? found.length + " problem" + (found.length > 1 ? "s" : "") + " to check." : "No problems found.");
+      onNotice(found.length ? describeCounts(found) + " to check." : "No problems found.");
     } catch (e) { onError(e); }
     finally { setChecking(false); }
   };
   const [anchor, setAnchor] = useState<string | null>(null);   // where a Shift range starts
   const [cursor, setCursor] = useState<string | null>(null);   // the end of it that Shift+Up/Down moves
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuAt, setMenuAt] = useState<MenuPoint | null>(null);   // a right-click opens the step menu at the pointer
   const list = useRef<HTMLOListElement>(null);
   const pasted = useRef(false);
   const [builtins, setBuiltins] = useState<Builtins>({ sys: {}, global: {} });
@@ -397,7 +515,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
         const captured = (r.object ?? r) as Captured;
         const type = String((captured.properties ?? []).find((x) => x.name === "ControlType")?.value ?? "");
         const name = String((captured.properties ?? []).find((x) => x.name === "Name")?.value ?? "");
-        // the window goes into a numbered window variable, shared by the steps in that window, as AA's Capture does
+        // the window goes into a numbered window variable, shared by the steps in that window
         const shared = shareDesktopWindow(flow, captured);
         insertSteps(shared.flow, [{ id: "new", action: "ooa.desktop_ui/object_action", args: { object: shared.obj, action: desktopActionFor(captured) },
           note: "Captured " + (type || "control") + (name ? ": " + name.slice(0, 30) : "") }]);
@@ -435,9 +553,12 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   };
   const longNames = longRecordedVariables(flow).length;
   const [noRename, setNoRename] = useState(false);
+  const [snipping, setSnipping] = useState<Clip | null>(null);   // Phase 2.10: steps being saved as a snippet
   const vars: VarsCtx = { api, flow, builtins, agents, edit: (next) => onEdit(next), newVariable: (preset) => { setNewVar(preset); setRightHidden(false); },
-    notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages };
+    notice: onNotice, fail: onError, where, openChild: onOpenChild, openPath: onOpenPath, packages, path, tabs };
   const [view, setView] = usePersistent<"list" | "flow">("agent.view", "list");
+  const [density, setDensity] = useDensity();   // Phase 2.1
+  const [zoom, setZoom] = useZoom(wrapRef);   // Phase 2.4
   const [assistant, setAssistant] = useState<"build" | "explain" | null>(null);
   const agentName = (id: unknown) => { const a = agents.find((x) => x.id === id); return a ? a.name || a.id : String(id ?? ""); };
   /** A Run agent step's line (item E): which agent, and where its outputs are kept. */
@@ -448,6 +569,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
   };
   useEffect(() => { if (run) setBottomTab("run"); }, [run?.id]);   // a new run: show its output
   const at = runningStep(run);
+  useScrollToStep(wrapRef, run?.debug ? at : null, view + ":" + (sub ?? ""));   // Phase 2.4: while debugging, the step the run is at stays in view
   // a step of the list on screen by its line; one in another list (a subflow, or the main steps) by its line there and the list's name
   const lineOf = (id: string) => {
     const name = (r: StepRow | undefined, where?: string) => r?.kind === "step" ? `Line ${r.n}${where ? " of " + where : ""} ${describeAction(r.step.action, packages).name}` : undefined;
@@ -513,10 +635,15 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       try { const c = await api.sharedClipboard(); act.paste({ steps: c.steps ?? [], variables: c.variables ?? [] }); } catch { /* nothing shared */ }
     },
     fold: (ids: string[], fold: boolean) => { if (ids.length) onEdit(setFolded(flow, ids, fold)); },
-    /** AA's Enter on a step: the Details panel's Properties, with the cursor in its first field. */
+    /** Enter on a step: the Details panel's Properties, with the cursor in its first field. */
     settings: () => {
       setRightTab("properties"); setRightHidden(false);
       setTimeout(() => rightPanel.current?.querySelector<HTMLElement>("input, select, textarea")?.focus(), 30);
+    },
+    /** Phase 2.3: "Set in Details" on a card opens that field in the Details panel. */
+    field: (label: string) => {
+      setRightTab("properties"); setRightHidden(false);
+      setTimeout(() => focusField(rightPanel.current, label), 30);
     },
     note: () => {
       setRightTab("properties"); setRightHidden(false);
@@ -531,7 +658,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     else openOrFold(id);
   };
   /**
-   * A plain click on a step (14 Nov 2026, item B, as AA's editor): a step not yet chosen is chosen and its Properties
+   * A plain click on a step (14 Nov 2026, item B): a step not yet chosen is chosen and its Properties
    * open in Details; a click on the step already chosen folds Details away, and the next click opens it again.
    */
   const openOrFold = (id: string) => {
@@ -583,13 +710,19 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       return;
     }
     else if (is(e, "steps.disable")) act.disable();
+    else if (is(e, "steps.add")) {
+      // Phase 1.3: after the selected step (after a block, not inside it); with none selected, where a click in Actions goes
+      const last = chosen[chosen.length - 1];
+      const row = last ? rows.find((r) => r.kind === "step" && r.step.id === last) : undefined;
+      askToAdd(row?.kind === "step" ? { targetId: last, where: "after", label: "after line " + row.n } : undefined);
+    }
     else if (is(e, "run.breakpoint") && chosen.length) chosen.forEach(onToggleBreakpoint);
     else if (is(e, "run.clearBreakpoints") && breakpoints.length) breakpoints.forEach(onToggleBreakpoint);
-    else if (is(e, "steps.menu") && chosen.length) setMenuFor(chosen[chosen.length - 1]);
+    else if (is(e, "steps.menu") && chosen.length) { setMenuAt(null); setMenuFor(chosen[chosen.length - 1]); }
     else return;
     ev.preventDefault();
   };
-  // Find in this agent (AA's Ctrl+Shift+F): the steps whose name or settings hold the words are selected; Enter goes to the next
+  // Find in this agent (Ctrl+Shift+F): the steps whose name or settings hold the words are selected; Enter goes to the next
   const [finding, setFinding] = useState<string | null>(null);
   const findBox = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (finding === "") findBox.current?.focus(); }, [finding]);
@@ -631,6 +764,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       { key: "shared", label: "Shared clipboard", description: "Copy and paste between agents and OneAgentStudio windows", separatorBefore: true, items: [
         { key: "share", label: "Copy to shared clipboard", description: "Paste in any agent, in any OneAgentStudio window", onSelect: act.share },
         { key: "from-shared", label: "Paste from shared clipboard", onSelect: act.fromShared }] },
+      // Phase 2.10: the selected steps kept as a named snippet in the workspace (Actions, Snippets)
+      { key: "snippet", label: "Save as snippet…", description: "Insert them again from Actions, Snippets", onSelect: () => { const c = copySteps(flow, chosen); if (c) setSnipping(c); } },
       { key: "rename", label: "Rename", description: "Shown on the step", shortcut: keyOf("steps.rename"), onSelect: act.note },
       { key: "duplicate", label: "Duplicate", shortcut: keyOf("steps.duplicate"), separatorBefore: true, onSelect: act.duplicate },
       { key: "disable", label: (allOff ? "Enable " : "Disable ") + (chosen.length > 1 ? "steps" : "step"),
@@ -640,6 +775,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       { key: "down", label: "Move down", shortcut: keyOf("steps.down"), onSelect: act.down },
       { key: "breakpoint", label: breakpoints.includes(step.id) ? "Remove breakpoint" : "Breakpoint", separatorBefore: true, shortcut: keyOf("run.breakpoint"), onSelect: () => chosen.forEach(onToggleBreakpoint) },
     );
+    if (chosen.length === 1) items.push({ key: "edit-bp", label: "Edit breakpoint…", description: "A condition, a hit to stop on, or a log message", onSelect: () => setEditingBp(step.id) });
     if (step.action === "core/run_bot" && step.args?.automation && chosen.length === 1)
       items.push({ key: "child", label: "Open the agent it runs in a new tab", description: agentName(step.args.automation), separatorBefore: true, onSelect: () => onOpenChild(step.id) });
     const target = step.action === "core/run_subflow" ? String(step.args?.subflow ?? "") : "";
@@ -656,20 +792,55 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
       { key: "from-defaults", label: "Run from here with default values", onSelect: () => onRunFrom(step.id, false, true, offNote) },
       { key: "only", label: "Run this step only", disabled: !!off, description: off ? "Disabled steps do not run: enable it first" : undefined,
         onSelect: () => onRunFrom(step.id, true, false) },
+      { key: "to", label: "Run to here", disabled: !!off, description: off ? "Disabled steps do not run: enable it first" : "Debug, and stop once before this step",
+        onSelect: () => onRunTo(step.id) },
     );
     if (innerLists(step).length) items.push({ key: "fold", label: folded.has(step.id) ? "Unfold" : "Fold", onSelect: () => act.fold([step.id], !folded.has(step.id)) });
+    // Phase 2.2: an empty Else is not drawn; this shows it (selected, so the next actions go in it)
+    if (step.action === "core/if" && !step.else?.length && chosen.length === 1) items.push({ key: "else", label: "Add Else", description: "Steps that run when no condition holds",
+      onSelect: () => { const key = sectionKey(step.id, "else"); if (step.else) onSelect([key]); else onEdit(addBranch(flow, step.id, "else").flow, [key]); } });
     return items;
   };
 
+  /** The steps toolbar's More menu (⋯); the command palette offers it too. */
+  const moreItems: MenuItem[] = [
+    ...(chosen.length ? [
+      { key: "up", label: "Move up", shortcut: keyOf("steps.up"), onSelect: act.up },
+      { key: "down", label: "Move down", shortcut: keyOf("steps.down"), onSelect: act.down },
+      { key: "bp", label: "Breakpoint", description: "Stop here when debugging", shortcut: keyOf("run.breakpoint"), onSelect: () => chosen.forEach(onToggleBreakpoint) },
+    ] : []),
+    ...(breakpoints.length ? [{ key: "nobp", label: "Remove every breakpoint", shortcut: keyOf("run.clearBreakpoints"), onSelect: () => breakpoints.forEach(onToggleBreakpoint) }] : []),
+    { key: "all", label: "Select all", shortcut: keyOf("steps.all"), onSelect: () => onSelect(ids) },
+    { key: "find", label: "Find in this agent", shortcut: keyOf("steps.find"), onSelect: () => setFinding("") },
+    { key: "replace", label: "Find and replace…", shortcut: keyOf("steps.replace"), onSelect: () => setReplacing(true) },
+    ...(blocks.length ? [{ key: "fold", label: "Fold all blocks", shortcut: keyOf("steps.foldAll"), separatorBefore: true, onSelect: () => act.fold(blocks, true) }] : []),
+    ...(folded.size ? [{ key: "unfold", label: "Unfold all", shortcut: keyOf("steps.unfoldAll"), onSelect: () => onEdit(setFolded(flow, [...folded], false)) }] : []),
+    { key: "add-subflow", label: "Add a subflow…", description: "A named list of steps that Run subflow steps run", separatorBefore: true, onSelect: () => setSubDialog({}) },
+    ...(sub === null ? [flow.onError ? { key: "onerror", label: "Go to On error", description: "The steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onSelect([ON_ERROR]) } : { key: "onerror", label: "Add error steps (On error)", description: "Steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onEdit(addOnError(flow), [ON_ERROR]) }] : []),
+    { key: "check", label: "Check the agent", description: "Find problems without saving", separatorBefore: true, onSelect: checkNow },
+    densityMenu(density, setDensity),
+    { key: "connections", label: "Saved connections…", description: "A connector's address and sign-in, kept once", separatorBefore: true, onSelect: () => setTool("connections") },
+    { key: "connectors", label: "Custom connectors…", description: "Import an OpenAPI, Swagger or Postman file; add a step for an operation", onSelect: () => setTool("connectors") },
+    { key: "sap", label: "Import SAP GUI recording…", description: "Turn a script recorded in SAP GUI into SAP GUI steps", onSelect: () => setTool("sap") },
+    { key: "mail", label: "Switch mail service…", description: "Turn the mail steps into another service's, e.g. Exchange to Microsoft 365", onSelect: () => setTool("mail") },
+  ];
+  // the command palette (Phase 1.1) offers the More menu and the selected step's ⋮ menu, as they are now
+  const menuStep = chosen.length ? rows.find((r) => r.kind === "step" && r.step.id === chosen[chosen.length - 1]) : undefined;
+  usePaletteCommands("editor", [...(menuStep?.kind === "step" ? fromMenu(menuItems(menuStep.step), "Step menu", "step:") : []),
+    ...fromMenu(moreItems, "More step actions", "more:"), ...DETAILS_TABS.map(([tab, label]): PaletteCommand =>
+      ({ id: "details:" + tab, label, group: "Details panel", run: () => { setRightTab(tab); setRightHidden(false); } }))]);
+
   /** One line of the steps list: a step, or the heading of a block's part. */
   const rowItem = (r: StepRow) => {
+    if (r.kind === "end") return <EndRow key={"end:" + r.stepId} label={r.label} line={r.n} depth={r.depth} blockSelected={selected.includes(r.stepId)}
+      onSelectBlock={() => selectOne(r.stepId)} />;
     if (r.kind === "section") {
       const key = sectionKey(r.stepId, r.part);
       const isSel = selected.includes(key);
       return (
         <li key={key}>
           <button type="button" data-key={key} className={`st-section${isSel ? " is-selected" : ""}${drop?.key === key ? " drop-inside" : ""}`}
-            style={{ paddingLeft: 46 + r.depth * 22 }} aria-pressed={isSel} onClick={() => onSelect([key])}
+            style={{ paddingLeft: `calc(46px + ${r.depth} * var(--st-indent))` }} aria-pressed={isSel} onClick={() => onSelect([key])}
             onDragOver={(e) => over(e, key, "inside")} onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, r.stepId, "inside", r.part)}>
             {r.label}
           </button>
@@ -683,24 +854,30 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
     const hasParts = innerLists(r.step).length > 0;
     return (
       <li key={r.step.id} className={"st-step-row" + (isSel ? " is-selected" : "")}
-        onContextMenu={(e) => { e.preventDefault(); if (!isSel) selectOne(r.step.id); setMenuFor(r.step.id); }}>
+        onContextMenu={(e) => { e.preventDefault(); if (!isSel) selectOne(r.step.id); setMenuAt(pointerOf(e)); setMenuFor(r.step.id); }}>
+        {/* Phase 1.3: the "+" between this step and the one above, shown on hover or keyboard focus */}
+        <GapAdd label={"before line " + r.n} onClick={() => askToAdd({ targetId: r.step.id, where: "before", label: "before line " + r.n })} />
         <button type="button" data-key={r.step.id} className={`st-step${isSel ? " is-selected" : ""}${r.step.disabled ? " is-disabled" : ""}${hint}`} aria-pressed={isSel}
           draggable onDragStart={(e) => { e.dataTransfer.setData(STEP_DRAG, JSON.stringify(dragIds(r.step.id))); e.dataTransfer.effectAllowed = "move"; }}
           onDragOver={(e) => over(e, r.step.id, placeFor(e, r.step))}
           onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, r.step.id, placeFor(e, r.step))}
           onClick={(e) => click(e, r.step.id)}>
-          <span className="st-step-n" title={(bp ? "Remove the breakpoint" : "Set a breakpoint: a debug run stops here") + " (" + keyOf("run.breakpoint") + ")"}>{bp && <span className="st-bp" aria-label="breakpoint" />}{r.n}</span>
-          <span className="st-guides" style={{ width: r.depth * 22 }} />
+          <span className="st-step-n" title={(bp ? "Remove the breakpoint" : "Set a breakpoint: a debug run stops here") + " (" + keyOf("run.breakpoint") + ")"}>{bp && <BreakpointMark bp={bpList.find((b) => b.step === r.step.id) ?? { step: r.step.id }} />}{r.n}</span>
+          <span className="st-guides" style={{ width: `calc(${r.depth} * var(--st-indent))` }} />
           <IconTile name={info.mark.icon} color={info.mark.color} size={24} />
           <strong>{info.name}</strong>
-          {(() => { const sum = r.step.action === "core/run_bot" && r.step.args?.automation && !r.step.note ? runSummary(r.step) : summarize(r.step, packages);
-            return <span className="st-step-sum" title={sum || undefined}>{sum}</span>; })()}
+          {/* Phase 2.2: the inputs as pills; a Run agent step's line stays a sentence */}
+          {(() => { if (r.step.action === "core/run_bot" && r.step.args?.automation && !r.step.note) { const sum = runSummary(r.step); return <span className="st-step-sum" title={sum}>{sum}</span>; }
+            return <SummaryPills parts={summaryParts(r.step, packages)} text={summarize(r.step, packages)} />; })()}
           {r.folded && <span className="st-pill">{r.hidden} {r.hidden === 1 ? "step" : "steps"} folded</span>}
           {r.step.disabled && <span className="st-badge" title="Disabled: kept in the agent, skipped when it runs">Disabled</span>}
           {r.step.retry?.max ? <span className="st-badge is-info" title="Tried again when it fails (If this step fails)">Retries {r.step.retry.max}×</span> : null}
           {r.step.continueOnError && <span className="st-badge is-info" title="Logs its error and goes on (If this step fails)">Continues on error</span>}
           {problemSteps.has(r.step.id) && <span className="st-check">CHECK</span>}
         </button>
+        {/* Phase 2.3: the selected step's empty required inputs, on its card */}
+        {isSel && chosen.length === 1 && <InlineFields step={r.step} line={r.n} packages={packages}
+          onArg={(name, v) => onEdit(setArg(flow, r.step.id, name, v))} onDetails={act.field} />}
         <span className="st-step-tools">
           {/* 14 Nov defects r3: Run from here and Add step with the step's own tools; Docs and Video only in Details */}
           {isSel && chosen.length === 1 && !running && !inHandler(flow, r.step.id) &&
@@ -713,8 +890,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             onClick={() => { selectOne(r.step.id); window.dispatchEvent(new Event(ADD_STEP_EVENT)); }}><Icon name="plus" size={12} stroke={2.6} /><span>Add step</span></button>
           {hasParts && <button type="button" className="ui-icon-btn" aria-label={(r.folded ? "Unfold line " : "Fold line ") + r.n} title={r.folded ? "Unfold" : "Fold"}
             aria-expanded={!r.folded} onClick={() => act.fold([r.step.id], !r.folded)}><Icon name={r.folded ? "chevronRight" : "chevronDown"} size={14} stroke={2.4} /></button>}
-          <Menu compact label={"Line " + r.n + " menu"} items={menuItems(r.step)} open={menuFor === r.step.id}
-            onOpenChange={(o) => { if (o && !isSel) selectOne(r.step.id); setMenuFor(o ? r.step.id : null); }}
+          <Menu label={"Line " + r.n + " menu"} items={menuItems(r.step)} open={menuFor === r.step.id} at={menuAt}
+            onOpenChange={(o) => { if (o && !isSel) selectOne(r.step.id); if (o) setMenuAt(null); setMenuFor(o ? r.step.id : null); }}
             trigger={<button type="button" className="ui-icon-btn" aria-label={"Line " + r.n + " actions"} title="Step menu (right-click)"><Icon name="more" size={16} stroke={3} /></button>} />
         </span>
       </li>
@@ -723,13 +900,14 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
 
   return (
     <VarsContext.Provider value={vars}>
-    <div className={`st-agent-wrap is-out-${outMin ? "min" : outAt}${full ? " is-full" : ""}`} ref={wrapRef}
+    <div className={`st-agent-wrap is-out-${outMin ? "min" : outAt}${full ? " is-full" : ""}${density === "compact" ? " is-compact" : ""}`} ref={wrapRef}
+      style={{ "--st-zoom": zoom } as CSSProperties}
       onKeyDown={(e) => { if (e.key === "Escape" && full && !document.fullscreenElement) setFull(false); }}>
       <div className="st-agent">
         {replacing && <ReplaceDialog flow={flow} selected={chosen} onClose={() => setReplacing(false)}
           onReplace={(next, n) => { onEdit(next); setReplacing(false); onNotice(n + (n === 1 ? " place" : " places") + " changed. " + keyOf("app.undo") + " undoes it."); }} />}
         <section className="st-steps" aria-label="Agent steps" onKeyDown={onKeys} onPaste={onPaste}>
-          {/* review round 2 (1 Nov 2026): one line, icons with their name and shortcut on hover (as AA's editor), the step
+          {/* review round 2 (1 Nov 2026): one line, icons with their name and shortcut on hover, the step
               actions only while steps are selected and Paste only while something is copied; the count is at the list's foot */}
           <div role="toolbar" aria-label="Edit steps" className="st-edit-bar">
             <button type="button" className="st-tool" aria-label="Undo" title={withKey("Undo", "app.undo")} disabled={!canUndo} onClick={onUndo}><Icon name="undo" size={16} /></button>
@@ -745,26 +923,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
               <button type="button" className="st-tool st-tool-word" aria-label="Duplicate" title={withKey("Duplicate", "steps.duplicate")} onClick={act.duplicate}><Icon name="duplicate" size={16} /><span>Duplicate</span></button>
               <button type="button" className="st-tool st-tool-word" aria-label={allOff ? "Enable" : "Disable"} title={withKey(allOff ? "Enable (it runs again)" : "Disable (kept, but skipped when the agent runs)", "steps.disable")} onClick={act.disable}><Icon name="power" size={16} /><span>{allOff ? "Enable" : "Disable"}</span></button>
             </>}
-            <Menu label="More step actions" align="start" items={[
-              ...(chosen.length ? [
-                { key: "up", label: "Move up", shortcut: keyOf("steps.up"), onSelect: act.up },
-                { key: "down", label: "Move down", shortcut: keyOf("steps.down"), onSelect: act.down },
-                { key: "bp", label: "Breakpoint", description: "Stop here when debugging", shortcut: keyOf("run.breakpoint"), onSelect: () => chosen.forEach(onToggleBreakpoint) },
-              ] : []),
-              ...(breakpoints.length ? [{ key: "nobp", label: "Remove every breakpoint", shortcut: keyOf("run.clearBreakpoints"), onSelect: () => breakpoints.forEach(onToggleBreakpoint) }] : []),
-              { key: "all", label: "Select all", shortcut: keyOf("steps.all"), onSelect: () => onSelect(ids) },
-              { key: "find", label: "Find in this agent", shortcut: keyOf("steps.find"), onSelect: () => setFinding("") },
-              { key: "replace", label: "Find and replace…", shortcut: keyOf("steps.replace"), onSelect: () => setReplacing(true) },
-              ...(blocks.length ? [{ key: "fold", label: "Fold all blocks", shortcut: keyOf("steps.foldAll"), separatorBefore: true, onSelect: () => act.fold(blocks, true) }] : []),
-              ...(folded.size ? [{ key: "unfold", label: "Unfold all", shortcut: keyOf("steps.unfoldAll"), onSelect: () => onEdit(setFolded(flow, [...folded], false)) }] : []),
-              { key: "add-subflow", label: "Add a subflow…", description: "A named list of steps that Run subflow steps run", separatorBefore: true, onSelect: () => setSubDialog({}) },
-              ...(sub === null ? [flow.onError ? { key: "onerror", label: "Go to On error", description: "The steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onSelect([ON_ERROR]) } : { key: "onerror", label: "Add error steps (On error)", description: "Steps that run when an error ends the agent", separatorBefore: true, onSelect: () => onEdit(addOnError(flow), [ON_ERROR]) }] : []),
-              { key: "check", label: "Check the agent", description: "Find problems without saving", separatorBefore: true, onSelect: checkNow },
-              { key: "connections", label: "Saved connections…", description: "A connector's address and sign-in, kept once", separatorBefore: true, onSelect: () => setTool("connections") },
-              { key: "connectors", label: "Custom connectors…", description: "Import an OpenAPI, Swagger or Postman file; add a step for an operation", onSelect: () => setTool("connectors") },
-              { key: "sap", label: "Import SAP GUI recording…", description: "Turn a script recorded in SAP GUI into SAP GUI steps", onSelect: () => setTool("sap") },
-              { key: "mail", label: "Switch mail service…", description: "Turn the mail steps into another service's, e.g. Exchange to Microsoft 365", onSelect: () => setTool("mail") },
-            ]} trigger={<button type="button" className="st-tool" aria-label="More" title="More step actions"><Icon name="more" size={16} stroke={3} /></button>} />
+            <Menu label="More step actions" items={moreItems} trigger={<button type="button" className="st-tool" aria-label="More" title="More step actions"><Icon name="more" size={16} stroke={3} /></button>} />
             {finding !== null && <span className="st-find">
               <input ref={findBox} type="search" aria-label="Find in this agent" placeholder="Find in this agent" value={finding}
                 onChange={(e) => { setFinding(e.target.value); const found = findSteps(e.target.value); setHits(found); if (found.length) onSelect(found); }}
@@ -779,6 +938,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             <div className="st-seg st-view-seg" role="radiogroup" aria-label="Show the steps as">
               {([["list", "List"], ["flow", "Flow"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={view === k} className="st-seg-btn" onClick={() => setView(k)}>{t}</button>)}
             </div>
+            <ZoomBox zoom={zoom} onZoom={setZoom} onFit={view === "flow" ? () => setZoom(fitFlow(wrapRef.current?.querySelector<HTMLElement>("section.st-steps") ?? null, zoom)) : undefined} />
             {/* Editor X (improvement list 13 Nov 2026, item 5): Assistant, Record and Capture as one squared tool group */}
             <span className="st-tool-group" role="group" aria-label="Build steps">
             <button type="button" className="st-tool-text is-ai" title="Assistant: build steps from a description, or explain this agent" aria-label="Assistant" onClick={() => setAssistant("build")}><Icon name="spark" size={13} /><span className="st-tool-label">Assistant</span></button>
@@ -787,7 +947,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
               : <button type="button" className="st-tool-text is-rec" title={withKey("Record actions in a web browser or a Windows application", "steps.record")} aria-label="Record" onClick={record}><span className="st-rec-dot" aria-hidden="true" /><span className="st-tool-label">Record</span></button>}
             {capturing
               ? <span className="st-tool-busy" role="status">Capturing…</span>
-              : <Menu label="Capture" align="start" items={[
+              : <Menu label="Capture" items={[
                   { key: "web", label: "Capture a web element", description: "Click it in a browser; adds an action for it", onSelect: () => captureStep(false) },
                   { key: "desktop", label: "Capture a desktop control", description: "Hover it in a Windows application and press Ctrl+Shift+C", onSelect: () => captureStep(true) },
                 ]} trigger={<button type="button" className="st-tool-text is-cap" title="Capture a web element or a desktop control" aria-label="Capture"><Icon name="target" size={13} /><span className="st-tool-label">Capture</span></button>} />}
@@ -803,7 +963,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
                 title={n === null ? "The agent's main steps" : "Subflow " + n} onClick={() => { if (sub !== n) { setShown(n); onSelect([]); } }}>{n ?? "Main"}</button>)}
             </div>
             <button type="button" className="st-tool st-tool-word" title="Add a subflow: a named list of steps that Run subflow steps run" onClick={() => setSubDialog({})}><Icon name="plus" size={16} /><span>Subflow</span></button>
-            {sub !== null && <Menu label={"Subflow " + sub} align="start" items={[
+            {sub !== null && <Menu label={"Subflow " + sub} items={[
               { key: "rename", label: "Rename subflow…", description: "Run subflow steps follow the new name", onSelect: () => setSubDialog({ rename: sub }) },
               { key: "delete", label: "Delete subflow", description: "With its steps; " + keyOf("app.undo") + " brings it back",
                 onSelect: () => { onEditWhole(removeSubflow(whole, sub), []); setShown(null); onNotice("Deleted subflow " + sub + ". " + keyOf("app.undo") + " undoes it."); } },
@@ -836,6 +996,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             {rows.slice(0, handlerFrom).map(rowItem)}
             {!ids.length && <li><p className="st-empty-steps">No steps yet. Pick an action in the Actions panel on the left, or drag one here.</p></li>}
             <li>
+              {ids.length > 0 && <GapAdd label="at the end" onClick={() => askToAdd({ targetId: null, where: "after", label: "at the end" })} />}
               <div className={`st-marker-row${drop?.key === null ? " drop-inside" : ""}`}
                 onDragOver={(e) => over(e, null, "after")} onDragLeave={() => setDrop(null)} onDrop={(e) => dropOn(e, null, "after")}>
                 <span className="st-marker st-end">END</span>
@@ -862,6 +1023,8 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
               title="A named list of steps that Run subflow steps run, to reuse a part of this agent">Add a subflow</button>}
           </div>
         </section>
+        {view === "list" && <OverviewStrip rows={rows} problems={problemSteps} breakpoints={bpList} current={at}
+          onGo={(id) => list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: "center" })} />}
 
         {!rightHidden && <Splitter label="Resize the details panel" axis="x" grow={-1} value={rightWidth} min={260} max={680}
           measure={() => rightPanel.current?.getBoundingClientRect().width ?? 340} onChange={setRightWidth} />}
@@ -930,30 +1093,24 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
             <Button kind="plain" onClick={() => setOutMin(true)} title="Fold the output panel to a bar">Minimise</Button>
           </>}
           tabs={[{ value: "problems", label: <>Problems{problems.length > 0 && <span className="st-check st-tab-count">{problems.length}</span>}</> },
-            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }]}>
+            { value: "run", label: "Run output" }, { value: "values", label: "Debug values" }, { value: "watch", label: "Watch" }, { value: "breakpoints", label: "Breakpoints" }, { value: "timing", label: "Timing" }]}>
           <TabPanel value="problems">
-            <div role="region" aria-label="Problems">
-              <div className="st-pad st-row-tight"><Button kind="secondary" onClick={checkNow} disabled={checking}>{checking ? "Checking…" : "Check now"}</Button>
-                <span className="st-muted">Finds problems without saving; Save checks too.</span></div>
-              {!checked ? <p className="st-muted st-pad">Not checked yet.</p>
-                : problems.length === 0 ? <p className="st-pad">No problems found at the last check.</p>
-                : <ul className="st-problem-list">{problems.map((p, i) => {
-                    const row = rows.find((r) => r.kind === "step" && r.step.id === p.stepId);
-                    // a step in a list not shown now (the main steps or another subflow): name the list and offer to show it
-                    const other = !row && p.stepId ? listOf(whole, p.stepId) : undefined;
-                    return (
-                      <li key={i}>
-                        <span className="st-check">CHECK</span>
-                        <span>{row?.kind === "step" ? `Line ${row.n}: ` : other !== undefined ? (other === null ? "Main steps: " : `Subflow ${other}: `) : ""}{p.message}{p.suggestedFix ? ` (${p.suggestedFix})` : ""}</span>
-                        {row?.kind === "step" && <Button kind="plain" onClick={() => { onSelect([p.stepId!]); setRightTab("properties"); }}>Go to line {row.n}</Button>}
-                        {other !== undefined && <Button kind="plain" onClick={() => { onSelect([p.stepId!]); setRightTab("properties"); }}>Show the step</Button>}
-                      </li>
-                    );
-                  })}</ul>}
-            </div>
+            <ProblemsPanel problems={problems} checked={checked} checking={checking} onCheck={checkNow} source={analysis}
+              locate={(p) => {
+                const row = rows.find((r) => r.kind === "step" && r.step.id === p.stepId);
+                if (row?.kind === "step") return { prefix: `Line ${row.n}: `, go: `Go to line ${row.n}` };
+                // a step in a list not shown now (the main steps or another subflow): name the list and offer to show it
+                const other = p.stepId ? listOf(whole, p.stepId) : undefined;
+                return other === undefined ? { prefix: "" } : { prefix: other === null ? "Main steps: " : `Subflow ${other}: `, go: "Show the step" };
+              }}
+              onGo={(id) => { onSelect([id]); setRightTab("properties"); }} />
           </TabPanel>
           <TabPanel value="run"><RunOutput run={run} stepName={lineOf} onStop={onStop} onDebug={onDebug} /></TabPanel>
-          <TabPanel value="values"><DebugValues run={run} /></TabPanel>
+          <TabPanel value="values"><DebugValuesPanel api={api} run={run} agent={path} flow={flow} /></TabPanel>
+          <TabPanel value="watch"><WatchPanel api={api} run={run} agent={path} /></TabPanel>
+          <TabPanel value="breakpoints"><BreakpointsTab list={bpList} lineOf={lineOf} exists={(id) => listOf(whole, id) !== undefined} onChange={onBreakpoints}
+            onStep={(id) => { onSelect([id]); setRightTab("properties"); }} /></TabPanel>
+          <TabPanel value="timing"><StepTimings run={run} stepName={lineOf} onStep={(id) => { onSelect([id]); setRightTab("properties"); }} /></TabPanel>
         </Tabs>
       </section></>}
       {assistant && <AssistantDialog api={api} flow={flow} packages={packages} initial={assistant} onClose={() => setAssistant(null)}
@@ -977,15 +1134,23 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
         <p role="status">Recording actions (<strong>{recording.count}</strong>)…</p>
         <p className="st-muted">Press Stop recording in the browser or on the bar at the top right of the screen when you are done.</p>
       </Dialog>}
+      {editingBp && <BreakpointDialog step={editingBp} name={lineOf(editingBp)} list={bpList} onSave={onBreakpoints} onClose={() => setEditingBp(null)} />}
       {newVar && <VariableDialog flow={flow} preset={newVar} onClose={() => setNewVar(null)}
         onSave={(next, name) => { setNewVar(null); onEdit(newVar.then ? newVar.then(name, next) : next); }} />}
     </div>
+    {snipping && <SaveSnippetDialog api={api} clip={snipping} onClose={() => setSnipping(null)} onSaved={(n) => { setSnipping(null); onNotice("Saved the snippet " + n + "."); }} />}
     </VarsContext.Provider>
   );
 }
 
+/** The thin "+" between two step cards (Phase 1.3): a new step goes there, picked in Actions. */
+function GapAdd({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" className="st-gap-add" aria-label={"Add a step " + label} title={"Add a step " + label + ": pick it in Actions"}
+    onClick={onClick}><Icon name="plus" size={10} stroke={3} /></button>;
+}
+
 /** The parts an If or a Try can have, with buttons to add them; each new part is selected so clicked actions go in it. */
-/** Find and replace (AA's Ctrl+H) in the steps' settings: the whole agent or the selected steps; the count shows first. */
+/** Find and replace (Ctrl+H) in the steps' settings: the whole agent or the selected steps; the count shows first. */
 function ReplaceDialog({ flow, selected, onClose, onReplace }: { flow: Flow; selected: string[]; onClose: () => void; onReplace: (next: Flow, count: number) => void }) {
   const [find, setFind] = useState("");
   const [to, setTo] = useState("");
@@ -1030,7 +1195,7 @@ function BlockParts({ step, onAdd }: { step: FlowStep; onAdd: (kind: "elseIf" | 
   return <>
     <h3 className="st-prop-section">Parts</h3>
     <div className="st-row st-pad">
-      {/* G1 (AA parity): another pop-up to deal with, another trigger to watch */}
+      {/* G1: another pop-up to deal with, another trigger to watch */}
       {step.action === "core/interrupt_scope" && <Button kind="secondary" icon="plus" onClick={() => onAdd("handlers")}>Interruption</Button>}
       {triggers && <Button kind="secondary" icon="plus" onClick={() => onAdd("handlers")}>Trigger</Button>}
       {step.action === "core/if" && <>
@@ -1138,7 +1303,7 @@ function CaseValues({ flow, id, k, onEdit }: { flow: Flow; id: string; k: number
 }
 
 /**
- * A handler's settings (G1, AA parity). Watch for interruptions: its name, the condition that shows the interruption
+ * A handler's settings (G1). Watch for interruptions: its name, the condition that shows the interruption
  * (any condition, as for If: a window, an element, an image found), and how often it may respond. A trigger loop: its
  * name, the trigger (a loop type of the Trigger loop toolkit) with its own fields, and the variable for each event.
  * Both: switched off, and moved up or down (handlers are checked from the top).
@@ -1245,8 +1410,8 @@ function OnErrorProperties({ flow, onEdit }: { flow: Flow; onEdit: (next: Flow, 
 }
 
 /**
- * A Catch part's settings in AA's order (usage review item 19, 9 Nov 2026): the errors it catches, whether its steps go
- * on after one of them fails, where the error message and line number go; then ours: the whole error, a screenshot,
+ * A Catch part's settings (usage review item 19, 9 Nov 2026): the errors it catches, whether its steps go
+ * on after one of them fails, where the error message and line number go; then the whole error, a screenshot,
  * and raising the error again after its steps.
  */
 function CatchFields({ flow, id, k, onEdit }: { flow: Flow; id: string; k: number; onEdit: (next: Flow, select?: string[]) => void }) {

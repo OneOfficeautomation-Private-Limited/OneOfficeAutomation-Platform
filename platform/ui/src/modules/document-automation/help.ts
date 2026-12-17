@@ -20,7 +20,7 @@ export const HELP: Record<HelpPage, { summary: string; steps: string[] }> = {
     steps: [
       "Read the numbers at the top: today, straight through, waiting, failed.",
       "Click an item under Needs attention to go where action is needed.",
-      "Compare the last 14 days, and the straight-through rate per day.",
+      "Compare the days (7, 14, 30 or 90), and the straight-through rate per day.",
       "See which process has a review backlog or failures. Click its name to open it.",
       "Cloud cost shows when cloud opt-in is on.",
     ],
@@ -61,7 +61,7 @@ export const HELP: Record<HelpPage, { summary: string; steps: string[] }> = {
     steps: [
       "In step 1, choose a process, or click New process.",
       "In step 2, set where documents come in. Upload files to try it, even on a draft.",
-      "Keep Read e-invoice data first on for ZATCA and GST invoices.",
+      "Keep Read e-invoice data first on for e-invoices (Peppol, Factur-X, ZUGFeRD, XRechnung, ZATCA, India GST and others).",
       "In step 3, choose the document type and check its fields on the same screen.",
       "In step 6, give important fields, such as the total, a stricter threshold.",
       "Click Save draft as you go. On a live process, Save changes applies at once.",
@@ -75,7 +75,7 @@ export const HELP: Record<HelpPage, { summary: string; steps: string[] }> = {
       "Labels are the words DocFlow looks for on the page.",
       "Learned shows labels picked up from reviewers' corrections.",
       "Tick the languages on the documents. Need another? An administrator offers it in Engines, Languages.",
-      "Need a new type? Click Teach from samples and add 3 to 5 example files.",
+      "Need a new type? Click Teach from samples and add 1 to 5 example files.",
     ],
   },
   refdata: {
@@ -125,14 +125,17 @@ export const HINTS = {
   retryBelow: "Pages read with less confidence than this are read again.",
   localRetry: "A second free engine on this server. The better reading wins.",
   cloudEngine: "Reads pages that are still weak. Only with cloud opt-in on. Costs per page.",
-  processName: "A name people recognise, for example Supplier invoices KSA.",
+  secondRead: "When the rules leave fields to a person, this engine reads the document again. Its value is taken only for those fields, and only when it is found on the page; a value read with confidence never changes.",
+  processName: "A name people recognise, for example Supplier invoices.",
   watchedFolder: "DocFlow checks this folder and reads every new file.",
   ifFails: "Review: a person checks it. Reject: the document is refused. Warn: noted, nothing stops.",
   recognise: "DocFlow finds out what each document is and sends it to the matching process.",
   reviewReject: "The document is marked as rejected and nothing is delivered.",
   changeType: "Read the document again as another document type.",
-  einvoiceFirst: "Uses the invoice's own XML instead of OCR, and checks the values read against its QR code.",
-  fieldThresholds: "A field listed here goes to review under its own confidence, not the one above.",
+  einvoiceFirst: "Uses an e-invoice's own XML instead of reading the page, and checks the values read against its QR code. Choose which standards below; all by default.",
+  fieldThresholds: "A field listed here goes to review under its own level, not the one above: for example the total under 99%. "
+    + "A level can also be lower: the built-in reader is 75% sure of names it takes from a heading (supplier, provider), so set those at 70%, "
+    + "or let a Reference data lookup in step 5 confirm them.",
   wronglyAutoApproved: "Went straight through with a wrong value, so no one checked it. Keep this at 0.",
   addToTestSet: "Copies this document and its approved values into a test set, to test engines on it later.",
 };

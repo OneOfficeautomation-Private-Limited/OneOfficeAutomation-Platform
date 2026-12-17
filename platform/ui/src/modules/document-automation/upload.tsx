@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Button, Icon } from "../../components";
-import type { DocFlowApi, DocumentRow } from "./api";
+import type { DocFlowApi, DocumentRow, HeldUpload } from "./api";
 import { folderLabel } from "./dialogs";
-import { Loading, StatusChip, reportError, useLoad } from "./ui";
-
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.tif,.tiff";
+import { Loading, StatusChip, reportError, useLoad, dfHash } from "./ui";
+import { READABLE_FILES as ACCEPT } from "./formats";
 
 /**
  * Upload into one process: drop files on the box or click to choose them, check the list, then Start processing.
@@ -16,10 +15,16 @@ export function UploadFiles({ api, process, inbox = false, inputId, onAdded }:
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const add = (more: File[]) => setFiles([...files, ...more.filter((f) => !files.some((x) => x.name === f.name))]);
+  // DocFlow 4.1: files of the last upload held at intake (the others went on), and how many were sent
+  const [held, setHeld] = useState<{ sent: number; files: HeldUpload[] } | null>(null);
+  const add = (more: File[]) => { setHeld(null); setFiles([...files, ...more.filter((f) => !files.some((x) => x.name === f.name))]); };
   const start = async () => {
     setBusy(true);
-    try { await api.addDocuments(files, process.id, process.folder); setFiles([]); onAdded(); } catch (e) { reportError(e); } finally { setBusy(false); }
+    try {
+      const r = await api.addDocuments(files, process.id, process.folder);
+      setHeld(r.held?.length ? { sent: files.length, files: r.held } : null);
+      setFiles([]); onAdded();
+    } catch (e) { reportError(e); } finally { setBusy(false); }
   };
 
   return (
@@ -44,13 +49,20 @@ export function UploadFiles({ api, process, inbox = false, inputId, onAdded }:
           </div>
         </div>
       )}
-      <span className="df-small">PDF, PNG, JPG or TIFF, up to 500 pages each.</span>
+      {held && (
+        <div className="df-panel-note" role="status" aria-label="Files held at intake">
+          <span><b>{held.sent - held.files.length} of {held.sent} added.</b> Held at intake before reading:{" "}
+            {held.files.map((h, i) => <span key={h.fileName + i}>{i ? "; " : ""}<b>{h.fileName}</b> ({h.message})</span>)}.{" "}
+            <a href={dfHash() + "inbox"}>See them in the Inbox</a></span>
+        </div>
+      )}
+      <span className="df-small">PDF, pictures (PNG, JPG, TIFF, BMP, WEBP) or XML e-invoices.</span>
     </div>
   );
 }
 
 /** Where a document opens: the review when it waits for one, else its process. */
-const linkOf = (d: DocumentRow) => (d.status === "review" ? "#/review/" + encodeURIComponent(d.id) : "#/process/" + encodeURIComponent(d.processId));
+const linkOf = (d: DocumentRow) => (d.status === "review" ? dfHash() + "review/" + encodeURIComponent(d.id) : dfHash() + "process/" + encodeURIComponent(d.processId));
 
 /** The last few documents of a process, with their status, each linking to its review or the process. */
 export function RecentUploads({ api, processId, n, max = 5 }: { api: DocFlowApi; processId: string; n: number; max?: number }) {
@@ -61,7 +73,8 @@ export function RecentUploads({ api, processId, n, max = 5 }: { api: DocFlowApi;
     <section aria-label="Last uploads" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <b>Last documents</b>
       {!last.length ? <span className="df-muted">No documents yet.</span> : (
-        <table className="df-table">
+        <table className="df-table" aria-label="Last documents">
+          <thead><tr><th scope="col">File and how it came in</th><th scope="col">When</th><th scope="col" className="df-right">Status</th></tr></thead>
           <tbody>
             {last.map((d) => (
               <tr key={d.id}>

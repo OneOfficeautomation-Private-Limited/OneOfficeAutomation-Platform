@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { ApiFailure, type CrStatus, type RepoAgent, type RepoVersion, type StudioApi, errorText } from "../api/client";
 import { Button, Dialog, Field, Icon, IconTile, Menu, SidePanel, Splitter, TextInput, Tree, usePanelSize, usePersistent, type TreeNode } from "../components";
 import { Analysis, ColumnsDialog, labelText, listTime, PUBLIC_COLUMNS, PUBLIC_HIDDEN, PUBLIC_HIDDEN_KEY, sizeText, typeOf } from "./columns";
+import { VersionsDialog, type CompareHost } from "./VersionCompare";
 
 /** The server's message, with what to do when it says ("Check the address and that One CommandCenter is running."). */
 const message = errorText;
@@ -9,6 +10,9 @@ const shortName = (path: string) => path.replace(/\.flow\.json$/, "");
 /** An agent's name and its folder, as Automation shows them. */
 const nameOf = (path: string) => shortName(path).split("/").pop()!;
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
+/** The typed One CommandCenter address as a link, only when it is a web address (http or https): a "javascript:" one
+ *  must not run when clicked (code scanning, 28 Nov 2026). */
+export const webAddress = (url: string) => (/^https?:\/\//i.test(url.trim()) ? url.trim().replace(/\/+$/, "") + "/" : undefined);
 
 /**
  * Signing in to One CommandCenter, for the public agent repository. The person types their own password; Studio sends it
@@ -54,7 +58,7 @@ export function SignIn({ api, status, home, onSignedIn }: { api: StudioApi; stat
       <Field label="User name">{(id) => <TextInput id={id} autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} />}</Field>
       <Field label="Password">{(id) => <TextInput id={id} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
       {mustAccept && <label className="st-check-line"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> I have read and accept
-        the sign-in notice of One CommandCenter (<a href={url.replace(/\/+$/, "") + "/"} target="ooa-control-room">read it</a>)</label>}
+        the sign-in notice of One CommandCenter (<a href={webAddress(url)} target="ooa-control-room" rel="noopener">read it</a>)</label>}
       <Field label="Two-step code" hint="Only if your account asks for one.">{(id) => <TextInput id={id} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
       {error && <p className="st-cr-error" role="alert">{error}</p>}
       <div className="st-cr-acts"><Button kind="primary" type="submit" disabled={busy || !url.trim() || !user.trim() || (mustAccept && !accepted)}>{busy ? "Signing in…" : "Sign in"}</Button></div>
@@ -63,11 +67,11 @@ export function SignIn({ api, status, home, onSignedIn }: { api: StudioApi; stat
 }
 
 /** The repository's folders as a tree, from the agents' paths (the root is "Agents", as on the Private tab). */
-function folderTree(paths: string[]): TreeNode {
+function folderTree(paths: string[], folders: string[] = []): TreeNode {
   const root: TreeNode = { id: "", label: "Agents", children: [] };
-  for (const p of paths) {
+  for (const p of [...paths.map(folderOf), ...folders]) {
     let at = root;
-    const parts = folderOf(p).split("/").filter(Boolean);
+    const parts = p.split("/").filter(Boolean);
     parts.forEach((name, i) => {
       const id = parts.slice(0, i + 1).join("/");
       let next = at.children!.find((c) => c.id === id);
@@ -82,7 +86,7 @@ const FOLDER_ICON = (sel: boolean) => <span style={{ color: sel ? "#ffffff" : "#
 
 /**
  * The Public tab of the Automation page: One CommandCenter agent repository, laid out as the Private tab (since 1 Nov
- * 2026, as AA's Public workspace mirrors Private): the folders on the left, the chosen folder's sub-folders and agents on
+ * 2026, Public mirrors Private): the folders on the left, the chosen folder's sub-folders and agents on
  * the right. Check out an agent to get a private copy at the same folder path in the workspace (others cannot check it
  * in meanwhile); check it back in from the agent's Check in button. A search looks through every folder.
  */
@@ -90,7 +94,7 @@ const FOLDER_ICON = (sel: boolean) => <span style={{ color: sel ? "#ffffff" : "#
 export type RepoRequest = { act: "checkout" | "clone" | "copy"; path: string };
 
 /**
- * Copy to Private (AA's Copy): the agent's latest version becomes a new agent of your own, in your Private workspace, at
+ * Copy to Private: the agent's latest version becomes a new agent of your own, in your Private workspace, at
  * the name and folder chosen; nothing changes in the repository. Names stay unique across Public and Private.
  */
 export function CopyToPrivate({ api, path, onClose, onCopied }: { api: StudioApi; path: string; onClose: () => void; onCopied: (local: string, note: string) => void }) {
@@ -121,9 +125,13 @@ export function CopyToPrivate({ api, path, onClose, onCopied }: { api: StudioApi
 const publicViews = new WeakMap<object, { folder: string; expanded: string[] }>();
 const publicViewOf = (api: object) => { let v = publicViews.get(api); if (!v) { v = { folder: "", expanded: [""] }; publicViews.set(api, v); } return v; };
 
-export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOpenLocal, request, onRequestDone, onNotice, onError }:
+export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOpenLocal, request, onRequestDone, onCount, onNotice, onError, compare }:
   { api: StudioApi; status: CrStatus; home: string; onStatus: (s: CrStatus) => void; onCheckOut: (repoPath: string, local?: string, mine?: boolean, version?: number) => Promise<void>;
+    /** Phase 2.9: what Versions needs to compare with the copy open in the editor and to open a step there. */
+    compare?: CompareHost;
     onOpenLocal: (local: string, note: string) => Promise<void>; request?: RepoRequest | null; onRequestDone?: () => void;
+    /** The count line for the page's header, as the console's Public tab: "195 agents · 23 folders". */
+    onCount?: (text: string) => void;
     onNotice: (text: string) => void; onError: (e: unknown) => void }) {
   const [q, setQ] = useState("");
   const [list, setList] = useState<{ agents: RepoAgent[]; mapping: Record<string, string> } | null>(null);
@@ -148,8 +156,18 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
   const [foldersWidth, setFoldersWidth] = usePanelSize("public.folders");
   const foldersPanel = useRef<HTMLElement | null>(null);
   const [hiddenCols, setHiddenCols] = usePersistent<string[]>(PUBLIC_HIDDEN_KEY, PUBLIC_HIDDEN);
+  const [deep, setDeep] = usePersistent("public.subfolders", true);
   const [choosingCols, setChoosingCols] = useState(false);
-  const tree = useMemo(() => folderTree((list?.agents ?? []).map((a) => a.path)), [list]);
+  // the repository's own folders too, so an empty folder shows and counts as on the console's Public tab (fix list 27 Nov)
+  const [repoFolders, setRepoFolders] = useState<string[]>([]);
+  useEffect(() => { if (status.connected) api.crFolders().then(setRepoFolders, () => setRepoFolders([])); }, [api, status.connected, list]);
+  const tree = useMemo(() => folderTree((list?.agents ?? []).map((a) => a.path), repoFolders), [list, repoFolders]);
+  useEffect(() => {
+    if (!list || q.trim()) return;
+    const folders = (n: TreeNode): number => (n.children ?? []).reduce((k, c) => k + 1 + folders(c), 0);
+    const n = list.agents.length, f = folders(tree);
+    onCount?.(n + (n === 1 ? " agent" : " agents") + " · " + f + (f === 1 ? " folder" : " folders"));
+  }, [list, tree]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!status.connected) return;
     const t = setTimeout(() => { api.crRepo(q.trim()).then((r) => { setList(r); setFailed(null); }, (e) => setFailed(message(e))); }, q ? 250 : 0);
@@ -185,7 +203,8 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
   // with a search, every match in the repository; otherwise the chosen folder's agents (its sub-folders are in the tree
   // only, improvement list 13 Nov 2026, item 2)
   const subfolders: TreeNode[] = [];
-  const agents = (list?.agents ?? []).filter((a) => q || folderOf(a.path) === here.id);
+  // fix list 27 Nov, item 3b: Include subfolders, on unless turned off, as the console's Public tab, so both count the same
+  const agents = (list?.agents ?? []).filter((a) => q || (deep ? !here.id || a.path.startsWith(here.id + "/") : folderOf(a.path) === here.id));
   const openFolder = (id: string) => { setFolder(id); setExpanded(new Set([...expanded, ...id.split("/").map((_, i, all) => all.slice(0, i).join("/"))])); };
   const shownCols = PUBLIC_COLUMNS.filter((c) => !hiddenCols.includes(c.key));
   const cols = shownCols.length + (q ? 3 : 2);
@@ -206,14 +225,20 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
   };
   return (
     <div className="st-cr">
-      <div role="toolbar" aria-label="Agent Repository" className="st-items-bar">
-        <span className="st-items-count" aria-live="polite">{list ? agents.length + (agents.length === 1 ? " agent" : " agents") : ""}</span>
-        {!status.sameServer && <span className="st-items-count" title={status.url ?? undefined}>Signed in as {me}</span>}
-        <input className="ui-input st-cr-search" type="search" aria-label="Search the agent repository" placeholder="Search the agent repository" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button>
-        <button type="button" className="st-tool" aria-label="Refresh" title="Refresh" onClick={reload}><Icon name="loop" size={15} /></button>
-        {status.sameServer ? <span className="st-muted">Signed in through One CommandCenter</span>
-          : <Button kind="plain" onClick={async () => { try { onStatus(await api.crDisconnect()); setList(null); onNotice("Signed out of One CommandCenter."); } catch (e) { onError(e); } }}>Sign out</Button>}
+      {/* fix list 27 Nov, leftover 2: the console's list tools (search, Include subfolders, then Columns and Refresh on the right) */}
+      <div className="cc-list-tools cc-pane-tools">
+        <div className="cc-list-filters" role="group" aria-label="Filters">
+          <span className="cc-list-search"><input className="ui-input" type="search" aria-label="Search the agent repository" placeholder={"Search in " + (here.id ? here.label : "Agents")} value={q} onChange={(e) => setQ(e.target.value)} /></span>
+          <label className={"cc-chip-check" + (deep ? " is-on" : "")}><input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Include subfolders</label>
+          <span className="cc-list-count" aria-live="polite">{list ? agents.length + (agents.length === 1 ? " agent" : " agents") + " shown" : ""}</span>
+        </div>
+        <div className="cc-list-right" role="toolbar" aria-label="Agent Repository">
+          {status.sameServer ? <span className="st-muted">Signed in through One CommandCenter</span>
+            : <><span className="st-muted" title={status.url ?? undefined}>Signed in as {me}</span>
+              <Button kind="plain" onClick={async () => { try { onStatus(await api.crDisconnect()); setList(null); onNotice("Signed out of One CommandCenter."); } catch (e) { onError(e); } }}>Sign out</Button></>}
+          <Button kind="plain" onClick={() => setChoosingCols(true)}>Columns</Button>
+          <button type="button" className="st-tool" aria-label="Refresh" title="Refresh" onClick={reload}><Icon name="loop" size={15} /></button>
+        </div>
       </div>
       {failed && <p className="st-cr-error" role="alert">{failed}</p>}
       <div className="st-page-body">
@@ -239,9 +264,10 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
                     {q && <td>{folderOf(a.path)}</td>}
                     {shownCols.map((c) => <td key={c.key} className={c.key === "changed" ? "st-col-changed" : undefined}>{cell(c.key, a, mine)}</td>)}
                     <td className="st-cr-row-acts">
-                      {(!a.locked_by || mine) && <Button kind="secondary" onClick={async () => { try { await onCheckOut(a.path, local, mine); reload(); } catch (e) { onError(e); } }}>
-                        {mine ? "Open my copy" : "Check out"}</Button>}
+                      {/* the row's actions in its ⋮, as the console's Public list (fix list 27 Nov, leftover 2) */}
                       <Menu label={nameOf(a.path) + " menu"} align="end" items={[
+                        ...(!a.locked_by || mine ? [{ key: "checkout", label: mine ? "Open my copy" : "Check out", description: mine ? "Your checked-out copy, in your workspace" : "To change it in your Private workspace, then check it in",
+                          onSelect: async () => { try { await onCheckOut(a.path, local, mine); reload(); } catch (e) { onError(e); } } }] : []),
                         { key: "versions", label: "Versions", onSelect: async () => { try { setVersions({ agent: a, list: await api.crVersions(a.path) }); } catch (e) { onError(e); } } },
                         ...(!local ? [{ key: "clone", label: "Clone (read-only)", description: "A copy to look at; it follows the repository", onSelect: () => clone(a.path) }] : []),
                         { key: "copy", label: "Copy to Private…", description: "A new agent of your own, from the latest version", onSelect: () => setCopying(a.path) },
@@ -260,17 +286,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
           </table>
         </div>
       </div>
-      {versions && (
-        <Dialog open onClose={() => setVersions(null)} title={"Versions of " + shortName(versions.agent.path)} width={620}
-          footer={<Button kind="secondary" onClick={() => setVersions(null)}>Close</Button>}>
-          <table className="st-table">
-            <thead><tr><th scope="col">Version</th><th scope="col">By</th><th scope="col">When</th><th scope="col">What changed</th></tr></thead>
-            <tbody>{versions.list.map((v) => (
-              <tr key={v.version}><td>v{v.version}{v.version === versions.agent.production_version && <strong> · live</strong>}</td><td>{v.author}</td>
-                <td>{v.created ? new Date(v.created).toLocaleString() : ""}</td><td>{v.comment}</td></tr>))}</tbody>
-          </table>
-        </Dialog>
-      )}
+      {versions && <VersionsDialog api={api} agent={versions.agent} list={versions.list} local={localOf(versions.agent.path)} host={compare} onClose={() => setVersions(null)} />}
       {choosingCols && <ColumnsDialog columns={PUBLIC_COLUMNS} hidden={hiddenCols} onChange={setHiddenCols} onClose={() => setChoosingCols(false)} />}
       {copying && <CopyToPrivate api={api} path={copying} onClose={() => setCopying(null)}
         onCopied={(local, note) => { setCopying(null); reload(); onOpenLocal(local, note).catch(onError); }} />}
@@ -306,18 +322,33 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
 }
 
 /**
- * An agent the checked-in agent runs, for the dependency review (as AA's Review dependencies): a new one goes in with
+ * An agent the checked-in agent runs, for the dependency review (Review dependencies): a new one goes in with
  * it (it cannot run without it), one checked out to the person may go in too, and one already in the repository is shown.
  */
 export type CheckInDep = { path: string; name: string; status: string };
 const DEP_STATUS: Record<string, string> = { new: "New: checked in with it", checked_out: "Checked out to you", checked_out_edited: "Checked out to you, edited",
   checked_in: "Already in the repository", linked: "Already in the repository", edited: "Edited, not checked out: check it out first" };
 
-/** Check in: the agent (or several items) becomes a new version in the repository; signs in first when needed. */
-export function CheckInDialog({ api, name, status, home, deps = [], onStatus, onClose, onCheckIn }:
+/**
+ * Check in: the agent (or several items) becomes a new version in the repository; signs in first when needed. Phase 4.4:
+ * Suggest beside "What changed" asks the AI assistant for the note (only on a click; the text stays editable); when it
+ * cannot be offered there is no button, only the reason on hover.
+ */
+export function CheckInDialog({ api, name, status, home, deps = [], onStatus, onClose, onCheckIn, onSuggest, suggestOff }:
   { api: StudioApi; name: string; status: CrStatus; home: string; deps?: CheckInDep[]; onStatus: (s: CrStatus) => void; onClose: () => void;
-    onCheckIn: (comment: string, live: boolean, withDeps: string[]) => Promise<void> }) {
+    onCheckIn: (comment: string, live: boolean, withDeps: string[]) => Promise<void>;
+    /** Writes the note for what changed (names only, never values); given only when Suggest may be offered. */
+    onSuggest?: () => Promise<string>;
+    /** Why Suggest is not offered (no model allowed, AI switched off, several items), shown on hover instead of the button. */
+    suggestOff?: string }) {
   const [comment, setComment] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+  const suggest = async () => {
+    if (!onSuggest) return;
+    setSuggesting(true); setSuggestError(null);
+    try { setComment(await onSuggest()); } catch (e) { setSuggestError(message(e)); } finally { setSuggesting(false); }
+  };
   const [live, setLive] = useState(false);
   const [busy, setBusy] = useState(false);
   const optional = (d: CheckInDep) => d.status === "checked_out" || d.status === "checked_out_edited";
@@ -335,8 +366,15 @@ export function CheckInDialog({ api, name, status, home, deps = [], onStatus, on
         : <>
             <p className="st-muted">To {status.url}, as {status.user?.username}. Unsaved changes are saved first.</p>
             <Field label="What changed" hint="Shown in the version history.">{(id) =>
-              <TextInput id={id} value={comment} placeholder="What changed in this version?" onChange={(e) => setComment(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !busy) send(); }} />}</Field>
+              <div className="st-suggest-row">
+                <TextInput id={id} value={comment} placeholder="What changed in this version?" onChange={(e) => setComment(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !busy) send(); }} />
+                {onSuggest && !suggestOff && <Button kind="secondary" icon="stars" onClick={suggest} disabled={suggesting || busy}
+                  title="The AI assistant writes it from what changed: step names and commands and the names of changed fields, never their values. You can edit it.">
+                  {suggesting ? "Suggesting…" : "Suggest"}</Button>}
+                {suggestOff && <span className="ui-info st-suggest-off" tabIndex={0} role="note" title={suggestOff} aria-label={"Suggest is not offered: " + suggestOff}>i</span>}
+              </div>}</Field>
+            {suggestError && <p className="st-cr-error" role="alert">{suggestError}</p>}
             <label className="st-check-line"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Make this the live version (runs, schedules and triggers use it from now on)</label>
             <p className="ui-field-hint">Leave it off to add a new version only; the live version can be changed later in One CommandCenter. An agent's first version is always live. With approval before production switched on, ticking it sends a request instead.</p>
             {deps.length > 0 && <fieldset className="st-deps">

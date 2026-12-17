@@ -26,7 +26,7 @@ Triggers that live inside an agent (trigger loops, interrupt rules) are in [docu
 
 ## 1. Schedules
 
-A schedule (Manage > Schedules) starts the live production version of one agent at set times.
+A schedule (Run > Schedules) starts the live production version of one agent at set times.
 
 | Field | Rule |
 | --- | --- |
@@ -96,6 +96,36 @@ A preview of the next times (`POST /api/schedules/preview`, needs `schedules.vie
 and returns `next_runs`, each with `time` (UTC), `local` (in the time zone, with its offset) and `holiday` (skipped by
 the calendar). Nothing is stored.
 
+Since 29 Nov 2026:
+
+- **The timing changes in place**: `PUT /api/schedules/{id}` with `kind` (and `every_minutes`, `at_time`, `days`,
+  `rule`, `time_zone` as for a new schedule) checks it the same way, works out the next run again (an enabled schedule)
+  and audits the old and new timing (`schedule.timing`). The agent and where it runs still change by a copy.
+- **Overlaps**: `POST /api/schedules/conflicts` takes a draft's timing with `device_id` or `pool_id`, `bot_path` and its
+  own `id` (left out of the comparison) and lists up to 20 times in the next 7 days (`days_ahead` 1-14) when its runs
+  would overlap another enabled schedule's on the same runner or pool; each run is taken to last as long as its
+  agent's last 20 finished runs on average (10 minutes when it has none). The console warns under **Next runs**.
+- **History**: `GET /api/schedules/{id}/history?limit=` (1-200, default 50) lists the runs the schedule started
+  (`source` `schedule:<id>`) and, from the audit trail, the times it skipped (holiday, missed time, run still going), a
+  start that failed, and timing changes, newest first. **Open** shows it.
+- **One run skipped or moved** (step 4 of the pending list): the timing stays as it is; only that run changes.
+  - `GET /api/schedules/{id}/upcoming?count=` (1-30, default 10) lists the next runs as they will happen. Each has
+    `time`, `local` and `holiday`. A skipped run has `change: "skipped"`. A moved run is listed at its new time with
+    `change: "moved"` and `moved_from`. Both carry `change_id`, `reason` and `by`.
+  - `POST /api/schedules/{id}/run-changes` takes `change` (`skip` or `move`), `at` (one of the schedule's own next runs,
+    within 90 days), `to` for a move (a later time, within 90 days) and an optional `reason` (up to 500 characters).
+    With `check: true` nothing is stored; it returns only the other schedules a move would overlap on the same runner or
+    pool. The schedule's next run is worked out again. A run can have one change at a time.
+  - `DELETE /api/schedules/{id}/run-changes/{change}` undoes a change.
+  - A schedule that repeats every few minutes has no single runs to change (`can_change: false`); disable it instead.
+  - Changing the timing drops that schedule's run changes (they belonged to the old timing). Once both times of a change
+    have passed it is removed; the history keeps it from the audit trail (`schedule.run_skip`, `schedule.run_move`,
+    `schedule.run_undo`).
+  - A moved run follows the schedule's other rules at its new time: a holiday calendar date still skips it, and the
+    rules for missed times and overlapping runs apply.
+  - In the console, **Open** a schedule: **Upcoming runs** has **Skip**, **Move…** and **Undo** per run, a **Why** field,
+    and a warning when a move would overlap another schedule. The new time is entered in the viewer's own time.
+
 ### Monthly rules
 
 Parts separated by `;`, stored the tidy way (for example `days=1,15,last;every=3;start=2026-11`):
@@ -108,8 +138,7 @@ Parts separated by `;`, stored the tidy way (for example `days=1,15,last;every=3
 | `start=2026-11` | The month counting starts from (default: the month the schedule is made; stored when `every` is more than 1) |
 | `missing=skip` or `missing=last` | A day the month does not have (31 in April) is skipped (default), or runs on the month's last day |
 
-Skipping a missing day is what UiPath's (Quartz) triggers and Blue Prism's Scheduler do by default; Blue Prism also
-offers the last day, which is `missing=last`. A `fifth` weekday is skipped in months with only four.
+Skipping a missing day is the default; the month's last day instead is `missing=last`. A `fifth` weekday is skipped in months with only four.
 
 ### Cron expressions
 
@@ -142,7 +171,7 @@ from that moment; disabling clears it.
 
 ## 5. Triggers: common rules
 
-A trigger (Manage > Triggers) starts the live production version of an agent when an event happens.
+A trigger (Run > Triggers) starts the live production version of an agent when an event happens.
 
 | Field | Rule |
 | --- | --- |
@@ -267,6 +296,38 @@ The list also shows where each kind is evaluated, whether it is Windows only, th
 fired. A successful start increases the count and clears the error; a refused start (no live version, licence,
 disabled runner …) keeps the error ("Could not start the agent: …").
 
+**Failing triggers are switched off.** With the setting `trigger_max_failures` (0 = never, the default), a trigger
+whose last runs all failed that many times in a row is paused, with the reason as its last error ("Switched off after
+n failed runs in a row"). The setting `trigger_failure_grace_days` (0-30, default 0) adds a grace period: the trigger
+is paused only when the first of those failed runs started at least that many days ago. A trigger that fails often but
+only for a short time, for example while a system it reads is down for a day, keeps running. The time is the
+`created` time of the first failed run after the last run that did not fail. Both settings are under Settings > Runner
+Machines > Runs, triggers and work queues. The pause is in the Audit Trail (`trigger.switched_off`). Every kind of
+trigger counts (follow-up B1): a run belongs to a trigger by its source (`trigger:`, `webhook:` and `file:` carry the
+trigger's id, so runs from before the trigger history count too) or by the trigger's History (below), which also holds
+the runs a mail rule started for it. Runs started by hand or on a schedule for the same agent never count. A firing
+whose run could not start is not a failed run; History shows it.
+
+### 11.1 Trigger history (Phase 3.9)
+
+Every time a trigger fires, One CommandCenter keeps one row in `trigger_firings`: the time, the outcome (`started`
+with the run id, or `failed` with the error text), and the source (for example `webhook:ID`, `file:ID`, `trigger:ID`
+or `mail-rule:RULE-ID`). Every kind passes through the same start, so webhooks, runner triggers, polled triggers,
+mail rules and module triggers (Document Automation) are all kept. The event's own data is not kept, as it can hold
+personal data; the run keeps its inputs. Calls refused before the start (an unknown webhook or a wrong secret) are in
+the Audit Trail only, so bad calls cannot fill the table. A failed start is also audited as `trigger.fire` with result
+`failed`.
+
+- `GET /api/triggers/{id}/history?limit&offset&outcome` returns `firings` (newest first, at most 200 a page, 50 by
+  default) with the run's status, end time and duration joined, `total` for the filter, and `started`, `failed` and
+  `days` for the summary. It needs `triggers.view` and view access to the agent's folder.
+- The trigger dialog has two tabs, **Details** and **History**. History lists time, outcome, run (a link to it in Agent
+  Activity), run status, duration and problem, with an outcome filter, pages of 50 and the line "Started N · Failed N in
+  the last 90 days". In the list, **Times fired** and **Last problem** open the History tab.
+- Rows are removed after `trigger_history_retention_days` (default 90, 0-36500, 0 = kept always) with the other
+  history, once an hour; deleting a trigger deletes its history; a tenant move carries it with `--with-history`. A run
+  removed by its own retention leaves its row with an empty run status.
+
 ## 12. Studio's local triggers
 
 OneAgentStudio has its own Triggers panel for development, separate from One CommandCenter's: file arrives in a
@@ -281,12 +342,14 @@ recent activity.
 | See schedules and calendars | `schedules.view` |
 | Create, change, enable, disable, delete schedules and calendars; hand over | `schedules.manage` |
 | See triggers | `triggers.view` |
+| See a trigger's history | `triggers.view` and view access to its agent's folder |
 | Create, change, pause, resume, delete triggers | `triggers.manage` |
 
 Audited actions include `schedule.create`, `schedule.update`, `schedule.enable`, `schedule.disable`,
-`schedule.bulk_*`, `schedule.delete`, `schedule.fire`, `schedule.skip_holiday`, `calendar.save`, `calendar.delete`,
+`schedule.bulk_*`, `schedule.delete`, `schedule.fire`, `schedule.skip_holiday`, `schedule.timing`,
+`schedule.run_skip`, `schedule.run_move`, `schedule.run_undo`, `calendar.save`, `calendar.delete`,
 `trigger.create`, `trigger.update`, `trigger.enable`, `trigger.disable`, `trigger.delete`, `trigger.fire` (denied
-webhooks), and every credential read by a trigger. A runner used by a schedule or trigger cannot be removed, and an
+webhooks, and starts that failed), and every credential read by a trigger. A runner used by a schedule or trigger cannot be removed, and an
 agent used by one cannot be deleted.
 
 ## Related documents

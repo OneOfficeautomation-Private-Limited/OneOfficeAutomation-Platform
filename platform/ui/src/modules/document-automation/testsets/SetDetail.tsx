@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { Button, Dialog, Icon } from "../../../components";
 import type { Combo, DocFlowApi, SetRun, TestSetItem } from "../api";
 import { Chip, Empty, FilterBar, Loading, reportError, useLoad } from "../ui";
+import { ImproveDialog } from "./ImproveDialog";
 import { ItemDialog } from "./ItemDialog";
 import { RunDialog } from "./RunDialog";
 import { RunResults } from "./RunResults";
-import { day, engineChoices, pct, topResult, value } from "./format";
+import { day, engineChoices, live, pct, topResult, value } from "./format";
 
 /** How often a running test is looked at again. */
 export const POLL_MS = 2000;
@@ -23,8 +24,10 @@ export function SetDetail({ api, setId }: { api: DocFlowApi; setId: string }) {
   const [editing, setEditing] = useState<TestSetItem | "new" | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [improving, setImproving] = useState(false);
   const shownId = runId ?? runs?.[0]?.id ?? null;
   const run = usePolledRun(api, setId, shownId, () => { reloadRuns(); reload(); });
+  const [stopAsked, setStopAsked] = useState<string | null>(null);   // the run a Stop was asked for, until it says stopping
   if (!data) return <Loading />;
 
   const [set, types, engines] = data;
@@ -48,6 +51,13 @@ export function SetDetail({ api, setId }: { api: DocFlowApi; setId: string }) {
   const drop = async () => {
     try { await api.deleteTestSet(set.id); location.hash = "#/testlab/sets"; } catch (e) { reportError(e); }
   };
+  /** Stop (DocFlow 4.0): the document being read finishes, what is done is kept; the page keeps updating until it says Stopped. */
+  const stop = async () => {
+    if (!run) return;
+    setStopAsked(run.id);
+    try { await api.stopSetRun(set.id, run.id); } catch (e) { setStopAsked(null); reportError(e); }
+  };
+  const running = live(run);
 
   return (
     <div className="df-stack">
@@ -59,15 +69,22 @@ export function SetDetail({ api, setId }: { api: DocFlowApi; setId: string }) {
         </div>
         <span className="df-grow" />
         <Button kind="plain" onClick={() => setDeleting(true)}>Delete set</Button>
-        <Button kind="run" icon="play" disabled={!items.length || run?.status === "running"} onClick={() => setChoosing(true)}>Run test</Button>
+        <Button disabled={!(runs?.length) || running} title="Clearer field instructions from what the last run read wrong" onClick={() => setImproving(true)}>Improve with AI</Button>
+        <Button kind="run" icon="play" disabled={!items.length || running} onClick={() => setChoosing(true)}>Run test</Button>
       </div>
+
+      {/* a run under way first (board "DDI · Test lab A"): its progress and Stop above the documents */}
+      {run && running && <RunResults run={run} name={choices.name} fieldLabel={fieldLabel} items={items.length} onStop={stop} stopping={stopAsked === run.id} />}
 
       <Items items={items} setId={set.id} api={api} fieldLabel={fieldLabel} onAdd={() => setEditing("new")} onEdit={setEditing} onRemove={remove} />
 
-      {run && <RunResults run={run} name={choices.name} fieldLabel={fieldLabel} />}
+      {run && !running && <RunResults run={run} name={choices.name} fieldLabel={fieldLabel} items={items.length} />}
       {(runs?.length ?? 0) > 0 && <PastRuns runs={runs!.map((r) => (r.id === run?.id ? run : r))} shown={shownId} name={choices.name} onOpen={setRunId} />}
 
-      {editing && <ItemDialog item={editing === "new" ? null : editing} fields={fields} onSave={saveItem} onClose={() => setEditing(null)} />}
+      {editing && <ItemDialog item={editing === "new" ? null : editing} fields={fields} onSave={saveItem} onClose={() => setEditing(null)}
+        onRead={async (file) => Object.fromEntries((await api.runTest(file, set.docType, "auto", null)).rows.filter((r) => r.key && r.a !== "—").map((r) => [r.key!, r.a]))} />}
+      {improving && <ImproveDialog api={api} setId={set.id} runId={shownId ?? undefined} onClose={() => setImproving(false)}
+        onApplied={() => { setImproving(false); reload(); setChoosing(true); }} />}
       {choosing && <RunDialog ocr={choices.ocr} extraction={choices.extraction} onRun={start} onClose={() => setChoosing(false)} />}
       <Dialog open={deleting} onClose={() => setDeleting(false)} title="Delete test set?" width={440}
         footer={<><Button onClick={() => setDeleting(false)}>Cancel</Button><Button kind="danger" onClick={drop}>Delete</Button></>}>
@@ -91,7 +108,7 @@ function usePolledRun(api: DocFlowApi, setId: string, runId: string | null, onDo
         const r = await api.setRun(setId, runId);
         if (!live) return;
         setRun(r);
-        if (r.status === "running") { wasRunning = true; timer = setTimeout(look, POLL_MS); } else if (wasRunning) onDone();
+        if (r.status === "running" || r.status === "stopping") { wasRunning = true; timer = setTimeout(look, POLL_MS); } else if (wasRunning) onDone();
       } catch (e) { if (live) reportError(e); }
     };
     void look();
@@ -153,7 +170,7 @@ function PastRuns({ runs, shown, name, onOpen }: { runs: SetRun[]; shown: string
                   <td className="df-num">{day(r.createdAt)}</td>
                   <td className="df-muted">{r.combos.map((c) => `${name(c.ocr)} + ${name(c.extraction)}`).join(" · ")}</td>
                   <td className="df-right df-num">{pct(top?.fieldAccuracy)}</td>
-                  <td>{r.status === "running" ? <Chip tone="info">Running</Chip> : r.status === "failed" ? <Chip tone="bad">Failed</Chip> : <Chip tone="ok">Done</Chip>}</td>
+                  <td>{live(r) ? <Chip tone="info">{r.status === "stopping" ? "Stopping" : "Running"}</Chip> : r.status === "failed" ? <Chip tone="bad">Failed</Chip> : r.status === "stopped" ? <Chip tone="mute">Stopped</Chip> : <Chip tone="ok">Done</Chip>}</td>
                   <td className="df-right">{r.id === shown ? <span className="df-small">Shown above</span>
                     : <Button kind="plain" aria-label={`Open the run of ${day(r.createdAt)}`} onClick={() => onOpen(r.id)}>Open</Button>}</td>
                 </tr>

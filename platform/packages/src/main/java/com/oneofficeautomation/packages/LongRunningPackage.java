@@ -12,8 +12,8 @@ import java.util.function.Function;
 
 /**
  * Long-running agents (gap G36): an agent suspends until a time, a Task inbox task, a work item, another run or a call to
- * a one-time callback URL, and carries on from the same step in a new run, as UiPath's long-running workflows (Wait for
- * ... and Resume, Resume after delay) and the start / wait / continue pattern AA and Blue Prism builders make by hand.
+ * a one-time callback URL, and carries on from the same step in a new run (wait, resume, resume after a delay),
+ * instead of a start / wait / continue pattern built by hand.
  * The run ends with status Suspended while it waits, so its runner is free; One CommandCenter keeps the agent's values
  * and starts the new run when the wait is over (see RunSuspension and the control room's RunWaits).
  * <p>What is not carried: open sessions (a browser, a workbook, a file...) are refused at the wait, and Window,

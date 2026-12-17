@@ -1,0 +1,66 @@
+[
+  {
+    "name": "Try and log the error",
+    "description": "Runs the steps inside; when one fails, logs the error's code and message and goes on.",
+    "variables": [{"name": "error", "type": "Dictionary"}],
+    "steps": [
+      {"id": "s1", "action": "core/try", "children": [
+        {"id": "s2", "action": "core/comment", "args": {"text": "Put the steps that may fail here."}}
+      ], "catch": [{"codes": [], "as": "error", "children": [
+        {"id": "s3", "action": "core/log", "args": {"message": "Failed: ${error.code} ${error.message}", "level": "error"}}
+      ]}]}
+    ]
+  },
+  {
+    "name": "Loop over Excel rows",
+    "description": "Opens a workbook, reads its rows with the first row as headings, handles each row, then closes it.",
+    "variables": [
+      {"name": "workbook", "type": "File", "description": "The workbook to read."},
+      {"name": "rows", "type": "Table"},
+      {"name": "row_count", "type": "Number"},
+      {"name": "row", "type": "Record"}
+    ],
+    "steps": [
+      {"id": "s1", "action": "ooa.excel/open", "args": {"path": "$workbook"}},
+      {"id": "s2", "action": "ooa.excel/get_all_cells", "args": {"header": true}, "out": {"table": "rows", "row_count": "row_count"}},
+      {"id": "s3", "action": "core/loop", "args": {"iterator": "table_rows", "over": "$rows", "as": "row"}, "children": [
+        {"id": "s4", "action": "core/comment", "args": {"text": "Handle one row here; read a column with $row.column_name"}}
+      ]},
+      {"id": "s5", "action": "ooa.excel/close", "args": {}}
+    ]
+  },
+  {
+    "name": "Try again with a wait",
+    "description": "Tries the steps inside up to 3 times, waiting 5 seconds after each failure; stops trying after the first success.",
+    "variables": [
+      {"name": "attempt", "type": "Number"},
+      {"name": "error", "type": "Dictionary"}
+    ],
+    "steps": [
+      {"id": "s1", "action": "core/loop", "args": {"iterator": "times", "count": 3, "as": "attempt"}, "children": [
+        {"id": "s2", "action": "core/try", "children": [
+          {"id": "s3", "action": "core/comment", "args": {"text": "Put the steps to try here."}},
+          {"id": "s4", "action": "core/break"}
+        ], "catch": [{"codes": [], "as": "error", "children": [
+          {"id": "s5", "action": "core/log", "args": {"message": "Attempt ${attempt} failed: ${error.message}", "level": "warning"}},
+          {"id": "s6", "action": "core/delay", "args": {"seconds": 5}}
+        ]}]}
+      ]}
+    ]
+  },
+  {
+    "name": "Send a mail on failure",
+    "description": "Runs the steps inside; when one fails, mails the error to someone, then fails the run with the same error.",
+    "variables": [
+      {"name": "notify_to", "type": "String", "description": "Who is told when it fails."},
+      {"name": "error", "type": "Dictionary"}
+    ],
+    "steps": [
+      {"id": "s1", "action": "core/try", "children": [
+        {"id": "s2", "action": "core/comment", "args": {"text": "Put the main steps here."}}
+      ], "catch": [{"codes": [], "as": "error", "rethrow": true, "children": [
+        {"id": "s3", "action": "ooa.email/send", "args": {"to": "$notify_to", "subject": "An agent failed: ${error.code}", "body": "${error.message}"}}
+      ]}]}
+    ]
+  }
+]

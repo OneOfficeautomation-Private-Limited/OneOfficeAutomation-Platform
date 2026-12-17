@@ -128,7 +128,7 @@
   const pressKey = (el, spec) => {
     const parts = String(spec).split("+").map((s) => s.trim());
     const key = KEYS[parts[parts.length - 1].toLowerCase()] || parts[parts.length - 1];
-    const mods = { ctrlKey: parts.some((p) => /^ctrl|control$/i.test(p)), shiftKey: parts.some((p) => /^shift$/i.test(p)), altKey: parts.some((p) => /^alt$/i.test(p)) };
+    const mods = { ctrlKey: parts.some((p) => /^(?:ctrl|control)$/i.test(p)), shiftKey: parts.some((p) => /^shift$/i.test(p)), altKey: parts.some((p) => /^alt$/i.test(p)) };
     if (el.focus) el.focus();
     fire(el, "keydown", Object.assign({ key }, mods)); fire(el, "keypress", Object.assign({ key }, mods)); fire(el, "keyup", Object.assign({ key }, mods));
     if (key === "Enter" && el.form && el.tagName === "INPUT") { if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit(); }
@@ -364,7 +364,7 @@
     const keyName = (e) => [e.ctrlKey && "CTRL", e.altKey && "ALT", e.metaKey && "WIN", e.shiftKey && (e.ctrlKey || e.altKey || e.metaKey || e.key.length > 1) && "SHIFT",
       NAMES[e.key] || e.key.toUpperCase()].filter(Boolean).join("+");
     // keys that are not typing (Enter, Tab, Esc, arrows, page keys, F-keys) and shortcuts (Ctrl or Alt with a key) are
-    // steps of their own, as AA records keystrokes; text typed in the field before is recorded first, in order
+    // steps of their own; text typed in the field before is recorded first, in order
     const key = (e) => {
       if (e.repeat || /^(Control|Alt|Shift|Meta|CapsLock|Dead|Unidentified|Process)$/.test(e.key)) return;
       const t = e.target && e.target.nodeType === 1 ? e.target : document.body;

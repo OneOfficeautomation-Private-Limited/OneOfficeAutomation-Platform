@@ -14,7 +14,7 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A ready runner installer from One CommandCenter (round 4, A1), as AA's Connect local device: made from the setup
+ * A ready runner installer from One CommandCenter (round 4, A1), as Connect local device: made from the setup
  * package an administrator placed in the data folder, with Install.cmd holding the address and the person's one-time key.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -75,6 +75,9 @@ class RunnerPackageTest {
         assertTrue(RunnerPackage.skip("Install.cmd"));
         assertTrue(RunnerPackage.skip("DocFlow/config/local.env"));
         assertTrue(RunnerPackage.skip("data/master.key"));
+        assertTrue(RunnerPackage.skip("studio.lock"), "OneAgentStudio's lock belongs to this computer");
+        assertTrue(RunnerPackage.skip("update/lib/cli-0.2.1.jar"));
+        assertFalse(RunnerPackage.skip("START-STUDIO.cmd"));
         assertFalse(RunnerPackage.skip("lib/control-room-0.2.0.jar"));
     }
 }

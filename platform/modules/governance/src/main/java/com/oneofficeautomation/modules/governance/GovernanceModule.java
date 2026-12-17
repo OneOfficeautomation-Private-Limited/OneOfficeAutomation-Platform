@@ -11,10 +11,11 @@ import java.util.Set;
 
 /**
  * Governance, a feature module of One CommandCenter (docs/architecture/13-modules.md): code analysis (rules checked at
- * check-in and on demand, stored reports), folder policies (Administration > Policies: code analysis rules and AI
+ * check-in and on demand, stored reports), folder policies (Manage > Policies: code analysis rules and AI
  * guardrails per folder) and production approval (a version goes live only after someone else approves). It plugs
  * into the kernel's check-in (CheckinListener), production gate (ProductionGate) and run dispatch (Guardrails). Its
- * tables are in the kernel's frozen baseline; the setting production_approval stays the kernel's.
+ * first tables are in the kernel's frozen baseline; the setting production_approval stays the kernel's. Phase 4.13
+ * adds Monitor > AI agents ({@link AiAgents}) with the module's own tables (schema version 1).
  */
 public final class GovernanceModule implements CommandCenterModule {
     public static final String VERSION = "1.0.0";
@@ -22,6 +23,9 @@ public final class GovernanceModule implements CommandCenterModule {
     public String id() { return "governance"; }
     public String name() { return "Governance"; }
     public String version() { return VERSION; }
+
+    /** Its own tables: version 1 (Phase 4.13) the AI agent step index. */
+    public List<List<String>> schema() { return List.of(AiAgents.schema()); }
 
     public void start(ModuleContext ctx) {
         // its permissions (administrators have them all; the built-in roles named here too)
@@ -33,14 +37,20 @@ public final class GovernanceModule implements CommandCenterModule {
         ctx.provide(CodeAnalysis.class, analysis);
         ctx.provide(Policies.class, policies);
         ctx.provide(ProductionApproval.class, approvals);
+        AiAgents aiAgents = new AiAgents(ctx);
+        ctx.provide(AiAgents.class, aiAgents);
 
         // check-in: the folder's rules may block it; the new version's report is stored against today's policy
         ctx.checkinListener(new ModuleContext.CheckinListener() {
             public void before(String path, Map<String, Object> flow) { analysis.atCheckin(path, flow); }
             public void checkedIn(User by, String path, int version, Map<String, Object> flow, String comment) {
                 if (CodeAnalysis.analysable(path)) analysis.store(path, version, analysis.check(flow, analysis.policyFor(path)), by.username());
+                // Phase 4.13: the version's AI agent steps, for Monitor > AI agents (the page never reads agent files)
+                if (CodeAnalysis.analysable(path)) aiAgents.index(path, version, flow);
             }
         });
+        // live versions not looked at yet: once soon after start, then every hour (on the cluster's leader)
+        ctx.every(java.time.Duration.ofSeconds(15), java.time.Duration.ofHours(1), aiAgents::fillLive);
         // with approval before production, making a version live becomes a request someone else decides
         ctx.productionGate(new ModuleContext.ProductionGate() {
             public boolean required() { return approvals.enabled(); }
@@ -49,7 +59,7 @@ public final class GovernanceModule implements CommandCenterModule {
         // each run gets its folder's AI guardrails
         ctx.guardrails(policies::guardrailsFor);
 
-        // Administration > Policies: /api/policies
+        // Manage > Policies: /api/policies
         ctx.route("policies", (ex, u, m, route, ip) -> {
             String[] seg = route.isEmpty() ? new String[0] : route.split("/");
             Object out;
@@ -63,12 +73,21 @@ public final class GovernanceModule implements CommandCenterModule {
             ctx.sendJson(ex, 200, out);
         });
 
+        // Monitor > AI agents (Phase 4.13): GET /api/ai-agents (?days), and one agent with ?path
+        ctx.route("ai-agents", (ex, u, m, route, ip) -> {
+            if (!m.equals("GET") || !route.isEmpty()) throw ModuleContext.notFound("The route /api/ai-agents/" + route);
+            Map<String, String> q = ctx.query(ex);
+            ctx.sendJson(ex, 200, q.get("path") != null ? aiAgents.agent(u, q.get("path"), q) : aiAgents.overview(u, q));
+        });
+
         // code analysis, under the repository's routes
         ctx.route("repo/analyze", (ex, u, m, route, ip) -> {
             if (!m.equals("POST") || !route.isEmpty()) throw ModuleContext.notFound("The route /api/repo/analyze/" + route);
             Map<String, Object> b = ctx.jsonBody(ex);
             @SuppressWarnings("unchecked")
-            Object out = b.get("flow") instanceof Map<?, ?> fm ? analysis.analyzeFlow(u, (Map<String, Object>) fm) : analysis.analyze(u, (String) b.get("path"), b.getOrDefault("version", "latest"));
+            // a flow (from Studio) with the path it checks in at uses that folder's policy (Phase 2.8)
+            Object out = b.get("flow") instanceof Map<?, ?> fm ? analysis.analyzeFlow(u, (Map<String, Object>) fm, b.get("path") instanceof String p ? p : null)
+                    : analysis.analyze(u, (String) b.get("path"), b.getOrDefault("version", "latest"));
             ctx.sendJson(ex, 200, out);
         });
         ctx.route("repo/analysis", (ex, u, m, route, ip) -> {
@@ -100,5 +119,5 @@ public final class GovernanceModule implements CommandCenterModule {
         });
     }
 
-    public static List<String> routes() { return List.of("policies", "repo/analyze", "repo/analysis", "repo/policy", "repo/production-requests"); }
+    public static List<String> routes() { return List.of("policies", "repo/analyze", "repo/analysis", "repo/policy", "repo/production-requests", "ai-agents"); }
 }

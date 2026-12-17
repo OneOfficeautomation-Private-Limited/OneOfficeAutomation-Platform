@@ -38,7 +38,7 @@ public @interface Input {
     /**
      * The value OneAgentStudio writes into a step when it is added (a JSON literal), when it differs from
      * {@link #defaultValue()}. Steps saved before keep running with defaultValue, so changing to a safer default (for
-     * example overwrite off, as AA has it) never changes what an existing agent does. Empty = the same as defaultValue.
+     * example overwrite off) never changes what an existing agent does. Empty = the same as defaultValue.
      */
     String newStepDefault() default "";
     /**

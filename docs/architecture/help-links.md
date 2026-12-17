@@ -24,14 +24,65 @@ menu has none.
 
 1. A link set for the key is used as it is: first the server's `<data>/config/help-links.json`, then `OVERRIDES` in
    `platform/ui/src/shell/helpCatalogue.ts`.
-2. Otherwise one rule builds it: **docs address + version + path** and **video address + path**, where the path comes
-   from the key: `page:activity` → `pages/activity`, `command:excel.open-workbook` → `commands/excel/open-workbook`,
-   `error:RUN.INPUT_MISSING` → `errors/run-input-missing`. So a new page or command has both links on its own.
+2. Otherwise, with the **link service** (the default since 16 Dec 2026, G1): **docs address +
+   `go?k=<key>&v=<version>&kind=doc|video`** (and `&t=<name on screen>` where the link has one). The docs site's link
+   service (docs repository: `apps/docs/links/`, its README "Help links") looks the key up in a table made at each docs
+   build: every key's page from `help-keys.json`, plus `apps/docs/links/links.json` edited by hand (videos, moved
+   pages, pages not ready, names). It opens the page or the video, or shows its own **Coming soon** page with the name,
+   a link to the docs and a search. So a link is changed on the docs site, with no product release. A development
+   build's version (`1.0.0-dev`) opens the latest docs.
+3. With **direct addresses** (`help_link_mode` = `direct`, for a copy without the link service): **docs address +
+   version + path** and **video address + path**, where the path comes from the key: `page:activity` →
+   `pages/activity`, `command:excel.open-workbook` → `commands/excel/open-workbook`, `error:RUN.INPUT_MISSING` →
+   `errors/run-input-missing`. So a new page or command has both links on its own.
 
-The addresses are `https://docs.oneofficeautomation.com/` and `https://videos.oneofficeautomation.com/` (placeholders
-until those sites exist). **Settings > General > Help links** (`help_docs_base`, `help_video_base`) points them at a
-company's own copy, for servers with no internet access. The version is the server's (`/api/help-links`), so people on
-an older release open that release's documentation.
+Both open in a **new tab**. `help_video_open` = `panel` plays Video in a panel beside the page instead; it works with
+direct addresses only (the docs site does not let itself be shown inside another site), so with the link service
+Video always opens in a new tab.
+
+The docs address is `https://docs.oneofficeautomation.com/` (public since 16 Dec 2026); the video address
+`https://videos.oneofficeautomation.com/` is used with direct addresses only. **Settings > General > Help links**
+(`help_docs_base`, `help_video_base`, `help_link_mode`, `help_video_open`) points them at a company's own copy, for
+servers with no internet access; a copy of the docs build has `/go` too. The version is the server's
+(`/api/help-links`, which also sends `link_mode` and `video_open`). Docs paths of guides (What's new's `doc`) drop the
+file's number, as the docs site does: `user-guide/05-operators-guide` opens `user-guide/operators-guide`.
+
+## The Help menu (Phase 3.10, 5 Dec 2026)
+
+The **?** on the console's top bar has, in this order: **User guide**, **What's new**, **Release notes**, **Keyboard
+shortcuts**, **Get support**, **Send feedback** and **Copy support details**. Links open in a new tab. Studio's Help is
+unchanged (it already has What's new).
+
+| Item | Address | Setting (empty: the default; `off`: the item is hidden) |
+| --- | --- | --- |
+| User guide | as above, key `page:user-guide` | `help_docs_base` |
+| Release notes | `https://downloads.oneofficeautomation.com/releases/index.html#v<version>` (the downloads portal's release page, at this version's entry) | `help_release_notes_url` |
+| Get support | `https://support.oneofficeautomation.com/` | `help_support_url` |
+| Send feedback | `https://support.oneofficeautomation.com/tickets/new` (the support portal's request form; it asks to sign in) | `help_feedback_url` |
+
+The three settings are in **Settings > General > Help links**. Each is empty, `off` (any case; saved as `off`), or an
+http(s) address. `GET /api/help-links` (signed in) returns them as `release_notes_url`, `support_url` and
+`feedback_url` with the defaults filled in, so the UI shows what the server says. An older server sends none and the UI
+uses the same defaults (`DEFAULT_RELEASE_NOTES`, `DEFAULT_SUPPORT`, `DEFAULT_FEEDBACK` in `helpCatalogue.ts`).
+
+**What's new** reads `GET /api/whats-new` (signed in): the entries of `control-room/src/main/resources/console/whats-new.json`,
+in the format of Studio's list (`{date, title, text, doc}`; `doc` is a docs path, opened by the docs rule). Add entries
+there with each release, in plain words; `HelpLinksTest` checks each entry's fields and that its docs page exists. The
+dialog is Studio's `studio/WhatsNew.tsx`. The newest date a person has seen is kept per person in the browser
+(`shell/personal.ts`); entries after it are marked New and the **?** shows a dot.
+
+**Copy support details** copies short lines: product version, database schema (both from `/api/help-links`), page (the
+address after `#`), time (UTC), browser and the person's role. `/api/help-links` adds `install_id` only for
+administrators and people with `users.manage`, the same rule as `/api/license`, so only they copy it. The top bar then
+says "Support details copied · Show"; **Show** opens the text to read before sending. **Settings > About** shows the
+product version and, for administrators, the installation id, each with Copy.
+
+**New and Preview badges** (P10): a menu page in `shell/menu.ts` can carry `badge: "new" | "preview"` and `since:
+"<version>"`. Menu items (`components/Menu.tsx`) take `badge` too. Both draw the same small pill (`.ui-badge`, theme
+colour pairs that `npm run contrast` checks). "preview" shows until it is removed from the page. "new" shows only while
+the running version is of the release in `since` (its first two numbers: 0.3.0 and 0.3.2 are one release) and until the
+person opens the page; the pages opened are kept per person in the browser (`shell/pageBadges.ts`). No page has a badge
+yet.
 
 ## Changing links after a release (no rebuild, no restart)
 

@@ -1,6 +1,6 @@
 # ONEOFFICEAUTOMATION functional specification
 
-**Product:** ONEOFFICEAUTOMATION (OOA) 0.2.0, One CommandCenter, OneAgentStudio, OneRunner
+**Product:** ONEOFFICEAUTOMATION (OOA) 1.0.0, One CommandCenter, OneAgentStudio, OneRunner
 **Collection:** Functional (what each feature does, its rules, states, limits, permissions and options)
 
 ## What this covers
@@ -19,7 +19,7 @@ console where they are changed.
 
 | No. | Document | Subject |
 | --- | --- | --- |
-| 01 | [Agents and automation items](01-agents-and-automation-items.md) | Agents (task bots), headless API agents, scripts, forms, workflows, document intelligence, Prompt Skills; variables and types; inputs and outputs; child agents; triggers inside agents; versions |
+| 01 | [Agents and automation items](01-agents-and-automation-items.md) | Agents, headless API agents, scripts, forms, workflows, document intelligence, Prompt Skills; variables and types; inputs and outputs; child agents; triggers inside agents; versions |
 | 02 | [Toolkits and actions](02-toolkits-and-actions.md) | The toolkit catalogue by area, sessions, saved connections, credentials in steps, More options, conditions, error handling per step |
 | 03 | [Runs, runners and devices](03-runs-runners-and-devices.md) | Run lifecycle and states, priorities, run-as users, run modes, serverless Agent APIs, runner registration, pools, default runners, temporary runners, screen state, after-run actions, updates |
 | 04 | [Schedules and triggers](04-schedules-and-triggers.md) | Schedule kinds, holiday calendars, time zones, trigger kinds, overlaps and missed runs |
@@ -30,7 +30,6 @@ console where they are changed.
 | 09 | [AI features](09-ai-features.md) | Model Connections, budgets, masking, content check, AI governance, Prompt Skills, AI agents, web goal agent, Knowledge Q&A, AI calls tab, assistants over MCP |
 | 10 | [Users, roles, teams and security](10-users-roles-teams-and-security-features.md) | Users, built-in and custom roles, every permission, teams, sign-in, SSO, two-step sign-in, password policy, API keys, switched-off roles |
 | 11 | [Operations, audit and dashboards](11-operations-audit-and-dashboards.md) | Agent Activity pages, Home, Operations, dashboards and KPIs, Audit Trail, retention, e-mail, backups |
-| 12 | [Agent tests](12-agent-tests.md) | Test sets, cases, expectations and comparisons, scoring, history |
 | 13 | [Licensing and editions](13-licensing-and-editions.md) | Evaluation, licence files and states, seats, enforcement, SaaS subscription seats |
 | 14 | [OneAgentStudio](14-studio-features.md) | Explorer, editor views, step settings, validation, run and debug, Run from here, child agents, recorder and capture, assistant, One CommandCenter link |
 
@@ -61,7 +60,7 @@ console where they are changed.
 
 - [One CommandCenter and runner: setup and daily use](../user-guide/00-README.md)
 - [Architecture](../architecture/README.md)
-- [Command catalogue](../COMMAND_CATALOG.md) and the generated toolkit reference in [../reference/toolkits/](../reference/toolkits/)
+- [The command catalogue (research)](../research/COMMAND_CATALOG.md) and the generated toolkit reference in [../reference/toolkits/](../reference/toolkits/)
 - [Licensing](13-licensing-and-editions.md)
 - [SaaS service](../infrastructure/09-saas-and-multi-region-operations.md)
 - [Validation report](../VALIDATION_REPORT.md)

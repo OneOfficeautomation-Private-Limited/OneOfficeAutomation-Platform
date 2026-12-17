@@ -172,7 +172,7 @@ public final class Lifecycle {
         cr.require(by, "lifecycle.export", "promote agents");
         String target = String.valueOf(req.getOrDefault("target_url", "")).trim().replaceAll("/+$", "");
         if (!target.matches("^https?://[^\\s/]+(:\\d+)?(/\\S*)?$")) throw new OoaException("CR.BAD_INPUT", "target_url is the other One CommandCenter's address, e.g. https://cc-prod.example.com");
-        // Settings: agents go only to the One CommandCenters listed there (AA's and UiPath's promotion targets)
+        // Settings: agents go only to the One CommandCenters listed there (the promotion targets)
         List<String> allowed = cr.platform.promotionTargets();
         if (!allowed.isEmpty() && !allowed.contains(target.toLowerCase(Locale.ROOT))) {
             cr.audit.record(by.username(), "lifecycle.promote", "bundle", target, "not one of the promotion targets in Settings", "failed", ip);

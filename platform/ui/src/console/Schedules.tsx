@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type CrApi, type CrUser, type FlowVariable, type HolidayCalendar, type Runner, type RunnerPool, type Schedule, type SchedulePreview } from "../api/cr";
-import { AgentInputs, agentFilesBrowse, filesOf, Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom } from "../components";
+import { type CrApi, type CrUser, type FlowVariable, type HolidayCalendar, type Runner, type RunnerPool, type Schedule, type ScheduleConflicts, type ScheduleHistoryRow, type SchedulePreview, type ScheduleUpcoming, type ScheduleUpcomingRun } from "../api/cr";
+import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom,
+  FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
+import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Schedules, built as AA's scheduled automations (checked against AA's docs, UiPath's time triggers and Blue
- * Prism's Scheduler, 31 Oct 2026): schedules with what runs, where, how often, the next and last run; filters; for the
- * selected: enable, disable, run now, change owner, delete. Create in AA's order (agent, run-as, runner or pool, then
- * timing with a time zone) with UiPath's and Blue Prism's holiday calendars and rules for missed times and overlaps.
+ * Run > Schedules (reviewed 31 Oct 2026): schedules with what runs, where, how often, the next and last run; filters; for the
+ * selected: enable, disable, run now, change owner, delete. Create in order (agent, run-as, runner or pool, then
+ * timing with a time zone) with holiday calendars and rules for missed times and overlaps.
  * Laid out as the design plan's list pattern (applied 31 Oct 2026): a count, one toolbar, the selected's actions in a
  * bar only while rows are ticked, a ⋯ menu per row.
- * Review round 2 (31 Oct 2026): the last run says how it ended and opens in Agent Activity (as Blue Prism's Scheduler
- * shows the last result); the agent has its icon, as in Automation.
+ * Review round 2 (31 Oct 2026): the last run says how it ended and opens in Agent Activity; the agent has its icon, as in Automation.
  * Gap G35 (5 Nov 2026): monthly schedules (days of the month or the last day, or an ordinal weekday such as the first
- * Monday, every N months; as AA's and Blue Prism's monthly options) and cron expressions (UiPath's advanced triggers),
+ * Monday, every N months) and cron expressions,
  * with the next five times shown while the schedule is made.
  */
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -79,27 +79,42 @@ const HELP: HelpTopic = { title: "Schedules",
     { name: "Monthly", text: "On days of the month (and/or the last day), or on a weekday such as the first Monday or the last Friday, every month "
       + "or every N months. A day a month does not have (31 in April) is skipped, unless you choose to run on the month's last day instead." },
     { name: "Cron", text: "A cron expression: five fields (minute hour day month weekday, such as 0 9 * * MON-FRI) or six to seven Quartz fields "
-      + "as UiPath uses (seconds first, such as 0 0 9 ? * MON#1). Times skipped when clocks go forward run as much later; a time repeated when "
+      + "(seconds first, such as 0 0 9 ? * MON#1). Times skipped when clocks go forward run as much later; a time repeated when "
       + "clocks go back runs once." },
     { name: "Holiday calendars", text: "Named lists of dates, such as public holidays, with the days of the weekend. A schedule that uses a calendar does not run on its dates; "
       + "agents count working days with it (Date and time: Add working days, Count working days, Next working day, Is working day)." },
     { name: "Times missed and overlapping runs", text: "When creating or opening a schedule: run once for times missed while One CommandCenter was down, or "
       + "skip them; and start another run or skip this time when the previous run is still going." },
     { name: "Last run", text: "How the latest run ended and when. Click it to open that run in Agent Activity." },
-    { name: "Open", text: "Shows the schedule; you can change its name, holiday calendar, owner, run-as person and the two rules. "
-      + "To change the agent, where it runs or when, copy it as a new schedule and delete this one." },
+    { name: "Open", text: "Shows the schedule and its history; you can change its name, when it runs, its holiday calendar, owner, run-as person and "
+      + "the two rules. A warning shows when its runs would overlap another schedule's on the same runner or pool. To change the agent or where it runs, "
+      + "copy it as a new schedule and delete this one." },
     { name: "Run now", text: "Starts the schedule's agent straight away, as the schedule would. Needs permission to start runs." },
     { name: "Enable and Disable", text: "A disabled schedule keeps its settings but does not run until you enable it again." },
     { name: "Change owner", text: "Gives the selected schedules to another person; their runs then use that person's permissions and vault access." },
     { name: "Export CSV", text: "Saves the schedules shown, with where and when they run and their next and last runs, as a CSV file." },
+    { name: "Filters and Group by", text: "The line above the list names each filter in use: × takes one off, Clear all shows every schedule again. "
+      + "Group by puts the schedules under a heading per status or agent, with a count. The address keeps them, so a link opens the same list." },
   ] };
+
+/** Group by, one line each (Phase 3.1). */
+const SCHEDULE_GROUPS: GroupChoice<Schedule>[] = [
+  { key: "status", label: "Status", value: (s) => s.enabled ? "Enabled" : "Disabled" },
+  { key: "agent", label: "Agent", value: (s) => agentName(s.bot_path) },
+];
 
 export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [list, setList] = useState<Schedule[] | null>(null);
   const [runners, setRunners] = useState<Runner[]>([]);
   const [pools, setPools] = useState<RunnerPool[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState<Record<string, string>>({});
+  // the list in the address (Phase 3.1): #/schedules?q=…&state=on&agent=<path>&group=agent&page=2
+  const filters = useListState({ page: "schedules", keys: ["q", "state", "agent", "group", "page"], text: ["q"] });
+  const f = filters.values;
+  const setF = (patch: Record<string, string>) => filters.set(patch);
+  const [size, setSize] = useRowsPerPage("schedules", 50);
+  const group = groupChoice(SCHEDULE_GROUPS, f.group);
+  const [folded, fold] = useFolded(f.group);
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<null | { kind: "new"; from?: Schedule } | { kind: "edit"; s: Schedule } | { kind: "calendars" } | { kind: "owner" } | { kind: "delete" }>(null);
   const can = (p: string) => user.permissions.includes(p);
@@ -118,8 +133,9 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const shown = useMemo(() => {
     const text = (f.q ?? "").trim().toLowerCase();
     return (list ?? []).filter((s) => (!text || (s.name + " " + s.bot_path + " " + (s.created_by ?? "") + " " + (s.run_as ?? "")).toLowerCase().includes(text))
-      && (!f.state || (f.state === "on") === s.enabled) && (!f.agent || s.bot_path === f.agent));
-  }, [list, f]);
+      && choiceHas(f.state, s.enabled ? "on" : "off") && choiceHas(f.agent, s.bot_path));
+  }, [list, f.q, f.state, f.agent]);
+  const page = pageRows(shown, filters.page, size);
   const chosen = (list ?? []).filter((s) => selected.includes(s.id));
   const each = async (what: string, fn: (s: Schedule) => Promise<unknown>) => {
     let done = 0, failed: string | null = null;
@@ -138,7 +154,9 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   };
   const agents = [...new Set((list ?? []).map((s) => s.bot_path))].sort();
 
-  const filtered = Object.values(f).some(Boolean);
+  const STATES = [{ value: "on", label: "Enabled" }, { value: "off", label: "Disabled" }];
+  const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "state", label: "Status", options: STATES },
+    { key: "agent", label: "Agent", text: (v) => choicesOf(v).map(agentName).join(", ") }]);
   const enabled = (list ?? []).filter((s) => s.enabled).length;
   const setState = (s: Schedule, on: boolean) => api.bulkSchedules([s.id], on ? "enable" : "disable")
     .then(() => { onNotice((on ? "Enabled " : "Disabled ") + s.name + "."); load(); }, (e) => setError(message(e)));
@@ -153,29 +171,28 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-sched-title">
       <header className="cc-list-head">
-        <h1 id="cc-sched-title">Schedules</h1>
+        <PageTitle id="cc-sched-title" name="Schedules" />
         <HelpButton topic={HELP} /><PageIntro k="page:schedules" />
         {list && <span className="cc-list-count">{list.length} schedule{list.length === 1 ? "" : "s"} · {enabled} enabled</span>}
         <span className="ov-fill" />
         <Button kind="secondary" onClick={() => setDialog({ kind: "calendars" })}>Holiday calendars</Button>
         {manage && <Button kind="primary" onClick={() => setDialog({ kind: "new" })}>Create schedule</Button>}
-      </header>
+      </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search schedules" placeholder="Search schedules, agents, owners" value={f.q ?? ""} onChange={(e) => setF({ ...f, q: e.target.value })} /></span>
-          <span className={"cc-chip" + (f.state ? " is-on" : "")}><Select aria-label="Status" value={f.state ?? ""} onChange={(e) => setF({ ...f, state: e.target.value })}
-            options={[{ value: "", label: "Status: Any" }, { value: "on", label: "Status: Enabled" }, { value: "off", label: "Status: Disabled" }]} /></span>
-          {agents.length > 1 && <span className={"cc-chip" + (f.agent ? " is-on" : "")}><Select aria-label="Agent" value={f.agent ?? ""} onChange={(e) => setF({ ...f, agent: e.target.value })}
-            options={[{ value: "", label: "Agent: Any" }, ...agents.map((a) => ({ value: a, label: "Agent: " + agentName(a) }))]} /></span>}
-          {filtered && <Button kind="plain" onClick={() => setF({})}>Clear filters</Button>}
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search schedules" placeholder="Search schedules, agents, owners" value={f.q ?? ""} onChange={(e) => setF({ q: e.target.value })} /></span>
+          <ChoiceFilter label="Status" value={choicesOf(f.state)} onChange={(v) => setF({ state: choiceText(v) })} options={STATES} />
+          {agents.length > 1 && <ChoiceFilter label="Agent" value={choicesOf(f.agent)} onChange={(v) => setF({ agent: choiceText(v) })} options={agents.map((a) => ({ value: a, label: agentName(a) }))} />}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Schedules list tools">
+          <GroupBy choices={SCHEDULE_GROUPS} value={group?.key ?? ""} onChange={(g) => setF({ group: g })} />
           <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
           <RefreshButton onClick={load} />
         </div>
       </div>
       <div className="cc-list-panel">
+        <FilterSummary table="Schedules list" shown={shown.length} total={list?.length ?? null} noun={["schedule", "schedules"]} chips={chips} onClear={() => filters.reset(["group"])} />
         {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Schedule actions">
           <strong>{chosen.length} selected</strong>
           {manage && <>
@@ -189,12 +206,12 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
         </div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Schedules list">
-            <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((s) => selected.includes(s.id))}
-              onChange={(e) => setSelected(e.target.checked ? shown.map((s) => s.id) : [])} /></th>
+            <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((s) => selected.includes(s.id))}
+              onChange={(e) => setSelected(e.target.checked ? page.map((s) => s.id) : [])} /></th>
               <th scope="col">Status</th><th scope="col">Schedule</th><th scope="col">Agent</th><th scope="col">Runner</th><th scope="col">Repeats</th>
               <th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Owner</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {shown.map((s) => (
+              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 10, row: (s) => (
                 <tr key={s.id} className={selected.includes(s.id) ? "is-selected" : ""} onClick={rowClick(() => setDialog({ kind: "edit", s }))}>
                   <td className="cc-check"><input type="checkbox" aria-label={"Select " + s.name} checked={selected.includes(s.id)}
                     onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /></td>
@@ -207,13 +224,13 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                   <td>{s.created_by}{s.run_as && s.run_as !== s.created_by && <span className="cc-none"> · runs as {s.run_as}</span>}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + s.name} items={rowMenu(s)} /></td>
                 </tr>
-              ))}
+              ) })}
               {list && !shown.length && <tr className="is-static"><td colSpan={10} className="cc-none">{list.length ? "No schedules match." : "No schedules yet. Press Create schedule to run an agent at set times: every day, every week, every N minutes or on a calendar."}</td></tr>}
               {!list && !error && <tr className="is-static"><td colSpan={10} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {list && <div className="cc-list-pager"><span>{shown.length} of {list.length}{filtered ? " matching" : ""}</span></div>}
+        {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
       </div>
 
       {dialog?.kind === "new" && <NewSchedule api={api} from={dialog.from} defaultTz={user.default_time_zone} runners={runners} pools={pools} onClose={() => setDialog(null)} onCreated={(t) => { onNotice(t); setDialog(null); load(); }} />}
@@ -233,7 +250,7 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   );
 }
 
-/** Missed times and overlapping runs: the two rules a schedule follows (UiPath's and Blue Prism's options). */
+/** Missed times and overlapping runs: the two rules a schedule follows. */
 function RuleFields({ missed, overlap, onMissed, onOverlap }: { missed: string; overlap: string; onMissed: (v: string) => void; onOverlap: (v: string) => void }) {
   return <div className="cc-grid2">
     <Field label="Times missed while One CommandCenter was down">{(id) => <Select id={id} value={missed} onChange={(e) => onMissed(e.target.value)} options={[{ value: "once", label: "Run once for them" }, { value: "skip", label: "Skip them" }]} />}</Field>
@@ -247,7 +264,7 @@ function startInputs(x: unknown): Record<string, unknown> {
   return x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
 }
 
-/** Create schedule in AA's order: name and agent, run-as, where it runs, then when (with a time zone and holiday calendar). */
+/** Create schedule in order: name and agent, run-as, where it runs, then when (with a time zone and holiday calendar). */
 function NewSchedule({ api, from, defaultTz, runners, pools, onClose, onCreated }: { api: CrApi; from?: Schedule; defaultTz?: string; runners: Runner[]; pools: RunnerPool[];
   onClose: () => void; onCreated: (t: string) => void }) {
   const [agents, setAgents] = useState<string[]>([]);
@@ -330,6 +347,7 @@ function NewSchedule({ api, from, defaultTz, runners, pools, onClose, onCreated 
         <Field label="Skip the dates of a holiday calendar">{(id) => <Select id={id} value={v.cal} onChange={set("cal")} options={[{ value: "", label: "None" }, ...cals.map((c) => ({ value: c, label: c }))]} />}</Field>
       </div>
       <NextRuns api={api} timing={timing} />
+      <Overlaps api={api} timing={timing} bot={v.bot} device={v.where === "runner" ? v.device : ""} pool={v.where === "pool" ? v.pool : ""} />
       <RuleFields missed={v.missed} overlap={v.overlap} onMissed={(x) => setV((o) => ({ ...o, missed: x }))} onOverlap={(x) => setV((o) => ({ ...o, overlap: x }))} />
       <AgentInputs label="Inputs of the agent" inputs={vars} value={inputs} onChange={setInputs} credentials={vault} onJsonError={setBad} browse={agentFilesBrowse(files)} />
     </Dialog>
@@ -385,19 +403,32 @@ function NextRuns({ api, timing }: { api: CrApi; timing: Record<string, unknown>
   </div>;
 }
 
-/** A schedule: what can change in place (name, calendar, owner, run-as, the two rules); its timing is changed by a copy. */
-function EditSchedule({ api, s, manage, runsOn, onClose, onCopy, onSaved }: { api: CrApi; s: Schedule; manage: boolean; runsOn: string; onClose: () => void; onCopy: () => void; onSaved: (t: string) => void }) {
+/** A schedule: what can change in place (name, timing, calendar, owner, run-as, the two rules; timing since 29 Nov 2026) and its history. */
+export function EditSchedule({ api, s, manage, runsOn, onClose, onCopy, onSaved }: { api: CrApi; s: Schedule; manage: boolean; runsOn: string; onClose: () => void; onCopy: () => void; onSaved: (t: string) => void }) {
   const [v, setV] = useState({ name: s.name, cal: s.holiday_calendar ?? "", owner: s.created_by ?? "", runAs: s.run_as ?? "", missed: s.missed_runs ?? "once", overlap: s.overlap ?? "allow" });
+  const [changeTiming, setChangeTiming] = useState(false);
+  const [t, setT] = useState({ kind: s.kind ?? "daily", every: String(s.every_minutes ?? 60), at: s.at_time ?? "08:30", days: (s.days ?? "MON,TUE,WED,THU,FRI").split(",").filter(Boolean),
+    monthly: parseMonthly(s.kind === "monthly" ? s.rule : null), cron: s.kind === "cron" ? s.rule ?? "" : "0 9 * * MON-FRI", tz: s.time_zone ?? "UTC" });
+  const timing = useMemo(() => {
+    const x: Record<string, unknown> = { kind: t.kind, time_zone: t.tz.trim(), holiday_calendar: v.cal || null };
+    if (t.kind === "every") x.every_minutes = parseInt(t.every, 10); else if (t.kind !== "cron") x.at_time = t.at;
+    if (t.kind === "weekly") x.days = t.days.join(",");
+    if (t.kind === "monthly") x.rule = monthlyRule(t.monthly);
+    if (t.kind === "cron") x.rule = t.cron.trim();
+    return x;
+  }, [t, v.cal]);
+  const setTk = (k: keyof typeof t) => (e: { target: { value: string } }) => { const x = e.target.value; setT((o) => ({ ...o, [k]: x })); };
   const [cals, setCals] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.calendars().then((c) => setCals(c.map((x) => x.name)), (e) => reportMinor("the business calendars", e)); }, [api]);
   const save = () => {
-    const b: Record<string, unknown> = { name: v.name.trim(), holiday_calendar: v.cal || null, run_as: v.runAs.trim() || null, missed_runs: v.missed, overlap: v.overlap };
+    const b: Record<string, unknown> = { name: v.name.trim(), holiday_calendar: v.cal || null, run_as: v.runAs.trim() || null, missed_runs: v.missed, overlap: v.overlap,
+      ...(changeTiming ? timing : {}) };
     if (v.owner.trim() && v.owner.trim() !== s.created_by) b.owner = v.owner.trim();
     api.updateSchedule(s.id, b).then(() => onSaved("Saved " + v.name.trim() + "."), (e) => setError(message(e)));
   };
   return (
-    <Dialog open title={"Schedule " + s.name} width={640} onClose={onClose} help={<HelpLinks k="dialog:schedule" label="Schedules" />} footer={manage ? <>
+    <Dialog open title={"Schedule " + s.name} width={760} onClose={onClose} help={<HelpLinks k="dialog:schedule" label="Schedules" />} footer={manage ? <>
       <Button kind="secondary" onClick={() => api.setScheduleEnabled(s.id, !s.enabled).then(() => onSaved((s.enabled ? "Disabled " : "Enabled ") + s.name + "."), (e) => setError(message(e)))}>{s.enabled ? "Disable" : "Enable"}</Button>
       <Button kind="secondary" onClick={onCopy}>Copy as a new schedule</Button>
       <span className="st-bar-fill" /><Button kind="primary" onClick={save}>Save changes</Button></> : null}>
@@ -409,7 +440,24 @@ function EditSchedule({ api, s, manage, runsOn, onClose, onCopy, onSaved }: { ap
         <dt>Next run</dt><dd>{s.enabled ? when(s.next_run) : "Disabled"}</dd>
         <dt>Last run</dt><dd>{s.last_run ? when(s.last_run) : "Never"}</dd>
       </dl>
-      <p className="st-muted">To change the agent, where it runs or when, copy it as a new schedule and delete this one.</p>
+      <p className="st-muted">To change the agent or where it runs, copy it as a new schedule and delete this one.</p>
+      {manage && <label className="cc-switch"><input type="checkbox" role="switch" aria-label="Change when it runs" checked={changeTiming} onChange={(e) => setChangeTiming(e.target.checked)} />
+        <span className="cc-switch-track" aria-hidden="true" />Change when it runs</label>}
+      {changeTiming && <div aria-label="When it runs">
+        <div className="cc-grid2">
+          <Field label="Repeat">{(id) => <Select id={id} value={t.kind} onChange={setTk("kind")} options={[{ value: "every", label: "Every N minutes" }, { value: "daily", label: "Daily" },
+            { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }, { value: "cron", label: "Cron expression" }]} />}</Field>
+          {t.kind === "every" ? <Field label="Minutes">{(id) => <TextInput id={id} type="number" min={1} value={t.every} onChange={setTk("every")} />}</Field>
+            : t.kind === "cron" ? <Field label="Cron expression">{(id) => <TextInput id={id} mono value={t.cron} spellCheck={false} onChange={setTk("cron")} />}</Field>
+            : <Field label="Time (HH:MM)">{(id) => <TextInput id={id} value={t.at} onChange={setTk("at")} />}</Field>}
+        </div>
+        {t.kind === "weekly" && <div className="cc-inline" role="group" aria-label="Days">{DAYS.map((d) =>
+          <label key={d} className="st-check-line"><input type="checkbox" checked={t.days.includes(d)} onChange={(e) => { const on = e.target.checked; setT((o) => ({ ...o, days: on ? [...o.days, d] : o.days.filter((x) => x !== d) })); }} /> {d.charAt(0) + d.slice(1).toLowerCase()}</label>)}</div>}
+        {t.kind === "monthly" && <MonthlyFields m={t.monthly} onChange={(m) => setT((o) => ({ ...o, monthly: { ...o.monthly, ...m } }))} />}
+        <Field label="Time zone">{(id) => <TextInput id={id} value={t.tz} onChange={setTk("tz")} />}</Field>
+        <NextRuns api={api} timing={timing} />
+        <Overlaps api={api} timing={timing} bot={s.bot_path} device={s.device_id ?? ""} pool={s.pool_id ?? ""} id={s.id} />
+      </div>}
       <div className="cc-grid2">
         <Field label="Name">{(id) => <TextInput id={id} value={v.name} disabled={!manage} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
         <Field label="Skip the dates of a holiday calendar">{(id) => <Select id={id} value={v.cal} disabled={!manage} onChange={(e) => setV({ ...v, cal: e.target.value })} options={[{ value: "", label: "None" }, ...cals.map((c) => ({ value: c, label: c }))]} />}</Field>
@@ -417,16 +465,126 @@ function EditSchedule({ api, s, manage, runsOn, onClose, onCopy, onSaved }: { ap
         <Field label="Run as (empty: the owner)">{(id) => <TextInput id={id} value={v.runAs} disabled={!manage} onChange={(e) => setV({ ...v, runAs: e.target.value })} />}</Field>
       </div>
       <RuleFields missed={v.missed} overlap={v.overlap} onMissed={(x) => setV({ ...v, missed: x })} onOverlap={(x) => setV({ ...v, overlap: x })} />
+      <UpcomingRuns api={api} s={s} manage={manage} />
+      <History api={api} id={s.id} />
     </Dialog>
   );
+}
+
+/**
+ * Overlaps (29 Nov 2026): runs of other enabled schedules on the same runner or pool that this schedule's runs would
+ * overlap in the next 7 days, each run taken as long as its agent's runs usually take. Nothing shows when there are none.
+ */
+function Overlaps({ api, timing, bot, device, pool, id }: { api: CrApi; timing: Record<string, unknown>; bot: string; device: string; pool: string; id?: string }) {
+  const [c, setC] = useState<ScheduleConflicts | null>(null);
+  const key = JSON.stringify({ ...timing, bot_path: bot, device_id: device || null, pool_id: pool || null, id: id ?? null });
+  useEffect(() => {
+    let live = true;
+    if (!device && !pool) { setC(null); return; }
+    const t = setTimeout(() => api.scheduleConflicts(JSON.parse(key)).then((r) => { if (live) setC(r); }, () => { if (live) setC(null); }), 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [api, key, device, pool]);
+  if (!c || !c.conflicts.length) return null;
+  const names = [...new Set(c.conflicts.map((x) => x.schedule))];
+  return <div className="cc-nextruns" role="note" aria-label="Overlapping schedules">
+    <p className="st-alert">Its runs would overlap {names.join(", ")} on the same {pool ? "pool" : "runner"} ({c.conflicts.length}{c.conflicts.length >= 20 ? "+" : ""} times in the
+      next 7 days, taking about {c.minutes} minutes a run). Runs then wait for the runner, or are skipped when set to skip overlapping runs.</p>
+    <ol>{c.conflicts.slice(0, 3).map((x) => <li key={x.at + x.schedule_id}>{when(x.at)}: {x.schedule} at {when(x.theirs_at)}</li>)}</ol>
+  </div>;
+}
+
+/** A time as a datetime-local field holds it, in the viewer's own time (to the minute). */
+const localInput = (iso: string) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+/**
+ * Upcoming runs (29 Nov 2026, step 4 of the pending list; design A on the canvas): the schedule's next runs as they will
+ * happen. One run can be skipped or moved to another time, with a reason kept in the history; the timing stays as it is.
+ * A move shows the other schedules it would overlap before it is saved. Undo puts the run back at its own time.
+ */
+function UpcomingRuns({ api, s, manage }: { api: CrApi; s: Schedule; manage: boolean }) {
+  const [u, setU] = useState<ScheduleUpcoming | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [form, setForm] = useState<{ run: ScheduleUpcomingRun; change: "skip" | "move"; to: string; reason: string } | null>(null);
+  const [overlap, setOverlap] = useState<ScheduleConflicts["conflicts"]>([]);
+  const load = useCallback(() => api.scheduleUpcoming(s.id).then((x) => { setU(x); setError(null); }, (e) => setError(message(e))), [api, s.id]);
+  useEffect(() => { load(); }, [load]);
+  const toIso = form && form.change === "move" && form.to && !isNaN(Date.parse(form.to)) ? new Date(form.to).toISOString() : null;
+  const at = form?.run.time;
+  useEffect(() => {   // a move's overlaps with other schedules, while the time is picked
+    let live = true;
+    setOverlap([]);
+    if (!at || !toIso) return;
+    const t = setTimeout(() => api.changeScheduleRun(s.id, { change: "move", at, to: toIso, check: true })
+      .then((r) => { if (live) setOverlap(r.conflicts); }, () => { if (live) setOverlap([]); }), 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [api, s.id, at, toIso]);
+  const save = () => {
+    if (!form) return;
+    const b = { change: form.change, at: form.run.time, reason: form.reason.trim() || undefined, ...(toIso ? { to: toIso } : {}) };
+    api.changeScheduleRun(s.id, b).then(() => { setDone(form.change === "skip" ? "Skipped the run of " + when(form.run.time) + "." : "Moved the run of " + when(form.run.time) + " to " + when(toIso!) + ".");
+      setForm(null); load(); }, (e) => setError(message(e)));
+  };
+  const undo = (r: ScheduleUpcomingRun) => api.undoScheduleRunChange(s.id, r.change_id!)
+    .then(() => { setDone("Undone: the run is back at its own time."); load(); }, (e) => setError(message(e)));
+  const original = (r: ScheduleUpcomingRun) => r.moved_from ?? r.time;
+  return <div aria-label="Upcoming runs">
+    <h3 className="cc-log-title">Upcoming runs</h3>
+    {error && <p className="st-alert" role="alert">{error}</p>}
+    {done && <p className="cc-none" role="status">{done}</p>}
+    {!u ? <p className="cc-none">Loading…</p> : !u.runs.length ? <p className="cc-none">This schedule does not run again.</p> : <>
+      <p className="st-muted">{u.can_change ? "A change applies to that one run only; the timing stays as it is." : "This schedule repeats every few minutes, so single runs cannot be skipped or moved; disable it for a while instead."}</p>
+      <table className="cc-table cc-no-filter" aria-label="Upcoming runs"><thead><tr><th>When</th><th>Change</th><th>Why</th>{manage && u.can_change && <th>Actions</th>}</tr></thead>
+        <tbody>{u.runs.map((r) => <tr key={r.time + (r.change_id ?? "")} className={form && original(form.run) === original(r) ? "is-selected" : ""}>
+          <td>{r.change === "skipped" ? <s>{when(r.time)}</s> : when(r.time)}</td>
+          <td>{r.change === "skipped" ? "Skipped" : r.change === "moved" ? "Moved from " + when(r.moved_from!) : r.holiday ? "Holiday, skipped" : ""}</td>
+          <td>{r.reason ?? ""}{r.by ? (r.reason ? " (" + r.by + ")" : r.by) : ""}</td>
+          {manage && u.can_change && <td>{r.change_id ? <Button onClick={() => undo(r)}>Undo</Button>
+            : <span className="cc-inline"><Button onClick={() => setForm({ run: r, change: "skip", to: "", reason: "" })}>Skip</Button>
+              <Button onClick={() => setForm({ run: r, change: "move", to: localInput(r.time), reason: "" })}>Move…</Button></span>}</td>}
+        </tr>)}</tbody></table></>}
+    {form && <div className="cc-nextruns" role="group" aria-label={form.change === "skip" ? "Skip this run" : "Move this run"}>
+      <b>{form.change === "skip" ? "Skip" : "Move"} the run of {when(form.run.time)}</b>
+      <div className="cc-grid2">
+        {form.change === "move" && <Field label="To (your time)">{(id) => <TextInput id={id} type="datetime-local" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />}</Field>}
+        <Field label="Why (kept in the history)">{(id) => <TextInput id={id} value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} />}</Field>
+      </div>
+      {overlap.length > 0 && <p className="st-alert" role="note">Would overlap {[...new Set(overlap.map((x) => x.schedule))].join(", ")} on the same {s.pool_id ? "pool" : "runner"} at {when(overlap[0].theirs_at)}.</p>}
+      <div className="cc-inline"><span className="st-bar-fill" /><Button onClick={() => setForm(null)}>Cancel</Button>
+        <Button kind="primary" disabled={form.change === "move" && !form.to} onClick={save}>{form.change === "skip" ? "Skip this run" : "Move this run"}</Button></div>
+    </div>}
+  </div>;
+}
+
+/** What a history row adds: a skipped or moved run as its times and reason, with who did it; other details as they are. */
+function historyDetails(r: ScheduleHistoryRow): string {
+  let d: { at?: string; to?: string; reason?: string } | null = null;
+  if (r.details && r.what.includes("one run")) try { d = JSON.parse(String(r.details)); } catch { d = null; }
+  const who = r.by ? " · " + r.by : "";
+  if (d && d.at) return when(d.at) + (d.to ? " → " + when(d.to) : "") + (d.reason ? " · " + d.reason : "") + who;
+  return (r.details ? String(r.details).slice(0, 120) : "") + who;
+}
+
+/** A schedule's history (29 Nov 2026): the runs it started and the times it did not start one, newest first. */
+function History({ api, id }: { api: CrApi; id: string }) {
+  const [rows, setRows] = useState<ScheduleHistoryRow[] | null>(null);
+  useEffect(() => { api.scheduleHistory(id).then(setRows, (e) => { setRows([]); reportMinor("the schedule's history", e); }); }, [api, id]);
+  return <div aria-label="History">
+    <h3 className="cc-log-title">History</h3>
+    {!rows ? <p className="cc-none">Loading…</p> : !rows.length ? <p className="cc-none">Nothing yet.</p>
+      : <table className="cc-table cc-no-filter" aria-label="Schedule history"><thead><tr><th>When</th><th>What</th><th>Result</th></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={i}><td>{when(r.at)}</td>
+          <td>{r.run_id ? <a href={"#/activity?run=" + encodeURIComponent(r.run_id)}>Run</a> : r.what}</td>
+          <td>{r.status ?? historyDetails(r)}</td></tr>)}</tbody></table>}
+  </div>;
 }
 
 /** A weekend as short day names, e.g. "Sat, Sun"; "none" when every day is a working day. */
 export const weekendText = (w?: string[]) => { const d = w ?? ["SAT", "SUN"]; return d.length ? d.map((x) => x.charAt(0) + x.slice(1).toLowerCase()).join(", ") : "none"; };
 
 /**
- * Holiday calendars: named lists of dates schedules skip (UiPath's non-working days, Blue Prism's calendars). Since gap
- * G34 a calendar also has a weekend (Blue Prism's working week): agents' working-day steps in Date and time skip both.
+ * Holiday calendars: named lists of dates schedules skip. Since gap
+ * G34 a calendar also has a weekend (its working week): agents' working-day steps in Date and time skip both.
  */
 function Calendars({ api, manage, onClose, onNotice }: { api: CrApi; manage: boolean; onClose: () => void; onNotice: (t: string) => void }) {
   const [cals, setCals] = useState<HolidayCalendar[] | null>(null);

@@ -12,8 +12,8 @@ import { RefreshButton, rowClick, when } from "./ListParts";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const agentName = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 
-/** What a wait is for, in words. */
-export function waitsFor(w: RunWait) {
+/** What a wait is for, in words (a wait from the waits list, or a run's waiting_for in Agent Activity). */
+export function waitsFor(w: Pick<RunWait, "kind" | "ref"> & { resume_at?: string | null }) {
   switch (w.kind) {
     case "time": return "A time: " + when(w.resume_at ?? w.ref ?? "");
     case "task": return "Task " + (w.ref ?? "") + " to be done";

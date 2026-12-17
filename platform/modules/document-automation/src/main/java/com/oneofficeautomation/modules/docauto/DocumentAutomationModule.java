@@ -55,8 +55,9 @@ public final class DocumentAutomationModule implements CommandCenterModule {
         ctx.defineSetting("docflow_url", "", (v, saas) -> {
             // in the SaaS service the region's operator says where DocFlow is (OOA_DOCFLOW_URL), not the tenant
             if (saas && !v.isEmpty()) throw notInSaas();
-            if (!v.isEmpty() && !v.matches("(?i)https?://[^\\s/?#]+/?"))
-                throw new OoaException("CR.BAD_INPUT", "The Document Automation service is a web address such as http://127.0.0.1:8085");
+            // a host, or a host and a path (DocFlow behind a reverse proxy: https://apps.example.com/docflow)
+            if (!v.isEmpty() && !v.matches("(?i)https?://[^\\s/?#]+(?:/[^\\s?#]*)?"))
+                throw new OoaException("CR.BAD_INPUT", "The Document Automation service is a web address such as http://127.0.0.1:8085 or https://apps.example.com/docflow");
         });
         ctx.defineSetting("docflow_token_ref", "", (v, saas) -> {
             if (saas && !v.isEmpty()) throw notInSaas();
@@ -66,24 +67,40 @@ public final class DocumentAutomationModule implements CommandCenterModule {
         ctx.defineSetting("docflow_autostart", 1, (v, saas) -> {
             if (!v.equals("0") && !v.equals("1")) throw new OoaException("CR.BAD_INPUT", "Setting 'docflow_autostart' must be 0 or 1");
         });
+        // how often reviews and the process email inboxes are looked at (seconds; read when One CommandCenter starts)
+        ctx.defineSetting("docflow_review_sync_seconds", 20, (v, saas) -> {
+            if (!v.matches("\\d{1,5}") || Integer.parseInt(v) < 5) throw new OoaException("CR.BAD_INPUT", "Look at reviews every: 5 seconds or more");
+        });
+        ctx.defineSetting("docflow_mail_poll_seconds", 30, (v, saas) -> {
+            if (!v.matches("\\d{1,5}") || Integer.parseInt(v) < 10) throw new OoaException("CR.BAD_INPUT", "Look at email inboxes every: 10 seconds or more");
+        });
         // Settings > AI assistants (MCP) > Document Automation tools: 1 offers the documents_ tools, 0 does not
         ctx.defineSetting("mcp_documents", 1, (v, saas) -> {
             if (!v.equals("0") && !v.equals("1")) throw new OoaException("CR.BAD_INPUT", "Setting 'mcp_documents' must be from 0 to 1");
         });
 
+        // I-4: which Model connection each AI engine takes its key from (JSON: engine id to connection name)
+        ctx.defineSetting(EngineConnections.SETTING, "", (v, saas) -> EngineConnections.check(ctx, v));
         DocFlowProxy docflow = new DocFlowProxy(ctx);
         // Mail accounts (MA-2): a mail rule can send emails to a process; its readable attachments become documents there
         ctx.mailTarget("process", new ModuleContext.MailTarget() {
             public String check(com.oneofficeautomation.controlroom.ControlRoom.User u, String target) { return docflow.checkMailTarget(u, target); }
             public void deliver(ModuleContext.MailDelivery d) { docflow.deliverMail(d); }
         });
-        ctx.route("docflow", (ex, u, method, route, ip) -> docflow.forward(ex, u, method, route));
+        ctx.route("docflow", (ex, u, method, route, ip) -> docflow.forward(ex, u, method, route, ip));
         ctx.agentRoute("docflow/documents", docflow::fromBot);
         ctx.agentRoute("docflow/results", docflow::resultsForBot);
+        // the AI gateway (ADR-002, 4.0): DocFlow's AI engine "AI through One CommandCenter" calls models through it with
+        // its service token; the calls are recorded as Document Automation, purpose document
+        ctx.aiCaller("docflow", "document", "Document Automation", docflow::gatewayToken);
         ctx.callbackRoute("docflow-callback/start-bot", docflow::startBot);
         ctx.callbackRoute("docflow-callback/events", docflow::event);
-        ctx.every(Duration.ofSeconds(10), Duration.ofSeconds(20), docflow::syncReviews);
-        ctx.every(Duration.ofSeconds(15), Duration.ofSeconds(30), docflow::pollMail);
+        ctx.callbackRoute("docflow-callback/send-mail", docflow::sendMail);
+        ctx.callbackRoute("docflow-callback/secret", docflow::deliverySecret);
+        ctx.callbackRoute("docflow-callback/credentials", docflow::credentials);
+        int rs = ctx.intSetting("docflow_review_sync_seconds"), rm = ctx.intSetting("docflow_mail_poll_seconds");
+        ctx.every(Duration.ofSeconds(10), Duration.ofSeconds(rs <= 0 ? 20 : Math.max(5, rs)), docflow::syncReviews);
+        ctx.every(Duration.ofSeconds(15), Duration.ofSeconds(rm <= 0 ? 30 : Math.max(10, rm)), docflow::pollMail);
 
         // a document review task shows only to people who may see its process's folder, and closes on the review screen
         ctx.taskKind(DocFlowProxy.TASK_KIND, new ModuleContext.TaskKind() {

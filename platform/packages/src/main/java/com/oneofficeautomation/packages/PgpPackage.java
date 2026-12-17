@@ -367,7 +367,7 @@ public final class PgpPackage {
 
     /** User id "Name (comment) <email>", rejecting text that gpg could read as options or that would break the user id. */
     static String userId(String name, String email, String comment) {
-        // G2 (AA parity): name and e-mail may each be left out, but not both
+        // G2: name and e-mail may each be left out, but not both
         boolean noName = name == null || name.isBlank(), noEmail = email == null || email.isBlank();
         if (noName && noEmail) throw new ActionException("PGP.NO_USER_ID", "Give the key owner's name, e-mail address, or both", "Fill in name or email.");
         if (!noName && (name.strip().startsWith("-") || name.matches(".*[<>()\\x00-\\x1f].*") || name.length() > 200))

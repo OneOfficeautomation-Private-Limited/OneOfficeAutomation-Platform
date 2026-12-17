@@ -109,6 +109,23 @@ class DesktopObjectTest {
         assertEquals(List.of("properties"), DesktopObject.parse(o).chain().stream().map(SelfHealing.Candidate::strategy).toList());
     }
 
+    /** Phase 3.7: a desktop object found by a recorded property reports the heal to the step, and the command still returns healed_by. */
+    @Test void aHealedDesktopObjectIsReportedToTheStep() {
+        Map<String, Object> o = notepadEdit();
+        o.put("properties", List.of(prop("ControlType", "Button", "equals", true), prop("Name", "Save", "contains", true), prop("AutomationId", "btnSave", "equals", false)));
+        List<SelfHealing.Candidate> chain = DesktopObject.parse(o).chain();
+        List<String> logs = new ArrayList<>(), told = new ArrayList<>();
+        com.oneofficeautomation.sdk.ActionContext ctx = new com.oneofficeautomation.sdk.ActionContext("run1", "s1", "t", java.nio.file.Path.of("."), new HashMap<>(), Map.of(),
+                new java.util.concurrent.atomic.AtomicBoolean(), List::of, (l, m) -> logs.add(m)).onHealed(told::add);
+        // the window was renamed: its used properties find nothing, its AutomationId still does
+        SelfHealing.Found<String> f = SelfHealing.locate(chain, c -> c.strategy().equals("automation_id") ? Optional.of("save button") : Optional.empty(), 1000,
+                new SelfHealing.Timer() { long now; public long nowMillis() { return now; } public void sleep(long ms) { now += ms; } }, 400, null, ctx);
+        assertEquals("automation_id", ctx.healedBy());
+        assertEquals(List.of("automation_id"), told);
+        assertTrue(logs.get(0).contains("found the element by automation_id"), logs.toString());
+        assertEquals("automation_id", DesktopUiPackage.out(true, f.healed() ? f.by().strategy() : "").get("healed_by"), "the command's healed_by output stays");
+    }
+
     @SuppressWarnings("unchecked")
     @Test void captureDefaults() {
         Map<String, Object> el = new LinkedHashMap<>();

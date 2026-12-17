@@ -27,10 +27,24 @@ class DocumentAutomationPackageTest {
             return Map.of("document_id", "d1", "process", "AP invoices", "status", "validation", "needs_review", true, "fields", Map.of("total", 115));
         };
         Map<String, Object> out = docs.send(ctx(dir, Map.of("docflow", service)), " AP invoices ", "INV-1.pdf", true);
-        assertEquals(Map.of("document_id", "d1", "status", "validation", "needs_review", true, "fields", Map.of("total", 115)), out);
+        assertEquals(Map.of("document_id", "d1", "status", "validation", "needs_review", true, "fields", Map.of("total", 115), "parts", List.of()), out);
         assertEquals("AP invoices", asked.get(0).get("process"));
         assertEquals(dir.resolve("INV-1.pdf").toAbsolutePath().toString(), asked.get(0).get("file"));
         assertEquals(true, asked.get(0).get("wait"));
+    }
+
+    /** 28 Nov 2026: a file that held several documents gives each one's id in parts. */
+    @Test void aFileOfSeveralDocumentsGivesItsParts(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("post.pdf"), "%PDF-1.4");
+        List<Object> parts = List.of(Map.of("document_id", "p1", "status", "validation", "doc_type", "invoice", "file_name", "post_1-invoice.pdf"),
+                Map.of("document_id", "p2", "status", "success", "doc_type", "receipt", "file_name", "post_2-receipt.pdf"));
+        Function<Map<String, Object>, Map<String, Object>> service = req -> Map.of("document_id", "b1", "status", "split", "parts", parts);
+        Map<String, Object> out = docs.send(ctx(dir, Map.of("docflow", service)), "Mailroom", "post.pdf", true);
+        assertEquals("split", out.get("status"));
+        assertEquals(parts, out.get("parts"));
+        Map<String, Object> got = docs.getResult(ctx(dir, Map.of("docflow", (Function<Map<String, Object>, Map<String, Object>>) req ->
+                Map.of("status", "split", "done", true, "parts", parts))), "b1");
+        assertEquals(parts, got.get("parts"));
     }
 
     @Test void onlyReadableFilesAndOnlyFromTheCommandCenter(@TempDir Path dir) throws Exception {

@@ -113,6 +113,8 @@ and a **runtime** account with data read/write rights only.
 | 43 | apps, app_runs (low-code apps, gap G67) |
 | 44 | app_embeds (apps shown inside other sites, gap G68) |
 | 45 | chat_sessions, chat_runs (One Chat's conversations and the runs they started; numbered 25 on the One Chat branch) |
+| 54 | ai_model_aliases; region, prices, currency and retirement date on model_connections; caller, document_id, process_id, pages and cost on ai_calls (the AI gateway, 1 Dec 2026) |
+| 55 | alias on ai_calls: the model name a service asked the AI gateway for, so Model names shows calls, tokens and cost per name (console screens, 1 Dec 2026) |
 
 ## 4. Tables by area
 
@@ -141,7 +143,6 @@ and a **runtime** account with data read/write rights only.
 | `production_requests` | Approval before going live | `path`, `version`, `requested_by`, `status`, `decided_by`, `note` |
 | `code_policy` | Code analysis rules (one row) | `json_value` |
 | `code_analysis` | Report per analysed version | `path`, `version`, `errors`, `warnings`, `violations` |
-| `test_sets`, `test_runs`, `test_results` | Agent tests and scores | `cases`, `total`, `passed`, `status`, `detail` |
 
 ### 4.3 Runners and runs
 
@@ -152,7 +153,7 @@ and a **runtime** account with data read/write rights only.
 | `device_pools` | Runner pools | `id`, `name`, `devices` (list), `owners` (user names), `consumers` (roles) |
 | `runner_files` | The latest logs and screen picture a runner sent when asked | `device_id`, `kind` (logs, screen; key together), `taken`, `requested_by`, `error`, `content` |
 | `environment_locks` | Environment locks: a named lock one run holds at a time. Taken with one INSERT (fails on the key when held) or one conditional UPDATE (only when held by the same run, past its lease, or its run is no longer running); given back when the run ends | `lock_key` (the name in lower case; key), `name`, `run_id`, `device_id`, `device_name`, `bot_path`, `held_by`, `acquired`, `expires` (the lease), `note` |
-| `event_subscriptions` | Event subscriptions (Administration > Event subscriptions): an address that gets One CommandCenter's events (runs, work items, runners, alerts, audit entries, run log lines) as signed JSON or in Splunk's collector format. The secret is encrypted with the vault's key (bound to the row's id) and never returned after it is made; `failures` counts deliveries that failed in a row. The metrics token for `GET /metrics` is not here: it is a hash in `settings` (`metrics_token_hash`) | `id`, `name`, `url`, `events` (comma list; a type may end in `*`), `format` (`json`, `splunk`), `secret`, `enabled`, `filters` (folder or agent path prefixes), `last_status`, `last_error`, `last_delivery`, `failures`, `created`, `created_by` |
+| `event_subscriptions` | Event subscriptions (Manage > Event subscriptions): an address that gets One CommandCenter's events (runs, work items, runners, alerts, audit entries, run log lines) as signed JSON or in Splunk's collector format. The secret is encrypted with the vault's key (bound to the row's id) and never returned after it is made; `failures` counts deliveries that failed in a row. The metrics token for `GET /metrics` is not here: it is a hash in `settings` (`metrics_token_hash`) | `id`, `name`, `url`, `events` (comma list; a type may end in `*`), `format` (`json`, `splunk`), `secret`, `enabled`, `filters` (folder or agent path prefixes), `last_status`, `last_error`, `last_delivery`, `failures`, `created`, `created_by` |
 | `user_devices` | Each run-as user's default runner | `username`, `device_id` |
 | `runs` | Every run | `id`, `bot_path`, `version`, `device_id`, `status` (queued, running, suspended, success, failed, stopped), `inputs`, `outputs`, `error`, `requested_by`, `run_as`, `run_mode`, `source`, `priority`, `queue_item_id`, `callback_url`, `cancel_requested`, `pause_requested`, `created`, `started`, `finished`, `duration_ms`, `steps` |
 | `run_events` | Event stream per run | `run_id`, `seq`, `event` (JSON, cut at 19,000 characters) |
@@ -169,8 +170,8 @@ and a **runtime** account with data read/write rights only.
 | `queue_items` | Work items | `queue_id`, `reference`, `data`, `status`, `priority`, `attempts`, `run_id`, `device_id`, `defer_until`, `error`, `result` |
 | `work_item_models` | Typed item fields | `name`, `fields` |
 | `queue_members` | Queue roles | `queue_id`, `principal`, `member_role` (owner, participant, consumer) |
-| `workflow_runs` | Workflow instances | `path`, `version`, `status`, `stage`, `data`, `history`, `reference`, `started_by`, `error` |
-| `human_tasks` | Task inbox | `workflow_run_id`, `stage`, `kind`, `title`, `form`, `data`, `assignee`, `status`, `claimed_by`, `outcome`, `result`, `due`, `completed_by` |
+| `workflow_runs` | Workflow instances; a parallel branch or sub-workflow is a run under its parent (schema 51) | `path`, `version`, `status`, `stage`, `data`, `history`, `reference`, `started_by`, `error`, `parent_id`, `branch`, `wake_at` |
+| `human_tasks` | Task inbox | `workflow_run_id`, `stage`, `kind`, `title`, `form`, `data`, `assignee`, `status`, `claimed_by`, `outcome`, `result`, `due`, `completed_by`, `escalated` |
 | `api_tasks` | Agents behind a URL | `bot_path`, `device_id`, `pool_id`, `token_hash`, `timeout_seconds`, `enabled`, `calls`, `last_used` |
 
 ### 4.5 Vault, values and connections
@@ -193,8 +194,9 @@ and a **runtime** account with data read/write rights only.
 
 | Table | Purpose | Key columns |
 | --- | --- | --- |
-| `model_connections` | Central model connections | `name`, `provider`, `model`, `base_url`, `key_ref` (vault reference), `allowed_roles`, `model_type`, `monthly_tokens`, `calls_per_minute`, `calls_per_run`, `pii_analyzer_url`, `content_check` |
-| `ai_calls` | Governance record per model call | `run_id`, `bot_path`, `requested_by`, `ts`, `purpose`, `provider`, `model`, `connection`, `input_tokens`, `output_tokens`, `latency_ms`, `masked`, `tool_calls`, `prompt_sha256` (never the prompt) |
+| `model_connections` | Central model connections | `name`, `provider`, `model`, `base_url`, `key_ref` (vault reference), `allowed_roles`, `model_type`, `monthly_tokens`, `calls_per_minute`, `calls_per_run`, `pii_analyzer_url`, `content_check`, `region`, `price_in_per_1k`, `price_out_per_1k`, `currency`, `retires_on` |
+| `ai_model_aliases` | Names services ask the AI gateway for | `alias`, `connection`, `fallbacks` (JSON list), `description`, `updated`, `updated_by` |
+| `ai_calls` | Governance record per model call | `run_id`, `bot_path`, `requested_by`, `ts`, `purpose`, `provider`, `model`, `connection`, `input_tokens`, `output_tokens`, `latency_ms`, `masked`, `tool_calls`, `prompt_sha256` (never the prompt); through the AI gateway also `caller`, `document_id`, `process_id`, `pages`, `cost` |
 | `prompt_skills`, `prompt_skill_versions` | Prompt Skills with history | `name`, `definition`, `version`, `shared`, `template`, `owner` |
 
 ### 4.7 Oversight, licensing and operations
