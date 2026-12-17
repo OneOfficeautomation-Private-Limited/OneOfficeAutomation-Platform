@@ -335,6 +335,9 @@ public final class Platform {
     /** Settings are read on every request (session length, upload size), so they are kept for a few seconds; a change clears the copy. */
     private volatile Map<String, Object> cached;
     private volatile long cachedAt;
+    // counts changes to the settings: a read that a change overlapped is not kept (it may hold the values from before)
+    private long settingsChanges;
+    private final Object cacheLock = new Object();
 
     /**
      * Defaults that differ on the cloud (a workspace of a region): two-step sign-in required for administrators (G4,
@@ -348,12 +351,34 @@ public final class Platform {
     public Map<String, Object> settings() {
         Map<String, Object> c = cached;
         if (c != null && System.currentTimeMillis() - cachedAt < 5000) return new LinkedHashMap<>(c);
+        long changes = settingsChanges();
+        Map<String, Object> out = readSettings();
+        keepSettings(out, changes);
+        return new LinkedHashMap<>(out);
+    }
+
+    /** The settings as they are in the database now, with the defaults for those never set. */
+    Map<String, Object> readSettings() {
         Map<String, Object> out = new LinkedHashMap<>(DEFAULTS);
         if (cr.tenant != null) out.putAll(CLOUD_DEFAULTS);
         // only the settings people may change; internal rows (the evaluation start) stay out of view
         for (Map<String, Object> r : db.query("SELECT name, json_value FROM settings")) if (DEFAULTS.containsKey((String) r.get("name"))) out.put((String) r.get("name"), JsonLite.parse((String) r.get("json_value")));
-        cached = out; cachedAt = System.currentTimeMillis();
-        return new LinkedHashMap<>(out);
+        return out;
+    }
+
+    long settingsChanges() { synchronized (cacheLock) { return settingsChanges; } }
+
+    /** Keeps a read as the copy for 5 seconds, unless a change was saved since the read began. */
+    void keepSettings(Map<String, Object> read, long changesBefore) {
+        synchronized (cacheLock) {
+            if (settingsChanges != changesBefore) return;
+            cached = read; cachedAt = System.currentTimeMillis();
+        }
+    }
+
+    /** A change was saved: the copy goes, and reads that began before it are not kept. */
+    void forgetSettings() {
+        synchronized (cacheLock) { settingsChanges++; cached = null; }
     }
 
     public Object setting(String name) { return settings().get(name); }
@@ -811,11 +836,11 @@ public final class Platform {
                 if (db.update("UPDATE settings SET json_value = ?, updated = ?, updated_by = ? WHERE name = ?", json, now(), by.username(), e.getKey()) == 0)
                     db.update("INSERT INTO settings (name, json_value, updated, updated_by) VALUES (?,?,?,?)", e.getKey(), json, now(), by.username());
             }
-            cached = null;
+            forgetSettings();
             cr.audit.record(by.username(), "settings.update", "settings", null, changes, "ok", ip);
             return null;
         });
-        cached = null;
+        forgetSettings();
     }
 
     /** Trace export's settings (Phase 4.11), checked by TraceExport (events.manage), saved with one Audit Trail entry. */
