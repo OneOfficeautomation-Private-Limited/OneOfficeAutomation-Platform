@@ -122,6 +122,7 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
   const [ms, setMs] = useState<{ id: string; account: string } | null>(account?.ms_signin ? { id: account.ms_signin, account: account.signed_in_as ?? account.address } : null);
   const [signing, setSigning] = useState(false);
   const [write, setWrite] = useState(!!account?.can_write && account?.sign_in === "microsoft");
+  const [send, setSend] = useState(!!account?.can_send && account?.sign_in === "microsoft");
   const [msReady, setMsReady] = useState<boolean | null>(null);
   useEffect(() => { api.mailSignInReady().then(setMsReady, () => setMsReady(false)); }, [api]);
   const [shared, setShared] = useState(String(s.mailbox && s.mailbox !== account?.address ? s.mailbox : ""));
@@ -186,6 +187,7 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
           <div className="cc-inline">{ms ? <><span className="cc-pill is-success">Signed in as {ms.account}</span><button type="button" className="st-link" onClick={() => setSigning(true)}>Sign in again</button></>
             : <Button kind="primary" disabled={msReady === false} onClick={() => setSigning(true)}>Sign in with Microsoft</Button>}</div>
           <label className="st-check-line"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} /> Allow mail rules to mark emails read and move them (Microsoft asks for permission to change the mailbox; sign in again after changing this)</label>
+          <label className="st-check-line"><input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} /> Allow sending e-mail, for notification e-mails (Microsoft asks for permission to send as this account; sign in again after changing this)</label>
           {p.audience !== "consumers" && <Field label="A shared mailbox (optional)" hint="Leave empty to read the signed-in account's own mailbox.">{(id) => <TextInput id={id} value={shared} placeholder="accounts@example.com" onChange={(e) => setShared(e.target.value)} />}</Field>}
         </>}
         {method === "microsoft_app" && <div className="cc-grid2">
@@ -212,7 +214,7 @@ export function MailAccountDialog({ api, account, providers, onClose, onSaved }:
       </div>}
       <Field label="Who may use it" hint="They can choose it in processes, triggers and agents. Only you (the owner) and administrators change it.">
         {(id) => <PrincipalPicker id={id} value={allowed} onChange={setAllowed} source={who} />}</Field>
-      {signing && p && <MicrosoftSignInDialog start={() => api.mailSignInStart(p.audience ?? "organizations", write)} poll={(id) => api.mailSignInPoll(id)} onClose={() => setSigning(false)}
+      {signing && p && <MicrosoftSignInDialog start={() => api.mailSignInStart(p.audience ?? "organizations", write, send)} poll={(id) => api.mailSignInPoll(id)} onClose={() => setSigning(false)}
         onDone={(id, who2) => { setSigning(false); setMs({ id, account: who2 }); }} />}
     </Dialog>
   );

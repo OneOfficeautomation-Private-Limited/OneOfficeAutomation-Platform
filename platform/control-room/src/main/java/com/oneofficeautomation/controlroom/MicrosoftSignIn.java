@@ -45,6 +45,8 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
     /** With permission to change the mailbox (mark read, move): asked only when a mail account turns it on. */
     static final String WRITE = " https://graph.microsoft.com/Mail.ReadWrite";
     static final String WRITE_SHARED = " https://graph.microsoft.com/Mail.ReadWrite.Shared";
+    /** Permission to send e-mail as the person (notification e-mails through the mail account): asked only when the account turns it on. */
+    static final String SEND = " https://graph.microsoft.com/Mail.Send";
     /** Personal Microsoft accounts (Outlook.com, Hotmail) have no shared mailboxes. */
     static final String SCOPE_PERSONAL = "openid profile offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read";
     /** Work and school accounts (organizations) or personal ones (consumers): which Microsoft accounts may sign in. */
@@ -103,13 +105,16 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
     public Map<String, Object> start(User u, String audience) throws IOException { return start(u, audience, false); }
 
     /** write: also asks for permission to change the mailbox (Mail.ReadWrite), for mail rules that mark emails read or move them. */
-    public Map<String, Object> start(User u, String audience, boolean write) throws IOException {
+    public Map<String, Object> start(User u, String audience, boolean write) throws IOException { return start(u, audience, write, false); }
+
+    /** send: also asks for permission to send e-mail as the person (Mail.Send), for notification e-mails through the mail account. */
+    public Map<String, Object> start(User u, String audience, boolean write, boolean send) throws IOException {
         if (!AUDIENCES.contains(audience)) throw new OoaException("CR.BAD_INPUT", "audience is organizations (work and school accounts) or consumers (personal Microsoft accounts)");
         if (!ready()) throw new OoaException("CR.MS_SIGNIN", "Sign in with Microsoft is not set up on this server",
                 "An administrator puts the Microsoft app ID in Manage > Settings > E-mail, proxy and SIEM; or use your own app under Show advanced settings.");
         cleanUp();
         String app = appId();
-        String scope = scope(audience) + (write ? WRITE + (audience.equals("consumers") ? "" : WRITE_SHARED) : "");
+        String scope = scope(audience) + (write ? WRITE + (audience.equals("consumers") ? "" : WRITE_SHARED) : "") + (send ? SEND : "");
         Answer a = post("/" + audience + "/oauth2/v2.0/devicecode", Map.of("client_id", app, "scope", scope));
         if (a.status() != 200 || a.json().get("device_code") == null)
             throw new OoaException("CR.MS_SIGNIN", "Microsoft did not start the sign-in: " + a.description(),
@@ -274,6 +279,11 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
     public boolean canWrite(String id) {
         Map<String, Object> r = row(id);
         return r != null && String.valueOf(r.get("scopes")).contains("Mail.ReadWrite");
+    }
+    /** Whether a sign-in may send e-mail as the person (it asked for Mail.Send). */
+    public boolean canSend(String id) {
+        Map<String, Object> r = row(id);
+        return r != null && String.valueOf(r.get("scopes")).contains("Mail.Send");
     }
     /** A sign-in's audience (sign-ins from before personal accounts were offered are work or school ones). */
     static String audienceOf(Map<String, Object> row) { return "consumers".equals(row.get("audience")) ? "consumers" : "organizations"; }

@@ -79,6 +79,7 @@ public final class MailAccounts {
             m.put("signed_in_as", s == null ? null : s.get("account"));
         }
         m.put("can_write", canWrite(a));
+        m.put("can_send", Boolean.TRUE.equals(sending(a).get("can_send")));
         m.put("can_use", canUse(by, a));
         m.put("can_change", canChange(by, a));
         m.put("used_by", usedBy(String.valueOf(a.get("id"))));
@@ -379,7 +380,7 @@ public final class MailAccounts {
     /**
      * Whether an account can send, and if not why: a password or app password account sends over SMTP (the vendor's
      * outgoing server, or its own); a Microsoft app sends through Microsoft Graph when the app has Mail.Send; a person's
-     * Microsoft sign-in reads only (its sign-in does not ask to send).
+     * Microsoft sign-in sends through Microsoft Graph as that person when its sign-in asked for Mail.Send.
      */
     public Map<String, Object> sending(Map<String, Object> a) {
         Map<String, Object> out = new LinkedHashMap<>();
@@ -387,7 +388,8 @@ public final class MailAccounts {
         out.put("name", a.get("name"));
         out.put("address", a.get("address"));
         String why = switch (signIn(a)) {
-            case "microsoft" -> "It signs in with a person's Microsoft account, which can read mail only. Use a Microsoft app (with Mail.Send) or an app password account.";
+            case "microsoft" -> a.get("ms_signin") instanceof String sid && cr.microsoft.canSend(sid) ? null
+                    : "Its Microsoft sign-in did not ask to send e-mail. In Manage > Connections > Mail accounts, edit it, tick Allow sending e-mail and sign in again.";
             case "microsoft_app" -> null;
             default -> smtpOf(a).host().isBlank() ? "Give its outgoing (SMTP) server in Manage > Connections > Mail accounts." : null;
         };
@@ -425,7 +427,14 @@ public final class MailAccounts {
                 "Give it an outgoing server in Manage > Mail accounts, or choose another account for notification e-mails in Manage > Settings.");
         String actor = "mail-account:" + a.get("id");
         try {
-            if (signIn(a).equals("microsoft_app")) {
+            if (signIn(a).equals("microsoft")) {
+                // a person's Microsoft sign-in that asked for Mail.Send: sent as that person
+                List<Map<String, Object>> rcpt = new ArrayList<>();
+                for (String t : to) rcpt.add(Map.of("emailAddress", Map.of("address", ControlRoom.mailAddressChecked(t))));
+                com.oneofficeautomation.controlroom.runs.PollHttp.json("POST", graphUrl() + "/me/sendMail",
+                        Map.of("Authorization", "Bearer " + cr.microsoft.accessToken(String.valueOf(a.get("ms_signin")))), Map.of("message", Map.of("subject", subject,
+                                "body", Map.of("contentType", "Text", "content", body), "toRecipients", rcpt), "saveToSentItems", false));
+            } else if (signIn(a).equals("microsoft_app")) {
                 Map<String, Object> s = settings(a);
                 String token = GraphMailSource.clientCredentialsToken(null, String.valueOf(s.get("tenant_id")), String.valueOf(s.get("client_id")), secret(a, String.valueOf(a.get("owner"))));
                 List<Map<String, Object>> rcpt = new ArrayList<>();
@@ -442,7 +451,7 @@ public final class MailAccounts {
             cr.audit.record(actor, "mail_account.send", "mail_account", String.valueOf(a.get("id")), Map.of("to", to.size(), "purpose", purpose), "ok", null);
         } catch (IOException e) {
             cr.audit.record(actor, "mail_account.send", "mail_account", String.valueOf(a.get("id")), Map.of("to", to.size(), "purpose", purpose), "failed", null);
-            throw new OoaException("MAIL.FAILED", "The mail account '" + a.get("name") + "' could not send: " + message(e), "For a Microsoft app, give it the Mail.Send permission.");
+            throw new OoaException("MAIL.FAILED", "The mail account '" + a.get("name") + "' could not send: " + message(e), "For a Microsoft app, give it the Mail.Send permission; for a Microsoft sign-in, the app it signs in with needs the delegated Mail.Send permission.");
         } catch (RuntimeException e) {
             cr.audit.record(actor, "mail_account.send", "mail_account", String.valueOf(a.get("id")), Map.of("to", to.size(), "purpose", purpose), "failed", null);
             throw e;

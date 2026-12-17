@@ -89,7 +89,7 @@ at once, e-mail summary) -> read state per person.** Custom thresholds are a sep
    E-mail goes through one of the workspace's mail accounts, picked in Settings > General > Notification e-mails
    (`notification_mail_account`); none picked, nothing is sent. Mail accounts send: a password or app password account
    through its vendor's outgoing (SMTP) server from the catalogue (`providers.json` smtp, per region too) or its own;
-   a Microsoft app through Graph sendMail (needs Mail.Send); a person's Microsoft sign-in reads only. Kernel contract:
+   a Microsoft app through Graph sendMail (needs Mail.Send); a person's Microsoft sign-in sends through Graph /me/sendMail when the mail account allows sending (its sign-in then asks for Mail.Send; 17 Dec 2026). Kernel contract:
    `ModuleContext.mailSenders()` and `sendMailFrom(...)`. "E-mail at once" goes on its own thread, one e-mail per
    person; summaries every hour or daily at `notification_summary_hour` (default for people who have not chosen:
    `notification_summary_default`). Five events found by looking every 15 minutes (Checks), each said once per subject
