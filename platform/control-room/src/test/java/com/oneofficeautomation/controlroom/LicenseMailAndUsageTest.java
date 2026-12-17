@@ -24,6 +24,8 @@ class LicenseMailAndUsageTest {
         final ServerSocket server = new ServerSocket(0);
         final List<String> messages = new CopyOnWriteArrayList<>();
         final List<String> rcpts = new CopyOnWriteArrayList<>();
+        /** The AUTH PLAIN answers seen (base64), for tests of sending with a sign-in. */
+        final List<String> auths = new CopyOnWriteArrayList<>();
         final Thread thread;
 
         FakeSmtp() throws IOException {
@@ -43,7 +45,8 @@ class LicenseMailAndUsageTest {
             String l;
             while ((l = in.readLine()) != null) {
                 String up = l.toUpperCase(Locale.ROOT);
-                if (up.startsWith("EHLO")) out.write("250-fake\r\n250 8BITMIME\r\n");
+                if (up.startsWith("EHLO")) out.write("250-fake\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n");
+                else if (up.startsWith("AUTH PLAIN")) { auths.add(l.substring(11)); out.write("235 ok\r\n"); }
                 else if (up.startsWith("RCPT TO:")) { rcpts.add(l.substring(8).replaceAll("[<>]", "")); out.write("250 ok\r\n"); }
                 else if (up.equals("DATA")) {
                     out.write("354 go\r\n"); out.flush();

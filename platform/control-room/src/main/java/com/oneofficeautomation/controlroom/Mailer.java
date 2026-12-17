@@ -18,7 +18,7 @@ import java.util.*;
  * Settings: mail_smtp_host, mail_smtp_port (587), mail_smtp_security (starttls, ssl or none), mail_smtp_user,
  * mail_smtp_password_ref (a vault reference folder/credential/attribute, never the password itself) and mail_from.
  */
-final class Mailer {
+public final class Mailer {
     static final int TIMEOUT_MS = 20_000;
     private final ControlRoom cr;
     /** Tests use a server without TLS on a random port. */
@@ -32,21 +32,36 @@ final class Mailer {
 
     /** Sends one message to each address in to (at most 50). Throws OoaException with the server's answer on failure. */
     /** A file sent with a message (a dashboard's PDF): its name, type and bytes. */
-    record Attachment(String name, String contentType, byte[] bytes) {}
+    public record Attachment(String name, String contentType, byte[] bytes) {}
 
     void send(List<String> to, String subject, String body) { send(to, subject, body, List.of()); }
 
     /** Sends one message, with files attached when given (multipart/mixed). */
     void send(List<String> to, String subject, String body, List<Attachment> attachments) {
         if (!configured()) throw new OoaException("MAIL.NOT_SET_UP", "E-mail is not set up", "Fill in the outgoing mail server and sender in Manage > Settings > E-mail");
+        String ref = str("mail_smtp_password_ref");
+        deliver(new Smtp(str("mail_smtp_host"), cr.platform.intSetting("mail_smtp_port"), str("mail_smtp_security").isEmpty() ? "starttls" : str("mail_smtp_security"),
+                str("mail_smtp_user"), ref.isEmpty() ? null : cr.systemCredential(ref), str("mail_from")), to, subject, body, attachments,
+                "Check the server, port and security in Manage > Settings > E-mail");
+    }
+
+    /**
+     * An outgoing mail server and how to sign in to it: Settings > E-mail, or a mail account that sends (N3, 16 Dec
+     * 2026). security is starttls, ssl or none; the password is the secret itself, read from the vault by the caller.
+     */
+    public record Smtp(String host, int port, String security, String user, String password, String from) {
+        @Override public String toString() { return "Smtp[" + host + ":" + port + ", " + security + ", " + user + "]"; }   // never the password
+    }
+
+    /** Sends one message through the given server (at most 50 recipients); hint says where to fix the server. */
+    public void deliver(Smtp smtp, List<String> to, String subject, String body, List<Attachment> attachments, String hint) {
         List<String> rcpt = new ArrayList<>();
         for (String a : to) if (a != null && !a.isBlank()) rcpt.add(address(a.trim()));
         if (rcpt.isEmpty()) throw new OoaException("MAIL.NO_RECIPIENT", "No one to send the e-mail to", "Add at least one recipient.");
         if (rcpt.size() > 50) throw new OoaException("MAIL.TOO_MANY", "At most 50 recipients", "Send to at most 50 people at a time, or use a distribution list.");
-        String host = str("mail_smtp_host"), security = str("mail_smtp_security").isEmpty() ? "starttls" : str("mail_smtp_security");
-        int port = cr.platform.intSetting("mail_smtp_port");
-        String user = str("mail_smtp_user"), ref = str("mail_smtp_password_ref"), from = address(str("mail_from"));
-        String password = ref.isEmpty() ? null : cr.systemCredential(ref);
+        String host = smtp.host(), security = smtp.security() == null || smtp.security().isEmpty() ? "starttls" : smtp.security();
+        int port = smtp.port();
+        String user = smtp.user() == null ? "" : smtp.user(), from = address(smtp.from()), password = smtp.password();
         NetGuard.check(cr, host, "The mail server");
         try (Socket plain = new Socket()) {
             plain.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
@@ -72,7 +87,7 @@ final class Mailer {
             c.cmd(message(from, rcpt, subject, body, attachments) + "\r\n.", 250);
             try { c.cmd("QUIT", 221); } catch (RuntimeException ignored) { }
         } catch (IOException e) {
-            throw new OoaException("MAIL.FAILED", "Could not reach the mail server " + host + ":" + port + ": " + e.getMessage(), "Check the server, port and security in Manage > Settings > E-mail");
+            throw new OoaException("MAIL.FAILED", "Could not reach the mail server " + host + ":" + port + ": " + e.getMessage(), hint);
         }
     }
 

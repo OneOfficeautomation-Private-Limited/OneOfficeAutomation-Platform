@@ -197,6 +197,18 @@ public interface ModuleContext {
     /** Sends a mail without attachments. */
     default void sendMail(List<String> to, String subject, String body) { sendMail(to, subject, body, List.of()); }
 
+    /**
+     * The workspace's mail accounts (Manage > Connections), each with id, name, address, can_send and, when it cannot
+     * send, why (N3, 16 Dec 2026). No secrets.
+     */
+    List<Map<String, Object>> mailSenders();
+
+    /**
+     * Sends one plain-text mail from a mail account, for the system (purpose names it in the audit, such as
+     * "notifications"). Throws OoaException when the account is gone, cannot send, or the server refuses.
+     */
+    void sendMailFrom(String mailAccount, List<String> to, String subject, String body, String purpose);
+
     /** The mail addresses of people (user names, role:, team:), as the kernel resolves them. */
     List<String> addressesOf(java.util.Collection<String> people);
 

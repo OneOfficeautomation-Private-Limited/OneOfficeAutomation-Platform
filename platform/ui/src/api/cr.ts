@@ -54,7 +54,10 @@ export interface NotificationList { enabled: boolean; notifications?: AppNotific
 /** How a person is told about one event (G2 N2): in the app, e-mail at once, in the summary; locked by an administrator. */
 export interface NotificationChoice { in_app: boolean; email_now: boolean; summary: boolean; locked: boolean; from: "default" | "workspace" | "role" | "person" }
 export type NotificationChannel = "in_app" | "email_now" | "summary";
-export interface NotificationPrefs { events: ({ event: string; label: string; severity: AppNotification["severity"] } & NotificationChoice)[]; channels: NotificationChannel[]; may_set_defaults: boolean }
+export type SummaryEvery = "off" | "hourly" | "daily";
+export interface NotificationPrefs { events: ({ event: string; label: string; severity: AppNotification["severity"] } & NotificationChoice)[]; channels: NotificationChannel[]; may_set_defaults: boolean;
+  /** N3: whether e-mail can go out (an account picked), whether the person has an address, and their summary choice. */
+  mail?: { ready: boolean; has_address: boolean; summary_every: SummaryEvery; summary_hour: number } }
 export interface NotificationDefaults {
   events: { event: string; label: string; severity: AppNotification["severity"]; catalogue: NotificationChoice }[];
   rows: ({ scope: "workspace" | "role"; role: string | null; event: string; updated?: string; updated_by?: string } & NotificationChoice)[];
@@ -247,7 +250,9 @@ export type SavedConnection = { name: string; package: string; description?: str
 /** A toolkit that takes a connection, and the inputs one holds (credential: a vault reference). */
 /** Mail accounts (MA-3): a vendor from the catalogue (server, regions, how it signs in). */
 export type MailProvider = { id: string; name: string; kind: "graph" | "imap"; signIn: ("microsoft" | "microsoft_app" | "app_password" | "password")[]; audience?: string;
-  domains: string[]; folders?: string; imap?: { host: string; port: number; ssl: boolean }; regions?: { id: string; name: string; host: string }[]; appPasswordUrl?: string; help?: string };
+  domains: string[]; folders?: string; imap?: { host: string; port: number; ssl: boolean };
+  /** N3: the outgoing server notification e-mails go through (a region may have its own host). */
+  smtp?: { host: string; port: number; security: "starttls" | "ssl" | "none" }; regions?: { id: string; name: string; host: string; smtp?: string }[]; appPasswordUrl?: string; help?: string };
 export type MailStatus = "new" | "working" | "sign_in_expired" | "wrong_password" | "failed";
 export type MailAccount = { id: string; name: string; provider: string; provider_name: string; address: string; sign_in: string; settings: Record<string, unknown>;
   secret_ref?: string | null; ms_signin?: string | null; signed_in_as?: string | null; owner: string; allowed: string[]; rule_mode: "first" | "every"; interval_seconds: number;
@@ -792,7 +797,7 @@ export class CrApi {
   notificationCount() { return this.call<{ enabled: boolean; unread?: number }>("GET", "notifications/count"); }
   readNotifications(b: { ids?: string[]; all?: boolean }) { return this.call<{ read: number }>("POST", "notifications/read", b); }
   notificationPrefs() { return this.call<NotificationPrefs>("GET", "notifications/preferences"); }
-  setNotificationPref(b: { event: string; reset?: boolean } & Partial<Record<NotificationChannel, boolean>>) { return this.call<NotificationPrefs>("PUT", "notifications/preferences", b); }
+  setNotificationPref(b: { event?: string; reset?: boolean; summary_every?: SummaryEvery } & Partial<Record<NotificationChannel, boolean>>) { return this.call<NotificationPrefs>("PUT", "notifications/preferences", b); }
   notificationDefaults() { return this.call<NotificationDefaults>("GET", "notifications/preferences/defaults"); }
   setNotificationDefault(b: { scope: "workspace" | "role"; role?: string; event: string; locked?: boolean; reset?: boolean } & Partial<Record<NotificationChannel, boolean>>) {
     return this.call<NotificationDefaults>("PUT", "notifications/preferences/defaults", b);

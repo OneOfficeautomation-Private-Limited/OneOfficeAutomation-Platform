@@ -106,6 +106,19 @@ public final class MailProviders {
         return (Map<String, Object>) rs.get(0);
     }
 
+    /**
+     * The outgoing (SMTP) server for a vendor and region, as host, port and security (starttls, ssl or none): the
+     * region's own host when it has one; empty host when the account must give its own (N3, 16 Dec 2026).
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> smtp(Map<String, Object> p, String region) {
+        Map<String, Object> out = new LinkedHashMap<>(Map.of("host", "", "port", 587, "security", "starttls"));
+        if (p.get("smtp") instanceof Map<?, ?> s) out.putAll((Map<String, Object>) s);
+        if (region != null && p.get("regions") instanceof List<?> rs)
+            for (Object o : rs) if (region.equals(((Map<String, Object>) o).get("id")) && ((Map<String, Object>) o).get("smtp") != null) out.put("host", ((Map<String, Object>) o).get("smtp"));
+        return out;
+    }
+
     /** The IMAP server for a vendor and region (the region's own server when it has one). */
     @SuppressWarnings("unchecked")
     public String imapHost(Map<String, Object> p, String region) {

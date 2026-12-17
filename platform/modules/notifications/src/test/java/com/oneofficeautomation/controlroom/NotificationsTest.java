@@ -194,4 +194,102 @@ class NotificationsTest {
         assertEquals("person", p.forPerson(carl).get("run.failed").from());
         assertEquals(true, p.forPerson(carl).get("run.failed").inApp());
     }
+
+    /**
+     * N3: e-mail goes through the mail account an administrator picks (none picked: nothing); a critical event is
+     * e-mailed at once; the summary brings what a person chose for it, once; the checks find an expiring credential,
+     * a waiting run and a missed schedule, each said once.
+     */
+    @Test @Order(8) @SuppressWarnings("unchecked")
+    void emailsGoThroughThePickedMailAccountAndChecksFindLateThings() throws Exception {
+        cr.platform.updateSettings(admin, Map.of("notifications_on", 1), null);
+        db.update("UPDATE users SET email = ? WHERE username = ?", "admin@example.com", "admin");
+        db.update("UPDATE users SET email = ? WHERE username = ?", "carl@example.com", "carl");
+        n.mailings.inline = true;
+        try (LicenseMailAndUsageTest.FakeSmtp smtp = new LicenseMailAndUsageTest.FakeSmtp()) {
+            cr.createLocker(admin, "notices", "Notification mailbox", "user:admin", null);
+            cr.setCredential(admin, "notices", "box", "password", "box-pw", null);
+            Map<String, Object> acct = cr.mailAccounts.save(admin, null, Map.of("name", "Notices", "provider", "imap", "address", "notices@example.com",
+                    "host", "127.0.0.1", "port", 993, "ssl", false, "secret_ref", "notices/box/password",
+                    "smtp_host", "127.0.0.1", "smtp_port", smtp.port(), "smtp_security", "none"), null);
+            String id = (String) acct.get("id");
+
+            // none picked yet: a critical event is kept but not e-mailed
+            assertFalse(n.mailings.ready());
+            cr.events.emit("runner.offline", Map.of("runner_id", "dev_mail1", "name", "PC-MAIL-1"));
+            n.drain();
+            assertTrue(smtp.messages.isEmpty());
+
+            Map<String, Object> picker = n.mailings.settings(admin);
+            Map<String, Object> mine = ((List<Map<String, Object>>) picker.get("accounts")).stream().filter(a -> id.equals(a.get("id"))).findFirst().orElseThrow();
+            assertEquals(true, mine.get("can_send"));
+            assertThrows(Exception.class, () -> n.mailings.settings(carl), "only administrators see the picker");
+            cr.platform.updateSettings(admin, Map.of("notification_mail_account", id), null);
+            assertTrue(n.mailings.ready());
+
+            // critical: e-mail at once to the people who see runners (admin), signed in as the account's user
+            cr.events.emit("runner.offline", Map.of("runner_id", "dev_mail2", "name", "PC-MAIL-2"));
+            n.drain();
+            assertEquals(1, smtp.messages.size());
+            assertEquals(List.of("admin@example.com"), smtp.rcpts);
+            assertEquals("Runner stopped reporting: PC-MAIL-2", LicenseMailAndUsageTest.subject(smtp.messages.get(0)));
+            assertTrue(smtp.messages.get(0).contains("From: notices@example.com"), smtp.messages.get(0));
+            assertEquals("\0notices@example.com\0box-pw", new String(Base64.getDecoder().decode(smtp.auths.get(0))));
+
+            // the summary: carl hourly; the first look starts it, the next brings what came since
+            n.preferences.setMine(carl, Map.of("event", "run.failed", "summary", true, "email_now", false));
+            n.mailings.setEvery(carl, "hourly");
+            assertThrows(Exception.class, () -> n.mailings.setEvery(carl, "weekly"));
+            db.update("UPDATE notification_mail SET last_sent = ? WHERE username = ?", Instant.now().minusSeconds(7200), "carl");
+            db.update("UPDATE notifications SET created = ?", Instant.now().minusSeconds(3 * 3600));   // the earlier tests' notices are older than the last summary
+            failedRun("Finance/Pay.flow.json");
+            int before = smtp.messages.size();
+            n.mailings.summaries();
+            List<String> toCarl = new ArrayList<>();
+            for (int i = before; i < smtp.messages.size(); i++) if (smtp.messages.get(i).contains("To: carl@example.com")) toCarl.add(smtp.messages.get(i));
+            assertEquals(1, toCarl.size(), "one summary for carl");
+            assertEquals("Summary: 1 notification", LicenseMailAndUsageTest.subject(toCarl.get(0)));
+            String text = new String(Base64.getMimeDecoder().decode(toCarl.get(0).substring(toCarl.get(0).indexOf("\n\n") + 2)), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(text.contains("- Run failed: Pay (error)"), text);
+            assertTrue(text.contains("WEB.TIMEOUT: The page did not answer"), text);
+            assertTrue(text.matches("(?s).*\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC.*"), text);
+            int after = smtp.messages.size();
+            n.mailings.summaries();
+            assertEquals(after, smtp.messages.size(), "nothing new, nothing sent");
+            assertEquals("hourly", ((Map<String, Object>) ((Map<String, Object>) withMailOf(carl)).get("mail")).get("summary_every"));
+
+            // the checks: a credential ending tomorrow, a run waiting an hour, a schedule an hour late; each said once
+            db.update("UPDATE credential_meta SET expires = ? WHERE locker = 'notices' AND name = 'box'", java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).toString());
+            db.update("INSERT INTO runs (id, bot_path, version, device_id, status, inputs, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "run_wait1", "Finance/Pay.flow.json", 1, device, "queued", "{}", "admin", "manual", Instant.now().minusSeconds(3600), false, false);
+            db.update("INSERT INTO schedules (id, name, bot_path, device_id, kind, every_minutes, time_zone, enabled, next_run, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    "sch_late1", "Morning pay", "Finance/Pay.flow.json", device, "every", 60, "UTC", true, Instant.now().minusSeconds(3600), "admin");
+            int kept = n.checks.run();
+            assertEquals(3, kept);
+            assertEquals(0, n.checks.run(), "each said once");
+            List<String> titles = list(admin, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
+            assertTrue(titles.contains("Saved credential expires tomorrow: notices / box"), titles.toString());
+            assertTrue(titles.contains("Run waiting for a runner: Pay"), titles.toString());
+            assertTrue(titles.contains("Schedule did not start: Morning pay"), titles.toString());
+            // carl manages no vault folders: not told about the credential; he sees the agent: told about the run
+            List<String> carls = list(carl, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
+            assertFalse(carls.contains("Saved credential expires tomorrow: notices / box"));
+            assertTrue(carls.contains("Run waiting for a runner: Pay"));
+
+            // a check switched off says nothing
+            cr.platform.updateSettings(admin, Map.of("notification_waiting_run_minutes", 0), null);
+            db.update("INSERT INTO runs (id, bot_path, version, device_id, status, inputs, requested_by, source, created, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "run_wait2", "Finance/Pay.flow.json", 1, device, "queued", "{}", "admin", "manual", Instant.now().minusSeconds(3600), false, false);
+            assertEquals(0, n.checks.run());
+            db.update("DELETE FROM runs WHERE id IN ('run_wait1', 'run_wait2')");
+            db.update("DELETE FROM schedules WHERE id = 'sch_late1'");
+        } finally {
+            n.mailings.inline = false;
+            cr.platform.updateSettings(admin, Map.of("notification_mail_account", ""), null);
+        }
+    }
+
+    private Object withMailOf(ControlRoom.User u) {
+        return Map.of("mail", n.mailings.mine(u));
+    }
 }

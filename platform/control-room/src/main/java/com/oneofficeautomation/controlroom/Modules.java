@@ -247,6 +247,8 @@ public final class Modules {
             cr.mailer.send(to, subject, body, files);
         }
         public List<String> addressesOf(java.util.Collection<String> people) { return cr.addressesOf(people); }
+        public List<Map<String, Object>> mailSenders() { return cr.mailAccounts.senders(); }
+        public void sendMailFrom(String mailAccount, List<String> to, String subject, String body, String purpose) { cr.mailAccounts.send(mailAccount, to, subject, body, purpose); }
         public String serverlessDevice() { return (String) cr.serverless.device().get("id"); }
         public void checkServerless(Map<String, Object> flow) { cr.serverless.check(flow); }
         public Map<String, Object> storeAgentVersion(User by, String path, Map<String, Object> flow, String comment, boolean production, String ip) {

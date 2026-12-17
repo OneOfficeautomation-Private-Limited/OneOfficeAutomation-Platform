@@ -18,9 +18,9 @@ public final class Catalogue {
 
     /**
      * Who may be told: agent (may see the agent, and runs), runners (manages runner machines), monitor (sees Monitor's
-     * alerts). The person's permissions and folders decide, when the list is read, so a change of role applies at once.
+     * alerts), admins (changes Settings), vault (manages vault folders), queues (sees queues). The person's permissions and folders decide, when the list is read, so a change of role applies at once.
      */
-    public static final List<String> AUDIENCES = List.of("agent", "runners", "monitor");
+    public static final List<String> AUDIENCES = List.of("agent", "runners", "monitor", "admins", "vault", "queues");
 
     /** One catalogued event. */
     public record Event(String type, String label, String severity, String audience) { }
@@ -34,6 +34,12 @@ public final class Catalogue {
         // an alert rule (Monitor > Alerts) or an agent's Raise alert step; the severity is the rule's, the audience
         // the agent's viewers when it is about an agent, else the people who see Monitor's alerts
         add("alert.raised", "An alert was raised", "warning", "monitor");
+        // N3: found by looking (Checks), each with its own setting for how early or late
+        add("licence.expiring", "A licence is about to expire", "warning", "admins");
+        add("credential.expiring", "A saved credential is about to expire", "warning", "vault");
+        add("run.waiting", "A run has waited long for a runner", "warning", "agent");
+        add("schedule.missed", "A schedule did not start", "error", "agent");
+        add("queue.overdue", "Queue items are overdue", "warning", "queues");
     }
 
     private static void add(String type, String label, String severity, String audience) {
