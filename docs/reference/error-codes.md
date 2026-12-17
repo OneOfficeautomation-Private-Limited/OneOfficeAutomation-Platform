@@ -1474,7 +1474,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `MAIL.BAD_ADDRESS` | Not an e-mail address: … | Correct the address, for example name@example.com. | control-room |
-| `MAIL.FAILED` | Could not reach the mail server …:…: …<br>The mail account '…name…' could not send: … | …<br>For a Microsoft app, give it the Mail.Send permission. | control-room |
+| `MAIL.FAILED` | Could not reach the mail server …:…: …<br>The mail account '…name…' could not send: … | …<br>For a Microsoft app, give it the Mail.Send permission; for a Microsoft sign-in, the app it signs in with needs the delegated Mail.Send permission. | control-room |
 | `MAIL.NOT_SET_UP` | E-mail is not set up<br>The mail account '…' is not there any more<br>The mail account '…name…' cannot send: …why… | Fill in the outgoing mail server and sender in Manage > Settings > E-mail<br>Choose another mail account for notification e-mails in Manage > Settings.<br>Give it an outgoing server in Manage > Mail accounts, or choose another account for notification e-mails in Manage > Settings. | control-room, modules/document-automation |
 | `MAIL.NO_RECIPIENT` | No one to send the e-mail to<br>Give an address to send the test to<br>None of the people or roles has an e-mail address | Add at least one recipient.<br>Or add your own e-mail address to your user<br>Add an e-mail address to the people (Manage > Users), or send to addresses directly. | control-room, modules/insights |
 | `MAIL.NO_TLS` | The mail server does not offer STARTTLS | Choose SSL, or none only on a trusted network | control-room |
