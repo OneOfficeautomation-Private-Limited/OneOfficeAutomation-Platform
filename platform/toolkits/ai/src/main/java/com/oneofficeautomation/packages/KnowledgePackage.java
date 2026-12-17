@@ -434,12 +434,20 @@ public final class KnowledgePackage {
     static final String ANSWER_RULES = "Answer the question using only the numbered passages. Cite the passages you used like [1] or [2][3]. "
         + "If the passages do not contain the answer, say that the documents do not say, and do not guess. Answer in the language of the question.";
 
+    /** RU-016: below this best-passage score ask answers found=false without asking the model. */
+    static final double DEFAULT_MIN_SCORE = 0.15;
+
+    public Map<String, Object> ask(ActionContext ctx, String indexFile, String question, int topK, String connection, String provider, String model, Object key,
+            String base, String embConnection, int max, boolean mask, int timeout, String kb) {
+        return ask(ctx, indexFile, question, topK, connection, provider, model, key, base, embConnection, max, mask, timeout, kb, null);
+    }
+
     @Action(id = "ask", name = "Ask", category = "Knowledge", timeoutSeconds = 600, capabilities = {"filesystem", "network", "ai"},
             description = "Answer a question from a knowledge index: the best passages go to the model, which answers from them only and cites them.",
-            panel = "(Index: A file = index_file / A knowledge base = knowledge_base), question, top_k, (Model to answer with: A saved connection = connection / Set up here = provider, model, api_key, base_url) | embedding_connection, max_tokens, mask_pii, timeout_seconds")
+            panel = "(Index: A file = index_file / A knowledge base = knowledge_base), question, top_k, (Model to answer with: A saved connection = connection / Set up here = provider, model, api_key, base_url) | embedding_connection, min_score, max_tokens, mask_pii, timeout_seconds")
     @Output(name = "answer", type = OoaType.STRING, description = "The answer, citing passages like [1].")
     @Output(name = "sources", type = OoaType.LIST, description = "The passages given to the model: n, source, passage, score, text.")
-    @Output(name = "found", type = OoaType.BOOLEAN, description = "False when no passage matched, so the model was not asked.")
+    @Output(name = "found", type = OoaType.BOOLEAN, description = "False when no passage matched well enough (the best is under min_score), so the model was not asked.")
     @Output(name = "input_tokens", type = OoaType.NUMBER, description = "Tokens in the request.")
     @Output(name = "output_tokens", type = OoaType.NUMBER, description = "Tokens in the answer.")
     public Map<String, Object> ask(ActionContext ctx,
@@ -455,9 +463,17 @@ public final class KnowledgePackage {
             @Input(name = "max_tokens", type = OoaType.NUMBER, required = false, defaultValue = "1024", description = "Maximum answer length in tokens.") int max,
             @Input(name = "mask_pii", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = GenAiPackage.D_MASK) boolean mask,
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "0", description = GenAiPackage.D_TIMEOUT) int timeout,
-            @Input(name = "knowledge_base", type = OoaType.STRING, required = false, visibleWhen = "index_file=", description = D_KB) String kb) {
+            @Input(name = "knowledge_base", type = OoaType.STRING, required = false, visibleWhen = "index_file=", description = D_KB) String kb,
+            @Input(name = "min_score", type = OoaType.NUMBER, required = false, defaultValue = "0.15", min = 0, max = 1,
+                    description = "The best passage must score at least this (0 to 1) for the model to be asked; below it the answer is that the documents do not say. 0 asks whenever any passage matches.") BigDecimal minScore) {
         Index idx = load(indexPath(ctx, indexFile, kb));
         List<Hit> hits = rank(idx.chunks(), question, queryVector(ctx, idx, question, embConnection, null), topK);
+        // RU-016: an unrelated question still gets a weak best passage by meaning (score 0.086); that is not a match.
+        double floor = minScore == null ? DEFAULT_MIN_SCORE : minScore.doubleValue();
+        if (!hits.isEmpty() && hits.get(0).score() < floor) {
+            ctx.info("The best passage scores " + BigDecimal.valueOf(hits.get(0).score()).setScale(4, java.math.RoundingMode.HALF_UP) + ", under min_score " + floor + "; the model was not asked.");
+            hits = List.of();
+        }
         if (hits.isEmpty())
             return Out.of("answer", "The documents do not say.", "sources", List.of(), "found", false, "input_tokens", BigDecimal.ZERO, "output_tokens", BigDecimal.ZERO);
         StringBuilder passages = new StringBuilder();

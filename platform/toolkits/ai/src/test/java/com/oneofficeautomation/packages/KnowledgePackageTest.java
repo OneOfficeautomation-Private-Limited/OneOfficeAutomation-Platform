@@ -80,6 +80,13 @@ class KnowledgePackageTest {
             assertTrue(sent.contains("[1] (refunds.md)") && sent.contains("Question: Will I be reimbursed?"), sent);
             assertTrue(sent.contains("only the numbered passages"), "the model is told to answer from the passages only");
             assertTrue(Files.readString(w.resolve("ai-governance.jsonl")).contains("\"purpose\":\"embed\""), "embedding calls are in the AI governance log");
+
+            // RU-016: an unrelated question gets only a weak passage by meaning; under min_score it is not a match
+            Map<String, Object> off = k.ask(ctx, "kb/meaning.json", "Zebra xylophone quantum?", 2, null, "openai_compatible", "chat-1", null, f.url() + "/v1", null, 512, true, 0, null);
+            assertEquals(Boolean.FALSE, off.get("found"), String.valueOf(off.get("sources")));
+            assertEquals("The documents do not say.", off.get("answer"));
+            Map<String, Object> any = k.ask(ctx, "kb/meaning.json", "Zebra xylophone quantum?", 2, null, "openai_compatible", "chat-1", null, f.url() + "/v1", null, 512, true, 0, null, BigDecimal.ZERO);
+            assertEquals(Boolean.TRUE, any.get("found"), "min_score 0 asks whenever any passage matches");
         }
 
         // nothing matches: the model is not asked

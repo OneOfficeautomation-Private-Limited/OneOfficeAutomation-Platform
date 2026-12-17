@@ -94,6 +94,31 @@ class DataOptionsTest {
         num(0, b.compare(ctx(), true, true, "equal").get("order"));
         assertEquals(false, b.fromText(ctx(), "maybe", false).get("result"));
         assertEquals("BOOLEAN.INVALID", code(() -> b.fromText(ctx(), "maybe", true)));
+        // RU-010: one-letter and on/off flags, as HR and ERP files write them
+        assertEquals(true, b.fromText(ctx(), "Y", false).get("result"));
+        assertEquals(true, b.fromText(ctx(), " y ", true).get("result"));
+        assertEquals(false, b.fromText(ctx(), "N", true).get("result"));
+        assertEquals(true, b.fromText(ctx(), "T", true).get("result"));
+        assertEquals(false, b.fromText(ctx(), "Off", true).get("result"));
+        assertEquals(true, b.fromText(ctx(), "ON", false).get("result"));
+    }
+
+    @Test void basicIsoDateAndWholeMonths() {
+        DateTimePackage d = new DateTimePackage();
+        LocalDateTime dec31 = LocalDateTime.of(2026, 12, 31, 0, 0);
+        // RU-011: BASIC_ISO_DATE is yyyyMMdd for bank files, without the zone letter
+        assertEquals("20261231", d.format(ctx(), dec31, null, "UTC", "en", "BASIC_ISO_DATE").get("text"));
+        assertEquals("20270101", d.format(ctx(), dec31.plusHours(20), null, "Asia/Kolkata", "en", "BASIC_ISO_DATE").get("text"), "the date in the zone asked for");
+        // RU-012: start to end of a month is a whole number of days
+        LocalDateTime from = (LocalDateTime) d.startOf(ctx(), LocalDateTime.of(2026, 12, 15, 10, 0), "month").get("result");
+        LocalDateTime to = (LocalDateTime) d.endOf(ctx(), LocalDateTime.of(2026, 12, 15, 10, 0), "month").get("result");
+        num(31, d.difference(ctx(), from, to, "days", false).get("result"));
+        num(1, d.difference(ctx(), from, to, "months", false).get("result"));
+        num(744, d.difference(ctx(), from, to, "hours", false).get("result"));
+        LocalDateTime feb = LocalDateTime.of(2026, 2, 1, 0, 0);
+        num(4, d.difference(ctx(), feb, (LocalDateTime) d.endOf(ctx(), feb, "month").get("result"), "weeks", false).get("result"));
+        num(2678399, d.difference(ctx(), from, to, "seconds", false).get("result"));   // seconds stay exact
+        assertEquals(0, new BigDecimal("0.5").compareTo((BigDecimal) d.difference(ctx(), feb, feb.plusHours(12), "days", false).get("result")));
     }
 
     // ---- List and Dictionary ----

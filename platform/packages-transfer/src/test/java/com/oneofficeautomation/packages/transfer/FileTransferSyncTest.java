@@ -262,6 +262,29 @@ class FileTransferSyncTest {
         } finally { server.stop(); }
     }
 
+    /** RU-027: on a PC east of UTC (India, UTC+5:30) the server's UTC listing times must not read as local time. */
+    @Test void ftpSyncOnAPcAheadOfUtc() throws Exception {
+        TimeZone before = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+        try { ftpSync(); } finally { TimeZone.setDefault(before); }
+    }
+
+    /** RU-027: a plain LIST line written in UTC is read as UTC on a PC at UTC+5:30, or in the zone given at connect. */
+    @Test void plainListTimesAreReadInTheServerZone() {
+        TimeZone before = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+        try {
+            org.apache.commons.net.ftp.FTPFile f = new org.apache.commons.net.ftp.parser.UnixFTPEntryParser()
+                    .parseFTPEntry("-rw-r--r--   1 ftp ftp  1024 Mar 05  2025 a.csv");
+            f.getTimestamp().set(java.util.Calendar.HOUR_OF_DAY, 10);   // the year form has no time; give it one to check
+            List<Object> rows = FileTransferPackage.Ftp.rows(new org.apache.commons.net.ftp.FTPFile[]{f}, FileTransferPackage.listZone(null));
+            assertEquals(LocalDateTime.of(2025, 3, 5, 10, 0), ((List<?>) rows.get(0)).get(3), "server UTC clock time kept as UTC");
+            rows = FileTransferPackage.Ftp.rows(new org.apache.commons.net.ftp.FTPFile[]{f}, FileTransferPackage.listZone("Asia/Kolkata"));
+            assertEquals(LocalDateTime.of(2025, 3, 5, 4, 30), ((List<?>) rows.get(0)).get(3), "a server writing India time");
+            assertEquals("TRANSFER.BAD_OPTION", code(() -> FileTransferPackage.listZone("Mars/Base")));
+        } finally { TimeZone.setDefault(before); }
+    }
+
     /** The same round trip on a real server: up, steady, change, down, steady, both, delete_extra. */
     private void endToEnd(ActionContext ctx, Path w, Path serverRoot) throws Exception {
         Instant t0 = Instant.now().minusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);

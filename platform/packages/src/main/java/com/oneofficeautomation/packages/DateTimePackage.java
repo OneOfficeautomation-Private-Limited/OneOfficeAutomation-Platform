@@ -92,7 +92,7 @@ public final class DateTimePackage {
     }
 
     @Action(id = "difference", name = "Difference between dates", category = "Date and time", idempotent = true,
-            description = "Return end minus start in the chosen unit (may be fractional).",
+            description = "Return end minus start in the chosen unit (may be fractional). A time of 23:59:59, as End of period gives, counts as the end of that day.",
             panel = "start, end, unit, holidays | absolute")
     @Output(name = "result", type = OoaType.NUMBER, description = "Difference.")
     public Map<String, Object> difference(ActionContext ctx,
@@ -121,12 +121,22 @@ public final class DateTimePackage {
     }
 
     private static Map<String, Object> difference(LocalDateTime start, LocalDateTime end, String unit) {
+        if (!unit.equals("milliseconds") && !unit.equals("seconds")) {
+            // RU-012: a period end from end_of (23:59:59) counts as the next midnight, so a whole month is 31 days, not 30.999988.
+            start = periodEndAsMidnight(start);
+            end = periodEndAsMidnight(end);
+        }
         if (unit.equals("milliseconds")) return Out.of("result", BigDecimal.valueOf(Duration.between(start, end).toMillis()));
         if (unit.equals("months")) return Out.of("result", BigDecimal.valueOf(ChronoUnit.MONTHS.between(start, end)));
         if (unit.equals("years")) return Out.of("result", BigDecimal.valueOf(ChronoUnit.YEARS.between(start, end)));
         long per = switch (unit) { case "seconds" -> 1; case "minutes" -> 60; case "hours" -> 3600; case "weeks" -> 604800; default -> 86400; };
         BigDecimal secs = BigDecimal.valueOf(Duration.between(start, end).getSeconds());
         return Out.of("result", secs.divide(BigDecimal.valueOf(per), 6, RoundingMode.HALF_UP).stripTrailingZeros());
+    }
+
+    /** RU-012: 23:59:59 (and any fraction after it) is the end of that day, read as the next day's 00:00. */
+    static LocalDateTime periodEndAsMidnight(LocalDateTime t) {
+        return t.getHour() == 23 && t.getMinute() == 59 && t.getSecond() == 59 ? t.toLocalDate().plusDays(1).atStartOfDay() : t;
     }
 
     @Action(id = "format", name = "Format date", category = "Date and time", idempotent = true,
@@ -144,6 +154,8 @@ public final class DateTimePackage {
         try {
             ZonedDateTime z = value.atOffset(ZoneOffset.UTC).atZoneSameInstant(zone(tz));
             DateTimeFormatter std = standard(standard);
+            // RU-011: bank and file formats want BASIC_ISO_DATE as plain yyyyMMdd, not 20261231Z; the date is already in time_zone.
+            if (std == DateTimeFormatter.BASIC_ISO_DATE) return Out.of("text", z.toLocalDate().format(std));
             return Out.of("text", z.format(std != null ? std : DateTimeFormatter.ofPattern(pattern, locale(locale))));
         } catch (IllegalArgumentException e) {
             throw new ActionException("DATETIME.BAD_PATTERN", "Invalid date pattern '" + pattern + "': " + e.getMessage(), "Use letters like yyyy, MM, dd, HH, mm, ss.");
