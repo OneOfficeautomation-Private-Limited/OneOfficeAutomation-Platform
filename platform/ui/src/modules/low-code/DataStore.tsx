@@ -63,7 +63,7 @@ function Entities({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: 
     <>
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
-        <div className="cc-list-filters">{list && <span className="cc-list-count">{list.length} entities</span>}</div>
+        <div className="cc-list-filters">{list && <span className="cc-list-count">{list.length} entit{list.length === 1 ? "y" : "ies"}</span>}</div>
         <div className="cc-list-right" role="toolbar" aria-label="Entity tools">
           {can.manage && <Button kind="primary" onClick={() => setEditing("new")}>New entity</Button>}
           <RefreshButton onClick={load} /></div>
@@ -103,7 +103,8 @@ function Entities({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: 
 function EntityDialog({ api, entity, onClose, onSaved }: { api: CrApi; entity: DataEntity | null; onClose: () => void; onSaved: (t: string) => void }) {
   const [v, setV] = useState({ name: entity?.name ?? "", folder: entity?.folder ?? "", description: entity?.description ?? "" });
   const [fields, setFields] = useState<(DataField & { choicesText?: string })[]>(entity?.fields.map((f) => ({ ...f, choicesText: (f.choices ?? []).join(", ") }))
-    ?? [{ name: "name", type: "text", required: true, unique: true }]);
+    // RU-067: field 1 starts empty; "name" is only a hint, so typing does not give "namecustomer".
+    ?? [{ name: "", type: "text", required: true, unique: true }]);
   const [error, setError] = useState<string | null>(null);
   const setField = (i: number, f: Partial<DataField & { choicesText?: string }>) => setFields(fields.map((x, j) => j === i ? { ...x, ...f } : x));
   const save = () => api.saveDataEntity(entity?.id ?? null, { name: v.name.trim(), folder: v.folder.trim(), description: v.description,
@@ -125,7 +126,8 @@ function EntityDialog({ api, entity, onClose, onSaved }: { api: CrApi; entity: D
         <tbody>
           {fields.map((f, i) => (
             <tr key={i} className="is-static">
-              <td><TextInput aria-label={"Field " + (i + 1) + " name"} value={f.name} maxLength={60} onChange={(e) => setField(i, { name: e.target.value })} /></td>
+              <td><TextInput aria-label={"Field " + (i + 1) + " name"} value={f.name} maxLength={60} placeholder={i === 0 ? "name" : undefined} onChange
+={(e) => setField(i, { name: e.target.value })} /></td>
               <td><Select aria-label={"Field " + (i + 1) + " type"} value={f.type} onChange={(e) => setField(i, { type: e.target.value })}
                 options={Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }))} /></td>
               <td><input type="checkbox" aria-label={"Field " + (i + 1) + " required"} checked={!!f.required} onChange={(e) => setField(i, { required: e.target.checked })} /></td>
@@ -238,7 +240,7 @@ function Buckets({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: s
     <>
       {error && <p className="st-alert" role="alert">{error}</p>}
       <div className="cc-list-tools">
-        <div className="cc-list-filters">{list && <span className="cc-list-count">{list.length} buckets</span>}</div>
+        <div className="cc-list-filters">{list && <span className="cc-list-count">{list.length} bucket{list.length === 1 ? "" : "s"}</span>}</div>
         <div className="cc-list-right" role="toolbar" aria-label="Bucket tools">
           {can.manage && <Button kind="primary" onClick={() => setEditing("new")}>New bucket</Button>}
           <RefreshButton onClick={load} /></div>
