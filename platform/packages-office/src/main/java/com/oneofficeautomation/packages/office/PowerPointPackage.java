@@ -389,7 +389,9 @@ public final class PowerPointPackage {
         for (XSLFSlideMaster m : d.ppt.getSlideMasters()) { lay = m.getLayout(kind); if (lay != null) break; }
         XSLFSlide sl = lay == null ? d.ppt.createSlide() : d.ppt.createSlide(lay);
         for (XSLFShape sh : sl.getShapes())  // drop the layout's prompt text ("Click to edit ...") copied into new placeholders
-            if (sh instanceof XSLFTextShape t && t.isPlaceholder()) t.clearText();
+            // RU-044: a text body needs at least one paragraph, or PowerPoint says the file is damaged; layouts with a
+            // second text box (two_content, comparison, the caption layouts) used to keep one with none
+            if (sh instanceof XSLFTextShape t && t.isPlaceholder()) { t.clearText(); t.addNewTextParagraph(); }
         if (title != null && !title.isEmpty()) placeholder(sl, true).setText(title);
         if (body != null && !body.isEmpty()) placeholder(sl, false).setText(body);
         int n = d.ppt.getSlides().size();
