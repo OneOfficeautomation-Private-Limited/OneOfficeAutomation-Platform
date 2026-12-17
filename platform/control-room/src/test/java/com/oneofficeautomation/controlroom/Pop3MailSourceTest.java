@@ -51,7 +51,7 @@ class Pop3MailSourceTest {
     }
 
     @Test void readsNewMessagesOnceWithTheirAttachments() throws Exception {
-        List<String> commands = Collections.synchronizedList(new ArrayList<>());
+        List<String> commands = new java.util.concurrent.CopyOnWriteArrayList<>();   // the server thread adds while the test reads
         try (ServerSocket ss = server(commands)) {
             Pop3MailSource pop = new Pop3MailSource("127.0.0.1", ss.getLocalPort(), false, "ap", "secret", 5000);
             MailSource.Batch first = pop.fetch(null, false);
