@@ -353,7 +353,9 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       { key: "open", label: "Open", onSelect: () => openRun(r.id) },
       // Notify me (29 Nov 2026): told once in one's own task inbox when this run ends
       ...(active ? [{ key: "notify", label: "Notify me when it ends", onSelect: () => api.notifyMe({ run: r.id }).then(
-        () => onNotice("You will be told in your task inbox when this run of " + name(r.bot_path) + " ends."), (e) => setError(message(e))) }] : []),
+        // N4: in the bell when its list is on, else in the task inbox as before
+        () => api.notificationCount().then((c) => c.enabled, () => false).then((bell) =>
+          onNotice("You will be told " + (bell ? "in the bell" : "in your task inbox") + " when this run of " + name(r.bot_path) + " ends.")), (e) => setError(message(e))) }] : []),
       ...(can("runs.start") && active ? [{ key: "stop", label: "Stop", onSelect: () => one("Stop asked for the run of " + name(r.bot_path) + " (after the current step)", () => api.control(r.id, "stop")) }] : []),
       ...(can("runs.stop") && suspended ? [{ key: "stop", label: "Stop", onSelect: () => one("Stopped the suspended run of " + name(r.bot_path) + "; its wait is cancelled", () => api.control(r.id, "stop")) }] : []),
       ...(can("runs.start") && !active && !suspended ? [{ key: "rerun", label: "Run again", onSelect: () => one("Started " + name(r.bot_path) + " again", () => api.rerun(r.id)) }] : []),

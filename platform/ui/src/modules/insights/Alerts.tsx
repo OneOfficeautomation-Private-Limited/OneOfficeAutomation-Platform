@@ -35,7 +35,7 @@ const SCOPE_ANY: Record<Scope, string> = { agent: "Any agent", runner: "Any runn
 const STATUS: Record<Alert["status"], string> = { open: "Open", acknowledged: "Acknowledged", cleared: "Cleared" };
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const sentTo = (d: Alert["delivery"]) => !d ? "" : [d.inbox?.length ? "Inbox: " + d.inbox.join(", ") : "", d.emailed?.length ? "E-mail: " + d.emailed.join(", ") : "",
+const sentTo = (d: Alert["delivery"]) => !d ? "" : [d.bell?.length ? "Bell: " + d.bell.join(", ") : "", d.inbox?.length ? "Inbox: " + d.inbox.join(", ") : "", d.emailed?.length ? "E-mail: " + d.emailed.join(", ") : "",
   d.not_emailed?.length ? "Not e-mailed: " + d.not_emailed.join(", ") : "", d.teams?.length ? "Teams: " + d.teams.join(", ") : "",
   d.not_teams?.length ? "Not sent to Teams: " + d.not_teams.join(", ") : "", d.webhook ? "Webhook" : ""].filter(Boolean).join(" · ");
 type Choices = Record<Scope, { value: string; label: string }[]>;
@@ -50,7 +50,7 @@ const ALERT_GROUPS: GroupChoice<Alert>[] = [
 ];
 
 const HELP: HelpTopic = { title: "Alerts", about: "Rules that watch runs, runners, work queues and AI budgets once a minute, "
-  + "and tell people in the task inbox, by e-mail or through a webhook. Alerts about a state clear by themselves when it ends; "
+  + "and tell people in the bell (or the task inbox), by e-mail or through a webhook. Alerts about a state clear by themselves when it ends; "
   + "alerts about a failed run stay open until acknowledged.",
   items: [
     { name: "Alerts", text: "The alerts raised; open ones unless you choose another status. "
@@ -63,10 +63,10 @@ const HELP: HelpTopic = { title: "Alerts", about: "Rules that watch runs, runner
     { name: "Group by", text: "Put the alerts under a heading per severity, kind or status, with a count; click a heading to fold it. "
       + "It groups the page shown." },
     { name: "Acknowledge", text: "Select open alerts and acknowledge them to say someone is on it; your name is shown with them." },
-    { name: "Sent to", text: "Whose task inbox the alert went to, which e-mail addresses got it, and whether the webhook was called." },
+    { name: "Sent to", text: "Whose bell or task inbox the alert went to, which e-mail addresses got it, and whether the webhook was called." },
     { name: "Create alert rule", text: "Choose what to watch for, in which agent, runner, work queue or model connection (or any), "
       + "the limit that counts and the severity. It needs the Manage alert rules permission." },
-    { name: "Tell", text: "In a rule: people or roles get it in their task inbox (role:NAME or user:NAME), e-mail addresses by mail, "
+    { name: "Tell", text: "In a rule: people or roles get it in the bell, or their task inbox when the bell's list is off (role:NAME or user:NAME), e-mail addresses by mail, "
       + "and a webhook address as JSON, for example for Teams or Slack." },
     { name: "Actions (⋯)", text: "On an alert: open what it is about, acknowledge it or open its rule. On a rule: "
       + "edit, turn on or off, send a test, show its alerts or delete it." },
@@ -279,7 +279,7 @@ function RuleDialog({ api, rule, choices, onClose, onSaved }: { api: CrApi; rule
           options={[{ value: "warning", label: "Warning" }, { value: "critical", label: "Critical" }]} />}</Field>
       </div>
       <h3 className="cc-log-title">Tell</h3>
-      <Field label="People, in their task inbox">{(id) => <PrincipalPicker id={id} label="People" kinds={["user", "role"]} source={who} value={v.people} onChange={(x) => setV({ ...v, people: x })} />}</Field>
+      <Field label="People" hint="Told in the bell (in their task inbox when the bell's list is off).">{(id) => <PrincipalPicker id={id} label="People" kinds={["user", "role"]} source={who} value={v.people} onChange={(x) => setV({ ...v, people: x })} />}</Field>
       <Field label="E-mail addresses" hint="Sent through Manage > Settings > E-mail">{(id) => <TextInput id={id} value={v.mail} placeholder="ops@example.com" onChange={(e) => setV({ ...v, mail: e.target.value })} />}</Field>
       <Field label="Microsoft Teams (address in the vault)"
         hint="Vault folder/credential/attribute holding the channel's Teams Workflows or incoming-webhook address, e.g. ops/teams-alerts/url. Each alert is posted as a card. Several: separate with commas.">

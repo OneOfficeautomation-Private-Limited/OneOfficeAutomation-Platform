@@ -42,7 +42,8 @@ public final class Alerts {
     /** Kinds that raise an alert per event (cleared by acknowledging); the others follow a state. */
     public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised", "schedule_missed", "run_succeeded", "run_ended");
     /**
-     * Notify me (29 Nov 2026): anyone who may see an agent can ask to be told, in their own task inbox, when its runs fail
+     * Notify me (29 Nov 2026): anyone who may see an agent can ask to be told, in their own task inbox (in the bell
+     * when the bell's list is on, N4), when its runs fail
      * or succeed (rules run_failed / run_succeeded scoped to the agent), or when one run ends (run_ended, scoped to the run,
      * removed once it has told them). These personal rules need no alerts.manage; their owner lists and removes them.
      */
@@ -184,7 +185,14 @@ public final class Alerts {
         ctx.require(by, "alerts.manage", "manage alert rules");
         Map<String, Object> rule = db.one("SELECT * FROM alert_rules WHERE id = ?", id);
         if (rule == null) throw notFound("Alert rule");
-        Map<String, Object> sent = deliver(rule, "test_" + id("t"), "Test of the alert rule " + rule.get("name") + ", sent by " + by.username() + ".", "#/alerts", null);
+        String text = "Test of the alert rule " + rule.get("name") + ", sent by " + by.username() + ".";
+        Map<String, Object> sent = deliver(rule, "test_" + id("t"), text, "#/alerts", null);
+        if (sent.get("bell") instanceof List<?> to) {   // N4: the named people see the test in their bell (nothing to acknowledge)
+            Map<String, Object> ev = new LinkedHashMap<>();
+            ev.put("rule", rule.get("name")); ev.put("kind", rule.get("kind")); ev.put("severity", rule.get("severity"));
+            ev.put("subject", "Test"); ev.put("message", text); ev.put("to", to);
+            ctx.emitEvent("alert.raised", ev);
+        }
         ctx.audit(by.username(), "alert.rule.test", "alert_rule", id, sent, "ok", ip);
         return sent;
     }
@@ -481,18 +489,32 @@ public final class Alerts {
         Map<String, Object> ev = new LinkedHashMap<>();
         ev.put("alert_id", id); ev.put("rule", rule.get("name")); ev.put("kind", rule.get("kind")); ev.put("severity", rule.get("severity"));
         ev.put("subject", label); ev.put("message", text); if (bot != null) ev.put("bot_path", bot);
+        // N4: the people and roles the rule names are told in the bell; a Notify me notice only its owner
+        if (sent.get("bell") instanceof List<?> to) ev.put("to", to);
+        if (link != null) ev.put("link", link);
+        if (String.valueOf(rule.get("name")).startsWith(MINE)) { ev.put("personal", true); ev.put("rule", String.valueOf(rule.get("name")).substring(MINE.length())); }
         ctx.emitEvent("alert.raised", ev);
         db.update("UPDATE alerts SET delivery = ? WHERE id = ?", JsonLite.write(sent), id);
         return Map.of("id", id, "rule", String.valueOf(rule.get("name")), "sent", sent);
     }
 
-    /** Sends an alert to the rule's inbox recipients, e-mail addresses and webhook; says what was sent and what was not. */
+    /**
+     * Whether the bell's list is on (the notifications module's setting; without the module there is no such setting):
+     * then the people and roles a rule names are told in the bell instead of a Task inbox task (G2 N4, 16 Dec 2026).
+     */
+    boolean bellOn() {
+        Object v = ctx.setting("notifications_on");
+        return v != null && !"0".equals(String.valueOf(v)) && !"false".equals(String.valueOf(v));
+    }
+
+    /** Sends an alert to the rule's inbox recipients (or the bell), e-mail addresses and webhook; says what was sent and what was not. */
     private Map<String, Object> deliver(Map<String, Object> rule, String alertId, String message, String link, String bot) {
         List<String> inbox = new ArrayList<>(), mail = new ArrayList<>(), teams = new ArrayList<>();
         for (String t : csv(rule.get("notify_to"))) if (t.startsWith("user:") || t.startsWith("role:")) inbox.add(t); else if (t.startsWith("teams:")) teams.add(t.substring(6)); else mail.add(t);
         String title = ("critical".equals(rule.get("severity")) ? "Critical alert: " : "Alert: ") + rule.get("name");
         Map<String, Object> sent = new LinkedHashMap<>();
-        if (!inbox.isEmpty()) {
+        if (!inbox.isEmpty() && bellOn()) sent.put("bell", inbox);   // N4: the bell, not the Task inbox
+        else if (!inbox.isEmpty()) {
             db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, data, assignee, status, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     id("task"), null, null, "notification", title, message, JsonLite.write(Map.of("alert_id", alertId, "link", link == null ? "" : link)), String.join(",", inbox), "open", now());
             sent.put("inbox", inbox);

@@ -66,7 +66,7 @@ export interface NotificationDefaults {
 /** An alert a rule raised: open, acknowledged (seen) or cleared (its state ended, or its rule was deleted). */
 export type Alert = { id: string; rule_id: string; rule_name?: string; kind: AlertKind; subject: string; subject_label?: string; message: string; severity: "warning" | "critical";
   status: "open" | "acknowledged" | "cleared"; raised: string; cleared?: string | null; acknowledged?: string | null; acknowledged_by?: string | null; link?: string | null;
-  delivery?: { inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string; teams?: string[]; not_teams?: string[]; teams_note?: string } | null };
+  delivery?: { bell?: string[]; inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string; teams?: string[]; not_teams?: string[]; teams_note?: string } | null };
 /** A feature module running in this One CommandCenter (Settings > This One CommandCenter). */
 export type ModuleInfo = { id: string; name: string; version: string; schema: number };
 

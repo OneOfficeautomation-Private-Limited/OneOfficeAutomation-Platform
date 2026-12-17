@@ -29,4 +29,17 @@ describe("Notify me", () => {
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith("You will be told in your task inbox when Pay ends."));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("says the notice comes in the bell when the bell's list is on (N4)", async () => {
+    const api = {
+      myNotices: vi.fn(async () => []),
+      notifyMe: vi.fn(async () => ({ ids: ["n3"], notices: [] })),
+      notificationCount: vi.fn(async () => ({ enabled: true, unread: 0 })),
+    } as unknown as CrApi;
+    const onNotice = vi.fn();
+    render(<NotifyMeDialog api={api} path="Finance/Pay.flow.json" onClose={vi.fn()} onNotice={onNotice} />);
+    expect(await screen.findByText(/A notice comes in the bell \(and by e-mail/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Notify me" })); });
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("You will be told in the bell when Pay fails."));
+  });
 });

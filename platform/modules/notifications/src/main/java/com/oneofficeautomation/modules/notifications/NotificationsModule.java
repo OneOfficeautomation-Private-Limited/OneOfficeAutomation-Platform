@@ -23,11 +23,13 @@ import java.util.concurrent.TimeUnit;
  * in the summary), with defaults for the workspace and each role and an administrator's lock (Preferences). N3 adds
  * the e-mails (Mailings: at once, and a summary each hour or day through the mail account an administrator picks;
  * notification_mail keeps each person's summary choice) and five events found by looking every 15 minutes (Checks),
- * each with a setting for how early or late it is said (0: off).
+ * each with a setting for how early or late it is said (0: off). N4: alert rules' named people and roles, and Notify me
+ * notices, reach the bell instead of the Task inbox (the insights module reads notifications_on to know), and the
+ * alerts already in Task inboxes move to the bell once.
  * Switched off (notifications_on = 0) or left out, the bell works as before.
  */
 public final class NotificationsModule implements CommandCenterModule {
-    public static final String VERSION = "1.2.0";
+    public static final String VERSION = "1.3.0";
 
     /** One small daemon thread for the process: it writes the heard events of every One CommandCenter in it. */
     private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -40,7 +42,10 @@ public final class NotificationsModule implements CommandCenterModule {
     public String name() { return "Notifications"; }
     public String version() { return VERSION; }
 
-    /** Version 1: one row per notification, and who has read it. Version 2 (N2): the preferences. Version 3 (N3): summary choices. */
+    /**
+     * Version 1: one row per notification, and who has read it. Version 2 (N2): the preferences. Version 3 (N3): summary
+     * choices. Version 4 (N4): the people and roles a notification names.
+     */
     public List<List<String>> schema() {
         return List.of(List.of(
                 "CREATE TABLE notifications (id VARCHAR(40) PRIMARY KEY, event VARCHAR(60) NOT NULL, severity VARCHAR(10) NOT NULL, title VARCHAR(300) NOT NULL, "
@@ -53,7 +58,8 @@ public final class NotificationsModule implements CommandCenterModule {
                 List.of("CREATE TABLE notification_prefs (scope VARCHAR(10) NOT NULL, scope_key VARCHAR(80) NOT NULL, event VARCHAR(60) NOT NULL, "
                         + "in_app BOOLEAN NOT NULL, email_now BOOLEAN NOT NULL, summary BOOLEAN NOT NULL, locked BOOLEAN NOT NULL, "
                         + "updated TIMESTAMP NOT NULL, updated_by VARCHAR(80), PRIMARY KEY (scope, scope_key, event))"),
-                List.of("CREATE TABLE notification_mail (username VARCHAR(80) PRIMARY KEY, every VARCHAR(10) NOT NULL, last_sent TIMESTAMP, updated TIMESTAMP NOT NULL)"));
+                List.of("CREATE TABLE notification_mail (username VARCHAR(80) PRIMARY KEY, every VARCHAR(10) NOT NULL, last_sent TIMESTAMP, updated TIMESTAMP NOT NULL)"),
+                List.of("ALTER TABLE notifications ADD COLUMN recipients VARCHAR(2000)"));
     }
 
     public void start(ModuleContext ctx) {
@@ -90,6 +96,11 @@ public final class NotificationsModule implements CommandCenterModule {
             catch (RuntimeException e) { ctx.audit("system", "notification.cleanup", "notifications", null, String.valueOf(e.getMessage()), "failed", null); }
         });
 
+        // N4: alerts that went to Task inboxes move to the bell (once; again for any made while the list was off)
+        ctx.every(Duration.ofSeconds(30), Duration.ofHours(1), () -> {
+            try { notifications.moveInboxAlerts(); }
+            catch (RuntimeException e) { ctx.audit("system", "notification.move_inbox", "notifications", null, String.valueOf(e.getMessage()), "failed", null); }
+        });
         // N3: the events found by looking, and the summaries that are due
         ctx.every(Duration.ofMinutes(2), Duration.ofMinutes(15), notifications.checks::run);
         ctx.every(Duration.ofMinutes(1), Duration.ofMinutes(5), () -> {
