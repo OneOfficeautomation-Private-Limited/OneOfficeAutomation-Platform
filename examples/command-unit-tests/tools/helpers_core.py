@@ -9,7 +9,7 @@ shared by every helper since A8), so the samples of these toolkits run as they d
   * expected values {"$contains": text} and {"$type": object|array|number|string|boolean} are checked as such;
   * file contents are compared with Windows line ends turned into \n, as the tests do;
   * "credentials" become Credential variables set from the vault (unit_tests/samples_<locker>_<credential>/<attribute>);
-    their test values are in secrets.env (SAMPLE_SECRETS lists them);
+    their made-up test values are SAMPLE_SECRETS, which run.py hands to the run in memory (never written to a file);
   * loop, catch and Assign-several variables, and the steps inside state machines, are declared and numbered;
   * "subflows" become subflows of the agent.
 Samples with child agents ("agents") are left for hand-written cases.
@@ -24,7 +24,7 @@ from ut import UnitAgent, _renumber as _renumber_ut  # noqa: F401
 import ut
 
 SPECIAL = ut.SPECIAL
-# the vault values the sample cases read (OOA_SECRET_... lines in secrets.env)
+# the made-up vault values the sample cases read; run.py passes them as OOA_SECRET_... variables (sample_env)
 SAMPLE_SECRETS = {
     "test/crypto/pass": "s3cret!",
     "test/crypto/a": "one",
@@ -92,11 +92,6 @@ check_value = ut.check_value
 add_sample = ut.add_sample_full
 
 
-def write_secrets(path):
-    """Adds the sample vault values to secrets.env (lines that are not there yet)."""
-    have = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
-    add = [f"{env_name(r)}={v}" for r, v in SAMPLE_SECRETS.items() if env_name(r) + "=" not in have]
-    if add:
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(("" if have.endswith("\n") or not have else "\n") + "\n".join(add) + "\n")
-    return add
+def sample_env() -> dict:
+    """The sample vault values as environment variables, for run.py to pass to a run in memory."""
+    return {env_name(r): v for r, v in SAMPLE_SECRETS.items()}
