@@ -89,6 +89,25 @@ describe("the search box (G5)", () => {
     expect(await screen.findByRole("option", { name: /Pay vendor/ })).toBeTruthy();
   });
 
+  it("reads what it finds again when opened, and keeps help pages when Pages is off", async () => {
+    let pagesOn = true;
+    const a = api({
+      "GET search/config": () => ({ ...CONFIG, sources: { ...CONFIG.sources, pages: { ...CONFIG.sources.pages, on: pagesOn } } }),
+      "GET search/recent": () => ({ items: [] }),
+    });
+    render(<GlobalSearch api={a} user={admin} onPage={() => {}} />);
+    const box = await screen.findByRole("combobox", { name: /Search pages/ });
+    act(() => { box.focus(); });
+    fireEvent.change(box, { target: { value: "bots" } });
+    expect(await screen.findByRole("group", { name: "Pages" })).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Escape" });
+    pagesOn = false;   // an administrator turns Pages off in Settings
+    act(() => { box.focus(); });
+    fireEvent.change(box, { target: { value: "bots" } });
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Pages" })).toBeNull());
+    expect(screen.getByRole("group", { name: "Docs" })).toBeTruthy();   // the help pages are still found
+  });
+
   it("carries out an action through the top bar", async () => {
     const onAction = vi.fn();
     render(<GlobalSearch api={api({ "GET search/config": () => CONFIG, "GET search/recent": () => ({ items: [] }) })} user={admin} onPage={() => {}} onAction={onAction} />);

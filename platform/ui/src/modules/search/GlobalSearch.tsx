@@ -24,10 +24,13 @@ export function GlobalSearch({ api, user, onPage, onAction, settings }: { api: C
   const box = useRef<HTMLInputElement>(null);
   const withModule = config !== null && config !== FALLBACK;
 
-  useEffect(() => {
+  // what the search finds (Manage > Settings > Search); read again each time the search is opened, so a change there
+  // shows without reloading the console (a failed read keeps what was there)
+  const loadConfig = () => {
     if (typeof api.request !== "function") { setConfig(FALLBACK); return; }   // (an older console API: as before)
-    api.request<SearchConfig>("GET", "search/config").then(setConfig, () => setConfig(FALLBACK));
-  }, [api]);
+    api.request<SearchConfig>("GET", "search/config").then(setConfig, () => setConfig((cur) => cur ?? FALLBACK));
+  };
+  useEffect(loadConfig, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // Ctrl K (or Cmd K) puts the cursor in the search
     const on = (e: KeyboardEvent) => { if (is(e, "app.search")) { e.preventDefault(); box.current?.focus(); } };
     addEventListener("keydown", on); return () => removeEventListener("keydown", on);
@@ -57,12 +60,13 @@ export function GlobalSearch({ api, user, onPage, onAction, settings }: { api: C
     if (!t) return recent.length ? [{ source: "recent", label: "Recent", items: recent }] : [];
     const local: SearchItem[] = [];
     if (run) local.push({ source: "runs", ref: run, label: "Open the run " + run, detail: "", open: "#/activity?run=" + encodeURIComponent(run) });
-    const pages = on("pages") ? findPages(t, user, c.words) : [];
-    local.push(...pages);
+    // the pages that match, also for their help pages when the Pages source is off
+    const matching = on("pages") || on("docs") ? findPages(t, user, c.words) : [];
+    if (on("pages")) local.push(...matching);
     if (on("actions")) local.push(...findActions(t, user));
     if (on("settings") && settings) local.push(...findSettings(t, user, settings()));
     if (on("error_codes")) local.push(...findErrorCode(q));
-    if (on("docs")) local.push(...findDocs(pages));
+    if (on("docs")) local.push(...findDocs(matching));
     if (!withModule && on("agents")) local.push(...(agents ?? []).filter((p) => p.toLowerCase().includes(t)).slice(0, 6).map((p) => {
       const name = p.slice(p.lastIndexOf("/") + 1).replace(/\.flow\.json$/, "");
       return { source: "agents", ref: p, label: name, detail: p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "", open: "#/automation?q=" + encodeURIComponent(name) };
@@ -98,7 +102,7 @@ export function GlobalSearch({ api, user, onPage, onAction, settings }: { api: C
       <input ref={box} type="search" role="combobox" aria-label={placeholder} placeholder={placeholder} value={q}
         aria-expanded={open && flat.length > 0} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={open && flat[active] ? "cc-search-opt-" + active : undefined}
-        onFocus={() => { setOpen(true); loadRecent(); }} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onFocus={() => { setOpen(true); loadConfig(); loadRecent(); }} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onKeyDown={(e) => {
           if (e.key === "Escape") { close(); return; }
           if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => flat.length ? (a + 1) % flat.length : 0); }
