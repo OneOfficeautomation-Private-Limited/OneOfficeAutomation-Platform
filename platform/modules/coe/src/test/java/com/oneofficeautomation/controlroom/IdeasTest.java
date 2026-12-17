@@ -90,4 +90,16 @@ class IdeasTest {
         assertEquals(5L, again.get("runs_30_days"));
         assertEquals(1.0, again.get("hours_saved_30_days"), "5 runs of 12 minutes");
     }
+
+    @Test void theAgentBuiltMustBeInTheRepository() {
+        // RU-081: a path to an agent that does not exist is refused, not saved quietly
+        OoaException e = assertThrows(OoaException.class, () -> cr.modules.service(Ideas.class).save(admin, null,
+            new HashMap<>(Map.of("title", "Ghost", "bot_path", "Ideas/Nowhere.flow.json")), null));
+        assertEquals("CR.BAD_INPUT", e.code());
+        assertTrue(e.getMessage().contains("Ideas/Nowhere.flow.json"), e.getMessage());
+        cr.checkin(admin, "Ideas/Real.flow.json", LicensingAndChecksTest.agent("real"), "v1", true, null);
+        Map<String, Object> idea = cr.modules.service(Ideas.class).save(admin, null, new HashMap<>(Map.of("title", "Real", "bot_path", "Ideas/Real.flow.json")), null);
+        assertEquals("Ideas/Real.flow.json", idea.get("bot_path"));
+    }
+
 }
