@@ -384,7 +384,11 @@ def jira(h: H, m, path, q):
         jql = b.get("jql", "")
         # simple "field = value AND ..." conditions, read without a pattern that long input could slow down
         conds = []
-        for part in re.split(r"\s+AND\s+", jql[:4000], flags=re.I):
+        parts = [[]]
+        for word in jql[:4000].split():   # words; AND (any case) starts the next condition
+            if word.upper() == "AND": parts.append([])
+            else: parts[-1].append(word)
+        for part in (" ".join(p) for p in parts):
             k, eq, v = part.partition("=")
             k, v = k.strip(), (v.split() or [""])[0].strip('"')
             if eq and k.isidentifier() and v:
