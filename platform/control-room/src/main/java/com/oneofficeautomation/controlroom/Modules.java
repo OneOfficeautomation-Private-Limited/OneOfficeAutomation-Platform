@@ -190,6 +190,18 @@ public final class Modules {
         public String pathAccess(String username, String role, String path) { return cr.folders.access(username, role, path); }
         public Map<String, Object> getAgent(User by, String path, Object version) { return cr.getBot(by, path, version); }
         public List<Map<String, Object>> listAgents(User by) { return cr.repoList(by, null); }
+        public List<Map<String, Object>> visible(User by, String what) {
+            return switch (what) {
+                case "runs" -> cr.runs(by, null, 500);
+                case "schedules" -> cr.schedules(by);
+                case "queues" -> cr.platform.queues(by);
+                case "runners" -> cr.devices(by);
+                case "users" -> cr.users(by);
+                case "lockers" -> cr.lockers(by);
+                case "commands" -> cr.toolkitManifests();
+                default -> throw ModuleContext.notFound("The list " + what);
+            };
+        }
         public void requirePathAccess(String username, String role, String path, String level, String what) { cr.folders.require(username, role, path, level, what); }
 
         public String systemCredential(String ref) { return cr.systemCredential(ref); }

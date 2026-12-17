@@ -73,6 +73,13 @@ public interface ModuleContext {
     /** The agents the person may see in the repository. */
     List<Map<String, Object>> listAgents(User by);
 
+    /**
+     * The records of one kind the person may see, exactly as the console's own page for them lists them (G5 search, 17
+     * Dec 2026): runs (the latest 500), schedules, queues, runners, users, lockers (with their credentials' names) and
+     * commands (each toolkit's manifest). Throws CR.FORBIDDEN, as the page does, when the person may not see that page.
+     */
+    default List<Map<String, Object>> visible(User by, String what) { throw notFound("The list " + what); }
+
     /** What a group of principals (a person's user:, role: and team: entries) may do in a folder path. */
     String folderAccessFor(List<String> principals, String role, String folder, Map<String, Map<String, String>> entries);
 
