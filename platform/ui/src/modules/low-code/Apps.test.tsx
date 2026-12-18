@@ -123,4 +123,3 @@ describe("Apps", () => {
     expect(await screen.findByText("No apps yet. Make one with Create app.")).toBeTruthy();
   });
 });
-

@@ -11,5 +11,4 @@
 /* RU-075: the part being worked on (new parts go after it), and the Add bar kept in view while the dialog scrolls */
 .cc-app-design > li.is-working { border-color: var(--ui-accent); box-shadow: inset 3px 0 0 var(--ui-accent); }
 .cc-app-add { position: sticky; bottom: -18px; z-index: 1; background: var(--ui-bg); border-top: 1px solid var(--ui-border); padding: 8px 0; flex-wrap: wrap; }
-
 .cc-embed { min-height: 100vh; background: var(--ui-bg); }

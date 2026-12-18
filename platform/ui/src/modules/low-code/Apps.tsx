@@ -258,10 +258,8 @@ function AppDesigner({ api, app, onClose, onSaved }: { api: CrApi; app: AppInfo 
       </ol>
       <div className="cc-inline cc-app-add" role="group" aria-label="Add a component"><span>Add</span>
         {Object.entries(KIND_LABEL).map(([k, l]) => <Button key={k} kind="secondary" onClick={() => add(k)}>{l}</Button>)}
-        <Select aria-label="Place" value={placeValue} onChange
-={(e) => setPlace(e.target.value)} options={[{ value: "top", label: "At the top" },
+        <Select aria-label="Place" value={placeValue} onChange={(e) => setPlace(e.target.value)} options={[{ value: "top", label: "At the top" },
           ...page.components.map((c) => ({ value: "after:" + c.id, label: "After " + KIND_LABEL[c.kind].toLowerCase() + " " + c.id })), { value: "end", label: "At the end" }]} /></div>
-
     </Dialog>
   );
 }
@@ -310,7 +308,6 @@ export function RunsOn({ api, pool, runner, onChange }: { api: CrApi; pool: stri
 }
 
 /** A button's agent inputs: one field per input of the chosen agent; values may name the app's fields as {field}. */
-
 function ButtonInputs({ api, agent, value, onChange }: { api: CrApi; agent: string; value: unknown; onChange: (v: Record<string, unknown>) => void }) {
   const [vars, setVars] = useState<FlowVariable[] | null>(null);
   useEffect(() => {
