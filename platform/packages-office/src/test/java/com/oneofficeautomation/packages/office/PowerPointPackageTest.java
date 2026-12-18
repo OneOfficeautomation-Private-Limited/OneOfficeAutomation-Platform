@@ -163,4 +163,28 @@ class PowerPointPackageTest {
         assertEquals(List.of("Hello team"), r.outputs().get("texts"));
         assertTrue(Files.exists(dir.resolve("flow.pptx")));
     }
+
+    /**
+     * RU-044: every layout gives a slide PowerPoint opens. PowerPoint refuses a text body with no paragraph and two
+     * shapes with the same id on one slide; both are checked in the saved file.
+     */
+    @Test void everyLayoutMakesASlidePowerPointCanOpen() throws Exception {
+        ppt.open(ctx, "layouts.pptx", true, "powerpoint");
+        List<String> layouts = List.of("title", "title_and_content", "title_only", "section_header", "blank", "two_content",
+                "comparison", "content_with_caption", "picture_with_caption");
+        for (String l : layouts) ppt.addSlide(ctx, l, "blank".equals(l) ? null : "Slide " + l, null, null, "powerpoint");
+        ppt.save(ctx, null, "powerpoint");
+        try (XMLSlideShow back = reopen("layouts.pptx")) {
+            assertEquals(layouts.size(), back.getSlides().size());
+            for (XSLFSlide sl : back.getSlides()) {
+                String xml = sl.getXmlObject().xmlText();
+                Set<String> ids = new HashSet<>();
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("<p:cNvPr[^>]* id=\"(\\d+)\"").matcher(xml);
+                while (m.find()) assertTrue(ids.add(m.group(1)), "slide " + sl.getSlideNumber() + " has shape id " + m.group(1) + " twice");
+                for (XSLFShape sh : sl.getShapes())
+                    if (sh instanceof XSLFTextShape t) assertFalse(t.getTextParagraphs().isEmpty(),
+                            "slide " + sl.getSlideNumber() + " (" + sl.getSlideLayout().getType() + "): " + t.getShapeName() + " has no paragraph");
+            }
+        }
+    }
 }
