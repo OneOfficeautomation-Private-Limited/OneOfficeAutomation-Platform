@@ -392,12 +392,19 @@ public final class Ooa {
 " line ends. */
     static int catalog(String out) throws java.io.IOException {
         String text = com.oneofficeautomation.sdk.ActionCatalog.jsonl(FirstPartyPackages.registry().allManifests());
-        if (out == null) System.out.print(text);
+        if (out == null) printUtf8(System.out, text);
         else {
-            Files.writeString(Path.of(out), text, java.nio.charset.StandardCharsets.UTF_8);
+            Files.writeString(CliFiles.path(out), text, java.nio.charset.StandardCharsets.UTF_8);
             System.out.println("Wrote " + out + ": " + text.lines().count() + " lines.");
         }
         return 0;
+    }
+
+    /** RU-007: the catalog is UTF-8 JSON Lines even when redirected to a file on Windows, whose console code page is not UTF-8. */
+    static void printUtf8(java.io.PrintStream out, String text) {
+        byte[] b = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        out.write(b, 0, b.length);
+        out.flush();
     }
 
     static int validate(String[] files) throws Exception { return validate(files, false); }
@@ -415,11 +422,11 @@ public final class Ooa {
         for (String f : files) {
             List<Map<String, Object>> problems;
             if (json) {
-                try { problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f)))); }
+                try { problems = validateOne(v, f); }
                 catch (java.io.IOException | RuntimeException e) {
                     problems = List.of(Map.of("path", "$", "message", "Cannot read the file as JSON: " + e.getMessage(), "suggestedFix", "Check that the file exists and is a whole JSON document."));
                 }
-            } else problems = v.validate((Map<String, Object>) codec().parse(Files.readString(Path.of(f))));
+            } else problems = validateOne(v, f);
             bad += problems.size();
             if (json) {
                 Map<String, Object> one = new LinkedHashMap<>();
@@ -437,10 +444,24 @@ public final class Ooa {
         return bad == 0 ? 0 : 1;
     }
 
+    /** One file's problems; RU-021: a form, workflow, document type, object repository or skill is named as such, not read as an agent. */
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> validateOne(FlowValidator v, String f) throws java.io.IOException {
+        String text = CliFiles.read(f);
+        Object content = f.toLowerCase(java.util.Locale.ROOT).endsWith(".json") ? codec().parse(text) : null;
+        String kind = CliFiles.notAnAgent(f, content);
+        if (kind != null)
+            return List.of(Map.of("path", "$", "message", "This file is " + kind + ", not an agent; ooa validate checks agent files (*.flow.json) only",
+                    "suggestedFix", "Give agent files (*.flow.json); other items are checked by OneAgentStudio when they are opened and saved."));
+        if (!(content instanceof Map<?, ?>))
+            return List.of(Map.of("path", "$", "message", "The file is not a JSON object, so it is not an agent", "suggestedFix", "Give agent files (*.flow.json)."));
+        return v.validate((Map<String, Object>) content);
+    }
+
     @SuppressWarnings("unchecked")
     static int run(String file, List<String> inputValues) throws Exception {
         JsonCodec json = codec();
-        Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(Path.of(file)));
+        Map<String, Object> flow = (Map<String, Object>) json.parse(CliFiles.read(file));   // RU-020: /c/... paths and a clear message
         Map<String, Object> inputs = new LinkedHashMap<>();
         for (String kv : inputValues) {
             int eq = kv.indexOf('=');
