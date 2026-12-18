@@ -1072,7 +1072,9 @@ public final class ControlRoom {
     private Map<String, Object> storeVersionNow(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, boolean checkedOut, String ip) {
         require(by, "repo.checkin", "check in agents");
         if (path == null || !PATH.matcher(path).matches() || path.contains(".."))
-            throw new OoaException("CR.BAD_PATH", "Invalid agent repository path '" + path + "'", "Use folders and a name ending in .flow.json, e.g. Finance/Invoice approval.flow.json");
+            // RU-080: the message names what is wrong (an apostrophe, a comma ...), not only that the path is invalid
+            throw new OoaException("CR.BAD_PATH", "Invalid agent repository path '" + path + "'" + reasonOf(path),
+                    "Rename it in OneAgentStudio: use letters, digits, spaces and . _ ( ) -, folders separated by /, and a name ending in .flow.json, e.g. Finance/Invoice approval.flow.json");
         folders.require(by, path, "edit", "check in agents");
         if (makeProduction) folders.require(by, path, "manage", "set live production versions");
         // Workflows and forms are checked in like agents (versions, check-out, live production version) but validated differently.
@@ -1115,6 +1117,11 @@ public final class ControlRoom {
             if (modules != null) for (ModuleContext.CheckinListener l : modules.checkins) l.checkedIn(by, path, version, flow, comment);
             return Map.of("path", path, "version", version, "created", b == null);
         });
+    }
+
+    private static String reasonOf(String path) {
+        String why = com.oneofficeautomation.controlroom.repository.RepoNames.problem(path);
+        return why == null ? "" : ": " + why;
     }
 
     /** Makes a version live, or with approval before production asks for it; returns {ok} or {production_request}. */
