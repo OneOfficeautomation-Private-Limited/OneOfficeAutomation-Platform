@@ -864,7 +864,7 @@ export function AgentView({ api, path, flow: whole, list: shown = null, onList: 
           onClick={(e) => click(e, r.step.id)}>
           <span className="st-step-n" title={(bp ? "Remove the breakpoint" : "Set a breakpoint: a debug run stops here") + " (" + keyOf("run.breakpoint") + ")"}>{bp && <BreakpointMark bp={bpList.find((b) => b.step === r.step.id) ?? { step: r.step.id }} />}{r.n}</span>
           <span className="st-guides" style={{ width: `calc(${r.depth} * var(--st-indent))` }} />
-          <IconTile name={info.mark.icon} color={info.mark.color} size={24} />
+          <IconTile name={info.mark.icon} color={info.mark.color} size={20} />
           <strong>{info.name}</strong>
           {/* Phase 2.2: the inputs as pills; a Run agent step's line stays a sentence */}
           {(() => { if (r.step.action === "core/run_bot" && r.step.args?.automation && !r.step.note) { const sum = runSummary(r.step); return <span className="st-step-sum" title={sum}>{sum}</span>; }
