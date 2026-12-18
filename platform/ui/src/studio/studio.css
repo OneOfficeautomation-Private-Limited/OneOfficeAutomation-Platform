@@ -785,8 +785,11 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* ---- Editor A (improvement list 12 Nov 2026, item 6; chosen 13 Nov 2026) ----
    Smaller Save, Run and Debug; Assistant, Capture and Record as extra-small text buttons; Common / All as one switch;
    the command list with smaller toolkit rows and commands under a guide line in the toolkit's colour; a tighter Details panel. */
-.st-app:not(.cc-app) .st-top-actions .ui-btn { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
-.st-app:not(.cc-app) .st-top-actions .ui-btn > svg { width: 13px; height: 13px; }
+/* F21 (owner's request, 17 Dec 2026): the same compact Save, Run, Debug, Check in and Close wherever the editor opens:
+   Studio on its own, and the console's agent pages (the light bar above the open items), not only the first */
+.st-top-actions .ui-btn { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
+.st-top-actions .ui-btn > svg { width: 13px; height: 13px; }
+.st-top-actions .st-run-more { width: 20px; font-size: 11px; }
 .st-tool-text { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; flex: none; border: 1px solid var(--ui-field); border-radius: 11px;
   background: var(--ui-bg); color: var(--ui-text); font: inherit; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .st-tool-text:hover, .st-tool-text[data-state="open"] { background: var(--ui-selected); }
@@ -1472,3 +1475,37 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* Phase 2.10: the Actions panel's Toolkits and Snippets tabs, compact */
 .st-actions-tabs { height: 30px; flex: none; }
 .st-snippets { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }
+
+/* ---- F19 (owner's request, 17 Dec 2026): the steps list takes less height, so more steps show: 30 px rows (24 px
+   compact), 13 px text, 20 px marks, smaller pills, part headings and row tools; the row tools stay centred ---- */
+.st-agent-wrap { --ui-step: 30px; }
+.st-agent-wrap.is-compact { --ui-step: 24px; }
+.st-agent-wrap .st-step { font-size: 13px; }
+.st-section { height: 24px; }
+.is-compact .st-section { height: 20px; }
+.st-step-end { height: 20px; }
+.st-sum-pill { height: 18px; padding: 0 6px; }
+.is-compact .st-sum-pill { height: 16px; padding: 0 5px; }
+.st-step-tools { top: calc((var(--ui-step) - 24px) / 2); }
+.st-step-tools .ui-icon-btn { width: 24px; height: 24px; }
+.st-step-tools .st-run-here, .st-step-tools .st-add-here { height: 24px; padding: 0 7px; }
+.is-compact .st-step-tools { top: calc((var(--ui-step) - 20px) / 2); }
+.is-compact .st-step-tools .ui-icon-btn { width: 20px; height: 20px; }
+.is-compact .st-step-tools .st-run-here, .is-compact .st-step-tools .st-add-here { height: 20px; padding: 0 6px; }
+
+/* ---- F20 (owner's request, 17 Dec 2026): a block (If, Loop, Try, a group) folds and unfolds from both sides of its
+   row: from the gutter beside the line number as well as from the row's tools on the right ---- */
+.st-fold-slot { width: 14px; flex: none; }
+.st-fold-left { position: absolute; z-index: 1; left: 42px; top: calc((var(--ui-step) - 18px) / 2); width: 14px; height: 18px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 3px; background: transparent;
+  color: var(--ui-text-2); cursor: pointer; }
+.st-fold-left:hover { border-color: var(--ui-accent); background: var(--ui-bg); color: var(--ui-text); }
+.is-compact .st-fold-left { left: 40px; }
+.st-inline-fields { padding-left: 96px; }
+
+/* ---- F22 (owner's request, 17 Dec 2026): no wasted room under the agent's name, so the steps get it. With an agent
+   open, Save, Run, Debug and Check in stay on the top bar's one line beside the name (the search gives way, as for
+   RU-002) instead of a second row; the open items' tabs and the console's light bar above them are lower ---- */
+.st-top .st-top-actions { flex: none; flex-wrap: nowrap; }
+.st-tabs { min-height: 32px; }
+.st-editbar { min-height: 36px; padding: 2px 12px; gap: 8px; }
