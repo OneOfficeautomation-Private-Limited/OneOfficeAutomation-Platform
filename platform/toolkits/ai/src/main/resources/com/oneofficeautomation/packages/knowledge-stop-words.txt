@@ -1,0 +1,32 @@
+# RU-016: common words that say nothing about a passage's subject; a question's other words decide whether a passage
+# matches. One or more words a line; lines starting with # are notes. Add words in another file named by the system
+# property ooa.knowledge.stop_words (one file path). Words that are also ordinary nouns in one of the languages
+# (car, son, war, van...) are left out on purpose.
+# English
+a an the and or but if then than so of to in on at by for with from into onto about as is are was were be been being
+am do does did doing have has had having can could will would shall should may might must not no nor
+i me my mine we us our ours you your yours he him his she her hers it its they them their theirs this that these those
+what which who whom whose when where why how there here all any both each few more most other some such only own same
+very just also too up down out over under again once off any many much
+please tell know need want get got give
+# French
+le la les un une des du de d l et ou mais donc or ni que qui quoi quel quelle quels quelles dont où quand comment pourquoi
+je tu il elle on nous vous ils elles me te se mon ma mes ton ta tes sa ses notre nos votre vos leur leurs ce cet cette ces
+est sont été être avoir ai as a avons avez ont fait faire pour par avec sans sur sous dans en au aux y ne pas plus
+# German
+der das den dem des ein eine einer eines einem einen und oder aber doch wenn dann als wie was wer wo wann warum welche welcher welches
+ich du er sie es wir ihr mich mir dich dir uns euch sein seine ihre ist sind waren bist haben habe hatte
+zu von mit für auf an aus bei nach über unter vor im am zum zur nicht kein keine auch noch nur
+# Spanish
+el la los las un una unos unas y o pero si que qué quien quién cual cuál cuando cuándo donde dónde como cómo por porqué para con
+de del al en es fue ser estar está están yo tú él ella nosotros vosotros ellos ellas mi mis tu tus su sus nuestro nuestra
+lo le les se no más muy
+# Portuguese
+o a os as um uma uns umas e ou mas se que quem qual quando onde como porque por para com sem de do da dos das no na nos nas em
+é são foi ser estar está estão há eu tu ele ela nós vós eles elas meu minha seu sua não mais muito
+# Italian
+il lo la i gli le un uno una e o ma se che chi cosa quale quando come perché per con senza di del della dei delle in nel nella
+è sono essere avere ha hanno io tu lui lei noi voi loro mio mia suo sua non più molto
+# Dutch
+de het een en of maar als dan wat wie welke waar wanneer waarom voor met zonder op in aan bij uit naar over onder
+is zijn was waren ben bent heeft hebben had ik jij je hij zij wij jullie mijn jouw zijn haar ons onze niet geen ook nog wel

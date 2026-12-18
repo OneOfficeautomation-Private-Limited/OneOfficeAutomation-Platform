@@ -114,7 +114,11 @@ class DataOptionsTest {
         LocalDateTime to = (LocalDateTime) d.endOf(ctx(), LocalDateTime.of(2026, 12, 15, 10, 0), "month").get("result");
         num(31, d.difference(ctx(), from, to, "days", false).get("result"));
         num(1, d.difference(ctx(), from, to, "months", false).get("result"));
-        num(744, d.difference(ctx(), from, to, "hours", false).get("result"));
+        // hours and minutes count the real time: 23:59:59 is not rounded up to midnight
+        assertEquals(0, new BigDecimal("743.999722").compareTo((BigDecimal) d.difference(ctx(), from, to, "hours", false).get("result")));
+        LocalDateTime ten = LocalDateTime.of(2026, 12, 15, 10, 0), last = LocalDateTime.of(2026, 12, 15, 23, 59, 59);
+        assertEquals(0, new BigDecimal("13.999722").compareTo((BigDecimal) d.difference(ctx(), ten, last, "hours", false).get("result")));
+        assertEquals(0, new BigDecimal("0.983333").compareTo((BigDecimal) d.difference(ctx(), last.withSecond(0), last, "minutes", false).get("result")));
         LocalDateTime feb = LocalDateTime.of(2026, 2, 1, 0, 0);
         num(4, d.difference(ctx(), feb, (LocalDateTime) d.endOf(ctx(), feb, "month").get("result"), "weeks", false).get("result"));
         num(2678399, d.difference(ctx(), from, to, "seconds", false).get("result"));   // seconds stay exact

@@ -121,8 +121,9 @@ public final class DateTimePackage {
     }
 
     private static Map<String, Object> difference(LocalDateTime start, LocalDateTime end, String unit) {
-        if (!unit.equals("milliseconds") && !unit.equals("seconds")) {
+        if (Set.of("days", "weeks", "months", "years").contains(unit)) {
             // RU-012: a period end from end_of (23:59:59) counts as the next midnight, so a whole month is 31 days, not 30.999988.
+            // Only for whole-day units: hours and minutes count the real time (10:00 to 23:59:59 is 13.999722 hours).
             start = periodEndAsMidnight(start);
             end = periodEndAsMidnight(end);
         }

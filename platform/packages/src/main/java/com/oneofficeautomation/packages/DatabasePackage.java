@@ -457,7 +457,8 @@ public final class DatabasePackage {
         if (header == null)
             throw new ActionException("DB.BAD_INPUT", "column_map needs the file's header line to find the columns by name", "Tick has_header, or list the database columns in order in columns.");
         List<String> names = new ArrayList<>();
-        for (String h : header) names.add(h == null ? "" : h.strip());
+        // DelimitedReader drops a byte order mark at the start of the file; one left on the first name is dropped here too
+        for (String h : header) names.add(h == null ? "" : h.replace("\uFEFF", "").strip());
         List<String> dbCols = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) {
             Object to = columnMap.get(header.get(i)) != null ? columnMap.get(header.get(i)) : columnMap.get(names.get(i));

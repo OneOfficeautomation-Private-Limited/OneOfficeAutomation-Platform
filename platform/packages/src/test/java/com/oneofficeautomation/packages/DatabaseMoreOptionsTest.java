@@ -72,6 +72,12 @@ class DatabaseMoreOptionsTest {
         assertEquals("DB.COLUMN_MISMATCH", e.code());
         assertTrue(e.suggestedFix().contains("SupplierSku"), "the fix names the header's columns");
         assertEquals("DB.BAD_INPUT", code(() -> db.bulkInsert(ctx, "items", null, null, 500, "db", f.toString(), ",", 1, false, "utf-8", map, 0)));
+        // a file saved with a byte order mark still finds its first column by name
+        Path bom = tmp.resolve("items-bom.csv");
+        Files.writeString(bom, "\uFEFFSupplierSku,UnitPrice\nC-3,1.25\n", StandardCharsets.UTF_8);
+        db.bulkInsert(ctx, "items", null, null, 500, "db", bom.toString(), ",", 1, true, "utf-8", map, 0);
+        assertEquals(3, rows(db.query(ctx, "SELECT sku FROM items", null, 100, "db", 0)).size());
+        assertEquals(List.of("sku"), DatabasePackage.fileColumnMap(Map.of("SupplierSku", "sku"), List.of("\uFEFFSupplierSku"), new ArrayList<>()));
     }
 
     @Test void bulkInsertFromFileRejectsBadInputAndRollsBack() throws Exception {

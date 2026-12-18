@@ -95,6 +95,33 @@ class KnowledgePackageTest {
         assertEquals("KNOWLEDGE.NO_INDEX", assertThrows(ActionException.class, () -> k.search(ctx, "kb/none.json", "x", 3, null, null, null)).code());
     }
 
+    /** RU-016: on a words-only index, a question that shares only stop words with a passage is not a match. */
+    @Test @SuppressWarnings("unchecked")
+    void anUnrelatedQuestionSharingOnlyCommonWordsIsNotFound() throws Exception {
+        Path w = tmp();
+        ActionContext ctx = AiGapsTest.ctx(w, new ArrayList<>());
+        KnowledgePackage k = new KnowledgePackage();
+        k.buildIndex(ctx, List.of(), List.of(Map.of("source", "orders.md", "text",
+                "What is the order policy? Orders over 500 need the approval of the head of the department before they are placed.")),
+            "kb/orders.json.gz", null, null, null, null, null, 1000, 150, false, null, null);
+        Map<String, Object> off = k.ask(ctx, "kb/orders.json.gz", "What is the capital of France?", 3, null, "openai", "gpt", null, "http://127.0.0.1:9", null, 512, true, 0, null);
+        assertEquals(Boolean.FALSE, off.get("found"), String.valueOf(off.get("sources")));
+        assertTrue(((List<Object>) k.search(ctx, "kb/orders.json.gz", "What is the capital of France?", 3, null, null, null).get("results")).isEmpty());
+        // a related question still matches, with an absolute score
+        List<Object> on = (List<Object>) k.search(ctx, "kb/orders.json.gz", "Who approves the orders?", 3, null, null, null).get("results");
+        assertEquals("orders.md", ((Map<String, Object>) on.get(0)).get("source"));
+        // half of the meaningful words found scores at most 0.5
+        List<Object> half = (List<Object>) k.search(ctx, "kb/orders.json.gz", "order capital", 3, null, null, null).get("results");
+        assertTrue(((BigDecimal) ((Map<String, Object>) half.get(0)).get("score")).doubleValue() <= 0.5, String.valueOf(half));
+        assertEquals(List.of("capital"), KnowledgeWords.meaningful(List.of("what", "is", "the", "capital")));
+        assertEquals(List.of("the"), KnowledgeWords.meaningful(List.of("the")), "a question of stop words only keeps them");
+        // the list can be extended with a file of the customer's own words
+        Path extra = Files.writeString(w.resolve("stop.txt"), "# ours\nkindly\n");
+        System.setProperty(KnowledgeWords.EXTRA_PROPERTY, extra.toString());
+        try { assertEquals(List.of("capital"), KnowledgeWords.meaningful(List.of("kindly", "capital"))); }
+        finally { System.clearProperty(KnowledgeWords.EXTRA_PROPERTY); }
+    }
+
     @Test
     void splitsAtSentencesWithOverlap() {
         String text = "One sentence here. ".repeat(200);

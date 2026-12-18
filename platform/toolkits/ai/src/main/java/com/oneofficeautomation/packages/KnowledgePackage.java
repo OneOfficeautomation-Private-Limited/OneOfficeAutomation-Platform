@@ -187,9 +187,13 @@ public final class KnowledgePackage {
 
     record Hit(Chunk chunk, double score) {}
 
-    /** BM25 over the passages' words, blended with cosine similarity when the query has a vector (70% meaning, 30% words). */
+    /**
+     * BM25 over the passages' words, blended with cosine similarity when the query has a vector (70% meaning, 30% words).
+     * RU-016: the word score is absolute: the share of the question's meaningful words (stop words left out) that the
+     * passage has, weighted by how well BM25 ranks it, so a passage that shares no meaningful word scores 0.
+     */
     static List<Hit> rank(List<Chunk> chunks, String query, float[] qv, int topK) {
-        List<String> q = new ArrayList<>(new LinkedHashSet<>(words(query)));
+        List<String> q = KnowledgeWords.meaningful(words(query));
         int n = chunks.size();
         if (n == 0) return List.of();
         List<Map<String, Integer>> tf = new ArrayList<>(n);
@@ -204,22 +208,25 @@ public final class KnowledgePackage {
             tf.add(f); len[i] = w.size(); total += w.size();
         }
         double avg = Math.max(1, (double) total / n), k1 = 1.2, b = 0.75;
-        double[] lex = new double[n], sem = new double[n];
+        double[] lex = new double[n], sem = new double[n], share = new double[n];
         double maxLex = 0;
         for (int i = 0; i < n; i++) {
             double s = 0;
+            int found = 0;
             for (String term : q) {
                 Integer f = tf.get(i).get(term);
                 if (f == null) continue;
+                found++;
                 double idf = Math.log(1 + (n - df.get(term) + 0.5) / (df.get(term) + 0.5));
                 s += idf * f * (k1 + 1) / (f + k1 * (1 - b + b * len[i] / avg));
             }
             lex[i] = s; maxLex = Math.max(maxLex, s);
+            share[i] = q.isEmpty() ? 0 : (double) found / q.size();
             if (qv != null && chunks.get(i).vector() != null) sem[i] = cosine(qv, chunks.get(i).vector());
         }
         List<Hit> hits = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            double l = maxLex > 0 ? lex[i] / maxLex : 0;
+            double l = maxLex > 0 ? share[i] * (0.5 + 0.5 * lex[i] / maxLex) : 0;
             double s = qv != null ? 0.7 * Math.max(0, sem[i]) + 0.3 * l : l;
             if (s > 0) hits.add(new Hit(chunks.get(i), s));
         }
