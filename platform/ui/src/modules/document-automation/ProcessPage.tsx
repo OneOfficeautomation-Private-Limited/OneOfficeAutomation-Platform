@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, Icon } from "../../components";
 import { INBOX_ID, type DocFlowApi, type DocStatus, type Source } from "./api";
 import { folderLabel } from "./dialogs";
-import { Chip, ConfidenceBar, FilterBar, FilterSelect, Kpi, Loading, SearchBox, StatusChip, matches, useLoad, dfHash, reportError } from "./ui";
+import { Chip, ConfidenceBar, FilterBar, FilterSelect, Kpi, Loading, SearchBox, StatusChip, matches, useLoad, dfHash, reportError, straightPct, straightText } from "./ui";
 import { retryDocument } from "./needsYou";
 import { UploadFiles } from "./upload";
 import { AccuracyCard } from "./accuracy";
@@ -71,7 +71,9 @@ export function ProcessPage({ api, processId, show }: { api: DocFlowApi; process
 
       <div className="df-grid df-g4">
         <Kpi label="Today" value={p.today} />
-        <Kpi label="Straight through" value={p.done} sub={p.straightThrough + "%"} tone="ok" />
+        {/* RU-072: the documents that needed no person (not every one done: approved ones needed a person) */}
+        <Kpi label="Straight through" value={<span title={straightText(p.straight ?? 0, p.processed ?? 0)}>{p.straight ?? 0}</span>}
+          sub={straightPct(p.straight ?? 0, p.processed ?? 0) + "%"} tone="ok" />
         <Kpi label="Need review" value={p.review} />
         <Kpi label="Processing" value={p.processing} />
       </div>

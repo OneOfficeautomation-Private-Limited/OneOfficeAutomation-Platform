@@ -262,7 +262,7 @@ final class CodingSkills {
               suggested fix and the step. The exit code is 0 when the run succeeded and 2 when it failed.
             - A `Credential` input takes a vault reference: `-i password={"$credential": "folder/credential/attribute"}`. On
               this computer the secret comes from the environment variable `OOA_SECRET_` followed by the reference in capitals
-              with `/` and `-` as `_` (here `OOA_SECRET_FOLDER_CREDENTIAL_ATTRIBUTE`). The person sets it; never print it.
+              with `/`, `-` and `.` as `_` (here `OOA_SECRET_FOLDER_CREDENTIAL_ATTRIBUTE`). The person sets it; never print it.
 
             ## Rules
 

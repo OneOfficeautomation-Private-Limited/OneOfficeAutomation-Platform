@@ -317,7 +317,16 @@ public final class Runner {
             if (b != null) return b.get();
             if (!types.containsKey(name)) throw new OoaException("VAR.UNDECLARED", "Variable '$" + name + "' is not declared",
                     "Declare '" + name + "' in the agent's variables.");
-            return values.get(name);
+            Object v = values.get(name);
+            // RU-065: a Credential variable's vault default is fetched the first time a step reads it, so an unused
+            // credential that is missing from the vault does not stop the run, and a missing one in use fails at that step
+            if (v instanceof Deferred d) { v = d.fetch.get(); values.put(name, v); }
+            return v;
+        }
+
+        /** A value read from the vault the first time it is used. Never shown: logs and the debugger mask it. */
+        record Deferred(java.util.function.Supplier<Object> fetch) {
+            @Override public String toString() { return SecureString.MASK; }
         }
 
         synchronized Object set(String name, Object value) {
@@ -573,7 +582,7 @@ public final class Runner {
 
         /** Whether a variable's value is never shown: a credential, a private variable, or a value that is one of the run's secrets. */
         boolean hidden(String name, Object v) {
-            return v instanceof SecureString || (name != null && scope.privates.contains(name)) || (v instanceof String str && secrets.contains(str));
+            return v instanceof SecureString || v instanceof Scope.Deferred || (name != null && scope.privates.contains(name)) || (v instanceof String str && secrets.contains(str));
         }
 
         /** A value with the run's secrets masked inside it: text has each secret replaced; other values that hold one are masked whole. */
@@ -693,7 +702,7 @@ public final class Runner {
             Map<String, Object> outputs = new LinkedHashMap<>();
             for (Object o : (List<Object>) flow.getOrDefault("variables", List.of())) {
                 Map<String, Object> v = (Map<String, Object>) o;
-                if (java.util.Arrays.asList("output", "in_out").contains(v.get("direction"))) outputs.put((String) v.get("name"), scope.values.get(v.get("name")));
+                if (java.util.Arrays.asList("output", "in_out").contains(v.get("direction"))) outputs.put((String) v.get("name"), scope.values.get(v.get("name")) instanceof Scope.Deferred ? null : scope.values.get(v.get("name")));
             }
             // a private output is masked in the event; the result still carries it, for a parent agent
             Map<String, Object> shownOutputs = new LinkedHashMap<>(outputs);
@@ -727,6 +736,7 @@ public final class Runner {
                 if (isInput && inputs.containsKey(name) && !givenEmpty(inputs.get(name), (String) v.get("type"))) {
                     Object val = inputs.get(name);
                     if (val instanceof Map<?, ?> m && m.size() == 1 && m.containsKey("$credential")) {
+                        checkVaultRef(name, val);
                         CredentialVault vault = (CredentialVault) services.get("vault");
                         if (vault == null) throw new OoaException("VAULT.UNAVAILABLE", "No vault configured for credential inputs", "Run the agent from One CommandCenter (which holds the vault), or set up the Private workspace's vault in Settings.");
                         val = vault.getSecret(String.valueOf(m.get("$credential")), principal);
@@ -739,8 +749,14 @@ public final class Runner {
                     Object d = Values.deepCopy(v.get("default"));
                     // a Credential variable's default is a vault reference (real-world tests finding 7): fetched from the
                     // vault and masked as the run starts, as a vault reference given as an input is
-                    if ("Credential".equals(v.get("type")) && d != null) d = credentialArg(name, d);
-                    scope.set(name, d);
+                    if ("Credential".equals(v.get("type")) && d instanceof Map<?, ?> dm && dm.containsKey("$credential")) {
+                        final Object ref = d;
+                        checkVaultRef(name, ref);
+                        scope.values.put(name, new Scope.Deferred(() -> credentialArg(name, ref)));
+                    } else {
+                        if ("Credential".equals(v.get("type")) && d != null) d = credentialArg(name, d);
+                        scope.set(name, d);
+                    }
                 } else if (isInput && Boolean.TRUE.equals(v.get("required"))) {
                     throw new OoaException("RUN.INPUT_MISSING", "Required input '" + name + "' has no value",
                             v.get("description") != null ? (String) v.get("description") : "Provide a " + v.get("type") + " value for '" + name + "'.");
@@ -2265,6 +2281,7 @@ public final class Runner {
                 if (m.size() != 1 || !(ref instanceof String r) || r.isBlank())
                     throw new ActionException("VAULT.BAD_REF", "Input '" + name + "' has a malformed vault reference",
                             "Write it as {\"$credential\": \"locker/credential/attribute\"}.");
+                checkVaultRef(name, v);
                 CredentialVault vault = (CredentialVault) services.get("vault");
                 if (vault == null) throw new OoaException("VAULT.UNAVAILABLE", "No vault is configured, so the credential for input '" + name + "' cannot be read",
                         "Run the agent where a vault is set up (One CommandCenter, or OOA_SECRET_... variables for local runs).");
@@ -2278,6 +2295,14 @@ public final class Runner {
             String plain = Values.text(v);
             if (plain.length() >= 4) secrets.add(plain);
             return v;
+        }
+
+        /** The one vault naming rule (RU-028, RU-060), checked before the vault is asked, with the same words everywhere. */
+        void checkVaultRef(String name, Object v) {
+            if (v instanceof Map<?, ?> m && m.get("$credential") instanceof String r) {
+                String why = com.oneofficeautomation.sdk.VaultNames.problem(r, 3, 3);
+                if (why != null) throw new ActionException("VAULT.BAD_REF", "'" + name + "': " + why, com.oneofficeautomation.sdk.VaultNames.fix());
+            }
         }
 
         /** A vault reference is only resolved in Credential fields; anywhere else it would be sent as text, so it is refused. */
@@ -2387,7 +2412,8 @@ public final class Runner {
             while (true) {
                 OoaException err;
                 try {
-                    Map<String, Object> raw = spec.currentArgs((Map<String, Object>) resolve(step.getOrDefault("args", Map.of())));
+                    Map<String, Object> raw = spec.currentArgs((Map<String, Object>) resolve(
+                            FormulaInputs.asExpressions(pid + "/" + aid, (Map<String, Object>) step.getOrDefault("args", Map.of()))));
                     String cn = step.get("connection") instanceof String s && !s.isBlank() ? s.strip() : connectedAs(pid);
                     if (cn != null) raw = withConnection(cn, pid, spec, raw);
                     Map<String, Object> args = prepareArgs(spec, raw);
@@ -2422,7 +2448,14 @@ public final class Runner {
                     throw new ActionException("ACTION.OUTPUT_MISSING", "Action did not return output '" + e.getKey() + "'", "Update the toolkit; it did not return an output it declares.");
                 Object v = result.get(e.getKey());
                 if (v instanceof SecureString s) { secrets.add(s.reveal()); secureValues.add(s); }
-                Object stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v));
+                Object stored;
+                try { stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v)); }
+                catch (OoaException te) {
+                    // RU-043: say which output went where, and what it is (a Table, not a Dictionary)
+                    if (!"VAR.TYPE_MISMATCH".equals(te.code())) throw te;
+                    throw new OoaException(te.code(), "Output '" + e.getKey() + "' is a " + Values.typeName(v) + ", which variable '" + e.getValue() + "' cannot hold: " + te.getMessage(),
+                            "Store it in a variable of type " + Values.typeName(v) + ", or change the type of '" + e.getValue() + "'.", false, null);
+                }
                 emit("variable.set", String.valueOf(step.get("id")), data("name", e.getValue(), "value", repr(String.valueOf(e.getValue()), stored)));
             }
         }

@@ -8,4 +8,7 @@
 .cc-app-out dd { margin: 0; overflow-wrap: anywhere; }
 .cc-app-design { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 .cc-app-design > li { border: 1px solid var(--ui-border); border-radius: 4px; padding: 8px; }
+/* RU-075: the part being worked on (new parts go after it), and the Add bar kept in view while the dialog scrolls */
+.cc-app-design > li.is-working { border-color: var(--ui-accent); box-shadow: inset 3px 0 0 var(--ui-accent); }
+.cc-app-add { position: sticky; bottom: -18px; z-index: 1; background: var(--ui-bg); border-top: 1px solid var(--ui-border); padding: 8px 0; flex-wrap: wrap; }
 .cc-embed { min-height: 100vh; background: var(--ui-bg); }
