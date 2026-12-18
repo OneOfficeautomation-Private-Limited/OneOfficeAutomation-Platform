@@ -1485,3 +1485,13 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .is-compact .st-step-tools { top: calc((var(--ui-step) - 20px) / 2); }
 .is-compact .st-step-tools .ui-icon-btn { width: 20px; height: 20px; }
 .is-compact .st-step-tools .st-run-here, .is-compact .st-step-tools .st-add-here { height: 20px; padding: 0 6px; }
+
+/* ---- F20 (owner's request, 17 Dec 2026): a block (If, Loop, Try, a group) folds and unfolds from both sides of its
+   row: from the gutter beside the line number as well as from the row's tools on the right ---- */
+.st-fold-slot { width: 14px; flex: none; }
+.st-fold-left { position: absolute; z-index: 1; left: 42px; top: calc((var(--ui-step) - 18px) / 2); width: 14px; height: 18px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 3px; background: transparent;
+  color: var(--ui-text-2); cursor: pointer; }
+.st-fold-left:hover { border-color: var(--ui-accent); background: var(--ui-bg); color: var(--ui-text); }
+.is-compact .st-fold-left { left: 40px; }
+.st-inline-fields { padding-left: 96px; }

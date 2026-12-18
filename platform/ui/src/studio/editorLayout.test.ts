@@ -31,3 +31,12 @@ describe("F19: the steps list takes less height", () => {
     expect(px(value(".is-compact .st-step-tools .ui-icon-btn", "height"))).toBeLessThanOrEqual(20);
   });
 });
+
+describe("F20: fold and unfold from both sides of a block's row", () => {
+  it("keeps a gutter beside the line number on every row, where the left fold control sits", () => {
+    expect(px(value(".st-fold-slot", "width"))).toBe(14);
+    expect(value(".st-fold-left", "position")).toBe("absolute");
+    // over the gutter: the row's left padding (4 px), the line number (30 px) and the gap (8 px)
+    expect(value(".st-fold-left", "left")).toBe("42px");
+  });
+});

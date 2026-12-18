@@ -1454,6 +1454,20 @@ describe("new Studio", () => {
     expect(within(steps).getByRole("button", { name: "Finally (always)" })).toBeTruthy();
   });
 
+  it("F20: folds and unfolds a block from the left of its row as well as from the right", async () => {
+    render(<App api={fakeServer().api} />);
+    const steps = await openIntake();
+    expect(within(steps).getByRole("button", { name: "Fold line 2" })).toBeTruthy();   // the right one, with its label, stays
+    const left = () => steps.querySelector<HTMLButtonElement>(".st-step-row .st-fold-left")!;
+    expect(left().getAttribute("title")).toBe("Fold line 2");
+    fireEvent.click(left());
+    expect(within(steps).getByText("1 step folded")).toBeTruthy();
+    expect(left().getAttribute("title")).toBe("Unfold line 2");
+    fireEvent.click(left());
+    expect(within(steps).queryByText("1 step folded")).toBeNull();
+    expect(steps.querySelectorAll(".st-fold-left")).toHaveLength(1);   // only blocks have one
+  });
+
   it("builds a State machine: adds and renames a state, adds a transition, picks where it goes and fills it (G29)", async () => {
     const { api, created } = fakeServer();
     render(<App api={api} />);
