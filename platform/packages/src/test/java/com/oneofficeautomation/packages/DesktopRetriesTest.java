@@ -31,6 +31,19 @@ class DesktopRetriesTest {
         assertTrue(e.retryable());
     }
 
+    /** Review of RU-056: reading the clipboard is retried as well. */
+    @Test void readingTheClipboardIsRetriedToo() {
+        AtomicInteger calls = new AtomicInteger();
+        java.awt.datatransfer.Clipboard busy = new java.awt.datatransfer.Clipboard("test") {
+            @Override public synchronized java.awt.datatransfer.Transferable getContents(Object requestor) {
+                if (calls.incrementAndGet() < 3) throw new IllegalStateException("cannot open system clipboard");
+                return new java.awt.datatransfer.StringSelection("copied");
+            }
+        };
+        assertEquals("copied", DesktopPackage.clipboardText(busy));
+        assertEquals(3, calls.get());
+    }
+
     @Test void aServiceThatIsNotInstalledIsNotRunning() {
         assumeTrue(ProcessRunner.WINDOWS, "Windows only");
         ActionContext ctx = new ActionContext("run", "s", "default", dir, new HashMap<>(), new HashMap<>(), new AtomicBoolean(), List::of, (l, m) -> {});

@@ -389,7 +389,12 @@ public final class DotNetPackage {
     private static Map<String, Object> comInSession(ActionContext ctx, String name, Map<String, Object> p, double timeout, boolean fail) {
         if (!ProcessRunner.WINDOWS) throw new ActionException("SYSTEM.WINDOWS_ONLY", ".NET and COM calls run only on Windows", "Run this agent on a Windows runner.");
         ScriptSession s;
-        if (ctx.sessions().get(name) instanceof ScriptSession ss && ss.language.equals("dotnet") && ss.process.isAlive()) s = ss;
+        Object existing = ctx.sessions().get(name);
+        if (existing != null && !(existing instanceof ScriptSession es && es.language.equals("dotnet")))
+            // review of RU-032: a session of another kind with this name is not closed and replaced without a word
+            throw new ActionException("COM.SESSION_IN_USE", "The session name '" + name + "' is already used by another kind of session in this run",
+                    "Give this COM session a name of its own, such as com.");
+        if (existing instanceof ScriptSession ss && ss.process.isAlive()) s = ss;
         else {
             s = ScriptSession.start(ctx, "dotnet", null, null);
             Object old = ctx.sessions().put(name, s);

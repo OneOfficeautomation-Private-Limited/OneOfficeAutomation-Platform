@@ -32,10 +32,42 @@ class WindowGapsTest {
         assertEquals("WINDOW.NOT_FOUND", e.code());
         assertTrue(e.getMessage().contains("already open"), e.getMessage());
         assertTrue((System.nanoTime() - t0) / 1e9 < 10, "no 30-second wait");
-        // with a title, the window is looked for by title from any program
+        // with a title but no record of the program, nothing else is tried
         ActionException byTitle = assertThrows(ActionException.class, () -> WindowPackage.target(ctx, "OOA no such window " + System.nanoTime(), p.pid(), null, 1));
         assertEquals("WINDOW.NOT_FOUND", byTitle.code());
-        assertTrue(byTitle.getMessage().contains("did not appear"), byTitle.getMessage());
+        assertTrue(byTitle.getMessage().contains("already open"), byTitle.getMessage());
+    }
+
+    /** RU-054 review: after the started process ends, only a window of the same program with the title is used. */
+    @Test void theFallbackUsesOnlyAWindowOfTheSameProgram() throws Exception {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") || GraphicsEnvironment.isHeadless()) {
+            System.out.println("SKIPPED: needs a Windows desktop");
+            return;
+        }
+        String tag = "OOA-test-" + UUID.randomUUID().toString().substring(0, 8);
+        Frame f = new Frame(tag);   // a window of this java.exe
+        f.setSize(300, 200);
+        f.setVisible(true);
+        try {
+            long until = System.currentTimeMillis() + 5000;
+            while (WindowPackage.all().stream().noneMatch(w -> w.title().equals(tag)) && System.currentTimeMillis() < until) Thread.sleep(100);
+            ActionContext ctx = ctx();
+            // a cmd.exe that ended: the java window with the title is another program's, so it is not used
+            Process cmd = new ProcessBuilder("cmd.exe", "/c", "exit", "0").start();
+            cmd.waitFor(10, TimeUnit.SECONDS);
+            com.oneofficeautomation.packages.ApplicationPackage.remember(ctx, cmd.pid(), "cmd.exe");
+            ActionException e = assertThrows(ActionException.class, () -> WindowPackage.target(ctx, tag, cmd.pid(), null, 1));
+            assertEquals("WINDOW.NOT_FOUND", e.code());
+            assertTrue(e.getMessage().contains("cmd.exe"), e.getMessage());
+            // a java.exe that ended: the window of the same program is found by its title
+            String java = ProcessHandle.current().info().command().orElseThrow();
+            Process j = new ProcessBuilder(java, "-version").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            j.waitFor(30, TimeUnit.SECONDS);
+            com.oneofficeautomation.packages.ApplicationPackage.remember(ctx, j.pid(), java);
+            assertEquals(tag, WindowPackage.target(ctx, tag, j.pid(), null, 3).title());
+        } finally {
+            f.dispose();
+        }
     }
 
     @Test void patternsMustBeSpecific() {

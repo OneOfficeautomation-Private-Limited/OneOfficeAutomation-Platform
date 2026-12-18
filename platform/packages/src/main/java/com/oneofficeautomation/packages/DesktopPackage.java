@@ -384,12 +384,13 @@ public final class DesktopPackage {
     private static void paste(Robot r, String text, boolean restore) {
         Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
         Transferable previous = null;
-        if (restore) try { previous = cb.getContents(null); } catch (IllegalStateException ignored) { }
+        if (restore) try { previous = ClipboardRetry.call(() -> cb.getContents(null)); } catch (ActionException ignored) { }   // RU-056: reads retry too
         ClipboardRetry.run(() -> cb.setContents(new StringSelection(text), null));   // RU-056: another program may hold it a moment
         int mod = ProcessRunner.WINDOWS || !System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac") ? KeyEvent.VK_CONTROL : KeyEvent.VK_META;
         r.keyPress(mod); r.keyPress(KeyEvent.VK_V); r.keyRelease(KeyEvent.VK_V); r.keyRelease(mod);
         r.delay(150);
-        if (previous != null) try { cb.setContents(previous, null); } catch (IllegalStateException ignored) { }
+        Transferable before = previous;
+        if (before != null) try { ClipboardRetry.run(() -> cb.setContents(before, null)); } catch (ActionException ignored) { }
     }
 
     public Map<String, Object> typeText(ActionContext ctx, String text, String method, int delay, String window, boolean special, boolean restore, int before) {
@@ -521,9 +522,12 @@ public final class DesktopPackage {
 
     // ---------- clipboard ----------
 
-    private static String clipboardText() {
+    private static String clipboardText() { return clipboardText(Toolkit.getDefaultToolkit().getSystemClipboard()); }
+
+    /** RU-056: reading retries while another program holds the clipboard, as writing does. */
+    static String clipboardText(Clipboard cb) {
         try {
-            Transferable t = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
+            Transferable t = ClipboardRetry.call(() -> cb.getContents(null));
             return t != null && t.isDataFlavorSupported(DataFlavor.stringFlavor) ? (String) t.getTransferData(DataFlavor.stringFlavor) : "";
         } catch (UnsupportedFlavorException | IOException | IllegalStateException e) { throw new ActionException("CLIPBOARD.BUSY", "Clipboard unavailable: " + e.getMessage(), "Close programs that hold the clipboard (some remote-desktop tools do), then run the step again.", true); }
     }

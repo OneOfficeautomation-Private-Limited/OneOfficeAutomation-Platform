@@ -140,26 +140,21 @@ public final class WindowPackage {
         UiGuard.before(ctx);
         long end = System.nanoTime() + (long) (Math.max(0, timeoutSeconds) * 1e9);
         boolean titled = title != null && !title.isBlank();
+        // the program the process runs, read while it is alive (or as Start program recorded it), for the fallback below
+        String program = ProcessHandle.of(processId).flatMap(h -> h.info().command()).orElse(com.oneofficeautomation.packages.ApplicationPackage.startedProgram(ctx, processId));
         while (true) {
             Optional<Win> w = mainWindow(processId, title);
             if (w.isPresent()) return w.get();
             boolean alive = ProcessHandle.of(processId).map(ProcessHandle::isAlive).orElse(false);
             // RU-054: a program that hands its file to a copy already open (Windows 11 Notepad opens a tab in the user's
             // window) ends, or stays without a window; the window is then found by its title, or the step says so at once
+            // review: only once the process has ended, and only a window of the same program with the title asked for
             if (!alive) {
-                if (!titled) throw handedOver(processId);
-                ctx.info("Process " + processId + " ended without a window of its own; looking for a window titled '" + title + "' from any program.");
-                return locate(ctx, title, alternatives, Math.max(0, (end - System.nanoTime()) / 1e9));
+                if (!titled || program == null) throw handedOver(processId);
+                ctx.info("Process " + processId + " ended without a window of its own; looking for a window of " + Path.of(program).getFileName() + " titled '" + title + "'.");
+                return sameProgramByTitle(ctx, processId, program, title, end);
             }
             if (System.nanoTime() >= end) {
-                if (titled) {
-                    java.util.function.Predicate<String> q = titleRule(title);
-                    Optional<Win> other = all().stream().filter(x -> q.test(x.title())).findFirst();
-                    if (other.isPresent()) {
-                        ctx.warn("Process " + processId + " has no window titled '" + title + "'; using '" + other.get().title() + "' of another program (the file was probably opened in a copy that was already running).");
-                        return other.get();
-                    }
-                }
                 String which = "process " + processId + (titled ? " with a title containing '" + title + "'" : "");
                 throw new ActionException("WINDOW.NOT_FOUND", "No visible window of " + which + (timeoutSeconds > 0 ? " within " + timeoutSeconds + " s" : ""),
                         "Raise timeout_seconds so the program can open its window. If the program opens files in a copy that is already running "
@@ -168,6 +163,20 @@ public final class WindowPackage {
             ctx.checkCancelled();
             try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ActionException("RUN.CANCELLED", "Interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
             UiGuard.before(ctx);
+        }
+    }
+
+    /** RU-054: after the started process ended, a window of the same program whose title contains the text, until the time is up. */
+    static Win sameProgramByTitle(ActionContext ctx, long processId, String program, String title, long end) {
+        java.util.function.Predicate<String> q = titleRule(title);
+        while (true) {
+            Optional<Win> w = all().stream().filter(x -> q.test(x.title()) && com.oneofficeautomation.packages.ApplicationPackage.sameProgram(x.processName(), program)).findFirst();
+            if (w.isPresent()) return w.get();
+            if (System.nanoTime() >= end)
+                throw new ActionException("WINDOW.NOT_FOUND", "Process " + processId + " ended and no window of " + Path.of(program).getFileName() + " titled '" + title + "' appeared",
+                        "Check the title, or raise timeout_seconds. Windows of other programs are not used.", true);
+            ctx.checkCancelled();
+            try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ActionException("RUN.CANCELLED", "Interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
         }
     }
 

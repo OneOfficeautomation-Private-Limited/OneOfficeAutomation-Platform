@@ -121,6 +121,29 @@ class DotNetPackageTest {
         } finally { pkg.closeAssembly(c, "com"); }
     }
 
+    /** Review of RU-032: kept COM objects are released when the session closes; another kind of session is not replaced. */
+    @Test @SuppressWarnings("unchecked")
+    void comObjectsAreReleasedAndOtherSessionsKept() throws Exception {
+        assumeTrue(ProcessRunner.WINDOWS, "Windows only");
+        ActionContext c = ctx();
+        AutoCloseable other = () -> { };
+        c.sessions().put("mine", other);
+        assertEquals("COM.SESSION_IN_USE", assertThrows(ActionException.class,
+            () -> pkg.callCom(c, "Scripting.Dictionary", null, "Count", "get_property", List.of(), false, 60, true, "mine")).code());
+        assertSame(other, c.sessions().get("mine"), "the other session is left as it was");
+        pkg.callCom(c, "Scripting.Dictionary", null, "Add", "method", List.of("k", "v"), false, 60, true, "com");
+        pkg.callCom(c, "Scripting.FileSystemObject", null, "GetTempName", "method", List.of(), false, 60, true, "com");
+        ScriptSession s = (ScriptSession) c.sessions().get("com");
+        Map<String, Object> released = s.send(c, "{\"op\":\"release_com\"}", 60);
+        assertEquals(2, num(released.get("result")), String.valueOf(released));
+        // a kept object is created again on the next step, and released when the session closes
+        pkg.callCom(c, "Scripting.Dictionary", null, "Add", "method", List.of("k", "v"), false, 60, true, "com");
+        long t0 = System.nanoTime();
+        s.close();
+        assertFalse(s.process.isAlive());
+        assertTrue((System.nanoTime() - t0) / 1e9 < 10, "the host ended by itself after releasing, without waiting out the 10 s");
+    }
+
     /** JSON numbers as BigDecimal, so a check does not depend on how they were written. */
     @SuppressWarnings("unchecked")
     static Object normalise(Object v) {
