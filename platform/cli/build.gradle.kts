@@ -15,7 +15,7 @@ val kernelTestKit = project(":control-room").the<SourceSetContainer>()["test"].o
 dependencies {
     testImplementation(kernelTestKit)
     // whole-product tests that build Excel workbooks (work items from Excel)
-    testImplementation("org.apache.poi:poi-ooxml:5.3.0")
+    testImplementation("org.apache.poi:poi-ooxml:6.0.0")
     implementation(project(":packages"))
     // the toolkit groups (found by FirstPartyPackages with ServiceLoader)
     implementation(project(":toolkits-microsoft"))
