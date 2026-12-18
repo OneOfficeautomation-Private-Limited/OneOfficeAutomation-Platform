@@ -1538,6 +1538,12 @@ public final class ControlRoom {
             String list = String.join(",", tk.stream().map(String::valueOf).filter(x -> x.matches("[A-Za-z0-9._-]{1,80}@[A-Za-z0-9._-]{1,40}")).sorted().toList());
             if (list.length() <= 20000) db.update("UPDATE devices SET toolkits = ? WHERE id = ?", list, did);
         }
+        // RU-057: a runner started again by its supervisor says why the one before stopped; kept in the audit trail and sent as an event
+        if (info.get("last_stop") instanceof String why && !why.isBlank()) {
+            String reason = why.length() > 400 ? why.substring(0, 400) : why;
+            audit.record("runner:" + did, "runner.restarted", "device", did, Map.of("name", String.valueOf(d.get("name")), "reason", reason), "ok", null);
+            events.emit("runner.restarted", Map.of("runner_id", did, "name", String.valueOf(d.get("name")), "reason", reason));
+        }
         // runner.online (G38): its first report, or the first after a minute without one (offline comes from the leader's clock)
         if (d.get("last_seen") == null || Instant.parse(d.get("last_seen").toString()).isBefore(now().minus(ONLINE)))
             events.emit("runner.online", Map.of("runner_id", did, "name", String.valueOf(d.get("name")), "hostname", String.valueOf(info.getOrDefault("hostname", d.get("hostname")))));

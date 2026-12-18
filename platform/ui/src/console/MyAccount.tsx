@@ -55,7 +55,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
   const [chosen, setChosen] = useState("");
   const choose = () => api.runnerChoices().then((c) => { setChoices(c); setChosen(devices?.default_runner ?? ""); }, fail);
   const saveDefault = () => chosen && api.chooseDefaultRunner(chosen).then((d) => { setDevices(d); setChoices(null); setNotice("Your default runner is changed."); }, fail);
-  const [connect, setConnect] = useState<{ key: string } | null>(null);
+  const [connect, setConnect] = useState<{ key: string; expires?: string; replaced?: number } | null>(null);
   const [cred, setCred] = useState<{ username: string; password: string; device: string } | null>(null);
   const saveCred = () => cred && api.setDeviceCredentials({ username: cred.username, password: cred.password, device_id: cred.device || null })
     .then(() => { setCred(null); setNotice("Your device credentials are saved. Check them on a runner below."); return api.myDevices(); }).then(setDevices, fail);
@@ -134,7 +134,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
               </table>}
             <div className="cc-my-actions">
               {devices.can_choose && <Button kind="secondary" onClick={choose}>Choose default runner</Button>}
-              {devices.can_connect && <Button kind="secondary" onClick={() => api.connectKey().then((k) => setConnect({ key: k.key }), fail)}>Connect to my computer</Button>}
+              {devices.can_connect && <Button kind="secondary" onClick={() => api.connectKey().then((k) => setConnect({ key: k.key, expires: k.expires, replaced: k.replaced }), fail)}>Connect to my computer</Button>}
               {studio === false && <OpenStudioLink />}
             </div>
             {studio === false && <OpenStudioHint connect={devices.can_connect} />}
@@ -145,7 +145,8 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
             </div>}
             {connect && <div className="cc-my-form" role="group" aria-label="Connect to my computer">
               <RunnerDownload api={api} runnerKey={connect.key} />
-              <p>Or install the runner yourself and give it this address and key. The key works once, for 1 hour.</p>
+              {(connect.replaced ?? 0) > 0 && <p className="st-alert" role="note">This key replaces the one you made before. A runner package you downloaded earlier carries the old key and can no longer register: use the download above.</p>}
+              <p>Or install the runner yourself and give it this address and key. The key works once, until {connect.expires ? when(connect.expires) : "1 hour from now"}.</p>
               <dl className="cc-dl cc-my-dl">{row("Address", location.origin)}{row("Key", <code>{connect.key}</code>)}</dl>
               <p>With the setup package: run <code>Install.cmd</code> and give the address and key when it asks. With the product already installed, from its folder:</p>
               <pre className="cc-my-code">{"bin\\ooa.bat agent register --url " + location.origin + " --key " + connect.key + "\nbin\\ooa.bat agent install-task"}</pre>

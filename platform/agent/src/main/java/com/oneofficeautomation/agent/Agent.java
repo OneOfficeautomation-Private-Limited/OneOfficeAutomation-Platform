@@ -278,6 +278,7 @@ public final class Agent {
     public void run() {
         log("ONEOFFICEAUTOMATION OneRunner " + VERSION + " for runner '" + config.get("name") + "' connected to " + config.get("url"));
         log("Workspace: " + workspace);
+        if (lastStop != null) log("warning", "Started again by the supervisor; the runner had stopped unexpectedly at " + lastStop + ". The full output is in logs\\runner.log beside the runner's configuration.");
         com.oneofficeautomation.packages.FirstPartyPackages.warmUp();   // e.g. PDF's font list, so the first PDF step does not wait for it
         ScheduledExecutorService hb = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "ooa-agent-heartbeat"); t.setDaemon(true); return t; });
         hb.scheduleWithFixedDelay(this::heartbeat, 0, heartbeatMs, TimeUnit.MILLISECONDS);
@@ -299,6 +300,10 @@ public final class Agent {
         localTriggers.stop();
     }
 
+    /** Why the runner before this one stopped (from the supervisor, RU-057), sent once with the first heartbeat. */
+    final String lastStop = Optional.ofNullable(System.getenv(Supervisor.LAST_STOP_ENV)).filter(s -> !s.isBlank()).map(s -> Supervisor.clip(s, 400)).orElse(null);
+    private volatile boolean lastStopSent;
+
     public void stop() { stopping = true; Worker w = active; if (w != null) w.send(Map.of("type", "cancel")); }
 
     @SuppressWarnings("unchecked")
@@ -308,9 +313,11 @@ public final class Agent {
             Map<String, Object> beat = new HashMap<>(Map.of("agent_version", VERSION, "hostname", hostname(), "os", System.getProperty("os.name"),
                     "running", w == null ? List.of() : List.of(w.runId), "session", DesktopSession.state(), "build", build == null ? "" : build));
             if (!toolkitsSent) beat.put("toolkits", TOOLKITS);
+            if (lastStop != null && !lastStopSent) beat.put("last_stop", lastStop);
             beat.putAll(health.usage());
             Map<String, Object> r = client.post("heartbeat", beat);
             toolkitsSent = !Boolean.TRUE.equals(r.get("send_toolkits"));
+            lastStopSent = true;
             if (r.get("update") instanceof Map<?, ?> u && w == null && !updating) { updating = true; io.submit(() -> update((Map<String, Object>) u)); }
             if (w != null) {
                 if (((List<Object>) r.getOrDefault("cancel", List.of())).contains(w.runId)) w.cancel();
