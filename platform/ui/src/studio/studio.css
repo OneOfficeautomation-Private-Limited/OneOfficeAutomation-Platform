@@ -8,9 +8,11 @@
 .st-logo svg { display: block; height: 20px; width: auto; }
 .st-crumbs { color: var(--ui-frame-text-2); display: flex; align-items: center; gap: 4px; }
 .st-crumb-current { color: var(--ui-frame-text); font-weight: 600; }
-.st-search { flex: 0 1 560px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
+/* RU-002: the search grows from nothing up to 560 px rather than starting at 560 px, so on a narrow window (800 px) it
+   gives way and the shortcuts and Help (?) stay on the bar's one line instead of dropping to a second row */
+.st-search { flex: 1 1 0; max-width: 560px; min-width: 120px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
   background: var(--ui-bg); color: var(--ui-text-2); }
-.st-search input { flex: 1; border: 0; outline: none; background: transparent; color: var(--ui-text); }
+.st-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ui-text); }
 .st-top-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; flex-wrap: wrap; }
 .st-alert { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--ui-debug); color: var(--ui-on-debug); font-weight: 600; }
 .st-alert span { flex: 1; }
@@ -594,6 +596,7 @@ button.st-menu-home { border: 0; background: transparent; font: inherit; cursor:
 .st-menu-size button:disabled { opacity: .45; cursor: default; }
 .st-menu.is-console .st-menu-heading { white-space: nowrap; }
 .st-search-kbd { font: 11px/18px var(--ui-font); padding: 0 6px; border: 1px solid #7d8797; border-radius: 4px; color: #353e4c; background: #ffffff; pointer-events: none; }
+@media (max-width: 900px) { .st-search-kbd { display: none; } }   /* RU-002: a narrow bar keeps the box for typing */
 .st-top-actions:empty { display: none; }
 /* Automation, review round 2: the console's title row, list tools, one line per item with its kind's mark, and a bar only while items are ticked */
 .st-page-head .st-head-row { display: flex; align-items: center; gap: 10px; }
@@ -1498,3 +1501,10 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-fold-left:hover { border-color: var(--ui-accent); background: var(--ui-bg); color: var(--ui-text); }
 .is-compact .st-fold-left { left: 40px; }
 .st-inline-fields { padding-left: 96px; }
+
+/* ---- F22 (owner's request, 17 Dec 2026): no wasted room under the agent's name, so the steps get it. With an agent
+   open, Save, Run, Debug and Check in stay on the top bar's one line beside the name (the search gives way, as for
+   RU-002) instead of a second row; the open items' tabs and the console's light bar above them are lower ---- */
+.st-top .st-top-actions { flex: none; flex-wrap: nowrap; }
+.st-tabs { min-height: 32px; }
+.st-editbar { min-height: 36px; padding: 2px 12px; gap: 8px; }

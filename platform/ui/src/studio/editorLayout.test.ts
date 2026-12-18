@@ -49,3 +49,12 @@ describe("F21: compact Save, Run, Debug and Check in", () => {
     expect(rules.some((r) => r.sels.some((s) => s.includes(":not(.cc-app) .st-top-actions .ui-btn")))).toBe(false);
   });
 });
+
+describe("F22: no wasted room under the agent's name", () => {
+  it("keeps the editor's buttons on the top bar's one line and lowers the bars above the steps", () => {
+    expect(value(".st-top .st-top-actions", "flex-wrap")).toBe("nowrap");
+    expect(value(".st-search", "flex")).toBe("1 1 0");   // the search gives way instead of pushing the buttons down
+    expect(px(value(".st-tabs", "min-height"))).toBeLessThanOrEqual(32);
+    expect(px(value(".st-editbar", "min-height"))).toBeLessThanOrEqual(36);
+  });
+});
