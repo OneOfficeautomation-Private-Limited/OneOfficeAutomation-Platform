@@ -119,7 +119,10 @@ export function Builder({ api, processId, stage: firstStage }: { api: DocFlowApi
     try {
       const d = dirty ? await api.saveProcess(design) : design;
       await api.setLive(d.id, live);
-      const after = { ...d, state: live ? "live" as const : "draft" as const };
+      // RU-071: the version DocFlow now has (an older DocFlow counts going live as a new version): shown at once, not
+      // only after leaving the page, so the number never seems to change later by itself
+      const now = await api.processDesign(d.id).catch(() => null);
+      const after = { ...d, version: now?.version ?? d.version, state: live ? "live" as const : "draft" as const };
       setDesign(after); setSaved(after);
     } catch (e) { reportError(e); } finally { setBusy(false); }
   };

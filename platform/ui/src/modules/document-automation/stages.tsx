@@ -22,8 +22,10 @@ const EXTRACTION = [
 ];
 
 export const DELIVERY_KIND: Record<DeliveryType, { label: string; target: string; placeholder: string }> = {
-  excel: { label: "Excel register", target: "Excel file", placeholder: "D:\\AP\\invoices.xlsx" },
-  folder: { label: "Folder", target: "Folder", placeholder: "\\\\fileserver\\ap\\processed" },
+  // RU-073: no drive letter or share as the example: DocFlow's server may be Linux (a cloud workspace); the folder
+  // field puts a path of that server in its place when it knows one
+  excel: { label: "Excel register", target: "Excel file", placeholder: "Full path of the Excel file on DocFlow's server" },
+  folder: { label: "Folder", target: "Folder", placeholder: "Full path of a folder on DocFlow's server" },
   webhook: { label: "Webhook", target: "Address", placeholder: "https://erp.example.com/hooks/invoice" },
   start_bot: { label: "Start an agent (SFTP, ERP, SharePoint and more)", target: "Agent", placeholder: "Finance/Post invoice to ERP" },
   email: { label: "E-mail", target: "To", placeholder: "ap@example.com, role:finance" },
@@ -133,7 +135,7 @@ export function IntakeStage({ s, set, inbox, live, vaultRefs, api, processId, pr
             <div className="df-way-body">
               {w === "upload" && <span className="df-small">People drop files on the process page, or in Try it below.</span>}
               {w === "folder" && <div className="df-grid" style={{ gridTemplateColumns: "minmax(0, 3fr) minmax(140px, 1fr)", gap: 12, alignItems: "end" }}>
-                <FolderField api={api} label="Folder path" title="Choose the watched folder" value={s.inputFolder} placeholder="\\scan01\invoices"
+                <FolderField api={api} label="Folder path" title="Choose the watched folder" value={s.inputFolder} placeholder="Full path of a folder on DocFlow's server"
                   empty="No folder chosen yet" processId={processId} onChange={(v) => set({ inputFolder: v })} />
                 <Field label="Check every">
                   {(id) => <ChoiceOrOwn id={id} value={s.pollSeconds} onChange={(v) => set({ pollSeconds: Math.round(v) })} options={POLL_SECONDS} label={duration} unit="seconds" min={5} />}
@@ -494,12 +496,13 @@ export function DeliverStage({ deliveries, onEdit, onRemove, onAdd, api, process
       {!deliveries.length && <div className="df-empty">Nothing is delivered yet. Results stay in DocFlow until you add a delivery.</div>}
       {deliveries.map((d) => {
         const l = last(d), t = tested[d.id];
+        const sent = !l ? "Not sent yet" : held(l) ? `${when(l.ts)} · ${l.detail}` : `Last sent ${when(l.ts)} · ${l.ok ? "OK" : "Failed: " + l.detail}`;
         return (
           <div key={d.id} className="df-way" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ minWidth: 0, flex: 1 }}><b>{d.name || DELIVERY_KIND[d.type].label}</b>
               <span className="df-small" style={{ display: "block", overflowWrap: "anywhere" }}>{DELIVERY_KIND[d.type].label} · {d.target || "not set"} · when {d.on.map((o) => SEND_ON.find(([k]) => k === o)?.[1].toLowerCase() ?? o).join(", ")}{d.enabled ? "" : " · off"}</span>
-              <span className={"df-small" + (l && !l.ok && !held(l) ? " df-text-warn" : "")} aria-label={"Last sent: " + (d.name || DELIVERY_KIND[d.type].label)} style={{ display: "block" }}>
-                {!l ? "Not sent yet" : held(l) ? `${when(l.ts)} · ${l.detail}` : `Last sent ${when(l.ts)} · ${l.ok ? "OK" : "Failed: " + l.detail}`}</span>
+              <span className={"df-small" + (l && !l.ok && !held(l) ? " df-text-warn" : "")} aria-label={(d.name || DELIVERY_KIND[d.type].label) + ": " + sent} style={{ display: "block" }}>
+                {/* RU-073: what is read out says what really happened, never "Last sent" before anything was sent */}{sent}</span>
               {t?.text && <span role="status" className={"df-small" + (t.ok ? "" : " df-text-warn")} style={{ display: "block" }}>{t.text}</span>}</span>
             {api && processId && <Button kind="plain" disabled={dirty || !!t?.busy} title={dirty ? "Save the process first: the test uses the saved delivery" : "Sends the last finished document through this delivery now"}
               onClick={() => test(d)}>{t?.busy ? "Sending…" : "Send a test"}</Button>}

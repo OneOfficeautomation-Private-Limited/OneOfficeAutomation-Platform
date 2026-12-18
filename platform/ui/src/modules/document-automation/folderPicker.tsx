@@ -54,9 +54,13 @@ export function FolderField({ api, label, value, onChange, hint, placeholder, em
     return () => { on = false; };
   }, [api]);
   const limited = !!roots?.limited;
+  // RU-073: a typed path's example follows DocFlow's own server: a folder processes may use when one is listed, else
+  // the form of the paths processes already use there (a cloud workspace's server is not a Windows PC)
+  const known = roots?.roots[0]?.path ?? roots?.outside[0]?.path;
+  const example = known ? (file ? join(known, file) : known) : placeholder;
   if (!limited || typing) return (
     <div className="df-folder-field">
-      <Field label={label} hint={hint}>{(id) => <TextInput id={id} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />}</Field>
+      <Field label={label} hint={hint}>{(id) => <TextInput id={id} value={value} placeholder={example} onChange={(e) => onChange(e.target.value)} />}</Field>
       {limited && <div className="df-folder-links"><button type="button" className="df-link" onClick={() => setTyping(false)}>Choose from the folders processes may use</button></div>}
     </div>
   );
