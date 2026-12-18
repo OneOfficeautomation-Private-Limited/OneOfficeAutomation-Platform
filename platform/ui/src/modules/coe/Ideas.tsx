@@ -108,7 +108,7 @@ export function Ideas({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
                   ]} /></td>
                 </tr>
               ))}
-              {data && !list.length && <tr className="is-static"><td colSpan={9} className="cc-none">{data.ideas.length ? "No ideas match." : "No ideas yet. Suggest one with Suggest an idea."}</td></tr>}
+              {data && !list.length && <tr className="is-static"><td colSpan={9} className="cc-none">{data.ideas.length ? "No ideas match." : "No ideas yet. Suggest one with Create idea."}</td></tr>}
               {!data && !error && <tr className="is-static"><td colSpan={9} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
@@ -120,7 +120,26 @@ export function Ideas({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   );
 }
 
+/**
+ * RU-081: the agent built is picked from the repository's agents (type to search, grouped by folder), not typed, so a
+ * wrong path cannot be saved quietly; the server checks it too. A typed path only when the list cannot be read.
+ */
+export function AgentBuilt({ api, value, onChange }: { api: CrApi; value: string; onChange: (v: string) => void }) {
+  const [list, setList] = useState<string[] | null | undefined>(undefined);
+  useEffect(() => { api.agents().then((b) => setList(b.map((x) => x.path).filter((p) => p.endsWith(".flow.json")).sort()), () => setList(null)); }, [api]);
+  const hint = "Its runs show the hours saved.";
+  if (list === null) return <Field label="Agent built" hint={"Its path, such as Finance/Invoices.flow.json. " + hint}>{(id) =>
+    <TextInput id={id} value={value} maxLength={400} onChange={(e) => onChange(e.target.value)} />}</Field>;
+  const name = (p: string) => p.replace(/\.flow\.json$/, "").split("/").pop()!;
+  const options = [{ value: "", label: "None" },
+    ...(list ?? []).map((p) => ({ value: p, label: name(p), description: p, group: p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : undefined })),
+    ...(value && list && !list.includes(value) ? [{ value, label: name(value) + " (not in the repository)", description: value }] : [])];
+  return <Field label="Agent built" hint={hint}>{(id) =>
+    <Select id={id} searchable kind="agents" noun="agents" value={value} onChange={(e) => onChange(e.target.value)} options={options} />}</Field>;
+}
+
 const asNum = (s: string) => s.trim() === "" ? null : Number(s);
+
 const str = (n?: number | null) => n == null ? "" : String(n);
 
 /** Suggesting or changing an idea; the assessment part only for the automation team. */
@@ -167,7 +186,7 @@ function IdeaDialog({ api, idea, manage, readOnly, onClose, onSaved }:
             <Field label="Stable (1-5)" hint="5: the process and its screens rarely change">{(id) => <Select id={id} value={v.stable_score} onChange={set("stable_score")} options={marks} />}</Field>
             <Field label="Cost of an hour" hint="Empty: the one in Settings">{(id) => <TextInput id={id} type="number" min={0} value={v.hourly_cost} onChange={set("hourly_cost")} />}</Field>
           </div>
-          <Field label="Agent built" hint="Its path, such as Finance/Invoices.flow.json; its runs show the hours saved.">{(id) => <TextInput id={id} value={v.bot_path} maxLength={400} onChange={set("bot_path")} />}</Field>
+          <AgentBuilt api={api} value={v.bot_path} onChange={(p) => setV({ ...v, bot_path: p })} />
           <Field label="Team notes">{(id) => <TextArea id={id} rows={3} maxLength={4000} value={v.notes} onChange={set("notes")} />}</Field>
         </fieldset>
       </>}

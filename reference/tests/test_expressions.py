@@ -128,3 +128,31 @@ def test_quoted_text_keeps_accented_letters_and_escapes():
     assert _unescape("a\nb") == "a\nb"
     assert _unescape("it\'s \\ x") == "it's \ x"
     assert _unescape("caf\u00e9") == "caf\u00e9"
+
+
+def test_real_user_findings_f5():
+    """The same cases as the Java runner's ExpressionsRealUserTest (17 Dec 2026)."""
+    import datetime as dt
+    v = {"t": "Order ORD-12345 shipped", "sTag": "2026", "s": "Invoice INV-2026-01", "d": dt.datetime(2026, 1, 5, 14, 7, 9)}
+    ev = lambda src: evaluate(src, v.get)
+    # RU-026: a backslash that is not an escape stays
+    assert ev(r"regexExtract($t, 'ORD-\d{5}')") == "ORD-12345"
+    # RU-040: ${...} in a quoted text is filled in; \${ keeps it
+    assert ev("contains($s, 'INV-${sTag}')") is True
+    assert ev("'INV-${sTag}-${concat(\"0\", \"1\")}'") == "INV-2026-01"
+    assert ev(r"'cost \${x}'") == "cost ${x}"
+    assert ev("'no ${ close'") == "no ${ close"
+    assert references({"expr": "contains($s, 'INV-${sTag}')"}) == {"s", "sTag"}
+    with pytest.raises(ExpressionError):
+        ev("'empty ${}'")
+    # RU-041: letter patterns
+    assert ev("formatDate($d, 'yyyy-MM-dd')") == "2026-01-05"
+    assert ev("formatDate($d, 'dd/MM/yyyy HH:mm:ss')") == "05/01/2026 14:07:09"
+    assert ev("formatDate($d, 'YYYY-MM-DDTHH:mm')") == "2026-01-05T14:07"
+    assert ev("formatDate($d, 'dddd d MMM yy, h tt')") == "Monday 5 Jan 26, 2 PM"
+    assert ev("formatDate($d, \"'on' yyyy\")") == "on 2026"
+    assert ev("parseDate('05.01.2026', 'dd.MM.yyyy')") == dt.datetime(2026, 1, 5)
+    assert ev("parseDate('2026-01-05 14:07', 'yyyy-MM-dd HH:mm')") == dt.datetime(2026, 1, 5, 14, 7)
+    assert ev("formatDate($d, '%Y-%m-%d')") == "2026-01-05"
+    # RU-033: the ISO week
+    assert ev("formatDate($d, '%G-W%V-%u')") == "2026-W02-1"
