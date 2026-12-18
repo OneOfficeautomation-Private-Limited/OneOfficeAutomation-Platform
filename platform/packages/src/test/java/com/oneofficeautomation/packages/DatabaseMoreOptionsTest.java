@@ -78,6 +78,7 @@ class DatabaseMoreOptionsTest {
         db.bulkInsert(ctx, "items", null, null, 500, "db", bom.toString(), ",", 1, true, "utf-8", map, 0);
         assertEquals(3, rows(db.query(ctx, "SELECT sku FROM items", null, 100, "db", 0)).size());
         assertEquals(List.of("sku"), DatabasePackage.fileColumnMap(Map.of("SupplierSku", "sku"), List.of("\uFEFFSupplierSku"), new ArrayList<>()));
+        assertEquals(List.of("sku"), DatabasePackage.fileColumnMap(Map.of(" SupplierSku ", "sku"), List.of("SupplierSku"), new ArrayList<>()), "map names are trimmed as the header's are");
     }
 
     @Test void bulkInsertFromFileRejectsBadInputAndRollsBack() throws Exception {

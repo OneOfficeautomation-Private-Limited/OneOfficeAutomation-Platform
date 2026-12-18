@@ -459,12 +459,15 @@ public final class DatabasePackage {
         List<String> names = new ArrayList<>();
         // DelimitedReader drops a byte order mark at the start of the file; one left on the first name is dropped here too
         for (String h : header) names.add(h == null ? "" : h.replace("\uFEFF", "").strip());
+        // the map's names are trimmed (and a stray byte order mark dropped) the same way as the header's
+        Map<String, Object> byName = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> m : columnMap.entrySet()) byName.putIfAbsent(m.getKey().replace("\uFEFF", "").strip(), m.getValue());
         List<String> dbCols = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) {
-            Object to = columnMap.get(header.get(i)) != null ? columnMap.get(header.get(i)) : columnMap.get(names.get(i));
+            Object to = byName.get(names.get(i));
             if (to != null) { keep.add(i); dbCols.add(identifier(Values.text(to).strip(), "column")); }
         }
-        for (String k : columnMap.keySet()) if (!names.contains(k.strip()))
+        for (String k : byName.keySet()) if (!names.contains(k))
             throw new ActionException("DB.COLUMN_MISMATCH", "The file's header has no column '" + k + "'", "Use the names in the file's header line on the left of column_map (found: " + String.join(", ", names) + ").");
         if (dbCols.isEmpty()) throw new ActionException("DB.NO_COLUMNS", "column_map maps no column", "Map at least one file column to a database column.");
         return dbCols;

@@ -38,9 +38,9 @@ public final class FileTransferPackage {
     static final class Ftp implements Conn {
         final FTPClient c;
         Boolean mlsd;   // whether the server offers MLSD (UTC times to the second); asked once
-        /** RU-027: the zone the server writes LIST times in; the FTP library would otherwise read them in the runner's own zone. */
+        /** RU-027: the zone the server writes LIST times in; null keeps the FTP library's reading, in the runner's own zone. */
         final java.time.ZoneId listZone;
-        Ftp(FTPClient c) { this(c, ZoneOffset.UTC); }
+        Ftp(FTPClient c) { this(c, null); }
         Ftp(FTPClient c, java.time.ZoneId listZone) { this.c = c; this.listZone = listZone; }
         private void check(boolean ok, String what) throws IOException { if (!ok) throw new IOException(what + " failed: " + c.getReplyString().trim()); }
         boolean exactTimes() {
@@ -172,8 +172,9 @@ public final class FileTransferPackage {
                     description = "Sign in as anonymous, for public FTP servers (G5).") boolean anonymous,
             @Input(name = "ftps_encryption", type = OoaType.STRING, required = false, enumValues = {"explicit", "implicit"}, visibleWhen = "protocol=ftps",
                     description = "FTPS: explicit (TLS after connecting, usually port 21) or implicit (TLS from the start, usually 990); overrides implicit_tls (G5).") String ftpsEncryption,
-            @Input(name = "server_time_zone", type = OoaType.STRING, required = false, defaultValue = "\"UTC\"", visibleWhen = "protocol=ftp|ftps",
-                    description = "FTP/FTPS: the time zone of the times in the server's plain folder listing (most servers use UTC); local for the runner's own, or a name such as Asia/Kolkata. Servers that give exact times (MLSD) are always read as UTC.") String serverTimeZone) {
+            @Input(name = "server_time_zone", type = OoaType.STRING, required = false, defaultValue = "\"local\"", visibleWhen = "protocol=ftp|ftps",
+                    description = "FTP/FTPS: the time zone of the times in the server's plain folder listing. local (the default, as before) reads them in the runner's own time zone; "
+                            + "give UTC or a name such as Asia/Kolkata when the server is in another zone, which many servers are (UTC). Servers that give exact times (MLSD) are always read as UTC.") String serverTimeZone) {
         java.time.ZoneId listZone = listZone(serverTimeZone);
         if (anonymous) {
             if (protocol.equals("sftp")) throw new ActionException("TRANSFER.BAD_OPTION", "SFTP has no anonymous sign-in", "Give a user, or use ftp.");
@@ -208,10 +209,9 @@ public final class FileTransferPackage {
         }
     }
 
-    /** RU-027: the zone of a plain FTP listing's times; empty means UTC, local the runner's own. */
+    /** RU-027: the zone of a plain FTP listing's times; empty or local is null, the runner's own zone as before (opt-in for others). */
     static java.time.ZoneId listZone(String name) {
-        if (name == null || name.isBlank()) return ZoneOffset.UTC;
-        if (name.strip().equalsIgnoreCase("local")) return java.time.ZoneId.systemDefault();
+        if (name == null || name.isBlank() || name.strip().equalsIgnoreCase("local")) return null;
         try { return java.time.ZoneId.of(name.strip()); }
         catch (java.time.DateTimeException e) { throw new ActionException("TRANSFER.BAD_OPTION", "Unknown server_time_zone '" + name + "'", "Use UTC, local or a name such as Europe/London or Asia/Kolkata."); }
     }

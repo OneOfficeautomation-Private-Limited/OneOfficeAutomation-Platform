@@ -269,7 +269,7 @@ class FileTransferSyncTest {
         try { ftpSync(); } finally { TimeZone.setDefault(before); }
     }
 
-    /** RU-027: a plain LIST line written in UTC is read as UTC on a PC at UTC+5:30, or in the zone given at connect. */
+    /** RU-027: a plain LIST line is read in the runner's zone by default, as before; UTC or another zone when asked for at connect. */
     @Test void plainListTimesAreReadInTheServerZone() {
         TimeZone before = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
@@ -277,7 +277,11 @@ class FileTransferSyncTest {
             org.apache.commons.net.ftp.FTPFile f = new org.apache.commons.net.ftp.parser.UnixFTPEntryParser()
                     .parseFTPEntry("-rw-r--r--   1 ftp ftp  1024 Mar 05  2025 a.csv");
             f.getTimestamp().set(java.util.Calendar.HOUR_OF_DAY, 10);   // the year form has no time; give it one to check
-            List<Object> rows = FileTransferPackage.Ftp.rows(new org.apache.commons.net.ftp.FTPFile[]{f}, FileTransferPackage.listZone(null));
+            assertNull(FileTransferPackage.listZone(null));
+            assertNull(FileTransferPackage.listZone("local"));
+            List<Object> rows = FileTransferPackage.Ftp.rows(new org.apache.commons.net.ftp.FTPFile[]{f}, FileTransferPackage.listZone("local"));
+            assertEquals(LocalDateTime.of(2025, 3, 5, 4, 30), ((List<?>) rows.get(0)).get(3), "the default reads the runner's own zone, as before");
+            rows = FileTransferPackage.Ftp.rows(new org.apache.commons.net.ftp.FTPFile[]{f}, FileTransferPackage.listZone("UTC"));
             assertEquals(LocalDateTime.of(2025, 3, 5, 10, 0), ((List<?>) rows.get(0)).get(3), "server UTC clock time kept as UTC");
             rows = FileTransferPackage.Ftp.rows(new org.apache.commons.net.ftp.FTPFile[]{f}, FileTransferPackage.listZone("Asia/Kolkata"));
             assertEquals(LocalDateTime.of(2025, 3, 5, 4, 30), ((List<?>) rows.get(0)).get(3), "a server writing India time");
