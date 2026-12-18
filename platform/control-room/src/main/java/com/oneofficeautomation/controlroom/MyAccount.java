@@ -90,7 +90,8 @@ final class MyAccount {
         // RU-004: one key in play. Their earlier unused keys stop working now, so a package downloaded before cannot
         // register by surprise later; the answer says a key was replaced so they know to download again.
         Instant now = ControlRoom.now();
-        int replaced = cr.db.update("UPDATE registration_keys SET expires = ? WHERE created_by = ? AND used_by IS NULL AND expires > ?", now, SELF + u.username(), now);
+        // expired a second ago, not "now": a check made in the same clock tick must already refuse them
+        int replaced = cr.db.update("UPDATE registration_keys SET expires = ? WHERE created_by = ? AND used_by IS NULL AND expires > ?", now.minusSeconds(1), SELF + u.username(), now);
         String key = "ooareg_" + Security.token(24);
         Instant expires = now.plus(Duration.ofHours(1));
         cr.db.update("INSERT INTO registration_keys (key_hash, created_by, created, expires) VALUES (?,?,?,?)", Security.sha256(key), SELF + u.username(), now, expires);
