@@ -2564,10 +2564,9 @@ public final class ControlRoom {
         // RU-063: a run that carries on a suspended one names the run it came from and the first run of the chain
         List<String> ids = out.stream().map(r -> (String) r.get("id")).toList();
         if (!ids.isEmpty()) {
-            List<Object> rp = new ArrayList<>();
             Map<String, Map<String, Object>> byId = new HashMap<>();
             for (Map<String, Object> r : out) byId.put((String) r.get("id"), r);
-            for (Map<String, Object> w2 : db.query("SELECT run_id, resumed_run_id FROM run_waits WHERE " + sqlIn("resumed_run_id", ids, rp), rp.toArray())) {
+            for (Map<String, Object> w2 : resumedFrom(ids)) {
                 Map<String, Object> r = byId.get((String) w2.get("resumed_run_id"));
                 if (r == null) continue;
                 r.put("resumed_from", w2.get("run_id"));
@@ -2581,6 +2580,13 @@ public final class ControlRoom {
             for (Map<String, Object> r : out) if (waits.containsKey(r.get("id"))) r.put("waiting_for", waits.get(r.get("id")));
         }
         return Map.of("runs", out, "total", total, "offset", offset, "limit", limit);
+    }
+
+    /** Which runs these runs carried on from (RU-063), in one query: rows of run_id and resumed_run_id. */
+    private List<Map<String, Object>> resumedFrom(List<String> runIds) {
+        List<Object> rp = new ArrayList<>();
+        String where = sqlIn("resumed_run_id", runIds, rp);   // resumed_run_id IN (?,?,...): placeholders only
+        return db.query("SELECT run_id, resumed_run_id FROM run_waits WHERE " + where, rp.toArray());
     }
 
     /** What each of these suspended runs waits for (kind and ref), in one query; a callback's own id is left out. */
