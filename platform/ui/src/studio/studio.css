@@ -8,9 +8,11 @@
 .st-logo svg { display: block; height: 20px; width: auto; }
 .st-crumbs { color: var(--ui-frame-text-2); display: flex; align-items: center; gap: 4px; }
 .st-crumb-current { color: var(--ui-frame-text); font-weight: 600; }
-.st-search { flex: 0 1 560px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
+/* RU-002: the search grows from nothing up to 560 px rather than starting at 560 px, so on a narrow window (800 px) it
+   gives way and the shortcuts and Help (?) stay on the bar's one line instead of dropping to a second row */
+.st-search { flex: 1 1 0; max-width: 560px; min-width: 120px; margin: 0 auto; position: relative; display: flex; align-items: center; gap: 8px; height: var(--ui-h); padding: 0 10px; border-radius: var(--ui-radius);
   background: var(--ui-bg); color: var(--ui-text-2); }
-.st-search input { flex: 1; border: 0; outline: none; background: transparent; color: var(--ui-text); }
+.st-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ui-text); }
 .st-top-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; flex-wrap: wrap; }
 .st-alert { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--ui-debug); color: var(--ui-on-debug); font-weight: 600; }
 .st-alert span { flex: 1; }
@@ -531,6 +533,7 @@ button.st-var-main:hover { background: var(--ui-row-hover); }
 .st-cr-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .st-cr-acts a.ui-btn { text-decoration: none; }
 .st-cr-error { margin: 0; padding: 6px 10px; border-radius: var(--ui-radius); background: var(--ui-error-bg); color: var(--ui-error-text); border: 1px solid var(--ui-error-line); }
+.st-cr-error .st-refused { margin: 4px 0 0; padding-left: 18px; }   /* RU-080: the names the repository refuses */
 .st-cr-search { width: 260px; height: 28px; }
 .st-cr-row-acts { white-space: nowrap; text-align: right; }
 .st-cr-row-acts .ui-btn + .ui-btn { margin-left: 6px; }
@@ -594,6 +597,7 @@ button.st-menu-home { border: 0; background: transparent; font: inherit; cursor:
 .st-menu-size button:disabled { opacity: .45; cursor: default; }
 .st-menu.is-console .st-menu-heading { white-space: nowrap; }
 .st-search-kbd { font: 11px/18px var(--ui-font); padding: 0 6px; border: 1px solid #7d8797; border-radius: 4px; color: #353e4c; background: #ffffff; pointer-events: none; }
+@media (max-width: 900px) { .st-search-kbd { display: none; } }   /* RU-002: a narrow bar keeps the box for typing */
 .st-top-actions:empty { display: none; }
 /* Automation, review round 2: the console's title row, list tools, one line per item with its kind's mark, and a bar only while items are ticked */
 .st-page-head .st-head-row { display: flex; align-items: center; gap: 10px; }

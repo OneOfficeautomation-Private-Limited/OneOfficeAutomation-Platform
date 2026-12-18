@@ -5,7 +5,7 @@ import {
 import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover, changeOutline, diffFlows, firstOutline, type DiffFlow } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
 import { FileProperties } from "./FileProperties";
-import { CheckInDialog, CopyToPrivate, PublicRepository, type CheckInDep, type RepoRequest } from "./ControlRoom";
+import { CheckInDialog, CopyToPrivate, PublicRepository, webAddress, type CheckInDep, type RepoRequest } from "./ControlRoom";
 import type { CompareHost } from "./VersionCompare";
 import type { OpenTabsHost } from "./RenameCallers";
 import { DocumentEditor, FormEditor, SkillEditor, TextEditor } from "./ItemEditors";
@@ -109,6 +109,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
   const [wizard, setWizard] = useState(false);
   const [asSteps, setAsSteps] = useState<string[]>([]);
   const [cr, setCr] = useState<CrStatus>({ connected: false });   // One CommandCenter sign-in, for the Public tab and Check in
+  // RU-008: the console's pages open where Studio is signed in (Agents > Public), not only when they run together, so
+  // after a reload "connected as admin" unlocks Document Automation, Apps, AI building blocks and Ideas in the menu
+  const consoleAt = info?.controlRoom ?? (cr.connected && cr.url ? webAddress(cr.url) ?? null : null);
   const [checkingIn, setCheckingIn] = useState<string[] | null>(null);   // the items being checked in (the open agent, or ticked items)
   const [repoStates, setRepoStates] = useState<Record<string, RepoState>>({});   // each private copy's state against the repository
   const repoStatesRef = useRef(repoStates);   // isClone: the open agent is a read-only clone (item 21)
@@ -358,11 +361,11 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const go = (page: string) => {
       if (page === "automation" && !embedded) { setView("automation"); setActive(null); }
       else if (embedded) window.location.hash = "#/" + page;
-      else if (info?.controlRoom) window.location.href = info.controlRoom + "next/#/" + page;
+      else if (consoleAt) window.location.href = consoleAt + "next/#/" + page;
     };
     const nav: PaletteCommand[] = MENU_GROUPS.flatMap((g) => {
       const page = g.pages.find((p) => pages.has(p));
-      return page && (embedded || page === "automation" || info?.controlRoom) ? [{ id: "page:" + g.id, label: g.label, group: "Go to page", run: () => go(page) }] : [];
+      return page && (embedded || page === "automation" || consoleAt) ? [{ id: "page:" + g.id, label: g.label, group: "Go to page", run: () => go(page) }] : [];
     });
     return uniqueCommands([...offeredCommands(), ...shortcutCommands(keep, where), ...nav]);
   };
@@ -557,12 +560,14 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const agent = typeof flow.name === "string" && flow.name ? flow.name : displayName({ name: path.split("/").pop()!, path, type: "bot" });
     return (await api.describeChange({ agent, first: !base, ...outline })).note;
   };
-  /** Check in one item or several (up to 10, from the Private list), the agents ticked in the review first; each is saved first when it has unsaved changes. */
+  /** Check in one item or several (any number, a whole folder too: RU-036), the agents ticked in the review first; each is saved first when it has unsaved changes. */
+  const [checkInProgress, setCheckInProgress] = useState<{ done: number; total: number } | null>(null);
   const checkIn = async (comment: string, live: boolean, withDeps: string[] = []) => {
     const paths = [...withDeps.filter((p) => !(checkingIn ?? []).includes(p)), ...(checkingIn ?? [])];
     const done: string[] = [], failed: string[] = [];
     let last: Awaited<ReturnType<StudioApi["crCheckin"]>> | null = null;
-    for (const path of paths) {
+    for (const [i, path] of paths.entries()) {
+      if (paths.length > 1) setCheckInProgress({ done: i, total: paths.length });
       const tab = tabsRef.current.find((t) => t.path === path);
       if (tab && isDirty(tab) && !(await save(path))) { failed.push(path.split("/").pop() + ": not saved"); continue; }
       try { last = await api.crCheckin(path, comment, live); done.push(last.path.split("/").pop()!.replace(/\.(flow|process|form)\.json$/, "") + " v" + last.version); }
@@ -570,8 +575,9 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     }
     if (paths.length === 1 && last) setNotice(`Checked in ${last.path} as version ${last.version}` + (last.production_request ? "; it waits for approval before it goes live."
       : last.production ? "; it is now the live version." : "; the live version is unchanged."));
-    else if (done.length) setNotice("Checked in " + done.join(", ") + ".");
-    if (failed.length) setError("Not checked in: " + failed.join("; "));
+    else if (done.length) setNotice("Checked in " + (done.length > 10 ? done.length + " items" : done.join(", ")) + ".");
+    if (failed.length) setError("Not checked in" + (failed.length > 1 ? " (" + failed.length + ")" : "") + ": " + failed.join("; "));
+    setCheckInProgress(null);
     setCheckingIn(null);
     loadStates();
   };
@@ -814,12 +820,12 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       {!embedded && <UpdateNotice api={api} waitingAtStart={!!info?.update_waiting} unsaved={tabs.filter(isDirty).map((t) => t.name)} />}
 
       <Wrap><div className={embedded ? "st-body st-embedded-body" : "st-body"}>
-        {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={info?.controlRoom ?? null} onView={(v) => { setView(v); setActive(null); }} />}
+        {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={consoleAt} onView={(v) => { setView(v); setActive(null); }} />}
         {agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) && <ActionsPanel packages={packages} onAdd={add} onInsert={insertPicked} simple={simple} onSimple={setSimple}
             snippets={<SnippetsPanel api={api} onInsert={insertSnippet} canInsert={!locked} />} onTrigger={(kind, where) => {
           if (where === "studio") { setAskTrigger({ kind, n: Date.now() }); return; }
           // One CommandCenter's triggers start the agent checked in there: its Create trigger, for this agent
-          const cr = info?.controlRoom;
+          const cr = consoleAt;
           if (!cr) { setNotice("Connect OneAgentStudio to One CommandCenter to add this trigger."); return; }
           const url = (extra: Record<string, string> = {}) => cr + "next/#/triggers?" + new URLSearchParams({ new: kind, bot: agent.path, ...extra }).toString();
           if (kind !== "mouse_clicked") { window.open(url(), "_blank", "noopener"); return; }
@@ -913,7 +919,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         agent={agent && !(isAiAgent(agent.flow) && !asSteps.includes(agent.path)) ? { problems: agent.problems, checked: agent.checked } : null} onProblems={() => window.dispatchEvent(new Event(SHOW_PROBLEMS_EVENT))} />}
 
       {checkingIn && <CheckInDialog api={api} name={checkingIn.length === 1 ? displayName({ name: checkingIn[0].split("/").pop()!, path: checkingIn[0], type: "bot" }) : checkingIn.length + " items"}
-        deps={checkInDeps}
+        deps={checkInDeps} progress={checkInProgress} paths={checkingIn}
         status={cr} home={crHome} onStatus={setCr} onClose={() => setCheckingIn(null)} onCheckIn={checkIn}
         onSuggest={suggestInfo?.available ? suggestNote : undefined}
         suggestOff={suggestInfo && !suggestInfo.available ? suggestInfo.reason || "The AI assistant is not available." : undefined} />}

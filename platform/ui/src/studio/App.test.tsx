@@ -2586,3 +2586,67 @@ describe("new Studio", () => {
     } finally { Element.prototype.scrollIntoView = before; }
   });
 });
+
+describe("F10: check-in of a library, names and the menu (real-user test, 17 Dec 2026)", () => {
+  const library = (tree: any, names: string[]) => {
+    tree.children.push({ name: "Library", path: "Library", type: "folder", children: names.map((n) => ({ name: n + ".flow.json", path: "Library/" + n + ".flow.json", type: "bot", kind: "TaskBot" })) });
+  };
+
+  it("RU-036: checks in a whole folder of more than 10 items from the folder's menu", async () => {
+    const { api, created, tree } = fakeServer();
+    library(tree, Array.from({ length: 12 }, (_, i) => "Agent " + (i + 1)));
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    render(<App api={api} />);
+    const folders = await screen.findByRole("tree", { name: "Folders" });
+    await within(folders).findByText("Library");
+    fireEvent.keyDown(within(folders).getByRole("button", { name: "Actions for folder Library" }), { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu", { name: "Actions for folder Library" })).getByRole("menuitem", { name: "Check in folder (12 items)…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in 12 items" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Check in" })); });
+    await waitFor(() => expect(created.filter((c: any) => c.checkin).length).toBe(12));
+    expect(await screen.findByText("Checked in 12 items.")).toBeTruthy();
+  });
+
+  it("RU-061: offers Check in for an edited copy nobody has checked out", async () => {
+    const { api, routes } = fakeServer();
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    routes["GET cr/states"] = () => ({ connected: true, states: { "Finance/Invoices/Invoice intake.flow.json": { status: "edited", path: "Finance/Invoice intake.flow.json" } } });
+    render(<App api={api} />);
+    fireEvent.click(await within(await screen.findByRole("tree", { name: "Folders" })).findByText("Finance"));
+    fireEvent.click(await within(screen.getByRole("tree", { name: "Folders" })).findByText("Invoices"));
+    const intake = (await screen.findByRole("button", { name: "Invoice intake" })).closest("tr")!;
+    await waitFor(() => expect(within(intake).getByText(/Edited/)).toBeTruthy());
+    fireEvent.keyDown(within(intake).getByRole("button", { name: "Actions for Invoice intake" }), { key: "Enter" });
+    expect(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Check in…" })).toBeTruthy();
+  });
+
+  it("RU-080: names the character the repository refuses before check-in", async () => {
+    const { api, tree } = fakeServer();
+    library(tree, ["Order desk's knowledge base"]);
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    render(<App api={api} />);
+    const folders = await screen.findByRole("tree", { name: "Folders" });
+    fireEvent.keyDown(within(folders).getByRole("button", { name: "Actions for folder Library" }), { key: "Enter" });
+    fireEvent.click(within(await screen.findByRole("menu", { name: "Actions for folder Library" })).getByRole("menuitem", { name: "Check in folder (1 item)…" }));
+    const dialog = await screen.findByRole("dialog", { name: /Check in Order desk/ });
+    expect(within(dialog).getByRole("alert", { name: "Names the repository refuses" }).textContent).toContain("' (apostrophe)");
+  });
+
+  it("RU-008: signed in on Agents > Public, the console's pages open from the menu when Studio runs on its own", async () => {
+    const { api, routes } = fakeServer();
+    routes["GET info"] = () => ({ product: "Studio", edition: "preview", workspace: "C:/ws", controlRoom: null });
+    await act(async () => { await api.crConnect("http://cc.example:8720", "ravi", "letmein", ""); });
+    render(<App api={api} />);
+    const menu = await screen.findByRole("navigation", { name: "One CommandCenter" });
+    fireEvent.click(within(menu).getByRole("button", { name: "Run" }));   // one section open at a time: Build opens again
+    fireEvent.click(within(menu).getByRole("button", { name: "Build" }));
+    await waitFor(() => expect(within(menu).getByText("Apps").closest("a")?.getAttribute("href")).toMatch(/^http:\/\/cc\.example:8720\/next\/#\//));
+  });
+
+  it("RU-005: the sign-in form says it wants the workspace user name, not the e-mail address", async () => {
+    render(<App api={fakeServer().api} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Public" }));
+    const form = await screen.findByRole("form", { name: "Sign in to One CommandCenter" });
+    expect(form.textContent).toContain("not your e-mail address");
+  });
+});
