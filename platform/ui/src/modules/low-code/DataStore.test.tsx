@@ -67,7 +67,6 @@ describe("Data store page", () => {
     expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
   });
 
-
   it("counts one entity and one bucket in the singular (RU-068)", async () => {
     const { api } = server();
     render(<HelpProvider><DataStore api={api} user={person(["data.view"])} onNotice={() => {}} /></HelpProvider>);
@@ -90,4 +89,3 @@ describe("Data store page", () => {
     expect(field1.value).toBe("customer");
   });
 });
-

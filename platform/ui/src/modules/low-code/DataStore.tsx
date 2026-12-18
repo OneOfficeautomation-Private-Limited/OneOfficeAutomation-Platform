@@ -126,8 +126,8 @@ function EntityDialog({ api, entity, onClose, onSaved }: { api: CrApi; entity: D
         <tbody>
           {fields.map((f, i) => (
             <tr key={i} className="is-static">
-              <td><TextInput aria-label={"Field " + (i + 1) + " name"} value={f.name} maxLength={60} placeholder={i === 0 ? "name" : undefined} onChange
-={(e) => setField(i, { name: e.target.value })} /></td>
+              <td><TextInput aria-label={"Field " + (i + 1) + " name"} value={f.name} maxLength={60} placeholder={i === 0 ? "name" : undefined}
+                onChange={(e) => setField(i, { name: e.target.value })} /></td>
               <td><Select aria-label={"Field " + (i + 1) + " type"} value={f.type} onChange={(e) => setField(i, { type: e.target.value })}
                 options={Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }))} /></td>
               <td><input type="checkbox" aria-label={"Field " + (i + 1) + " required"} checked={!!f.required} onChange={(e) => setField(i, { required: e.target.checked })} /></td>
