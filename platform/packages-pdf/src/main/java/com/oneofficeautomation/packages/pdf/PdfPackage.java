@@ -594,9 +594,33 @@ public final class PdfPackage {
         return toImages(ctx, path, folder, dpi, format, colour, pages, prefix, password, null, null);
     }
 
+    public Map<String, Object> toImages(ActionContext ctx, String path, String folder, int dpi, String format, String colour, String pages, String prefix, Object password,
+            Integer jpegQuality, String tiffCompression) {
+        return toImages(ctx, path, folder, dpi, format, colour, pages, prefix, password, jpegQuality, tiffCompression, null);
+    }
+
+    /** RU-053: an image's file name from the pattern: {name} (file_prefix or the PDF's name), {page} and {page:000} (padded). */
+    static String imageName(String pattern, String name, int page) {
+        String p = pattern == null || pattern.isBlank() ? "{name}_page{page}" : pattern.strip();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{page(?::(0+))?\\}").matcher(p.replace("{name}", name));
+        StringBuilder sb = new StringBuilder();
+        boolean any = false;
+        while (m.find()) {
+            any = true;
+            String n = m.group(1) == null ? String.valueOf(page) : String.format("%0" + m.group(1).length() + "d", page);
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(n));
+        }
+        m.appendTail(sb);
+        if (!any) throw new ActionException("PDF.BAD_NAME", "The file name pattern '" + pattern + "' has no {page}, so every page would get the same name", "Put {page} in it, e.g. {name}_page{page} or invoice-{page:000}.");
+        String out = sb.toString();
+        if (out.isBlank() || out.matches(".*[\\\\/:*?\"<>|].*"))
+            throw new ActionException("PDF.BAD_NAME", "The file name pattern gives '" + out + "', which is not a file name", "Use letters, digits, spaces, - and _ with {name} and {page}.");
+        return out;
+    }
+
     @Action(id = "to_images", name = "Convert to images", category = "Document", timeoutSeconds = 600, capabilities = "filesystem",
             description = "Save each page, or chosen pages, as an image (PNG, JPEG, BMP, GIF or TIFF) in colour, grey or black and white, for OCR or previews.",
-            panel = "path, [The file has a password: password], [Only some pages: pages], format, target_folder, dpi, color | jpeg_quality, tiff_compression, file_prefix")
+            panel = "path, [The file has a password: password], [Only some pages: pages], format, target_folder, dpi, color | jpeg_quality, tiff_compression, file_prefix, file_name_pattern")
     @Output(name = "files", type = OoaType.LIST, description = "Created images.")
     public Map<String, Object> toImages(ActionContext ctx,
             @Input(name = "path", type = OoaType.FILE, description = "PDF file.") String path,
@@ -606,12 +630,14 @@ public final class PdfPackage {
             @Input(name = "color", type = OoaType.STRING, required = false, defaultValue = "\"color\"", enumValues = {"color", "gray", "black_white"},
                     description = "color keeps the colours; gray gives greyscale; black_white gives 1-bit images, often best for OCR.") String colour,
             @Input(name = "pages", type = OoaType.STRING, required = false, example = "1,3,5-7", description = "Pages to convert, e.g. 1,3,5-7; every page when empty.") String pages,
-            @Input(name = "file_prefix", type = OoaType.STRING, required = false, description = "Start of each image's file name, followed by _page1 and so on; the PDF's name when empty.") String prefix,
+            @Input(name = "file_prefix", type = OoaType.STRING, required = false, description = "The {name} part of each image's file name; the PDF's name when empty.") String prefix,
             @Input(name = "password", type = OoaType.CREDENTIAL, required = false, description = "Password for protected PDFs.") Object password,
             @Input(name = "jpeg_quality", type = OoaType.NUMBER, required = false, defaultValue = "90", min = 1, max = 100, visibleWhen = "format=jpg|tiff",
                     description = "JPEG quality from 1 (smallest file) to 100 (best picture); also used for TIFF with jpeg compression.") Integer jpegQuality,
             @Input(name = "tiff_compression", type = OoaType.STRING, required = false, defaultValue = "\"lzw\"", enumValues = {"lzw", "deflate", "packbits", "jpeg", "ccitt_g4", "none"}, visibleWhen = "format=tiff",
-                    description = "TIFF compression: lzw and deflate are lossless; ccitt_g4 gives the smallest black-and-white files (pages are made black and white); jpeg suits photos.") String tiffCompression) {
+                    description = "TIFF compression: lzw and deflate are lossless; ccitt_g4 gives the smallest black-and-white files (pages are made black and white); jpeg suits photos.") String tiffCompression,
+            @Input(name = "file_name_pattern", type = OoaType.STRING, required = false, defaultValue = "\"{name}_page{page}\"", example = "{name}-{page:000}",
+                    description = "Each image's file name without the extension: {name} is file_prefix (or the PDF's name), {page} the page number, {page:000} the page number padded to 3 digits. One file per page in every format.") String namePattern) {
         List<Object> out = new ArrayList<>();
         String fmt = imageFormat(format);
         org.apache.pdfbox.rendering.ImageType type = switch (colour == null ? "color" : colour.toLowerCase(Locale.ROOT)) {
@@ -627,7 +653,7 @@ public final class PdfPackage {
             String base = prefix != null && !prefix.isBlank() ? prefix : Path.of(path).getFileName().toString().replaceFirst("(?i)\\.pdf$", "");
             for (int pg : pages(pages, d.getNumberOfPages())) {
                 ctx.checkCancelled();
-                File f = dir.resolve(base + "_page" + pg + "." + fmt).toFile();
+                File f = dir.resolve(imageName(namePattern, base, pg) + "." + fmt).toFile();
                 writeImage(r.renderImageWithDPI(pg - 1, Math.max(36, Math.min(600, dpi)), type), fmt, f, fmt.equals("jpg") || fmt.equals("tiff") ? jpegQuality : null, tiffCompression);
                 out.add(f.getPath());
             }

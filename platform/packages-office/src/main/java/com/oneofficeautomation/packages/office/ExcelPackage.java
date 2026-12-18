@@ -552,7 +552,16 @@ public final class ExcelPackage {
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"excel\"", description = "Workbook session.") String session) {
         WorkbookSession s = session(ctx, session);
         Sheet sh = sheet(s, sheet);
-        try { cell(sh, cellOrActive(sh, address), true).setCellFormula(formula.startsWith("=") ? formula.substring(1) : formula); }
+        String f = formula.startsWith("=") ? formula.substring(1) : formula;
+        if (s.wb instanceof XSSFWorkbook x) f = WorkbookLinks.withStoredNames(x, f);   // RU-048: [Prices 2025.xlsx] as typed
+        try { cell(sh, cellOrActive(sh, address), true).setCellFormula(f); }
+        catch (IllegalStateException e) {
+            // RU-047: a formula naming another workbook needs that workbook linked first
+            if (String.valueOf(e.getMessage()).startsWith("Book not linked"))
+                throw new ActionException("EXCEL.NOT_LINKED", "The formula refers to another workbook that this workbook has no link to: " + e.getMessage().replaceFirst("^Book not linked for filename ", ""),
+                        "Add a Link another workbook step (add_link) with that workbook's name before this step.");
+            throw new ActionException("EXCEL.BAD_FORMULA", "Invalid formula '" + formula + "': " + e.getMessage(), "Check the formula syntax.");
+        }
         catch (RuntimeException e) { throw new ActionException("EXCEL.BAD_FORMULA", "Invalid formula '" + formula + "': " + e.getMessage(), "Check the formula syntax."); }
         return Map.of();
     }
@@ -654,6 +663,8 @@ public final class ExcelPackage {
                 if (!includeHidden && sh.isColumnHidden(c)) continue;
                 vals.add(read(row.getCell(c), ev, readAs, fmt));
             }
+            // RU-052: a cell that exists but is blank (formatted, or emptied) at a row's end is not a column of data
+            while (!vals.isEmpty() && (vals.get(vals.size() - 1) == null || "".equals(vals.get(vals.size() - 1)))) vals.remove(vals.size() - 1);
             grid.add(vals);
         }
         Map<String, Object> t = toTable(grid, hdr, keepBlankRows);
@@ -1639,7 +1650,8 @@ public final class ExcelPackage {
     @Action(id = "fill_range", name = "Fill down or right", category = "Cells",
             description = "Copy the first row of a range down to its other rows, or its first column right to its other columns, like Excel's Fill Down and Fill Right: values, formulas (with relative references moved) and formats.",
             panel = "range, direction | sheet, session")
-    @Output(name = "count", type = OoaType.NUMBER, description = "Number of cells filled.")
+    @Output(name = "count", type = OoaType.NUMBER, description = "Number of cells filled, not counting the first row (or column) that is copied: E2:E6 down fills 4 cells.")
+    @Output(name = "range_cells", type = OoaType.NUMBER, description = "Number of cells in the whole range, the copied row or column included (5 for E2:E6).")
     public Map<String, Object> fillRange(ActionContext ctx,
             @Input(name = "range", type = OoaType.STRING, pattern = RANGE, example = "D2:D50", description = "Range to fill, including the first row (or column) that is copied.") String range,
             @Input(name = "direction", type = OoaType.STRING, required = false, defaultValue = "\"down\"", enumValues = {"down", "right"},
@@ -1668,7 +1680,8 @@ public final class ExcelPackage {
                 for (int r = r0 + 1; r <= r1; r++) { restore(shifted(s, sh, x, r - r0, 0), row(sh, r), c); count++; }
             }
         }
-        return out("count", n(count));
+        // RU-050: the count is the cells written; range_cells is the size people often expect to see
+        return out("count", n(count), "range_cells", n((r1 - r0 + 1) * (c1 - c0 + 1)));
     }
 
     @Action(id = "remove_duplicates", name = "Remove duplicate rows", category = "Cells",
@@ -3492,14 +3505,14 @@ public final class ExcelPackage {
 
     @Action(id = "get_links", name = "Get workbook links", category = "Links", idempotent = true, description = "List the other workbooks this workbook's formulas refer to and the cells that use them.",
             panel = "session")
-    @Output(name = "links", type = OoaType.LIST, description = "Linked workbook file names.")
+    @Output(name = "links", type = OoaType.LIST, description = "Linked workbook file names, as written (Prices 2025.xlsx), ready for change_link and break_links.")
     @Output(name = "cells", type = OoaType.LIST, description = "Cells with external formulas, as Sheet!A1.")
     @Output(name = "table", type = OoaType.TABLE, description = "One row per cell with an external formula: sheet, cell, formula.")
     public Map<String, Object> getLinks(ActionContext ctx,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"excel\"", description = "Workbook session.") String session) {
         WorkbookSession s = session(ctx, session);
         Set<Object> links = new LinkedHashSet<>();
-        if (s.wb instanceof XSSFWorkbook x) for (ExternalLinksTable t : x.getExternalLinksTable()) links.add(t.getLinkedFileName());
+        if (s.wb instanceof XSSFWorkbook x) for (ExternalLinksTable t : x.getExternalLinksTable()) links.add(WorkbookLinks.display(t.getLinkedFileName()));   // RU-048
         List<Object> cells = new ArrayList<>(), rows = new ArrayList<>();
         for (Cell c : externalFormulaCells(s.wb)) {
             cells.add(c.getSheet().getSheetName() + "!" + addr(c.getRowIndex(), c.getColumnIndex()));
@@ -3514,12 +3527,25 @@ public final class ExcelPackage {
 
     public Map<String, Object> breakLinks(ActionContext ctx, String session) { return breakLinks(ctx, session, null); }
 
-    /** True when a linked file name refers to the given path or file name (compared case-insensitively on the file name). */
-    private static boolean sameLink(String linked, String wanted) {
-        String a = linked.replace('\\', '/'), b = wanted.replace('\\', '/');
-        if (a.equalsIgnoreCase(b)) return true;
-        String fa = a.substring(a.lastIndexOf('/') + 1), fb = b.substring(b.lastIndexOf('/') + 1);
-        return fa.equalsIgnoreCase(fb);
+    /** True when a linked file name refers to the given path or file name (compared case-insensitively on the file name; %20 and the like read). */
+    private static boolean sameLink(String linked, String wanted) { return WorkbookLinks.same(linked, wanted); }
+
+    @Action(id = "add_link", name = "Link another workbook", category = "Links",
+            description = "Link this workbook to another workbook, so formulas can refer to its cells, e.g. ='[Prices.xlsx]Prices'!B2; Excel reads the values from that file when it updates links.",
+            panel = "workbook | session")
+    @Output(name = "number", type = OoaType.NUMBER, description = "The link's number in the workbook (1 for the first link); the same number when the workbook was linked already.")
+    public Map<String, Object> addLink(ActionContext ctx,
+            @Input(name = "workbook", type = OoaType.STRING, example = "Prices 2025.xlsx",
+                    description = "The other workbook's file name or path, written the way formulas will name it in square brackets.") String workbook,
+            @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"excel\"", description = "Workbook session.") String session) {
+        XSSFWorkbook wb = xlsx(session(ctx, session), "Linking workbooks");
+        if (workbook == null || workbook.isBlank()) throw new ActionException("EXCEL.BAD_LINK", "The workbook to link is empty", "Give the other workbook's file name, e.g. Prices.xlsx.");
+        org.apache.poi.ss.usermodel.Workbook values = null;   // the other workbook's values, when it is there to read
+        try {
+            Path f = ctx.resolvePath(workbook.strip());
+            if (Files.isRegularFile(f)) try (InputStream in = Files.newInputStream(f)) { values = WorkbookFactory.create(in); }
+        } catch (IOException | RuntimeException e) { ctx.warn("Linked " + workbook + " without reading its values now: " + e.getMessage()); }
+        return out("number", n(WorkbookLinks.add(wb, workbook, values)));   // RU-047
     }
 
     @Action(id = "break_links", name = "Break workbook links", category = "Links",
@@ -3547,10 +3573,16 @@ public final class ExcelPackage {
                 return true;
             });
             for (Cell c : cells) c.removeFormula();
+            // RU-049: a link nothing refers to any more leaves the file, so get_links no longer lists it
+            if (s.wb instanceof XSSFWorkbook x) for (int i = x.getExternalLinksTable().size() - 1; i >= 0; i--)
+                if (sameLink(x.getExternalLinksTable().get(i).getLinkedFileName(), link) && !WorkbookLinks.inUse(x, i)) WorkbookLinks.remove(x, i);
             return out("count", n(cells.size()));
         }
         for (Cell c : cells) c.removeFormula();  // keeps the cached result as a plain value
-        if (s.wb instanceof XSSFWorkbook x && x.getCTWorkbook().isSetExternalReferences()) x.getCTWorkbook().unsetExternalReferences();
+        if (s.wb instanceof XSSFWorkbook x) {   // RU-049: the links themselves go too, not only the reference list
+            for (int i = x.getExternalLinksTable().size() - 1; i >= 0; i--) if (!WorkbookLinks.inUse(x, i)) WorkbookLinks.remove(x, i);
+            if (x.getExternalLinksTable().isEmpty() && x.getCTWorkbook().isSetExternalReferences()) x.getCTWorkbook().unsetExternalReferences();
+        }
         return out("count", n(cells.size()));
     }
 
@@ -3565,7 +3597,8 @@ public final class ExcelPackage {
         XSSFWorkbook wb = xlsx(session(ctx, session), "Changing workbook links");
         if (newLink == null || newLink.isBlank()) throw new ActionException("EXCEL.BAD_LINK", "The new link is empty", "Give the path of the new source workbook.");
         int n = 0;
-        for (ExternalLinksTable t : wb.getExternalLinksTable()) if (sameLink(t.getLinkedFileName(), oldLink)) { t.setLinkedFileName(newLink); n++; }
+        String stored = WorkbookLinks.stored(newLink);   // RU-048: a valid target even with spaces
+        for (ExternalLinksTable t : wb.getExternalLinksTable()) if (sameLink(t.getLinkedFileName(), oldLink)) { t.setLinkedFileName(stored); n++; }
         if (n == 0) throw new ActionException("EXCEL.NO_LINK", "The workbook has no link to '" + oldLink + "'", "Use get_links to see the linked workbooks.");
         for (Cell c : externalFormulaCells(wb)) {  // formulas that name the book instead of numbering it, e.g. [prices.xlsx]Sheet1!A1
             if (!(c instanceof XSSFCell xc) || !xc.getCTCell().isSetF()) continue;
@@ -3574,7 +3607,7 @@ public final class ExcelPackage {
             StringBuilder sb = new StringBuilder();
             while (m.find()) {
                 String inner = m.group().substring(1, m.group().length() - 1);
-                m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(sameLink(inner, oldLink) ? "[" + newLink + "]" : m.group()));
+                m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(!inner.matches("\\d+") && sameLink(inner, oldLink) ? "[" + stored + "]" : m.group()));
             }
             m.appendTail(sb);
             if (!sb.toString().equals(f)) xc.getCTCell().getF().setStringValue(sb.toString());

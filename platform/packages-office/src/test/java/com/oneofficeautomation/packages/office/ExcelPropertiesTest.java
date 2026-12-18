@@ -241,6 +241,53 @@ class ExcelPropertiesTest {
         assertEquals("EXCEL.BAD_FILTER", code(() -> xl.filter(ctx, "Amount", "between", 1, false, null, "Data", "excel", null, false)));
     }
 
+    /** RU-047, RU-048, RU-049: make links, name them as written, change them by their real name, and break them for good. */
+    @Test void addLinkRealNamesAndBreakClearsTheList() throws Exception {
+        assertEquals(1, n(xl.addLink(ctx, "Prices 2025.xlsx", "excel").get("number")));
+        assertEquals(2, n(xl.addLink(ctx, "Rates.xlsx", "excel").get("number")));
+        assertEquals(1, n(xl.addLink(ctx, "prices 2025.xlsx", "excel").get("number")), "linked already");
+        xl.setFormula(ctx, "F2", "='[Prices 2025.xlsx]Prices'!B2", "Data", "excel");
+        xl.setFormula(ctx, "G2", "=[Rates.xlsx]R!A1*2", "Data", "excel");
+        assertEquals("EXCEL.NOT_LINKED", code(() -> xl.setFormula(ctx, "H2", "=[Other.xlsx]S!A1", "Data", "excel")));
+        assertEquals(List.of("Prices 2025.xlsx", "Rates.xlsx"), xl.getLinks(ctx, "excel").get("links"));
+
+        // both links survive saving (the library alone keeps only one)
+        xl.saveAs(ctx, "linked.xlsx", null, null, "excel", true, null);
+        xl.close(ctx, "excel");
+        xl.open(ctx, "linked.xlsx", "excel", false);
+        assertEquals(List.of("Prices 2025.xlsx", "Rates.xlsx"), xl.getLinks(ctx, "excel").get("links"));
+        assertEquals(1, n(xl.changeLink(ctx, "Prices 2025.xlsx", "Prices 2026.xlsx", "excel").get("count")));
+        assertEquals(List.of("Prices 2026.xlsx", "Rates.xlsx"), xl.getLinks(ctx, "excel").get("links"));
+
+        assertEquals(1, n(xl.breakLinks(ctx, "excel", "Prices 2026.xlsx").get("count")));
+        assertEquals(List.of("Rates.xlsx"), xl.getLinks(ctx, "excel").get("links"), "a link nothing uses is gone");
+        assertEquals(1, n(xl.breakLinks(ctx, "excel").get("count")));
+        assertEquals(List.of(), xl.getLinks(ctx, "excel").get("links"));
+        xl.saveAs(ctx, "unlinked.xlsx", null, null, "excel", true, null);
+        xl.close(ctx, "excel");
+        xl.open(ctx, "unlinked.xlsx", "excel", false);
+        assertEquals(List.of(), xl.getLinks(ctx, "excel").get("links"), "and stays gone in the saved file");
+    }
+
+    @Test void linkNamesAndNumbers() {
+        assertEquals("Prices 2025.xlsx", WorkbookLinks.display("Prices%202025.xlsx"));
+        assertEquals("a+b.xlsx", WorkbookLinks.display("a+b.xlsx"));
+        assertEquals("C:/data/Prices%202025.xlsx", WorkbookLinks.stored("C:\\data\\Prices 2025.xlsx"));
+        assertEquals("[1]S!A1+[2]T!B2", WorkbookLinks.renumber("[1]S!A1+[3]T!B2", 2));
+    }
+
+    /** RU-050 and RU-052: fill counts both ways; a blank cell at a row's end is not a column. */
+    @Test void fillCountAndNoEmptyExtraColumn() {
+        Map<String, Object> f = xl.fillRange(ctx, "B2:B5", "down", "Data", "excel");
+        assertEquals(3, n(f.get("count")));
+        assertEquals(4, n(f.get("range_cells")));
+        data().getRow(1).createCell(3, CellType.BLANK);   // a blank cell after the last column, as Excel leaves after a clear
+        data().getRow(2).createCell(3).setCellValue("");
+        List<Object> recs = new ArrayList<>();
+        xl.rows(ctx, "Data", null, true, "excel", "value", true).forEach(recs::add);
+        assertEquals(Set.of("Name", "Amount", "Status"), ((Map<?, ?>) recs.get(0)).keySet(), String.valueOf(recs.get(0)));
+    }
+
     @Test void breakOneLinkAndChangeLink() throws Exception {
         try (XSSFWorkbook other = new XSSFWorkbook(); OutputStream o = Files.newOutputStream(dir.resolve("prices.xlsx"))) {
             other.createSheet("P").createRow(0).createCell(0).setCellValue(5);

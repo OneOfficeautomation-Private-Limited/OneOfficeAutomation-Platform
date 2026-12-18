@@ -86,4 +86,18 @@ class WordPagesTest {
         assertEquals("WORD.NO_LAYOUT", code(() -> w.pageCount(ctx, "layout", "word")));
         assertEquals("two", w.readText(ctx, "word", false, false, null, null, null, 2, "auto").get("text"));
     }
+
+    /** RU-051: a one-page document Word saved has no page-break markers but its page count in the properties. */
+    @Test void layoutModeReadsTheSavedPageCount() throws Exception {
+        Path dir = Files.createTempDirectory("ooa-word-pages3");
+        try (XWPFDocument d = new XWPFDocument(); OutputStream out = Files.newOutputStream(dir.resolve("saved.docx"))) {
+            d.createParagraph().createRun().setText("one page");
+            d.getProperties().getExtendedProperties().getUnderlyingProperties().setPages(1);
+            d.write(out);
+        }
+        ActionContext ctx = OfficeTestSupport.ctx(dir);
+        WordPackage w = new WordPackage();
+        w.open(ctx, "saved.docx", false, "word");
+        assertEquals(Map.of("pages", BigDecimal.ONE, "counted_from", "layout"), w.pageCount(ctx, "layout", "word"));
+    }
 }
