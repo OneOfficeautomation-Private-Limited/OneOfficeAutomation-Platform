@@ -27,9 +27,9 @@ public final class OfficePdf {
     static final String WORD_SCRIPT = """
             $ErrorActionPreference = 'Stop'
             $src = $args[0]; $dst = $args[1]
-            $w = New-Object -ComObject Word.Application
-            $w.Visible = $false; $w.DisplayAlerts = 0
+            """ + OfficeAutomation.WORD_START + """
             try {
+              $w.Visible = $false; $w.DisplayAlerts = 0
               $d = $w.Documents.Open($src, $false, $true)
               try { $d.ExportAsFixedFormat($dst, 17); Write-Output 'OOA_PDF export' }
               catch {
@@ -40,13 +40,12 @@ public final class OfficePdf {
                 finally { $w.ActivePrinter = $before }
                 Write-Output "OOA_PDF print $why"
               }
-            } finally { if ($d) { $d.Close(0) }; $w.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($w) }
-            """;
+            """ + OfficeAutomation.WORD_END;
 
     static final String POWERPOINT_SCRIPT = """
             $ErrorActionPreference = 'Stop'
             $src = $args[0]; $dst = $args[1]
-            $p = New-Object -ComObject PowerPoint.Application
+            """ + OfficeAutomation.POWERPOINT_START + """
             try {
               $pres = $p.Presentations.Open($src, -1, 0, 0)
               try { $pres.SaveAs($dst, 32); Write-Output 'OOA_PDF export' }
@@ -58,8 +57,7 @@ public final class OfficePdf {
                 $pres.PrintOut(1, $pres.Slides.Count, $dst)
                 Write-Output "OOA_PDF print $why"
               }
-            } finally { if ($pres) { $pres.Close() }; $p.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($p) }
-            """;
+            """ + OfficeAutomation.POWERPOINT_END;
 
     /**
      * Writes {@code pdf} from {@code source}; {@code app} is "word" or "powerpoint". Throws {prefix}.PDF_UNAVAILABLE with
@@ -69,8 +67,10 @@ public final class OfficePdf {
         List<String> tried = new ArrayList<>();
         try { Files.deleteIfExists(pdf); } catch (IOException e) { throw new ActionException("FILE.IO_ERROR", "Cannot replace " + pdf + ": " + e.getMessage(), "Close the PDF if it is open in another program, and check that the runner's account may write there."); }
         if (ProcessRunner.WINDOWS) {
-            String name = app.equals("word") ? "Microsoft Word" : "Microsoft PowerPoint";
+            String name = OfficeAutomation.name(app);
             Path script = null;
+            java.time.Instant started = java.time.Instant.now();
+            long t0 = System.nanoTime();
             try {
                 script = Files.createTempFile("ooa-pdf-", ".ps1");
                 Files.writeString(script, "﻿" + ScriptPackage.UTF8_PREAMBLE + "\n" + (app.equals("word") ? WORD_SCRIPT : POWERPOINT_SCRIPT), StandardCharsets.UTF_8);
@@ -78,7 +78,9 @@ public final class OfficePdf {
                         script.toString(), source.toAbsolutePath().toString(), pdf.toAbsolutePath().toString()), null, null, timeoutSeconds, null, StandardCharsets.UTF_8);
                 String out = r.stdout(), err = r.stderr();
                 if (r.exitCode() == 0 && out.contains("OOA_PDF")) {
-                    waitForFile(pdf, 120);
+                    // an export is written when it returns; a printed PDF spools in the background (RU-045)
+                    if (out.contains("OOA_PDF print") || !written(pdf)) waitForFile(pdf, 120);
+                    ctx.info("Made " + pdf.getFileName() + " with " + name + " in " + OfficeAutomation.seconds(t0));
                     if (out.contains("OOA_PDF print")) {
                         ctx.warn(name + " has no PDF export on this runner (" + out.substring(out.indexOf("OOA_PDF print") + 13).strip()
                                 + "); the PDF was printed with Microsoft Print to PDF instead");
@@ -90,7 +92,9 @@ public final class OfficePdf {
                 if (why.contains("80040154") || why.contains("COM class factory")) tried.add(name + " is not installed");
                 else if (why.contains("OOA_NO_PDF")) tried.add(name + " cannot export to PDF and the Microsoft Print to PDF printer is missing");
                 else tried.add(name + " failed: " + ApplicationPackage.tail(why));
-            } catch (ActionException e) {
+            } catch (com.oneofficeautomation.sdk.OoaException e) {
+                OfficeAutomation.afterCutOff(ctx, app, started, e);
+                if ("RUN.CANCELLED".equals(e.code())) throw e;   // the run was stopped: no other converter is tried
                 tried.add(name + ": " + e.getMessage());
             } catch (IOException e) {
                 tried.add("cannot write the conversion script: " + e.getMessage());
@@ -151,6 +155,11 @@ public final class OfficePdf {
      * Waits until a printed or exported file is complete: printers spool in the background, so the file can appear empty
      * and grow for a moment after the application returns.
      */
+    /** Whether the file is there and not empty. */
+    static boolean written(Path file) {
+        try { return Files.isRegularFile(file) && Files.size(file) > 0; } catch (IOException e) { return false; }
+    }
+
     public static void waitForFile(Path file, double maxSeconds) {
         long end = System.nanoTime() + (long) (maxSeconds * 1e9);
         long last = -1;
