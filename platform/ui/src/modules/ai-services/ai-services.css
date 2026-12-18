@@ -1,0 +1,7 @@
+/* ai-services's styles: only classes its own pages use. */
+/* RU-079: the Try box of a skill and the Ask box of a knowledge base */
+.cc-try .cc-inline { align-items: flex-end; gap: 8px; }
+.cc-try-answer { margin: 0; padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 4px; background: var(--ui-bg); color: var(--ui-text);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-size: 13px; }
+.cc-try-passages { max-height: 280px; }
+.cc-try-text { white-space: normal; overflow-wrap: anywhere; min-width: 320px; }
