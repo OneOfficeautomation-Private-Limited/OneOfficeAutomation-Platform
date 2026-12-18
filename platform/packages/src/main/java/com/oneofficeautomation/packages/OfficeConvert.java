@@ -6,6 +6,7 @@ import com.oneofficeautomation.sdk.ActionException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.*;
 
 /**
@@ -27,25 +28,23 @@ public final class OfficeConvert {
     static final String WORD_SCRIPT = """
             $ErrorActionPreference = 'Stop'
             $src = $args[0]; $dst = $args[1]; $fmt = [int]$args[2]
-            $w = New-Object -ComObject Word.Application
-            $w.Visible = $false; $w.DisplayAlerts = 0
+            """ + OfficeAutomation.WORD_START + """
             try {
+              $w.Visible = $false; $w.DisplayAlerts = 0
               $d = $w.Documents.Open($src, $false, $true, $false)
               $d.SaveAs([ref]$dst, [ref]$fmt)
               Write-Output 'OOA_CONVERTED'
-            } finally { if ($d) { $d.Close(0) }; $w.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($w) }
-            """;
+            """ + OfficeAutomation.WORD_END;
 
     static final String POWERPOINT_SCRIPT = """
             $ErrorActionPreference = 'Stop'
             $src = $args[0]; $dst = $args[1]; $fmt = [int]$args[2]
-            $p = New-Object -ComObject PowerPoint.Application
+            """ + OfficeAutomation.POWERPOINT_START + """
             try {
               $pres = $p.Presentations.Open($src, -1, 0, 0)
               $pres.SaveAs($dst, $fmt)
               Write-Output 'OOA_CONVERTED'
-            } finally { if ($pres) { $pres.Close() }; $p.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($p) }
-            """;
+            """ + OfficeAutomation.POWERPOINT_END;
 
     /** Lower-case extension without the dot, or "". */
     public static String extension(Path p) {
@@ -74,8 +73,10 @@ public final class OfficeConvert {
             Files.deleteIfExists(target);
         } catch (IOException e) { throw new ActionException("FILE.IO_ERROR", "Cannot replace " + target + ": " + e.getMessage(), "Close the file if it is open in another program, and check that the runner's account may write there."); }
         if (ProcessRunner.WINDOWS) {
-            String name = app.equals("word") ? "Microsoft Word" : "Microsoft PowerPoint";
+            String name = OfficeAutomation.name(app);
             Path script = null;
+            Instant started = Instant.now();
+            long t0 = System.nanoTime();
             try {
                 script = Files.createTempFile("ooa-convert-", ".ps1");
                 Files.writeString(script, "﻿" + ScriptPackage.UTF8_PREAMBLE + "\n" + (app.equals("word") ? WORD_SCRIPT : POWERPOINT_SCRIPT), StandardCharsets.UTF_8);
@@ -83,7 +84,9 @@ public final class OfficeConvert {
                         script.toString(), source.toAbsolutePath().toString(), target.toAbsolutePath().toString(), String.valueOf(formats.get(ext))),
                         null, null, timeoutSeconds, null, StandardCharsets.UTF_8);
                 if (r.exitCode() == 0 && r.stdout().contains("OOA_CONVERTED")) {
-                    OfficePdf.waitForFile(target, 60);
+                    // SaveAs returns once the file is written; wait only when it is not there yet (RU-045)
+                    if (!OfficePdf.written(target)) OfficePdf.waitForFile(target, 60);
+                    ctx.info("Converted " + source.getFileName() + " to ." + ext + " with " + name + " in " + OfficeAutomation.seconds(t0));
                     return;
                 }
                 String why = (r.stderr().isBlank() ? r.stdout() : r.stderr()).strip();
@@ -91,7 +94,9 @@ public final class OfficeConvert {
                 else if (why.contains("Invalid enumeration value") || why.contains("0x80070057"))
                     tried.add(name + " on this runner cannot save ." + ext + " files (OpenDocument needs Office 2007 Service Pack 2 or later; PowerPoint 2007 saves .ppt and .pptx)");
                 else tried.add(name + " failed: " + ApplicationPackage.tail(why));
-            } catch (ActionException e) {
+            } catch (com.oneofficeautomation.sdk.OoaException e) {
+                OfficeAutomation.afterCutOff(ctx, app, started, e);
+                if ("RUN.CANCELLED".equals(e.code())) throw e;   // the run was stopped: no other converter is tried
                 tried.add(name + ": " + e.getMessage());
             } catch (IOException e) {
                 tried.add("cannot write the conversion script: " + e.getMessage());

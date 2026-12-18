@@ -192,12 +192,13 @@ public final class Functions {
             BigDecimal total = BigDecimal.valueOf(d.getSeconds()).add(BigDecimal.valueOf(d.getNano(), 9));
             return total.divide(BigDecimal.valueOf(secs), 6, RoundingMode.HALF_UP).stripTrailingZeros();
         });
-        def("formatDate", 1, 2, a -> Values.toDateTime(a.get(0)).format(strftime(a.size() > 1 ? s(a, 1) : "%Y-%m-%d")));
+        // RU-041: a pattern without % is the letter style (yyyy-MM-dd), see DatePatterns
+        def("formatDate", 1, 2, a -> Values.toDateTime(a.get(0)).format(DatePatterns.of(a.size() > 1 ? s(a, 1) : "%Y-%m-%d")));
         def("parseDate", 1, 2, a -> {
             if (a.size() < 2) return Values.toDateTime(a.get(0));
             String fmt = s(a, 1);
-            DateTimeFormatter f = strftime(fmt);
-            return fmt.contains("%H") ? LocalDateTime.parse(s(a, 0), f) : LocalDate.parse(s(a, 0), f).atStartOfDay();
+            DateTimeFormatter f = DatePatterns.of(fmt);
+            return DatePatterns.hasTime(fmt) ? LocalDateTime.parse(s(a, 0), f) : LocalDate.parse(s(a, 0), f).atStartOfDay();
         });
         // Time and TimeSpan (G22)
         def("time", 1, 3, a -> a.size() == 1 ? Values.toTime(a.get(0))
@@ -329,28 +330,5 @@ public final class Functions {
     private static Pattern regex(String p) {
         try { return Pattern.compile(p); }
         catch (PatternSyntaxException e) { throw new OoaException("EXPR.INVALID", "Invalid regular expression: " + e.getDescription(), "Correct the regular expression; the message names where it breaks."); }
-    }
-
-    /** Translates Python/C strftime patterns (the Flow format) to java.time patterns. */
-    static DateTimeFormatter strftime(String fmt) {
-        StringBuilder out = new StringBuilder();
-        StringBuilder lit = new StringBuilder();
-        Runnable flush = () -> { if (lit.length() > 0) { out.append('\'').append(lit.toString().replace("'", "''")).append('\''); lit.setLength(0); } };
-        for (int i = 0; i < fmt.length(); i++) {
-            char c = fmt.charAt(i);
-            if (c == '%' && i + 1 < fmt.length()) {
-                char d = fmt.charAt(++i);
-                String p = switch (d) {
-                    case 'Y' -> "yyyy"; case 'y' -> "yy"; case 'm' -> "MM"; case 'd' -> "dd"; case 'H' -> "HH";
-                    case 'I' -> "hh"; case 'M' -> "mm"; case 'S' -> "ss"; case 'p' -> "a"; case 'b' -> "MMM";
-                    case 'B' -> "MMMM"; case 'a' -> "EEE"; case 'A' -> "EEEE"; case 'j' -> "DDD"; case 'f' -> "SSSSSS";
-                    case '%' -> null;
-                    default -> throw new OoaException("EXPR.INVALID", "Unsupported date format code %" + d, "Use a date format code the help lists.");
-                };
-                if (p == null) lit.append('%'); else { flush.run(); out.append(p); }
-            } else lit.append(c);
-        }
-        flush.run();
-        return DateTimeFormatter.ofPattern(out.toString(), Locale.ENGLISH);
     }
 }
