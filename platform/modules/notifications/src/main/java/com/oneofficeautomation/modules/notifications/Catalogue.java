@@ -32,6 +32,8 @@ public final class Catalogue {
         add("run.failed", "A run failed", "error", "agent");
         add("runner.offline", "A runner stopped reporting", "critical", "runners");
         add("runner.online", "A runner is back", "success", "runners");
+        // RU-057: its supervisor started it again after it stopped unexpectedly; the notice says why it stopped
+        add("runner.restarted", "A runner stopped and was started again", "warning", "runners");
         // an alert rule (Monitor > Alerts) or an agent's Raise alert step; the severity is the rule's, the audience
         // the agent's viewers when it is about an agent, else the people who see Monitor's alerts
         add("alert.raised", "An alert was raised", "warning", "monitor");

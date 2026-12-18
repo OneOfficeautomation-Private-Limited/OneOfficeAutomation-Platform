@@ -104,7 +104,10 @@ The agent appears in the repository list with its version (`v3`).
 
 The repository path is the agent's path in your workspace. An agent you checked out goes back to the path it came from.
 
-If the check-in is refused, Studio says why ("Not checked in: …"). For validation problems, press **Check now** on the
+Names in the repository use letters, digits, spaces and . _ ( ) -; the check-in dialog names any other character (an
+apostrophe, for example) before you check in, so you can rename the item first. An agent you changed after checking it
+in checks in again without a check-out, as long as nobody else has it checked out and nobody checked in a newer version
+meanwhile. If the check-in is refused, Studio says why ("Not checked in: …"). For validation problems, press **Check now** on the
 **Problems** tab to list them, fix them and check in again.
 
 ## 5. Check in workflows and forms
@@ -113,8 +116,8 @@ Workflows and forms are checked in like agents, from the **Private** tab of the 
 signed in (section 2):
 
 1. Find the workflow (or form) in its folder.
-2. Choose **Check in…** in its **⋯** menu (or tick several items, up to 10, and press **Check in…** in the bar above
-   the list).
+2. Choose **Check in…** in its **⋯** menu (or tick several items, any number, and press **Check in…** in the bar above
+   the list; a folder's **⋯** menu has **Check in folder**, for everything in it that can be checked in).
 3. Type what changed, tick **Make this the live version** so that it can be started, and press **Check in**. Studio
    says "Checked in <path> as version n; it is now the live version."
 

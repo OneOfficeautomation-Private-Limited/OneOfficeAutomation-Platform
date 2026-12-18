@@ -334,8 +334,21 @@ public final class Ooa {
                 Path ws = Path.of(o.getOrDefault("workspace", Path.of(System.getProperty("user.home"), "OOA Agent Workspace").toString()));
                 var agent = new com.oneofficeautomation.agent.Agent(config, ws);
                 Runtime.getRuntime().addShutdownHook(new Thread(agent::stop));
+                com.oneofficeautomation.agent.Supervisor.endWithSupervisor(agent::stop);
                 agent.run();
                 return 0;
+            }
+            case "supervise" -> {
+                // RU-057: the sign-in task starts this; it starts the runner, logs what it prints and starts it again when it stops
+                List<String> cmd = new ArrayList<>();
+                cmd.add(ProcessHandle.current().info().command().orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString()));
+                for (String arg : java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments())
+                    if (!arg.startsWith("-D" + com.oneofficeautomation.agent.Supervisor.PID_PROPERTY + "=")) cmd.add(arg);
+                cmd.addAll(List.of("-cp", System.getProperty("java.class.path"), Ooa.class.getName(), "agent", "start", "--config", config.toString()));
+                if (o.containsKey("workspace")) cmd.addAll(List.of("--workspace", o.get("workspace")));
+                var s = new com.oneofficeautomation.agent.Supervisor(cmd, config.toAbsolutePath().getParent());
+                System.out.println("Runner log: " + s.logFile());
+                return s.run();
             }
             case "network" -> {
                 // proxy and trusted certificate of a registered runner; with no option, shows them
