@@ -270,7 +270,9 @@ final class WindowsService {
         String config = o.getOrDefault("config", com.oneofficeautomation.agent.Agent.defaultConfig().toString());
         String ws = o.getOrDefault("workspace", Path.of(System.getProperty("user.home"), "OOA Agent Workspace").toString());
         if (!Files.exists(Path.of(config))) { System.err.println("Register the runner first: ooa agent register --url ... --key ..."); return 1; }
-        List<String> cmd = new ArrayList<>(javaCommand(home, "agent", "start", "--config", config, "--workspace", ws));
+        // RU-057: the task starts the supervisor, which keeps the runner running and writes its log (agent start alone
+        // stayed stopped after a crash: the task's restart setting only covers a task that fails to start)
+        List<String> cmd = new ArrayList<>(javaCommand(home, "agent", "supervise", "--config", config, "--workspace", ws));
         cmd.add(1, "-Dooa.runner.task=OOA Runner");   // after an update the runner starts this task again
         String java = cmd.get(0).replace("java.exe", "javaw.exe");   // no console window at sign-in
         String args = commandLine(cmd.subList(1, cmd.size()));

@@ -74,7 +74,14 @@ class MyAccountTest {
         assertEquals("CR.BAD_INPUT", code(() -> cr.myAccount.updateProfile(me, Map.of("email", "not-an-address"), null)));
 
         // B3: Connect to my computer: the runner it registers is hers and her default runner
-        String key = (String) cr.myAccount.connectKey(me, null).get("key");
+        // RU-004: a second click retires the first key, and says so, so a package downloaded earlier cannot register later
+        Map<String, Object> first = cr.myAccount.connectKey(me, null);
+        assertEquals(0, first.get("replaced"));
+        Map<String, Object> second = cr.myAccount.connectKey(me, null);
+        assertEquals(1, second.get("replaced"));
+        assertNotNull(second.get("expires"));
+        assertNotEquals("ok", code(() -> cr.registerDevice((String) first.get("key"), "OLD-ZIP", "old-zip", "Windows 11", "0.2.0", null)), "the replaced key no longer works");
+        String key = (String) second.get("key");
         Map<String, Object> pc = cr.registerDevice(key, "RITA-PC", "rita-pc", "Windows 11", "0.2.0", null);
         Map<String, Object> mine = cr.myAccount.devices(me);
         assertEquals(pc.get("device_id"), mine.get("default_runner"));
@@ -99,6 +106,9 @@ class MyAccountTest {
         assertNull(DeviceLogin.get(cr, "admin", (String) pc.get("device_id")), "bound to her: nobody else's");
         Map<String, Object> d = db.one("SELECT * FROM devices WHERE id = ?", pc.get("device_id"));
         assertNull(cr.heartbeat(d, Map.of()).get("device_login"), "nothing goes out unasked");
+        // RU-057: a runner started again by its supervisor says why it stopped; the audit keeps it
+        cr.heartbeat(d, Map.of("last_stop", "2026-12-17T10:07:14 exit code 1: OutOfMemoryError"));
+        assertNotNull(db.one("SELECT seq FROM audit WHERE action = 'runner.restarted' AND object_id = ?", pc.get("device_id")));
         DeviceLogin.request(cr, me, (String) pc.get("device_id"), false, null);
         Map<String, Object> sent = (Map<String, Object>) cr.heartbeat(d, Map.of()).get("device_login");
         assertEquals("Windows-Pass-1", sent.get("password"));

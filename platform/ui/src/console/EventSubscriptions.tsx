@@ -18,7 +18,7 @@ const GROUPS: { title: string; types: [string, string][] }[] = [
   { title: "Runs", types: [["run.queued", "Queued"], ["run.started", "Started"], ["run.finished", "Finished (any result)"], ["run.failed", "Failed"],
     ["run.paused", "Paused"], ["run.resumed", "Resumed"], ["run.log", "Run log lines"]] },
   { title: "Work items", types: [["queue.item_added", "Added"], ["queue.item_started", "Started"], ["queue.item_finished", "Finished"], ["queue.item_abandoned", "Abandoned"]] },
-  { title: "Runners", types: [["runner.online", "Came online"], ["runner.offline", "Went offline"]] },
+  { title: "Runners", types: [["runner.online", "Came online"], ["runner.offline", "Went offline"], ["runner.restarted", "Started again after it stopped"]] },
   { title: "Other", types: [["alert.raised", "Alert raised"], ["audit.entry", "Every audit entry"]] },
 ];
 

@@ -89,6 +89,13 @@ public final class Notifications {
                 String name = Objects.requireNonNullElse(str(d.get("name")), id);
                 keep(type, ev.severity(), "Runner back: " + name, null, "#/devices?runner=" + id, id, null, "runners", null);
             }
+            case "runner.restarted" -> {
+                String id = str(d.get("runner_id"));
+                if (id == null) return;
+                String name = Objects.requireNonNullElse(str(d.get("name")), id);
+                keep(type, ev.severity(), "Runner started again: " + name, "It had stopped: " + Objects.requireNonNullElse(str(d.get("reason")), "no reason given")
+                        + ". Its log (logs\\runner.log beside its configuration) has the details.", "#/devices?runner=" + id, id, null, "runners", null);
+            }
             case "alert.raised" -> {
                 String severity = "critical".equals(d.get("severity")) ? "critical" : "warning";
                 String bot = str(d.get("bot_path"));
