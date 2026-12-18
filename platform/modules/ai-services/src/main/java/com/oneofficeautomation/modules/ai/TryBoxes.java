@@ -5,9 +5,6 @@ import com.oneofficeautomation.controlroom.module.ModuleContext;
 
 import static com.oneofficeautomation.controlroom.module.ModuleContext.id;
 
-import com.oneofficeautomation.packages.AiSkillsPackage;
-import com.oneofficeautomation.packages.KnowledgePackage;
-import com.oneofficeautomation.runner.CredentialVault;
 import com.oneofficeautomation.sdk.ActionContext;
 import com.oneofficeautomation.sdk.JsonLite;
 import com.oneofficeautomation.sdk.OoaException;
@@ -26,7 +23,9 @@ import java.util.function.Supplier;
  * built from the page instead of writing an agent for it. Both run the very actions agents run (Prompt Skills > Run,
  * Knowledge Q&A > Search and Ask) inside One CommandCenter, with the model connections the person's roles allow (as for
  * their runs); a connection's key is read for that call only; AI switched off stops them; every model call is kept in
- * AI governance and every try in the Audit Trail (which skill or base, which connection; never the values typed).
+ * AI governance and every try in the Audit Trail, done or failed (which skill or base, which connection; never the values
+ * typed). Every model call, an index's embeddings too, goes only through a connection the person's roles allow: never an
+ * address an index file names (review of F14).
  */
 public final class TryBoxes {
     static final String SKILL_TRY = "Prompt Skill try";
@@ -52,14 +51,30 @@ public final class TryBoxes {
     public Map<String, Object> trySkill(User u, String name, Map<String, Object> b, String ip) {
         ctx.require(u, "skills.manage", "try Prompt Skills");
         Map<String, Object> s = skills.get(u, name, null);   // the skill must be one the person may see
+        String skill = (String) s.get("name");
+        Map<String, Object> tried = new LinkedHashMap<>(Map.of("version", s.get("version"), "connection", text(b.get("connection"))));
+        try {
+            Map<String, Object> out = trySkill(u, s, b, tried);
+            ctx.audit(u.username(), "skill.try", "skill", skill, tried, "ok", ip);
+            return out;
+        } catch (RuntimeException e) {
+            failed(u, "skill.try", "skill", skill, tried, e, ip);
+            throw e;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> trySkill(User u, Map<String, Object> s, Map<String, Object> b, Map<String, Object> tried) {
         Map<String, Object> def = (Map<String, Object>) s.get("definition");
         Map<String, Object> values = new LinkedHashMap<>();
         if (b.get("values") instanceof Map<?, ?> v) for (Map.Entry<?, ?> e : v.entrySet()) values.put(String.valueOf(e.getKey()), e.getValue() == null ? "" : e.getValue());
         String connection = pickConnection(u, text(b.get("connection")), text(def.get("connection")));
+        tried.put("connection", connection);
         aiOn();
         String skill = (String) s.get("name");
-        Map<String, Object> r = run(u, connection, Map.of(skill, def), SKILL_TRY, null, a ->
-            new AiSkillsPackage().run(a, skill, values, connection, null, null, null, null, null, null, null, true, 120, null, null, null));
+        Map<String, Object> in = new HashMap<>();
+        in.put("skill", skill); in.put("values", values); in.put("connection", connection); in.put("fail_on_error", true); in.put("timeout_seconds", 120);
+        Map<String, Object> r = run(u, connection, Map.of(skill, def), SKILL_TRY, null, a -> ToolkitCall.run(ToolkitCall.SKILLS, "run", a, in));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("text", r.get("text"));
         if (r.get("json") != null) out.put("json", r.get("json"));
@@ -68,7 +83,6 @@ public final class TryBoxes {
         out.put("sources", r.getOrDefault("sources", List.of()));
         out.put("version", s.get("version"));
         out.put("connection", connection);
-        ctx.audit(u.username(), "skill.try", "skill", skill, Map.of("version", s.get("version"), "connection", connection), "ok", ip);
         return out;
     }
 
@@ -80,6 +94,22 @@ public final class TryBoxes {
     public Map<String, Object> ask(User u, String kbId, Map<String, Object> b, String ip) {
         ctx.require(u, "knowledge.manage", "ask knowledge bases from the page");
         Map<String, Object> kb = knowledge.byName(kbId);
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("name", kb.get("name"));
+        detail.put("connection", text(b.get("connection")));
+        try {
+            Map<String, Object> out = ask(u, kb, b);
+            detail.put("connection", out.get("connection"));
+            detail.put("passages", ((List<?>) out.getOrDefault("results", List.of())).size());
+            ctx.audit(u.username(), "knowledge.ask", "knowledge_base", (String) kb.get("id"), detail, "ok", ip);
+            return out;
+        } catch (RuntimeException e) {
+            failed(u, "knowledge.ask", "knowledge_base", (String) kb.get("id"), detail, e, ip);
+            throw e;
+        }
+    }
+
+    private Map<String, Object> ask(User u, Map<String, Object> kb, Map<String, Object> b) {
         String question = text(b.get("question"));
         if (question.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Type a question", "Ask what an agent would ask, such as How many days of leave do I get?");
         if (question.length() > 2000) throw new OoaException("CR.BAD_INPUT", "The question is up to 2,000 characters");
@@ -96,24 +126,46 @@ public final class TryBoxes {
             return knowledge.fetch(kb, req.get("sha256"));
         };
         Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, Object> in = new HashMap<>();
+        in.put("knowledge_base", name); in.put("top_k", topK);
         if (connection == null) {
-            Map<String, Object> r = run(u, null, Map.of(), KB_ASK, kbs, a -> new KnowledgePackage().search(a, null, question, topK, null, null, name));
+            in.put("query", question);
+            Map<String, Object> r = embeddingsVia(() -> run(u, null, Map.of(), KB_ASK, kbs, a -> ToolkitCall.run(ToolkitCall.KNOWLEDGE, "search", a, in)));
             out.put("results", r.get("results"));
         } else {
-            Map<String, Object> r = run(u, connection, Map.of(), KB_ASK, kbs, a ->
-                new KnowledgePackage().ask(a, null, question, topK, connection, "openai", null, null, null, null, 1024, true, 120, name));
+            in.put("question", question); in.put("connection", connection); in.put("provider", "openai");
+            in.put("max_tokens", 1024); in.put("mask_pii", true); in.put("timeout_seconds", 120);
+            Map<String, Object> r = embeddingsVia(() -> run(u, connection, Map.of(), KB_ASK, kbs, a -> ToolkitCall.run(ToolkitCall.KNOWLEDGE, "ask", a, in)));
             out.put("results", r.get("sources"));
             out.put("answer", r.get("answer"));
             out.put("input_tokens", r.get("input_tokens"));
             out.put("output_tokens", r.get("output_tokens"));
         }
         out.put("connection", connection == null ? "" : connection);
-        Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("name", name);
-        detail.put("connection", connection == null ? "" : connection);
-        detail.put("passages", ((List<?>) out.getOrDefault("results", List.of())).size());
-        ctx.audit(u.username(), "knowledge.ask", "knowledge_base", (String) kb.get("id"), detail, "ok", ip);
         return out;
+    }
+
+    /**
+     * A base built with embeddings searches by meaning with the model connection saved in its index. That connection
+     * must be one the person may use (the guardrails of run() refuse any other, and any address of the index's own);
+     * said here in the words of the page.
+     */
+    private static Map<String, Object> embeddingsVia(Supplier<Map<String, Object>> search) {
+        try {
+            return search.get();
+        } catch (OoaException e) {
+            if (!"AI.MODEL_NOT_ALLOWED".equals(e.code()) && !("AI.NO_CONNECTION".equals(e.code()) && String.valueOf(e.getMessage()).startsWith("There is no model connection named")))
+                throw e;
+            throw new OoaException("AI.NO_CONNECTION", "This knowledge base searches by meaning with a model connection that is not available to you",
+                "Ask an administrator to allow your role on the embedding connection the base was built with.");
+        }
+    }
+
+    /** A try that failed, in the Audit Trail: what was tried and the error's code; never the values typed or the message. */
+    private void failed(User u, String action, String type, String id, Map<String, Object> detail, RuntimeException e, String ip) {
+        Map<String, Object> d = new LinkedHashMap<>(detail);
+        d.put("error", e instanceof OoaException o ? o.code() : e.getClass().getSimpleName());
+        try { ctx.audit(u.username(), action, type, id, d, "failed", ip); } catch (RuntimeException ignored) { /* the error the person sees stays the first one */ }
     }
 
     private static String text(Object o) { return o == null ? "" : String.valueOf(o).strip(); }
@@ -143,10 +195,10 @@ public final class TryBoxes {
         // only the keys of the connections this person may use, and only during this call
         Set<String> keyRefs = new HashSet<>();
         for (Map<String, Object> c : list) if (c.get("api_key") instanceof Map<?, ?> k && k.get("$credential") instanceof String ref) keyRefs.add(ref);
-        CredentialVault vault = (ref, principal) -> {
+        Object vault = ToolkitCall.vault(ref -> {
             if (!keyRefs.contains(ref)) throw new OoaException("AI.KEY_REFUSED", "Only a model connection's own key can be read here", "Nothing to do; only the model connection reads its own key.");
             return new SecureString(ctx.systemCredential(ref), ref, false);
-        };
+        });
         Path work;
         try { work = Files.createDirectories(ctx.dataDir().resolve("ai-try").resolve(id("try"))); }
         catch (IOException e) { throw new OoaException("AI.WORKDIR", "Cannot prepare the try: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there."); }
@@ -156,7 +208,15 @@ public final class TryBoxes {
         services.put("vault", vault);
         services.put("prompt_skills", (Supplier<Object>) () -> skillDefs);
         if (kbs != null) services.put("knowledge_bases", kbs);
+        // review of F14: every model call of the try, an index's embeddings too, goes through one of the person's own
+        // connections (by name; an address or a connection an index names is refused before any call), and none at all
+        // while AI is switched off
+        List<String> names = new ArrayList<>();
+        for (Map<String, Object> c : list) names.add(String.valueOf(c.get("name")));
         Map<String, Object> guard = new HashMap<>();
+        guard.put("name", "your model connections");
+        guard.put("models", names.isEmpty() ? List.of("\u0000none") : names);
+        if (ctx.intSetting("ai_enabled") != 1) guard.put("disabled", true);
         if (ctx.intSetting("ai_log_content") == 1) guard.put("log_content", true);
         services.put("ai_guardrails", (Supplier<Object>) () -> guard);
         ActionContext a = new ActionContext(null, "try", null, work, new HashMap<>(), services, new AtomicBoolean(), List::of, null);

@@ -75,7 +75,6 @@ public final class AiServicesModule implements CommandCenterModule {
             ctx.sendJson(ex, 200, out);
         });
         // a runner's run asks for a knowledge base (Knowledge Q&A with Knowledge base set)
-
         ctx.agentRoute("knowledge", (ex, device, q) -> knowledge.forRun(device, ctx.jsonBody(ex)));
     }
 }

@@ -125,13 +125,11 @@ public final class KnowledgeBases {
         Path index = root.resolve((String) m.get("id")).resolve("index.json.gz");
         if (!Files.isRegularFile(index)) throw new OoaException("KNOWLEDGE.EMPTY", "The knowledge base " + m.get("name") + " has no index yet", "Run its indexing agent (Build index with this knowledge base).");
         if (haveSha != null && !String.valueOf(haveSha).isEmpty() && String.valueOf(m.get("sha256")).equals(haveSha)) return Map.of("not_modified", true, "sha256", m.get("sha256"));
-
         try {
             byte[] gz = Files.readAllBytes(index);
             return Map.of("sha256", sha(gz), "content", Base64.getEncoder().encodeToString(gz));
         } catch (IOException e) { throw new OoaException("CR.IO", "Cannot use the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there.", true, null); }
     }
-
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> cast(Map<?, ?> m) { return (Map<String, Object>) m; }

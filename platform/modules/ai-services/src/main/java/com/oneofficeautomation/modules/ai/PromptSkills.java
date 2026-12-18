@@ -35,8 +35,7 @@ public final class PromptSkills {
                     "definition", Map.of("system", "You sort customer messages. Answer with JSON only.",
                             "prompt", "Categories: $categories$\n\nMessage:\n$message$\n\nAnswer as {\"category\": \"...\", \"reason\": \"...\"}.", "output", "json", "temperature", 0.0,
                             "inputs", List.of(Map.of("name", "message", "description", "The customer's message"), Map.of("name", "categories", "description", "Comma-separated categories")))),
-            Map.of("name", "template_invoice_fields", "title", "Read invoice fields", "description",
- "Read supplier, number, date and total from invoice text.",
+            Map.of("name", "template_invoice_fields", "title", "Read invoice fields", "description", "Read supplier, number, date and total from invoice text.",
                     "definition", Map.of("system", "You read invoices. Answer with JSON only; use null for anything you cannot find.",
                             "prompt", "From this invoice text, give {\"supplier\", \"invoice_number\", \"invoice_date\", \"total\", \"currency\"}:\n\n$text$", "output", "json", "temperature", 0.0,
                             "inputs", List.of(Map.of("name", "text", "description", "The invoice text (from OCR or a PDF)")))));
