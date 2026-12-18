@@ -2412,7 +2412,8 @@ public final class Runner {
             while (true) {
                 OoaException err;
                 try {
-                    Map<String, Object> raw = spec.currentArgs((Map<String, Object>) resolve(step.getOrDefault("args", Map.of())));
+                    Map<String, Object> raw = spec.currentArgs((Map<String, Object>) resolve(
+                            FormulaInputs.asExpressions(pid + "/" + aid, (Map<String, Object>) step.getOrDefault("args", Map.of()))));
                     String cn = step.get("connection") instanceof String s && !s.isBlank() ? s.strip() : connectedAs(pid);
                     if (cn != null) raw = withConnection(cn, pid, spec, raw);
                     Map<String, Object> args = prepareArgs(spec, raw);

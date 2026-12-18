@@ -135,7 +135,7 @@ public final class FlowValidator {
             Set<String> refs = Set.of();
             try {
                 // A3: only the built-in If, While and Wait read "condition" as an expression; a toolkit input of that name is a value
-                Set<String> r = new TreeSet<>(Expressions.references(pid.equals("core") ? normConditionArgs(args) : args));
+                Set<String> r = new TreeSet<>(Expressions.references(pid.equals("core") ? normConditionArgs(args) : FormulaInputs.asExpressions(act, args)));
                 for (Object b : (List<Object>) step.getOrDefault("elseIf", List.of()))
                     r.addAll(Expressions.references(normCondition(((Map<String, Object>) b).get("condition"))));
                 boolean byCondition = "expression".equals(args.get("match"));
