@@ -56,6 +56,10 @@ public final class FlowValidator {
             if (Runner.RESERVED.contains(name)) p.add(null, "variables/" + name, "'" + name + "' is a reserved built-in variable name", "Choose another name; $sys and $global are provided automatically.");
             // a Credential variable may default to one vault reference, fetched as the run starts (real-world tests finding 7);
             // never to the secret itself
+            if ("Credential".equals(v.get("type")) && isVaultReference(v.get("default"))) {
+                String why = com.oneofficeautomation.sdk.VaultNames.problem((String) ((Map<?, ?>) v.get("default")).get("$credential"), 3, 3);
+                if (why != null) p.add(null, "variables/" + name, "Credential variable '" + name + "': " + why, com.oneofficeautomation.sdk.VaultNames.fix());
+            }
             if ("Credential".equals(v.get("type")) && v.containsKey("default") && !isVaultReference(v.get("default")))
                 p.add(null, "variables/" + name, "Credential variable '" + name + "' can only default to a vault reference",
                         "Write the default as {\"$credential\": \"locker/credential/attribute\"}, or remove it and give a vault reference when the agent runs.");
@@ -131,7 +135,7 @@ public final class FlowValidator {
             Set<String> refs = Set.of();
             try {
                 // A3: only the built-in If, While and Wait read "condition" as an expression; a toolkit input of that name is a value
-                Set<String> r = new TreeSet<>(Expressions.references(pid.equals("core") ? normConditionArgs(args) : args));
+                Set<String> r = new TreeSet<>(Expressions.references(pid.equals("core") ? normConditionArgs(args) : FormulaInputs.asExpressions(act, args)));
                 for (Object b : (List<Object>) step.getOrDefault("elseIf", List.of()))
                     r.addAll(Expressions.references(normCondition(((Map<String, Object>) b).get("condition"))));
                 boolean byCondition = "expression".equals(args.get("match"));
@@ -231,6 +235,15 @@ public final class FlowValidator {
             for (ActionSpec.OutputSpec o : spec.outputs()) outputs.add(o.name());
             for (String o : out.keySet()) if (!outputs.contains(o)) p.add(sid, "out/" + o, act + " has no output '" + o + "'",
                     "Outputs: " + (outputs.isEmpty() ? "none" : String.join(", ", new TreeSet<>(outputs))) + ".");
+            // RU-043: an output whose type the variable always refuses (a Table into a List) is found here, not when the step has run
+            for (ActionSpec.OutputSpec o : spec.outputs()) {
+                if (!(out.get(o.name()) instanceof String var) || !declared.containsKey(var)) continue;
+                OoaType vt;
+                try { vt = OoaType.fromFlowName(String.valueOf(declared.get(var).get("type"))); } catch (IllegalArgumentException e) { continue; }
+                if (OutputTypes.refused(o.type(), vt))
+                    p.add(sid, "out/" + o.name(), "Output '" + o.name() + "' of " + act + " is a " + o.type().flowName() + ", which " + vt.flowName() + " variable '" + var + "' cannot hold",
+                            "Store it in a " + o.type().flowName() + " variable" + (o.type() == OoaType.TABLE ? " (or a Dictionary)" : "") + ", or change the type of '" + var + "'.");
+            }
         }
         return problems;
     }
@@ -507,6 +520,17 @@ public final class FlowValidator {
      * The default of a Time or TimeSpan variable must read as one (14:30, 2h 15m); an Image or Binary default is a file
      * path (read when the run starts) or {"$binary": Base64}. Defaults of the other types are not checked here.
      */
+    /** The dictionary itself, for the message. */
+    private static Map<?, ?> m0(Object v) { return v instanceof Map<?, ?> m ? m : Map.of(); }
+
+    /** What is wrong with a {"$credential": ...} value, in words. */
+    private static String refProblem(Map<?, ?> m) {
+        if (m.size() != 1 || !(m.get("$credential") instanceof String ref))
+            return "the vault reference must be {\"$credential\": \"locker/credential/attribute\"}";
+        String why = com.oneofficeautomation.sdk.VaultNames.problem(ref, 3, 3);
+        return why == null ? "the vault reference is not right" : why;
+    }
+
     /** {"$credential": "locker/credential/attribute"} and nothing else. */
     static boolean isVaultReference(Object v) {
         return v instanceof Map<?, ?> m && m.size() == 1 && m.get("$credential") instanceof String r && !r.isBlank();
@@ -538,8 +562,8 @@ public final class FlowValidator {
     private static void checkLiteral(P p, String sid, String path, ActionSpec.InputSpec in, Object v, boolean toolkit) {
         if (in.type() == OoaType.CREDENTIAL) {
             if (v instanceof Map<?, ?> m && m.containsKey("$credential")) {
-                if (m.size() != 1 || !(m.get("$credential") instanceof String ref) || !ref.strip().matches("[^/\\s][^/]*/[^/]+/[^/]*[^/\\s]"))
-                    p.add(sid, path, "Input '" + in.name() + "': the vault reference must be {\"$credential\": \"locker/credential/attribute\"}", in.description());
+                if (m.size() != 1 || !(m.get("$credential") instanceof String ref) || com.oneofficeautomation.sdk.VaultNames.problem(ref, 3, 3) != null)
+                    p.add(sid, path, "Input '" + in.name() + "': " + refProblem(m0(v)), com.oneofficeautomation.sdk.VaultNames.fix());
                 return;
             }
             if ((v instanceof Map<?, ?> m2 && !(m2.size() == 1 && (m2.containsKey("expr") || m2.containsKey("literal")))) || v instanceof List<?>)
@@ -548,8 +572,8 @@ public final class FlowValidator {
         }
         // a Text input that also takes a vault reference (a host, a user name, a connection string): the runner reads it
         if (in.acceptsCredential() && v instanceof Map<?, ?> cm && cm.containsKey("$credential")) {
-            if (cm.size() != 1 || !(cm.get("$credential") instanceof String ref) || !ref.strip().matches("[^/\\s][^/]*/[^/]+/[^/]*[^/\\s]"))
-                p.add(sid, path, "Input '" + in.name() + "': the vault reference must be {\"$credential\": \"locker/credential/attribute\"}", in.description());
+            if (cm.size() != 1 || !(cm.get("$credential") instanceof String ref) || com.oneofficeautomation.sdk.VaultNames.problem(ref, 3, 3) != null)
+                p.add(sid, path, "Input '" + in.name() + "': " + refProblem(m0(v)), com.oneofficeautomation.sdk.VaultNames.fix());
             return;
         }
         // a File input given as name rules ({"$files": ...}): checked here (folder, rule kinds, a valid regular expression)

@@ -58,4 +58,36 @@ class CredentialDefaultTest {
                     bad + " -> " + problems);
         }
     }
+
+    /** RU-065: an unused Credential variable whose vault entry is missing does not stop the run. */
+    @Test void anUnusedDefaultIsNeverRead() {
+        List<String> asked = new CopyOnWriteArrayList<>();
+        CredentialVault none = (ref, principal) -> { asked.add(ref); throw new com.oneofficeautomation.sdk.OoaException("VAULT.NOT_FOUND", "Credential '" + ref + "' not found", "x"); };
+        String noop = "{\"id\":\"s\",\"action\":\"core/comment\",\"args\":{\"text\":\"nothing uses pw\"}}";
+        RunResult res = Runner.builder(registry()).service("vault", none).build().run(bot(List.of(j(noop)), List.of(j(PW))), Map.of());
+        assertTrue(res.ok(), String.valueOf(res.error()));
+        assertEquals(List.of(), asked, "the vault is not asked for a credential nothing uses");
+    }
+
+    /** RU-065: a missing credential that a step uses fails at that step, not before the run starts. */
+    @Test void aMissingDefaultFailsAtTheStepThatUsesIt() {
+        CredentialVault none = (ref, principal) -> { throw new com.oneofficeautomation.sdk.OoaException("VAULT.NOT_FOUND", "Credential '" + ref + "' not found", "x"); };
+        RunResult res = Runner.builder(registry()).service("vault", none).build().run(bot(List.of(j(LOG)), List.of(j(PW))), Map.of());
+        assertFalse(res.ok());
+        assertEquals("VAULT.NOT_FOUND", res.error().get("code"));
+        assertEquals("s", res.error().get("stepId"), "the error names the step that used the credential");
+    }
+
+    /** RU-028, RU-060: one naming rule, told by validate and by the run with the same words. */
+    @Test void aNameWithASpaceIsRefusedBeforeTheVaultIsAsked() {
+        String spaced = PW.replace("test/app/password", "Real-user test/app/password");
+        List<Map<String, Object>> problems = new FlowValidator(registry(), null).validate(bot(List.of(j(LOG)), List.of(j(spaced))));
+        assertTrue(problems.stream().anyMatch(p -> String.valueOf(p.get("message")).contains("(it has a space)")), String.valueOf(problems));
+        List<String> asked = new CopyOnWriteArrayList<>();
+        RunResult res = Runner.builder(registry()).service("vault", vault(asked)).build().run(bot(List.of(j(LOG)), List.of(j(spaced))), Map.of());
+        assertFalse(res.ok());
+        assertEquals("FLOW.INVALID", res.error().get("code"), "the run checks the agent first, as validate does");
+        assertTrue(String.valueOf(res.error()).contains("(it has a space)"), String.valueOf(res.error()));
+        assertEquals(List.of(), asked);
+    }
 }

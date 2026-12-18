@@ -29,7 +29,7 @@ public final class Expressions {
     public static final MathContext MC = MathContext.DECIMAL128;
 
     // ---------- AST ----------
-    sealed interface Node permits Lit, Var, ListLit, Get, Unary, Bin, Call {}
+    sealed interface Node permits Lit, Var, ListLit, Get, Unary, Bin, Call, Interp {}
     record Lit(Object value) implements Node {}
     record Var(String name) implements Node {}
     record ListLit(List<Node> items) implements Node {}
@@ -37,6 +37,8 @@ public final class Expressions {
     record Unary(String op, Node arg) implements Node {}
     record Bin(String op, Node left, Node right) implements Node {}
     record Call(String fn, List<Node> args) implements Node {}
+    /** RU-040: a quoted text with ${...} in it, as 'INV-${tag}': its parts, joined as text when worked out. */
+    record Interp(List<Node> parts) implements Node {}
 
     // ---------- lexer ----------
     record Tok(String kind, String text) {}
@@ -121,7 +123,7 @@ public final class Expressions {
             Tok t = next();
             switch (t.kind()) {
                 case "num": return new Lit(new BigDecimal(t.text()));
-                case "str": return new Lit(unescape(t.text().substring(1, t.text().length() - 1)));
+                case "str": return quoted(t.text().substring(1, t.text().length() - 1));
                 case "var": return new Var(t.text().substring(1));
                 case "ident": {
                     if (t.text().equals("true") || t.text().equals("false")) return new Lit(t.text().equals("true"));
@@ -168,13 +170,57 @@ public final class Expressions {
                 } else return n;
             }
         }
+        /**
+         * RU-040: ${...} inside a quoted text is worked out, as it is in a text field ('INV-${tag}'); \${ keeps it as
+         * typed. A text without ${ is a plain literal, as before.
+         */
+        Node quoted(String body) {
+            if (!body.contains("${")) return new Lit(unescape(body));
+            List<Node> parts = new ArrayList<>();
+            StringBuilder raw = new StringBuilder();
+            int k = 0;
+            while (k < body.length()) {
+                char c = body.charAt(k);
+                if (c == '\\' && k + 1 < body.length()) {
+                    if (body.charAt(k + 1) == '$') raw.append("\\u0024");   // \$ is a plain $, never the start of ${...}
+                    else raw.append(c).append(body.charAt(k + 1));
+                    k += 2;
+                    continue;
+                }
+                int close = c == '$' && k + 1 < body.length() && body.charAt(k + 1) == '{' ? body.indexOf('}', k + 2) : -1;
+                if (close < 0) { raw.append(c); k++; continue; }
+                if (raw.length() > 0) { parts.add(new Lit(unescape(raw.toString()))); raw.setLength(0); }
+                String inner = body.substring(k + 2, close);
+                if (inner.isBlank()) throw err("Empty ${} in the text '" + body + "'");
+                parts.add(parseNode(interpSrc(inner)));
+                k = close + 1;
+            }
+            if (raw.length() > 0) parts.add(new Lit(unescape(raw.toString())));
+            return new Interp(parts);
+        }
+
+        /**
+         * A quoted text's escapes: \\n \\t \\r \\0 \\b \\f \\\\ \\' \\" and \\uXXXX. RU-026: any other backslash stays
+         * as typed, so a regular expression keeps it ('ORD-\\d{5}'), as in the Python reference.
+         */
         static String unescape(String s) {
             StringBuilder sb = new StringBuilder();
             for (int k = 0; k < s.length(); k++) {
                 char c = s.charAt(k);
                 if (c == '\\' && k + 1 < s.length()) {
-                    char e = s.charAt(++k);
-                    sb.append(switch (e) { case 'n' -> '\n'; case 't' -> '\t'; case 'r' -> '\r'; default -> e; });
+                    char e = s.charAt(k + 1);
+                    if (e == 'u' && k + 6 <= s.length() && s.substring(k + 2, k + 6).matches("[0-9a-fA-F]{4}")) {
+                        sb.append((char) Integer.parseInt(s.substring(k + 2, k + 6), 16));
+                        k += 5;
+                        continue;
+                    }
+                    Character r = switch (e) {
+                        case 'n' -> '\n'; case 't' -> '\t'; case 'r' -> '\r'; case '0' -> '\0'; case 'b' -> '\b'; case 'f' -> '\f';
+                        case '\\', '\'', '"' -> e;
+                        default -> null;
+                    };
+                    if (r == null) sb.append(c);   // not an escape: the backslash stays
+                    else { sb.append(r); k++; }
                 } else sb.append(c);
             }
             return sb.toString();
@@ -182,7 +228,14 @@ public final class Expressions {
     }
 
     // ---------- evaluation ----------
-    public static Object evaluate(String src, Function<String, Object> lookup) { return eval(parseNode(src), lookup); }
+    public static Object evaluate(String src, Function<String, Object> lookup) {
+        try { return eval(parseNode(src), lookup); }
+        catch (OoaException e) {
+            // RU-033: an error from inside a function names the expression it came from
+            if (!"EXPR.INVALID".equals(e.code()) || e.getMessage() == null || e.getMessage().contains(" in: ")) throw e;
+            throw new OoaException(e.code(), e.getMessage() + " in: " + src, e.suggestedFix(), e.retryable(), e.details());
+        }
+    }
 
     static Object guard(Object v, String where) {
         if (v instanceof SecureString) throw Values.secureLeak(where);
@@ -194,6 +247,11 @@ public final class Expressions {
         if (n instanceof Lit l) return l.value();
         if (n instanceof Var v) return lookup.apply(v.name());
         if (n instanceof ListLit l) { List<Object> o = new ArrayList<>(); for (Node x : l.items()) o.add(eval(x, lookup)); return o; }
+        if (n instanceof Interp t) {
+            StringBuilder sb = new StringBuilder();
+            for (Node x : t.parts()) sb.append(Values.text(guard(eval(x, lookup), "text interpolation")));
+            return sb.toString();
+        }
         if (n instanceof Get g) {
             Object base = guard(eval(g.base(), lookup), "field access");
             Object key = eval(g.key(), lookup);
@@ -454,8 +512,21 @@ public final class Expressions {
     }
 
     private static void scan(String src, Set<String> found) {
-        parseNode(src);
-        for (Tok t : tokenize(plain(src))) if (t.kind().equals("var")) found.add(t.text().substring(1));
+        vars(parseNode(src), found);
+    }
+
+    /** The variables an expression reads, those inside a quoted text's ${...} (RU-040) included. */
+    private static void vars(Node n, Set<String> found) {
+        switch (n) {
+            case Var v -> found.add(v.name());
+            case ListLit l -> l.items().forEach(x -> vars(x, found));
+            case Get g -> { vars(g.base(), found); vars(g.key(), found); }
+            case Unary u -> vars(u.arg(), found);
+            case Bin b -> { vars(b.left(), found); vars(b.right(), found); }
+            case Call c -> c.args().forEach(x -> vars(x, found));
+            case Interp t -> t.parts().forEach(x -> vars(x, found));
+            case Lit l -> { }
+        }
     }
 
     static BigDecimal roundHalfUp(BigDecimal n, int digits) { return n.setScale(digits, RoundingMode.HALF_UP); }
