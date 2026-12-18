@@ -332,6 +332,30 @@ class StudioControlRoomTest {
             assertEquals("STUDIO.CR_NEWER_VERSION", ((Map<String, Object>) stale.get("error")).get("code"), String.valueOf(stale));
             assertEquals(3, ((List<Object>) call(sa, "GET", "/api/cr/versions?path=Desk/Order.flow.json", null, null).get("versions")).size());
             assertNull(((Map<String, Object>) ((List<Object>) call(sa, "GET", "/api/cr/repo", null, null).get("bots")).get(0)).get("locked_by"));
+
+            // the race: Bob checks in a newer version between Studio reading the latest one and checking it out for the
+            // admin; the check-in carries the version the copy was made from, so Bob's version is refused, not overwritten
+            Path race = wsA.resolve("Desk/Race.flow.json");
+            Files.writeString(race, "{\"kind\":\"TaskBot\",\"id\":\"race_bot\",\"name\":\"Race\",\"variables\":[],\"steps\":[{\"id\":\"s1\",\"action\":\"core/log\",\"args\":{\"message\":\"v1\"}}]}");
+            assertEquals(200, call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Race.flow.json", "comment", "first"), null).get("_status"));
+            Files.writeString(race, Files.readString(race).replace("\"v1\"", "\"admin's v2\""));
+            ControlRoomLink.beforeCheckOut = () -> {
+                try {
+                    assertEquals(200, call(sb, "POST", "/api/cr/checkout", Map.of("path", "Desk/Race.flow.json"), null).get("_status"));
+                    Path theirs = wsB.resolve("Desk/Race.flow.json");
+                    Files.writeString(theirs, Files.readString(theirs).replace("\"v1\"", "\"bob's v2\""));
+                    assertEquals(200, call(sb, "POST", "/api/cr/checkin", Map.of("local", "Desk/Race.flow.json", "comment", "bob"), null).get("_status"));
+                } catch (Exception e) { throw new IllegalStateException(e); }
+            };
+            try {
+                Map<String, Object> raced = call(sa, "POST", "/api/cr/checkin", Map.of("local", "Desk/Race.flow.json", "comment", "admin"), null);
+                assertEquals("CR.CONFLICT", ((Map<String, Object>) raced.get("error")).get("code"), String.valueOf(raced));
+            } finally { ControlRoomLink.beforeCheckOut = () -> { }; }
+            assertEquals(2, ((List<Object>) call(sa, "GET", "/api/cr/versions?path=Desk/Race.flow.json", null, null).get("versions")).size());
+            assertTrue(JsonLite.write(call(sa, "GET", "/api/cr/version?path=Desk/Race.flow.json", null, null).get("flow")).contains("bob's v2"), "Bob's version stays the latest");
+            Map<String, Object> raceRow = ((List<Map<String, Object>>) call(sa, "GET", "/api/cr/repo", null, null).get("bots")).stream()
+                    .filter(x -> "Desk/Race.flow.json".equals(x.get("path"))).findFirst().orElseThrow();
+            assertNull(raceRow.get("locked_by"), "the check-out made on the way is given back");
         } finally { server.stop(); db.close(); }
     }
 

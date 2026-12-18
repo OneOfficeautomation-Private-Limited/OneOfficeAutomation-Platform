@@ -440,9 +440,13 @@ final class ControlRoomLink {
         String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride : repoPathOf(local, m);
         // an agent with no live version yet gets its first one live, or nothing could run it
         if (!production && !hasLiveVersion(repoPath)) production = true;
-        boolean lockedHere = lockForCheckIn(local, repoPath, json);
+        Integer base = lockForCheckIn(local, repoPath, json);
+        boolean lockedHere = base != null;
+        Map<String, Object> body = new LinkedHashMap<>(Map.of("path", repoPath, "flow", flow, "comment", comment == null ? "" : comment, "production", production));
+        // the version the copy was made from: a version someone checks in between the check-out and this check-in refuses it
+        if (base != null) body.put("base_version", base);
         Map<String, Object> r;
-        try { r = call("POST", "repo/checkin", Map.of("path", repoPath, "flow", flow, "comment", comment == null ? "" : comment, "production", production), true); }
+        try { r = call("POST", "repo/checkin", body, true); }
         catch (OoaException e) {
             // the check-out made on the way is given back, so a refused check-in leaves the agent as it was
             if (lockedHere) try { undoCheckout(repoPath); } catch (OoaException ignored) { }
@@ -462,23 +466,28 @@ final class ControlRoomLink {
      * RU-061: an edited copy of an agent that is in the repository but checked out by nobody checks in without a
      * manual check-out: Studio checks it out on the way. Only when the copy is still based on the repository's latest
      * version (what was last checked in or out here is that version), so nobody's newer version is overwritten.
-     * Returns true when it checked the agent out here; an agent checked out by someone else is left to the
-     * repository's own refusal ("Checked out by ...").
+     * Returns the version the copy was made from when it checked the agent out here (the check-in sends it, so a version
+     * checked in by someone else in between is refused, not overwritten), else null; an agent checked out by someone
+     * else is left to the repository's own refusal ("Checked out by ...").
      */
     @SuppressWarnings("unchecked")
-    boolean lockForCheckIn(String local, String repoPath, JsonCodec json) throws IOException {
+    Integer lockForCheckIn(String local, String repoPath, JsonCodec json) throws IOException {
         Map<String, Object> bot = null;
         if (repo(repoPath).get("bots") instanceof List<?> bots)
             for (Object o : bots) if (o instanceof Map<?, ?> b && repoPath.equals(b.get("path"))) bot = (Map<String, Object>) b;
-        if (bot == null || bot.get("locked_by") != null) return false;   // a new agent, or checked out (by me: fine; by someone else: refused)
+        if (bot == null || bot.get("locked_by") != null) return null;   // a new agent, or checked out (by me: fine; by someone else: refused)
         Map<String, Object> latest = call("GET", "repo/bot?path=" + enc(repoPath), null, true);
         Object synced = state("synced.json").get(local);
         if (synced == null || !synced.equals(sha256(json.write(latest.get("flow"), true))))
             throw new OoaException("STUDIO.CR_NEWER_VERSION", repoPath + " has a newer version (v" + latest.get("version") + ") than the one your copy was made from",
                     "Check it out first (your changes are kept), compare it with the latest version under Versions, then check it in.");
+        beforeCheckOut.run();
         call("POST", "repo/checkout", Map.of("path", repoPath), true);
-        return true;
+        return ((Number) latest.get("version")).intValue();
     }
+
+    /** Tests only: runs between reading the latest version and checking out, where someone else may check in. */
+    static volatile Runnable beforeCheckOut = () -> { };
 
     /**
      * The shared object repositories the agent uses (G42) go to the repository's files at the same path, so runs from

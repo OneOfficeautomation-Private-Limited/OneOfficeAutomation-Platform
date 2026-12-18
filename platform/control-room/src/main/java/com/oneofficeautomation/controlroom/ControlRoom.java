@@ -1035,9 +1035,17 @@ public final class ControlRoom {
 
     /** Validates and stores a new version. Existing bots must be checked out by the same user. */
     public Map<String, Object> checkin(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, String ip) {
+        return checkin(by, path, flow, comment, makeProduction, null, ip);
+    }
+
+    /**
+     * As above; with {@code baseVersion} (RU-061) the new version must follow that one: a newer version checked in by
+     * someone else meanwhile refuses it (CR.CONFLICT) instead of being overwritten. Without it, as before.
+     */
+    public Map<String, Object> checkin(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, Integer baseVersion, String ip) {
         licensing.requireDeveloper(by);
         licensing.checkCitizen(by, flow);
-        return storeVersion(by, path, flow, comment, makeProduction, true, ip);
+        return storeVersion(by, path, flow, comment, makeProduction, true, baseVersion, ip);
     }
 
     /** The toolkits' manifests, what Studio shows for each command (S5: the Studio area of AI assistants). */
@@ -1058,10 +1066,15 @@ public final class ControlRoom {
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> storeVersion(User by, String path, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, String ip) {
+        return storeVersion(by, path, flow, comment, asProduction, checkedOut, null, ip);
+    }
+
+    /** As above; a base version, when given, must still be the latest (RU-061). */
+    public Map<String, Object> storeVersion(User by, String path, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, Integer baseVersion, String ip) {
         // with approval before production, "as production" becomes a request that someone else approves
         ModuleContext.ProductionGate gate = modules == null ? null : modules.productionGate;
         boolean askApproval = asProduction && gate != null && gate.required(), makeProduction = asProduction && !askApproval;
-        Map<String, Object> stored = storeVersionNow(by, path, flow, comment, makeProduction, checkedOut, ip);
+        Map<String, Object> stored = storeVersionNow(by, path, flow, comment, makeProduction, checkedOut, baseVersion, ip);
         if (!askApproval) return stored;
         Map<String, Object> out = new LinkedHashMap<>(stored);
         out.put("production_request", gate.request(by, path, ((Number) stored.get("version")).intValue(), comment, ip));
@@ -1069,7 +1082,7 @@ public final class ControlRoom {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> storeVersionNow(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, boolean checkedOut, String ip) {
+    private Map<String, Object> storeVersionNow(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, boolean checkedOut, Integer baseVersion, String ip) {
         require(by, "repo.checkin", "check in agents");
         if (path == null || !PATH.matcher(path).matches() || path.contains(".."))
             // RU-080: the message names what is wrong (an apostrophe, a comma ...), not only that the path is invalid
@@ -1099,6 +1112,10 @@ public final class ControlRoom {
                 db.update("INSERT INTO bots (path, bot_id, name, description, latest_version, production_version, created, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?)",
                         path, botId, String.valueOf(flow.getOrDefault("name", botId)), String.valueOf(flow.getOrDefault("description", "")), 1, makeProduction ? 1 : null, now(), now(), by.username());
             } else {
+                // RU-061: checked in from an older version than the latest: someone checked in meanwhile, so nothing is overwritten
+                if (baseVersion != null && baseVersion != ((Number) b.get("latest_version")).intValue())
+                    throw new OoaException("CR.CONFLICT", path + " has a newer version (v" + b.get("latest_version") + ") than v" + baseVersion + ", the one this copy was made from",
+                            "Check it out again (your changes are kept), compare it with the latest version under Versions, then check it in.");
                 if (checkedOut && !by.username().equals(b.get("locked_by")))
                     throw new OoaException("CR.NOT_CHECKED_OUT", b.get("locked_by") == null ? "Check the agent out before checking in a new version" : "Checked out by " + b.get("locked_by"),
                             "Use Agent check-out first, so two people never overwrite each other's work.");
