@@ -40,4 +40,19 @@ class RepoFileRequestTest {
         OoaException e = assertThrows(OoaException.class, () -> cr.runRequest(dev, run, "repo_file", Map.of("path", "Templates/none.csv")));
         assertTrue(e.code().endsWith("NOT_FOUND"), e.code());
     }
+
+    @Test void aRunReadsACheckedInAgentAndItsLiveVersion() {
+        // RU-066: a checked-in agent (also a workflow or a form) is read as its JSON text, with its version and live version
+        String run = (String) cr.startRun("admin", "admin", "Ops/Get.flow.json", (String) dev.get("id"), Map.of(), "manual", null).get("run_id");
+        for (int i = 0; i < 20 && cr.claimNext(dev) != null; i++) { }
+        Map<String, Object> f = cr.runRequest(dev, run, "repo_file", Map.of("path", "Ops/Get.flow.json"));
+        String json = new String(Base64.getDecoder().decode(String.valueOf(f.get("content"))), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"id\":\"get\""), json);
+        assertEquals("application/json", f.get("content_type"));
+        assertEquals(1, ((Number) f.get("version")).intValue());
+        assertEquals(1, ((Number) f.get("production_version")).intValue(), "the live version says the agent is deployed");
+        assertEquals(1, ((Number) cr.runRequest(dev, run, "repo_file", Map.of("path", "Ops/Get.flow.json", "version", "production")).get("version")).intValue());
+        OoaException none = assertThrows(OoaException.class, () -> cr.runRequest(dev, run, "repo_file", Map.of("path", "Ops/None.flow.json")));
+        assertTrue(none.code().endsWith("NOT_FOUND"), none.code());
+    }
 }

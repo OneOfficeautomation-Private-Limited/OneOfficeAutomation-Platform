@@ -155,6 +155,10 @@ public final class FlowValidator {
                 else if (!declared.containsKey(var)) p.add(sid, "out/" + o, "Output target '" + var + "' is not declared", "Declare variable '" + var + "'.");
             });
 
+            // RU-022: a retry policy works on toolkit steps, Run subflow and Run agent; on other built-in steps it would do nothing
+            if (pid.equals("core") && step.get("retry") != null && !CorePackage.RETRYABLE.contains(aid))
+                p.add(sid, "retry", "A retry policy does nothing on " + act,
+                        "Retry works on toolkit steps, Run subflow and Run agent: put the steps to retry in a subflow and give the Run subflow step the policy, or remove it.");
             boolean container = pid.equals("core") && CorePackage.CONTAINERS.contains(aid);
             if (step.get("children") instanceof List<?> l && !l.isEmpty() && !container)
                 p.add(sid, null, "'" + act + "' cannot have children", "Only if, loop, try, step and parallel hold children.");

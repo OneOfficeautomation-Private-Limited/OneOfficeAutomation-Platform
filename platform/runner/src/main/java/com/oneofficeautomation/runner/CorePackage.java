@@ -260,5 +260,8 @@ public final class CorePackage {
         }
     }
 
+    /** RU-022: the built-in steps a step retry policy applies to (the runner retries them as it does toolkit steps). */
+    static final Set<String> RETRYABLE = Set.of("run_subflow", "run_bot");
+
     static final Set<String> CHILD_SETUP_ERRORS = Set.of("RUN.CANCELLED", "CHILD.DEPTH", "SERVICE.UNAVAILABLE", RunSuspension.CODE);
 }

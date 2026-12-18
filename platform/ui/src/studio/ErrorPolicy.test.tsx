@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RetryFields, StepErrorFields } from "./ErrorPolicy";
+import { canRetryStep, RetryFields, StepErrorFields } from "./ErrorPolicy";
 import { setStepPolicy } from "./flowEdit";
 import type { Flow } from "../api/client";
 
@@ -41,5 +41,15 @@ describe("If this step fails (command review C3)", () => {
     const g = setStepPolicy(setStepPolicy(f, "s1", { continueOnError: true }), "s1", { retry: { max: 2, codes: ["TIMEOUT"] } });
     expect(g.steps[0]).toMatchObject({ continueOnError: true, retry: { max: 2, codes: ["TIMEOUT"] } });
     expect(setStepPolicy(g, "s1", { continueOnError: false, retry: undefined }).steps[0]).toEqual({ id: "s1", action: "ooa.file/copy" });
+  });
+});
+
+describe("which steps may be tried again (RU-022)", () => {
+  it("offers retry on toolkit commands, Run subflow and Run agent, not on other built-in steps", () => {
+    expect(canRetryStep("ooa.excel/get_cell")).toBe(true);
+    expect(canRetryStep("core/run_subflow")).toBe(true);
+    expect(canRetryStep("core/run_bot")).toBe(true);
+    expect(canRetryStep("core/set")).toBe(false);
+    expect(canRetryStep("core/if")).toBe(false);
   });
 });

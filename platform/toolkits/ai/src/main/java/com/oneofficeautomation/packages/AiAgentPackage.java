@@ -398,6 +398,16 @@ public final class AiAgentPackage {
     }
     static final String KNOWLEDGE_TOOL = "search_knowledge";
 
+    /** RU-017: a service the agent's agent tools need; without it, a message that says what is missing and what to do. */
+    static <T> T agentService(ActionContext ctx, String name, Class<T> kind, List<String> agentIds) {
+        try { return ctx.service(name, kind); }
+        catch (OoaException e) {
+            if (!"SERVICE.UNAVAILABLE".equals(e.code())) throw e;
+            throw new ActionException("SERVICE.UNAVAILABLE", "The agent may run other agents (" + String.join(", ", agentIds) + "), and this run cannot start agents",
+                    "Run it from OneAgentStudio or One CommandCenter, which start agents for it; or take the agents out of the step's tools (an agent with no tools works from its instructions alone).");
+        }
+    }
+
     public Map<String, Object> run(ActionContext ctx, String goal, String instructions, List<Object> toolIds, List<Object> sensitiveIds, String provider, String connection,
                                    String model, Object key, String base, int maxSteps, int maxTotal, boolean mask, Object awsKeyId, String awsRegion,
                                    String role, String plan, Map<String, Object> outputFields, boolean allowCancel, int maxSeconds, double temperature) {
@@ -434,14 +444,17 @@ public final class AiAgentPackage {
         extras = extras.orApprovers(guard.approvers());
         List<Object> trace0 = new ArrayList<>();
         guard.checkStart(ctx, goal, (role == null ? "" : role + "\n") + (instructions == null ? "" : instructions) + (plan == null ? "" : "\n" + plan), trace0);
-        AutomationRepository repo = ctx.service("repository", AutomationRepository.class);
-        BotInvoker invoker = ctx.service("bot_invoker", BotInvoker.class);
+        // RU-017: the repository and the starting of agents are only needed when the agent may run other agents
+        List<String> agentIds = new ArrayList<>();
+        if (toolIds != null) for (Object o : toolIds) if (!Values.text(o).isBlank()) agentIds.add(Values.text(o));
+        AutomationRepository repo = agentIds.isEmpty() ? null : agentService(ctx, "repository", AutomationRepository.class, agentIds);
+        BotInvoker invoker = agentIds.isEmpty() ? null : agentService(ctx, "bot_invoker", BotInvoker.class, agentIds);
         Set<String> sensitive = new HashSet<>();
         if (sensitiveIds != null) for (Object o : sensitiveIds) sensitive.add(Values.text(o));
         Path workspace = extras.workspace();
         Map<String, SecureString> credentials = extras.credentials() == null ? Map.of() : extras.credentials();
         Map<String, Tool> tools = new LinkedHashMap<>();
-        if (toolIds != null) for (Object o : toolIds) { Tool t = tool(repo, Values.text(o), sensitive.contains(Values.text(o)), credentials.keySet(), workspace != null); tools.put(t.name(), t); }
+        for (String id : agentIds) { Tool t = tool(repo, id, sensitive.contains(id), credentials.keySet(), workspace != null); tools.put(t.name(), t); }
         Map<String, FormTool> forms = new LinkedHashMap<>();
         if (formPaths != null) for (Object o : formPaths) {
             if (!inWorkspace(workspace, ctx.resolvePath(Values.text(o))))
@@ -475,9 +488,12 @@ public final class AiAgentPackage {
             if (!allowed.isEmpty() && mcpTools.size() < allowed.size()) ctx.warn("The MCP server does not offer every tool named in mcp_tools");
         }
         AiAgentOutside outside = outsideTools(ctx, extras, sensitive, tools, forms, mcpTools, guard, trace0);
-        if (tools.isEmpty() && forms.isEmpty() && indexes.isEmpty() && mcpTools.isEmpty() && outside.isEmpty())
-            throw new ActionException("AGENT.NO_TOOLS", "Give the agent at least one agent, form, knowledge index, MCP tool or outside tool to use",
-                    "Add at least one tool in the step: an agent it may run, a form, a knowledge index, an MCP server or an outside tool.");
+        // RU-062: an agent with no tools (classify an e-mail, draft a reply) is one model call with its instructions; only
+        // an agent given nothing at all to work from is refused
+        boolean noTools = tools.isEmpty() && forms.isEmpty() && indexes.isEmpty() && mcpTools.isEmpty() && outside.isEmpty();
+        if (noTools && (goal == null || goal.isBlank()) && (instructions == null || instructions.isBlank()))
+            throw new ActionException("AGENT.NOTHING_TO_DO", "The agent has no goal, no instructions and no tools",
+                    "Give the agent a goal or instructions (and tools when it must act: an agent it may run, a form, a knowledge index, an MCP server or an outside tool).");
         List<Map<String, Object>> toolSpecs = new ArrayList<>();
         for (Tool t : tools.values())
             toolSpecs.add(Map.of("name", t.name(), "description", t.flow().get("description") + (t.sensitive() ? " (Needs human approval; may be denied.)" : ""), "input_schema", t.schema()));
@@ -499,8 +515,10 @@ public final class AiAgentPackage {
         }
         LlmClient.Config cfg = ModelConnections.config(ctx, connection, provider, model, key, base, temperature, 2048, mask, awsKeyId, awsRegion);
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", (instructions == null ? "" : instructions) + "\n" + extra + "Rules: act only through the tools; use only facts from the goal and tool results; "
-                + "if a tool is denied, do not retry it; when finished, reply with the final answer and no tool calls."));
+        messages.add(Map.of("role", "system", "content", (instructions == null ? "" : instructions) + "\n" + extra + (noTools
+                ? "Rules: you have no tools; use only facts from the goal and these instructions; reply with the final answer."
+                : "Rules: act only through the tools; use only facts from the goal and tool results; "
+                + "if a tool is denied, do not retry it; when finished, reply with the final answer and no tool calls.")));
         messages.add(Map.of("role", "user", "content", goal));
         List<Object> trace = new ArrayList<>(trace0);
         String[] refused = new String[1];

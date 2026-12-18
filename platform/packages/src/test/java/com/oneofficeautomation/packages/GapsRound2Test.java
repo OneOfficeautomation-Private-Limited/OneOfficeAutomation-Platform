@@ -211,8 +211,21 @@ class GapsRound2Test {
             assertTrue(String.valueOf(c2.get("trace")).contains("toxicity in the model's answer"));
             assertEquals("AGENT.FORM_NOT_FOUND", code(() -> a.run(ctx, "g", "x", null, null, "openai", null, "m", key, f.url() + "/v1",
                     4, 60000, false, null, null, null, null, null, false, 0, 0, List.of("Forms/none.form.json"), 120, "off", "medium", null)));
-            assertEquals("AGENT.NO_TOOLS", code(() -> a.run(ctx, "g", "x", null, null, "openai", null, "m", key, f.url() + "/v1",
+            // RU-062: an agent with instructions and no tools is one model call; only an agent given nothing is refused
+            Map<String, Object> plain = a.run(ctx, "Classify this e-mail: the invoice is late", "Answer with one word.", null, null, "openai", null, "m", key, f.url() + "/v1",
+                    4, 60000, false, null, null, null, null, null, false, 0, 0, null, 120, "off", "medium", null);
+            assertEquals("completed", plain.get("status"), String.valueOf(plain));
+            assertFalse(f.last("POST", "/v1/chat/completions").text().contains("\"tools\""), "no tools are offered to the model");
+            assertEquals("AGENT.NOTHING_TO_DO", code(() -> a.run(ctx, " ", "", null, null, "openai", null, "m", key, f.url() + "/v1",
                     4, 60000, false, null, null, null, null, null, false, 0, 0, null, 120, "off", "medium", null)));
+            // RU-017: a run with no repository (a local run) still runs an agent with no tools, and says what is missing when it has agent tools
+            ActionContext local = PackagesTestSupport.ctx(w, Map.of());
+            assertEquals("completed", a.run(local, "Classify this e-mail", "One word.", null, null, "openai", null, "m", key, f.url() + "/v1",
+                    4, 60000, false, null, null, null, null, null, false, 0, 0, null, 120, "off", "medium", null).get("status"));
+            com.oneofficeautomation.sdk.OoaException noRepo = assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> a.run(local, "g", "x", List.of("Refunds"), null, "openai", null, "m", key, f.url() + "/v1",
+                    4, 60000, false, null, null, null, null, null, false, 0, 0, null, 120, "off", "medium", null));
+            assertEquals("SERVICE.UNAVAILABLE", noRepo.code());
+            assertTrue(noRepo.getMessage().contains("Refunds") && noRepo.suggestedFix().contains("One CommandCenter"), noRepo.getMessage());
         } finally { AiAgentPackage.formAsker = before; }
         // nobody at the runner: the form is reported as unavailable
         List<Object> trace = new ArrayList<>();
