@@ -385,7 +385,7 @@ public final class DesktopPackage {
         Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
         Transferable previous = null;
         if (restore) try { previous = cb.getContents(null); } catch (IllegalStateException ignored) { }
-        cb.setContents(new StringSelection(text), null);
+        ClipboardRetry.run(() -> cb.setContents(new StringSelection(text), null));   // RU-056: another program may hold it a moment
         int mod = ProcessRunner.WINDOWS || !System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac") ? KeyEvent.VK_CONTROL : KeyEvent.VK_META;
         r.keyPress(mod); r.keyPress(KeyEvent.VK_V); r.keyRelease(KeyEvent.VK_V); r.keyRelease(mod);
         r.delay(150);
@@ -554,8 +554,7 @@ public final class DesktopPackage {
             @Input(name = "append", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Add the text after the current clipboard text instead of replacing it.") boolean append) {
         DesktopSupport.requireDesktop();
         String value = append ? clipboardText() + (text == null ? "" : text) : (text == null ? "" : text);
-        try { Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null); }
-        catch (IllegalStateException e) { throw new ActionException("CLIPBOARD.BUSY", "Clipboard unavailable: " + e.getMessage(), "Close programs that hold the clipboard (some remote-desktop tools do), then run the step again.", true); }
+        ClipboardRetry.run(() -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null));   // RU-056
         return Map.of();
     }
 

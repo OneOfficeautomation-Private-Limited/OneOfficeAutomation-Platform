@@ -82,6 +82,45 @@ class DotNetPackageTest {
         assertEquals("COM.NOT_FOUND", assertThrows(ActionException.class, () -> pkg.callCom(ctx(), "No.Such.ProgId", null, "X", "method", List.of(), false, 60, true)).code());
     }
 
+    /** RU-031: imports the wrapper adds itself, or given twice, are left out instead of failing the compile. */
+    @Test void importsTheWrapperHasAreNotRepeated() {
+        String vb = DotNetPackage.vbSource("Return 1", "System.Text\nImports System.Globalization\nSystem.Globalization\nIO = System.IO", null);
+        assertEquals(1, vb.split("Imports System.Text\n", -1).length - 1, vb);
+        assertEquals(1, vb.split("Imports System.Globalization\n", -1).length - 1, vb);
+        assertTrue(vb.contains("Imports IO = System.IO"), "an alias is kept");
+        String cs = DotNetPackage.csharpSource("return 1;", "System.Text;\nusing System.Linq", null);
+        assertEquals(1, cs.split("using System.Text;", -1).length - 1, cs);
+        assertEquals(1, cs.split("using System.Linq;", -1).length - 1, cs);
+        assumeTrue(ProcessRunner.WINDOWS, "Windows only");
+        assertEquals("ab", pkg.runVbNet(ctx(), "Return New StringBuilder(\"a\").Append(\"b\").ToString()", null, "System.Text", null, null, 120, true).get("result"));
+    }
+
+    /** RU-032: path steps may call methods, and a session keeps the object between steps. */
+    @Test @SuppressWarnings("unchecked")
+    void comPathCallsAndKeptObjects() throws Exception {
+        List<Object> steps = DotNetPackage.comPath(List.of("Workbooks", "Item(1)", "GetFile(\"C:/data/a.txt\")", "GetFile(C:\\data\\a.txt)", Map.of("method", "Range", "arguments", List.of("A1"))));
+        assertEquals(Map.of("name", "Workbooks", "call", false, "args", List.of()), steps.get(0));
+        assertEquals("Item", ((Map<String, Object>) steps.get(1)).get("name"));
+        assertEquals(1, num(((List<Object>) ((Map<String, Object>) steps.get(1)).get("args")).get(0)));
+        assertEquals(List.of("C:/data/a.txt"), ((Map<String, Object>) steps.get(2)).get("args"));
+        assertEquals(List.of("C:\\data\\a.txt"), ((Map<String, Object>) steps.get(3)).get("args"), "one unquoted argument is taken as text");
+        assertEquals(Map.of("name", "Range", "call", true, "args", List.of("A1")), steps.get(4));
+        assertEquals("COM.BAD_PATH", assertThrows(ActionException.class, () -> DotNetPackage.comPath(List.of("Item(1, x y)"))).code());
+
+        assumeTrue(ProcessRunner.WINDOWS, "Windows only");
+        java.nio.file.Files.writeString(dir.resolve("five.txt"), "12345");
+        String file = dir.resolve("five.txt").toString().replace('\\', '/');
+        assertEquals(5, num(pkg.callCom(ctx(), "Scripting.FileSystemObject", List.of("GetFile(\"" + file + "\")"), "Size", "get_property", List.of(), false, 60, true).get("result")));
+        ActionContext c = ctx();
+        try {
+            pkg.callCom(c, "Scripting.Dictionary", null, "Add", "method", List.of("k", "v"), false, 60, true, "com");
+            pkg.callCom(c, "Scripting.Dictionary", null, "Add", "method", List.of("k2", "v2"), false, 60, true, "com");
+            assertEquals(2, num(pkg.callCom(c, "Scripting.Dictionary", null, "Count", "get_property", List.of(), false, 60, true, "com").get("result")), "the same object in every step");
+            assertEquals("v2", pkg.callCom(c, "Scripting.Dictionary", null, "Item", "get_property", List.of("k2"), false, 60, true, "com").get("result"));
+            assertEquals("COM.ERROR", assertThrows(ActionException.class, () -> pkg.callCom(c, "Scripting.Dictionary", null, "NoSuchMember", "method", List.of(), false, 60, true, "com")).code());
+        } finally { pkg.closeAssembly(c, "com"); }
+    }
+
     /** JSON numbers as BigDecimal, so a check does not depend on how they were written. */
     @SuppressWarnings("unchecked")
     static Object normalise(Object v) {

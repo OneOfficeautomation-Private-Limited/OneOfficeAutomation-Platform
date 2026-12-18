@@ -274,12 +274,19 @@ public final class ServicesPackage {
 
     public boolean isRunning(ActionContext ctx, String name) { return isRunning(ctx, name, null, null, null); }
 
-    @Condition(id = "is_running", name = "Service is running", description = "True when the service state is RUNNING.")
+    @Condition(id = "is_running", name = "Service is running", description = "True when the service state is RUNNING; false when it is stopped or not installed.")
     public boolean isRunning(ActionContext ctx,
             @Input(name = "name", type = OoaType.STRING, description = "Service name.") String name,
             @Input(name = "computer", type = OoaType.STRING, required = false, example = "FILESRV01", description = D_COMPUTER) String computer,
             @Input(name = "user", type = OoaType.STRING, required = false, visibleWhen = "computer!=", description = D_USER) String user,
             @Input(name = "password", type = OoaType.CREDENTIAL, required = false, visibleWhen = "computer!=", description = D_PASSWORD) Object password) {
-        return status(ctx, target(computer, user, password), name).equals("RUNNING");
+        Target t = target(computer, user, password);
+        try { return status(ctx, t, name).equals("RUNNING"); }
+        catch (ActionException e) {
+            // RU-030: a service that is not installed is not running; inside an If that is an answer, not an error
+            if (!"SERVICES.NOT_FOUND".equals(e.code())) throw e;
+            ctx.info("Service '" + name + "' is not installed" + t.label() + ", so it is not running.");
+            return false;
+        }
     }
 }

@@ -132,7 +132,12 @@ public final class DotNetPackage {
               try { $o = New-Object -ComObject ([string]$payload.prog_id) }
               catch { Send-Result $false $null ('No COM object ' + $payload.prog_id + ': ' + (Get-Inner $_.Exception).Message) 'not_found'; exit 0 }
               $target = $o
-              foreach ($part in @($payload.path)) { if ($part) { $target = [System.__ComObject].InvokeMember([string]$part, [System.Reflection.BindingFlags]::GetProperty, $null, $target, $null) } }
+              foreach ($part in @($payload.path)) { if ($part) {
+                # RU-032: a step is a property (GetFile) or a call with arguments (GetFile("C:/x.txt"))
+                $f = if ($part.call) { [System.Reflection.BindingFlags]'InvokeMethod,GetProperty' } else { [System.Reflection.BindingFlags]::GetProperty }
+                $pa = if ($part.call) { Get-Args $part.args } else { $null }
+                $target = [System.__ComObject].InvokeMember([string]$part.name, $f, $null, $target, $pa)
+              } }
               $argv = Get-Args $payload.args
               $flag = if ($payload.kind -eq 'get_property') { [System.Reflection.BindingFlags]::GetProperty } elseif ($payload.kind -eq 'set_property') { [System.Reflection.BindingFlags]::SetProperty } else { [System.Reflection.BindingFlags]::InvokeMethod }
               $r = [System.__ComObject].InvokeMember([string]$payload.member, $flag, $null, $target, $argv)
@@ -148,10 +153,18 @@ public final class DotNetPackage {
             }
             """;
 
+    /** Namespaces the C# and VB.NET wrappers always import, in lower case. */
+    static final Set<String> BUILT_IN_NAMESPACES = Set.of("system", "system.collections.generic", "system.linq", "system.text", "system.io");
+
     /** C# around the step's code: a static Run(args) in OoaInline.Code; members go next to it. */
     static String csharpSource(String code, String usings, String members) {
         StringBuilder s = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Text;\nusing System.IO;\n");
-        for (String u : lines(usings)) s.append(u.startsWith("using ") ? u : "using " + u).append(u.endsWith(";") ? "" : ";").append('\n');
+        Set<String> seen = new HashSet<>(BUILT_IN_NAMESPACES);
+        for (String u : lines(usings)) {
+            String ns = u.replaceFirst("^using\\s+", "").replaceFirst(";$", "").strip();
+            if (!u.contains("=") && !seen.add(ns.toLowerCase(Locale.ROOT))) continue;   // RU-031: the wrapper has it already
+            s.append(u.startsWith("using ") ? u : "using " + u).append(u.endsWith(";") ? "" : ";").append('\n');
+        }
         s.append("namespace OoaInline {\npublic static class Code {\npublic static object Run(IDictionary<string, object> args) {\n")
                 .append(code).append("\n#pragma warning disable 0162\nreturn null;\n}\n");
         if (members != null && !members.isBlank()) s.append(members).append('\n');
@@ -160,7 +173,13 @@ public final class DotNetPackage {
 
     static String vbSource(String code, String imports, String members) {
         StringBuilder s = new StringBuilder("Imports System\nImports System.Collections.Generic\nImports System.Linq\nImports System.Text\nImports System.IO\n");
-        for (String u : lines(imports)) s.append(u.regionMatches(true, 0, "Imports ", 0, 8) ? u : "Imports " + u).append('\n');
+        Set<String> seen = new HashSet<>(BUILT_IN_NAMESPACES);
+        for (String u : lines(imports)) {
+            String ns = u.replaceFirst("(?i)^Imports\\s+", "").strip();
+            // RU-031: an Imports the wrapper adds itself (or given twice) made VB.NET fail with "already imported"
+            if (!ns.contains("=") && !seen.add(ns.toLowerCase(Locale.ROOT))) continue;
+            s.append(u.regionMatches(true, 0, "Imports ", 0, 8) ? u : "Imports " + u).append('\n');
+        }
         s.append("Namespace OoaInline\nPublic Module Code\nPublic Function Run(args As IDictionary(Of String, Object)) As Object\n")
                 .append(code).append("\nReturn Nothing\nEnd Function\n");
         if (members != null && !members.isBlank()) s.append(members).append('\n');
@@ -289,23 +308,108 @@ public final class DotNetPackage {
 
     @Action(id = "call_com_method", name = "Call COM method", category = "COM", timeoutSeconds = 3600,
             description = "Create a COM object by its ProgID and call a method or read or set a property (Windows), optionally through a path of properties.",
-            panel = "prog_id, path, member, kind, arguments | quit, timeout_seconds, fail_on_error")
+            panel = "prog_id, path, member, kind, arguments | session, quit, timeout_seconds, fail_on_error")
     @Output(name = "result", description = "What the method or property returned (objects as text).")
     @Output(name = "output", type = OoaType.STRING, description = "Anything written to the console.")
     @Output(name = "error", type = OoaType.STRING, description = "The error, when fail on error is off.")
     public Map<String, Object> callCom(ActionContext ctx,
             @Input(name = "prog_id", type = OoaType.STRING, example = "Scripting.FileSystemObject", description = "ProgID of the COM class.") String progId,
-            @Input(name = "path", type = OoaType.LIST, required = false, example = "[\"Application\"]", description = "Properties to go through first, in order, e.g. Workbooks then Item.") List<Object> path,
+            @Input(name = "path", type = OoaType.LIST, required = false, example = "[\"GetFile(\\\"C:/data/a.txt\\\")\"]",
+                    description = "Properties or method calls to go through first, in order: Workbooks, Item(1), GetFile(\"C:/data/a.txt\"); arguments are written as JSON values.") List<Object> path,
             @Input(name = "member", type = OoaType.STRING, example = "FolderExists", description = "Method or property name.") String member,
             @Input(name = "kind", type = OoaType.STRING, required = false, defaultValue = "\"method\"", enumValues = {"method", "get_property", "set_property"}, description = "Call a method, read a property, or set one (its value is the last argument).") String kind,
             @Input(name = "arguments", type = OoaType.LIST, required = false, description = "Arguments in order.") List<Object> args,
             @Input(name = "quit", type = OoaType.BOOLEAN, required = false, defaultValue = "false", description = "Call the object's Quit method at the end (Office applications).") boolean quit,
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "120", min = 1, description = D_TIMEOUT) double timeout,
-            @Input(name = "fail_on_error", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = D_FAIL) boolean fail) {
+            @Input(name = "fail_on_error", type = OoaType.BOOLEAN, required = false, defaultValue = "true", description = D_FAIL) boolean fail,
+            @Input(name = "session", type = OoaType.STRING, required = false, example = "com",
+                    description = "Keep the object in this .NET session for later steps with the same session and ProgID, so a property set in one step is still there in the next; "
+                            + "empty makes a new object for this step only. Close assembly ends the session.") String session) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("prog_id", required(progId, "prog_id")); p.put("member", required(member, "member")); p.put("kind", kind == null ? "method" : kind);
-        p.put("path", path == null ? List.of() : path.stream().map(Values::text).toList()); p.put("args", args == null ? List.of() : args); p.put("quit", quit);
+        p.put("path", comPath(path)); p.put("args", args == null ? List.of() : args); p.put("quit", quit);
+        if (session != null && !session.isBlank()) return comInSession(ctx, session.strip(), p, timeout, fail);
         return powershell(ctx, PS_COM, p, timeout, fail, "COM");
+    }
+
+    public Map<String, Object> callCom(ActionContext ctx, String progId, List<Object> path, String member, String kind, List<Object> args, boolean quit, double timeout, boolean fail) {
+        return callCom(ctx, progId, path, member, kind, args, quit, timeout, fail, null);
+    }
+
+    private static final java.util.regex.Pattern COM_CALL = java.util.regex.Pattern.compile("^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\((.*)\\)\\s*$", java.util.regex.Pattern.DOTALL);
+
+    /**
+     * RU-032: the path as steps {name, call, args}: Name reads a property; Name(arguments) calls a method (or an indexed
+     * property) with the arguments written as JSON values; a dictionary {method, arguments} does the same.
+     */
+    @SuppressWarnings("unchecked")
+    static List<Object> comPath(List<Object> path) {
+        List<Object> out = new ArrayList<>();
+        if (path == null) return out;
+        for (Object o : path) {
+            if (o == null) continue;
+            Map<String, Object> step = new LinkedHashMap<>();
+            if (o instanceof Map<?, ?> m) {
+                Object name = m.get("method") != null ? m.get("method") : m.get("name");
+                Object a = m.get("arguments") != null ? m.get("arguments") : m.get("args");
+                step.put("name", required(name == null ? null : Values.text(name), "the method of a path step"));
+                step.put("call", true);
+                step.put("args", a instanceof List<?> l ? Values.toJsonable(l) : a == null ? List.of() : List.of(Values.toJsonable(a)));
+            } else {
+                String s = Values.text(o).strip();
+                if (s.isEmpty()) continue;
+                java.util.regex.Matcher m = COM_CALL.matcher(s);
+                if (m.matches()) {
+                    step.put("name", m.group(1));
+                    step.put("call", true);
+                    step.put("args", comArguments(m.group(2).strip(), s));
+                } else {
+                    step.put("name", s);
+                    step.put("call", false);
+                    step.put("args", List.of());
+                }
+            }
+            out.add(step);
+        }
+        return out;
+    }
+
+    private static List<Object> comArguments(String inside, String step) {
+        if (inside.isEmpty()) return List.of();
+        try { return (List<Object>) JsonLite.parse("[" + inside + "]"); }
+        catch (RuntimeException e) {
+            // one argument written without JSON quoting, e.g. GetFile(C:\data\a.txt) or GetFile("C:\data\a.txt")
+            if (!inside.contains(",") || inside.startsWith("\"") && inside.endsWith("\"") && inside.indexOf('"', 1) == inside.length() - 1)
+                return List.of(inside.startsWith("\"") && inside.endsWith("\"") && inside.length() > 1 ? inside.substring(1, inside.length() - 1) : inside);
+            throw new ActionException("COM.BAD_PATH", "Cannot read the arguments of path step '" + step + "'", "Write them as JSON values, e.g. Item(1) or GetFile(\"C:/data/a.txt\").");
+        }
+    }
+
+    /** RU-032: the COM call inside a kept .NET session, so the object stays between steps. */
+    private static Map<String, Object> comInSession(ActionContext ctx, String name, Map<String, Object> p, double timeout, boolean fail) {
+        if (!ProcessRunner.WINDOWS) throw new ActionException("SYSTEM.WINDOWS_ONLY", ".NET and COM calls run only on Windows", "Run this agent on a Windows runner.");
+        ScriptSession s;
+        if (ctx.sessions().get(name) instanceof ScriptSession ss && ss.language.equals("dotnet") && ss.process.isAlive()) s = ss;
+        else {
+            s = ScriptSession.start(ctx, "dotnet", null, null);
+            Object old = ctx.sessions().put(name, s);
+            if (old instanceof AutoCloseable c && old != s) try { c.close(); } catch (Exception ignored) { }
+        }
+        Map<String, Object> req = new LinkedHashMap<>(p);
+        req.put("op", "com");
+        req.put("args", Values.toJsonable(p.get("args")));
+        Map<String, Object> m = s.send(ctx, JsonLite.write(req), timeout);
+        if (Boolean.TRUE.equals(m.get("ok"))) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("result", Values.toJsonable(m.get("result")));
+            out.put("output", "");
+            return out;
+        }
+        String msg = m.get("type") + ": " + m.get("message");
+        if (fail) throw new ActionException("COM.ERROR", "The COM call failed: " + msg, "Check the ProgID, the path, the member and the arguments.");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("result", null); out.put("output", ""); out.put("error", msg);
+        return out;
     }
 
     @Action(id = "call_java_method", name = "Call Java method", category = "Java", timeoutSeconds = 3600,

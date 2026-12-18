@@ -385,6 +385,23 @@ final class ScriptSession implements AutoCloseable {
                     } }
                     if (-not $done) { throw "No method $($req.method) of $($t.FullName) takes these arguments" }
                   }
+                  'com' {
+                    # RU-032: a COM object kept by its ProgID for the steps after this one
+                    $key = 'com:' + [string]$req.prog_id
+                    if (-not $objects.ContainsKey($key)) { $objects[$key] = New-Object -ComObject ([string]$req.prog_id) }
+                    $target = $objects[$key]
+                    foreach ($s in @($req.path)) { if ($s) {
+                      $f = if ($s.call) { [Reflection.BindingFlags]'InvokeMethod,GetProperty' } else { [Reflection.BindingFlags]::GetProperty }
+                      $pa = if ($s.call) { [object[]]@($s.args) } else { $null }
+                      $target = [System.__ComObject].InvokeMember([string]$s.name, $f, $null, $target, $pa)
+                    } }
+                    $flag = if ($req.kind -eq 'get_property') { [Reflection.BindingFlags]::GetProperty } elseif ($req.kind -eq 'set_property') { [Reflection.BindingFlags]::SetProperty } else { [Reflection.BindingFlags]::InvokeMethod }
+                    $res = Plain ([System.__ComObject].InvokeMember([string]$req.member, $flag, $null, $target, [object[]]@($req.args)))
+                    if ($req.quit) {
+                      try { [System.__ComObject].InvokeMember('Quit', [Reflection.BindingFlags]::InvokeMethod, $null, $objects[$key], $null) | Out-Null } catch { }
+                      [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($objects[$key]); $objects.Remove($key)
+                    }
+                  }
                   default { throw "unknown request $($req.op)" }
                 }
                 Answer @{ ok = $true; result = $res }

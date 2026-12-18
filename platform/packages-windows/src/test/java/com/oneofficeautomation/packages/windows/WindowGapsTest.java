@@ -21,6 +21,23 @@ class WindowGapsTest {
         return new ActionContext("run", "s", "default", Files.createTempDirectory("ooa-win"), new HashMap<>(), new HashMap<>(), new AtomicBoolean(), List::of, (l, m) -> {});
     }
 
+    /** RU-054: a started program that hands its file to a copy already open ends without a window; say so at once. */
+    @Test void aProcessThatEndsWithoutAWindowIsReportedAtOnce() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win"), "Windows only");
+        Process p = new ProcessBuilder("cmd.exe", "/c", "exit", "0").start();
+        p.waitFor(10, TimeUnit.SECONDS);
+        ActionContext ctx = ctx();
+        long t0 = System.nanoTime();
+        ActionException e = assertThrows(ActionException.class, () -> WindowPackage.target(ctx, null, p.pid(), null, 30));
+        assertEquals("WINDOW.NOT_FOUND", e.code());
+        assertTrue(e.getMessage().contains("already open"), e.getMessage());
+        assertTrue((System.nanoTime() - t0) / 1e9 < 10, "no 30-second wait");
+        // with a title, the window is looked for by title from any program
+        ActionException byTitle = assertThrows(ActionException.class, () -> WindowPackage.target(ctx, "OOA no such window " + System.nanoTime(), p.pid(), null, 1));
+        assertEquals("WINDOW.NOT_FOUND", byTitle.code());
+        assertTrue(byTitle.getMessage().contains("did not appear"), byTitle.getMessage());
+    }
+
     @Test void patternsMustBeSpecific() {
         assertEquals("WINDOW.PATTERN_TOO_BROAD", assertThrows(ActionException.class, () -> WindowPackage.matcher("", false)).code());
         assertEquals("WINDOW.PATTERN_TOO_BROAD", assertThrows(ActionException.class, () -> WindowPackage.matcher("a", false)).code());
