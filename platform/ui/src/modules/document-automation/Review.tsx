@@ -116,7 +116,14 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
   // 5: most required fields not found on an unsure document: it may be another kind of document
   const requiredMissing = flagged.filter((f) => f.value === "" && /^Required/i.test(f.flagged!.reason));
   const notThisType = requiredMissing.length >= 3;
-  const fixed = (id: string) => { const f = task.fields.find((x) => x.id === id); return f?.flagged?.suggestion && values[id] === f.flagged.suggestion; };
+  // RU-074: a flagged field is dealt with once the person uses the suggestion, or types a value of their own (a value
+  // not read at all, or one they changed): its note and "Not read" give way to "Corrected" at once, not at approval
+  const fixed = (id: string) => {
+    const f = task.fields.find((x) => x.id === id), v = (values[id] ?? "").trim();
+    return !!f?.flagged && ((!!f.flagged.suggestion && values[id] === f.flagged.suggestion) || (v !== "" && v !== f.value.trim()));
+  };
+
+  const stillOpen = flagged.filter((f) => !fixed(f.id)).length + unplaced.length;   // RU-074: counts down as values are typed
   const setValue = (id: string, v: string) => setValues({ ...values, [id]: v });
 
   /** Chooses a field (or a table row) and turns to the page it is on. */
@@ -203,7 +210,7 @@ export function Review({ api, documentId }: { api: DocFlowApi; documentId: strin
             {history && task.status !== "review" && task.status !== "processing" && enginesLine(history.calls) &&
               <div className="df-small" style={{ marginBottom: 6 }}>{enginesLine(history.calls)}</div>}
             {reviewing ? <>
-              <b style={{ fontSize: 14 }}>{flagged.filter((f) => !fixed(f.id)).length + unplaced.length > 0 ? `${toCheck} field${toCheck > 1 ? "s" : ""} need${toCheck > 1 ? "" : "s"} you`
+              <b style={{ fontSize: 14 }}>{stillOpen > 0 ? `${stillOpen} field${stillOpen > 1 ? "s" : ""} need${stillOpen > 1 ? "" : "s"} you`
                 : !toCheck && task.documentReasons.length ? "The document needs your check" : "All flagged fields checked"}</b>
               <div className="df-muted">{asText ? "Click a field to see its words in the file. Check the marked words, then approve."
                 : "Click a field to see it on the page. Check the highlighted value, then approve."}</div>
