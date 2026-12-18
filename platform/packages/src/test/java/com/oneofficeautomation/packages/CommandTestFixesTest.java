@@ -70,7 +70,7 @@ class CommandTestFixesTest {
         assertTrue(problems("[]", "[{\"id\":\"r\",\"action\":\"ooa.rest/request\",\"args\":{\"url\":\"http://x\",\"headers\":{\"A\":{\"$credential\":\"a/b/c\"}}}}]")
                 .stream().anyMatch(p -> p.contains("not a Credential field")));
         assertTrue(problems("[]", "[{\"id\":\"z\",\"action\":\"ooa.file/zip\",\"args\":{\"source\":\"a\",\"target\":\"b\",\"password\":{\"$credential\":\"onlyone\"}}}]")
-                .stream().anyMatch(p -> p.contains("locker/credential/attribute")));
+                .stream().anyMatch(p -> p.contains("vault folder/credential/attribute")));   // F1: the one vault naming rule's words
         assertEquals(List.of(), problems("[]", "[{\"id\":\"z\",\"action\":\"ooa.file/zip\",\"args\":{\"source\":\"a\",\"target\":\"b\",\"password\":{\"$credential\":\"a/b/c\"}}}]"));
         Path w = tmp();
         RunResult plain = flow(w, OUT, "[{\"id\":\"r\",\"action\":\"ooa.rest/request\",\"args\":{\"url\":\"http://127.0.0.1:1/x\",\"bearer_token\":\"plain\"}}]");

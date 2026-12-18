@@ -17,7 +17,7 @@ import java.util.function.Function;
 @OoaPackage(id = "ooa.vault", name = "Credential vault", version = "1.0.0",
         description = "Save a credential's new value in One CommandCenter's vault, for example after a password reset, and check when a credential expires.")
 public final class VaultPackage {
-    static final String REF_FIX = "Write it as vault folder/credential/attribute, e.g. finance/sap-login/password.";
+    static final String REF_FIX = VaultNames.fix();
 
     @SuppressWarnings("unchecked")
     static Function<Map<String, Object>, Map<String, Object>> writer(ActionContext ctx) {
@@ -26,11 +26,8 @@ public final class VaultPackage {
     }
 
     static String[] parts(String ref, int min) {
-        String r = ref == null ? "" : ref.strip();
-        String[] p = r.split("/");
-        if (p.length < min || p.length > 3 || Arrays.stream(p).anyMatch(x -> !x.matches("[A-Za-z0-9_.-]{1,80}")))
-            throw new ActionException("VAULT.BAD_REF", "'" + ref + "' is not a credential reference", REF_FIX);
-        return p;
+        // one naming rule with One CommandCenter, the runner and validate (RU-028, RU-060)
+        return VaultNames.check(ref, min, 3);
     }
 
     /** The new expiry date: a date (yyyy-MM-dd), or today plus a number of days; null when neither is given. */
@@ -45,16 +42,16 @@ public final class VaultPackage {
     }
 
     @Action(id = "save_credential", name = "Save credential value", category = "Credential vault",
-            description = "Store a new value of a credential attribute in One CommandCenter's vault, for example the new password after a reset, and optionally its new expiry date. Needs Settings > Agents may save credentials and permission to change the credential for the user the run runs as.",
+            description = "Store a new value of a credential attribute in One CommandCenter's vault, for example the new password after a reset, and optionally its new expiry date. The expiry date belongs to the whole credential: setting it here changes it for every attribute of that credential. Needs Settings > Agents may save credentials and permission to change the credential for the user the run runs as.",
             panel = "credential, value | [Set the expiry date: expires, expires_in_days]")
     @Output(name = "expires", type = OoaType.STRING, description = "The credential's expiry date (yyyy-MM-dd), or empty when it has none.")
     @Output(name = "days_left", type = OoaType.NUMBER, description = "Days until it expires; empty when it has no expiry date.")
     public Map<String, Object> saveCredential(ActionContext ctx,
             @Input(name = "credential", type = OoaType.STRING, description = "Where to store it: vault folder/credential/attribute, e.g. finance/sap-login/password.") String credential,
             @Input(name = "value", type = OoaType.CREDENTIAL, description = "The new value: a Credential variable or a vault reference, never typed text.") Object value,
-            @Input(name = "expires", type = OoaType.STRING, required = false, description = "The credential's new expiry date, yyyy-MM-dd. Empty: unchanged.") String expires,
+            @Input(name = "expires", type = OoaType.STRING, required = false, description = "The credential's new expiry date, yyyy-MM-dd, for all its attributes. Empty: unchanged.") String expires,
             @Input(name = "expires_in_days", type = OoaType.NUMBER, required = false, min = 1, max = 3650,
-                    description = "Or: the credential expires this many days from today (used when expires is empty).") Integer expiresInDays) {
+                    description = "Or: the credential (all its attributes) expires this many days from today (used when expires is empty).") Integer expiresInDays) {
         String[] p = parts(credential, 3);
         if (!(value instanceof SecureString s))
             throw new ActionException("VAULT.NO_SECRET", "Input 'value' must be a Credential, so nothing was saved",
@@ -72,6 +69,14 @@ public final class VaultPackage {
         if (exp != null) req.put("expires", exp);
         Map<String, Object> r = w.apply(req);
         ctx.info("Saved a new value of " + String.join("/", p) + (exp != null ? ", expires " + exp : ""));
+        // RU-064: the date is the credential's, not the attribute's; say so, so a past test date on one attribute is
+        // not a surprise on the others
+        if (exp != null) {
+            String whole = p[0] + "/" + p[1];
+            if (LocalDate.parse(exp).isBefore(LocalDate.now()))
+                ctx.warn("The expiry date " + exp + " is in the past: every attribute of " + whole + " now counts as expired.");
+            else ctx.info("The expiry date applies to every attribute of " + whole + ".");
+        }
         return Out.of("expires", r.get("expires") == null ? "" : r.get("expires"), "days_left", r.get("days_left"));
     }
 

@@ -14,15 +14,17 @@ const ideas = [
   { ...base, id: "i2", title: "Reconcile bank statements", submitted_by: "me", mine: true, votes: 1, voted: true },
 ];
 
-function server(canManage: boolean) {
+function server(canManage: boolean, start = ideas) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
-  const list = ideas.map((i) => ({ ...i }));
+  const list = start.map((i) => ({ ...i }));
   const f = (async (url: string, init: RequestInit) => {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method: init.method ?? "GET", url, body });
     if (url === "/api/ideas" && (init.method ?? "GET") === "GET")
       return new Response(JSON.stringify({ ideas: list, can_manage: canManage, statuses: ["submitted", "assessing", "approved", "building", "live", "rejected", "on_hold"] }), { status: 200 });
     if (url === "/api/ideas/i1/vote") { list[0].votes++; list[0].voted = true; return new Response(JSON.stringify(list[0]), { status: 200 }); }
+    if (url === "/api/repo") return new Response(JSON.stringify({ bots: [{ path: "Finance/Post.flow.json" }, { path: "Finance/Close month.flow.json" }, { path: "Finance/notes.txt" }] }), { status: 200 });
+    if (url === "/api/ideas/i1" && init.method === "PUT") return new Response(JSON.stringify({ ...list[0], ...body }), { status: 200 });
     if (url === "/api/ideas" && init.method === "POST") return new Response(JSON.stringify({ ...base, ...body, id: "i3", submitted_by: "me", mine: true }), { status: 200 });
     return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
   }) as typeof fetch;
@@ -89,4 +91,25 @@ describe("Automation ideas page", () => {
     expect(put.url).toBe("/api/ideas/i1");
     expect(put.body).toMatchObject({ status: "building", rules_score: 5 });
   });
+
+  it("picks the agent built from the repository's agents by name (RU-081)", async () => {
+    const { calls } = await show(true);
+    fireEvent.click(screen.getByText("Post supplier invoices"));
+    const dialog = await screen.findByRole("dialog");
+    const box = await within(dialog).findByRole("combobox", { name: "Agent built" }) as HTMLInputElement;
+    expect(box.value).toBe("Post");
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "close" } });
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringContaining("Close month")]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save" })); });
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ bot_path: "Finance/Close month.flow.json" });
+  });
+
+  it("names the real button when there are no ideas (RU-076)", async () => {
+    const s = server(false, []);
+    render(<HelpProvider><Ideas api={s.api} onNotice={() => {}} /></HelpProvider>);
+    expect(await screen.findByText("No ideas yet. Suggest one with Create idea.")).toBeTruthy();
+  });
 });
+

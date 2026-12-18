@@ -3634,7 +3634,7 @@ public final class ControlRoom {
 
     public void createLocker(User by, String name, String description, Object consumers, String ip) {
         if (!can(by, "lockers.manage") && !can(by, "lockers.own")) throw denied("create lockers");
-        if (name == null || !NAME.matcher(name).matches()) throw new OoaException("CR.BAD_INPUT", "Vault folder names use letters, digits, . _ -");
+        if (name == null || !NAME.matcher(name).matches()) throw new OoaException("CR.BAD_INPUT", com.oneofficeautomation.sdk.VaultNames.RULE, com.oneofficeautomation.sdk.VaultNames.fix());
         List<String> cons = csv(consumers);
         for (String c : cons) teams.checkPrincipal(c);
         db.update("INSERT INTO lockers (name, description, owners, consumers, created_by) VALUES (?,?,?,?,?)", name, description, by.username(), String.join(",", cons), by.username());
@@ -3680,7 +3680,7 @@ public final class ControlRoom {
         Map<String, Object> l = db.one("SELECT * FROM lockers WHERE name = ?", locker);
         if (l == null) throw notFound("Vault folder");
         if (!canChangeCredential(by, l, name)) throw denied("change this credential");
-        if (!NAME.matcher(name == null ? "" : name).matches() || !NAME.matcher(attribute == null ? "" : attribute).matches()) throw new OoaException("CR.BAD_INPUT", "Credential and attribute names use letters, digits, . _ -");
+        if (!NAME.matcher(name == null ? "" : name).matches() || !NAME.matcher(attribute == null ? "" : attribute).matches()) throw new OoaException("CR.BAD_INPUT", com.oneofficeautomation.sdk.VaultNames.RULE, com.oneofficeautomation.sdk.VaultNames.fix());
         if (value == null || value.isEmpty()) throw new OoaException("CR.BAD_INPUT", "The value is empty");
         String ref = locker + "/" + name + "/" + attribute;
         if (vaultAdmin.userProvided(locker, name, attribute)) throw new OoaException("CR.BAD_INPUT", "'" + attribute + "' is user-provided: each person stores their own value (My value)");

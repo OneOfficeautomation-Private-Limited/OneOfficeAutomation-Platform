@@ -324,6 +324,16 @@ function Requests({ api, requests, onSaved }: { api: CrApi; requests: VaultReque
   );
 }
 
+/** The one vault naming rule (RU-028, RU-060): the same as One CommandCenter, the runner and validate check. */
+export const VAULT_NAME = /^[A-Za-z0-9_.-]{1,80}$/;
+export const VAULT_NAME_RULE = "Letters, digits, . _ and - (no spaces, at most 80). Agents use it in folder/credential/attribute.";
+/** What is wrong with a vault name as it is being typed, or "" when it is right or still empty. */
+export function vaultNameProblem(v: string): string {
+  const t = v.trim();
+  if (!t || VAULT_NAME.test(t)) return "";
+  return /\s/.test(t) ? "No spaces: use - or _ instead." : t.length > 80 ? "At most 80 characters." : "Only letters, digits, . _ and - are allowed.";
+}
+
 /** Create credential: a folder, a name and its attributes, each with a value or left for each person to fill in. */
 function CreateCredential({ api, folders, onClose, onCreated }: { api: CrApi; folders: VaultFolder[]; onClose: () => void; onCreated: (t: string) => void }) {
   const [folder, setFolder] = useState(folders[0]?.name ?? "");
@@ -333,7 +343,8 @@ function CreateCredential({ api, folders, onClose, onCreated }: { api: CrApi; fo
   const [attrs, setAttrs] = useState<{ attribute: string; value: string; own: boolean }[]>([{ attribute: "username", value: "", own: false }, { attribute: "password", value: "", own: false }]);
   const [error, setError] = useState<string | null>(null);
   const set = (i: number, patch: Partial<(typeof attrs)[number]>) => setAttrs(attrs.map((a, j) => j === i ? { ...a, ...patch } : a));
-  const ok = /^[A-Za-z0-9_.-]{1,120}$/.test(name.trim()) && attrs.length > 0 && attrs.every((a) => /^[A-Za-z0-9_.-]{1,80}$/.test(a.attribute.trim()) && (a.own || a.value));
+  const ok = VAULT_NAME.test(name.trim()) && attrs.length > 0 && attrs.every((a) => VAULT_NAME.test(a.attribute.trim()) && (a.own || a.value));
+  const badAttr = attrs.map((a) => vaultNameProblem(a.attribute)).find((x) => x);
   const create = async () => {
     try {
       const shared = attrs.filter((a) => !a.own);
@@ -350,7 +361,7 @@ function CreateCredential({ api, folders, onClose, onCreated }: { api: CrApi; fo
       {error && <p className="st-alert" role="alert">{error}</p>}
       <div className="cc-grid2">
         <Field label="Vault folder">{(id) => <Select id={id} value={folder} onChange={(e) => setFolder(e.target.value)} options={folders.map((x) => ({ value: x.name, label: x.name }))} />}</Field>
-        <Field label="Credential name">{(id) => <TextInput id={id} value={name} placeholder="vendor_api" maxLength={120} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label="Credential name" hint={vaultNameProblem(name) || VAULT_NAME_RULE}>{(id) => <TextInput id={id} value={name} placeholder="vendor_api" maxLength={80} aria-invalid={!!vaultNameProblem(name)} onChange={(e) => setName(e.target.value)} />}</Field>
       </div>
       <div className="cc-grid2">
         <Field label="Description">{(id) => <TextInput id={id} value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} />}</Field>
@@ -362,7 +373,7 @@ function CreateCredential({ api, folders, onClose, onCreated }: { api: CrApi; fo
         <tbody>
           {attrs.map((a, i) => (
             <tr key={i}>
-              <td><TextInput aria-label={"Attribute " + (i + 1)} value={a.attribute} maxLength={80} onChange={(e) => set(i, { attribute: e.target.value })} /></td>
+              <td><TextInput aria-label={"Attribute " + (i + 1)} value={a.attribute} maxLength={80} aria-invalid={!!vaultNameProblem(a.attribute)} onChange={(e) => set(i, { attribute: e.target.value })} /></td>
               <td><TextInput type="password" autoComplete="new-password" aria-label={"Value of attribute " + (i + 1)} value={a.value} disabled={a.own}
                 placeholder={a.own ? "each person fills in their own" : ""} onChange={(e) => set(i, { value: e.target.value })} /></td>
               <td><input type="checkbox" aria-label={"Attribute " + (i + 1) + " is each person's own"} checked={a.own} onChange={(e) => set(i, { own: e.target.checked, value: "" })} /></td>
@@ -371,6 +382,7 @@ function CreateCredential({ api, folders, onClose, onCreated }: { api: CrApi; fo
           ))}
         </tbody>
       </table>
+      {badAttr && <p className="st-alert" role="alert">Attribute names: {badAttr}</p>}
       <Button kind="plain" onClick={() => setAttrs([...attrs, { attribute: "", value: "", own: false }])}>Add attribute</Button>
       <p className="st-muted">Agents refer to an attribute as {folder || "folder"}/{name || "credential"}/attribute. Values are masked and never shown again; mark a value as not secret in the credential's details afterwards. Each person's own values appear in their My requests.</p>
     </Dialog>
@@ -573,9 +585,9 @@ function CreateFolder({ api, onClose, onCreated }: { api: CrApi; onClose: () => 
   return (
     <Dialog open title="Create vault folder" width={520} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!name.trim()} onClick={() => api.createVaultFolder(name.trim(), description, consumers).then(() => onCreated("Created the vault folder " + name.trim() + "; you are its owner."), (e) => setError(message(e)))}>Create vault folder</Button></>}>
+      <Button kind="primary" disabled={!VAULT_NAME.test(name.trim())} onClick={() => api.createVaultFolder(name.trim(), description, consumers).then(() => onCreated("Created the vault folder " + name.trim() + "; you are its owner."), (e) => setError(message(e)))}>Create vault folder</Button></>}>
       {error && <PageError text={error} />}
-      <Field label="Name">{(id) => <TextInput id={id} value={name} placeholder="finance" onChange={(e) => setName(e.target.value)} />}</Field>
+      <Field label="Name" hint={vaultNameProblem(name) || VAULT_NAME_RULE}>{(id) => <TextInput id={id} value={name} placeholder="finance" maxLength={80} aria-invalid={!!vaultNameProblem(name)} onChange={(e) => setName(e.target.value)} />}</Field>
       <Field label="Description">{(id) => <TextInput id={id} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
       <Field label="Consumers: their agents may use it">{(id) => <PrincipalPicker id={id} label="Consumers" source={who} value={consumers} onChange={setConsumers} />}</Field>
     </Dialog>
