@@ -420,7 +420,7 @@ public final class Values {
      */
     public static String safeRepr(Object v, java.util.Collection<String> secrets) {
         String s = JsonLite.write(toDisplay(v));
-        if (secrets != null) for (String sec : secrets) if (sec != null && !sec.isEmpty()) s = s.replace(sec, SecureString.MASK);
+        s = com.oneofficeautomation.sdk.SecretMask.apply(s, secrets);   // RU-019
         return s.length() <= 200 ? s : s.substring(0, 197) + "...";
     }
 
