@@ -2422,7 +2422,14 @@ public final class Runner {
                     throw new ActionException("ACTION.OUTPUT_MISSING", "Action did not return output '" + e.getKey() + "'", "Update the toolkit; it did not return an output it declares.");
                 Object v = result.get(e.getKey());
                 if (v instanceof SecureString s) { secrets.add(s.reveal()); secureValues.add(s); }
-                Object stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v));
+                Object stored;
+                try { stored = scope.set(String.valueOf(e.getValue()), Values.toJsonable(v) == v ? v : normalise(v)); }
+                catch (OoaException te) {
+                    // RU-043: say which output went where, and what it is (a Table, not a Dictionary)
+                    if (!"VAR.TYPE_MISMATCH".equals(te.code())) throw te;
+                    throw new OoaException(te.code(), "Output '" + e.getKey() + "' is a " + Values.typeName(v) + ", which variable '" + e.getValue() + "' cannot hold: " + te.getMessage(),
+                            "Store it in a variable of type " + Values.typeName(v) + ", or change the type of '" + e.getValue() + "'.", false, null);
+                }
                 emit("variable.set", String.valueOf(step.get("id")), data("name", e.getValue(), "value", repr(String.valueOf(e.getValue()), stored)));
             }
         }

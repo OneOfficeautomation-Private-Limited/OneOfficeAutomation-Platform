@@ -748,7 +748,15 @@ public final class GenAiPackage {
         Map<?, ?> conf = rate && m.get("confidence") instanceof Map<?, ?> cc ? cc : Map.of();
         Map<String, Object> out = new LinkedHashMap<>();
         for (String f : fields.keySet()) out.put(f, values.get(f));
-        if (!rate) return Map.of("fields", out);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("fields", out);
+        if (!rate) {
+            // RU-015: every listed output is filled, so a step may store any of them: without min_confidence there is no rating
+            r.put("confidence", new LinkedHashMap<>());
+            r.put("needs_review", false);
+            r.put("validation", null);
+            return r;
+        }
         Map<String, Object> sure = new LinkedHashMap<>();
         boolean review = false;
         for (String f : fields.keySet()) {
@@ -757,11 +765,9 @@ public final class GenAiPackage {
             sure.put(f, c);
             if (c.doubleValue() < minConfidence) review = true;
         }
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("fields", out);
         r.put("confidence", sure);
         r.put("needs_review", review);
-        if (review) r.put("validation", Map.of("fields", out, "confidence", sure, "min_confidence", BigDecimal.valueOf(minConfidence)));
+        r.put("validation", review ? Map.of("fields", out, "confidence", sure, "min_confidence", BigDecimal.valueOf(minConfidence)) : null);
         return r;
     }
 

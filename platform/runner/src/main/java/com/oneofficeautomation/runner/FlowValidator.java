@@ -231,6 +231,15 @@ public final class FlowValidator {
             for (ActionSpec.OutputSpec o : spec.outputs()) outputs.add(o.name());
             for (String o : out.keySet()) if (!outputs.contains(o)) p.add(sid, "out/" + o, act + " has no output '" + o + "'",
                     "Outputs: " + (outputs.isEmpty() ? "none" : String.join(", ", new TreeSet<>(outputs))) + ".");
+            // RU-043: an output whose type the variable always refuses (a Table into a List) is found here, not when the step has run
+            for (ActionSpec.OutputSpec o : spec.outputs()) {
+                if (!(out.get(o.name()) instanceof String var) || !declared.containsKey(var)) continue;
+                OoaType vt;
+                try { vt = OoaType.fromFlowName(String.valueOf(declared.get(var).get("type"))); } catch (IllegalArgumentException e) { continue; }
+                if (OutputTypes.refused(o.type(), vt))
+                    p.add(sid, "out/" + o.name(), "Output '" + o.name() + "' of " + act + " is a " + o.type().flowName() + ", which " + vt.flowName() + " variable '" + var + "' cannot hold",
+                            "Store it in a " + o.type().flowName() + " variable" + (o.type() == OoaType.TABLE ? " (or a Dictionary)" : "") + ", or change the type of '" + var + "'.");
+            }
         }
         return problems;
     }
