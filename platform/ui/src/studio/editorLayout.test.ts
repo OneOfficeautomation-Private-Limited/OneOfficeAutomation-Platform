@@ -12,7 +12,7 @@ const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => 
 const value = (selector: string, prop: string) => {
   let found: string | undefined;
   for (const r of rules) if (r.sels.includes(selector)) {
-    const m = new RegExp("(?:^|;|\\s)" + prop.replace(/[-]/g, "\\-") + "\\s*:\\s*([^;]+)").exec(r.body);
+    const m = new RegExp("(?:^|;|\\s)" + prop.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") + "\\s*:\\s*([^;]+)").exec(r.body);
     if (m) found = m[1].trim();
   }
   return found;
