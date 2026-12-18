@@ -306,7 +306,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `BOOLEAN.BAD_FORMULA` | The formula '…' cannot be worked out: … | Check the formula; Help > Formulas lists what it may use. | packages |
 | `BOOLEAN.BAD_OPERATOR` | Unknown operator '…' | Use equal or not_equal. | packages |
 | `BOOLEAN.EMPTY` | The value is empty | Give a value, or choose what an empty value means. | packages |
-| `BOOLEAN.INVALID` | '…' is not a yes/no value<br>… is neither 1 nor 0 | Use true/false, yes/no or 1/0.<br>Use the non-zero rule, or check the number. | packages |
+| `BOOLEAN.INVALID` | '…' is not a yes/no value<br>… is neither 1 nor 0 | Use true/false, yes/no, y/n, on/off or 1/0.<br>Use true/false, yes/no or 1/0.<br>Use the non-zero rule, or check the number. | packages |
 
 ## BOX
 
@@ -640,7 +640,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `DATA.BAD_FILTER` | Unknown comparison '…' | Use =, !=, >, >=, <, <=, contains, starts_with, empty or not_empty.<br>Use one of the comparisons the step offers (equals, not_equals, contains, greater_than and so on). | modules/low-code, packages |
+| `DATA.BAD_FILTER` | Unknown comparison '…' | Use =, !=, >, >=, <, <=, contains, starts_with, empty or not_empty.<br>Use …. | modules/low-code, packages |
 | `DATA.BAD_NAME` | The name '…' is not allowed | Use letters, digits, spaces, - and _ in the name. | packages |
 | `DATA.BAD_OP` | Unknown operation … | Choose one of the operations the step offers. | packages |
 | `DATA.BAD_PATH` | Give the file's path in the bucket (up to 400 characters)<br>The path '…' is not allowed<br>The path leaves the bucket | Give a path inside the bucket, without .. or a leading /.<br>Use letters, digits, spaces and _ . ( ) @ + -, with / between folders. | modules/low-code, packages |
@@ -1024,7 +1024,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `EXPR.DIV_ZERO` | Division by zero | Check the divisor before dividing. | runner |
-| `EXPR.INVALID` | Unexpected character '…' at position … in: …<br>… in: …<br>Unknown function '…' | Check quotes and operators in the expression.<br>Correct the expression the message names; Help > Expressions lists the functions and their arguments.<br>Available: …, …. | runner |
+| `EXPR.INVALID` | The date format '…' has the code %…, which is not supported<br>Unexpected character '…' at position … in: …<br>… in: … | Use these codes: %Y %y %m %d %H %I %M %S %p %b %B %a %A %j %f %V %G %u %%; or write the pattern with letters, such as yyyy-MM-dd.<br>Check quotes and operators in the expression.<br>Correct the expression the message names; Help > Expressions lists the functions and their arguments. | runner |
 
 ## FEEDBACK
 
@@ -2444,7 +2444,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `VAULT.BAD_DATE` | '…' is not a date | Write the expiry date as yyyy-MM-dd, e.g. 2027-03-31. | packages |
-| `VAULT.BAD_REF` | Bad credential reference '…'<br>'…' is not a credential reference<br>Input '…' has a malformed vault reference | Use vault folder/credential/attribute, with letters, digits, . _ -<br>Use vault folder/credential or vault folder/credential/attribute.<br>Write it as vault folder/credential/attribute, e.g. finance/sap-login/password. | control-room, packages, runner |
+| `VAULT.BAD_REF` | Bad credential reference '…'<br>Input '…' has a malformed vault reference<br>'…': … | Use vault folder/credential/attribute, with letters, digits, . _ -<br>Use vault folder/credential or vault folder/credential/attribute.<br>Write it as {"$credential": "locker/credential/attribute"}. | control-room, runner, sdk |
 | `VAULT.DENIED` | You may not use vault folder '…'<br>Credentials are only available to running agents<br>'…requested_by…' may not use vault folder '…' | Ask the vault folder owner to add you as a consumer.<br>Read credentials from a step of a running agent, not from outside a run.<br>Ask the vault folder owner to add the user or role as a consumer. | control-room, modules/document-automation, runner |
 | `VAULT.EMPTY` | The new value is empty | Give the credential's new value. | control-room, packages |
 | `VAULT.EXTERNAL` | Vault folder '…' reads its values from a company vault<br>Unknown external vault provider …<br>Reading the external vault failed: … | Change the value in the company vault itself.<br>Use one of the providers the link offers: HashiCorp Vault, Azure Key Vault, AWS Secrets Manager, CyberArk, Delinea, BeyondTrust or ARCON.<br>Check the external vault's address and that the server can reach it; the message has the vault's answer. | control-room |
