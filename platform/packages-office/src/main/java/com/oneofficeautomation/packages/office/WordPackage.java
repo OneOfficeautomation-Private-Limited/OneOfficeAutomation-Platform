@@ -241,7 +241,14 @@ public final class WordPackage {
     static Integer savedPageCount(XWPFDocument d) {
         try {
             var p = d.getProperties().getExtendedProperties().getUnderlyingProperties();
-            return p != null && p.isSetPages() && p.getPages() > 0 ? p.getPages() : null;
+            if (p == null || !p.isSetPages() || p.getPages() <= 0) return null;
+            // review of RU-051: the count is only right when the word processor itself saved the file last: a file written by
+            // a program (this product's own library included) keeps an old count, so it is not used then
+            String app = p.isSetApplication() ? p.getApplication() : "";
+            if (app == null || app.isBlank() || app.toLowerCase(Locale.ROOT).contains("poi")) return null;
+            // and a file with more stored page breaks than the saved count was changed after that save
+            if (pages(d, "breaks").count() > p.getPages()) return null;
+            return p.getPages();
         } catch (RuntimeException e) { return null; }
     }
 
@@ -375,7 +382,10 @@ public final class WordPackage {
         // RU-051: a one-page document Word saved has no page-break markers, but Word wrote its page count in the file's properties
         if ("layout".equalsIgnoreCase(pageBreaks == null ? "" : pageBreaks.strip()) && !hasLayout(doc)) {
             Integer saved = savedPageCount(doc);
-            if (saved != null) return Map.of("pages", BigDecimal.valueOf(saved), "counted_from", "layout");
+            if (saved != null) {
+                ctx.info("No page layout is stored in the file; the page count is the one saved with the file when it was last saved by the word processor.");
+                return Map.of("pages", BigDecimal.valueOf(saved), "counted_from", "layout");
+            }
             throw new ActionException("WORD.NO_LAYOUT", "The file holds no page layout: Word has not saved it since it was made or last changed by a program, so where its pages end is not stored",
                     "Use page_breaks auto or breaks to count from the page and section breaks in the file, or open and save it in Word once.");
         }

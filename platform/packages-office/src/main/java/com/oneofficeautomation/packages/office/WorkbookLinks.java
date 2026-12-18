@@ -26,10 +26,17 @@ final class WorkbookLinks {
     private WorkbookLinks() {}
 
     private static final Pattern MARKER = Pattern.compile("\\[(\\d+)\\]");
+    /**
+     * Review of RU-049: [n] as an external reference, [1]Sheet!A1, '[1]My sheet'!A1 or [1]!Name: not after a name or a
+     * bracket (Sales[2024], Sales[[#Headers],[2024]] are table references) and followed by a sheet name or !.
+     */
+    static final Pattern EXTERNAL = Pattern.compile("(?<![\\p{L}\\p{N}_.\\]\\[@#])\\[(\\d+)\\](?=[!\\p{L}\\p{N}_.'])");
     private static final Pattern BOOK = Pattern.compile("\\[([^\\]]+)\\]");
 
     /** RU-048: the name as people write it: %20 and the like decoded; a + stays a +. */
     static String display(String stored) {
+        if (stored != null && stored.regionMatches(true, 0, "file:///", 0, 8)) stored = stored.substring(stored.length() > 9 && stored.charAt(9) == ':' ? 8 : 7);
+        else if (stored != null && stored.regionMatches(true, 0, "file://", 0, 7)) stored = stored.substring(7);
         if (stored == null || stored.indexOf('%') < 0) return stored;
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         for (int i = 0; i < stored.length(); ) {
@@ -51,13 +58,29 @@ final class WorkbookLinks {
     /** The name as the file keeps it: a valid relationship target (spaces and other characters %-encoded, \ as /). */
     static String stored(String name) {
         String n = name.strip().replace('\\', '/');
-        StringBuilder sb = new StringBuilder();
+        // review: an absolute path is kept as a file:/// address, the form the spreadsheet program writes
+        String prefix = n.matches("^[A-Za-z]:/.*") ? "file:///" : n.startsWith("/") ? "file://" : "";
+        StringBuilder sb = new StringBuilder(prefix);
         for (byte x : n.getBytes(StandardCharsets.UTF_8)) {
             int c = x & 0xff;
             if (c < 0x80 && (Character.isLetterOrDigit(c) || "-._~/:@!$&'()*+,;=".indexOf(c) >= 0)) sb.append((char) c);
             else sb.append('%').append(String.format("%02X", c));
         }
         return sb.toString();
+    }
+
+    /**
+     * Review of RU-047: a link target the spreadsheet program can follow: a file name (next to this workbook) or an
+     * absolute path; a network share (\\\\server or //server) or a path that climbs out with .. is refused.
+     */
+    static void checkTarget(String name) {
+        String n = name.strip().replace('\\', '/');
+        if (n.startsWith("//"))
+            throw new com.oneofficeautomation.sdk.ActionException("EXCEL.BAD_LINK", "A link to a network share (" + name.strip() + ") is not made",
+                    "Copy the workbook to a drive of this computer, or map the share to a drive letter, and link that path.");
+        for (String part : n.split("/")) if (part.equals(".."))
+            throw new com.oneofficeautomation.sdk.ActionException("EXCEL.BAD_LINK", "The link '" + name.strip() + "' climbs out of the folder with ..",
+                    "Give the workbook's file name when it is in the same folder, or its full path such as C:/data/Prices.xlsx.");
     }
 
     /** True when a linked name (stored or shown) refers to the wanted path or file name; file names compare without case. */
@@ -96,9 +119,10 @@ final class WorkbookLinks {
 
     /** True when a formula or a defined name still refers to the link at this 0-based position. */
     static boolean inUse(XSSFWorkbook wb, int index) {
-        String marker = "[" + (index + 1) + "]", name = wb.getExternalLinksTable().get(index).getLinkedFileName();
+        String number = String.valueOf(index + 1), name = wb.getExternalLinksTable().get(index).getLinkedFileName();
         for (String f : formulas(wb)) {
-            if (f.contains(marker)) return true;
+            Matcher e = EXTERNAL.matcher(f);
+            while (e.find()) if (e.group(1).equals(number)) return true;
             Matcher m = BOOK.matcher(f);
             while (m.find()) if (same(m.group(1), name)) return true;
         }
@@ -147,7 +171,7 @@ final class WorkbookLinks {
 
     static String renumber(String formula, int removed) {
         if (formula == null) return null;
-        Matcher m = MARKER.matcher(formula);
+        Matcher m = EXTERNAL.matcher(formula);   // only external references, never a table's [2024] column
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
             int k = Integer.parseInt(m.group(1));
@@ -162,7 +186,9 @@ final class WorkbookLinks {
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
             int at = MARKER.matcher(m.group()).matches() ? -1 : find(wb, m.group(1));
-            String rep = at < 0 ? m.group() : "[" + wb.getExternalLinksTable().get(at).getLinkedFileName() + "]";
+            String linked = at < 0 ? null : wb.getExternalLinksTable().get(at).getLinkedFileName();
+            // a path (file:///C:/...) cannot stand in square brackets in a formula: the link's number stands for it
+            String rep = at < 0 ? m.group() : "[" + (linked.contains(":") || linked.contains("/") ? String.valueOf(at + 1) : linked) + "]";
             m.appendReplacement(sb, Matcher.quoteReplacement(rep));
         }
         return m.appendTail(sb).toString();

@@ -272,8 +272,46 @@ class ExcelPropertiesTest {
     @Test void linkNamesAndNumbers() {
         assertEquals("Prices 2025.xlsx", WorkbookLinks.display("Prices%202025.xlsx"));
         assertEquals("a+b.xlsx", WorkbookLinks.display("a+b.xlsx"));
-        assertEquals("C:/data/Prices%202025.xlsx", WorkbookLinks.stored("C:\\data\\Prices 2025.xlsx"));
+        assertEquals("file:///C:/data/Prices%202025.xlsx", WorkbookLinks.stored("C:\\data\\Prices 2025.xlsx"));
+        assertEquals("C:/data/Prices 2025.xlsx", WorkbookLinks.display("file:///C:/data/Prices%202025.xlsx"));
+        assertEquals("Prices%202025.xlsx", WorkbookLinks.stored("Prices 2025.xlsx"), "a file name alone stays as it is");
         assertEquals("[1]S!A1+[2]T!B2", WorkbookLinks.renumber("[1]S!A1+[3]T!B2", 2));
+        // review: table columns named with numbers are not link numbers
+        assertEquals("SUM(Sales[2024])+'[1]My sheet'!A1+[1]!Rate+Sales[[#Headers],[2025]]+Sales[@[2026]]",
+            WorkbookLinks.renumber("SUM(Sales[2024])+'[2]My sheet'!A1+[2]!Rate+Sales[[#Headers],[2025]]+Sales[@[2026]]", 1));
+        assertEquals("Sales[[2]:[3]]", WorkbookLinks.renumber("Sales[[2]:[3]]", 1));
+    }
+
+    /** Review of RU-047: network shares and .. are refused; a full path is kept as file:/// and formulas still find it. */
+    @Test void linkTargetsAreCheckedAndFullPathsKept() throws Exception {
+        assertEquals("EXCEL.BAD_LINK", code(() -> xl.addLink(ctx, "\\\\server\\share\\Prices.xlsx", "excel")));
+        assertEquals("EXCEL.BAD_LINK", code(() -> xl.addLink(ctx, "//server/share/Prices.xlsx", "excel")));
+        assertEquals("EXCEL.BAD_LINK", code(() -> xl.addLink(ctx, "../other/Prices.xlsx", "excel")));
+        assertEquals(List.of(), xl.getLinks(ctx, "excel").get("links"), "nothing was linked");
+        Path full = dir.resolve("Prices 2025.xlsx").toAbsolutePath();
+        try (XSSFWorkbook other = new XSSFWorkbook(); OutputStream o = Files.newOutputStream(full)) {
+            other.createSheet("P").createRow(0).createCell(0).setCellValue(7);
+            other.write(o);
+        }
+        assertEquals(1, n(xl.addLink(ctx, full.toString(), "excel").get("number")));
+        XSSFWorkbook wb = (XSSFWorkbook) session().wb;
+        assertTrue(wb.getExternalLinksTable().get(0).getLinkedFileName().startsWith("file:///"), wb.getExternalLinksTable().get(0).getLinkedFileName());
+        assertEquals(List.of(full.toString().replace('\\', '/')), xl.getLinks(ctx, "excel").get("links"));
+        xl.setFormula(ctx, "F2", "='[Prices 2025.xlsx]P'!A1*2", "Data", "excel");
+        assertTrue(((org.apache.poi.xssf.usermodel.XSSFCell) data().getRow(1).getCell(5)).getCTCell().getF().getStringValue().contains("[1]"));
+    }
+
+    /** Review of RU-049: breaking a link leaves a table reference with a number for a column name as it was. */
+    @Test void breakingALinkKeepsTableColumnNumbers() throws Exception {
+        assertEquals(1, n(xl.addLink(ctx, "Old.xlsx", "excel").get("number")));
+        assertEquals(2, n(xl.addLink(ctx, "Rates.xlsx", "excel").get("number")));
+        xl.setFormula(ctx, "G2", "=[Rates.xlsx]R!A1*2", "Data", "excel");
+        org.apache.poi.xssf.usermodel.XSSFCell c = (org.apache.poi.xssf.usermodel.XSSFCell) data().getRow(1).getCell(6);
+        // as the spreadsheet program writes it: a table column named 2 next to link 2 by number
+        c.getCTCell().getF().setStringValue("SUM(Sales[2])+[2]R!A1*2");
+        assertEquals(0, n(xl.breakLinks(ctx, "excel", "Old.xlsx").get("count")), "no formula used Old.xlsx; the unused link goes");
+        assertEquals("SUM(Sales[2])+[1]R!A1*2", c.getCTCell().getF().getStringValue());
+        assertEquals(List.of("Rates.xlsx"), xl.getLinks(ctx, "excel").get("links"));
     }
 
     /** RU-050 and RU-052: fill counts both ways; a blank cell at a row's end is not a column. */
@@ -286,6 +324,10 @@ class ExcelPropertiesTest {
         List<Object> recs = new ArrayList<>();
         xl.rows(ctx, "Data", null, true, "excel", "value", true).forEach(recs::add);
         assertEquals(Set.of("Name", "Amount", "Status"), ((Map<?, ?>) recs.get(0)).keySet(), String.valueOf(recs.get(0)));
+        // a value further right in one row keeps that column for every row
+        data().getRow(3).createCell(4).setCellValue("note");
+        Map<String, Object> all = xl.getAllCells(ctx, "Data", true, "excel");
+        assertEquals(List.of("Name", "Amount", "Status", "Column4", "Column5"), ((Map<?, ?>) all.get("table")).get("columns"));
     }
 
     @Test void breakOneLinkAndChangeLink() throws Exception {

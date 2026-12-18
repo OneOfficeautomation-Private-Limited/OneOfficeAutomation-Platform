@@ -663,10 +663,13 @@ public final class ExcelPackage {
                 if (!includeHidden && sh.isColumnHidden(c)) continue;
                 vals.add(read(row.getCell(c), ev, readAs, fmt));
             }
-            // RU-052: a cell that exists but is blank (formatted, or emptied) at a row's end is not a column of data
-            while (!vals.isEmpty() && (vals.get(vals.size() - 1) == null || "".equals(vals.get(vals.size() - 1)))) vals.remove(vals.size() - 1);
             grid.add(vals);
         }
+        // RU-052: columns after the last one with a value in any row (blank cells left by formatting or clearing) are
+        // not columns of data; a blank cell inside the data keeps its place, so ColumnN names stay the same
+        int used = 0;
+        for (List<Object> r : grid) for (int i = r.size() - 1; i >= used; i--) if (r.get(i) != null && !"".equals(r.get(i))) { used = i + 1; break; }
+        for (List<Object> r : grid) while (r.size() > used) r.remove(r.size() - 1);
         Map<String, Object> t = toTable(grid, hdr, keepBlankRows);
         return Map.of("table", t, "row_count", BigDecimal.valueOf(((List<?>) t.get("rows")).size()));
     }
@@ -3536,10 +3539,11 @@ public final class ExcelPackage {
     @Output(name = "number", type = OoaType.NUMBER, description = "The link's number in the workbook (1 for the first link); the same number when the workbook was linked already.")
     public Map<String, Object> addLink(ActionContext ctx,
             @Input(name = "workbook", type = OoaType.STRING, example = "Prices 2025.xlsx",
-                    description = "The other workbook's file name or path, written the way formulas will name it in square brackets.") String workbook,
+                    description = "The other workbook's file name (in the same folder) or full path; formulas name it by its file name in square brackets. Network shares and paths with .. are refused.") String workbook,
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"excel\"", description = "Workbook session.") String session) {
         XSSFWorkbook wb = xlsx(session(ctx, session), "Linking workbooks");
         if (workbook == null || workbook.isBlank()) throw new ActionException("EXCEL.BAD_LINK", "The workbook to link is empty", "Give the other workbook's file name, e.g. Prices.xlsx.");
+        WorkbookLinks.checkTarget(workbook);
         org.apache.poi.ss.usermodel.Workbook values = null;   // the other workbook's values, when it is there to read
         try {
             Path f = ctx.resolvePath(workbook.strip());
@@ -3596,6 +3600,7 @@ public final class ExcelPackage {
             @Input(name = "session", type = OoaType.STRING, required = false, defaultValue = "\"excel\"", description = "Workbook session.") String session) {
         XSSFWorkbook wb = xlsx(session(ctx, session), "Changing workbook links");
         if (newLink == null || newLink.isBlank()) throw new ActionException("EXCEL.BAD_LINK", "The new link is empty", "Give the path of the new source workbook.");
+        WorkbookLinks.checkTarget(newLink);
         int n = 0;
         String stored = WorkbookLinks.stored(newLink);   // RU-048: a valid target even with spaces
         for (ExternalLinksTable t : wb.getExternalLinksTable()) if (sameLink(t.getLinkedFileName(), oldLink)) { t.setLinkedFileName(stored); n++; }

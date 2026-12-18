@@ -93,11 +93,38 @@ class WordPagesTest {
         try (XWPFDocument d = new XWPFDocument(); OutputStream out = Files.newOutputStream(dir.resolve("saved.docx"))) {
             d.createParagraph().createRun().setText("one page");
             d.getProperties().getExtendedProperties().getUnderlyingProperties().setPages(1);
+            d.getProperties().getExtendedProperties().getUnderlyingProperties().setApplication("Microsoft Office Word");
             d.write(out);
         }
         ActionContext ctx = OfficeTestSupport.ctx(dir);
         WordPackage w = new WordPackage();
         w.open(ctx, "saved.docx", false, "word");
         assertEquals(Map.of("pages", BigDecimal.ONE, "counted_from", "layout"), w.pageCount(ctx, "layout", "word"));
+    }
+
+    /** Review of RU-051: a saved count that a program made stale is not used. */
+    @Test void aStaleSavedPageCountIsNotUsed() throws Exception {
+        Path dir = Files.createTempDirectory("ooa-word-pages4");
+        try (XWPFDocument d = new XWPFDocument(); OutputStream out = Files.newOutputStream(dir.resolve("grown.docx"))) {
+            d.createParagraph().createRun().setText("page one");
+            for (int i = 2; i <= 3; i++) { var r = d.createParagraph().createRun(); r.addBreak(org.apache.poi.xwpf.usermodel.BreakType.PAGE); r.setText("page " + i); }
+            d.getProperties().getExtendedProperties().getUnderlyingProperties().setPages(1);   // saved when it had one page
+            d.getProperties().getExtendedProperties().getUnderlyingProperties().setApplication("Microsoft Office Word");
+            d.write(out);
+        }
+        try (XWPFDocument d = new XWPFDocument(); OutputStream out = Files.newOutputStream(dir.resolve("library.docx"))) {
+            d.createParagraph().createRun().setText("written by a program");
+            d.getProperties().getExtendedProperties().getUnderlyingProperties().setPages(1);   // the library's own name stays as Application
+            d.write(out);
+        }
+        ActionContext ctx = OfficeTestSupport.ctx(dir);
+        WordPackage w = new WordPackage();
+        w.open(ctx, "grown.docx", false, "word");
+        ActionException e = assertThrows(ActionException.class, () -> w.pageCount(ctx, "layout", "word"));
+        assertEquals("WORD.NO_LAYOUT", e.code());
+        assertEquals(BigDecimal.valueOf(3), w.pageCount(ctx, "breaks", "word").get("pages"));
+        w.close(ctx, "word", false);
+        w.open(ctx, "library.docx", false, "word");
+        assertEquals("WORD.NO_LAYOUT", assertThrows(ActionException.class, () -> w.pageCount(ctx, "layout", "word")).code());
     }
 }

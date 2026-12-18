@@ -630,14 +630,14 @@ public final class PdfPackage {
             @Input(name = "color", type = OoaType.STRING, required = false, defaultValue = "\"color\"", enumValues = {"color", "gray", "black_white"},
                     description = "color keeps the colours; gray gives greyscale; black_white gives 1-bit images, often best for OCR.") String colour,
             @Input(name = "pages", type = OoaType.STRING, required = false, example = "1,3,5-7", description = "Pages to convert, e.g. 1,3,5-7; every page when empty.") String pages,
-            @Input(name = "file_prefix", type = OoaType.STRING, required = false, description = "The {name} part of each image's file name; the PDF's name when empty.") String prefix,
+            @Input(name = "file_prefix", type = OoaType.STRING, required = false, description = "The {name} part of each image's file name; the PDF's name when empty. A name only: / and \\ are refused, so images stay in target_folder.") String prefix,
             @Input(name = "password", type = OoaType.CREDENTIAL, required = false, description = "Password for protected PDFs.") Object password,
             @Input(name = "jpeg_quality", type = OoaType.NUMBER, required = false, defaultValue = "90", min = 1, max = 100, visibleWhen = "format=jpg|tiff",
                     description = "JPEG quality from 1 (smallest file) to 100 (best picture); also used for TIFF with jpeg compression.") Integer jpegQuality,
             @Input(name = "tiff_compression", type = OoaType.STRING, required = false, defaultValue = "\"lzw\"", enumValues = {"lzw", "deflate", "packbits", "jpeg", "ccitt_g4", "none"}, visibleWhen = "format=tiff",
                     description = "TIFF compression: lzw and deflate are lossless; ccitt_g4 gives the smallest black-and-white files (pages are made black and white); jpeg suits photos.") String tiffCompression,
             @Input(name = "file_name_pattern", type = OoaType.STRING, required = false, defaultValue = "\"{name}_page{page}\"", example = "{name}-{page:000}",
-                    description = "Each image's file name without the extension: {name} is file_prefix (or the PDF's name), {page} the page number, {page:000} the page number padded to 3 digits. One file per page in every format.") String namePattern) {
+                    description = "Each image's file name without the extension: {name} is file_prefix (or the PDF's name), {page} the page number, {page:000} the page number padded to 3 digits. One file per page in every format. No / or \\: set target_folder for the folder.") String namePattern) {
         List<Object> out = new ArrayList<>();
         String fmt = imageFormat(format);
         org.apache.pdfbox.rendering.ImageType type = switch (colour == null ? "color" : colour.toLowerCase(Locale.ROOT)) {
