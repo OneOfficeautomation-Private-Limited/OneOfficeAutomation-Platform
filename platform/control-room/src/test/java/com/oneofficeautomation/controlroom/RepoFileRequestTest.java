@@ -52,7 +52,12 @@ class RepoFileRequestTest {
         assertEquals(1, ((Number) f.get("version")).intValue());
         assertEquals(1, ((Number) f.get("production_version")).intValue(), "the live version says the agent is deployed");
         assertEquals(1, ((Number) cr.runRequest(dev, run, "repo_file", Map.of("path", "Ops/Get.flow.json", "version", "production")).get("version")).intValue());
+        // a path with such a name and no checked-in item there is read as a file, as before (files may not take these names)
         OoaException none = assertThrows(OoaException.class, () -> cr.runRequest(dev, run, "repo_file", Map.of("path", "Ops/None.flow.json")));
-        assertTrue(none.code().endsWith("NOT_FOUND"), none.code());
+        assertEquals("CR.BAD_PATH", none.code());
+        // a plain file is read as before, a version given with it is left aside
+        Map<String, Object> plain = cr.runRequest(dev, run, "repo_file", Map.of("path", "Templates/rates.csv", "version", "production"));
+        assertEquals("text/csv", plain.get("content_type"));
+        assertNull(plain.get("version"));
     }
 }

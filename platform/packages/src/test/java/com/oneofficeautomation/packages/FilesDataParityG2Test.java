@@ -93,6 +93,11 @@ class FilesDataParityG2Test {
         assertEquals("FILE.NO_COMMAND_CENTER", assertThrows(ActionException.class,
                 () -> f.getFromCommandCenter(PackagesTestSupport.ctx(w, Map.of()), "Templates/rates.csv", null, true)).code());
         assertTrue(r.containsKey("version") && r.get("version") == null, "every listed output is returned, empty for a plain file");
+        // a version given for a plain file is not used, and the run log says so (RU-066)
+        List<String> logged = new ArrayList<>();
+        var logging = new ActionContext("run_test", "s1", "default", w, new HashMap<>(), new HashMap<>(Map.of("command_center", cc)), new AtomicBoolean(), List::of, (l, m) -> logged.add(l + ": " + m));
+        f.getFromCommandCenter(logging, "Templates/rates.csv", "in/", true, "production");
+        assertTrue(logged.stream().anyMatch(m -> m.startsWith("warning") && m.contains("not used")), String.valueOf(logged));
     }
 
     @Test void aCheckedInAgentFromOneCommandCenterWithItsVersions() throws Exception {

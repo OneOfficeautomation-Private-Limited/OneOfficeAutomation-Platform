@@ -573,6 +573,8 @@ public final class FilePackage {
         byte[] b = java.util.Base64.getDecoder().decode(String.valueOf(r.get("content")));
         try { Files.write(target, b); }
         catch (IOException e) { throw new ActionException("FILE.IO_ERROR", "Cannot write " + target + ": " + e.getMessage(), "Check that the folder exists and may be written."); }
+        if (version != null && !version.isBlank() && r.get("version") == null)
+            ctx.warn("Version " + version.strip() + " was not used: " + name + " is a file, not a checked-in agent, workflow or form, so its one copy was taken");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("path", target.toString());
         out.put("size", java.math.BigDecimal.valueOf(b.length));

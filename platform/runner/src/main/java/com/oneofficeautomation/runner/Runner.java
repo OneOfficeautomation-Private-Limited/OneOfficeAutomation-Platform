@@ -1103,6 +1103,11 @@ public final class Runner {
 
         @SuppressWarnings("unchecked")
         void execCore(Map<String, Object> step, String aid) {
+            // RU-022: a retry policy works on toolkit steps, Run subflow and Run agent; on other built-in steps it does
+            // nothing. Said in the run log (not refused), so agents saved with one keep running as before.
+            if (step.get("retry") != null && !CorePackage.RETRYABLE.contains(aid) && retryWarned.add(String.valueOf(step.get("id"))))
+                log("warning", "The retry policy of this core/" + aid + " step does nothing: retry works on toolkit steps, Run subflow and Run agent "
+                        + "(put the steps to retry in a subflow and give the Run subflow step the policy)", String.valueOf(step.get("id")));
             Map<String, Object> a = step.get("args") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             String sid = String.valueOf(step.get("id"));
             switch (aid) {
@@ -2178,6 +2183,9 @@ public final class Runner {
 
         /** Phase 3.7: steps whose element a fallback locator found (self-healing), with the strategy; reported once the step ends. */
         final Map<String, String> healedSteps = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** RU-022: steps whose retry policy does nothing, already said in the run log (once per step, not per loop pass). */
+        final Set<String> retryWarned = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
         /** Emits step.healed {by} when the step healed (before its step.finished or step.failed); older servers ignore it. */
         void reportHealed(String sid) {

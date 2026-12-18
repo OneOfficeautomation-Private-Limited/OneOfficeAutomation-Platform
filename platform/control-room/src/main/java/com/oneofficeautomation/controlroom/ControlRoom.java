@@ -1319,7 +1319,7 @@ public final class ControlRoom {
         Map<String, Object> c = getBot(as, path, v);
         byte[] b = JsonLite.write(c.get("flow")).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         if (b.length > RepoFiles.MAX_PER_RUN)
-            throw new OoaException("CR.TOO_LARGE", "The item is larger than " + (RepoFiles.MAX_PER_RUN >> 20) + " MB", "Keep large files on a file share the runner can read.");
+            throw new OoaException("CR.TOO_LARGE", "The file is larger than " + (RepoFiles.MAX_PER_RUN >> 20) + " MB", "Keep large files on a file share the runner can read.");
         Map<String, Object> bot = db.one("SELECT production_version FROM bots WHERE path = ?", path);
         audit.record(actor, "agent.repo_file", "bot", path, Map.of("from_run", runId, "size", b.length, "version", c.get("version")), "ok", null);
         Map<String, Object> out = new LinkedHashMap<>();
@@ -2411,7 +2411,10 @@ public final class ControlRoom {
             }
             case "repo_file" -> {   // G2: a file kept in One CommandCenter, named while the agent runs, read as the run's user
                 String path = args.get("path") instanceof String s ? s.strip() : "";
-                if (path.replace('\\', '/').matches(".*\\.(flow|process|form)\\.json$")) return checkedInItem(as, actor, runId, path.replace('\\', '/'), args.get("version"));
+                // RU-066: a checked-in agent, workflow or form at this path is read as one; any other path is a file, as before
+                String itemPath = path.replace('\\', '/');
+                if (itemPath.matches(".*\\.(flow|process|form)\\.json$") && db.one("SELECT path FROM bots WHERE path = ?", itemPath) != null)
+                    return checkedInItem(as, actor, runId, itemPath, args.get("version"));
                 Map<String, Object> f = repoFiles.get(as, path);
                 byte[] b = (byte[]) f.get("content");
                 if (b.length > RepoFiles.MAX_PER_RUN)
@@ -2482,9 +2485,6 @@ public final class ControlRoom {
      * Phase 3.7: a run waiting for a person is a suspended run whose open wait is a Task inbox task. Runs waiting for a
      * time, a work item, another run or a callback go on by themselves, so they are only "suspended".
      */
-    /** RU-063: a run that suspended and was then carried on by a new run (its wait has a resumed run). */
-    static final String NOT_RESUMED = "NOT EXISTS (SELECT 1 FROM run_waits rw WHERE rw.run_id = r.id AND rw.resumed_run_id IS NOT NULL)";
-
     static final String WAITING_PERSON = "(r.status = 'suspended' AND EXISTS (SELECT 1 FROM run_waits w WHERE w.run_id = r.id AND w.status = 'waiting' AND w.kind = 'task'))";
     /** Phase 3.7 runner kinds: Serverless from the runner's type; the others from the run's mode (empty: unattended). */
     static final Map<String, String> RUNNER_KINDS = Map.of(
@@ -2492,6 +2492,9 @@ public final class ControlRoom {
         "attended", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND r.run_mode = 'attended'",
         "headless", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND r.run_mode = 'headless'",
         "unattended", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND (r.run_mode IS NULL OR r.run_mode NOT IN ('attended', 'headless'))");
+
+    /** RU-063: a run that suspended and was then carried on by a new run (its wait has a resumed run). */
+    static final String NOT_RESUMED = "NOT EXISTS (SELECT 1 FROM run_waits rw WHERE rw.run_id = r.id AND rw.resumed_run_id IS NOT NULL)";
 
     /**
      * Runs with filters (filter=active|progress|history|suspended, status, bot, device, user, source, kind, healed, q,
