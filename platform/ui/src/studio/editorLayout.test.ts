@@ -40,3 +40,12 @@ describe("F20: fold and unfold from both sides of a block's row", () => {
     expect(value(".st-fold-left", "left")).toBe("42px");
   });
 });
+
+describe("F21: compact Save, Run, Debug and Check in", () => {
+  it("are 26 px high with 12 px text wherever the editor opens, Studio on its own and the console alike", () => {
+    expect(value(".st-top-actions .ui-btn", "height")).toBe("26px");
+    expect(value(".st-top-actions .ui-btn", "font-size")).toBe("12px");
+    // no longer only outside the console (the console's agent pages had the full-size ones)
+    expect(rules.some((r) => r.sels.some((s) => s.includes(":not(.cc-app) .st-top-actions .ui-btn")))).toBe(false);
+  });
+});
