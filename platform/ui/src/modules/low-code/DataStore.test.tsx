@@ -66,4 +66,26 @@ describe("Data store page", () => {
     expect(within(f).getByText("Download").getAttribute("href")).toBe("/api/data/buckets/bkt_1/file?path=2026%2Facme.pdf");
     expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
   });
+
+  it("counts one entity and one bucket in the singular (RU-068)", async () => {
+    const { api } = server();
+    render(<HelpProvider><DataStore api={api} user={person(["data.view"])} onNotice={() => {}} /></HelpProvider>);
+    expect(await screen.findByText("1 entity")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Storage buckets" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Storage buckets" }));
+    expect(await screen.findByText("1 bucket")).toBeTruthy();
+  });
+
+  it("starts a new entity with field 1 empty and 'name' only as a hint (RU-067)", async () => {
+    const { api } = server();
+    render(<HelpProvider><DataStore api={api} user={person(["data.view", "data.edit", "data.manage"])} onNotice={() => {}} /></HelpProvider>);
+    await screen.findByText("Suppliers");
+    fireEvent.click(screen.getByRole("button", { name: "New entity" }));
+    const dialog = await screen.findByRole("dialog");
+    const field1 = within(dialog).getByLabelText("Field 1 name") as HTMLInputElement;
+    expect(field1.value).toBe("");
+    expect(field1.placeholder).toBe("name");
+    fireEvent.change(field1, { target: { value: "customer" } });
+    expect(field1.value).toBe("customer");
+  });
 });
