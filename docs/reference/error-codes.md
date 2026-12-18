@@ -10,7 +10,7 @@ Generated from the code by `docs/research/tools/make-error-catalogue.py`; do not
   (CommandFixes); an error One CommandCenter sends without one gets the one for its code where the API answers (ServerFixes).
 - An internal error of One CommandCenter shows a reference such as `ERR-…`: give it to an administrator, who finds the details beside it in the server log.
 
-1849 codes in 157 areas.
+1851 codes in 157 areas.
 
 Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [ALERT](#alert), [APP](#app), [APPLICATION](#application), [ASANA](#asana), [ASSISTANT](#assistant), [AWS_AI](#aws_ai), [AZURE_AI](#azure_ai), [AZURE_DEVOPS](#azure_devops), [AZURE_VM](#azure_vm), [BOOLEAN](#boolean), [BOX](#box), [BROWSER](#browser), [CALENDAR](#calendar), [CHILD](#child), [CLI](#cli), [CLIPBOARD](#clipboard), [CODE](#code), [COMMAND](#command), [COMMS](#comms), [CONNECTION](#connection), [CONNECTOR](#connector), [CONVERT](#convert), [CR](#cr), [CREDMAN](#credman), [CRYPTO](#crypto), [CSV](#csv), [CURRENCY](#currency), [DATA](#data), [DATABRICKS](#databricks), [DATATABLE](#datatable), [DATETIME](#datetime), [DB](#db), [DEBUG](#debug), [DELAY](#delay), [DESKTOP](#desktop), [DESKTOP_UI](#desktop_ui), [DICT](#dict), [DLL](#dll), [DOCS](#docs), [DOCUSIGN](#docusign), [DOTNET](#dotnet), [EC2](#ec2), [EMAIL](#email), [ENCODING](#encoding), [EVENTS](#events), [EXCEL](#excel), [EXCEL_DESKTOP](#excel_desktop), [EXCEL_OPEN](#excel_open), [EXCHANGE](#exchange), [EXPR](#expr), [FEEDBACK](#feedback), [FILE](#file), [FLOW](#flow), [FOLDER](#folder), [FORMS](#forms), [FUZZY](#fuzzy), [GITHUB](#github), [GLOBALS](#globals), [GOOGLE](#google), [GOOGLE_AI](#google_ai), [GOTO](#goto), [HTTP](#http), [IDP](#idp), [IMAGE](#image), [INSIGHTS](#insights), [INTERRUPT](#interrupt), [JAVA](#java), [JAVA_APPS](#java_apps), [JIRA](#jira), [JOBS](#jobs), [JSON](#json), [KAFKA](#kafka), [KNOWLEDGE](#knowledge), [LDAP](#ldap), [LICENSE](#license), [LIST](#list), [LOCK](#lock), [LOG](#log), [LONGRUN](#longrun), [LOOP](#loop), [M365](#m365), [MAIL](#mail), [MCP](#mcp), [MINING](#mining), [MOVE](#move), [NETWORK](#network), [NUMBER](#number), [OBJECT](#object), [OCR](#ocr), [OFFICE](#office), [OFFICE_ATTACH](#office_attach), [OKTA](#okta), [ONECHAT](#onechat), [OUTLOOK](#outlook), [OUTSIDE](#outside), [PDF](#pdf), [PGP](#pgp), [PKG](#pkg), [POWERPOINT_DESKTOP](#powerpoint_desktop), [PPT](#ppt), [PRINTER](#printer), [PROCESS](#process), [QUEUE](#queue), [RELEASE](#release), [REPO](#repo), [REST](#rest), [RULES](#rules), [RUN](#run), [RUN_CONTEXT](#run_context), [SAAS](#saas), [SALESFORCE](#salesforce), [SAP](#sap), [SAP_BAPI](#sap_bapi), [SCRIPT](#script), [SERVICE](#service), [SERVICENOW](#servicenow), [SERVICES](#services), [SESSION](#session), [SLACK](#slack), [SNMP](#snmp), [SNOWFLAKE](#snowflake), [SOAP](#soap), [SOUND](#sound), [SSO](#sso), [STATE](#state), [STEP](#step), [STORE](#store), [STRING](#string), [STUDIO](#studio), [SUBFLOW](#subflow), [SWITCH](#switch), [SYSTEM](#system), [TABLE](#table), [TEMPLATES](#templates), [TERMINAL](#terminal), [TRANSFER](#transfer), [TRIGGER](#trigger), [UI](#ui), [VAR](#var), [VAULT](#vault), [VISION](#vision), [WAIT](#wait), [WEBAGENT](#webagent), [WF](#wf), [WINDOW](#window), [WORD](#word), [WORD_OPEN](#word_open), [WORKDAY](#workday), [WORKSPACE](#workspace), [XML](#xml), [ZENDESK](#zendesk), [ZIP](#zip)
 
@@ -135,7 +135,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AI.BUDGET_REACHED` | …blocked… | An administrator raises the budget in Model Connections, or the budget starts again next month. | packages |
 | `AI.CALL_LIMIT` | This run reached the limit of … calls through the model connection '…' | An administrator raises Calls a run in Model Connections. | packages |
 | `AI.CONTENT_FLAGGED` | The model's answer was flagged by the content check……: …, … | Rephrase the prompt, or have a person review this case. | packages |
-| `AI.DISABLED` | AI is switched off in One CommandCenter | Ask an administrator to switch it on (Manage > Settings > AI). | control-room, modules/one-chat, packages |
+| `AI.DISABLED` | AI is switched off in One CommandCenter | Ask an administrator to switch it on (Manage > Settings > AI). | control-room, modules/ai-services, modules/one-chat, packages |
 | `AI.EMPTY` | The model returned no text | Retry or raise max_tokens. | packages, toolkits/ai |
 | `AI.EMPTY_MESSAGE` | The message is empty | Fill in the message to send. | packages |
 | `AI.EMPTY_PROMPT` | Describe the picture<br>The request body is empty<br>The payload is empty | Describe the picture to make.<br>Type the body, or choose a file holding it.<br>Type the JSON payload, or choose a data file. | packages |
@@ -143,13 +143,13 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AI.IMAGE_NOT_FOUND` | Picture not found: … | Check the path; the file may have been moved or renamed. | packages |
 | `AI.IMAGE_TOO_LARGE` | Pictures are at most 20 MB: … | Make the picture smaller than 20 MB. | packages |
 | `AI.KEY_IN_FILE` | API keys are never stored in connections | Use api_key_env (an environment variable name) or a vault credential reference. | cli |
-| `AI.KEY_REFUSED` | Only the model connection's own key can be read here | Nothing to do; only the model connection reads its own key. | control-room, modules/one-chat |
+| `AI.KEY_REFUSED` | Only the model connection's own key can be read here<br>Only a model connection's own key can be read here | Nothing to do; only the model connection reads its own key. | control-room, modules/ai-services, modules/one-chat |
 | `AI.LABEL_NOT_ALLOWED` | The model answered '…', which is not one of … | Retry or describe the labels more clearly. | packages |
 | `AI.MEMORY_FULL` | One Chat already remembers … notes for you | Forget some in My account > AI assistants first. | modules/one-chat |
 | `AI.MODEL_NOT_ALLOWED` | …A model set on the action…The model connection '…'… is not allowed by the AI guardrails '…name…' | Use one of these model connections: …, ……. | packages |
 | `AI.NOT_SUPPORTED` | Videos can be sent to Gemini models only, not to …<br>Amazon Bedrock takes pictures as files, not web links<br>Picture generation is not available for … | Choose the google_vertex provider and a Gemini model, or leave videos empty.<br>Download the picture first and give its file.<br>Use openai, azure_openai, openai_compatible, google_vertex or aws_bedrock. | packages |
 | `AI.NO_ACCESS_KEY` | The AWS access key id from the vault is required | Map aws_access_key_id to a Credential, or store the key as ACCESS_KEY_ID:SECRET in one Credential. | packages |
-| `AI.NO_CONNECTION` | No One Model Connection is set up<br>None of the alias's model connections exists any more<br>No One Model Connection is available to you | An administrator adds one in One Model Connections, and maps the alias to it.<br>An administrator maps the alias to a model connection again.<br>An administrator adds one in One Model Connections, or allows your role on one. | control-room, modules/one-chat, packages |
+| `AI.NO_CONNECTION` | No One Model Connection is set up<br>None of the alias's model connections exists any more<br>This knowledge base searches by meaning with a model connection that is not available to you | An administrator adds one in One Model Connections, and maps the alias to it.<br>An administrator maps the alias to a model connection again.<br>Ask an administrator to allow your role on the embedding connection the base was built with. | control-room, modules/ai-services, modules/one-chat, packages |
 | `AI.NO_ENDPOINT` | Azure OpenAI needs base_url (your resource endpoint)<br>Vertex AI needs base_url: the location's API root | Example: https://myresource.openai.azure.com<br>For example https://europe-west4-aiplatform.googleapis.com/v1/projects/my-project/locations/europe-west4<br>Fill in base_url with your Azure OpenAI resource's endpoint, for example https://NAME.openai.azure.com. | packages |
 | `AI.NO_IMAGE` | The model returned no picture | The provider may have refused the description; change it and retry. | packages |
 | `AI.NO_IMAGES` | Give at least one picture or video | Add at least one picture, or a video for a Gemini model. | packages |
@@ -168,9 +168,11 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AI.TOO_LARGE` | The request is larger than the AI gateway takes (…ai_gateway_max_mb… MB) | Send fewer or smaller page images, or raise Settings > AI gateway largest request. | control-room |
 | `AI.TOO_MANY_IMAGES` | Send at most 10 pictures at a time | Send at most 10 pictures in one step. | packages |
 | `AI.TOO_MANY_VIDEOS` | Send at most 5 videos at a time | Send at most 5 videos in one step. | packages |
+| `AI.TRY_FAILED` | The try stopped: … | Try again; if it keeps failing, tell your administrator. | modules/ai-services |
+| `AI.TRY_UNAVAILABLE` | Trying is not available on this server: … | Ask an administrator to check that the AI toolkits are installed with One CommandCenter. | modules/ai-services |
 | `AI.VIDEO_NOT_FOUND` | Video not found: … | Check the path; the file may have been moved or renamed. | packages |
 | `AI.VIDEO_TOO_LARGE` | Videos are at most 20 MB: … | Shorten the video or lower its quality to under 20 MB. | packages |
-| `AI.WORKDIR` | Cannot prepare the AI call: … | Check that the server's data folder has space and that the service account may write there.<br>Check that the server's data folder has space and that the service account may read and write there. | control-room, modules/one-chat |
+| `AI.WORKDIR` | Cannot prepare the AI call: …<br>Cannot prepare the try: … | Check that the server's data folder has space and that the service account may write there.<br>Check that the server's data folder has space and that the service account may read and write there. | control-room, modules/ai-services, modules/one-chat |
 
 ## ALERT
 
@@ -1024,7 +1026,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `EXPR.DIV_ZERO` | Division by zero | Check the divisor before dividing. | runner |
-| `EXPR.INVALID` | Unexpected character '…' at position … in: …<br>… in: …<br>Unknown function '…' | Check quotes and operators in the expression.<br>Correct the expression the message names; Help > Expressions lists the functions and their arguments.<br>Available: …, …. | runner |
+| `EXPR.INVALID` | The date format '…' has the code %…, which is not supported<br>Unexpected character '…' at position … in: …<br>… in: … | Use these codes: %Y %y %m %d %H %I %M %S %p %b %B %a %A %j %f %V %G %u %%; or write the pattern with letters, such as yyyy-MM-dd.<br>Check quotes and operators in the expression.<br>Correct the expression the message names; Help > Expressions lists the functions and their arguments. | runner |
 
 ## FEEDBACK
 
@@ -2444,7 +2446,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | Code | What it means | What to do | Where |
 |---|---|---|---|
 | `VAULT.BAD_DATE` | '…' is not a date | Write the expiry date as yyyy-MM-dd, e.g. 2027-03-31. | packages |
-| `VAULT.BAD_REF` | Bad credential reference '…'<br>'…' is not a credential reference<br>Input '…' has a malformed vault reference | Use vault folder/credential/attribute, with letters, digits, . _ -<br>Use vault folder/credential or vault folder/credential/attribute.<br>Write it as vault folder/credential/attribute, e.g. finance/sap-login/password. | control-room, packages, runner |
+| `VAULT.BAD_REF` | Bad credential reference '…'<br>Input '…' has a malformed vault reference<br>'…': … | Use vault folder/credential/attribute, with letters, digits, . _ -<br>Use vault folder/credential or vault folder/credential/attribute.<br>Write it as {"$credential": "locker/credential/attribute"}. | control-room, runner, sdk |
 | `VAULT.DENIED` | You may not use vault folder '…'<br>Credentials are only available to running agents<br>'…requested_by…' may not use vault folder '…' | Ask the vault folder owner to add you as a consumer.<br>Read credentials from a step of a running agent, not from outside a run.<br>Ask the vault folder owner to add the user or role as a consumer. | control-room, modules/document-automation, runner |
 | `VAULT.EMPTY` | The new value is empty | Give the credential's new value. | control-room, packages |
 | `VAULT.EXTERNAL` | Vault folder '…' reads its values from a company vault<br>Unknown external vault provider …<br>Reading the external vault failed: … | Change the value in the company vault itself.<br>Use one of the providers the link offers: HashiCorp Vault, Azure Key Vault, AWS Secrets Manager, CyberArk, Delinea, BeyondTrust or ARCON.<br>Check the external vault's address and that the server can reach it; the message has the vault's answer. | control-room |
