@@ -47,6 +47,7 @@ public final class Values {
         if (v instanceof BigDecimal) return "Number";
         if (v instanceof Boolean) return "Boolean";
         if (v instanceof List) return "List";
+        if (v instanceof Map<?, ?> m && m.get("columns") instanceof List && m.get("rows") instanceof List) return "Table";   // RU-043: not "Dictionary"
         if (v instanceof Map) return "Dictionary";
         if (v instanceof SecureString) return "Credential";
         if (v instanceof LocalDateTime) return "DateTime";

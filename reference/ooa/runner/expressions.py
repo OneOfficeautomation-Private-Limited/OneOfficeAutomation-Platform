@@ -120,7 +120,7 @@ class _Parser:
         if kind == "num":
             return ("lit", Decimal(text))
         if kind == "str":
-            return ("lit", _unescape(text[1:-1]))
+            return self.quoted(text[1:-1])
         if kind == "var":
             return ("var", text[1:])
         if kind == "ident":
@@ -154,6 +154,34 @@ class _Parser:
             self.expect("]")
             return ("list", items)
         raise ExpressionError(f"Unexpected '{text or 'end of expression'}' in: {self.src}")
+
+    def quoted(self, body):
+        """RU-040: ${...} inside a quoted text is worked out, as in a text field ('INV-${tag}'); \\${ keeps it as typed."""
+        if "${" not in body:
+            return ("lit", _unescape(body))
+        parts, raw, k = [], [], 0
+        while k < len(body):
+            c = body[k]
+            if c == "\\" and k + 1 < len(body):
+                raw.append("\\u0024" if body[k + 1] == "$" else body[k:k + 2])
+                k += 2
+                continue
+            close = body.find("}", k + 2) if body.startswith("${", k) else -1
+            if close < 0:
+                raw.append(c)
+                k += 1
+                continue
+            if raw:
+                parts.append(("lit", _unescape("".join(raw))))
+                raw = []
+            inner = body[k + 2:close]
+            if not inner.strip():
+                raise ExpressionError(f"Empty ${{}} in the text '{body}' in: {self.src}")
+            parts.append(parse(_interp_src(inner)))
+            k = close + 1
+        if raw:
+            parts.append(("lit", _unescape("".join(raw))))
+        return ("interp", parts)
 
     def postfix(self, node):
         while True:
@@ -279,6 +307,8 @@ def evaluate_node(node, lookup: Callable[[str], Any]):
         return lookup(node[1])
     if t == "list":
         return [evaluate_node(n, lookup) for n in node[1]]
+    if t == "interp":
+        return "".join(_s(_guard(evaluate_node(n, lookup), "text interpolation")) for n in node[1])
     if t == "get":
         base = evaluate_node(node[1], lookup)
         key = evaluate_node(node[2], lookup)
@@ -552,6 +582,82 @@ def _len(v):
     return Decimal(len(v))
 
 
+def _letter_tokens(fmt: str):
+    """RU-041: a letter pattern (yyyy-MM-dd, dd/MM/yyyy HH:mm) as (code, width) and ("lit", text) parts, read as the
+    Java runner's DatePatterns.letters: dddd/ddd the day's name, tt/t/a AM or PM, f/S the fraction of a second, YYYY and
+    DD the year and the day of the month; other letters and quoted 'text' are kept as written."""
+    out, i = [], 0
+    while i < len(fmt):
+        c = fmt[i]
+        if c == "'":
+            end = fmt.find("'", i + 1)
+            end = len(fmt) if end < 0 else end
+            out.append(("lit", "'" if end == i + 1 else fmt[i + 1:end]))
+            i = end + 1
+            continue
+        j = i
+        while j < len(fmt) and fmt[j] == c:
+            j += 1
+        n, i = j - i, j
+        if c in "yY":
+            out.append(("y", 2 if n == 2 else 4))
+        elif c == "M":
+            out.append(("M", min(n, 4)))
+        elif c in "dD":
+            out.append(("E", 4) if n >= 4 else ("E", 3) if n == 3 else ("d", n))
+        elif c == "E":
+            out.append(("E", 4 if n >= 4 else 3))
+        elif c in "Hhms":
+            out.append((c, min(n, 2)))
+        elif c in "fFS":
+            out.append(("S", min(n, 9)))
+        elif c in "ta":
+            out.append(("a", 1))
+        else:
+            out.append(("lit", c * n))
+    return out
+
+
+def _format_date(dt, fmt: str) -> str:
+    """formatDate: strftime codes (%Y-%m-%d), or a letter pattern when there is no % (RU-041)."""
+    if "%" in fmt:
+        return dt.strftime(fmt)
+    out = []
+    for code, n in _letter_tokens(fmt):
+        if code == "lit":
+            out.append(n)
+        elif code == "y":
+            out.append(f"{dt.year % 100:02d}" if n == 2 else f"{dt.year:04d}")
+        elif code == "M":
+            out.append(dt.strftime("%B") if n == 4 else dt.strftime("%b") if n == 3 else f"{dt.month:0{n}d}")
+        elif code == "E":
+            out.append(dt.strftime("%A") if n == 4 else dt.strftime("%a"))
+        elif code == "S":
+            out.append(f"{dt.microsecond:06d}{'0' * 3}"[:n])
+        elif code == "a":
+            out.append("AM" if dt.hour < 12 else "PM")
+        else:
+            v = {"d": dt.day, "H": dt.hour, "h": (dt.hour % 12) or 12, "m": dt.minute, "s": dt.second}[code]
+            out.append(f"{v:0{n}d}")
+    return "".join(out)
+
+
+def _letters_to_strptime(fmt: str) -> str:
+    """parseDate: a letter pattern as strptime codes (which also read numbers without a leading zero)."""
+    if "%" in fmt:
+        return fmt
+    codes = {"y": {2: "%y", 4: "%Y"}, "M": {1: "%m", 2: "%m", 3: "%b", 4: "%B"}, "E": {3: "%a", 4: "%A"}}
+    out = []
+    for code, n in _letter_tokens(fmt):
+        if code == "lit":
+            out.append(n.replace("%", "%%"))
+        elif code in codes:
+            out.append(codes[code][n])
+        else:
+            out.append({"d": "%d", "H": "%H", "h": "%I", "m": "%M", "s": "%S", "S": "%f", "a": "%p"}[code])
+    return "".join(out)
+
+
 def _regex_extract(s, pattern, group=0):
     m = re.search(pattern, _s(s))
     return m.group(int(to_number(group))) if m else None
@@ -653,8 +759,8 @@ FUNCTIONS: dict[str, Callable] = {
     "today": lambda: _dt.datetime.combine(_dt.date.today(), _dt.time()),
     "dateAdd": _date_add,
     "dateDiff": _date_diff,
-    "formatDate": lambda dt, fmt="%Y-%m-%d": coerce(dt, "DateTime").strftime(fmt),
-    "parseDate": lambda s, fmt=None: _dt.datetime.strptime(_s(s), fmt) if fmt else coerce(s, "DateTime"),
+    "formatDate": lambda dt, fmt="%Y-%m-%d": _format_date(coerce(dt, "DateTime"), _s(fmt)),
+    "parseDate": lambda s, fmt=None: _dt.datetime.strptime(_s(s), _letters_to_strptime(_s(fmt))) if fmt else coerce(s, "DateTime"),
     "time": _time,
     "timeSpan": _time_span,
     "timeBetween": _time_between,
@@ -692,6 +798,23 @@ FUNCTIONS: dict[str, Callable] = {
 
 def evaluate(src: str, lookup: Callable[[str], Any]):
     return evaluate_node(parse(src), lookup)
+
+
+def _node_vars(node, found: set[str]):
+    """The variables an expression reads, those inside a quoted text's ${...} (RU-040) included."""
+    t = node[0]
+    if t == "var":
+        found.add(node[1])
+    elif t in ("list", "interp"):
+        for n in node[1]:
+            _node_vars(n, found)
+    elif t == "call":
+        for n in node[2]:
+            _node_vars(n, found)
+    elif t in ("get", "bin", "unary"):
+        for n in node[1:]:
+            if isinstance(n, tuple):
+                _node_vars(n, found)
 
 
 # A variable path: name, then .field or [index] parts.
@@ -769,10 +892,7 @@ def references(value: Any) -> set[str]:
     found: set[str] = set()
 
     def scan(src: str):
-        parse(src)  # surfaces syntax errors at validation time
-        for kind, text in tokenize(plain(src)):
-            if kind == "var":
-                found.add(text[1:])
+        _node_vars(parse(src), found)  # parse also surfaces syntax errors at validation time
 
     def walk(v):
         if isinstance(v, str):

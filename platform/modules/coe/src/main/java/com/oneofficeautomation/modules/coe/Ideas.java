@@ -139,8 +139,13 @@ public final class Ideas {
             rules = whole(b, "rules_score", 1, 5); structured = whole(b, "structured_score", 1, 5); stable = whole(b, "stable_score", 1, 5);
             complexity = text(b, "complexity", 10, false);
             if (complexity != null && !EASE.containsKey(complexity)) throw new OoaException("CR.BAD_INPUT", "The complexity is low, medium or high");
+            String was = path;
             path = text(b, "bot_path", 400, false);
+            // RU-081: the agent built must be one in the repository; a link kept as it was is not checked again (its agent may since be deleted).
+            if (path != null && !path.equals(was) && db.one("SELECT path FROM bots WHERE path = ? AND deleted_at IS NULL", path) == null)
+                throw new OoaException("CR.BAD_INPUT", "There is no agent " + path + " in the repository", "Pick the agent built from the list.");
             notes = text(b, "notes", 4000, false);
+
         }
         String iid = id == null ? id("idea") : id;
         if (id == null) db.update("INSERT INTO ideas (id, title, description, department, process_owner, status, volume_month, minutes_each, hourly_cost, complexity, "
