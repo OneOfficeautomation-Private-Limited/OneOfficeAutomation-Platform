@@ -48,8 +48,12 @@ public final class CodedAgentPackage {
                 \"\"\"What the agent's code may use: inputs, call(), log().\"\"\"
                 def __init__(self, inputs):
                     self.inputs = inputs
-                def call(self, action, given=None, /, **named):
+                def call(self, *args, **named):
                     # RU-035: inputs as keywords, ooa.call("ooa.csv/read", path="a.csv"), or as one dictionary, ooa.call("ooa.csv/read", {"path": "a.csv"})
+                    # *args rather than a positional-only parameter, so Python 3 before 3.8 runs it too
+                    if len(args) not in (1, 2):
+                        raise TypeError("ooa.call takes the command name, then the inputs as name=value keywords or as one dictionary")
+                    action, given = args[0], (args[1] if len(args) == 2 else None)
                     if given is not None and not isinstance(given, dict):
                         raise TypeError("ooa.call takes the inputs as name=value keywords or as one dictionary, not " + type(given).__name__)
                     inputs = dict(given or {}, **named)
