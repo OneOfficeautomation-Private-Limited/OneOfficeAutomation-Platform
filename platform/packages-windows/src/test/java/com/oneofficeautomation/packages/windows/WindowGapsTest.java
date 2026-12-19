@@ -70,6 +70,44 @@ class WindowGapsTest {
         }
     }
 
+    /** RU-054 re-test: a started program that keeps running with no window (Windows 11 Notepad) uses its own program's titled window. */
+    @Test void aRunningProcessWithoutAWindowUsesTheSameProgramsTitledWindow() throws Exception {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") || GraphicsEnvironment.isHeadless()) {
+            System.out.println("SKIPPED: needs a Windows desktop");
+            return;
+        }
+        String tag = "OOA-test-" + UUID.randomUUID().toString().substring(0, 8);
+        Frame f = new Frame(tag);   // a window of this java.exe
+        f.setSize(300, 200);
+        f.setVisible(true);
+        java.nio.file.Path dir = Files.createTempDirectory("ooa-win-sleep");
+        java.nio.file.Path src = dir.resolve("Sleep.java");
+        Files.writeString(src, "class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(60000); } }");
+        String java = ProcessHandle.current().info().command().orElseThrow();
+        Process j = new ProcessBuilder(java, src.toString()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        Process cmd = new ProcessBuilder("cmd.exe", "/c", "ping", "-n", "60", "127.0.0.1").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            long until = System.currentTimeMillis() + 5000;
+            while (WindowPackage.all().stream().noneMatch(w -> w.title().equals(tag)) && System.currentTimeMillis() < until) Thread.sleep(100);
+            ActionContext ctx = ctx();
+            // a java.exe still running with no window: after the grace time, the java window with the title is used
+            long t0 = System.nanoTime();
+            assertEquals(tag, WindowPackage.target(ctx, tag, j.pid(), null, 20).title());
+            assertTrue((System.nanoTime() - t0) / 1e9 < 15, "found well before the time-out");
+            assertTrue(j.isAlive(), "the started process still runs");
+            // later steps that give only the process id use the same window
+            assertEquals(tag, WindowPackage.target(ctx, null, j.pid(), null, 2).title());
+            // a cmd.exe still running with no window: the java window is another program's, so it is not used
+            ActionException e = assertThrows(ActionException.class, () -> WindowPackage.target(ctx, tag, cmd.pid(), null, 3));
+            assertEquals("WINDOW.NOT_FOUND", e.code());
+        } finally {
+            j.destroyForcibly();
+            cmd.descendants().forEach(ProcessHandle::destroyForcibly);
+            cmd.destroyForcibly();
+            f.dispose();
+        }
+    }
+
     @Test void patternsMustBeSpecific() {
         assertEquals("WINDOW.PATTERN_TOO_BROAD", assertThrows(ActionException.class, () -> WindowPackage.matcher("", false)).code());
         assertEquals("WINDOW.PATTERN_TOO_BROAD", assertThrows(ActionException.class, () -> WindowPackage.matcher("a", false)).code());

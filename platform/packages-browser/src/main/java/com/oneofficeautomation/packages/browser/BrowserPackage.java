@@ -1378,13 +1378,57 @@ public final class BrowserPackage {
                 if (n >= len) throw new ActionException("BROWSER.HISTORY_TOO_SHORT", "The tab has only " + (len - 1) + " page(s) to go back to, not " + n, "Lower the steps, or turn off error_if_too_many.");
             }
             switch (action) {
-                case "back" -> { for (int i = 0; i < n; i++) p.goBack(new Page.GoBackOptions().setTimeout(timeout)); }
-                case "forward" -> p.goForward(new Page.GoForwardOptions().setTimeout(timeout));
+                case "back" -> { for (int i = 0; i < n; i++) historyStep(p, true, timeout); }
+                case "forward" -> historyStep(p, false, timeout);
                 default -> p.reload(new Page.ReloadOptions().setTimeout(timeout));
             }
-            p.waitForLoadState(LoadState.LOAD, new Page.WaitForLoadStateOptions().setTimeout(timeout));
+            loaded(p, timeout);
         } catch (PlaywrightException e) { throw pw(e, action); }
         return Map.of();
+    }
+
+    /**
+     * One step back or forward. A page Chrome restores from its back-forward cache (Chrome started with a debugging port
+     * keeps that cache on) may never report the navigation as finished, though the tab shows the page (real-user
+     * re-test, 19 Dec): when the wait runs out, the step counts as done if the tab shows another document or address.
+     */
+    static void historyStep(Page p, boolean back, double timeout) {
+        String before = documentMark(p);
+        long end = System.currentTimeMillis() + (long) timeout;
+        double first = Math.min(timeout, HISTORY_FIRST_WAIT_MS);
+        try {
+            if (back) p.goBack(new Page.GoBackOptions().setTimeout(first));
+            else p.goForward(new Page.GoForwardOptions().setTimeout(first));
+            return;
+        } catch (com.microsoft.playwright.TimeoutError t) {
+            while (true) {
+                if (!documentMark(p).equals(before)) return;
+                if (System.currentTimeMillis() >= end) throw t;
+                p.waitForTimeout(200);
+            }
+        }
+    }
+
+    /** Waits for the page's load; when the browser does not report it (a page from the back-forward cache), the document's own state decides. */
+    static void loaded(Page p, double timeout) {
+        long end = System.currentTimeMillis() + (long) timeout;
+        try { p.waitForLoadState(LoadState.LOAD, new Page.WaitForLoadStateOptions().setTimeout(Math.min(timeout, HISTORY_FIRST_WAIT_MS))); }
+        catch (com.microsoft.playwright.TimeoutError t) {
+            while (true) {
+                try { if ("complete".equals(p.evaluate("() => document.readyState"))) return; } catch (PlaywrightException ignored) { }
+                if (System.currentTimeMillis() >= end) throw t;
+                p.waitForTimeout(200);
+            }
+        }
+    }
+
+    /** Milliseconds to wait for the browser's own "navigation finished" before checking the tab itself. */
+    static final double HISTORY_FIRST_WAIT_MS = 5000;
+
+    /** The page's address and the time its document was created: either changes when another page shows. */
+    static String documentMark(Page p) {
+        try { return p.url() + "|" + p.evaluate("() => performance.timeOrigin"); }
+        catch (PlaywrightException e) { return p.url(); }
     }
 
     public Map<String, Object> history(ActionContext ctx, String action, String session, int steps, boolean strict, Object window) {
