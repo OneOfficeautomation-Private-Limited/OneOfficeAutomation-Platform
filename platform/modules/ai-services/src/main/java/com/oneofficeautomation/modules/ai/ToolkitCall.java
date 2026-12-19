@@ -93,6 +93,11 @@ final class ToolkitCall {
             Long n = v instanceof Number x ? Long.valueOf(x.longValue()) : parse(v, Long::valueOf);
             return n != null ? n : type.isPrimitive() ? (Object) 0L : null;   // Object: a null stays null, never unboxed
         }
+        if (type == java.math.BigDecimal.class) {   // number inputs of the toolkits (min_score, amounts): a default comes as text
+            if (v instanceof java.math.BigDecimal x) return x;
+            if (v instanceof Number x) return new java.math.BigDecimal(x.toString());
+            return parse(v, java.math.BigDecimal::new);
+        }
         if (type == boolean.class || type == Boolean.class) {
             Boolean b = v instanceof Boolean x ? x : v == null || String.valueOf(v).isBlank() ? null : Boolean.valueOf(String.valueOf(v).strip());
             return b != null ? b : type.isPrimitive() ? (Object) Boolean.FALSE : null;

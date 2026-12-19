@@ -308,7 +308,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `BOOLEAN.BAD_FORMULA` | The formula '…' cannot be worked out: … | Check the formula; Help > Formulas lists what it may use. | packages |
 | `BOOLEAN.BAD_OPERATOR` | Unknown operator '…' | Use equal or not_equal. | packages |
 | `BOOLEAN.EMPTY` | The value is empty | Give a value, or choose what an empty value means. | packages |
-| `BOOLEAN.INVALID` | '…' is not a yes/no value<br>… is neither 1 nor 0 | Use true/false, yes/no or 1/0.<br>Use the non-zero rule, or check the number. | packages |
+| `BOOLEAN.INVALID` | '…' is not a yes/no value<br>… is neither 1 nor 0 | Use true/false, yes/no, y/n, on/off or 1/0.<br>Use true/false, yes/no or 1/0.<br>Use the non-zero rule, or check the number. | packages |
 
 ## BOX
 
@@ -645,7 +645,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `DATA.BAD_FILTER` | Unknown comparison '…' | Use =, !=, >, >=, <, <=, contains, starts_with, empty or not_empty.<br>Use one of the comparisons the step offers (equals, not_equals, contains, greater_than and so on). | modules/low-code, packages |
+| `DATA.BAD_FILTER` | Unknown comparison '…' | Use =, !=, >, >=, <, <=, contains, starts_with, empty or not_empty.<br>Use …. | modules/low-code, packages |
 | `DATA.BAD_NAME` | The name '…' is not allowed | Use letters, digits, spaces, - and _ in the name. | packages |
 | `DATA.BAD_OP` | Unknown operation … | Choose one of the operations the step offers. | packages |
 | `DATA.BAD_PATH` | Give the file's path in the bucket (up to 400 characters)<br>The path '…' is not allowed<br>The path leaves the bucket | Give a path inside the bucket, without .. or a leading /.<br>Use letters, digits, spaces and _ . ( ) @ + -, with / between folders. | modules/low-code, packages |
