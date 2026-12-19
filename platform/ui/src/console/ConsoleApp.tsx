@@ -1,6 +1,7 @@
-import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { CrApi, CrFailure, type CrUser, type Environment } from "../api/cr";
 import { StudioApi } from "../api/client";
+import { onSessionEnd } from "../api/sessionEnd";
 import { Button, Field, HelpPanel, HelpProvider, Icon, inTextField, is, Notice, ShortcutsDialog, TextInput, MinorNotices, PageRetry, useFullTextOnHover } from "../components";
 import { CommandMenu } from "../shell/CommandMenu";
 import { PageFrame } from "../shell/PageFrame";
@@ -136,11 +137,30 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
     }, 15_000);
     return () => { kinds.forEach((k) => removeEventListener(k, seen)); clearInterval(timer); };
   }, [api, idle]);
+  // RU-058: a session that ended (timed out on the server, or signed out elsewhere) shows the sign-in page for every page
+  // alike, with why, instead of old data and "Account: …"; after signing in the same page opens again, fresh
+  const [ended, setEnded] = useState(false);
+  const signedIn = useRef(false);
+  signedIn.current = !!user;
+  useEffect(() => onSessionEnd(() => { if (signedIn.current) { setEnded(true); setUser(null); } }), []);
+  // coming back to the tab: ask once whether the session is still there (a refusal ends it as above)
+  useEffect(() => {
+    if (!user) return;
+    let asked = 0;
+    const check = () => {
+      if (document.visibilityState !== "visible" || Date.now() - asked < 30_000) return;
+      asked = Date.now();
+      api.me().catch(() => { /* an ended session is announced by the client; anything else is for the page */ });
+    };
+    addEventListener("focus", check); document.addEventListener("visibilitychange", check);
+    return () => { removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+  }, [api, !!user]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [changing, setChanging] = useState(false);   // changing one's password (before it expires, or from Your account)
   const [twoStep, setTwoStep] = useState(false);   // turning on two-step sign-in from Your account
 
   if (user === undefined) return <div className="cc-loading" role="status">Loading…</div>;
-  if (user === null) return <SignIn api={api} onIn={(u) => { setIdleOut(0); setUser(u); }} note={idleOut ? "Signed out after " + idleOut + " minutes without activity." : null} />;
+  if (user === null) return <SignIn api={api} onIn={(u) => { setIdleOut(0); setEnded(false); setUser(u); }}
+    note={idleOut ? "Signed out after " + idleOut + " minutes without activity." : ended ? "Your session has ended. Sign in again to go on where you were." : null} />;
   // the steps a sign-in may still need, before anything else: a new password, then two-step sign-in
   if (user.must_change) return <ChangePassword api={api} onDone={setUser} />;
   if (changing) return <ChangePassword api={api} onDone={(u) => { setChanging(false); setUser(u); setNotice("Your password is changed."); }} onCancel={() => setChanging(false)} />;

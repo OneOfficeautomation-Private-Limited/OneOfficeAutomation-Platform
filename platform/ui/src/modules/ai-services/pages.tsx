@@ -1,3 +1,4 @@
+import "./ai-services.css";
 import type { UiModulePages } from "../pages";
 import { KnowledgeBases } from "./KnowledgeBases";
 import { Skills } from "./Skills";

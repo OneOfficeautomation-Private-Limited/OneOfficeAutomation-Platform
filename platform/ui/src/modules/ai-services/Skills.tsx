@@ -1,7 +1,8 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
-import type { PromptSkill, SkillDefinition } from "./consoleApi";
+import type { PromptSkill, SkillDefinition, SkillTemplate } from "./consoleApi";
+import { SkillTry } from "./TryParts";
 import { Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
@@ -19,6 +20,22 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 /** The input names a prompt uses: $name$, as Studio writes variables, or the older ${name} (both are filled when the skill runs). */
 export const found = (prompt: string) =>
   [...new Set([...prompt.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)\$/g)].map((m) => m[1] ?? m[2]))];
+
+/** A skill's name: what agents call it by (the server's own rule). */
+export const SKILL_NAME = /^[A-Za-z0-9_-]{1,80}$/;
+export const SKILL_NAME_RULE = "Letters, digits, _ and -, no spaces, up to 80. Agents call the skill by this name.";
+/** RU-078: what is wrong with a skill name while it is typed (null: fine, or nothing typed yet), told before any button is pressed. */
+export function nameProblem(name: string): string | null {
+  const n = name.trim();
+  if (!n || SKILL_NAME.test(n)) return null;
+  if (n.length > 80) return "Up to 80 characters: this one has " + n.length + ".";
+  const better = n.replace(/\s+/g, "_").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
+  if (/\s/.test(n)) return "No spaces in a skill name: use _ instead, such as " + better + ".";
+  return "Not allowed in a skill name: " + [...new Set(n.replace(/[A-Za-z0-9_-]/g, ""))].join(" ") + ". Use letters, digits, _ and -" + (better ? ", such as " + better : "") + ".";
+}
+/** A template's title for people (RU-078): its own, else its name in words (template_route_request: Route request). */
+export const templateTitle = (t: SkillTemplate) => t.title
+  || (t.name.replace(/^template_/, "").replace(/[_-]+/g, " ").trim().replace(/^./, (x) => x.toUpperCase()) || t.name);
 
 /** The bar that asks before a skill and its versions are deleted. */
 function AskDelete({ name, onYes, onNo }: { name: string; onYes: () => void; onNo: () => void }) {
@@ -44,7 +61,7 @@ const HELP_SKILL: HelpTopic = { title: "Prompt Skill",
   about: "One skill: what the model is told and asked, what it answers, and every saved version. Saving makes a new version, so earlier ones stay in "
     + "Versions.",
   items: [
-    { name: "Name", text: "Letters, digits, _ . and -, up to 80 long. Agents call the skill by this name, so it cannot change once the skill is made." },
+    { name: "Name", text: "Letters, digits, _ and -, no spaces, up to 80 long. Agents call the skill by this name, so it cannot change once the skill is made." },
     { name: "Model connection", text: "The model connection the skill uses. Leave it empty to use the default of the run." },
     { name: "Instructions for the model (system)", text: "Standing guidance for the model, such as its role, tone or rules, sent before the prompt." },
     { name: "Prompt", text: "What the model is asked. Write $name$ where a value the agent passes in should go, such as $text$; those names are added "
@@ -55,6 +72,8 @@ const HELP_SKILL: HelpTopic = { title: "Prompt Skill",
     { name: "Shared and Template", text: "Shared lets every agent use the skill. Template offers it as a starting point in From a template; only those who "
       + "manage every skill see this box." },
     { name: "Save as a new version", text: "Saves your changes as the next version; add a few words under What changed so others know why." },
+    { name: "Try", text: "Runs the saved version once with values you type and a model connection you may use, and shows the answer (and the passages it was "
+      + "given, when it is grounded in documents). The answer is not kept; the try is in the Audit Trail and its model call in AI governance." },
     { name: "Versions", text: "Every saved version with who saved it, when, and what changed." },
   ] };
 
@@ -134,7 +153,8 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted }: { api: CrAp
   onSaved: (t: string, name: string) => void; onDeleted: (t: string) => void }) {
   type Full = Awaited<ReturnType<CrApi["skill"]>>;
   const [s, setS] = useState<Full | null>(null);
-  const [tab, setTab] = useState<"prompt" | "versions">("prompt");
+  const [tab, setTab] = useState<"prompt" | "try" | "versions">("prompt");
+  const [loads, setLoads] = useState(0);   // RU-077: read again after Save, so the header shows the new version, sharing and versions
   const [v, setV] = useState({ name: "", description: "", connection: "", system: "", prompt: "", output: "text", temperature: "0.2", inputs: "", shared: false, template: false, comment: "",
     kIndex: "", kTop: "4", kQuery: "" });
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +166,7 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted }: { api: CrAp
         temperature: String(d.temperature ?? 0.2), inputs: (d.inputs ?? []).map((i) => i.name + (i.description ? " - " + i.description : "")).join("\n"), shared: x.shared, template: !!x.template, comment: "",
         kIndex: d.knowledge?.index ?? "", kTop: String(d.knowledge?.top_k ?? 4), kQuery: d.knowledge?.query ?? "" }); },
     (e) => setError(message(e)));
-  }, [api, name]);
+  }, [api, name, loads]);
   const close = <CloseView onClick={onClose} to="the skills" />;
   if (name && !s) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label="Prompt Skill"><div className="cc-agent-head"><h1>{name}</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
@@ -162,7 +182,7 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted }: { api: CrAp
     if (v.connection.trim()) def.connection = v.connection.trim();
     if (v.kIndex.trim()) def.knowledge = { index: v.kIndex.trim(), top_k: Math.min(20, Math.max(1, Number(v.kTop || 4))), ...(v.kQuery.trim() ? { query: v.kQuery.trim() } : {}) };
     api.saveSkill(v.name.trim(), { description: v.description, definition: def, shared: v.shared, template: v.template, comment: v.comment || null })
-      .then((r) => onSaved("Saved " + r.name + " v" + r.version + ".", r.name), (e) => setError(message(e)));
+      .then((r) => { setError(null); onSaved("Saved " + r.name + " v" + r.version + ".", r.name); if (s) setLoads((n) => n + 1); }, (e) => setError(message(e)));
   };
   const remove = () => { setAsking(false); api.deleteSkill(s!.name).then(() => onDeleted("Deleted " + s!.name + "."), (e) => setError(message(e))); };
   const uses = found(v.prompt);
@@ -176,19 +196,21 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted }: { api: CrAp
           <span className={"cc-pill is-" + (s.shared ? "active" : "disabled")}><span className="cc-pill-dot" />{s.shared ? "Shared" : "Private"}</span>
           <span className="cc-none">{s.owner === user.username ? "Yours" : "Owned by " + s.owner}{!editable ? " · read only" : ""}</span></>}
         <span className="ov-fill" />
-        {editable && <Button kind="primary" disabled={!/^[A-Za-z0-9_.-]{1,80}$/.test(v.name.trim()) || !v.prompt.trim()} onClick={save}>{s ? "Save as a new version" : "Create skill"}</Button>}
+        {editable && <Button kind="primary" disabled={!SKILL_NAME.test(v.name.trim()) || !v.prompt.trim()} onClick={save}>{s ? "Save as a new version" : "Create skill"}</Button>}
         {s && editable && <RowMenu label={"More for " + s.name} items={[{ key: "delete", label: "Delete…", onSelect: () => setAsking(true) }]} />}
         {close}
       </div>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {asking && s && <AskDelete name={s.name} onYes={remove} onNo={() => setAsking(false)} />}
       {s && <div className="ov-tabs cc-list-tabs cc-agent-tabs" role="tablist" aria-label="About this skill">
-        {([["prompt", "Prompt"], ["versions", "Versions (" + (s.versions?.length ?? 1) + ")"]] as const).map(([k, l]) =>
+        {([["prompt", "Prompt"], ...(editable ? [["try", "Try"] as const] : []), ["versions", "Versions (" + (s.versions?.length ?? 1) + ")"]] as const).map(([k, l]) =>
           <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>}
       {tab === "prompt" && <div className="cc-agent-tab">
         <div className="cc-grid2">
-          <Field label="Name">{(id) => <TextInput id={id} value={v.name} disabled={!!s} placeholder="summarise_complaint" onChange={set("name")} />}</Field>
+          <div><Field label="Name" hint={s ? undefined : SKILL_NAME_RULE}>{(id) => <TextInput id={id} value={v.name} disabled={!!s} placeholder="summarise_complaint" maxLength={120}
+            aria-invalid={!!nameProblem(v.name)} onChange={set("name")} />}</Field>
+            {!s && nameProblem(v.name) && <p className="ui-inputs-error" role="alert">{nameProblem(v.name)}</p>}</div>
           <Field label="Model connection (empty: the run's default)">{(id) => <TextInput id={id} value={v.connection} disabled={!editable} onChange={set("connection")} />}</Field>
         </div>
         <Field label="Description">{(id) => <TextInput id={id} value={v.description} disabled={!editable} onChange={set("description")} />}</Field>
@@ -209,7 +231,9 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted }: { api: CrAp
         {can("skills.all") && <label className="st-check-line"><input type="checkbox" checked={v.template} onChange={(e) => setV({ ...v, template: e.target.checked })} /> Template: offered as a starting point</label>}
         {editable && <Field label="What changed (optional)">{(id) => <TextInput id={id} value={v.comment} onChange={set("comment")} />}</Field>}
       </div>}
+      {tab === "try" && s && <SkillTry key={s.version} api={api} name={s.name} version={s.version} definition={s.definition} />}
       {tab === "versions" && s && <div className="cc-list-scroll">
+
         <table className="cc-list-table" aria-label="Versions">
           <thead><tr><th scope="col">Version</th><th scope="col">Saved by</th><th scope="col">When</th><th scope="col">What changed</th></tr></thead>
           <tbody>{(s.versions?.length ? s.versions : [{ version: s.version, updated_by: s.updated_by, updated: s.updated, comment: null }]).map((x) =>
@@ -221,7 +245,7 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted }: { api: CrAp
 }
 
 function Templates({ api, onClose, onMade }: { api: CrApi; onClose: () => void; onMade: (name: string) => void }) {
-  const [list, setList] = useState<{ name: string; description?: string }[] | null>(null);
+  const [list, setList] = useState<SkillTemplate[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -229,11 +253,16 @@ function Templates({ api, onClose, onMade }: { api: CrApi; onClose: () => void; 
   return (
     <Dialog open title="Start from a template" width={640} onClose={onClose} footer={pick ? <>
       <Button kind="plain" onClick={() => setPick(null)}>Back</Button>
-      <Button kind="primary" disabled={!name.trim()} onClick={() => api.skillFromTemplate(pick, name.trim()).then((s) => onMade(s.name), (e) => setError(message(e)))}>Make my skill</Button></> : null}>
+      <Button kind="primary" disabled={!SKILL_NAME.test(name.trim())} onClick={() => api.skillFromTemplate(pick, name.trim()).then((s) => onMade(s.name), (e) => setError(message(e)))}>Make my skill</Button></> : null}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {pick ? <Field label="Name of your new skill">{(id) => <TextInput id={id} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+      {pick ? <div>
+          <p className="cc-none">From the template {templateTitle(list?.find((t) => t.name === pick) ?? { name: pick })}.</p>
+          <Field label="Name of your new skill" hint={SKILL_NAME_RULE}>{(id) => <TextInput id={id} value={name} maxLength={120} aria-invalid={!!nameProblem(name)}
+            onChange={(e) => setName(e.target.value)} />}</Field>
+          {nameProblem(name) && <p className="ui-inputs-error" role="alert">{nameProblem(name)}</p>}</div>
         : <table className="st-table" aria-label="Templates"><tbody>
-          {(list ?? []).map((t) => <tr key={t.name}><td>{t.name}</td><td>{t.description ?? ""}</td>
+          {(list ?? []).map((t) => <tr key={t.name}><td><strong>{templateTitle(t)}</strong></td><td>{t.description ?? ""}</td>
+
             <td><Button kind="secondary" onClick={() => { setPick(t.name); setName(t.name.replace(/^template_/, "")); }}>Use</Button></td></tr>)}
           {list && !list.length && <tr><td className="st-muted">No templates yet.</td></tr>}
         </tbody></table>}

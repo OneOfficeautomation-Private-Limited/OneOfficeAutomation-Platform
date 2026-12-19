@@ -451,7 +451,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (m && m[2]) return ok({ ok: true });
     return no(404, "CR.NOT_FOUND", "Unknown API route " + route);
   }) as unknown as typeof fetch;
-  return { api: new CrApi("/api/", f), calls };
+  return { api: new CrApi("/api/", f), calls, endSession: () => { user = null; } };
 }
 
 /**
@@ -689,6 +689,24 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: "Account: Vic Viewer" }), { key: "Enter" });
     await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Sign out" })); });
     expect(await screen.findByRole("form", { name: "Sign in" })).toBeTruthy();
+  });
+
+  it("RU-058: when the session has ended, every page gives way to a clear Sign in, and signing in opens the same page again", async () => {
+    const { api, endSession } = fakeServer({ signedIn: admin });
+    render(<ConsoleApp api={api} />);
+    await screen.findByRole("button", { name: "Account: Asha Admin" });
+    await go("Runner Machines");
+    endSession();   // timed out on the server, or signed out in another tab
+    await act(async () => { await go("Environment locks"); });   // the next request is refused
+    const form = await screen.findByRole("form", { name: "Sign in" });
+    expect(within(form).getByRole("status").textContent).toContain("Your session has ended");
+    expect(screen.queryByRole("button", { name: "Account: Asha Admin" })).toBeNull();   // no old account or data left on screen
+    expect(screen.queryByRole("navigation", { name: "One CommandCenter" })).toBeNull();
+    fireEvent.change(within(form).getByLabelText("User name"), { target: { value: "admin" } });
+    fireEvent.change(within(form).getByLabelText("Password"), { target: { value: "right" } });
+    await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Sign in" })); });
+    expect(await screen.findByRole("button", { name: "Account: Asha Admin" })).toBeTruthy();
+    expect(location.hash).toContain("locks");
   });
 
   it("shows Build > Document Automation as a plug-in page: what it does when not installed, the module's page when it is", async () => {

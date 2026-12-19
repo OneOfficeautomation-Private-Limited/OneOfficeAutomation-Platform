@@ -6,8 +6,13 @@ val kernelTestKit = project(":control-room").the<SourceSetContainer>()["test"].o
 dependencies {
     implementation(project(":control-room"))
     implementation(project(":sdk"))
+    // RU-079: the Try and Ask boxes run the very toolkit actions agents run (Prompt Skills, Knowledge Q&A), found at run
+    // time through the SDK (ToolkitCall), as the kernel has them: runtime only, never compiled against
+    runtimeOnly(project(":toolkits-ai"))
+
     testImplementation(kernelTestKit)
     testImplementation(project(":packages"))
     testImplementation(project(":runner"))
+    testRuntimeOnly(project(":toolkits-ai"))
     testRuntimeOnly("com.h2database:h2:2.5.252")
 }
