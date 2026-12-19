@@ -35,12 +35,16 @@ final class Updater {
         return null;
     }
 
-    /** The build id of a lib folder: the same calculation as One CommandCenter's (jar names and SHA-256, licence tools left out). */
+    /**
+     * The build id of a lib folder: the same calculation as One CommandCenter's (jar names and SHA-256, licence tools left
+     * out). Names are in plain character order, the same on every system: Windows sorts paths without regard to case
+     * and Linux with it, so a Windows runner and a Linux One CommandCenter once saw different ids for the same files.
+     */
     static String build(Path lib) {
         if (lib == null) return null;
         try (var s = Files.list(lib)) {
             StringBuilder all = new StringBuilder();
-            for (Path f : s.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted().toList()) {
+            for (Path f : s.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted(Comparator.comparing((Path p) -> p.getFileName().toString())).toList()) {
                 String name = f.getFileName().toString();
                 if (name.startsWith("vendor-tools")) continue;
                 all.append(name).append(':').append(sha256(Files.readAllBytes(f))).append('\n');
