@@ -1059,6 +1059,11 @@ public final class FilePackage {
         return link;
     }
 
+    /** RU-034: what the runner needs for a symbolic link, in the help and in the error. */
+    static final String LINK_RIGHTS = "On Windows the Windows account the agent runs as needs the right to create symbolic links: "
+            + "administrators have it when the runner runs elevated, Developer Mode (Settings, For developers) gives it to every account, "
+            + "or an administrator can grant the 'Create symbolic links' user right to the runner's account. Other systems need write access only.";
+
     static void symlink(String areaCode, Path link, Path target) {
         try { Files.createSymbolicLink(link, target); }
         catch (UnsupportedOperationException e) {
@@ -1067,7 +1072,7 @@ public final class FilePackage {
             String m = String.valueOf(e.getMessage());
             if (m.contains("privilege") || m.contains("1314") || e instanceof AccessDeniedException)
                 throw new ActionException(areaCode + ".LINK_NOT_PERMITTED", "Not allowed to create a symbolic link at " + link,
-                        "On Windows, turn on Developer Mode or run the agent with administrator rights; or use Create shortcut.");
+                        LINK_RIGHTS + " Or use Create shortcut, which needs no extra right.");
             throw io("link", link, e);
         } catch (IOException e) { throw io("link", link, e); }
     }
@@ -1104,7 +1109,7 @@ public final class FilePackage {
     }
 
     @Action(id = "create_symbolic_link", name = "Create symbolic link", category = "Files", capabilities = "filesystem",
-            description = "Create a symbolic link that points to a file; on Windows this needs Developer Mode or administrator rights.",
+            description = "Create a symbolic link that points to a file. " + LINK_RIGHTS,
             panel = "path, link | overwrite")
     @Output(name = "path", type = OoaType.FILE, description = "Created link.")
     public Map<String, Object> createSymbolicLink(ActionContext ctx,

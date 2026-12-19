@@ -886,7 +886,14 @@ public final class ActiveDirectoryPackage {
             if (mustChange != null) items.add(new ModificationItem(DirContext.REPLACE_ATTRIBUTE, new BasicAttribute("pwdLastSet", mustChange ? "0" : "-1")));
             if (expiresValue != null) items.add(new ModificationItem(DirContext.REPLACE_ATTRIBUTE, new BasicAttribute("accountExpires", String.valueOf(expiresValue))));
             if (!items.isEmpty()) s.dir.modify(e.dn(), items.toArray(new ModificationItem[0]));
-            if (cannotChange != null) {
+            if (Boolean.FALSE.equals(cannotChange)) {
+                // RU-038: allowing the change is the normal state; a directory without the permissions control (or a
+                // user without deny entries) needs nothing, so nothing is written and no error is raised
+                byte[] sd;
+                try { sd = s.dir.readSecurity(e.dn()); } catch (NamingException ex) { sd = null; }
+                if (sd == null) ctx.info("The directory gives no permissions for " + e.dn() + "; nothing stops the user changing the password, so cannot_change_password false needs no change.");
+                else if (deniesChangePassword(sd)) s.dir.writeSecurity(e.dn(), withChangePassword(sd, false));
+            } else if (cannotChange != null) {
                 byte[] sd = s.dir.readSecurity(e.dn());
                 if (sd == null) throw new ActionException("AD.NO_SECURITY_DESCRIPTOR", "Cannot read the permissions of " + e.dn(),
                         "The bind account needs permission to read and change permissions; this option works on Active Directory only.");
@@ -948,6 +955,22 @@ public final class ActiveDirectoryPackage {
         if (ace.length < o + 8) return false;
         byte[] sid = Arrays.copyOfRange(ace, o, Math.min(ace.length, o + sidLength(ace, o)));
         return Arrays.equals(sid, SID_EVERYONE) || Arrays.equals(sid, SID_SELF);
+    }
+
+    /** RU-038: true when the descriptor has an explicit deny ACE for the change-password right (Everyone or SELF). */
+    static boolean deniesChangePassword(byte[] sd) {
+        if (sd.length < 20 || sd[0] != 1) throw badSd();
+        int oDacl = u32(sd, 16);
+        if (oDacl == 0 || oDacl + 8 > sd.length) return false;
+        int count = u16(sd, oDacl + 4), p = oDacl + 8;
+        for (int i = 0; i < count && p + 4 <= sd.length; i++) {
+            int size = u16(sd, p + 2);
+            if (size < 4 || p + size > sd.length) throw badSd();
+            byte[] ace = Arrays.copyOfRange(sd, p, p + size);
+            if ((ace[0] & 0xFF) == ACCESS_DENIED_OBJECT && isChangePasswordAce(ace)) return true;
+            p += size;
+        }
+        return false;
     }
 
     /**
