@@ -24,7 +24,7 @@ class WindowGapsTest {
     /** RU-054: a started program that hands its file to a copy already open ends without a window; say so at once. */
     @Test void aProcessThatEndsWithoutAWindowIsReportedAtOnce() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win"), "Windows only");
-        Process p = new ProcessBuilder("cmd.exe", "/c", "exit", "0").start();
+        Process p = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("cmd.exe"), "/c", "exit", "0").start();
         p.waitFor(10, TimeUnit.SECONDS);
         ActionContext ctx = ctx();
         long t0 = System.nanoTime();
@@ -53,7 +53,7 @@ class WindowGapsTest {
             while (WindowPackage.all().stream().noneMatch(w -> w.title().equals(tag)) && System.currentTimeMillis() < until) Thread.sleep(100);
             ActionContext ctx = ctx();
             // a cmd.exe that ended: the java window with the title is another program's, so it is not used
-            Process cmd = new ProcessBuilder("cmd.exe", "/c", "exit", "0").start();
+            Process cmd = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("cmd.exe"), "/c", "exit", "0").start();
             cmd.waitFor(10, TimeUnit.SECONDS);
             com.oneofficeautomation.packages.ApplicationPackage.remember(ctx, cmd.pid(), "cmd.exe");
             ActionException e = assertThrows(ActionException.class, () -> WindowPackage.target(ctx, tag, cmd.pid(), null, 1));
@@ -85,7 +85,7 @@ class WindowGapsTest {
         Files.writeString(src, "class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(60000); } }");
         String java = ProcessHandle.current().info().command().orElseThrow();
         Process j = new ProcessBuilder(java, src.toString()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-        Process cmd = new ProcessBuilder("cmd.exe", "/c", "ping", "-n", "60", "127.0.0.1").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        Process cmd = new ProcessBuilder(com.oneofficeautomation.sdk.WindowsTools.path("cmd.exe"), "/c", "ping", "-n", "60", "127.0.0.1").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         try {
             long until = System.currentTimeMillis() + 5000;
             while (WindowPackage.all().stream().noneMatch(w -> w.title().equals(tag)) && System.currentTimeMillis() < until) Thread.sleep(100);
