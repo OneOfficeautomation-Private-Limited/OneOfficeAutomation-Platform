@@ -41,6 +41,10 @@ final class FullCommands {
             .opt("--config", "FILE", "Where the registration is saved (default: ~/.ooa-agent/agent.json)."));
         c.command("agent start", "Run the registered runner until stopped.", a -> Ooa.agent("start", a.o())).opt("--config", "FILE", "The registration.")
             .opt("--workspace", "DIR", "The runner's workspace (default: ~/OOA Agent Workspace).");
+        // the sign-in task runs this (RU-057); without it here the command line refused it and the task stopped at once
+        c.command("agent supervise", "Run the runner and start it again when it stops; what it prints goes to logs\\runner.log beside its registration.",
+                a -> Ooa.agent("supervise", a.o())).opt("--config", "FILE", "The registration.")
+            .opt("--workspace", "DIR", "The runner's workspace (default: ~/OOA Agent Workspace).");
         network(c.command("agent network", "Show or change the runner's proxy and trusted certificate.", a -> Ooa.agent("network", a.o()))
             .opt("--config", "FILE", "The registration."));
         c.command("agent move", "Point the runner at One CommandCenter's new address, keeping its registration.", a -> Ooa.agent("move", a.o()))

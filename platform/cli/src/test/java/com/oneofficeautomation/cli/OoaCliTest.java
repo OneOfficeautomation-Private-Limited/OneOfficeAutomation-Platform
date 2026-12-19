@@ -57,6 +57,13 @@ class OoaCliTest {
         assertFalse(cli.parse("studio", "--port", "8711").o().containsKey("no-agents-md"));
     }
 
+    /** Real-user re-test (19 Dec): the sign-in task runs "agent supervise"; the command line must accept it. */
+    @Test void theSignInTasksCommandLineIsAccepted() {
+        OoaCli.Args a = cli.parse("agent", "supervise", "--config", "C:\\Users\\me\\.ooa-agent\\agent.json", "--workspace", "C:\\Users\\me\\OOA Agent Workspace");
+        assertEquals("agent supervise", a.command());
+        assertEquals(Map.of("config", "C:\\Users\\me\\.ooa-agent\\agent.json", "workspace", "C:\\Users\\me\\OOA Agent Workspace"), a.o());
+    }
+
     @Test void wrongCommandLinesAreRefusedBeforeRunning() {
         assertThrows(CommandLine.UnmatchedArgumentException.class, () -> cli.parse("server", "--prot", "8720"));
         assertThrows(CommandLine.MissingParameterException.class, () -> cli.parse("agent", "register", "--key", "ooareg_x"));
