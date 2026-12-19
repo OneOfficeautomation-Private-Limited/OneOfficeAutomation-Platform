@@ -48,7 +48,15 @@ public final class CodedAgentPackage {
                 \"\"\"What the agent's code may use: inputs, call(), log().\"\"\"
                 def __init__(self, inputs):
                     self.inputs = inputs
-                def call(self, action, **inputs):
+                def call(self, *args, **named):
+                    # RU-035: inputs as keywords, ooa.call("ooa.csv/read", path="a.csv"), or as one dictionary, ooa.call("ooa.csv/read", {"path": "a.csv"})
+                    # *args rather than a positional-only parameter, so Python 3 before 3.8 runs it too
+                    if len(args) not in (1, 2):
+                        raise TypeError("ooa.call takes the command name, then the inputs as name=value keywords or as one dictionary")
+                    action, given = args[0], (args[1] if len(args) == 2 else None)
+                    if given is not None and not isinstance(given, dict):
+                        raise TypeError("ooa.call takes the inputs as name=value keywords or as one dictionary, not " + type(given).__name__)
+                    inputs = dict(given or {}, **named)
                     _send({"type": "call", "action": action, "inputs": inputs})
                     r = _recv()
                     if r.get("error"):
@@ -74,7 +82,7 @@ public final class CodedAgentPackage {
 
     @SuppressWarnings("unchecked")
     @Action(id = "run_python_agent", name = "Run Python agent", category = "Coded agents", timeoutSeconds = 3600, capabilities = {"process", "filesystem"},
-            description = "Run main(inputs, ooa) of a Python module: it gets the inputs, calls toolkit commands through ooa.call(), and returns the outputs.",
+            description = "Run main(inputs, ooa) of a Python module: it gets the inputs, calls toolkit commands with ooa.call(\"ooa.csv/read\", path=\"a.csv\") (or the inputs as one dictionary), and returns the outputs.",
             panel = "(Code: A file = file / Typed here = code), inputs, uses | entry, interpreter")
     @Output(name = "outputs", type = OoaType.DICTIONARY, description = "What main returned (a dictionary; anything else comes back as result).")
     @Output(name = "calls", type = OoaType.NUMBER, description = "How many toolkit commands the code called.")

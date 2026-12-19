@@ -61,6 +61,19 @@ public final class AiServicesModule implements CommandCenterModule {
             else throw ModuleContext.notFound("The route /api/knowledge-bases/" + route);
             ctx.sendJson(ex, 200, out);
         });
+        // RU-079 (D2): the pages' Try box (a skill) and Ask box (a knowledge base). /api/ai-try/connections: GET the
+        // person's model connections; /api/ai-try/skill/{name}: POST {values, connection}; /api/ai-try/knowledge/{id}: POST {question, top_k, connection}
+        TryBoxes tries = new TryBoxes(ctx, skills, knowledge);
+        ctx.provide(TryBoxes.class, tries);
+        ctx.route("ai-try", (ex, u, m, route, ip) -> {
+            String[] seg = route.isEmpty() ? new String[0] : route.split("/");
+            Object out;
+            if (m.equals("GET") && route.equals("connections")) out = tries.connections(u);
+            else if (m.equals("POST") && seg.length == 2 && seg[0].equals("skill")) out = tries.trySkill(u, seg[1], ctx.jsonBody(ex), ip);
+            else if (m.equals("POST") && seg.length == 2 && seg[0].equals("knowledge")) out = tries.ask(u, seg[1], ctx.jsonBody(ex), ip);
+            else throw ModuleContext.notFound("The route /api/ai-try/" + route);
+            ctx.sendJson(ex, 200, out);
+        });
         // a runner's run asks for a knowledge base (Knowledge Q&A with Knowledge base set)
         ctx.agentRoute("knowledge", (ex, device, q) -> knowledge.forRun(device, ctx.jsonBody(ex)));
     }

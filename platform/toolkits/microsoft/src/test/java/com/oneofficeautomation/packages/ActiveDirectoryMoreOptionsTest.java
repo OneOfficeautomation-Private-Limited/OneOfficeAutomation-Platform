@@ -167,5 +167,12 @@ class ActiveDirectoryMoreOptionsTest {
         dir.get(ANN).remove("nTSecurityDescriptor");
         ad.accountOptions(ctx, "ann", false, null, null, "ad");
         assertEquals("514", dir.val(ANN, "userAccountControl"));
+        // RU-038: cannot_change_password false on a directory without the descriptor needs nothing and is no error
+        dir.log.clear();
+        ad.accountOptions(ctx, "ann", null, null, null, "ad", null, null, null, null, null, false);
+        // and a descriptor without deny entries is not written back
+        dir.get(ANN).put("nTSecurityDescriptor", sd(ace(0, 0, 0xF01FF, null, SID_ADMINS)));
+        ad.accountOptions(ctx, "ann", null, null, null, "ad", null, null, null, null, null, false);
+        assertTrue(dir.log.isEmpty(), "nothing is written: " + dir.log);
     }
 }

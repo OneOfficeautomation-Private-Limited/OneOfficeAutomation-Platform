@@ -1,4 +1,5 @@
 import type { MsSignInStart, MsSignInState } from "../components/MicrosoftSignIn";
+import { announceSessionEnd } from "./sessionEnd";
 
 /**
  * The typed client for One CommandCenter API (the same routes today's console uses). The browser keeps the session
@@ -361,6 +362,7 @@ export class CrApi {
     let data: { error?: CrError } = {};
     try { data = text ? JSON.parse(text) : {}; }
     catch { throw new CrFailure(res.status, res.ok ? { code: "HTTP.NOT_JSON", message: "One CommandCenter answered with a page instead of data", suggestedFix: "A proxy or sign-in page may be in the way. Reload the page; if it keeps happening, check the address you use." } : noAnswer("One CommandCenter", res.status, res.statusText)); }
+    if (res.status === 401 && data.error?.code === "CR.UNAUTHENTICATED") announceSessionEnd();   // RU-058: the shell shows Sign in
     if (!res.ok) throw new CrFailure(res.status, data.error ?? noAnswer("One CommandCenter", res.status, res.statusText));
     return data as T;
   }
@@ -752,7 +754,7 @@ export class CrApi {
   updateMyProfile(b: { first_name?: string; last_name?: string; email?: string }) { return this.call<MyProfile>("PUT", "me/profile", b); }
   async runnerChoices() { return (await this.call<{ runners: { id: string; name: string; computer: string }[] }>("GET", "me/runner-choices")).runners; }
   chooseDefaultRunner(deviceId: string) { return this.call<MyDevices>("PUT", "me/default-runner", { device_id: deviceId }); }
-  connectKey() { return this.call<{ key: string; expires_in_hours: number }>("POST", "me/connect-key", {}); }
+  connectKey() { return this.call<{ key: string; expires_in_hours: number; expires?: string; replaced?: number }>("POST", "me/connect-key", {}); }
   /** Round 4 A1: whether a ready runner installer can be made here, and its address for a key (a plain download link). */
   runnerPackageInfo() { return this.call<{ available: boolean; from?: string; why?: string }>("GET", "runner-package/info"); }
   runnerPackageUrl(key: string) { return this.base + "runner-package?key=" + encodeURIComponent(key); }

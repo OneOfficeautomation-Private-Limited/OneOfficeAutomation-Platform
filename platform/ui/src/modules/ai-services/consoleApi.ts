@@ -9,6 +9,11 @@ export type KnowledgeBase = { id: string; name: string; folder: string; descript
 export type PromptSkill = { name: string; description?: string | null; owner: string; shared: boolean; template?: boolean; version: number; updated?: string; updated_by?: string };
 export type SkillDefinition = { prompt: string; system?: string; output: "text" | "json"; temperature: number; connection?: string; inputs: { name: string; description?: string }[];
   knowledge?: { index: string; top_k?: number; query?: string } };
+/** A passage a knowledge search found (RU-079): its number, document, place in it, score (0 to 1) and text. */
+export type Passage = { n: number; source: string; passage: number; score: number; text: string };
+export type SkillTryResult = { text: string; json?: unknown; input_tokens: number; output_tokens: number; sources: Passage[]; version: number; connection: string };
+export type KnowledgeAskResult = { results: Passage[]; answer?: string; input_tokens?: number; output_tokens?: number; connection: string };
+export type SkillTemplate = { name: string; title?: string; description?: string };
 
 declare module "../../api/cr" {
   interface CrApi {
@@ -40,10 +45,11 @@ declare module "../../api/cr" {
       version: number;
     }>;
     deleteSkill(name: string): Promise<void>;
-    skillTemplates(): Promise<{
-      name: string;
-      description?: string;
-    }[]>;
+    skillTemplates(): Promise<SkillTemplate[]>;
+    /** RU-079: the model connections this person may try with, and their default. */
+    tryConnections(): Promise<{ connections: string[]; default: string }>;
+    trySkill(name: string, b: { values: Record<string, string>; connection: string }): Promise<SkillTryResult>;
+    askKnowledgeBase(id: string, b: { question: string; top_k: number; connection: string }): Promise<KnowledgeAskResult>;
     skillFromTemplate(template: string, name: string): Promise<{
       name: string;
     }>;
@@ -60,5 +66,9 @@ CrApi.prototype.skills = async function () { return (await this.request<{ skills
 CrApi.prototype.skill = function (name: string) { return this.request<PromptSkill & { definition: SkillDefinition; versions?: { version: number; updated_by?: string; updated?: string; comment?: string | null }[] }>("GET", "skills/" + encodeURIComponent(name)); };
 CrApi.prototype.saveSkill = function (name: string, b: { description: string; definition: SkillDefinition; shared: boolean; template: boolean; comment: string | null }) { return this.request<{ name: string; version: number }>("PUT", "skills/" + encodeURIComponent(name), b); };
 CrApi.prototype.deleteSkill = async function (name: string) { await this.request("DELETE", "skills/" + encodeURIComponent(name)); };
-CrApi.prototype.skillTemplates = async function () { return (await this.request<{ templates?: { name: string; description?: string }[] }>("GET", "skills/templates")).templates ?? []; };
+CrApi.prototype.skillTemplates = async function () { return (await this.request<{ templates?: SkillTemplate[] }>("GET", "skills/templates")).templates ?? []; };
+CrApi.prototype.tryConnections = function () { return this.request<{ connections: string[]; default: string }>("GET", "ai-try/connections"); };
+CrApi.prototype.trySkill = function (name: string, b: { values: Record<string, string>; connection: string }) { return this.request<SkillTryResult>("POST", "ai-try/skill/" + encodeURIComponent(name), b); };
+CrApi.prototype.askKnowledgeBase = function (id: string, b: { question: string; top_k: number; connection: string }) { return this.request<KnowledgeAskResult>("POST", "ai-try/knowledge/" + encodeURIComponent(id), b); };
+
 CrApi.prototype.skillFromTemplate = function (template: string, name: string) { return this.request<{ name: string }>("POST", "skills/from-template", { template, name }); };

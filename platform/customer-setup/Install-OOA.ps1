@@ -93,8 +93,11 @@ $ErrorActionPreference = "Stop"
 $log = Join-Path $env:TEMP "ooa-install.log"
 $source = $PSScriptRoot
 $restart = @()
-function Log($m) { $line = "$(Get-Date -Format s)  $m"; Add-Content -Path $log -Value $line -Encoding utf8; if (-not $Silent) { Write-Host $m } }
-function Fail($code, $m) { Log "FAILED: $m"; if (-not $Silent) { Write-Host "" ; Write-Host $m -ForegroundColor Red }; exit $code }
+$warnings = 0
+function Log($m) { $line = "$(Get-Date -Format s)  $m"; Add-Content -Path $log -Value $line -Encoding utf8; if ($m -like "Warning:*") { $script:warnings++ }; if (-not $Silent) { Write-Host $m } }
+# RU-003: a silent install still prints one line with its result (deployment tools keep it), the details stay in the log
+function Result($m) { if ($Silent) { Write-Output "ONEOFFICEAUTOMATION setup: $m Log: $log" } }
+function Fail($code, $m) { Log "FAILED: $m"; if (-not $Silent) { Write-Host "" ; Write-Host $m -ForegroundColor Red }; Result "FAILED (exit code $code). $m"; exit $code }
 function Ask($q, $default) { if ($Silent) { return $default }; $a = Read-Host "$q$(if ($default) { " [$default]" })"; if ($a) { return $a.Trim() } else { return $default } }
 
 Log "ONEOFFICEAUTOMATION setup from $source"
@@ -425,6 +428,7 @@ if ($Role -eq "CommandCenter") {
     }
 }
 foreach ($svc in $restart) { if ($svc) { Start-Service -Name $svc -ErrorAction SilentlyContinue; Log "Started the service $svc again" } }
-if ($DocFlow -and -not $docflowOk) { Log "Done, but Document Automation is not set up (see above). One CommandCenter works without it; run setup again with -DocFlow to retry."; exit 5 }
+if ($DocFlow -and -not $docflowOk) { Log "Done, but Document Automation is not set up (see above). One CommandCenter works without it; run setup again with -DocFlow to retry."; Result "finished, but Document Automation is not set up (exit code 5)."; exit 5 }
 Log "Done."
+Result ("finished ($Role)" + $(if ($warnings) { " with $warnings warning$(if ($warnings -gt 1) { 's' }); see the log" } else { "" }) + ".")
 exit 0
