@@ -1119,6 +1119,11 @@ public final class Runner {
 
         @SuppressWarnings("unchecked")
         void execCore(Map<String, Object> step, String aid) {
+            // RU-022: a retry policy works on toolkit steps, Run subflow and Run agent; on other built-in steps it does
+            // nothing. Said in the run log (not refused), so agents saved with one keep running as before.
+            if (step.get("retry") != null && !CorePackage.RETRYABLE.contains(aid) && retryWarned.add(String.valueOf(step.get("id"))))
+                log("warning", "The retry policy of this core/" + aid + " step does nothing: retry works on toolkit steps, Run subflow and Run agent "
+                        + "(put the steps to retry in a subflow and give the Run subflow step the policy)", String.valueOf(step.get("id")));
             Map<String, Object> a = step.get("args") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             String sid = String.valueOf(step.get("id"));
             switch (aid) {
@@ -1188,11 +1193,11 @@ public final class Runner {
                     throw new StopSignal(failed, msg);
                 }
                 case "pause" -> pauseHere(a, sid);
-                case "run_bot" -> runChild(step, a);
+                case "run_bot" -> withStepRetry(step, sid, () -> runChild(step, a));
                 case "run_subflow" -> {
                     String name = optText(a.get("subflow"));
                     if (name == null) throw new OoaException("SUBFLOW.NOT_FOUND", "Run subflow has no subflow chosen", "Choose the subflow to run.");
-                    runSubflow(name.strip(), sid);
+                    withStepRetry(step, sid, () -> runSubflow(name.strip(), sid));
                 }
                 case "exit_subflow" -> {
                     // outside a subflow it reaches the run, which fails with FLOW.BAD_EXIT_SUBFLOW
@@ -2195,6 +2200,9 @@ public final class Runner {
         /** Phase 3.7: steps whose element a fallback locator found (self-healing), with the strategy; reported once the step ends. */
         final Map<String, String> healedSteps = new java.util.concurrent.ConcurrentHashMap<>();
 
+        /** RU-022: steps whose retry policy does nothing, already said in the run log (once per step, not per loop pass). */
+        final Set<String> retryWarned = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
         /** Emits step.healed {by} when the step healed (before its step.finished or step.failed); older servers ignore it. */
         void reportHealed(String sid) {
             String by = healedSteps.remove(sid);
@@ -2428,16 +2436,44 @@ public final class Runner {
                             "Report this to the toolkit publisher with the run id.");
                 }
                 if (!againAfterInterrupt && retryAfterInterrupt(sid, err)) { againAfterInterrupt = true; continue; }
-                List<Object> codes = policy.get("codes") instanceof List<?> l ? (List<Object>) l : null;
-                boolean retry = attempt < maxRetry && (codes != null ? !codes.isEmpty() && ErrorCodes.anyMatches(codes, err.code()) : err.retryable());
-                if (!retry) throw err;
+                if (!retries(policy, attempt, maxRetry, err)) throw err;
                 attempt++;
-                double delay = Values.toNumber(policy.getOrDefault("delayMs", BigDecimal.valueOf(500))).doubleValue() / 1000;
-                if ("exponential".equals(policy.get("backoff"))) delay *= Math.pow(2, attempt - 1);
-                emit("step.retry", sid, data("attempt", attempt, "code", err.code(), "delayMs", (long) (delay * 1000)));
-                sleep(delay);
+                waitBeforeRetry(policy, attempt, sid, err);
             }
             storeOutputs(step, result instanceof Map<?, ?> r ? (Map<String, Object>) r : Map.of());
+        }
+
+        /** Whether a step's retry policy runs it again after this error: within max, for the codes it names (or a retryable error). */
+        @SuppressWarnings("unchecked")
+        boolean retries(Map<String, Object> policy, int attempt, int maxRetry, OoaException err) {
+            List<Object> codes = policy.get("codes") instanceof List<?> l ? (List<Object>) l : null;
+            return attempt < maxRetry && (codes != null ? !codes.isEmpty() && ErrorCodes.anyMatches(codes, err.code()) : err.retryable());
+        }
+
+        void waitBeforeRetry(Map<String, Object> policy, int attempt, String sid, OoaException err) {
+            double delay = Values.toNumber(policy.getOrDefault("delayMs", BigDecimal.valueOf(500))).doubleValue() / 1000;
+            if ("exponential".equals(policy.get("backoff"))) delay *= Math.pow(2, attempt - 1);
+            emit("step.retry", sid, data("attempt", attempt, "code", err.code(), "delayMs", (long) (delay * 1000)));
+            sleep(delay);
+        }
+
+        /**
+         * RU-022: Run subflow and Run agent steps follow their own retry policy, as toolkit steps do: the subflow or the
+         * child agent runs again when it fails with a code the policy names. (The agent-wide policy stays for toolkit
+         * steps, whose failures it was written for.)
+         */
+        @SuppressWarnings("unchecked")
+        void withStepRetry(Map<String, Object> step, String sid, Runnable body) {
+            Map<String, Object> policy = step.get("retry") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            int maxRetry = Values.toNumber(policy.getOrDefault("max", BigDecimal.ZERO)).intValue();
+            for (int attempt = 0; ; ) {
+                try { body.run(); return; }
+                catch (OoaException err) {
+                    if ("RUN.CANCELLED".equals(err.code()) || RunSuspension.CODE.equals(err.code()) || !retries(policy, attempt, maxRetry, err)) throw err;
+                    attempt++;
+                    waitBeforeRetry(policy, attempt, sid, err);
+                }
+            }
         }
 
         @SuppressWarnings("unchecked")

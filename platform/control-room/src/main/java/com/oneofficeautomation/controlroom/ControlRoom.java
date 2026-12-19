@@ -1285,14 +1285,18 @@ public final class ControlRoom {
     }
 
     /**
-     * Agent ids an agent calls: Run Agent steps and the tools of AI agent steps. Outside tools named in sensitive_tools
-     * (mcp:NAME, a2a:NAME; Phase 4.9d) are not agents and are left out.
+     * Agent ids an agent calls: Run Agent steps, Child agent succeeded conditions and the tools of AI agent steps.
+     * Outside tools named in sensitive_tools (mcp:NAME, a2a:NAME; Phase 4.9d) are not agents and are left out.
      */
     @SuppressWarnings("unchecked")
     public static List<String> childBotIds(Map<String, Object> flow) {
         List<String> ids = new ArrayList<>();
         for (Map<String, Object> s : com.oneofficeautomation.runner.Steps.walkFlow(flow)) {
             Map<String, Object> a = s.get("args") instanceof Map ? (Map<String, Object>) s.get("args") : Map.of();
+            // RU-059: a Child agent succeeded condition runs an agent too, so it goes with the run as Run Agent's children do
+            Map<String, Object> own = new LinkedHashMap<>(s);
+            own.remove("children");
+            agentConditions(own, ids, 0);
             if ("core/run_bot".equals(s.get("action")) && a.get("automation") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("core/run_bot".equals(s.get("action")) && a.get("bot") instanceof String b && !ids.contains(b)) ids.add(b);
             if ("ooa.ai_agent/run".equals(s.get("action")))
@@ -1300,6 +1304,20 @@ public final class ControlRoom {
                     if (x instanceof String xs && !xs.startsWith("mcp:") && !xs.startsWith("a2a:") && !ids.contains(xs)) ids.add(xs);
         }
         return ids;
+    }
+
+    /**
+     * The agents named by core/agent_succeeded conditions anywhere in a step's fields (If, Else if, While, Wait, a state
+     * machine's or a handler's "when"), all/any/not included; the steps inside it are walked as steps of their own.
+     */
+    @SuppressWarnings("unchecked")
+    static void agentConditions(Object v, List<String> ids, int depth) {
+        if (depth > 40) return;
+        if (v instanceof Map<?, ?> m) {
+            if ("core/agent_succeeded".equals(m.get("condition")) && m.get("args") instanceof Map<?, ?> ca
+                    && ca.get("automation") instanceof String b && !b.isBlank() && !b.contains("$") && !ids.contains(b.strip())) ids.add(b.strip());
+            for (Object x : m.values()) agentConditions(x, ids, depth + 1);
+        } else if (v instanceof List<?> l) for (Object x : l) agentConditions(x, ids, depth + 1);
     }
 
     /** Toolkits (packages) an agent's steps use. */
@@ -1312,6 +1330,29 @@ public final class ControlRoom {
             if (i > 0 && !a.startsWith("core/")) ids.add(a.substring(0, i));
         }
         return new ArrayList<>(ids);
+    }
+
+    /**
+     * RU-066: a checked-in agent, workflow or form read by a running agent (Get file from One CommandCenter), never
+     * changed: its JSON text, as the run's user may view it (the folder's View access), recorded in the Audit Trail.
+     * The version is the latest unless the step names one (production, a number or a label); the live production
+     * version is given too, so an agent can check another is deployed.
+     */
+    private Map<String, Object> checkedInItem(User as, String actor, String runId, String path, Object version) {
+        Object v = version == null || String.valueOf(version).isBlank() ? "latest" : String.valueOf(version).strip();
+        Map<String, Object> c = getBot(as, path, v);
+        byte[] b = JsonLite.write(c.get("flow")).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (b.length > RepoFiles.MAX_PER_RUN)
+            throw new OoaException("CR.TOO_LARGE", "The file is larger than " + (RepoFiles.MAX_PER_RUN >> 20) + " MB", "Keep large files on a file share the runner can read.");
+        Map<String, Object> bot = db.one("SELECT production_version FROM bots WHERE path = ?", path);
+        audit.record(actor, "agent.repo_file", "bot", path, Map.of("from_run", runId, "size", b.length, "version", c.get("version")), "ok", null);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("path", path);
+        out.put("content", Base64.getEncoder().encodeToString(b));
+        out.put("content_type", "application/json");
+        out.put("version", c.get("version"));
+        out.put("production_version", bot == null ? null : bot.get("production_version"));
+        return out;
     }
 
     /** Agents whose latest version calls this agent id. */
@@ -2400,6 +2441,10 @@ public final class ControlRoom {
             }
             case "repo_file" -> {   // G2: a file kept in One CommandCenter, named while the agent runs, read as the run's user
                 String path = args.get("path") instanceof String s ? s.strip() : "";
+                // RU-066: a checked-in agent, workflow or form at this path is read as one; any other path is a file, as before
+                String itemPath = path.replace('\\', '/');
+                if (itemPath.matches(".*\\.(flow|process|form)\\.json$") && db.one("SELECT path FROM bots WHERE path = ?", itemPath) != null)
+                    return checkedInItem(as, actor, runId, itemPath, args.get("version"));
                 Map<String, Object> f = repoFiles.get(as, path);
                 byte[] b = (byte[]) f.get("content");
                 if (b.length > RepoFiles.MAX_PER_RUN)
@@ -2460,8 +2505,8 @@ public final class ControlRoom {
 
     public List<Map<String, Object>> runs(User by, String filter, int limit) {
         require(by, "runs.view", "view runs");
-        String where = "active".equals(filter) ? "WHERE r.status IN ('queued', 'running')" : "history".equals(filter) ? "WHERE r.status IN ('success', 'failed', 'stopped')"
-                : "suspended".equals(filter) ? "WHERE r.status = 'suspended'" : "";
+        String where = ("active".equals(filter) ? "WHERE r.status IN ('queued', 'running')" : "history".equals(filter) ? "WHERE r.status IN ('success', 'failed', 'stopped')"
+                : "suspended".equals(filter) ? "WHERE r.status = 'suspended'" : "WHERE 1 = 1") + " AND " + NOT_RESUMED;
         return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
                 "r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id " + where + " ORDER BY r.created DESC LIMIT " + Math.max(1, Math.min(500, limit)));
     }
@@ -2478,6 +2523,9 @@ public final class ControlRoom {
         "headless", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND r.run_mode = 'headless'",
         "unattended", "(d.device_type IS NULL OR d.device_type <> 'serverless') AND (r.run_mode IS NULL OR r.run_mode NOT IN ('attended', 'headless'))");
 
+    /** RU-063: a run that suspended and was then carried on by a new run (its wait has a resumed run). */
+    static final String NOT_RESUMED = "NOT EXISTS (SELECT 1 FROM run_waits rw WHERE rw.run_id = r.id AND rw.resumed_run_id IS NOT NULL)";
+
     /**
      * Runs with filters (filter=active|progress|history|suspended, status, bot, device, user, source, kind, healed, q,
      * from, to: when the run was asked for, or for filter=history when it ended) and paging (offset, limit). Status, bot,
@@ -2491,6 +2539,8 @@ public final class ControlRoom {
         require(by, "runs.view", "view runs");
         List<String> where = new ArrayList<>();
         List<Object> p = new ArrayList<>();
+        // RU-063: a run that suspended and was resumed is one run in the list, the latest of its chain; resumed=show lists every part
+        if (!"show".equals(q.get("resumed"))) where.add(NOT_RESUMED);
         String filter = q.getOrDefault("filter", "all");
         if ("active".equals(filter)) where.add("r.status IN ('queued', 'running')");
         else if ("progress".equals(filter)) where.add("(r.status IN ('queued', 'running') OR " + WAITING_PERSON + ")");
@@ -2541,6 +2591,18 @@ public final class ControlRoom {
             if ("running".equals(r.get("status"))) m.put("progress", progress((String) r.get("id")));
             out.add(m);
         }
+        // RU-063: a run that carries on a suspended one names the run it came from and the first run of the chain
+        List<String> ids = out.stream().map(r -> (String) r.get("id")).toList();
+        if (!ids.isEmpty()) {
+            Map<String, Map<String, Object>> byId = new HashMap<>();
+            for (Map<String, Object> r : out) byId.put((String) r.get("id"), r);
+            for (Map<String, Object> w2 : resumedFrom(ids)) {
+                Map<String, Object> r = byId.get((String) w2.get("resumed_run_id"));
+                if (r == null) continue;
+                r.put("resumed_from", w2.get("run_id"));
+                r.put("first_run", runWaits.rootRun((String) r.get("id")));
+            }
+        }
         // what the page's suspended runs wait for, in one query (Phase 3.7); a callback's own id says nothing to people
         List<String> suspended = out.stream().filter(r -> "suspended".equals(r.get("status"))).map(r -> (String) r.get("id")).toList();
         if (!suspended.isEmpty()) {
@@ -2548,6 +2610,13 @@ public final class ControlRoom {
             for (Map<String, Object> r : out) if (waits.containsKey(r.get("id"))) r.put("waiting_for", waits.get(r.get("id")));
         }
         return Map.of("runs", out, "total", total, "offset", offset, "limit", limit);
+    }
+
+    /** Which runs these runs carried on from (RU-063), in one query: rows of run_id and resumed_run_id. */
+    private List<Map<String, Object>> resumedFrom(List<String> runIds) {
+        List<Object> rp = new ArrayList<>();
+        String where = sqlIn("resumed_run_id", runIds, rp);   // resumed_run_id IN (?,?,...): placeholders only
+        return db.query("SELECT run_id, resumed_run_id FROM run_waits WHERE " + where, rp.toArray());
     }
 
     /** What each of these suspended runs waits for (kind and ref), in one query; a callback's own id is left out. */

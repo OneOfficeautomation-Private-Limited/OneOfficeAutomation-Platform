@@ -97,10 +97,10 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 | `AGENT.LOGON_FAILED` | Windows could not sign the account in (error …) | Check the account on this computer. | agent |
 | `AGENT.LOGON_NOT_ALLOWED` | This account may not sign in to this computer | Give it the right to sign in locally on this computer. | agent |
 | `AGENT.MOVE_REFUSED` | One CommandCenter at … did not accept this runner: … | Copy or restore the old One CommandCenter's data there first (its runners come with it), or register this runner again | agent |
+| `AGENT.NOTHING_TO_DO` | The agent has no goal, no instructions and no tools | Give the agent a goal or instructions (and tools when it must act: an agent it may run, a form, a knowledge index, an MCP server or an outside tool). | toolkits/ai |
 | `AGENT.NOT_ADMIN` | Windows refused: run this from a Command Prompt or PowerShell opened as administrator | Open Command Prompt or PowerShell with Run as administrator and run the command again. | agent |
 | `AGENT.NOT_REGISTERED` | This runner is not registered (no …) | Run: ooa agent register --url <One CommandCenter URL> --key <registration key><br>Register the runner first: ooa agent register --url <One CommandCenter address> --key <registration key>. | agent |
 | `AGENT.NO_GOAL` | The agent has no goal<br>The goal file is empty: … | Type the goal, or choose a file holding it.<br>Write the goal into the file, or type it on the step. | toolkits/ai |
-| `AGENT.NO_TOOLS` | Give the agent at least one agent, form, knowledge index, MCP tool or outside tool to use | Add at least one tool in the step: an agent it may run, a form, a knowledge index, an MCP server or an outside tool. | toolkits/ai |
 | `AGENT.NO_VAULT` | No vault is available for the credential '…' | Run the agent where a vault is available (in One CommandCenter, or with the Private workspace's vault set up). | toolkits/ai |
 | `AGENT.OUTSIDE_WORKSPACE` | The form … is outside the workspace folder …<br>The knowledge index … is outside the workspace folder … | Move the form into the workspace folder, or choose another folder.<br>Move the index into the workspace folder, or choose another folder. | toolkits/ai |
 | `AGENT.PROXY_AUTH` | The proxy asks for a sign-in Windows cannot give for you (only Basic) | Set proxy_user and proxy_password with the proxy http://host:port instead of windows. | agent |
@@ -2007,7 +2007,7 @@ Areas: [A2A](#a2a), [ACTION](#action), [AD](#ad), [AGENT](#agent), [AI](#ai), [A
 
 | Code | What it means | What to do | Where |
 |---|---|---|---|
-| `SERVICE.UNAVAILABLE` | This run cannot start child agents<br>No agent repository available for child agents<br>Platform service '…' is not available to this run | Run the agent from OneAgentStudio or One CommandCenter, which give child agents a repository.<br>Run the agent from One CommandCenter or Studio, which give child agents a repository.<br>Check the run was started with the required platform services. | runner, sdk |
+| `SERVICE.UNAVAILABLE` | This run cannot start child agents<br>No agent repository available for child agents<br>Platform service '…' is not available to this run | Run the agent from OneAgentStudio or One CommandCenter, which give child agents a repository.<br>Run the agent from One CommandCenter or Studio, which give child agents a repository.<br>Check the run was started with the required platform services. | runner, sdk, toolkits/ai |
 
 ## SERVICENOW
 

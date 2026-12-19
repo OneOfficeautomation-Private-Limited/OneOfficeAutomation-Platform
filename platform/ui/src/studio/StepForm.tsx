@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { actionOutputs, type FieldSpec, type Flow, type FlowStep, type PackageManifest } from "../api/client";
 import { Button, Field, Select } from "../components";
 import { ConditionEditor, SpecFields } from "./ConditionEditor";
-import { StepErrorFields } from "./ErrorPolicy";
+import { canRetryStep, StepErrorFields } from "./ErrorPolicy";
 import { enumWord } from "./enumWords";
 import { ColumnField, knownColumns, knownSessions, MoreConditions, SessionField } from "./TableFields";
 import { DatePatternField, DelimiterField, EncodingField, LocaleField, SizeField, TimeZoneField } from "./PickerFields";
@@ -302,7 +302,7 @@ export function StepForm({ step, packages, onArg, onNote }:
       {vars && step.action !== "core/comment" && step.action !== "core/label" && step.action !== "core/step" && <>
         <h3 className="st-prop-section">If this step fails</h3>
         <div className="st-prop-fields">
-          <StepErrorFields stepId={step.id} continueOnError={step.continueOnError} retry={step.retry} canRetry={!step.action.startsWith("core/")}
+          <StepErrorFields stepId={step.id} continueOnError={step.continueOnError} retry={step.retry} canRetry={canRetryStep(step.action)}
             onChange={(patch) => vars.edit(setStepPolicy(vars.flow, step.id, patch))} />
         </div>
       </>}

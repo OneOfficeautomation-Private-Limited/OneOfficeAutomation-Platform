@@ -40,7 +40,12 @@ export function RetryFields({ value, onChange, idPrefix }: { value?: RetryPolicy
   </>;
 }
 
-/** A step's own "If this step fails": go on or stop, and trying again (actions only: blocks are not tried again). */
+/** RU-022: steps a retry policy applies to: toolkit commands, Run subflow and Run agent (the runner's CorePackage.RETRYABLE). */
+export function canRetryStep(action: string): boolean {
+  return !action.startsWith("core/") || action === "core/run_subflow" || action === "core/run_bot";
+}
+
+/** A step's own "If this step fails": go on or stop, and trying again (actions, Run subflow and Run agent: blocks are not tried again). */
 export function StepErrorFields({ stepId, continueOnError, retry, canRetry, onChange }: { stepId: string; continueOnError?: boolean; retry?: RetryPolicy; canRetry: boolean;
   onChange: (patch: { continueOnError?: boolean; retry?: RetryPolicy | undefined }) => void }) {
   return <>
