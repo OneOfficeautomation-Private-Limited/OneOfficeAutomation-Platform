@@ -23,6 +23,8 @@ public final class RunnerUpdates {
     private final ControlRoom cr;
     private final Db db;
     private volatile Map<String, Object> manifest;
+    /** The build id an older Windows runner reports for this server's files (see manifest). */
+    private volatile String olderWindowsBuild;
     /** Where the program files are; tests point it at a folder. */
     volatile Path libOverride;
 
@@ -51,7 +53,9 @@ public final class RunnerUpdates {
             List<Map<String, Object>> files = new ArrayList<>();
             StringBuilder all = new StringBuilder();
             String version = "";
-            for (Path f : s.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted().toList()) {
+            // plain character order, the same on every system (Path order ignores case on Windows only): see Updater.build
+            List<Path> jars = s.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted(Comparator.comparing((Path p) -> p.getFileName().toString())).toList();
+            for (Path f : jars) {
                 String name = f.getFileName().toString();
                 if (name.startsWith("vendor-tools")) continue;   // the vendor's licence tools never go to runners
                 String sha = sha256(f);
@@ -61,6 +65,11 @@ public final class RunnerUpdates {
             }
             if (files.isEmpty()) return null;
             m = Map.of("build", Security.sha256(all.toString()).substring(0, 16), "version", version, "files", files);
+            // the id a runner from before this order fix reports on Windows for the same files: names ignoring case
+            StringBuilder old = new StringBuilder();
+            files.stream().sorted(Comparator.comparing((Map<String, Object> f) -> ((String) f.get("name")).toLowerCase(Locale.ROOT)).thenComparing(f -> (String) f.get("name")))
+                .forEach(f -> old.append(f.get("name")).append(':').append(f.get("sha256")).append('\n'));
+            olderWindowsBuild = Security.sha256(old.toString()).substring(0, 16);
             manifest = m;
             return m;
         } catch (Exception e) { return null; }
@@ -80,7 +89,7 @@ public final class RunnerUpdates {
         Map<String, Object> m = manifest();
         if (m == null || runnerBuild == null || String.valueOf(runnerBuild).isBlank()) return null;
         boolean requested = Boolean.TRUE.equals(device.get("update_requested"));
-        if (m.get("build").equals(runnerBuild)) {
+        if (m.get("build").equals(runnerBuild) || String.valueOf(runnerBuild).equals(olderWindowsBuild)) {   // already on these files
             if (requested) db.update("UPDATE devices SET update_requested = FALSE WHERE id = ?", device.get("id"));
             return null;
         }

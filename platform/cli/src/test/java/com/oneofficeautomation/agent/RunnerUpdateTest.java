@@ -29,6 +29,8 @@ class RunnerUpdateTest {
         jar(ccLib, "cli-0.1.2.jar", "cli new");          jar(runnerLib, "cli-0.1.1.jar", "cli old");
         jar(ccLib, "packages-0.1.2.jar", "packages");    jar(runnerLib, "packages-0.1.2.jar", "packages");   // unchanged
         jar(ccLib, "vendor-tools-0.1.2.jar", "licence tools");
+        // names that sort differently with and without regard to case (real libraries are named like this)
+        jar(ccLib, "SparseBitSet-1.3.jar", "bits");      jar(runnerLib, "SparseBitSet-1.3.jar", "bits");
         Path data = Files.createDirectories(root.resolve("data"));
         db = Db.embedded(data);
         cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
@@ -49,7 +51,7 @@ class RunnerUpdateTest {
     void theCommandCenterOffersItsFilesAndTheRunnerStagesThem() throws Exception {
         Map<String, Object> m = cr.runnerUpdates.manifest();
         List<Map<String, Object>> files = (List<Map<String, Object>>) m.get("files");
-        assertEquals(List.of("cli-0.1.2.jar", "packages-0.1.2.jar"), files.stream().map(f -> f.get("name")).toList(), "the licence tools never go to runners");
+        assertEquals(List.of("SparseBitSet-1.3.jar", "cli-0.1.2.jar", "packages-0.1.2.jar"), files.stream().map(f -> f.get("name")).toList(), "the licence tools never go to runners");
         assertEquals("0.1.2", m.get("version"));
         assertEquals(m.get("build"), Updater.build(ccLib), "runner and One CommandCenter calculate the build alike");
         String mine = Updater.build(runnerLib);
@@ -88,6 +90,27 @@ class RunnerUpdateTest {
         assertEquals(false, db.one("SELECT update_requested FROM devices WHERE id = ?", device.get("id")).get("update_requested"));
         cr.platform.updateSettings(admin, Map.of("runner_auto_update", 1), null);
         assertNotNull(beat(mine).get("update"), "automatic updates: every runner on another build is offered one");
+    }
+
+    /** The id is the same on every system: names in plain character order, as a Linux server lists them. */
+    @Test void theBuildIdUsesOneNameOrderOnEverySystem() throws Exception {
+        String expected = Security.sha256(lines(List.of("SparseBitSet-1.3.jar", "cli-0.1.2.jar", "packages-0.1.2.jar"))).substring(0, 16);
+        assertEquals(expected, cr.runnerUpdates.manifest().get("build"), "One CommandCenter: capital letters first, as on Linux");
+        assertEquals(expected, Updater.build(ccLib), "the runner: the same order, also on Windows");
+    }
+
+    /** A runner from before the order fix reports the id of its files with names ignoring case; that runner is current. */
+    @Test void aRunnerReportingTheOlderWindowsIdIsCurrent() throws Exception {
+        String older = Security.sha256(lines(List.of("cli-0.1.2.jar", "packages-0.1.2.jar", "SparseBitSet-1.3.jar"))).substring(0, 16);
+        cr.runnerUpdates.request(admin, List.of((String) device.get("id")), null);
+        assertNull(beat(older).get("update"), "no endless update for the same files");
+        assertEquals(false, db.one("SELECT update_requested FROM devices WHERE id = ?", device.get("id")).get("update_requested"));
+    }
+
+    String lines(List<String> names) throws Exception {
+        StringBuilder b = new StringBuilder();
+        for (String n : names) b.append(n).append(':').append(Updater.sha256(Files.readAllBytes(ccLib.resolve(n)))).append('\n');
+        return b.toString();
     }
 
     @Test void aFileThatDoesNotMatchItsChecksumStopsTheUpdate() throws Exception {
