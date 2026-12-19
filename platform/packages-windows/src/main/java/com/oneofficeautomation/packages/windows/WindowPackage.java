@@ -138,13 +138,19 @@ public final class WindowPackage {
         }
         windows();
         UiGuard.before(ctx);
-        long end = System.nanoTime() + (long) (Math.max(0, timeoutSeconds) * 1e9);
+        long start = System.nanoTime();
+        long end = start + (long) (Math.max(0, timeoutSeconds) * 1e9);
+        // RU-054 (re-test 19 Dec): how long a started program may run without any window before a window of the same
+        // program with the title asked for is taken (Windows 11 Notepad's process hands the file over and stays running)
+        long grace = (long) (Math.min(HANDOVER_GRACE_SECONDS, Math.max(0, timeoutSeconds) / 2) * 1e9);
         boolean titled = title != null && !title.isBlank();
         // the program the process runs, read while it is alive (or as Start program recorded it), for the fallback below
         String program = ProcessHandle.of(processId).flatMap(h -> h.info().command()).orElse(com.oneofficeautomation.packages.ApplicationPackage.startedProgram(ctx, processId));
         while (true) {
             Optional<Win> w = mainWindow(processId, title);
             if (w.isPresent()) return w.get();
+            Optional<Win> earlier = handedOverWindow(ctx, processId, title);
+            if (earlier.isPresent()) return earlier.get();
             boolean alive = ProcessHandle.of(processId).map(ProcessHandle::isAlive).orElse(false);
             // RU-054: a program that hands its file to a copy already open (Windows 11 Notepad opens a tab in the user's
             // window) ends, or stays without a window; the window is then found by its title, or the step says so at once
@@ -153,6 +159,15 @@ public final class WindowPackage {
                 if (!titled || program == null) throw handedOver(processId);
                 ctx.info("Process " + processId + " ended without a window of its own; looking for a window of " + Path.of(program).getFileName() + " titled '" + title + "'.");
                 return sameProgramByTitle(ctx, processId, program, title, end);
+            }
+            if (titled && program != null && System.nanoTime() - start >= grace && !hasAnyWindow(processId)) {
+                Optional<Win> other = sameProgramTitled(processId, program, title);
+                if (other.isPresent()) {
+                    ctx.info("Process " + processId + " runs without a window of its own; using the window of " + Path.of(program).getFileName()
+                            + " titled '" + other.get().title() + "' (the program handed the work to a copy already open).");
+                    rememberHandover(ctx, processId, other.get());
+                    return other.get();
+                }
             }
             if (System.nanoTime() >= end) {
                 String which = "process " + processId + (titled ? " with a title containing '" + title + "'" : "");
@@ -166,12 +181,51 @@ public final class WindowPackage {
         }
     }
 
+    static final String HANDED_OVER = "ooa.window.handedOver";
+
+    /**
+     * RU-054 re-test: once a process's window was found in a copy of the program already open, later steps that give only
+     * that process id use the same window for the rest of the run (while it is still open, and matches a title if given).
+     */
+    @SuppressWarnings("unchecked")
+    static void rememberHandover(ActionContext ctx, long processId, Win w) {
+        ((Map<Long, WinDef.HWND>) ctx.sessions().computeIfAbsent(HANDED_OVER, k -> new java.util.concurrent.ConcurrentHashMap<Long, WinDef.HWND>())).put(processId, w.hwnd());
+    }
+
+    /** The window a process handed its work to earlier in this run, if it is still open and visible (and has the title, if one is asked). */
+    @SuppressWarnings("unchecked")
+    static Optional<Win> handedOverWindow(ActionContext ctx, long processId, String title) {
+        if (!(ctx.sessions().get(HANDED_OVER) instanceof Map<?, ?> m)) return Optional.empty();
+        WinDef.HWND h = ((Map<Long, WinDef.HWND>) m).get(processId);
+        if (h == null || !User32.INSTANCE.IsWindow(h) || !User32.INSTANCE.IsWindowVisible(h)) return Optional.empty();
+        char[] buf = new char[512];
+        User32.INSTANCE.GetWindowText(h, buf, buf.length);
+        Win w = new Win(h, Native.toString(buf));
+        if (title != null && !title.isBlank() && !titleRule(title).test(w.title())) return Optional.empty();
+        return Optional.of(w);
+    }
+
+    /** Seconds a started program may run with no window before the same program's titled window is used (RU-054). */
+    static final double HANDOVER_GRACE_SECONDS = 5;
+
+    /** A visible window of the same program, not of the process itself, whose title contains the text. */
+    static Optional<Win> sameProgramTitled(long processId, String program, String title) {
+        java.util.function.Predicate<String> q = titleRule(title);
+        return all().stream().filter(x -> x.pid() != processId && q.test(x.title())
+                && com.oneofficeautomation.packages.ApplicationPackage.sameProgram(x.processName(), program)).findFirst();
+    }
+
+    /** Whether the process (or one it started) has any visible top-level window, titled or not. */
+    static boolean hasAnyWindow(long processId) {
+        return mainWindow(processId, null).isPresent();
+    }
+
     /** RU-054: after the started process ended, a window of the same program whose title contains the text, until the time is up. */
     static Win sameProgramByTitle(ActionContext ctx, long processId, String program, String title, long end) {
         java.util.function.Predicate<String> q = titleRule(title);
         while (true) {
             Optional<Win> w = all().stream().filter(x -> q.test(x.title()) && com.oneofficeautomation.packages.ApplicationPackage.sameProgram(x.processName(), program)).findFirst();
-            if (w.isPresent()) return w.get();
+            if (w.isPresent()) { rememberHandover(ctx, processId, w.get()); return w.get(); }
             if (System.nanoTime() >= end)
                 throw new ActionException("WINDOW.NOT_FOUND", "Process " + processId + " ended and no window of " + Path.of(program).getFileName() + " titled '" + title + "' appeared",
                         "Check the title, or raise timeout_seconds. Windows of other programs are not used.", true);

@@ -79,6 +79,9 @@ public final class PowerPointDesktopPackage {
                     throw new ActionException("POWERPOINT_DESKTOP.NOT_INSTALLED", "Microsoft PowerPoint is not installed on this runner", "Install PowerPoint, or use PowerPoint (no Office needed).");
                 if (all.contains("OOA_BAD_SLIDE: "))
                     throw new ActionException("POWERPOINT_DESKTOP.BAD_SLIDE", all.substring(all.indexOf("OOA_BAD_SLIDE: ") + 15).lines().findFirst().orElse("").strip(), "Use a slide number from 1 to the number of slides.");
+                if (all.contains("OOA_PASTE_FORMAT: "))
+                    throw new ActionException("POWERPOINT_DESKTOP.PASTE_UNAVAILABLE", "Nothing to paste: " + all.substring(all.indexOf("OOA_PASTE_FORMAT: ") + 18).lines().findFirst().orElse("").strip(),
+                            "Copy what should be pasted first (Set clipboard, or Copy in the program it comes from), or pick another paste_as.");
                 if (all.contains("OOA_NO_MACRO"))
                     throw new ActionException("POWERPOINT_DESKTOP.NO_MACRO", "The macro was not found in the presentation, or macros are disabled", "Check the macro name, e.g. Module1.BuildDeck, and that the file is a .pptm.");
                 throw new ActionException("POWERPOINT_DESKTOP.FAILED", "PowerPoint reported an error: " + ApplicationPackage.tail(r.stderr().isBlank() ? r.stdout() : r.stderr()),
@@ -211,8 +214,17 @@ public final class PowerPointDesktopPackage {
                 + "  try { $pres.Windows.Item(1).WindowState = 2 } catch { }   # ppWindowMinimized\n"
                 + "  $pres.Windows.Item(1).View.GotoSlide($n)   # with a window, PowerPoint pastes into the slide it shows\n"
                 + "  $s = $pres.Slides.Item($n)\n"
-                // PpPasteDataType: ppPastePNG = 6, ppPasteText = 7; default is a plain Paste
-                + "  $range = if ($args[8] -eq '0') { $s.Shapes.Paste() } elseif ($args[8] -eq '2') { $s.Shapes.PasteSpecial(6) } else { $s.Shapes.PasteSpecial(7) }\n"
+                // PpPasteDataType: ppPastePNG = 6, ppPasteText = 7; default is a plain Paste.
+                // RU-044 re-test (19 Dec): text on the clipboard has no picture form; for picture it is pasted, copied
+                // back as a PowerPoint shape (which has one) and pasted as a PNG; the clipboard then holds that shape
+                + "  $range = $null\n"
+                + "  try {\n"
+                + "    if ($args[8] -eq '0') { $range = $s.Shapes.Paste() }\n"
+                + "    elseif ($args[8] -eq '2') {\n"
+                + "      try { $range = $s.Shapes.PasteSpecial(6) } catch {\n"
+                + "        $tmp = $s.Shapes.Paste(); $tmp.Copy(); $tmp.Delete(); Start-Sleep -Milliseconds 200; $range = $s.Shapes.PasteSpecial(6) }\n"
+                + "    } else { $range = $s.Shapes.PasteSpecial(7) }\n"
+                + "  } catch { throw \"OOA_PASTE_FORMAT: the clipboard holds nothing PowerPoint can paste $(if ($args[8] -eq '9') { 'as text' } elseif ($args[8] -eq '2') { 'as a picture' } else { 'here' }) ($($_.Exception.Message.Trim()))\" }\n"
                 + "  $shape = @($range)[0]\n" + placeShape();
         ProcessRunner.Result r = powerpoint(ctx, body, args(existing(ctx, path, "Presentation"), target(ctx, saveAs, overwrite), save, slide, left, top, width, height, type), timeout, true);
         return shapeOut(r.stdout());
