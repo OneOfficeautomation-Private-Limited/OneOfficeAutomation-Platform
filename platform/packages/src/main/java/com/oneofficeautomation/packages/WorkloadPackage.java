@@ -610,7 +610,8 @@ public final class WorkloadPackage {
     /** The item states the loop can work (G6), mapped to the states the queue keeps. */
     static final List<String> LOOP_STATES = List.of("new", "on_hold", "data_error", "failed");
 
-    @LoopIterator(id = "each_item", name = "Each available work item", description = "Take items one by one until the queue is empty; mark each completed or failed inside the loop.")
+    @LoopIterator(id = "each_item", name = "Each available work item", description = "Take items one by one until the queue is empty; mark each completed or failed inside the loop. "
+            + "Each item is taken once per loop: one marked failed again inside a data_error or failed loop waits for the next run of the loop.")
     public Iterable<Object> eachItem(ActionContext ctx,
             @Input(name = "queue", type = OoaType.STRING, description = "Queue name.") String queue,
             @Input(name = "max_items", type = OoaType.NUMBER, required = false, defaultValue = "1000", min = 1, description = "Stop after this many items.") int max,
@@ -625,9 +626,11 @@ public final class WorkloadPackage {
         int batch = Math.max(1, Math.min(1000, fetchCount));
         return () -> new Iterator<>() {
             int taken = 0; boolean empty; final Deque<Map<String, Object>> ready = new ArrayDeque<>();
+            // RU-025: an item this loop already worked and marked failed again is not taken again by the same loop
+            final Set<String> seen = new HashSet<>();
             public boolean hasNext() {
                 if (ready.isEmpty() && !empty && taken < max) {
-                    ready.addAll(takeMany(ctx, queue, st, Math.min(batch, max - taken)));
+                    for (Map<String, Object> r : takeMany(ctx, queue, st, Math.min(batch, max - taken), seen)) { seen.add(String.valueOf(r.get("item_id"))); ready.add(r); }
                     if (ready.isEmpty()) empty = true;
                 }
                 return !ready.isEmpty();
@@ -652,13 +655,16 @@ public final class WorkloadPackage {
     }
 
     /** Takes up to count items in the state, oldest first, and marks them in progress, under one lock (G6). */
-    static List<Map<String, Object>> takeMany(ActionContext ctx, String queue, String state, int count) {
+    static List<Map<String, Object>> takeMany(ActionContext ctx, String queue, String state, int count) { return takeMany(ctx, queue, state, count, Set.of()); }
+
+    /** As above, leaving out the items in skip (already taken by the same loop). */
+    static List<Map<String, Object>> takeMany(ActionContext ctx, String queue, String state, int count, Set<String> skip) {
         return update(ctx, queue, true, items -> {
             String t = now();
             List<Map<String, Object>> out = new ArrayList<>();
             for (Map<String, Object> it : items) {
                 if (out.size() >= count) break;
-                if (!inLoopState(it, state, t)) continue;
+                if (!inLoopState(it, state, t) || skip.contains(String.valueOf(it.get("id")))) continue;
                 int attempt = Values.toNumber(it.getOrDefault("attempts", BigDecimal.ZERO)).intValue() + 1;
                 it.put("status", "in_progress"); it.put("attempts", BigDecimal.valueOf(attempt)); it.put("updated", t); it.put("run_id", ctx.runId());
                 out.add(Out.of("item_id", it.get("id"), "data", it.get("data"), "attempt", BigDecimal.valueOf(attempt)));

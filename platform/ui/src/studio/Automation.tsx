@@ -264,17 +264,26 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
       default: return "";
     }
   };
-  const canCheckIn = (n: WorkspaceNode | null) => !!n && !!repo && CHECKS_IN.includes(n.type) && ["new", "checked_out", "checked_out_edited"].includes(statusOf(n) ?? "");
+  // RU-061: an edited copy of an agent nobody has checked out checks in too (Studio checks it out on the way, when the
+  // copy is still based on the repository's latest version)
+  const canCheckIn = (n: WorkspaceNode | null) => !!n && !!repo && CHECKS_IN.includes(n.type) && (["new", "checked_out", "checked_out_edited"].includes(statusOf(n) ?? "")
+    || (statusOf(n) === "edited" && !repo.states[n.path]?.locked_by));
+  /** RU-036: what checks in for these paths: the items themselves, and for a folder every item in it (sub-folders too) that can. */
+  const checkInList = (paths: string[]) => [...new Set(paths.flatMap((p) => {
+    const n = p === "" ? tree : find(tree, p);
+    return !n ? [] : n.type === "folder" ? everything(n).filter(canCheckIn).map((c) => c.path) : canCheckIn(n) ? [n.path] : [];
+  }))];
   const rowMenu = (n: WorkspaceNode): MenuItem[] => {
     const many = selected.includes(n.path) && chosen.length > 1;
     const list = many ? chosen : [n.path];
     const items: MenuItem[] = [];
     if (!many && (n.type === "folder" || OPENS.includes(n.type))) items.push({ key: "open", label: "Open", onSelect: () => open(n) });
     if (!many) items.push({ key: "rename", label: "Rename…", shortcut: keyOf("files.rename"), onSelect: () => setRenaming(n) });
-    // the repository: Check in (several at once, up to 10), Undo check-out and Revert edits, as in the Private workspace
+    // the repository: Check in (any number at once, folders too: RU-036), Undo check-out and Revert edits, as in the Private workspace
     const st = repo?.states[n.path];
-    if (repo && list.length <= 10 && list.every((p) => canCheckIn(find(tree, p))))
-      items.push({ key: "checkin", label: many ? "Check in " + list.length + " items…" : "Check in…", separatorBefore: true, onSelect: () => repo.onCheckIn(list) });
+    const sending = checkInList(list);
+    if (repo && sending.length) items.push({ key: "checkin", separatorBefore: true, onSelect: () => repo.onCheckIn(sending),
+      label: many ? "Check in " + count(sending.length) + "…" : n.type === "folder" ? "Check in folder (" + count(sending.length) + ")…" : "Check in…" });
     if (repo && !many && st?.status.startsWith("checked_out")) items.push({ key: "undo", label: "Undo check-out…", onSelect: () => repo.onUndo(n.path, st.path) });
     if (repo && !many && st?.status === "checked_out_edited") items.push({ key: "revert", label: "Revert edits…", onSelect: () => repo.onRevert(n.path) });
     items.push(
@@ -302,6 +311,9 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
       { key: "upload", label: "Upload files…", description: "From this computer into this folder", onSelect: () => act.upload(path) },
       { key: "download", label: "Download as zip", onSelect: () => act.download(path) },
       { key: "reveal", label: "Show in File Explorer", onSelect: () => act.reveal(path) },
+      // RU-036: a whole folder (sub-folders too) checks in at once
+      ...(repo && checkInList([path]).length ? [{ key: "checkin", label: "Check in folder (" + count(checkInList([path]).length) + ")…", separatorBefore: true,
+        onSelect: () => repo.onCheckIn(checkInList([path])) }] : []),
       ...(clip ? [{ key: "paste", label: "Paste here", description: count(clip.paths.length) + (clip.cut ? " cut" : " copied"), onSelect: () => { act.paste(path); } }] : []),
       ...(path ? [
         { key: "rename", label: "Rename…", shortcut: keyOf("files.rename"), onSelect: () => setRenaming(node) },
@@ -386,7 +398,9 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
               <Button kind="plain" onClick={() => act.copy()} title={keyOf("files.copy")}>Copy</Button>
               <Button kind="plain" onClick={() => act.cut()} title={keyOf("files.cut")}>Cut</Button>
               <Button kind="plain" onClick={() => act.duplicate()}>Duplicate</Button>
-              {repo && chosenNodes.length <= 10 && chosenNodes.every(canCheckIn) && <Button kind="plain" onClick={() => repo.onCheckIn(chosen)}>Check in…</Button>}
+              {/* RU-036: any number at once; a ticked folder brings what is in it */}
+              {repo && checkInList(chosen).length > 0 && <Button kind="plain" onClick={() => repo.onCheckIn(checkInList(chosen))}
+                title={"Check in " + count(checkInList(chosen).length) + " to One CommandCenter agent repository"}>Check in…</Button>}
               {chosenNodes.length === 1 && <Button kind="plain" onClick={() => setRenaming(chosenNodes[0])} title="F2">Rename</Button>}
               <Button kind="plain" icon="trash" onClick={() => act.remove()} title="Delete">Delete…</Button>
             </>}

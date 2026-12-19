@@ -381,7 +381,7 @@ public final class DatabasePackage {
                     description = "The first line read holds the column names, used as database columns when columns is empty.") boolean hasHeader,
             @Input(name = "encoding", type = OoaType.STRING, required = false, defaultValue = "\"utf-8\"", visibleWhen = "source_file!=", description = "Text encoding of the file, e.g. utf-8 or windows-1252.") String encoding,
             @Input(name = "column_map", type = OoaType.DICTIONARY, required = false, example = "{\"Invoice No\": \"invoice_no\", \"Amount\": \"amount\"}",
-                    description = "Source column (Data Table or file header) to database column; columns left out are not inserted.") Map<String, Object> columnMap,
+                    description = "Source column (Data Table column, or a name in the file's header line) to database column; columns left out are not inserted.") Map<String, Object> columnMap,
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "0", min = 0,
                     description = "Cancel a batch the database takes longer than this many seconds over; 0 waits as long as the step allows.") int timeoutSeconds) {
         String t = identifier(tableName, "table");
@@ -420,13 +420,20 @@ public final class DatabasePackage {
             DelimitedReader in = new DelimitedReader(r, dc);
             for (int i = 1; i < startRow; i++) if (!in.skipLine()) break;
             List<String> header = hasHeader ? in.next() : null;
-            List<String> cols = columnNames(columns, header == null ? List.of() : header);
+            // RU-042: column_map works for a file too, by the names in its header line.
+            List<Integer> keep = columnMap == null || columnMap.isEmpty() ? null : new ArrayList<>();
+            List<String> cols = keep == null ? columnNames(columns, header == null ? List.of() : header) : fileColumnMap(columnMap, header, keep);
             if (cols.isEmpty()) throw new ActionException("DB.NO_COLUMNS", "No database columns", hasHeader ? "The file has no header line at start_row; fill in columns." : "Fill in columns with the database column of each field.");
             return insertBatches(ctx, t, cols, () -> {
                 List<String> row;
                 try { row = in.next(); }
                 catch (java.io.IOException e) { throw new ActionException("FILE.IO_ERROR", "Cannot read " + p + ": " + e.getMessage(), "Check that the file or folder exists, is not open in another program, and that the runner's account may read and write it.", true); }
                 if (row == null) return null;
+                if (keep != null) {
+                    List<Object> picked = new ArrayList<>();
+                    for (int i : keep) picked.add(i < row.size() && !row.get(i).isEmpty() ? row.get(i) : null);
+                    return picked;
+                }
                 if (row.size() > cols.size())
                     throw new ActionException("DB.COLUMN_MISMATCH", "Line " + in.line + " has " + row.size() + " fields but " + cols.size() + " columns are inserted", "Give one database column per field in columns, or check the delimiter.");
                 List<Object> vals = new ArrayList<>();
@@ -443,6 +450,27 @@ public final class DatabasePackage {
     public Map<String, Object> bulkInsert(ActionContext ctx, String tableName, Map<String, Object> data, List<Object> columns, int batchSize, String session,
             String sourceFile, String delimiter, int startRow, boolean hasHeader, String encoding) {
         return bulkInsert(ctx, tableName, data, columns, batchSize, session, sourceFile, delimiter, startRow, hasHeader, encoding, null, 0);
+    }
+
+    /** RU-042: the database columns for a file's column_map, and in keep the file's field number of each, in the file's order. */
+    static List<String> fileColumnMap(Map<String, Object> columnMap, List<String> header, List<Integer> keep) {
+        if (header == null)
+            throw new ActionException("DB.BAD_INPUT", "column_map needs the file's header line to find the columns by name", "Tick has_header, or list the database columns in order in columns.");
+        List<String> names = new ArrayList<>();
+        // DelimitedReader drops a byte order mark at the start of the file; one left on the first name is dropped here too
+        for (String h : header) names.add(h == null ? "" : h.replace("\uFEFF", "").strip());
+        // the map's names are trimmed (and a stray byte order mark dropped) the same way as the header's
+        Map<String, Object> byName = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> m : columnMap.entrySet()) byName.putIfAbsent(m.getKey().replace("\uFEFF", "").strip(), m.getValue());
+        List<String> dbCols = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) {
+            Object to = byName.get(names.get(i));
+            if (to != null) { keep.add(i); dbCols.add(identifier(Values.text(to).strip(), "column")); }
+        }
+        for (String k : byName.keySet()) if (!names.contains(k))
+            throw new ActionException("DB.COLUMN_MISMATCH", "The file's header has no column '" + k + "'", "Use the names in the file's header line on the left of column_map (found: " + String.join(", ", names) + ").");
+        if (dbCols.isEmpty()) throw new ActionException("DB.NO_COLUMNS", "column_map maps no column", "Map at least one file column to a database column.");
+        return dbCols;
     }
 
     private static List<String> columnNames(List<Object> columns, List<String> fallback) {

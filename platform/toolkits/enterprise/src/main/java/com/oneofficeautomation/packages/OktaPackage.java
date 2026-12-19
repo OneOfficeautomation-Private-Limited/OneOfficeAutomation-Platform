@@ -260,8 +260,10 @@ public final class OktaPackage {
     }
 
     @Action(id = "unlock_user", name = "Unlock user", category = "User status", capabilities = "network",
-            description = "Let a person whose account was locked by too many wrong passwords sign in again.",
+            description = "Let a person whose account was locked by too many wrong passwords sign in again; a user who is not locked is left as they are (was_locked is false).",
             panel = "org_url, (Sign in with: An API token = api_token / An access token = access_token), user")
+    @Output(name = "was_locked", type = OoaType.BOOLEAN, description = "True when the account was locked and is now unlocked; false when it was not locked, so nothing was done.")
+    @Output(name = "status", type = OoaType.STRING, description = "The account status before the step, e.g. LOCKED_OUT or ACTIVE.")
     public Map<String, Object> unlock(ActionContext ctx,
             @Input(name = "org_url", type = OoaType.STRING, required = false, pattern = "^https?://", description = D_URL) String org,
             @Input(name = "user", type = OoaType.STRING, description = D_USER) String u,
@@ -272,8 +274,15 @@ public final class OktaPackage {
         ApiSession.require("OKTA", org, "org url");
         apiToken = ApiSession.value(__ss, "api_token", apiToken);
         accessToken = ApiSession.value(__ss, "access_token", accessToken);
+        // RU-037: unlocking a user who is not locked used to pass silently; the step now says so
+        Map<String, Object> current = req("GET", api(org) + "/users/" + user(u), apiToken, accessToken).send(ctx).map();
+        String status = String.valueOf(current.get("status"));
+        if (!"LOCKED_OUT".equals(status)) {
+            ctx.warn("User " + u + " is not locked (status " + status + "); nothing to unlock.");
+            return Out.of("was_locked", false, "status", status);
+        }
         lifecycle(ctx, org, u, "unlock", Map.of(), apiToken, accessToken);
-        return Map.of();
+        return Out.of("was_locked", true, "status", status);
     }
 
     @Action(id = "expire_password", name = "Expire password", category = "User status", capabilities = "network",

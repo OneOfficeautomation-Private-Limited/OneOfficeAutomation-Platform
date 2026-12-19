@@ -102,6 +102,13 @@ class NotificationsTest {
         cr.events.emit("runner.online", Map.of("runner_id", device, "name", "PC-1"));   // back without a notice: nothing to say
         n.drain();
         assertEquals(1, list(admin, Map.of()).stream().filter(x -> x.get("event").equals("runner.online")).count());
+        // RU-057: started again by its supervisor; the notice says why it had stopped
+        cr.events.emit("runner.restarted", Map.of("runner_id", device, "name", "PC-1", "reason", "2026-12-17T10:07:14 exit code 1: OutOfMemoryError"));
+        n.drain();
+        Map<String, Object> again = list(admin, Map.of()).get(0);
+        assertEquals("Runner started again: PC-1", again.get("title"));
+        assertTrue(String.valueOf(again.get("message")).contains("exit code 1: OutOfMemoryError"), String.valueOf(again));
+        assertTrue(list(carl, Map.of()).stream().noneMatch(x -> x.get("event").equals("runner.restarted")));
     }
 
     @Test @Order(4)

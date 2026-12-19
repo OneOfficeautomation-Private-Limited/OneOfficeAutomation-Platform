@@ -1035,9 +1035,17 @@ public final class ControlRoom {
 
     /** Validates and stores a new version. Existing bots must be checked out by the same user. */
     public Map<String, Object> checkin(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, String ip) {
+        return checkin(by, path, flow, comment, makeProduction, null, ip);
+    }
+
+    /**
+     * As above; with {@code baseVersion} (RU-061) the new version must follow that one: a newer version checked in by
+     * someone else meanwhile refuses it (CR.CONFLICT) instead of being overwritten. Without it, as before.
+     */
+    public Map<String, Object> checkin(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, Integer baseVersion, String ip) {
         licensing.requireDeveloper(by);
         licensing.checkCitizen(by, flow);
-        return storeVersion(by, path, flow, comment, makeProduction, true, ip);
+        return storeVersion(by, path, flow, comment, makeProduction, true, baseVersion, ip);
     }
 
     /** The toolkits' manifests, what Studio shows for each command (S5: the Studio area of AI assistants). */
@@ -1058,10 +1066,15 @@ public final class ControlRoom {
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> storeVersion(User by, String path, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, String ip) {
+        return storeVersion(by, path, flow, comment, asProduction, checkedOut, null, ip);
+    }
+
+    /** As above; a base version, when given, must still be the latest (RU-061). */
+    public Map<String, Object> storeVersion(User by, String path, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, Integer baseVersion, String ip) {
         // with approval before production, "as production" becomes a request that someone else approves
         ModuleContext.ProductionGate gate = modules == null ? null : modules.productionGate;
         boolean askApproval = asProduction && gate != null && gate.required(), makeProduction = asProduction && !askApproval;
-        Map<String, Object> stored = storeVersionNow(by, path, flow, comment, makeProduction, checkedOut, ip);
+        Map<String, Object> stored = storeVersionNow(by, path, flow, comment, makeProduction, checkedOut, baseVersion, ip);
         if (!askApproval) return stored;
         Map<String, Object> out = new LinkedHashMap<>(stored);
         out.put("production_request", gate.request(by, path, ((Number) stored.get("version")).intValue(), comment, ip));
@@ -1069,10 +1082,12 @@ public final class ControlRoom {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> storeVersionNow(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, boolean checkedOut, String ip) {
+    private Map<String, Object> storeVersionNow(User by, String path, Map<String, Object> flow, String comment, boolean makeProduction, boolean checkedOut, Integer baseVersion, String ip) {
         require(by, "repo.checkin", "check in agents");
         if (path == null || !PATH.matcher(path).matches() || path.contains(".."))
-            throw new OoaException("CR.BAD_PATH", "Invalid agent repository path '" + path + "'", "Use folders and a name ending in .flow.json, e.g. Finance/Invoice approval.flow.json");
+            // RU-080: the message names what is wrong (an apostrophe, a comma ...), not only that the path is invalid
+            throw new OoaException("CR.BAD_PATH", "Invalid agent repository path '" + path + "'" + reasonOf(path),
+                    "Rename it in OneAgentStudio: use letters, digits, spaces and . _ ( ) -, folders separated by /, and a name ending in .flow.json, e.g. Finance/Invoice approval.flow.json");
         folders.require(by, path, "edit", "check in agents");
         if (makeProduction) folders.require(by, path, "manage", "set live production versions");
         // Workflows and forms are checked in like agents (versions, check-out, live production version) but validated differently.
@@ -1097,6 +1112,10 @@ public final class ControlRoom {
                 db.update("INSERT INTO bots (path, bot_id, name, description, latest_version, production_version, created, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?)",
                         path, botId, String.valueOf(flow.getOrDefault("name", botId)), String.valueOf(flow.getOrDefault("description", "")), 1, makeProduction ? 1 : null, now(), now(), by.username());
             } else {
+                // RU-061: checked in from an older version than the latest: someone checked in meanwhile, so nothing is overwritten
+                if (baseVersion != null && baseVersion != ((Number) b.get("latest_version")).intValue())
+                    throw new OoaException("CR.CONFLICT", path + " has a newer version (v" + b.get("latest_version") + ") than v" + baseVersion + ", the one this copy was made from",
+                            "Check it out again (your changes are kept), compare it with the latest version under Versions, then check it in.");
                 if (checkedOut && !by.username().equals(b.get("locked_by")))
                     throw new OoaException("CR.NOT_CHECKED_OUT", b.get("locked_by") == null ? "Check the agent out before checking in a new version" : "Checked out by " + b.get("locked_by"),
                             "Use Agent check-out first, so two people never overwrite each other's work.");
@@ -1115,6 +1134,11 @@ public final class ControlRoom {
             if (modules != null) for (ModuleContext.CheckinListener l : modules.checkins) l.checkedIn(by, path, version, flow, comment);
             return Map.of("path", path, "version", version, "created", b == null);
         });
+    }
+
+    private static String reasonOf(String path) {
+        String why = com.oneofficeautomation.controlroom.repository.RepoNames.problem(path);
+        return why == null ? "" : ": " + why;
     }
 
     /** Makes a version live, or with approval before production asks for it; returns {ok} or {production_request}. */
@@ -1554,6 +1578,12 @@ public final class ControlRoom {
         if (info.get("toolkits") instanceof List<?> tk) {
             String list = String.join(",", tk.stream().map(String::valueOf).filter(x -> x.matches("[A-Za-z0-9._-]{1,80}@[A-Za-z0-9._-]{1,40}")).sorted().toList());
             if (list.length() <= 20000) db.update("UPDATE devices SET toolkits = ? WHERE id = ?", list, did);
+        }
+        // RU-057: a runner started again by its supervisor says why the one before stopped; kept in the audit trail and sent as an event
+        if (info.get("last_stop") instanceof String why && !why.isBlank()) {
+            String reason = why.length() > 400 ? why.substring(0, 400) : why;
+            audit.record("runner:" + did, "runner.restarted", "device", did, Map.of("name", String.valueOf(d.get("name")), "reason", reason), "ok", null);
+            events.emit("runner.restarted", Map.of("runner_id", did, "name", String.valueOf(d.get("name")), "reason", reason));
         }
         // runner.online (G38): its first report, or the first after a minute without one (offline comes from the leader's clock)
         if (d.get("last_seen") == null || Instant.parse(d.get("last_seen").toString()).isBefore(now().minus(ONLINE)))

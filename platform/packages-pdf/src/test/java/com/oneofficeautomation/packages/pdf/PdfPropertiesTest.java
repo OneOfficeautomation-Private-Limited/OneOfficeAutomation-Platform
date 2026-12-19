@@ -117,6 +117,19 @@ class PdfPropertiesTest {
         assertEquals("PDF.PASSWORD_REQUIRED", code(() -> pdf.split(ctx, "locked.pdf", "lp", 1)));
     }
 
+    /** RU-053: every page in every format, and a file name pattern. */
+    @Test void imagesEveryPageInEveryFormatAndANamePattern() throws Exception {
+        for (String fmt : List.of("png", "jpg", "bmp", "gif", "tiff")) {
+            @SuppressWarnings("unchecked") List<Object> f = (List<Object>) pdf.toImages(ctx, "four.pdf", "all-" + fmt, 36, fmt, "color", null, null, null, null, null).get("files");
+            assertEquals(4, f.size(), fmt);
+            for (Object o : f) assertTrue(Files.size(Path.of(o.toString())) > 0, o.toString());
+        }
+        @SuppressWarnings("unchecked") List<Object> named = (List<Object>) pdf.toImages(ctx, "four.pdf", "named", 36, "png", "color", "2-3", "inv", null, null, null, "{name}-{page:000}").get("files");
+        assertTrue(named.get(0).toString().endsWith("inv-002.png") && named.get(1).toString().endsWith("inv-003.png"), named.toString());
+        assertEquals("PDF.BAD_NAME", code(() -> pdf.toImages(ctx, "four.pdf", "named", 36, "png", "color", null, null, null, null, null, "same")));
+        assertEquals("PDF.BAD_NAME", code(() -> pdf.toImages(ctx, "four.pdf", "named", 36, "png", "color", null, null, null, null, null, "a/{page}")));
+    }
+
     @Test void imagesFormatsPagesAndColour() throws Exception {
         @SuppressWarnings("unchecked") List<Object> imgs = (List<Object>) pdf.toImages(ctx, "four.pdf", "img", 50, "jpg", "gray", "2,4", "scan", null).get("files");
         assertEquals(2, imgs.size());

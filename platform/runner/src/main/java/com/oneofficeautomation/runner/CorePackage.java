@@ -93,7 +93,8 @@ public final class CorePackage {
             @Input(name = "check_every_seconds", type = OoaType.NUMBER, required = false, defaultValue = "0.5", min = 0.1,
                     description = "How often the handlers are checked while the agent waits (Delay, Wait for condition, keep checking); they are always checked before each toolkit step.") Object every,
             @Input(name = "retry_failed_step", type = OoaType.BOOLEAN, required = false, defaultValue = "false", newStepDefault = "true",
-                    description = "When a step fails and a handler then finds and deals with an interruption, run that step once more.") Object retry) { return interp(); }
+                    description = "When a toolkit step fails and a handler then finds and deals with an interruption, run that step once more. Handlers are also checked before every step, "
+                            + "so a pop-up already showing is dealt with before the step starts; this option is for one that appears while the step runs.") Object retry) { return interp(); }
 
     @Action(id = "step", name = "Step", category = "Logic", description = "A named group of steps that keeps the agent tidy; it changes nothing when the agent runs.")
     public Map<String, Object> step(ActionContext c,

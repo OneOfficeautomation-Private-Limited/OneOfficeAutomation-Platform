@@ -587,10 +587,10 @@ public final class Runner {
 
         /** A value with the run's secrets masked inside it: text has each secret replaced; other values that hold one are masked whole. */
         Object masked(Object v) {
-            if (v instanceof String str) { for (String sec : secrets) if (!sec.isEmpty()) str = str.replace(sec, SecureString.MASK); return str; }
+            if (v instanceof String str) return com.oneofficeautomation.sdk.SecretMask.apply(str, secrets);   // RU-019
             if (v instanceof Map || v instanceof List) {
                 String t = JsonLite.write(Values.toDisplay(v));
-                for (String sec : secrets) if (!sec.isEmpty() && t.contains(sec)) return SecureString.MASK;
+                if (!com.oneofficeautomation.sdk.SecretMask.apply(t, secrets).equals(t)) return SecureString.MASK;
             }
             return v;
         }
@@ -619,7 +619,7 @@ public final class Runner {
         String repr(String name, Object v) { return hidden(name, v) ? SecureString.MASK : Values.safeRepr(v, secrets); }
 
         void log(String level, String message, String stepId) {
-            for (String s : secrets) if (!s.isEmpty()) message = message.replace(s, SecureString.MASK);
+            message = com.oneofficeautomation.sdk.SecretMask.apply(message, secrets);   // RU-019: whole values, not inside words
             emit("log", stepId, logData(level, message));
         }
 

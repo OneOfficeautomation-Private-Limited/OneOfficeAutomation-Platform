@@ -87,7 +87,7 @@ final class Updater {
         Files.copy(jar, copy);
         String java = ProcessHandle.current().info().command().orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
         List<String> cmd = new ArrayList<>(List.of(java.replaceAll("java\\.exe$", "javaw.exe"), "-cp", copy.toString(), UpdateHelper.class.getName(),
-            home.toAbsolutePath().toString(), String.valueOf(ProcessHandle.current().pid())));
+            home.toAbsolutePath().toString(), String.valueOf(Supervisor.processToWaitFor())));   // the supervisor holds the program files too
         if (task != null) cmd.add(task);
         new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     }

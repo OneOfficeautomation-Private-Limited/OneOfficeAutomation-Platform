@@ -91,7 +91,13 @@ class OktaPackageTest {
             f.on("DELETE /api/v1/users/" + UID + "/sessions", c -> new Object[]{204, ""});
             pkg.clearSessions(ctx, f.url(), UID, true, TOKEN, null);
             assertEquals("oauthTokens=true", f.last("DELETE", ".*/sessions").query());
-            pkg.unlock(ctx, f.url(), UID, TOKEN, null);
+            // RU-037: an ACTIVE user is not locked: nothing is sent, and the output says so
+            Map<String, Object> notLocked = pkg.unlock(ctx, f.url(), UID, TOKEN, null);
+            assertEquals(false, notLocked.get("was_locked"));
+            assertEquals("ACTIVE", notLocked.get("status"));
+            assertNull(f.last("POST", ".*/lifecycle/unlock"));
+            f.on("GET /api/v1/users/" + UID, c -> ok(USER.replace("\"ACTIVE\"", "\"LOCKED_OUT\"")));
+            assertEquals(true, pkg.unlock(ctx, f.url(), UID, TOKEN, null).get("was_locked"));
             assertNotNull(f.last("POST", ".*/lifecycle/unlock"));
             assertEquals(Map.of(), pkg.expirePassword(ctx, f.url(), UID, false, TOKEN, null));
         }

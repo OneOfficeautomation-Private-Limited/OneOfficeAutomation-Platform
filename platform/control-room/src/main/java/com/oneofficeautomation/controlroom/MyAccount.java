@@ -87,11 +87,16 @@ final class MyAccount {
         cr.require(u, "devices.register_own", "connect your own computer");
         if (cr.platform.intSetting("runner_registration_open") == 0)
             throw new OoaException("CR.REGISTRATION_CLOSED", "New runners cannot register now", "An administrator opens registrations in Settings > Runner Machines.");
+        // RU-004: one key in play. Their earlier unused keys stop working now, so a package downloaded before cannot
+        // register by surprise later; the answer says a key was replaced so they know to download again.
+        Instant now = ControlRoom.now();
+        // expired a second ago, not "now": a check made in the same clock tick must already refuse them
+        int replaced = cr.db.update("UPDATE registration_keys SET expires = ? WHERE created_by = ? AND used_by IS NULL AND expires > ?", now.minusSeconds(1), SELF + u.username(), now);
         String key = "ooareg_" + Security.token(24);
-        cr.db.update("INSERT INTO registration_keys (key_hash, created_by, created, expires) VALUES (?,?,?,?)", Security.sha256(key), SELF + u.username(),
-                ControlRoom.now(), ControlRoom.now().plus(Duration.ofHours(1)));
-        cr.audit.record(u.username(), "device.registration_key", "device", null, Map.of("own_computer", true), "ok", ip);
-        return Map.of("key", key, "expires_in_hours", 1);
+        Instant expires = now.plus(Duration.ofHours(1));
+        cr.db.update("INSERT INTO registration_keys (key_hash, created_by, created, expires) VALUES (?,?,?,?)", Security.sha256(key), SELF + u.username(), now, expires);
+        cr.audit.record(u.username(), "device.registration_key", "device", null, Map.of("own_computer", true, "replaced", replaced), "ok", ip);
+        return Map.of("key", key, "expires_in_hours", 1, "expires", expires.toString(), "replaced", replaced);
     }
 
     /** Name, e-mail, roles, teams, licence seat, two-step sign-in, last sign-in and when the password must change. */
@@ -178,8 +183,9 @@ final class MyAccount {
         out.put("can_choose", cr.can(u, "devices.choose_own"));
         out.put("can_connect", cr.can(u, "devices.register_own"));
         out.put("credentials_set", DeviceLogin.isSet(cr, u.username()));
+        // RU-001: only the newest finished run is needed; without the limit every run of theirs was read (seconds for a busy user)
         Map<String, Object> lastRun = cr.db.one("SELECT r.status, r.error, r.finished, r.bot_path, d.name AS device FROM runs r LEFT JOIN devices d ON d.id = r.device_id "
-                + "WHERE (r.requested_by = ? OR r.run_as = ?) AND r.finished IS NOT NULL ORDER BY r.finished DESC", u.username(), u.username());
+                + "WHERE (r.requested_by = ? OR r.run_as = ?) AND r.finished IS NOT NULL ORDER BY r.finished DESC LIMIT 1", u.username(), u.username());
         if (lastRun != null && "failed".equals(lastRun.get("status")) && String.valueOf(lastRun.get("error")).contains("AGENT.LOST"))
             out.put("hint", "Your last run stopped because " + (lastRun.get("device") == null ? "its runner" : lastRun.get("device"))
                     + " stopped reporting at " + lastRun.get("finished") + ". Check that the computer is on, signed in and connected, then run it again.");

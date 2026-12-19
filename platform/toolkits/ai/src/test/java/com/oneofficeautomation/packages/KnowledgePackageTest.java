@@ -80,12 +80,58 @@ class KnowledgePackageTest {
             assertTrue(sent.contains("[1] (refunds.md)") && sent.contains("Question: Will I be reimbursed?"), sent);
             assertTrue(sent.contains("only the numbered passages"), "the model is told to answer from the passages only");
             assertTrue(Files.readString(w.resolve("ai-governance.jsonl")).contains("\"purpose\":\"embed\""), "embedding calls are in the AI governance log");
+
+            // RU-016: an unrelated question gets only a weak passage by meaning; under min_score it is not a match
+            Map<String, Object> off = k.ask(ctx, "kb/meaning.json", "Zebra xylophone quantum?", 2, null, "openai_compatible", "chat-1", null, f.url() + "/v1", null, 512, true, 0, null);
+            assertEquals(Boolean.FALSE, off.get("found"), String.valueOf(off.get("sources")));
+            assertEquals("The documents do not say.", off.get("answer"));
+            Map<String, Object> any = k.ask(ctx, "kb/meaning.json", "Zebra xylophone quantum?", 2, null, "openai_compatible", "chat-1", null, f.url() + "/v1", null, 512, true, 0, null, BigDecimal.ZERO);
+            assertEquals(Boolean.TRUE, any.get("found"), "min_score 0 asks whenever any passage matches");
         }
 
         // nothing matches: the model is not asked
         Map<String, Object> none = k.ask(ctx, "kb/words.json.gz", "zebra xylophone", 3, null, "openai", "gpt", null, "http://127.0.0.1:9", null, 512, true, 0, null);
         assertEquals(Boolean.FALSE, none.get("found"));
         assertEquals("KNOWLEDGE.NO_INDEX", assertThrows(ActionException.class, () -> k.search(ctx, "kb/none.json", "x", 3, null, null, null)).code());
+    }
+
+    /** RU-016: on a words-only index, a question that shares only stop words with a passage is not a match. */
+    @Test @SuppressWarnings("unchecked")
+    void anUnrelatedQuestionSharingOnlyCommonWordsIsNotFound() throws Exception {
+        Path w = tmp();
+        ActionContext ctx = AiGapsTest.ctx(w, new ArrayList<>());
+        KnowledgePackage k = new KnowledgePackage();
+        k.buildIndex(ctx, List.of(), List.of(Map.of("source", "orders.md", "text",
+                "What is the order policy? Orders over 500 need the approval of the head of the department before they are placed.")),
+            "kb/orders.json.gz", null, null, null, null, null, 1000, 150, false, null, null);
+        Map<String, Object> off = k.ask(ctx, "kb/orders.json.gz", "What is the capital of France?", 3, null, "openai", "gpt", null, "http://127.0.0.1:9", null, 512, true, 0, null);
+        assertEquals(Boolean.FALSE, off.get("found"), String.valueOf(off.get("sources")));
+        assertTrue(((List<Object>) k.search(ctx, "kb/orders.json.gz", "What is the capital of France?", 3, null, null, null).get("results")).isEmpty());
+        // a related question still matches; the best word match keeps score 1, as before
+        List<Object> on = (List<Object>) k.search(ctx, "kb/orders.json.gz", "Who approves the orders?", 3, null, null, null).get("results");
+        assertEquals("orders.md", ((Map<String, Object>) on.get(0)).get("source"));
+        assertEquals(0, BigDecimal.ONE.compareTo((BigDecimal) ((Map<String, Object>) on.get(0)).get("score")));
+        // one meaningful word of seven is still a match: the model is asked (it fails here, as no model is running)
+        assertEquals(1, ((List<Object>) k.search(ctx, "kb/orders.json.gz", "Which manager signs large purchase orders quickly today?", 3, null, null, null).get("results")).size());
+        ActionException asked = assertThrows(ActionException.class, () -> k.ask(ctx, "kb/orders.json.gz", "Which manager signs large purchase orders quickly today?",
+            3, null, "openai", "gpt", null, "http://127.0.0.1:9", null, 512, true, 0, null));
+        assertNotNull(asked.code(), "found: the model was asked");
+        assertEquals(List.of("capital"), KnowledgeWords.meaningful(List.of("what", "is", "the", "capital")));
+        assertEquals(List.of("the"), KnowledgeWords.meaningful(List.of("the")), "a question of stop words only keeps them");
+        // the list can be extended with a file of the customer's own words
+        Path extra = Files.writeString(w.resolve("stop.txt"), "# ours\nkindly\n");
+        System.setProperty(KnowledgeWords.EXTRA_PROPERTY, extra.toString());
+        try {
+            assertEquals(List.of("capital"), KnowledgeWords.meaningful(List.of("kindly", "capital")));
+            Files.writeString(extra, "capital\n");
+            Files.setLastModifiedTime(extra, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5000));
+            assertEquals(List.of("kindly"), KnowledgeWords.meaningful(List.of("kindly", "capital")), "read again when the file changes");
+            List<String> logs = new ArrayList<>();
+            ActionContext logged = AiGapsTest.ctx(w, logs);
+            System.setProperty(KnowledgeWords.EXTRA_PROPERTY, w.resolve("missing.txt").toString());
+            k.search(logged, "kb/orders.json.gz", "orders", 3, null, null, null);
+            assertTrue(String.valueOf(logs).contains("missing.txt"), String.valueOf(logs));
+        } finally { System.clearProperty(KnowledgeWords.EXTRA_PROPERTY); }
     }
 
     @Test
