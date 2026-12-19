@@ -52,6 +52,22 @@ class CodedAgentPackageTest {
         assertEquals("1", String.valueOf(r.outputs().get("r2")));
     }
 
+    /** RU-035: the inputs may also be one dictionary as the second argument. */
+    @Test @SuppressWarnings("unchecked")
+    void inputsAsADictionaryWorkToo() {
+        String code = """
+                def main(inputs, ooa):
+                    a = ooa.call("ooa.string/change_case", {"text": inputs["name"], "case": "upper"})
+                    b = ooa.call("ooa.string/change_case", {"text": inputs["name"]}, case="title")
+                    return {"a": a["result"], "b": b["result"]}
+                """;
+        RunResult r = CommandTestFixesTest.flow(w, CommandTestFixesTest.OUT, step(code, "[\"ooa.string\"]"));
+        assertEquals("success", r.status(), String.valueOf(r));
+        Map<String, Object> out = (Map<String, Object>) r.outputs().get("r");
+        assertEquals("ACME LTD", out.get("a"));
+        assertEquals("Acme Ltd", out.get("b"));
+    }
+
     @Test void onlyTheToolkitsListedMayBeCalledAndErrorsComeBackAsTheCodesError() {
         RunResult r = CommandTestFixesTest.flow(w, CommandTestFixesTest.OUT, step(AGENT, "[]"));
         assertEquals("failed", r.status());

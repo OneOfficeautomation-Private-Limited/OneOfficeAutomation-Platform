@@ -15,7 +15,7 @@ public final class BooleanPackage {
         return Map.of("result", !v);
     }
 
-    @Action(id = "from_text", name = "Text to Boolean", category = "Boolean", idempotent = true, description = "Read true/false, yes/no, 1/0 (any case) from text.",
+    @Action(id = "from_text", name = "Text to Boolean", category = "Boolean", idempotent = true, description = "Read true/false, yes/no, y/n, t/f, on/off, 1/0 (any case) from text.",
             panel = "text | strict")
     @Output(name = "result", type = OoaType.BOOLEAN, description = "Parsed value.")
     public Map<String, Object> fromText(ActionContext ctx, @Input(name = "text", type = OoaType.STRING, description = "Text such as Yes or false.") String text,
@@ -23,9 +23,22 @@ public final class BooleanPackage {
                     description = "Fail on text that is not a yes/no value; when off, such text (and empty text) gives false.") boolean strict) {
         try { return Map.of("result", Values.coerce(text, "Boolean", "text")); }
         catch (OoaException e) {
+            // RU-010: common one-letter and on/off flags (Y/N from HR and ERP files) are yes/no values too.
+            Boolean flag = commonFlag(text);
+            if (flag != null) return Map.of("result", flag);
             if (!strict) return Map.of("result", false);
-            throw new ActionException("BOOLEAN.INVALID", "'" + text + "' is not a yes/no value", "Use true/false, yes/no or 1/0.");
+            throw new ActionException("BOOLEAN.INVALID", "'" + text + "' is not a yes/no value", "Use true/false, yes/no, y/n, on/off or 1/0.");
         }
+    }
+
+    /** RU-010: flags read besides the ones Values.coerce knows; null when the text is none of them. */
+    static Boolean commonFlag(String text) {
+        if (text == null) return null;
+        return switch (text.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "y", "t", "on" -> Boolean.TRUE;
+            case "n", "f", "off" -> Boolean.FALSE;
+            default -> null;
+        };
     }
 
     @Action(id = "to_text", name = "Boolean to text", category = "Boolean", idempotent = true, description = "Turn a Boolean into custom text, e.g. Approved/Rejected.",

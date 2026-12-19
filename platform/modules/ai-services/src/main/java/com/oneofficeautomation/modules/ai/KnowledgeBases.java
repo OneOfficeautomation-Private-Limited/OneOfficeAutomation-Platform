@@ -116,8 +116,16 @@ public final class KnowledgeBases {
                 ctx.audit("agent:" + run.get("bot_path"), "knowledge.publish", "knowledge_base", (String) m.get("id"), Map.of("passages", String.valueOf(r.get("passages")), "run", run.get("id")), "ok", null);
                 return Map.of("ok", true);
             }
-            if (!Files.isRegularFile(index)) throw new OoaException("KNOWLEDGE.EMPTY", "The knowledge base " + m.get("name") + " has no index yet", "Run its indexing agent (Build index with this knowledge base).");
-            if (String.valueOf(m.get("sha256")).equals(r.get("sha256"))) return Map.of("not_modified", true, "sha256", m.get("sha256"));
+            return fetch(m, r.get("sha256"));
+        } catch (IOException e) { throw new OoaException("CR.IO", "Cannot use the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there.", true, null); }
+    }
+
+    /** A base's index for whoever asks it (a run, or the page's Ask box): {not_modified} when the asker has this SHA-256 already. */
+    Map<String, Object> fetch(Map<String, Object> m, Object haveSha) {
+        Path index = root.resolve((String) m.get("id")).resolve("index.json.gz");
+        if (!Files.isRegularFile(index)) throw new OoaException("KNOWLEDGE.EMPTY", "The knowledge base " + m.get("name") + " has no index yet", "Run its indexing agent (Build index with this knowledge base).");
+        if (haveSha != null && !String.valueOf(haveSha).isEmpty() && String.valueOf(m.get("sha256")).equals(haveSha)) return Map.of("not_modified", true, "sha256", m.get("sha256"));
+        try {
             byte[] gz = Files.readAllBytes(index);
             return Map.of("sha256", sha(gz), "content", Base64.getEncoder().encodeToString(gz));
         } catch (IOException e) { throw new OoaException("CR.IO", "Cannot use the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there.", true, null); }

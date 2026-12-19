@@ -38,28 +38,39 @@ public final class FileTransferPackage {
     static final class Ftp implements Conn {
         final FTPClient c;
         Boolean mlsd;   // whether the server offers MLSD (UTC times to the second); asked once
-        Ftp(FTPClient c) { this.c = c; }
+        /** RU-027: the zone the server writes LIST times in; null keeps the FTP library's reading, in the runner's own zone. */
+        final java.time.ZoneId listZone;
+        Ftp(FTPClient c) { this(c, null); }
+        Ftp(FTPClient c, java.time.ZoneId listZone) { this.c = c; this.listZone = listZone; }
         private void check(boolean ok, String what) throws IOException { if (!ok) throw new IOException(what + " failed: " + c.getReplyString().trim()); }
         boolean exactTimes() {
             if (mlsd == null) { try { mlsd = c.hasFeature("MLST") || c.hasFeature("MLSD"); } catch (IOException e) { mlsd = false; } }
             return mlsd;
         }
         public List<Object> listExact(String dir) throws IOException {
-            FTPFile[] files = exactTimes() ? c.mlistDir(dir) : c.listFiles(dir);
+            boolean exact = exactTimes();
+            FTPFile[] files = exact ? c.mlistDir(dir) : c.listFiles(dir);
             // an empty answer may mean a missing folder; a sync must not take that for "no files"
             if (!FTPReply.isPositiveCompletion(c.getReplyCode())) throw new FileNotFoundException("Listing " + dir + " failed: " + c.getReplyString().trim());
-            return rows(files);
+            return rows(files, exact ? null : listZone);   // MLSD times are UTC already
         }
-        public long timeToleranceSeconds() { return exactTimes() ? 2 : 60; }   // LIST gives times to the minute, in the server's own zone
-        public List<Object> list(String dir) throws IOException { return rows(c.listFiles(dir)); }
-        private static List<Object> rows(FTPFile[] files) {
+        public long timeToleranceSeconds() { return exactTimes() ? 2 : 60; }   // LIST gives times to the minute, in listZone
+        public List<Object> list(String dir) throws IOException { return rows(c.listFiles(dir), listZone); }
+        /** Rows {name, is_folder, size, modified (UTC)}; listZone, when given, is the zone the LIST text's clock times are in. */
+        static List<Object> rows(FTPFile[] files, java.time.ZoneId listZone) {
             List<Object> rows = new ArrayList<>();
             for (FTPFile f : files) {
                 if (f == null || f.getName().equals(".") || f.getName().equals("..")) continue;
-                rows.add(new ArrayList<>(Arrays.asList(f.getName(), f.isDirectory(), BigDecimal.valueOf(f.getSize()),
-                        f.getTimestamp() == null ? null : LocalDateTime.ofInstant(f.getTimestamp().toInstant(), ZoneOffset.UTC))));
+                rows.add(new ArrayList<>(Arrays.asList(f.getName(), f.isDirectory(), BigDecimal.valueOf(f.getSize()), utc(f.getTimestamp(), listZone))));
             }
             return rows;
+        }
+        /** RU-027: the listed clock time (as the library parsed it, in the calendar's zone) read in listZone, as UTC. */
+        static LocalDateTime utc(java.util.Calendar t, java.time.ZoneId listZone) {
+            if (t == null) return null;
+            java.time.Instant at = t.toInstant();
+            if (listZone != null) at = LocalDateTime.ofInstant(at, t.getTimeZone().toZoneId()).atZone(listZone).toInstant();
+            return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
         }
         public void download(String r, Path l) throws IOException { try (OutputStream o = Files.newOutputStream(l)) { check(c.retrieveFile(r, o), "Download of " + r); } }
         public void upload(Path l, String r) throws IOException { try (InputStream i = Files.newInputStream(l)) { check(c.storeFile(r, i), "Upload to " + r); } }
@@ -126,10 +137,16 @@ public final class FileTransferPackage {
         return connect(ctx, protocol, host, port, user, password, key, keyPass, fingerprint, session, passive, implicit, mode, timeout, retryAttempts, retryDelay, startFolder, false, null);
     }
 
+    public Map<String, Object> connect(ActionContext ctx, String protocol, String host, Integer port, String user, Object password, String key, Object keyPass,
+                                       String fingerprint, String session, boolean passive, boolean implicit, String mode, int timeout, int retryAttempts, double retryDelay, String startFolder,
+                                       boolean anonymous, String ftpsEncryption) {
+        return connect(ctx, protocol, host, port, user, password, key, keyPass, fingerprint, session, passive, implicit, mode, timeout, retryAttempts, retryDelay, startFolder, anonymous, ftpsEncryption, null);
+    }
+
     @Action(id = "connect", name = "Connect", category = "Connection", timeoutSeconds = 600, capabilities = "network",
             description = "Connect and sign in to an FTP, FTPS or SFTP server, optionally trying again when the server cannot be reached and starting in a chosen folder.",
             panel = "protocol, host, port, anonymous, user, password, private_key, key_passphrase, host_key_fingerprint, passive_mode, ftps_encryption, implicit_tls, transfer_mode, session"
-                    + " | timeout_seconds, [Try again when connecting fails: retry_attempts, retry_delay_seconds], start_folder")
+                    + " | timeout_seconds, [Try again when connecting fails: retry_attempts, retry_delay_seconds], start_folder, server_time_zone")
     public Map<String, Object> connect(ActionContext ctx,
             @Input(name = "protocol", type = OoaType.STRING, enumValues = {"sftp", "ftps", "ftp"}, description = "sftp (SSH), ftps (FTP over TLS) or plain ftp.") String protocol,
             @Input(name = "host", type = OoaType.STRING, description = "Server name or address.") String host,
@@ -154,7 +171,11 @@ public final class FileTransferPackage {
             @Input(name = "anonymous", type = OoaType.BOOLEAN, required = false, defaultValue = "false", visibleWhen = "protocol=ftp|ftps",
                     description = "Sign in as anonymous, for public FTP servers (G5).") boolean anonymous,
             @Input(name = "ftps_encryption", type = OoaType.STRING, required = false, enumValues = {"explicit", "implicit"}, visibleWhen = "protocol=ftps",
-                    description = "FTPS: explicit (TLS after connecting, usually port 21) or implicit (TLS from the start, usually 990); overrides implicit_tls (G5).") String ftpsEncryption) {
+                    description = "FTPS: explicit (TLS after connecting, usually port 21) or implicit (TLS from the start, usually 990); overrides implicit_tls (G5).") String ftpsEncryption,
+            @Input(name = "server_time_zone", type = OoaType.STRING, required = false, defaultValue = "\"local\"", visibleWhen = "protocol=ftp|ftps",
+                    description = "FTP/FTPS: the time zone of the times in the server's plain folder listing. local (the default, as before) reads them in the runner's own time zone; "
+                            + "give UTC or a name such as Asia/Kolkata when the server is in another zone, which many servers are (UTC). Servers that give exact times (MLSD) are always read as UTC.") String serverTimeZone) {
+        java.time.ZoneId listZone = listZone(serverTimeZone);
         if (anonymous) {
             if (protocol.equals("sftp")) throw new ActionException("TRANSFER.BAD_OPTION", "SFTP has no anonymous sign-in", "Give a user, or use ftp.");
             user = "anonymous";
@@ -170,7 +191,7 @@ public final class FileTransferPackage {
             throw new ActionException("TRANSFER.BAD_OPTION", "retry_delay_seconds must be from 0 to 600, not " + retryDelay, "Use a delay such as 5 seconds.");
         for (int attempt = 0; ; attempt++) {
             try {
-                Conn c = connectOnce(ctx, protocol, host, port, user, password, key, keyPass, fingerprint, passive, implicit, tm, timeout);
+                Conn c = connectOnce(ctx, protocol, host, port, user, password, key, keyPass, fingerprint, passive, implicit, tm, timeout, listZone);
                 if (startFolder != null && !startFolder.isBlank()) {
                     try { c.cd(startFolder.strip()); }
                     catch (Exception e) { c.close(); throw fail(e, "Changing folder to " + startFolder.strip()); }
@@ -186,6 +207,13 @@ public final class FileTransferPackage {
                 pause(ctx, retryDelay);
             }
         }
+    }
+
+    /** RU-027: the zone of a plain FTP listing's times; empty or local is null, the runner's own zone as before (opt-in for others). */
+    static java.time.ZoneId listZone(String name) {
+        if (name == null || name.isBlank() || name.strip().equalsIgnoreCase("local")) return null;
+        try { return java.time.ZoneId.of(name.strip()); }
+        catch (java.time.DateTimeException e) { throw new ActionException("TRANSFER.BAD_OPTION", "Unknown server_time_zone '" + name + "'", "Use UTC, local or a name such as Europe/London or Asia/Kolkata."); }
     }
 
     /** Connection problems are worth another try; a refused sign-in, a wrong fingerprint or a missing start folder are not. */
@@ -209,7 +237,7 @@ public final class FileTransferPackage {
 
     /** One connection and sign-in; the caller stores the session. */
     private static Conn connectOnce(ActionContext ctx, String protocol, String host, Integer port, String user, Object password, String key, Object keyPass,
-                                    String fingerprint, boolean passive, boolean implicit, String tm, int timeout) {
+                                    String fingerprint, boolean passive, boolean implicit, String tm, int timeout, java.time.ZoneId listZone) {
         String pw = password instanceof SecureString s ? s.reveal() : null;
         int ms = (int) Math.max(1000, Math.min(600_000L, timeout * 1000L));
         try {
@@ -243,7 +271,7 @@ public final class FileTransferPackage {
                 if (passive) f.enterLocalPassiveMode(); else f.enterLocalActiveMode();
                 f.setFileType(tm.equals("ascii") ? FTP.ASCII_FILE_TYPE : FTP.BINARY_FILE_TYPE);
                 if (protocol.equals("ftp")) ctx.warn("Plain FTP sends passwords unencrypted; prefer SFTP or FTPS.");
-                c = new Ftp(f);
+                c = new Ftp(f, listZone);
             }
             return c;
         } catch (ActionException e) { throw e;

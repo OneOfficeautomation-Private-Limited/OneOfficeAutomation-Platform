@@ -2027,7 +2027,7 @@ public final class BrowserPackage {
                     description = "First wait up to this long for the page to finish loading (0: don't wait). Counts as not found when it runs out.") double waitForPage,
             @Input(name = "if_not_found", type = OoaType.STRING, required = false, defaultValue = "\"error\"", enumValues = {"error", "continue"},
                     description = "When the page or the element is not there in time: error stops with an error; continue skips this step (result is empty) and carries on.") String ifNotFound,
-            @Input(name = "row", type = OoaType.NUMBER, required = false, description = "Table cell actions: the row, 1 for the first.") Integer row,
+            @Input(name = "row", type = OoaType.NUMBER, required = false, description = "Table cell actions: the row, 1 for the first. Every row of the table counts, so a heading row is row 1 and the first data row under it is row 2.") Integer row,
             @Input(name = "column", type = OoaType.NUMBER, required = false, description = "Table cell actions: the column, 1 for the first.") Integer column,
             @Input(name = "run_in_background", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
                     description = "Leave the browser window where it is: the tab is not brought to the front and clicks are sent to the page (not with the mouse), so other work on the screen can go on.") boolean runInBackground,

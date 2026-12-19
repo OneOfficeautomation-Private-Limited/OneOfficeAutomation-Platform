@@ -32,7 +32,8 @@ public final class InterruptsPackage {
             @Input(name = "inputs", type = OoaType.DICTIONARY, required = false, visibleWhen = "then=run_agent", description = "Inputs for the child agent (run_agent).") Map<String, Object> inputs,
             @Input(name = "max_times", type = OoaType.NUMBER, required = false, defaultValue = "0", min = 0, description = "Respond at most this many times in the run; 0 means no limit.") int maxTimes,
             @Input(name = "when_condition", required = false,
-                    description = "Any condition, as for If (a toolkit's condition such as Image found), that marks the interruption; variables in it are read when the rule is added (Watch for interruptions reads them each time).") Object whenCondition) {
+                    description = "Any condition, as for If (a toolkit's condition such as Image found), that marks the interruption. Variables in it are read once, when this step runs: "
+                            + "a variable that turns true later does not set the rule off. For a variable that changes during the run, use Watch for interruptions, which reads it each time.") Object whenCondition) {
         InterruptRules.of(ctx).add(new InterruptRules.Rule(name, whenWindow, whenElement, session, then, target, inputs, maxTimes, whenCondition));
         ctx.info("Interrupt rule '" + name + "' is active for this run");
         return Map.of();
