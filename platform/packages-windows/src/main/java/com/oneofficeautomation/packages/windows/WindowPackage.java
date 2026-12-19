@@ -139,20 +139,52 @@ public final class WindowPackage {
         windows();
         UiGuard.before(ctx);
         long end = System.nanoTime() + (long) (Math.max(0, timeoutSeconds) * 1e9);
+        boolean titled = title != null && !title.isBlank();
+        // the program the process runs, read while it is alive (or as Start program recorded it), for the fallback below
+        String program = ProcessHandle.of(processId).flatMap(h -> h.info().command()).orElse(com.oneofficeautomation.packages.ApplicationPackage.startedProgram(ctx, processId));
         while (true) {
             Optional<Win> w = mainWindow(processId, title);
             if (w.isPresent()) return w.get();
+            boolean alive = ProcessHandle.of(processId).map(ProcessHandle::isAlive).orElse(false);
+            // RU-054: a program that hands its file to a copy already open (Windows 11 Notepad opens a tab in the user's
+            // window) ends, or stays without a window; the window is then found by its title, or the step says so at once
+            // review: only once the process has ended, and only a window of the same program with the title asked for
+            if (!alive) {
+                if (!titled || program == null) throw handedOver(processId);
+                ctx.info("Process " + processId + " ended without a window of its own; looking for a window of " + Path.of(program).getFileName() + " titled '" + title + "'.");
+                return sameProgramByTitle(ctx, processId, program, title, end);
+            }
             if (System.nanoTime() >= end) {
-                String which = "process " + processId + (title == null || title.isBlank() ? "" : " with a title containing '" + title + "'");
-                if (ProcessHandle.of(processId).map(ProcessHandle::isAlive).orElse(false))
-                    throw new ActionException("WINDOW.NOT_FOUND", "No visible window of " + which + (timeoutSeconds > 0 ? " within " + timeoutSeconds + " s" : ""),
-                            "Raise timeout_seconds so the program can open its window.", true);
-                throw new ActionException("WINDOW.NOT_FOUND", "Process " + processId + " is not running", "Some programs hand over to another process at start; find the window by title instead.", true);
+                String which = "process " + processId + (titled ? " with a title containing '" + title + "'" : "");
+                throw new ActionException("WINDOW.NOT_FOUND", "No visible window of " + which + (timeoutSeconds > 0 ? " within " + timeoutSeconds + " s" : ""),
+                        "Raise timeout_seconds so the program can open its window. If the program opens files in a copy that is already running "
+                                + "(as Notepad on Windows 11 does), give the file's name in title so the window is found by title.", true);
             }
             ctx.checkCancelled();
             try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ActionException("RUN.CANCELLED", "Interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
             UiGuard.before(ctx);
         }
+    }
+
+    /** RU-054: after the started process ended, a window of the same program whose title contains the text, until the time is up. */
+    static Win sameProgramByTitle(ActionContext ctx, long processId, String program, String title, long end) {
+        java.util.function.Predicate<String> q = titleRule(title);
+        while (true) {
+            Optional<Win> w = all().stream().filter(x -> q.test(x.title()) && com.oneofficeautomation.packages.ApplicationPackage.sameProgram(x.processName(), program)).findFirst();
+            if (w.isPresent()) return w.get();
+            if (System.nanoTime() >= end)
+                throw new ActionException("WINDOW.NOT_FOUND", "Process " + processId + " ended and no window of " + Path.of(program).getFileName() + " titled '" + title + "' appeared",
+                        "Check the title, or raise timeout_seconds. Windows of other programs are not used.", true);
+            ctx.checkCancelled();
+            try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ActionException("RUN.CANCELLED", "Interrupted", "The run was stopped before this step finished. Run the agent again when it should go on."); }
+        }
+    }
+
+    /** RU-054: the process the step started is gone without a window of its own. */
+    static ActionException handedOver(long processId) {
+        return new ActionException("WINDOW.NOT_FOUND", "Process " + processId + " ended without opening a window: the program most likely handed the work to a copy of it "
+                + "that was already open (Windows 11 Notepad, for one, opens the file as a tab in the window already there)",
+                "Find the window by title instead of process_id, e.g. the file's name, or close the program's other windows before starting it.", true);
     }
 
     /** First visible top-level window without an owner that belongs to the process or one it started, preferring one with a title. */
