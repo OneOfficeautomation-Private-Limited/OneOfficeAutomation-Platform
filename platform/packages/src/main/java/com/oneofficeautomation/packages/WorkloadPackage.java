@@ -611,7 +611,8 @@ public final class WorkloadPackage {
     static final List<String> LOOP_STATES = List.of("new", "on_hold", "data_error", "failed");
 
     @LoopIterator(id = "each_item", name = "Each available work item", description = "Take items one by one until the queue is empty; mark each completed or failed inside the loop. "
-            + "Each item is taken once per loop: one marked failed again inside a data_error or failed loop waits for the next run of the loop.")
+            + "In an on_hold, data_error or failed loop each item is taken once: one marked that way again waits for the next run of the loop. "
+            + "A new-items loop takes again an item that a system failure put back for another attempt, until max_attempts.")
     public Iterable<Object> eachItem(ActionContext ctx,
             @Input(name = "queue", type = OoaType.STRING, description = "Queue name.") String queue,
             @Input(name = "max_items", type = OoaType.NUMBER, required = false, defaultValue = "1000", min = 1, description = "Stop after this many items.") int max,
@@ -626,11 +627,16 @@ public final class WorkloadPackage {
         int batch = Math.max(1, Math.min(1000, fetchCount));
         return () -> new Iterator<>() {
             int taken = 0; boolean empty; final Deque<Map<String, Object>> ready = new ArrayDeque<>();
-            // RU-025: an item this loop already worked and marked failed again is not taken again by the same loop
-            final Set<String> seen = new HashSet<>();
+            // RU-025: in a loop over parked items (on_hold, data_error, failed) an item this loop already worked and marked
+            // the same way again is not taken again by that loop. A new-items loop keeps taking an item a system failure
+            // put back for another attempt: that is how a queue retries (it ends at max_attempts).
+            final Set<String> seen = "new".equals(st) ? null : new HashSet<>();
             public boolean hasNext() {
                 if (ready.isEmpty() && !empty && taken < max) {
-                    for (Map<String, Object> r : takeMany(ctx, queue, st, Math.min(batch, max - taken), seen)) { seen.add(String.valueOf(r.get("item_id"))); ready.add(r); }
+                    for (Map<String, Object> r : takeMany(ctx, queue, st, Math.min(batch, max - taken), seen == null ? Set.of() : seen)) {
+                        if (seen != null) seen.add(String.valueOf(r.get("item_id")));
+                        ready.add(r);
+                    }
                     if (ready.isEmpty()) empty = true;
                 }
                 return !ready.isEmpty();

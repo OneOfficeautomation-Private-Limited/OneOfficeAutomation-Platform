@@ -26,7 +26,8 @@ class CommandHelpTest {
         assertTrue(entry("ooa.terminal/clear_screen").contains("3270 and 5250 sessions only"), "RU-009");
         assertTrue(entry("core/interrupt_scope").contains("a pop-up already showing is dealt with before the step starts"), "RU-023");
         assertTrue(entry("ooa.interrupts/add_rule").contains("read once"), "RU-024");
-        assertTrue(entry("ooa.workload/each_item").contains("taken once per loop"), "RU-025");
+        assertTrue(entry("ooa.workload/each_item").contains("each item is taken once"), "RU-025");
+        assertTrue(entry("ooa.workload/each_item").contains("takes again an item that a system failure put back"), "RU-025: retries still work");
         assertTrue(entry("ooa.file/create_symbolic_link").contains("Create symbolic links"), "RU-034");
         assertTrue(entry("ooa.folder/create_symbolic_link").contains("Create symbolic links"), "RU-034");
         assertTrue(entry("ooa.coded/run_python_agent").contains("path=\\\"a.csv\\\""), "RU-035: the example shows keywords");
