@@ -51,6 +51,8 @@ def run(name: str, timeout=1800):
     cmd = [OOA, "run", flow]
     if os.environ.get("UT_STANDIN"):                  # a helper's own stand-in (its plugins), e.g. http://127.0.0.1:8793
         cmd += ["-i", "standin_url=" + os.environ["UT_STANDIN"]]
+    if os.environ.get("UT_TERMINAL_PORT") and '"terminal_port"' in open(flow, encoding="utf-8").read():   # VT host off 2323 (Windows may hold it)
+        cmd += ["-i", "terminal_port=" + os.environ["UT_TERMINAL_PORT"]]
     p = subprocess.run(cmd, cwd=runs, env=env(), capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=timeout)
     out = p.stdout
