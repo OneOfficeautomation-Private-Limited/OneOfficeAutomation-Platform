@@ -131,6 +131,7 @@ class AppsUpgradesTest {
     @Test @SuppressWarnings("unchecked")
     void fieldsActionsRowButtonsAndFriendlyErrors() {
         String id = (String) apps.save(cara, null, Map.of("name", "Orders app", "definition", orders()), null).get("id");
+        int before = ((Number) apps.recordsPage(vic, id, "list", Map.of()).get("total")).intValue(); // other tests share the Orders entity
         // A9: the server checks the fields again
         assertEquals("APP.FIELD", assertThrows(OoaException.class, () -> apps.act(vic, id, Map.of("component", "save", "fields", Map.of("qty", "2")), null)).code(), "required");
         OoaException tooMany = assertThrows(OoaException.class, () -> apps.act(vic, id, Map.of("component", "save", "fields", Map.of("customer", "ACME", "qty", "500")), null));
@@ -139,7 +140,7 @@ class AppsUpgradesTest {
         // the total is worked out on the server, whatever the browser sends
         Map<String, Object> r = apps.act(vic, id, Map.of("component", "save", "fields", Map.of("customer", "ACME", "qty", "3", "price", "2.5", "total", "999")), null);
         assertEquals("Saved ACME.", r.get("message"));
-        assertEquals("7.50", String.valueOf(((Map<String, Object>) r.get("outputs")).get("amount")));
+        assertEquals(0, new java.math.BigDecimal("7.5").compareTo(new java.math.BigDecimal(String.valueOf(((Map<String, Object>) r.get("outputs")).get("amount")))), "3 x 2.5, not the 999 the browser sent");
         assertTrue(((List<Object>) r.get("refresh")).contains("Orders"), "Records lists of the entity refresh (A1)");
         // A20: a duplicate names the app's field, never a record id
         OoaException dup = assertThrows(OoaException.class, () -> apps.act(vic, id, Map.of("component", "save", "fields", Map.of("customer", "ACME")), null));
@@ -150,7 +151,7 @@ class AppsUpgradesTest {
         apps.act(vic, id, Map.of("component", "save", "fields", Map.of("customer", "Initech")), null);
         // A11: paging, sorting both ways, a filter from a field
         Map<String, Object> page1 = apps.recordsPage(vic, id, "list", Map.of());
-        assertEquals(3, page1.get("total"));
+        assertEquals(before + 3, page1.get("total"));
         assertEquals(2, ((List<Object>) page1.get("records")).size());
         Map<String, Object> desc = apps.recordsPage(vic, id, "list", Map.of("desc", "1", "page", "1"));
         assertEquals("Initech", ((Map<String, Object>) ((Map<String, Object>) ((List<Object>) desc.get("records")).get(0)).get("data")).get("customer"));
@@ -164,7 +165,7 @@ class AppsUpgradesTest {
         assertEquals("APP.NO_RECORD", assertThrows(OoaException.class, () -> apps.act(vic, id, Map.of("component", "list", "row_button", "done", "record", globex,
             "fields", Map.of("customer", "Initech")), null)).code(), "not a row the filtered list shows");
         apps.act(vic, id, Map.of("component", "list", "row_button", "drop", "record", globex, "fields", Map.of()), null);
-        assertEquals(2, apps.recordsPage(vic, id, "list", Map.of()).get("total"));
+        assertEquals(before + 2, apps.recordsPage(vic, id, "list", Map.of()).get("total"));
         assertEquals("https://crm.acme.example/c/ACME", apps.act(vic, id, Map.of("component", "go", "fields", Map.of("customer", "ACME")), null).get("link"));
         // A13: presses in the last 30 days
         assertTrue(((Number) apps.list(cara).stream().filter(a -> a.get("id").equals(id)).findFirst().orElseThrow().get("used_30d")).longValue() >= 5);
