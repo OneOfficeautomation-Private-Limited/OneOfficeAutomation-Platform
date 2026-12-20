@@ -16,7 +16,7 @@ import java.util.stream.Stream;
  * "query": "$question$"} gives the model the best passages of a Knowledge Q&A index with the prompt, and files given
  * to the run (Word, PDF, text, ...) go with the prompt as documents; the answer cites the passages it used.
  */
-@OoaPackage(id = "ooa.ai_skills", name = "Prompt Skills", version = "1.0.0", description = "Run saved, reusable prompt templates (Prompt Skills) with your values.")
+@OoaPackage(id = "ooa.ai_skills", name = "Prompt skills", version = "1.0.0", description = "Run saved, reusable prompt templates (Prompt skills) with your values.")
 public final class AiSkillsPackage {
 
     /** Skills sent by One CommandCenter with the run ({name: definition}); empty when running from Studio. */
@@ -48,7 +48,7 @@ public final class AiSkillsPackage {
         } catch (IllegalArgumentException e) { throw new ActionException("AI.BAD_SKILL", "Skill '" + name + "' is not valid JSON: " + e.getMessage(), "Correct the skill's JSON (a missing comma or quote is the usual cause), or recreate it in Settings > AI skills."); }
     }
 
-    @Action(id = "run", name = "Run Prompt Skill", category = "Prompt Skills", timeoutSeconds = 300, capabilities = {"network", "ai"},
+    @Action(id = "run", name = "Run Prompt Skill", category = "Prompt skills", timeoutSeconds = 300, capabilities = {"network", "ai"},
             description = "Fill a saved prompt template with your values and run it; returns text, or a Dictionary for JSON skills.",
             panel = "skill, values, connection, [Ground the answer in documents: knowledge_index, top_k, files] | api_key, model, base_url, aws_access_key_id, aws_region, temperature, max_tokens, fail_on_error, timeout_seconds")
     @Output(name = "text", type = OoaType.STRING, description = "The answer as text.")
@@ -164,7 +164,7 @@ public final class AiSkillsPackage {
         return new Object[]{before.length() == 0 ? prompt : before + "Task:\n" + prompt, sources};
     }
 
-    @Action(id = "list", name = "List Prompt Skills", category = "Prompt Skills", idempotent = true, description = "List the Prompt Skills this run can use (from One CommandCenter and the workspace) with their descriptions.")
+    @Action(id = "list", name = "List Prompt skills", category = "Prompt skills", idempotent = true, description = "List the Prompt skills this run can use (from One CommandCenter and the workspace) with their descriptions.")
     @Output(name = "skills", type = OoaType.TABLE, description = "Columns: name, description, model, output.")
     public Map<String, Object> list(ActionContext ctx) {
         List<Object> rows = new ArrayList<>();

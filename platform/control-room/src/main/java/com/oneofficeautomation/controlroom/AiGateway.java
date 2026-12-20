@@ -131,7 +131,7 @@ public final class AiGateway {
         if (fallbacks.size() > 5) throw new OoaException("CR.BAD_INPUT", "An alias takes at most 5 fallback connections");
         for (String name : concat(conn, fallbacks))
             if (cr.db.one("SELECT name FROM model_connections WHERE name = ?", name) == null)
-                throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + name + "'", "Create it under One Model Connections first.");
+                throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + name + "'", "Create it under One Model connections first.");
         String description = body.get("description") == null ? null : cut(String.valueOf(body.get("description")).trim(), 500);
         String fb = fallbacks.isEmpty() ? null : JsonLite.write(fallbacks);
         if (cr.db.update("UPDATE ai_model_aliases SET connection = ?, fallbacks = ?, description = ?, updated = ?, updated_by = ? WHERE alias = ?",
@@ -157,7 +157,7 @@ public final class AiGateway {
             if (a != null) return concat((String) a.get("connection"), list(a.get("fallbacks")));
         }
         String d = defaultConnection();
-        if (d == null) throw new OoaException("AI.NO_CONNECTION", "No One Model Connection is set up", "An administrator adds one in One Model Connections, and maps the alias to it.");
+        if (d == null) throw new OoaException("AI.NO_CONNECTION", "No One Model Connection is set up", "An administrator adds one in One Model connections, and maps the alias to it.");
         return List.of(d);
     }
 

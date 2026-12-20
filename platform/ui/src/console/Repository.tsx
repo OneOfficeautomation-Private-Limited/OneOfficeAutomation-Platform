@@ -17,7 +17,7 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { runtimeWarning } from "./runtimeRange";
 
 /**
- * Build > Agent Repository, the public workspace (reviewed 31 Oct 2026): a folder tree beside the agents in the
+ * Build > Agent repository, the public workspace (reviewed 31 Oct 2026): a folder tree beside the agents in the
  * chosen folder, each with its latest and live versions, labels and who has it checked out; folder permissions; an
  * agent's inputs, dependencies, recent runs and version history (version, comment, author, date, newest first);
  * two versions compared line by line, the check-in comment as release notes;
@@ -88,7 +88,7 @@ const HELP_AGENT: HelpTopic = { title: "Agent",
     { name: "Label", text: "Puts a name such as UAT on a version. A label is on one version at a time, so it moves from the version that had it." },
     { name: "Runs and Dependencies", text: "The latest runs of the agent, and the agents it calls, the agents that call it and the toolkits it uses." },
     { name: "Findings", text: "What code analysis found in the agent, measured against the rules set in Manage, Code analysis." },
-    { name: "Run", text: "Runs the live version on a runner or pool with its inputs; follow it in Agent Activity." },
+    { name: "Run", text: "Runs the live version on a runner or pool with its inputs; follow it in Agent activity." },
     { name: "Copy to Private… and Clone to Private", text: "In the ⋯ menu. Copy makes a new agent of your own from the latest version, in your "
       + "Private workspace; Clone makes a read-only copy there to look at, which follows the repository. Both open OneAgentStudio. "
       + "Copies are never made here, in the repository." },
@@ -643,12 +643,12 @@ function RunAgent({ api, a, onClose, onDone }: { api: CrApi; a: RepoAgent; onClo
       if (!picked.length) { setError("Tick at least one run-as user."); return; }
       api.startRunsAs({ bot_path: a.path, run_as_users: picked, inputs, ...more }).then((r) => {
         const bad = r.runs.filter((x) => x.error);
-        onDone("Started " + r.started + " of " + r.runs.length + " runs of " + agentName(a.path) + (bad.length ? ": " + bad.map((x) => x.run_as + " (" + x.error!.message + ")").join("; ") : "") + ". Follow them in Agent Activity.");
+        onDone("Started " + r.started + " of " + r.runs.length + " runs of " + agentName(a.path) + (bad.length ? ": " + bad.map((x) => x.run_as + " (" + x.error!.message + ")").join("; ") : "") + ". Follow them in Agent activity.");
       }, (e) => setError(message(e)));
       return;
     }
     api.startRun({ bot_path: a.path, ...(where.startsWith("p:") ? { pool_id: where.slice(2) } : { device_id: where.slice(2) }), inputs, ...more })
-      .then((r) => onDone("Started " + agentName(a.path) + " (run " + r.run_id + "): follow it in Agent Activity."), (e) => setError(message(e)));
+      .then((r) => onDone("Started " + agentName(a.path) + " (run " + r.run_id + "): follow it in Agent activity."), (e) => setError(message(e)));
   };
   useEffect(() => { if (where === "users" && people === null) api.defaultRunners().then(setPeople, (e) => { setPeople([]); reportMinor("the run-as users", e); }); }, [where]);   // eslint-disable-line react-hooks/exhaustive-deps
   const missing = missingInputs(vars, values).length > 0 || !!bad;

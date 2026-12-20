@@ -25,7 +25,7 @@ import java.util.zip.ZipOutputStream;
  * 2. this One CommandCenter's own installed folder, when it was installed from the setup package (it holds
  *    Install-OOA.ps1, bin\ooa.bat and runtime\).
  * The key must be one the person made for their own computer (My devices) or, for someone who manages runners, one
- * they made in Runner Machines; it must be unused and not expired. Nothing is written to disk: the ZIP is streamed.
+ * they made in Runner machines; it must be unused and not expired. Nothing is written to disk: the ZIP is streamed.
  */
 final class RunnerPackage {
     private RunnerPackage() {}
@@ -63,7 +63,7 @@ final class RunnerPackage {
         return Map.of("available", true, "from", Files.isDirectory(s) ? "this installation" : s.getFileName().toString());
     }
 
-    /** The key may be packaged by this person: their own (My devices), or theirs from Runner Machines; unused, not expired. */
+    /** The key may be packaged by this person: their own (My devices), or theirs from Runner machines; unused, not expired. */
     static Instant checkKey(ControlRoom cr, ControlRoom.User u, String key) {
         Map<String, Object> k = key == null ? null : cr.db.one("SELECT created_by, expires, used_by FROM registration_keys WHERE key_hash = ?", Security.sha256(key));
         if (k == null || k.get("used_by") != null || Instant.parse(k.get("expires").toString()).isBefore(ControlRoom.now()))

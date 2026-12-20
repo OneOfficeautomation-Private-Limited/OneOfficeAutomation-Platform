@@ -5,7 +5,7 @@ import { MENU_SECTIONS } from "../../shell/menu";
 
 /**
  * Manage > Settings > Search > Other words per page (G5): one editable table of the words that also find a page
- * ("bots" finds Runner Machines). Each row saves on its own; empty puts back the default.
+ * ("bots" finds Runner machines). Each row saves on its own; empty puts back the default.
  */
 type Row = { page: string; words: string; changed: boolean };
 const pageName = (id: string) => MENU_SECTIONS.flatMap((s) => s.pages).find((p) => p.id === id)?.label ?? id;

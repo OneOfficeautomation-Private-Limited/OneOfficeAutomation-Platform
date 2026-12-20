@@ -306,7 +306,7 @@ public final class Conversation {
 
     /**
      * Uses an administration tool as the person; the host does it with the console's own checks and records the change
-     * in the Audit Trail. A look-up answers with its text and a small table; a change says what was done.
+     * in the Audit trail. A look-up answers with its text and a small table; a change says what was done.
      */
     private Map<String, Object> useTool(Person p, String lang, Tool tool, Map<String, Object> inputs, Pending pending) {
         try {

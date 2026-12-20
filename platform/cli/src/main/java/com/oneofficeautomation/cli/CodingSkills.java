@@ -12,7 +12,7 @@ import java.util.*;
 
 /**
  * {@code ooa coding-skills install} (Phase 4.2): guidance for AI coding agents that build agents in a folder of agent
- * files. Named "coding skills" so it is not confused with the product's Prompt Skills (Q5). It writes:
+ * files. Named "coding skills" so it is not confused with the product's Prompt skills (Q5). It writes:
  * <ul>
  * <li>for Claude Code ({@code --for claude}), one folder per skill under {@code .claude/skills/}, each with a SKILL.md:
  * building an agent, checking it, running it, and checking it in;</li>

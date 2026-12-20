@@ -293,9 +293,9 @@ logs a reminder, and the server prints a warning when it listens beyond this com
 ## 6a. Runner installers downloaded from One CommandCenter
 
 People and administrators can download a ready runner installer from the console (My devices > Connect to my computer;
-Runner Machines > Register a runner): a ZIP of the product and its Java, with `Install.cmd` holding the server's
+Runner machines > Register a runner): a ZIP of the product and its Java, with `Install.cmd` holding the server's
 address (`public_url`, else the address used) and a one-time key. It is streamed, never kept on disk, and each
-download is in the Audit Trail (`device.runner_package`). The server makes it from:
+download is in the Audit trail (`device.runner_package`). The server makes it from:
 
 1. the newest `ooa-setup-*.zip` in `DATA\downloads` (copy the release's setup package there; needed on Linux, container
    and SaaS servers, which have no Windows runtime of their own), or

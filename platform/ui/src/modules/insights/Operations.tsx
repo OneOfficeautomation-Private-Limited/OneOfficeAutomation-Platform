@@ -26,11 +26,11 @@ const HELP: HelpTopic = { title: "Operations", about: "How agents ran over a per
   items: [
     { name: "Period", text: "Pick a period from the last 24 hours to the last year, a month or dates you choose; each figure is compared with the period of the same length before it." },
     { name: "Agent, Runner, Trigger", text: "Narrow every figure, chart and list to the agents, runners or ways of starting runs you tick (one or several)." },
-    { name: "Runs, Completed", text: "How many runs there were and the share that completed. Click a figure to see those runs in Agent Activity." },
+    { name: "Runs, Completed", text: "How many runs there were and the share that completed. Click a figure to see those runs in Agent activity." },
     { name: "95% of runs finish within", text: "The time within which almost all runs finish, and the longest run; "
       + "a better guide than the average when a few runs are slow." },
     { name: "When runs start", text: "A heatmap by weekday and hour, in your time zone: darker means more runs start then; outlined hours had failed runs." },
-    { name: "Why runs failed", text: "Each error with how many runs and agents it hit. Click an error to open those failed runs in Agent Activity." },
+    { name: "Why runs failed", text: "Each error with how many runs and agents it hit. Click an error to open those failed runs in Agent activity." },
     { name: "Agents that fail most, Agents run most, Take longest", text: "The agents at the top of each list. Click an agent to see its statistics: "
       + "errors, runners and the values of its outputs." },
     { name: "Runners, How runs were started", text: "The same figures per runner and per way of starting. Click a way of starting to filter the page by it." },
@@ -88,7 +88,7 @@ export function Operations({ api, user, tabs, part = "lists" }: { api: CrApi; us
   const activity = (q: Record<string, string>) => "#/activity?" + new URLSearchParams({ tab: "completed", ...q, period: range.key, ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }).toString();
   /** An agent's row: its statistics, its runs, and the agent in Automation. */
   const agentMenu = (path: string) => [{ key: "stats", label: "Statistics", onSelect: () => setStats(path) },
-    { key: "runs", label: "Its runs in Agent Activity", onSelect: () => { location.hash = activity({ bot: path }); } },
+    { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = activity({ bot: path }); } },
     ...(can("repo.view") ? [{ key: "open", label: "Open in Agents", onSelect: () => { location.hash = "#/automation?q=" + encodeURIComponent(name(path)); } }] : [])];
   const agentCells = (path: string) => <><td><span className="cc-aico" aria-hidden="true">A</span>{name(path)}</td><td>{folderOf(path)}</td></>;
   const lists: [ListTab, string, number, boolean][] = o ? [["failed", "Why runs failed", o.failure_reasons?.length ?? 0, true], ["most_failed", "Agents that fail most", o.most_failed.length, true],
@@ -147,10 +147,10 @@ export function Operations({ api, user, tabs, part = "lists" }: { api: CrApi; us
             {tab === "failed" && <table className="cc-list-table" aria-label="Why runs failed">
               <thead><tr><th scope="col">Error</th><th scope="col" className="cc-num">Runs</th><th scope="col" className="cc-num">Agents</th><th scope="col">Mostly in</th><th scope="col">Last</th>
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
-              <tbody>{(o.failure_reasons ?? []).map((r) => <tr key={r.code} title="Open these failed runs in Agent Activity" onClick={rowClick(() => { location.hash = activity({ status: "failed", q: r.code }); })}>
+              <tbody>{(o.failure_reasons ?? []).map((r) => <tr key={r.code} title="Open these failed runs in Agent activity" onClick={rowClick(() => { location.hash = activity({ status: "failed", q: r.code }); })}>
                 <td className="ui-mono"><a href={activity({ status: "failed", q: r.code })}>{r.code}</a></td><td className="cc-num">{r.runs}</td><td className="cc-num">{r.agents}</td>
                 <td>{r.agent ? <><span className="cc-aico" aria-hidden="true">A</span>{name(r.agent)}</> : ""}</td><td>{when(r.last)}</td>
-                <td className="cc-list-menu"><RowMenu label={"Actions for " + r.code} items={[{ key: "runs", label: "Its failed runs in Agent Activity", onSelect: () => { location.hash = activity({ status: "failed", q: r.code }); } },
+                <td className="cc-list-menu"><RowMenu label={"Actions for " + r.code} items={[{ key: "runs", label: "Its failed runs in Agent activity", onSelect: () => { location.hash = activity({ status: "failed", q: r.code }); } },
                   ...(r.agent ? [{ key: "stats", label: "Statistics of " + name(r.agent), onSelect: () => setStats(r.agent!) }] : [])]} /></td></tr>)}
                 {!o.failure_reasons?.length && <tr className="is-static"><td colSpan={6} className="cc-none">No run failed in the period.</td></tr>}</tbody>
             </table>}
@@ -264,7 +264,7 @@ function AgentStatistics({ api, path, range, label, onClose }: { api: CrApi; pat
   }, [api, path, range]);
   const t = a?.totals;
   return (
-    <Dialog open title={"Statistics of " + name(path)} width={760} onClose={onClose} footer={<a className="ui-btn ui-btn-plain" href={"#/activity?" + new URLSearchParams({ tab: "completed", bot: path }).toString()}>Its runs in Agent Activity</a>}>
+    <Dialog open title={"Statistics of " + name(path)} width={760} onClose={onClose} footer={<a className="ui-btn ui-btn-plain" href={"#/activity?" + new URLSearchParams({ tab: "completed", bot: path }).toString()}>Its runs in Agent activity</a>}>
       {error && <PageError text={error} />}
       {!a && !error && <p className="st-muted" role="status">Loading…</p>}
       {a && t && <>

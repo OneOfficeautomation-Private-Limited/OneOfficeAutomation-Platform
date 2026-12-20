@@ -189,8 +189,8 @@ The agent gets the inputs it declares among: `document_id`, `process`, `process_
 never replaces one of the named inputs.
 
 **Who may.** The trigger fires with its owner's permissions: the owner must be an active user with `docs.view` who may
-see the process's folder. Otherwise the trigger is skipped: the Audit Trail has a `trigger.fire` entry marked denied,
-and the trigger shows the reason as its last problem. Each agent started is in Agent Activity and the Audit Trail
+see the process's folder. Otherwise the trigger is skipped: the Audit trail has a `trigger.fire` entry marked denied,
+and the trigger shows the reason as its last problem. Each agent started is in Agent activity and the Audit trail
 (`run.start`, source `trigger:<id>`).
 
 "Start a bot" deliveries (section 5) and these triggers both start agents: a delivery belongs to one process and is set
@@ -200,7 +200,7 @@ up there; a trigger is set up in the Command Center and can listen to every proc
 
 Assistants connected to the Command Center (Settings > AI assistants (MCP)) get Document Automation's tools besides the
 agents offered there. Each call runs as the signed-in person, with their permissions and the processes' folders, and
-is in the Audit Trail (`mcp.tool`):
+is in the Audit trail (`mcp.tool`):
 
 | Tool | Does | Needs |
 | --- | --- | --- |

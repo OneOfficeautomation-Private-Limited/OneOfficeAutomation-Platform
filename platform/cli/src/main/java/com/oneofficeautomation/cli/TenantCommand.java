@@ -53,7 +53,7 @@ final class TenantCommand {
             Map<String, Object> r = TenantMove.export(db, vault, data, out, pass, o.containsKey("with-history"));
             System.out.println("Move file written: " + r.get("file") + " (" + r.get("size_mb") + " MB)");
             System.out.println("  " + r.get("rows") + " rows in " + ((Map<?, ?>) r.get("tables")).size() + " tables, " + r.get("secrets") + " secrets, "
-                + r.get("files") + " files, " + r.get("audit_rows") + " Audit Trail rows (kept as an archive)");
+                + r.get("files") + " files, " + r.get("audit_rows") + " Audit trail rows (kept as an archive)");
             if (r.get("missing_files") instanceof List<?> m && !m.isEmpty())
                 System.out.println("  Repository contents not found (left out): " + m);
             System.out.println("Left out:");
@@ -117,7 +117,7 @@ final class TenantCommand {
         if (r.get("missing_files") instanceof List<?> m && !m.isEmpty()) System.out.println("  Repository contents that were missing on premises: " + m);
         Map<String, Object> a = (Map<String, Object>) r.get("audit_archive");
         if (a != null && a.get("file") != null)
-            System.out.println("  Audit Trail archive: " + a.get("file") + " in the tenant's folder (" + a.get("rows") + " rows, SHA-256 " + a.get("sha256") + ")");
+            System.out.println("  Audit trail archive: " + a.get("file") + " in the tenant's folder (" + a.get("rows") + " rows, SHA-256 " + a.get("sha256") + ")");
         System.out.println();
         System.out.println("Left out:");
         for (Object x : (List<?>) r.get("left_out")) { Map<?, ?> m = (Map<?, ?>) x; System.out.println("  - " + m.get("what") + ": " + m.get("why")); }

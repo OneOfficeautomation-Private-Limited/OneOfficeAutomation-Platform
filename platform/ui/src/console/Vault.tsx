@@ -67,7 +67,7 @@ function Expiry({ e }: { e: CredentialExpiry }) {
 
 const HELP: HelpTopic = { title: "Credential vault",
   about: "Encrypted vault folders that keep the passwords, keys and other values agents need. Values are never shown again after saving; "
-    + "agents get them only while running, and every use is recorded in the Audit Trail.",
+    + "agents get them only while running, and every use is recorded in the Audit trail.",
   items: [
     { name: "Credentials", text: "Every credential you can see, with its vault folder, attributes and owner. Agents name a value as "
       + "folder/credential/attribute." },
@@ -117,7 +117,7 @@ const HELP_FOLDER: HelpTopic = { title: "Vault folder",
       + "consumers' agents may use the credentials. Write people, roles or teams as user:jane, role:bot_runner or team:finance." },
     { name: "Save members", text: "Keeps the member lists you changed. Only those who manage the folder can change them." },
     { name: "Company vault", text: "Reads the folder's values live from HashiCorp Vault, Azure Key Vault, AWS Secrets Manager or CyberArk. "
-      + "Agents still ask this folder, so members and the Audit Trail work as before." },
+      + "Agents still ask this folder, so members and the Audit trail work as before." },
     { name: "Link, Test reading and Unlink…", text: "Fill in the provider's address and secret, then Link. Test reading checks one secret can be read "
       + "without showing it. Unlink makes agents use values kept here again." },
     { name: "Delete folder…", text: "In the ⋯ menu once the folder is empty: deletes it with its members and company vault link." },
@@ -552,7 +552,7 @@ function FolderPage({ api, folder: l, onClose, onOpen, onChanged }: { api: CrApi
         <p className="st-muted">Managers, participants and consumers can be people, teams or roles.</p>
       </div>}
       {tab === "external" && l.can_manage && <div className="cc-agent-tab">
-        <p className="st-muted">Keep the secrets in your company vault: agents still ask this folder, so members and the Audit Trail work as before, and the value is read live from there as credential/attribute.</p>
+        <p className="st-muted">Keep the secrets in your company vault: agents still ask this folder, so members and the Audit trail work as before, and the value is read live from there as credential/attribute.</p>
         <Field label="Provider">{(id) => <Select id={id} value={provider} onChange={(e) => setProvider(e.target.value)} options={Object.entries(EXT).map(([value, label]) => ({ value, label }))} />}</Field>
         <div className="cc-grid2">
           {EXT_FIELDS[provider].map(([k, label, ph]) => <Field key={k} label={label}>{(id) => <TextInput id={id} value={ext[k] ?? ""} placeholder={ph} onChange={(e) => setExt({ ...ext, [k]: e.target.value })} />}</Field>)}

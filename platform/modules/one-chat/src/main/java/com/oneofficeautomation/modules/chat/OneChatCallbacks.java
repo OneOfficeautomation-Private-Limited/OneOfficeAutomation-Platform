@@ -290,10 +290,10 @@ final class OneChatCallbacks {
         return out;
     }
 
-    // ---- model calls and the Audit Trail ----
+    // ---- model calls and the Audit trail ----
 
     /**
-     * One model call through One Model Connections with the area's settings for the person: the person's limit (429),
+     * One model call through One Model connections with the area's settings for the person: the person's limit (429),
      * a connection they may use (the area's model by default), masking, the wait time and the record of the call.
      */
     @SuppressWarnings("unchecked")
@@ -327,7 +327,7 @@ final class OneChatCallbacks {
         return out;
     }
 
-    /** An Audit Trail entry as the person; the action starts with the area (chat. or studio.). */
+    /** An Audit trail entry as the person; the action starts with the area (chat. or studio.). */
     Map<String, Object> audit(PersonTokens.Person p, Map<String, Object> b) {
         String action = b.get("action") == null ? "" : String.valueOf(b.get("action")).trim();
         if (!action.matches((p.area().equals("studio") ? "studio" : "chat") + "\\.[a-z0-9_.]{1,60}"))

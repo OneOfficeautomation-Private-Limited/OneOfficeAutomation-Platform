@@ -18,7 +18,7 @@ const lang = () => document.documentElement.lang || navigator.language || "en";
 
 const HELP: HelpTopic = { title: "One Chat", about: "Ask for an agent by its name or describe the task, or ask about your runs.",
   items: [
-    { name: "What it runs", text: "Only agents you may run. A run starts as you, with your permissions, and shows in Agent Runs and the Audit Trail." },
+    { name: "What it runs", text: "Only agents you may run. A run starts as you, with your permissions, and shows in Agent Runs and the Audit trail." },
     { name: "Your yes", text: "Before running anything that changes data, the chat asks; answer Yes, run it or No." },
     { name: "Approvals", text: "Agents marked R3 also need someone else's approval in the Task inbox; never your own." },
     { name: "Afterwards", text: "The chat says when a run it started finishes or fails. New chat starts over." },
@@ -168,7 +168,7 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
           : <ul>{past.map((c) => <li key={c.id}><button type="button" className="cc-link" onClick={() => reopen(c.id)} aria-current={c.id === session ? "true" : undefined}>
               {c.title || "Chat"}</button><span className="st-muted">{" \u00b7 " + new Date(c.last_used).toLocaleString() + " \u00b7 " + c.messages + " messages"}</span></li>)}</ul>}
       </nav>}
-      <p className="cc-chat-intro">Run agents and check your runs in plain words. Runs start as you, with your permissions, and show in Agent Runs and the Audit Trail.</p>
+      <p className="cc-chat-intro">Run agents and check your runs in plain words. Runs start as you, with your permissions, and show in Agent Runs and the Audit trail.</p>
       <div className="cc-chat" >
         <div className="cc-chat-log" role="log" aria-live="polite" aria-label="Conversation" ref={log}>
           {messages.length === 0 && <p className="cc-chat-empty">Ask for an agent by name or describe the task. I only offer agents you may run, and I ask before running anything that changes data.</p>}

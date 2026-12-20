@@ -135,7 +135,7 @@ class OutsideToolsTest {
         assertEquals(false, failed.get("ok"));
         assertEquals("MCP.UNREACHABLE", failed.get("code"));
 
-        // every change is in the Audit Trail; deleting needs Manage too
+        // every change is in the Audit trail; deleting needs Manage too
         assertEquals("CR.FORBIDDEN", code(() -> tools.delete(tina, (String) crm.get("id"), null)));
         tools.delete(admin, (String) down.get("id"), null);
         for (String action : List.of("outside_tool.create", "outside_tool.disable", "outside_tool.enable", "outside_tool.test", "outside_tool.delete"))

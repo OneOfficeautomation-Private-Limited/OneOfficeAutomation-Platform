@@ -41,15 +41,15 @@ export const KERNEL_SECTIONS: MenuSection[] = [
   { id: "build", label: "Build", color: "#2f6fde", icon: "folder", pages: [
     { id: "automation", label: "Agents", perm: "repo.view" }] },
   { id: "run", label: "Run", color: "#0f766e", icon: "play", pages: [
-    { id: "activity", label: "Agent Activity", perm: "runs.view" },
+    { id: "activity", label: "Agent activity", perm: "runs.view" },
     { id: "schedules", label: "Schedules", perm: "schedules.view" }, { id: "triggers", label: "Triggers", perm: "triggers.view" },
     { id: "queues", label: "Work queues", perm: "queues.view" }, { id: "inbox", label: "Task inbox" },
-    { id: "devices", label: "Runner Machines", perm: "devices.view" }, { id: "locks", label: "Environment locks", perm: "devices.view" }] },
+    { id: "devices", label: "Runner machines", perm: "devices.view" }, { id: "locks", label: "Environment locks", perm: "devices.view" }] },
   { id: "manage", label: "Manage", color: "#475569", icon: "gear", pages: [
     { id: "users", label: "Users", perm: "users.manage" }, { id: "roles", label: "Roles", perm: "users.manage" },
     { id: "teams", label: "Teams", perm: "teams.manage|team_lead" },
-    { id: "credentials", label: "Credential vault" }, { id: "audit", label: "Audit Trail", perm: "audit.view" },
-    { id: "savedconn", label: "App connections", perm: "globals.view" }, { id: "connections", label: "Model Connections", perm: "connections.manage" },
+    { id: "credentials", label: "Credential vault" }, { id: "audit", label: "Audit trail", perm: "audit.view" },
+    { id: "savedconn", label: "App connections", perm: "globals.view" }, { id: "connections", label: "Model connections", perm: "connections.manage" },
     { id: "aliases", label: "Model names", perm: "connections.manage" },
     { id: "globals", label: "Shared Global values", perm: "globals.view" },
     { id: "toolkits", label: "Agent ToolKits", perm: "toolkits.manage" },
@@ -78,7 +78,7 @@ export const MENU_GROUPS: MenuGroup[] = [
   { id: "g-apps", label: "Apps", icon: "grid", section: "build", pages: ["apps"] },
   { id: "g-ai-blocks", label: "AI building blocks", icon: "spark", section: "build", pages: ["skills", "knowledge"] },
   { id: "g-ideas", label: "Ideas", icon: "idea", section: "build", pages: ["ideas"] },
-  { id: "g-activity", label: "Agent Activity", icon: "pulse", section: "run", pages: ["activity"] },
+  { id: "g-activity", label: "Agent activity", icon: "pulse", section: "run", pages: ["activity"] },
   { id: "g-workflows", label: "Workflow runs", icon: "process", section: "run", pages: ["workflows"] },
   { id: "g-scheduling", label: "Start agents", icon: "clock", section: "run", pages: ["schedules", "triggers", "apitasks", "upcoming"] },
   { id: "g-queues", label: "Work queues", icon: "queue", section: "run", pages: ["queues"] },

@@ -11,7 +11,7 @@ import java.util.function.Function;
  * The credential vault of One CommandCenter, beyond reading a value with {"$credential": ...} (gap G30): save a new
  * value of a credential attribute, for example after a password reset, with its new expiry date, and check how long a
  * credential has left. One CommandCenter decides as the user the run runs as: saving needs the administrator's switch
- * (Settings, Agents may save credentials) and permission to change the credential; every save is in the Audit Trail.
+ * (Settings, Agents may save credentials) and permission to change the credential; every save is in the Audit trail.
  * Values only come from the vault or another Credential, never as text typed into the agent, and are never logged.
  */
 @OoaPackage(id = "ooa.vault", name = "Credential vault", version = "1.0.0",

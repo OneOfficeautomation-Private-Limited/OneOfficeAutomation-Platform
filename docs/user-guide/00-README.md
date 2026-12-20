@@ -23,15 +23,15 @@ ONEOFFICEAUTOMATION has three parts:
 
 | Part | What it is | Who uses it |
 | --- | --- | --- |
-| **OneAgentStudio** | The designer. You build agents (automations), forms, workflows, Prompt Skills and document intelligence items in your own private workspace, and test them on your computer. | Builders |
+| **OneAgentStudio** | The designer. You build agents (automations), forms, workflows, Prompt skills and document intelligence items in your own private workspace, and test them on your computer. | Builders |
 | **One CommandCenter** | The web console and server. It keeps the shared agent repository, runs agents on runners, holds schedules, triggers, work queues, the vault, users, licences and the audit trail. | Operators, administrators, business users, builders |
 | **OneRunner** | The program on each computer that runs agents. It registers with One CommandCenter, takes work and reports back every step. | Runner owners (and, indirectly, everyone) |
 
 A typical life of an agent: a builder creates it in Studio, tests it, and presses **Agent check-in**, ticking **Make
 this the live version** when it is ready for production. The agent is now in One CommandCenter's **Agent
 repository**, with a version number. An operator runs it on a runner, schedules it,
-or connects it to a trigger or a work queue. Every run is visible in **Agent Activity**, and every action anyone takes is
-recorded in the **Audit Trail**.
+or connects it to a trigger or a work queue. Every run is visible in **Agent activity**, and every action anyone takes is
+recorded in the **Audit trail**.
 
 ## All guides
 
@@ -42,7 +42,7 @@ recorded in the **Audit Trail**.
 | 02 | [Studio basics](02-studio-basics.md) | Builders | OneAgentStudio's screen, workspace, explorer, actions, variables |
 | 03 | [Building agents in Studio](03-studio-building-agents.md) | Builders | Steps, conditions, loops, error handling, inputs and outputs, good practice |
 | 04 | [Running and debugging in Studio](04-studio-running-and-debugging.md) | Builders | Run, Debug, breakpoints, the run console, problems |
-| 05 | [Operator's guide](05-operators-guide.md) | Operators | Agent Activity, running and deploying agents, schedules, triggers, work queues, workflows, Operational Insights (Overview, Alerts, Operations, Business: agents' dashboards, value, dashboards e-mailed on a schedule), handling failures |
+| 05 | [Operator's guide](05-operators-guide.md) | Operators | Agent activity, running and deploying agents, schedules, triggers, work queues, workflows, Operational Insights (Overview, Alerts, Operations, Business: agents' dashboards, value, dashboards e-mailed on a schedule), handling failures |
 | 06 | [Administrator's guide](06-administrators-guide.md) | Administrators | Users, roles, teams, sign-in and security (password rules, lockout, Active Directory or LDAP, SCIM), API keys, the vault, shared values and connections, toolkits, policies (code analysis, AI guardrails), templates, settings, licences, audit, AI governance |
 | 07 | [Runner guide](07-runner-guide.md) | Runner owners, administrators | Installing and registering runners, attended and unattended work, screens, pools, updates, diagnosing problems |
 | 08 | [Browser connector guide](08-browser-connector-guide.md) | Builders, runner owners | Installing the connector for Edge, Chrome and Firefox, checking it, what works where, troubleshooting |
@@ -50,7 +50,7 @@ recorded in the **Audit Trail**.
 | 10 | [Web and desktop automation](10-web-and-desktop-automation.md) | Builders | Browsers, windows, capture, recording, older Windows and Java applications |
 | 11 | [Office files, e-mail and documents](11-working-with-office-files-email-and-documents.md) | Builders | Excel, Word, PowerPoint, PDF, e-mail, document intelligence |
 | 12 | [Cloud and business apps](12-cloud-and-business-apps.md) | Builders | REST, Microsoft 365, Google, Salesforce, ServiceNow and the other connectors |
-| 13 | [AI in agents](13-ai-in-agents.md) | Builders | Prompt Skills, AI agents, model connections, Knowledge Q&A |
+| 13 | [AI in agents](13-ai-in-agents.md) | Builders | Prompt skills, AI agents, model connections, Knowledge Q&A |
 | 14 | [Business users](14-business-users.md) | Business users | The Task inbox, starting workflows, running agents you are allowed to run from One Chat |
 | 15 | [Publishing to One CommandCenter](15-publishing-to-command-center.md) | Builders | Check-in and check-out, versions, labels, approvals, folders |
 | 16 | [One Chat](16-one-chat.md) | Business users, builders, administrators | Running agents in plain words, the yes and the R3 approval, languages, the agent's `chat` block, chat settings and modes |
@@ -116,7 +116,7 @@ recorded in the **Audit Trail**.
 
 ## Conventions
 
-- **Bold** text is a page name, button, field or menu exactly as it appears on screen, for example **Agent Activity** or
+- **Bold** text is a page name, button, field or menu exactly as it appears on screen, for example **Agent activity** or
   **Register a runner**.
 - A path such as **Run > Schedules** means: open the **Manage** section of the menu on the left, then the
   **Schedules** page.

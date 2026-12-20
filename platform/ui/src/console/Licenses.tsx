@@ -238,7 +238,7 @@ function Allocation({ people, runners, held, seats, canAssign, onAssign }: { peo
         </div>
       </section>
       <section className="ov-panel" aria-labelledby="cc-lic-runners">
-        <div className="ov-ph"><h2 id="cc-lic-runners">Runner Machines</h2><span className="ov-cnt">{rs.length}</span></div>
+        <div className="ov-ph"><h2 id="cc-lic-runners">Runner machines</h2><span className="ov-cnt">{rs.length}</span></div>
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Runner seats">
             <thead><tr><th scope="col">Runner</th><th scope="col">Status</th>

@@ -35,7 +35,7 @@ One CommandCenter's agent repository. The file name ending decides how the repos
 | Form | `Name.form.json` | `Form` | Fields people fill in: workflow start forms and human tasks | Inside a workflow (the Task inbox) |
 | Workflow | `Name.process.json` | `Process` | Chains agents, forms, approvals, decisions and notifications | One CommandCenter workflow engine |
 | Document intelligence | workspace item | | Defines fields to extract from documents with AI | Used by the document actions of agents |
-| Prompt Skill | workspace item, or kept in One CommandCenter | | A reviewed prompt template run by the Prompt Skills toolkit | Used by agents (see [document 09](09-ai-features.md)) |
+| Prompt Skill | workspace item, or kept in One CommandCenter | | A reviewed prompt template run by the Prompt skills toolkit | Used by agents (see [document 09](09-ai-features.md)) |
 | Python script, PowerShell script, VBScript, JavaScript | script file in the workspace | | A script run by the Scripts toolkit actions | Inside an agent step |
 
 Rules that follow from the file kind:

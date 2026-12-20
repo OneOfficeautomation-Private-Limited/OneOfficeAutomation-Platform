@@ -28,7 +28,7 @@ dependencies, code analysis, the Git mirror, moving agents between One CommandCe
 
 ## 1. Workspace and repository
 
-| | Studio workspace (My Workspace) | Agent Repository |
+| | Studio workspace (My Workspace) | Agent repository |
 | --- | --- | --- |
 | Where | The designer's computer | One CommandCenter database |
 | Who sees it | Only the designer | Everyone allowed by role and folder permissions |
@@ -129,7 +129,7 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 ## 9. Files in the repository
 
 - Templates, workbooks, lists and pictures live next to agents, in the same folders and under the same permissions.
-- The Agent Repository shows the files of the open folder (not those of its subfolders) under its agents. **Upload a
+- The Agent repository shows the files of the open folder (not those of its subfolders) under its agents. **Upload a
   file** adds a file of up to 25 MB; uploading the same name again makes a new version. Download and Delete (with a
   warning that agents needing it will not start) are on each row. Agent files are checked in from Studio instead.
 - With `block_executable_uploads` on (Settings), files ending `.exe`, `.dll`, `.msi`, `.bat`, `.cmd`, `.com`, `.scr`,
@@ -145,7 +145,7 @@ toolkits it uses.
 
 ## 11. Code analysis
 
-**Agent Repository > Code analysis** sets the policy: a set of rules, each on or off and an error or a warning.
+**Agent repository > Code analysis** sets the policy: a set of rules, each on or off and an error or a warning.
 
 | Rule |
 | --- |
@@ -214,7 +214,7 @@ checked first, nothing is installed unless all pass, and agents already there ar
 One CommandCenter notes which version of each catalogue template it installed, and where. When the catalogue has a
 newer version the template shows **Update available**; **Update** installs it into the same folder as new versions of
 its agents and never changes the live version (`TEMPLATES.NOT_INSTALLED` for a template not installed from the
-catalogue). Installs and updates are recorded as `template.install` and `template.update` in the Audit Trail.
+catalogue). Installs and updates are recorded as `template.install` and `template.update` in the Audit trail.
 
 ## 15. Minutes saved
 

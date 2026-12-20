@@ -28,7 +28,7 @@ const HELP: HelpTopic = { title: "Outside tools", about: "MCP servers and A2A ag
     { name: "Tools offered", text: "The MCP server's tools agents may use, one per line. Empty: every tool the server offers, which is flagged in the list; "
       + "Test connection lists them so you can choose." },
     { name: "Needs approval", text: "Tools a person must allow before each use (one per line, * for all). For an A2A agent: whether each message to it needs a person's approval." },
-    { name: "Test connection", text: "Connects with the token and shows the MCP server's tools, or the A2A agent's card. The test is recorded in the Audit Trail." },
+    { name: "Test connection", text: "Connects with the token and shows the MCP server's tools, or the A2A agent's card. The test is recorded in the Audit trail." },
     { name: "Status", text: "Switched off: runs that ask for it stop with a clear message. Switch it on or off from its ⋯ menu or in the dialog." },
     { name: "Actions (⋯)", text: "Open, test, switch on or off, delete. Without Manage access only Open is there." },
   ] };

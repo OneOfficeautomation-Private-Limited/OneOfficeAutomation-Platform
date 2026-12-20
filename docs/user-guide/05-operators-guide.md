@@ -11,7 +11,7 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
 ## Contents
 
 1. [Your working day at a glance](#1-your-working-day-at-a-glance)
-2. [Agent Activity: what is running and what ran](#2-agent-activity-what-is-running-and-what-ran)
+2. [Agent activity: what is running and what ran](#2-agent-activity-what-is-running-and-what-ran)
 3. [Running an agent: runners, pools and run-as users](#3-running-an-agent-runners-pools-and-run-as-users)
 4. [Runners and runner pools from the operator's side](#4-runners-and-runner-pools-from-the-operators-side)
 5. [Schedules](#5-schedules)
@@ -30,15 +30,15 @@ work on work queue items. Creating schedules, triggers, work queues and Agent AP
    failed runs, open alerts and runners online. Each figure on Status opens its list already filtered: **Failed**
    opens the runs that failed in the last 24 hours, **Waiting for a person** (shown when some run waits) the runs
    waiting for a task, and **Work items waiting** the queues that have waiting items, most first.
-2. Open **Run > Agent Activity**: the **In progress** tab shows what runs now and what waits.
+2. Open **Run > Agent activity**: the **In progress** tab shows what runs now and what waits.
 3. Look at **Run > Work queues** for items past their service level (a red "overdue" pill).
 4. Look at **Run > Triggers** for any trigger whose **Status** is **error**.
 5. Deal with failures (section 13), then rerun what needs rerunning.
 
 ### Finding things in lists
 
-Every list works the same way: Agent Activity, Runner Machines, Schedules, Triggers, Work queues and their items, the
-Task inbox, Agents, Users, Alerts and the Audit Trail.
+Every list works the same way: Agent activity, Runner machines, Schedules, Triggers, Work queues and their items, the
+Task inbox, Agents, Users, Alerts and the Audit trail.
 
 - **Shared links.** The filters, the tab, the grouping and the page are kept in the page's address, for example
   `#/activity?tab=completed&status=failed&period=24h`. Copy the address to send someone exactly the list you see, or
@@ -49,22 +49,22 @@ Task inbox, Agents, Users, Alerts and the Audit Trail.
   **Clear all** to take them all off. Column-heading filters show in the same line.
 - **Group by.** Above the list on the right, choose what to group by. The rows go under a heading for each value,
   with its count; click a heading to fold or unfold its rows. Lists that load one page at a time (Completed runs, a
-  queue's work items, Alerts and the Audit Trail) group the page shown and say "on this page".
+  queue's work items, Alerts and the Audit trail) group the page shown and say "on this page".
 - **Pages.** Under the list: which rows you see ("1–50 of 340"), **‹** and **›** for the page before and after, and
   **Rows per page** (25, 50 or 100), remembered for each list in this browser.
 
 | List | Group by |
 | --- | --- |
-| Agent Activity | Status, Agent, Folder, Runner, How started, Runner kind |
+| Agent activity | Status, Agent, Folder, Runner, How started, Runner kind |
 | Work queues | Folder, Status |
 | A queue's work items | Status, Tag, Attempts |
-| Runner Machines (runners) | Status, Pool, Type |
+| Runner machines (runners) | Status, Pool, Type |
 | Agents | Type, Status, Folder |
 | Triggers | Event, Agent, Health |
 | Schedules | Status, Agent |
 | Task inbox | Kind, Assigned to, Overdue |
 | Alerts | Severity, Kind, Status |
-| Audit Trail | Action, User, Object type |
+| Audit trail | Action, User, Object type |
 | Users | Role, Status |
 
 Some addresses worth keeping:
@@ -78,9 +78,9 @@ Some addresses worth keeping:
 | `#/inbox?mine=1` | Tasks you have taken |
 | `#/automation?type=agent` | Agents only, without workflows and forms |
 
-## 2. Agent Activity: what is running and what ran
+## 2. Agent activity: what is running and what ran
 
-**Run > Agent Activity** (needs `runs.view`) has four tabs: **In progress** and **Scheduled**, each with a count,
+**Run > Agent activity** (needs `runs.view`) has four tabs: **In progress** and **Scheduled**, each with a count,
 **Suspended** and **Completed**. The figures above them (**Running now**, **Waiting for a runner**, **Failed in the last 24 hours**,
 **Ended in the last 24 hours** and the next scheduled run) open the runs behind them. **Scheduled** (with
 `schedules.view`) lists the next run of each schedule, soonest first; tick schedules to **Run now**, **Turn on** or
@@ -213,7 +213,7 @@ in their row's **⋯** menu (or **Run** on the agent's page); a live workflow's 
 3. Fill in the inputs. Each input is a field with its type, and * marks a required one; an empty field uses the
    input's default. True/False inputs are a list; lists, tables and dictionaries are typed as JSON. A **Credential**
    input takes a vault reference such as `finance/erp/password`, never the secret itself.
-4. Press **Run**. A message says "Started <agent> (run <id>): follow it in Agent Activity."
+4. Press **Run**. A message says "Started <agent> (run <id>): follow it in Agent activity."
 
 To run it for several people, choose **Run-as users (each on their default runner)** in **Run on** and tick them: each
 gets their own run on their default runner, acting as them, with their own vault values. **Run mode, run window,
@@ -238,7 +238,7 @@ files it lists under `requires.files` (up to 50 MB per run) and any custom toolk
 
 ## 4. Runners and runner pools from the operator's side
 
-**Run > Runner Machines** (needs `devices.view`) has two tabs, **Runners** and **Runner pools**. A runner is
+**Run > Runner machines** (needs `devices.view`) has two tabs, **Runners** and **Runner pools**. A runner is
 **online** when it checked in during the last minute; the list refreshes every 15 seconds. The columns shown at first:
 
 | Column | Meaning |
@@ -260,7 +260,7 @@ available**).
 
 Click a runner to see its details by topic: **General** (name, status, **Computer**, **Platform**, pools), **Health**
 (CPU and memory), **Sessions** (runner type, default users, screen, after a run, **Running now**) and **Logs and
-program** (log level, version, program, toolkits). To see its runs, filter **Run > Agent Activity** by **Runner**;
+program** (log level, version, program, toolkits). To see its runs, filter **Run > Agent activity** by **Runner**;
 to run an agent on it, choose it under **Run on** (section 3).
 
 The **Runner pools** tab lists each pool with its **Description**, **Runners** (a count; hover for their names),
@@ -345,7 +345,7 @@ one, type a **Name** and the **Dates** (YYYY-MM-DD, one per line or separated by
 (Saturday and Sunday unless you change them; Friday and Saturday in much of the Middle East; none for teams that work
 every day; at least one day of the week must stay a working day) and press **Save calendar**. **Edit** fills the form
 with a calendar so you can change it. Saving and deleting need permission to manage schedules and are written to the
-Audit Trail (`calendar.save` records the number of dates and the weekend, and the old weekend when it changed).
+Audit trail (`calendar.save` records the number of dates and the weekend, and the old weekend when it changed).
 
 A calendar is used in two places:
 
@@ -355,7 +355,7 @@ A calendar is used in two places:
   back), **Count working days**, **Next working day**, **Previous working day** and **Is working day** (a step and a
   condition) take the calendar's name. A working day is one that is neither on the calendar's weekend nor one of its
   dates. The runner reads the calendar from One CommandCenter once per run, as the run's user (who needs permission
-  to view schedules); each read is in the Audit Trail as `agent.calendar`. A name that does not exist fails the step
+  to view schedules); each read is in the Audit trail as `agent.calendar`. A name that does not exist fails the step
   with `DATETIME.CALENDAR_NOT_FOUND`.
 - In OneAgentStudio, or any run without One CommandCenter, the same steps take the **holidays** (a list of
   YYYY-MM-DD dates) and the **weekend** (such as `SAT,SUN`, `FRI,SAT` or `NONE`) on the step itself; a calendar name
@@ -365,7 +365,7 @@ A calendar is used in two places:
 ### Rules to remember
 
 - Scheduled runs use the **owner's** permissions (or the run-as user's vault access).
-- A schedule whose owner is disabled does not run; this is written to the Audit Trail. Hand schedules to another
+- A schedule whose owner is disabled does not run; this is written to the Audit trail. Hand schedules to another
   owner before someone leaves.
 - Schedules always run the live production version.
 
@@ -443,13 +443,13 @@ Columns: **Trigger**, **Kind** ("Checked by One CommandCenter" or "Watched on th
 
 Open a trigger and choose the **History** tab, or click its **Times fired** or **Last problem** in the list. Each time
 the trigger fired is one line, newest first: **Time**, **Outcome** (**Started**, or **Failed** when the agent could not
-start), **Run** (click it to open the run in Agent Activity), **Run status**, **Duration** and **Problem** (why it could
+start), **Run** (click it to open the run in Agent activity), **Run status**, **Duration** and **Problem** (why it could
 not start; hover for the whole text). Above the list, **Outcome** shows only started or only failed firings, and a line
 says "Started N · Failed N in the last 90 days". The list shows 50 at a time; **‹** and **›** move between pages.
 
 Every kind of trigger is kept, mail rules and webhooks included. What the event carried (a file name, an email, a
 webhook body) is not kept; the run keeps the inputs it was given. Calls refused before they reach the agent, such as a
-webhook with a wrong secret, are only in the Audit Trail. The history is kept 90 days unless an administrator changes
+webhook with a wrong secret, are only in the Audit trail. The history is kept 90 days unless an administrator changes
 **Keep trigger history for** in Settings, and it is deleted with the trigger.
 
 > **Tip.** The universal poller only remembers the items present at its first check; it fires for items that appear
@@ -583,7 +583,7 @@ filled in and submitted, approved or rejected, or marked as read. See [14 Busine
 
 Callers send `POST` with `X-OOA-Task-Token` (or `Authorization: Bearer`) and `{"inputs": {...}}`. They get 200 with
 `{status, run_id, outputs, error}` when the run finished in time, or 202 and then ask `GET .../runs/<run_id>`. Calls
-run as the person who made the task, at high priority, and show in Agent Activity like any run. The list shows **Runs on**,
+run as the person who made the task, at high priority, and show in Agent activity like any run. The list shows **Runs on**,
 **Waits up to**, **Calls** (and last use) and **Status**; buttons **Switch off**/**Switch on**, **New token** (the old
 one stops at once) and **Delete**.
 
@@ -779,7 +779,7 @@ or one, and runs **Started any way** or one way (schedule, trigger, work queue a
   common errors;
 - **Runners** and **How runs were started**.
 
-Click a figure or an error to see those runs in **Agent Activity**. Each list has a **CSV** button; **Run history
+Click a figure or an error to see those runs in **Agent activity**. Each list has a **CSV** button; **Run history
 CSV** downloads every run of the period with the filters you chose. Click an agent's name for its **Statistics**:
 its errors, runners and the **variable profile** (for each output, how often it had a value, its most common values
 and, for numbers, the range and the average). Only agents you may see are counted.
@@ -798,7 +798,7 @@ for a runner:
 - the most common errors on runners, a grid of when runners are busy, and busy hours per day.
 
 When runners are busy 80% of the time or more, or runs wait 10 minutes or longer, the page suggests adding a runner or
-moving schedules to quieter hours. A runner's **⋯** menu opens it on **Runner Machines** or shows its runs.
+moving schedules to quieter hours. A runner's **⋯** menu opens it on **Runner machines** or shows its runs.
 
 ### Operations > Work queues
 
@@ -814,7 +814,7 @@ per day and why items failed; **Open the queue** opens it in **Work queues**.
 **Audit** (needs `audit.view`) shows who did what over a period: the audit entries, the people who acted, sign-ins and
 failed sign-ins, actions not done (failed or refused) and the busiest day; entries by activity, by who and by result,
 and per day; and the latest 20 actions that failed or were refused. Click a bar to filter the page by it (**Who**,
-**Activity**, **Result**). **Open in Audit Trail** opens the Audit Trail with the same filters, to read each record or
+**Activity**, **Result**). **Open in Audit trail** opens the Audit trail with the same filters, to read each record or
 export them.
 
 ### Operations > AI usage
@@ -939,7 +939,7 @@ it up; the calls are described in
 
 ### A step-by-step routine
 
-1. Open the failed run (Monitor > **Overview > Status > Recent failures**, or **Agent Activity > Completed** filtered to **Failed**).
+1. Open the failed run (Monitor > **Overview > Status > Recent failures**, or **Agent activity > Completed** filtered to **Failed**).
 2. Read the red error box: the **code**, the message, the step and the **Fix**. Click **Why did this fail?** for what
    the code means and what to do, from the error catalogue. When AI is switched on and you have a model, a short
    explanation follows, marked **AI-written**: it is made from the error and the run's last log lines (personal data
@@ -971,7 +971,7 @@ it up; the calls are described in
 
 | Symptom | Likely cause |
 | --- | --- |
-| Runs stay **queued** on one runner | The runner is offline, disabled, or busy with a long run; check **Run > Runner Machines** |
+| Runs stay **queued** on one runner | The runner is offline, disabled, or busy with a long run; check **Run > Runner machines** |
 | A run for one runner is refused at once, saying the runner is offline | Your administrator has switched on **Refuse runs for a runner that is offline**. Start the runner, or send the run to a runner pool |
 | A trigger stopped by itself: "Switched off after n failed runs in a row" | Its last runs all failed, as many times in a row as your administrator allows (and, when your administrator set a grace period, for at least that many days). Fix the agent, then **Resume** the trigger |
 | A work item failed as abandoned | It stayed in progress longer than your administrator allows (for example after a runner crashed). Retry it |

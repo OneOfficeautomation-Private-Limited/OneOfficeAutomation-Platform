@@ -71,7 +71,7 @@ an `Install.cmd` that already holds this One CommandCenter's address and a one-t
 
 - For your own computer: **My devices > Connect to my computer > Download the runner installer** (permission *Connect
   own computer as a runner*). The key works once, for one hour; the runner becomes your local runner.
-- For a runner machine: **Runner Machines > Register a runner > Create key > Download the runner installer**
+- For a runner machine: **Runner machines > Register a runner > Create key > Download the runner installer**
   (administrators). The key works once, for 24 hours.
 
 Unzip it on the runner machine and double-click `Install.cmd`: it installs the runner for the signed-in Windows user
@@ -84,7 +84,7 @@ it was installed from the setup package on Windows. Otherwise the dialog says so
 
 ### Step 1: make a registration key (administrator)
 
-1. In One CommandCenter open **Run > Runner Machines** and press **Register a runner**.
+1. In One CommandCenter open **Run > Runner machines** and press **Register a runner**.
 2. Tick **Temporary runner (VDI or pooled desktop)** only for runners that come and go (section 10).
 3. Press **Create key**. The dialog shows the key and three ready-made commands. The key works **once**, expires in
    **24 hours** and is shown only now:
@@ -141,7 +141,7 @@ defaults to the computer's name.
 
 ### What you see
 
-In **Run > Runner Machines** the new runner appears with a green dot and **online** within seconds.
+In **Run > Runner machines** the new runner appears with a green dot and **online** within seconds.
 
 ## 4. Start it at sign-in or as a service
 
@@ -214,7 +214,7 @@ out by Group Policy needs nothing more.
 
 ## 6. The runner in One CommandCenter
 
-**Run > Runner Machines** lists every runner. Columns: **Runner** (name, host name, operating system), **Status**,
+**Run > Runner machines** lists every runner. Columns: **Runner** (name, host name, operating system), **Status**,
 **Running**, **Agent** (the runner's version), **Type**, **Default users**, **Log level**, **Screen**, **After a run**,
 **Program**, **Last seen**, **Registered** and **Disable**/**Enable**. The page refreshes every 15 seconds.
 
@@ -271,7 +271,7 @@ The **Default users** column on the Runners page shows whose default runner each
 
 ## 9. Runner pools
 
-**Run > Runner Machines > Runner pools** groups runners. A run, schedule, work queue, test run or API task sent to a pool
+**Run > Runner machines > Runner pools** groups runners. A run, schedule, work queue, test run or API task sent to a pool
 goes to its least busy online runner.
 
 1. Press **New runner pool** (needs `pools.manage`).
@@ -295,7 +295,7 @@ One CommandCenter can make a pool's machines follow its work in your own cloud. 
 
 Every minute, One CommandCenter counts the pool's waiting and running runs, plus the runs refused in the last ten
 minutes because no runner of the pool was online, so an empty pool still grows when work arrives. It divides by **Runs
-per machine**, keeps the result within the range, and sends it when it changed. Each change is recorded in Audit Trail as
+per machine**, keeps the result within the range, and sends it when it changed. Each change is recorded in Audit trail as
 `pool.scale`, including failures. The dialog shows the figures and the size it would ask for now.
 
 Machines that start must register as runners of the pool by themselves: make a **Temporary runner** key and use it in
