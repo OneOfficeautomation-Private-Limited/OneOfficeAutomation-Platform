@@ -1,7 +1,7 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, FlowVariable } from "../../api/cr";
-import type { AppComponent, AppDefinition, AppEmbed, AppInfo } from "./consoleApi";
+import type { AppComponent, AppDefinition, AppEmbed, AppInfo, AppVersion } from "./consoleApi";
 import { AgentInputs, Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError, vaultRefsFrom,
   FilterSummary, Pager, addressQuery, chipsOf, pageRows, setAddressKeys, useListState, useRowsPerPage } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
@@ -61,6 +61,10 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
   const [error, setError] = useState<string | null>(null);
   // A2: the open app (and its page) is kept in the address, #/apps?app=<id>&app_page=<page>, so reload, Back and links keep it
   const [open, setOpen] = useState<string | null>(() => addressQuery().get("app"));
+  // A6: the open app shows its draft (Preview), from the builder or the row menu; kept in the address as app_draft=1
+  const [preview, setPreview] = useState(() => addressQuery().get("app_draft") === "1");
+  const [backToBuilder, setBackToBuilder] = useState(false);
+  const [versions, setVersions] = useState<AppInfo | null>(null);
   const [editing, setEditing] = useState<AppInfo | "new" | null>(null);
   const [deleting, setDeleting] = useState<AppInfo | null>(null);
   const [copying, setCopying] = useState<AppInfo | null>(null);
@@ -70,7 +74,7 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
   const maker = user.permissions.includes("apps.manage");
   const load = useCallback(async () => { try { setList(await api.apps()); setError(null); } catch (e) { setError(message(e)); } }, [api]);
   useEffect(() => { load(); }, [load]);
-  const openApp = (id: string | null) => { setOpen(id); setAddressKeys("apps", { app: id, app_page: null }); if (!id) load(); };
+  const openApp = (id: string | null, draft = false) => { setOpen(id); setPreview(draft); setAddressKeys("apps", { app: id, app_page: null, app_draft: id && draft ? "1" : null }); if (!id) load(); };
   const { q, status, folder } = filters.values;
   const sort = (filters.values.sort in SORTS ? filters.values.sort : "name") as SortKey, desc = filters.values.desc === "1";
   const folders = useMemo(() => [...new Set((list ?? []).map((a) => a.folder ?? ""))].sort(), [list]);
@@ -81,10 +85,12 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
     const by = SORTS[sort];
     return [...hit].sort((a, b) => (desc ? -1 : 1) * (by(a, b) || SORTS.name(a, b)));
   }, [list, q, status, folder, sort, desc]);
-  if (open) return <AppView api={api} appId={open} onBack={() => openApp(null)} initialPage={addressQuery().get("app_page") ?? undefined}
-    onPage={(p) => setAddressKeys("apps", { app_page: p })} />;
+  // the builder opens the draft when there is one (A6)
+  const edit = (id: string) => api.app(id, true).then((full) => setEditing(full), (e) => setError(message(e)));
+  if (open) return <AppView key={open + (preview ? ":draft" : "")} api={api} appId={open} draft={preview} initialPage={addressQuery().get("app_page") ?? undefined}
+    onPage={(p) => setAddressKeys("apps", { app_page: p })} backLabel={backToBuilder ? "← Back to the builder" : undefined}
+    onBack={() => { const id = open; const back = backToBuilder; setBackToBuilder(false); openApp(null); if (back) edit(id); }} />;
   const remove = (a: AppInfo) => api.deleteApp(a.id).then(() => { onNotice("Deleted the app " + a.name + "."); setDeleting(null); load(); }, (e) => { setDeleting(null); setError(message(e)); });
-  const edit = (id: string) => api.app(id).then((full) => setEditing(full), (e) => setError(message(e)));
   const onSort = (k: SortKey, d: boolean) => filters.set({ sort: k, desc: d ? "1" : "" });
   const cols = maker ? 8 : 7;
   return (
@@ -135,6 +141,8 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
                   {maker && <td className="cc-list-menu"><RowMenu label={"Actions for " + a.name} items={[
                     { key: "open", label: "Open", onSelect: () => openApp(a.id) },
                     ...(a.can_edit !== false ? [{ key: "edit", label: "Edit", onSelect: () => { edit(a.id); } }] : []),
+                    ...(a.can_edit !== false && (a.has_draft || a.status === "draft") ? [{ key: "preview", label: "Preview the draft", onSelect: () => openApp(a.id, true) }] : []),
+                    ...(a.can_edit !== false ? [{ key: "versions", label: "Versions…", onSelect: () => setVersions(a) }] : []),
                     { key: "copy", label: "Copy…", onSelect: () => setCopying(a) },
                     { key: "embed", label: "Embed links…", onSelect: () => setEmbeds(a) },
                     ...(a.can_edit !== false ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(a) }] : [])]} /></td>}
@@ -150,7 +158,9 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
       </div>
       {embeds && <EmbedLinks api={api} app={embeds} onClose={() => setEmbeds(null)} onNotice={onNotice} />}
       {copying && <CopyApp api={api} app={copying} onClose={() => setCopying(null)} onDone={(made) => { setCopying(null); onNotice("Made the draft " + made.name + ". Change it, then publish."); load(); setEditing(made); }} />}
-      {editing && <AppDesigner api={api} app={editing === "new" ? null : editing} onClose={() => { setEditing(null); load(); }} onSaved={(t) => { onNotice(t); setEditing(null); load(); }} />}
+      {versions && <AppVersions api={api} app={versions} onClose={() => setVersions(null)} onRestored={(t) => { onNotice(t); setVersions(null); load(); }} />}
+      {editing && <AppDesigner api={api} app={editing === "new" ? null : editing} onClose={() => { setEditing(null); load(); }} onSaved={(t) => { onNotice(t); setEditing(null); load(); }}
+        onNotice={onNotice} onPreview={(id) => { setEditing(null); setBackToBuilder(true); openApp(id, true); }} />}
     </section>
   );
 }
@@ -175,9 +185,12 @@ function CopyApp({ api, app, onClose, onDone }: { api: CrApi; app: AppInfo; onCl
 type Fields = Record<string, string | boolean>;
 
 /** Using an app: its pages, fields and buttons; runs started by a button are followed until they finish. */
-export function AppView({ api, appId, onBack, initial, initialPage, onPage }: { api: AppApi; appId: string; onBack?: () => void; initial?: Record<string, string>;
+export function AppView({ api, appId, onBack, backLabel, initial, initialPage, onPage, draft }: { api: AppApi; appId: string; onBack?: () => void; backLabel?: string;
+  initial?: Record<string, string>;
   /** A2: the page to open first (from the address), and where to report the page shown. */
-  initialPage?: string; onPage?: (page: string) => void }) {
+  initialPage?: string; onPage?: (page: string) => void;
+  /** A6: preview the unpublished draft (its makers only); buttons really run. */
+  draft?: boolean }) {
   const [app, setApp] = useState<AppInfo | null>(null);
   const [page, setPageState] = useState<string>("");
   const setPage = (p: string) => { setPageState(p); onPage?.(p); };
@@ -189,7 +202,7 @@ export function AppView({ api, appId, onBack, initial, initialPage, onPage }: { 
   const [result, setResult] = useState<{ text: string; outputs?: Record<string, unknown>; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api.app(appId).then((a) => { const pages = a.definition?.pages ?? []; setApp(a);
+  useEffect(() => { api.app(appId, draft).then((a) => { const pages = a.definition?.pages ?? []; setApp(a);
     setPageState(pages.some((p) => p.id === initialPage) ? initialPage! : pages[0]?.id ?? ""); }, (e) => setError(message(e))); }, [api, appId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const current = app?.definition?.pages.find((p) => p.id === page);
   // RU-082: the app's own field labels, so a records list says "Customer", not the stored name "customer"
@@ -219,7 +232,7 @@ export function AppView({ api, appId, onBack, initial, initialPage, onPage }: { 
   const press = async (c: AppComponent) => {
     setBusy(true); setError(null);
     try {
-      const r = await api.appAct(appId, c.id, fields);
+      const r = await api.appAct(appId, c.id, fields, draft);
       if (r.page) { setPage(r.page); setResult(null); return; }
       if (r.run_id) { if (await follow(r.run_id, r.message ?? "Done.")) { refresh(null); clearPage(c); } }   // the agent may have changed records
       else { setResult({ text: r.message ?? "Done.", outputs: r.outputs }); if (r.refresh?.length) refresh(r.refresh); clearPage(c); }
@@ -229,23 +242,25 @@ export function AppView({ api, appId, onBack, initial, initialPage, onPage }: { 
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-app-title">
       <header className="cc-list-head">
-        {onBack && <Button kind="plain" onClick={onBack}>← Apps</Button>}
+        {onBack && <Button kind="plain" onClick={onBack}>{backLabel ?? "← Apps"}</Button>}
         <h1 id="cc-app-title">{app?.name ?? "App"}</h1>
         {app && app.definition && app.definition.pages.length > 1 && <span className="cc-inline" role="tablist" aria-label="Pages">
           {app.definition.pages.map((p) => <Button key={p.id} kind={p.id === page ? "secondary" : "plain"} role="tab" aria-selected={p.id === page} onClick={() => setPage(p.id)}>{p.title || p.id}</Button>)}</span>}
       </header>
+      {draft && <p className="cc-list-bulk" role="status"><strong>Preview of the draft.</strong>&nbsp;People using the app still see
+        {app?.version ? " version " + app.version : " nothing until it is published"}. Buttons here really run: records, work items and agent runs are real.</p>}
       {error && <p className="st-alert" role="alert">{error}</p>}
       {current && <div className="cc-list-panel cc-app-page" role="form" aria-label={current.title || app?.name}>
         {current.components.map((c) => <AppPart key={c.id} api={api} appId={appId} c={c} fields={fields} setFields={setFields} result={result} busy={busy} onPress={press}
-          labels={labels} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} />)}
+          labels={labels} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft} />)}
       </div>}
     </section>
   );
 }
 
-function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
+function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
   setFields: (f: Fields) => void; result: { text: string; outputs?: Record<string, unknown>; error?: boolean } | null; busy: boolean; onPress: (c: AppComponent) => void;
-  labels: Record<string, string>; stamp: number }) {
+  labels: Record<string, string>; stamp: number; draft?: boolean }) {
   const set = (v: string | boolean) => setFields({ ...fields, [c.name ?? ""]: v });
   switch (c.kind) {
     case "heading": return <h2 className="cc-log-title">{c.text}</h2>;
@@ -265,7 +280,7 @@ function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labe
     case "result": return result ? <div className={result.error ? "st-alert" : "cc-list-bulk"} role="status"><span>{result.text}</span>
       {result.outputs && Object.keys(result.outputs).length > 0 && <dl className="cc-app-out">{Object.entries(result.outputs).map(([k, v]) =>
         <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl>}</div> : null;
-    case "records": return <AppRecords api={api} appId={appId} c={c} labels={labels} stamp={stamp} />;
+    case "records": return <AppRecords api={api} appId={appId} c={c} labels={labels} stamp={stamp} draft={draft} />;
     default: return null;
   }
 }
@@ -274,12 +289,12 @@ function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labe
 export const columnTitle = (name: string, labels: Record<string, string> = {}) => labels[name]
   ?? (name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase().replace(/^./, (x) => x.toUpperCase()) || name);
 
-function AppRecords({ api, appId, c, labels, stamp }: { api: AppApi; appId: string; c: AppComponent; labels: Record<string, string>; stamp: number }) {
+function AppRecords({ api, appId, c, labels, stamp, draft }: { api: AppApi; appId: string; c: AppComponent; labels: Record<string, string>; stamp: number; draft?: boolean }) {
   const [data, setData] = useState<{ records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string }[] } | null>(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
   // stamp: changes when a button changed this list's entity (A1), so the list loads again with the same search
-  useEffect(() => { api.appRecords(appId, c.id, q).then(setData, (e) => setError(message(e))); }, [api, appId, c.id, q, stamp]);
+  useEffect(() => { api.appRecords(appId, c.id, q, draft).then(setData, (e) => setError(message(e))); }, [api, appId, c.id, q, stamp, draft]);
   const cols = c.columns?.length ? c.columns : (data?.fields ?? []).map((f) => f.name);
   return (
     <div>
@@ -298,7 +313,14 @@ function AppRecords({ api, appId, c, labels, stamp }: { api: AppApi; appId: stri
 const newId = (kind: string, taken: Set<string>) => { let i = 1; while (taken.has(kind + i)) i++; return kind + i; };
 
 /** Making or changing an app: name, audience, pages and their components in order. */
-function AppDesigner({ api, app, onClose, onSaved }: { api: CrApi; app: AppInfo | null; onClose: () => void; onSaved: (t: string) => void }) {
+function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api: CrApi; app: AppInfo | null; onClose: () => void; onSaved: (t: string) => void;
+  onNotice: (t: string) => void; onPreview: (id: string) => void }) {
+  // A6: the app's id once its first draft is saved; whether the pages differ from what was last saved
+  const [savedId, setSavedId] = useState<string | null>(app?.id ?? null);
+  const [hasDraft, setHasDraft] = useState(!!app?.draft_shown);
+  const [publishing, setPublishing] = useState<string | null>(null);   // the note while the Publish box is open
+  const [discarding, setDiscarding] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [v, setV] = useState({ name: app?.name ?? "", description: app?.description ?? "", audience: app?.audience ?? [], folder: app?.folder ?? "" });
   const [def, setDef] = useState<AppDefinition>(app?.definition ?? { pages: [{ id: "main", title: "Main", components: [
     { id: "heading1", kind: "heading", text: "Request" }, { id: "input1", kind: "input", name: "customer", label: "Customer", type: "text", required: true },
@@ -324,12 +346,42 @@ function AppDesigner({ api, app, onClose, onSaved }: { api: CrApi; app: AppInfo 
     setPageComps(l);
     setPlace("after:" + made.id);
   };
-  const save = () => api.saveApp(app?.id ?? null, { name: v.name.trim(), description: v.description, folder: v.folder.trim(), audience: v.audience, definition: def })
-    .then(() => onSaved((app ? "Published " : "Made and published the app ") + v.name.trim() + "."), (e) => setError(message(e)));
+  const body = () => ({ name: v.name.trim(), description: v.description, folder: v.folder.trim(), audience: v.audience, definition: def });
+  /** Saves the pages as a draft: people using the app still get the published version. */
+  const saveDraft = async () => {
+    setBusy(true); setError(null);
+    try { const r = await api.saveApp(savedId, { ...body(), draft: true }); setSavedId(r.id); setHasDraft(true); return r.id; }
+    catch (e) { setError(message(e)); return null; }
+    finally { setBusy(false); }
+  };
+  const publish = (note: string) => { setBusy(true); setError(null);
+    api.saveApp(savedId, { ...body(), comment: note.trim() || undefined }).then((r) => onSaved("Published " + r.name + (r.version ? " as version " + r.version : "") + "."),
+      (e) => { setBusy(false); setError(message(e)); }); };
+  const discard = () => savedId && api.discardAppDraft(savedId).then(() => api.app(savedId, true)).then((a) => {
+    setDef(a.definition ?? def); setV({ name: a.name, description: a.description ?? "", audience: a.audience ?? [], folder: a.folder ?? "" });
+    setHasDraft(false); setDiscarding(false); setPageIdx(0); onNotice("Discarded the draft of " + a.name + "; the builder shows version " + (a.version ?? 1) + " again.");
+  }, (e) => { setDiscarding(false); setError(message(e)); });
+  const live = app?.status === "live" ? app.version ?? 1 : 0;
   return (
     <Dialog open title={app ? "App " + app.name : "New app"} width={980} onClose={onClose}
-      footer={<><Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!v.name.trim()} onClick={save}>Publish</Button></>}>
+      footer={publishing !== null
+        ? <><span className="cc-app-pubnote"><TextInput aria-label="What changed" placeholder="What changed (optional), such as: added the Amount field" maxLength={1000} value={publishing}
+            autoFocus onChange={(e) => setPublishing(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !busy) publish(publishing); }} /></span>
+          <Button kind="plain" onClick={() => setPublishing(null)}>Back</Button>
+          <Button kind="primary" disabled={busy || !v.name.trim()} onClick={() => publish(publishing)}>{live ? "Publish as version " + (live + 1) : "Publish"}</Button></>
+        : <><Button kind="plain" onClick={onClose}>Cancel</Button>
+          <Button kind="secondary" disabled={busy || !v.name.trim()} title="Save the draft and open it as its users will see it"
+            onClick={async () => { const id = await saveDraft(); if (id) onPreview(id); }}>Preview</Button>
+          <Button kind="secondary" disabled={busy || !v.name.trim()} onClick={async () => { if (await saveDraft()) onNotice("Saved the draft of " + v.name.trim() + "."); }}>Save draft</Button>
+          <Button kind="primary" disabled={busy || !v.name.trim()} onClick={() => setPublishing("")}>Publish…</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
+      {(hasDraft || app?.status === "draft") && <div className="cc-list-bulk" role="status">
+        <span>{live ? "You are changing a draft. People using the app still see version " + live + " until you publish."
+          : "This app is not published yet: nobody can use it until you publish it."}</span>
+        {live > 0 && hasDraft && !discarding && <Button kind="plain" onClick={() => setDiscarding(true)}>Discard draft…</Button>}
+        {discarding && <><span>Throw away the draft and go back to version {live}?</span><Button kind="danger" onClick={discard}>Discard</Button>
+          <Button kind="plain" onClick={() => setDiscarding(false)}>Keep it</Button></>}
+      </div>}
       <div className="cc-grid2">
         <Field label="Name">{(id) => <TextInput id={id} value={v.name} maxLength={120} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
         <Field label="Description">{(id) => <TextInput id={id} value={v.description} maxLength={500} onChange={(e) => setV({ ...v, description: e.target.value })} />}</Field>
@@ -468,6 +520,91 @@ function ComponentEditor({ api, c, pages, onChange }: { api: CrApi; c: AppCompon
     }
     default: return null;
   }
+}
+
+/** A part in words for the compare list: "Button Save request", "Field Customer name", "Records Requests". */
+const partName = (c: AppComponent) => "the " + (KIND_LABEL[c.kind] ?? c.kind).toLowerCase() + " \u201c" + (c.label || c.title || c.text?.slice(0, 40) || c.name || c.id) + "\u201d";
+const PART_KEYS: Record<string, string> = { label: "label", text: "text", name: "field name", type: "type", required: "required setting", choices: "choices", hint: "hint",
+  action: "what it does", requires: "fields it waits for", after: "after it works", entity: "entity", columns: "columns", sort: "sort", title: "title", style: "style" };
+
+/**
+ * A6: what changed from one version of an app to another, in words: pages and parts added, removed or changed (with
+ * the settings that changed). Parts are matched by their id within a page, so moving a part shows as "moved".
+ */
+export function diffDefinitions(from: AppDefinition | undefined, to: AppDefinition | undefined): string[] {
+  const out: string[] = [];
+  const a = from?.pages ?? [], b = to?.pages ?? [];
+  const same = (x: unknown, y: unknown) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+  for (const p of a) if (!b.some((q) => q.id === p.id)) out.push("Removed the page " + (p.title || p.id));
+  for (const q of b) {
+    const p = a.find((x) => x.id === q.id);
+    const where = " on the page " + (q.title || q.id);
+    if (!p) { out.push("Added the page " + (q.title || q.id) + " (" + q.components.length + " part" + (q.components.length === 1 ? "" : "s") + ")"); continue; }
+    if ((p.title ?? "") !== (q.title ?? "")) out.push("Renamed the page " + (p.title || p.id) + " to " + (q.title || q.id));
+    for (const c of p.components) if (!q.components.some((d) => d.id === c.id)) out.push("Removed " + partName(c) + where);
+    const order = (l: AppComponent[]) => l.map((c) => c.id).filter((id) => p.components.some((c) => c.id === id) && q.components.some((c) => c.id === id));
+    for (const d of q.components) {
+      const c = p.components.find((x) => x.id === d.id);
+      if (!c) { out.push("Added " + partName(d) + where); continue; }
+      const keys = [...new Set([...Object.keys(c), ...Object.keys(d)])].filter((k) => k !== "id" && !same((c as Record<string, unknown>)[k], (d as Record<string, unknown>)[k]));
+      if (keys.length) out.push("Changed " + partName(d) + where + ": its " + keys.map((k) => PART_KEYS[k] ?? k).join(", "));
+    }
+    if (!same(order(p.components), order(q.components))) out.push("Moved parts" + where);
+  }
+  return out;
+}
+
+/** A6: an app's published versions: who published each and when, with its note; compare any two and restore an older one. */
+function AppVersions({ api, app, onClose, onRestored }: { api: CrApi; app: AppInfo; onClose: () => void; onRestored: (t: string) => void }) {
+  const [list, setList] = useState<AppVersion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cmp, setCmp] = useState<{ from: string; to: string }>({ from: "", to: "" });
+  const [changes, setChanges] = useState<string[] | null>(null);
+  const [restoring, setRestoring] = useState<AppVersion | null>(null);
+  useEffect(() => { api.appVersions(app.id).then((l) => {
+    setList(l);
+    const liveV = l.find((x) => x.live)?.version ?? l[0]?.version;
+    setCmp({ from: String(l.find((x) => x.version !== liveV)?.version ?? liveV ?? ""), to: app.has_draft ? "draft" : String(liveV ?? "") });
+  }, (e) => setError(message(e))); }, [api, app.id, app.has_draft]);
+  const label = (v: string) => v === "draft" ? "The draft" : "Version " + v;
+  const compare = () => { setChanges(null); setError(null);
+    Promise.all([cmp.from, cmp.to].map((v) => api.appVersion(app.id, v === "draft" ? "draft" : Number(v))))
+      .then(([a, b]) => setChanges(diffDefinitions(a.definition, b.definition)), (e) => setError(message(e))); };
+  const restore = (x: AppVersion) => api.restoreAppVersion(app.id, x.version)
+    .then((r) => onRestored("Published version " + x.version + " of " + app.name + " again, as version " + (r.version ?? "") + "."), (e) => { setRestoring(null); setError(message(e)); });
+  const choices = [...(app.has_draft ? [{ value: "draft", label: "The draft" }] : []), ...(list ?? []).map((x) => ({ value: String(x.version), label: "Version " + x.version + (x.live ? " (live)" : "") }))];
+  return (
+    <Dialog open title={"Versions of " + app.name} width={820} onClose={onClose} footer={<Button kind="plain" onClick={onClose}>Close</Button>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      {restoring && <div className="cc-list-bulk" role="alert"><span>Publish version {restoring.version} again? It becomes the next version and its users get it at once.
+        {app.has_draft ? " The draft being worked on is replaced." : ""}</span>
+        <Button kind="primary" onClick={() => restore(restoring)}>Restore</Button><Button kind="plain" onClick={() => setRestoring(null)}>Cancel</Button></div>}
+      <table className="cc-list-table" aria-label="Versions">
+        <thead><tr><th scope="col">Version</th><th scope="col">Published</th><th scope="col">By</th><th scope="col">What changed</th><th scope="col"><span className="st-sr">Restore</span></th></tr></thead>
+        <tbody>
+          {(list ?? []).map((x) => <tr key={x.version} className="is-static">
+            <td>v{x.version}{x.live && <span className="cc-pill is-active"><span className="cc-pill-dot" />Live</span>}</td>
+            <td>{when(x.published)}</td><td>{x.published_by}</td><td className="cc-clip" title={x.comment ?? undefined}>{x.comment ?? <span className="cc-none">No note</span>}</td>
+            <td>{!x.live && <Button kind="plain" onClick={() => setRestoring(x)}>Restore…</Button>}</td></tr>)}
+          {list && !list.length && <tr className="is-static"><td colSpan={5} className="cc-none">Not published yet: the first publish makes version 1.</td></tr>}
+          {!list && !error && <tr className="is-static"><td colSpan={5} className="cc-none" role="status">Loading…</td></tr>}
+        </tbody>
+      </table>
+      {choices.length > 1 && <>
+        <h3 className="cc-log-title">Compare</h3>
+        <div className="cc-inline cc-app-cmp" role="group" aria-label="Compare two versions">
+          <Select aria-label="From" value={cmp.from} onChange={(e) => { setCmp({ ...cmp, from: e.target.value }); setChanges(null); }} options={choices} />
+          <span>with</span>
+          <Select aria-label="To" value={cmp.to} onChange={(e) => { setCmp({ ...cmp, to: e.target.value }); setChanges(null); }} options={choices} />
+          <Button kind="secondary" disabled={!cmp.from || !cmp.to || cmp.from === cmp.to} onClick={compare}>Compare</Button>
+        </div>
+        {changes && <div role="region" aria-label="Changes">
+          <p><strong>From {label(cmp.from).toLowerCase()} to {label(cmp.to).toLowerCase()}:</strong>{changes.length ? "" : " no change to the pages."}</p>
+          {changes.length > 0 && <ul className="cc-app-changes">{changes.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+        </div>}
+      </>}
+    </Dialog>
+  );
 }
 
 /**

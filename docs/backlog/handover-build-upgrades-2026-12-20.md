@@ -10,7 +10,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page and A1-A5 done (7d8f1155), see 1.2. No PR yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A5 and A6 done, see 1.2. No PR yet. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
@@ -53,7 +53,14 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
     `?key=` pattern as Queues, not `#/apps/<id>`); A3 no vendor names, chat package route; A5 fields cleared after a
     button works (per button: keep), button disabled while it runs. Builder: Folder field.
   - Checked: low-code UI 19/19, whole UI 903/903, tsc, contrast; on a local server at 1366 x 768.
-- Not started (UI): A6 draft/preview/versions screens, A7 (canvas first), A8-A10 field and button settings, A11
+  - A6 (done 20 Dec): the builder opens the draft; footer Cancel, Preview, Save draft, Publish... (an optional note
+    "what changed", button "Publish as version N"); a line says users still see version N, with Discard draft.
+    Preview opens the draft as users see it (banner: buttons really run), back to the builder; row menu "Preview
+    the draft" and "Versions...": who/when/note per version, Live mark, Compare any two (or the draft) in words
+    (diffDefinitions: pages and parts added, removed, changed with the settings, moved), Restore (publishes it again as
+    the next version). Tests 23/23 low-code, 907/907 UI; checked in the browser (save draft, preview, publish with a
+    note, compare, restore).
+- Not started (UI): A7 (canvas first), A8-A10 field and button settings, A11
   records options, A12 access picker, A13 folders tree, A14 export/import/versions/usage menu items, A15 embed
   settings, A16 "My apps" under Run, A17 start choices, A18-A22, A25.
 

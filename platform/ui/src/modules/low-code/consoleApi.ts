@@ -8,7 +8,11 @@ import type { CrError } from "../../api/cr";
 export type AppEmbed = { id: string; app_id: string; name: string; origins: string[]; created: string; created_by?: string; last_used?: string | null };
 export type AppInfo = { id: string; name: string; description?: string | null; audience: string[]; published_by: string; updated?: string; definition?: AppDefinition; can_edit?: boolean;
   /** A13: the folder ("" at the top), draft or live, the published version (0 before the first) and button presses in the last 30 days. */
-  folder?: string; status?: "draft" | "live"; version?: number; has_draft?: boolean; used_30d?: number; may_use?: string[]; updated_by?: string | null };
+  folder?: string; status?: "draft" | "live"; version?: number; has_draft?: boolean; used_30d?: number; may_use?: string[]; updated_by?: string | null;
+  /** A6: true when the pages given are the unpublished draft (asked for with draft). */
+  draft_shown?: boolean };
+/** A6: a published version of an app. */
+export type AppVersion = { version: number; name: string; comment?: string | null; published: string; published_by: string; live?: boolean; definition?: AppDefinition };
 export type DataEntity = { id: string; name: string; folder: string; description?: string | null; fields: DataField[]; records: number; updated?: string; updated_by?: string | null };
 export type DataRecord = { id: string; data: Record<string, unknown>; created?: string; created_by?: string | null; updated?: string; updated_by?: string | null };
 export type DataBucket = { id: string; name: string; folder: string; description?: string | null; max_mb: number; files: number; bytes: number };
@@ -25,14 +29,25 @@ export type AppAction = { kind: string; agent?: string; runner?: string; pool?: 
 declare module "../../api/cr" {
   interface CrApi {
     apps(): Promise<AppInfo[]>;
-    app(id: string): Promise<AppInfo>;
+    /** draft: the unpublished draft's pages (for its makers), else the published ones. */
+    app(id: string, draft?: boolean): Promise<AppInfo>;
     saveApp(id: string | null, body: {
       name: string;
       description?: string;
       folder?: string;
       audience: string[];
       definition: AppDefinition;
+      /** A6: true keeps the pages as a draft (users still get the published version); comment: the note of a publish. */
+      draft?: boolean;
+      comment?: string;
     }): Promise<AppInfo>;
+    /** A6: the draft becomes the next version. */
+    publishApp(id: string, comment: string): Promise<AppInfo>;
+    discardAppDraft(id: string): Promise<AppInfo>;
+    appVersions(id: string): Promise<AppVersion[]>;
+    appVersion(id: string, version: number | "draft"): Promise<AppVersion>;
+    /** Publishes an earlier version again, as the next version. */
+    restoreAppVersion(id: string, version: number): Promise<AppInfo>;
     appEmbeds(id: string): Promise<AppEmbed[]>;
     makeAppEmbed(id: string, body: {
       name: string;
@@ -47,7 +62,7 @@ declare module "../../api/cr" {
     /** A14: a copy of the app as a new draft, under the name given (the server picks "<name> (copy)" when empty). */
     duplicateApp(id: string, name: string): Promise<AppInfo>;
     deleteApp(id: string): Promise<void>;
-    appAct(id: string, component: string, fields: Record<string, unknown>): Promise<{
+    appAct(id: string, component: string, fields: Record<string, unknown>, draft?: boolean): Promise<{
       run_id?: string;
       record_id?: string;
       item_id?: string;
@@ -62,7 +77,7 @@ declare module "../../api/cr" {
       outputs?: Record<string, unknown>;
       error?: string;
     }>;
-    appRecords(id: string, component: string, q?: string): Promise<{
+    appRecords(id: string, component: string, q?: string, draft?: boolean): Promise<{
       records: {
         id: string;
         data: Record<string, unknown>;
@@ -105,8 +120,13 @@ declare module "../../api/cr" {
 }
 
 CrApi.prototype.apps = async function () { return (await this.request<{ apps?: AppInfo[] }>("GET", "apps")).apps ?? []; };
-CrApi.prototype.app = function (id: string) { return this.request<AppInfo>("GET", "apps/" + encodeURIComponent(id)); };
-CrApi.prototype.saveApp = function (id: string | null, body: { name: string; description?: string; folder?: string; audience: string[]; definition: AppDefinition }) {
+CrApi.prototype.app = function (id: string, draft = false) { return this.request<AppInfo>("GET", "apps/" + encodeURIComponent(id) + (draft ? "?draft=1" : "")); };
+CrApi.prototype.publishApp = function (id: string, comment: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/publish", { comment: comment.trim() }); };
+CrApi.prototype.discardAppDraft = function (id: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/discard", {}); };
+CrApi.prototype.appVersions = async function (id: string) { return (await this.request<{ versions?: AppVersion[] }>("GET", "apps/" + encodeURIComponent(id) + "/versions")).versions ?? []; };
+CrApi.prototype.appVersion = function (id: string, version: number | "draft") { return this.request<AppVersion>("GET", "apps/" + encodeURIComponent(id) + "/versions/" + version); };
+CrApi.prototype.restoreAppVersion = function (id: string, version: number) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/versions/" + version + "/restore", {}); };
+CrApi.prototype.saveApp = function (id: string | null, body: { name: string; description?: string; folder?: string; audience: string[]; definition: AppDefinition; draft?: boolean; comment?: string }) {
   return this.request<AppInfo>(id ? "PUT" : "POST", "apps" + (id ? "/" + encodeURIComponent(id) : ""), body); };
 CrApi.prototype.appEmbeds = async function (id: string) { return (await this.request<{ embeds?: AppEmbed[] }>("GET", "apps/" + encodeURIComponent(id) + "/embeds")).embeds ?? []; };
 CrApi.prototype.makeAppEmbed = function (id: string, body: { name: string; origins: string[] }) { return this.request<AppEmbed & { key: string; path: string }>("POST", "apps/" + encodeURIComponent(id) + "/embeds", body); };
@@ -120,11 +140,12 @@ CrApi.prototype.chatPackage = async function (id: string, embed: string, key: st
 };
 CrApi.prototype.duplicateApp = function (id: string, name: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/duplicate", { name: name.trim() }); };
 CrApi.prototype.deleteApp = async function (id: string) { await this.request("DELETE", "apps/" + encodeURIComponent(id)); };
-CrApi.prototype.appAct = function (id: string, component: string, fields: Record<string, unknown>) {
-  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown>; refresh?: string[] }>("POST", "apps/" + encodeURIComponent(id) + "/act", { component, fields }); };
+CrApi.prototype.appAct = function (id: string, component: string, fields: Record<string, unknown>, draft = false) {
+  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown>; refresh?: string[] }>("POST", "apps/" + encodeURIComponent(id) + "/act", draft ? { component, fields, draft: true } : { component, fields }); };
 CrApi.prototype.appRun = function (id: string, runId: string) { return this.request<{ status: string; outputs?: Record<string, unknown>; error?: string }>("GET", "apps/" + encodeURIComponent(id) + "/runs/" + encodeURIComponent(runId)); };
-CrApi.prototype.appRecords = function (id: string, component: string, q = "") {
-  return this.request<{ records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string }[] }>("GET", "apps/" + encodeURIComponent(id) + "/records/" + encodeURIComponent(component) + (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : "")); };
+CrApi.prototype.appRecords = function (id: string, component: string, q = "", draft = false) {
+  return this.request<{ records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string }[] }>("GET", "apps/" + encodeURIComponent(id) + "/records/" + encodeURIComponent(component)
+    + (q.trim() || draft ? "?" + new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(draft ? { draft: "1" } : {}) }).toString() : "")); };
 CrApi.prototype.dataEntities = async function () { return (await this.request<{ entities?: DataEntity[] }>("GET", "data/entities")).entities ?? []; };
 CrApi.prototype.saveDataEntity = function (id: string | null, body: { name: string; folder: string; description?: string; fields: DataField[] }) {
   return this.request<DataEntity>(id ? "PUT" : "POST", "data/entities" + (id ? "/" + encodeURIComponent(id) : ""), body); };

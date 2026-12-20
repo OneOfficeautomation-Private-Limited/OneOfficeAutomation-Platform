@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CrApi, type CrUser } from "../../api/cr";
 import { HelpProvider } from "../../components";
 import { MENU_SECTIONS } from "../../shell/menu";
-import { Apps } from "./Apps";
+import { Apps, diffDefinitions } from "./Apps";
 
 // the open app is kept in the address (A2): each test starts on the list
 afterEach(() => { cleanup(); history.replaceState(null, "", "#/apps"); });
@@ -68,6 +68,7 @@ describe("Apps", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Requests" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Text" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Agent runners" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish" })); });
     const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { name: string; audience: string[]; definition: { pages: { components: { kind: string }[] }[] } };
     expect(post.name).toBe("Requests");
@@ -96,6 +97,7 @@ describe("Apps", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Field" })); // follows the new text
     fireEvent.change(within(dialog).getByLabelText("Place"), { target: { value: "top" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Heading" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish" })); });
     const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { definition: { pages: { components: { id: string }[] }[] } };
     expect(post.definition.pages[0].components.map((c) => c.id)).toEqual(["heading2", "heading1", "text1", "input2", "input1", "button1", "result1"]);
@@ -113,6 +115,7 @@ describe("Apps", () => {
     expect(within(dialog).queryByLabelText("Runner id")).toBeNull();
     fireEvent.change(runsOn, { target: { value: "runner:dev_42" } });
     fireEvent.change(runsOn, { target: { value: "pool:pool_7" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish" })); });
     const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { definition: { pages: { components: { kind: string; action?: object }[] }[] } };
     expect(post.definition.pages[0].components.find((c) => c.kind === "button")!.action).toMatchObject({ kind: "run_agent", pool: "pool_7", runner: "" });
@@ -219,6 +222,106 @@ describe("Apps", () => {
       const dialog = await screen.findByRole("dialog", { name: "Embed links for Onboarding" });
       expect(dialog.textContent).toMatch(/a CRM, a service desk, a chat tool, an intranet/);
       expect(dialog.innerHTML).not.toMatch(/salesforce|servicenow|teams|force\.com|microsoft/i);
+    });
+  });
+
+  describe("drafts, preview and versions (A6)", () => {
+    const v1 = { pages: [{ id: "main", title: "Orders", components: [
+      { id: "c", kind: "input", name: "customer", label: "Customer", type: "text" },
+      { id: "save", kind: "button", label: "Save", action: { kind: "create_record", entity: "Requests" } }] }] };
+    const v2 = { pages: [{ id: "main", title: "Orders", components: [
+      { id: "save", kind: "button", label: "Save request", action: { kind: "create_record", entity: "Requests" } },
+      { id: "c", kind: "input", name: "customer", label: "Customer", type: "text", required: true },
+      { id: "a", kind: "input", name: "amount", label: "Amount", type: "number" }] }, { id: "help", title: "Help", components: [] }] };
+    const live = { id: "app_1", name: "Orders", description: "", audience: [], published_by: "cara", status: "live", version: 2, has_draft: true, used_30d: 0, folder: "", can_edit: true };
+
+    it("says in words what changed between two versions", () => {
+      expect(diffDefinitions(v1 as never, v2 as never)).toEqual([
+        "Changed the button “Save request” on the page Orders: its label",
+        "Changed the field “Customer” on the page Orders: its required setting",
+        "Added the field “Amount” on the page Orders",
+        "Moved parts on the page Orders",
+        "Added the page Help (0 parts)"]);
+      expect(diffDefinitions(v2 as never, v1 as never)).toContain("Removed the page Help");
+      expect(diffDefinitions(v1 as never, v1 as never)).toEqual([]);
+    });
+
+    function server3() {
+      const calls: { method: string; url: string; body?: unknown }[] = [];
+      const f = (async (url: string, init: RequestInit) => {
+        const method = init.method ?? "GET";
+        const body = init.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ method, url, body });
+        const ok = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+        if (url === "/api/apps" && method === "GET") return ok({ apps: [live] });
+        if (url === "/api/apps/app_1?draft=1") return ok({ ...live, definition: v2, draft_shown: true });
+        if (url === "/api/apps/app_1" && method === "GET") return ok({ ...live, definition: v1 });
+        if (url === "/api/apps/app_1" && method === "PUT") return ok({ ...live, version: body.draft ? 2 : 3, definition: body.definition });
+        if (url === "/api/apps/app_1/act") return ok({ message: "Saved.", refresh: ["Requests"] });
+        if (url.startsWith("/api/apps/app_1/records/")) return ok({ records: [], total: 0, fields: [] });
+        if (url === "/api/apps/app_1/versions") return ok({ versions: [
+          { version: 2, name: "Orders", comment: "Renamed the button", published: "2026-12-20T10:00:00Z", published_by: "cara", live: true },
+          { version: 1, name: "Orders", comment: null, published: "2026-12-19T10:00:00Z", published_by: "cara", live: false }] });
+        if (url === "/api/apps/app_1/versions/1") return ok({ version: 1, definition: v1 });
+        if (url === "/api/apps/app_1/versions/draft") return ok({ version: "draft", definition: v2 });
+        if (url === "/api/apps/app_1/versions/1/restore") return ok({ ...live, version: 3 });
+        if (url === "/api/pools" || url === "/api/devices") return ok({ pools: [], devices: [] });
+        return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no " + url } }), { status: 404 });
+      }) as typeof fetch;
+      return { api: new CrApi("/api/", f), calls };
+    }
+    const menu = async (item: string) => {
+      fireEvent.keyDown(await screen.findByRole("button", { name: "Actions for Orders" }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+    };
+
+    it("opens the draft in the builder, saves drafts, and publishes with a note", async () => {
+      const { api, calls } = server3();
+      const notices: string[] = [];
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={(t) => notices.push(t)} /></HelpProvider>);
+      await menu("Edit");
+      const dialog = await screen.findByRole("dialog", { name: "App Orders" });
+      expect(within(dialog).getByText(/You are changing a draft. People using the app still see version 2/)).toBeTruthy();
+      expect(within(dialog).getByDisplayValue("Amount")).toBeTruthy();   // the draft's pages, not version 2's
+      await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save draft" })); });
+      expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ draft: true });
+      expect(notices).toContain("Saved the draft of Orders.");
+      expect(screen.getByRole("dialog", { name: "App Orders" })).toBeTruthy();   // stays open
+      fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
+      fireEvent.change(within(dialog).getByLabelText("What changed"), { target: { value: "Added Amount" } });
+      await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish as version 3" })); });
+      const pub = calls.filter((c) => c.method === "PUT").at(-1)!.body as Record<string, unknown>;
+      expect([pub.draft, pub.comment]).toEqual([undefined, "Added Amount"]);
+      expect(notices).toContain("Published Orders as version 3.");
+    });
+
+    it("previews the draft with a banner, and its buttons and lists use the draft", async () => {
+      const { api, calls } = server3();
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
+      await menu("Preview the draft");
+      expect(await screen.findByText("Preview of the draft.")).toBeTruthy();
+      expect(location.hash).toContain("app_draft=1");
+      fireEvent.change(await screen.findByLabelText("Customer (required)"), { target: { value: "ACME" } });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save request" })); });
+      expect(calls.find((c) => c.url === "/api/apps/app_1/act")!.body).toMatchObject({ draft: true });
+    });
+
+    it("lists versions with their notes, compares two, and restores an older one", async () => {
+      const { api, calls } = server3();
+      const notices: string[] = [];
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={(t) => notices.push(t)} /></HelpProvider>);
+      await menu("Versions…");
+      const dialog = await screen.findByRole("dialog", { name: "Versions of Orders" });
+      expect(await within(dialog).findByText("Renamed the button")).toBeTruthy();
+      expect(within(dialog).getByText("No note")).toBeTruthy();
+      expect((within(dialog).getByLabelText("From") as HTMLSelectElement).value).toBe("1");
+      expect((within(dialog).getByLabelText("To") as HTMLSelectElement).value).toBe("draft");
+      await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Compare" })); });
+      expect(await within(dialog).findByText("Added the field “Amount” on the page Orders")).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Restore…" }));
+      await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Restore" })); });
+      expect(calls.some((c) => c.method === "POST" && c.url === "/api/apps/app_1/versions/1/restore")).toBe(true);
+      expect(notices).toContain("Published version 1 of Orders again, as version 3.");
     });
   });
 });
