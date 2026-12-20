@@ -24,6 +24,8 @@ public final class OrchestrationModule implements CommandCenterModule {
     public void start(ModuleContext ctx) {
         Workflows workflows = new Workflows(ctx);
         ctx.provide(Workflows.class, workflows);
+        // Apps A10b: other modules (an app's Start a workflow button) start workflows through the published service
+        ctx.provide(com.oneofficeautomation.controlroom.module.SharedServices.WorkflowStarter.class, workflows::start);
         ctx.workflowTasks(workflows);
         ctx.definitionCheck(".process.json", Workflows::validate);
         ctx.definitionCheck(".form.json", Workflows::validateForm);

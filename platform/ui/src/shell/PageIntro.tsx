@@ -17,6 +17,7 @@ export const PAGE_INTROS: Record<string, string> = {
   "page:apps": "Screens built for people to start agents and see results.",
   "page:activity": "What is running, what runs next, and every run that has ended.",
   "page:inbox": "Tasks agents and workflows give to people, to take and complete.",
+  "page:my-apps": "The apps shared with you, to open and use.",
   "page:devices": "The computers that run agents, their status and who may use them.",
   "page:locks": "Shared systems a run holds so that two runs never clash.",
   "page:runner-status": "Each runner's health right now: online, busy, and what needs attention.",

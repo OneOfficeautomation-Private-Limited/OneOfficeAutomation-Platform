@@ -83,3 +83,50 @@
 .cc-app-ask { border: 1px solid #b54708; background: #fffaeb; border-radius: 6px; padding: 8px 10px; }
 .cc-app-ask p { margin: 0 0 6px; color: #1d2733; font-weight: 600; }
 .cc-appb-note { margin: 6px 0 0; font-size: 12px; color: #353e4c; }
+
+/* A11: a records list's search, export, row buttons; its settings in the builder (filters, row buttons, values) */
+.cc-app-records { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cc-app-records table { width: 100%; }
+.cc-app-rowbtns { white-space: nowrap; }
+.cc-app-rowbtns .ui-btn + .ui-btn { margin-left: 4px; }
+.cc-app-recedit { display: flex; flex-direction: column; gap: 6px; }
+.cc-app-filter, .cc-app-rowedit { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; padding: 6px 8px; }
+.cc-app-check { font-size: 13px; }
+.cc-app-values { border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; padding: 6px 8px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.cc-app-values legend { font-weight: 600; padding: 0 4px; }
+.cc-app-value-row { display: grid; grid-template-columns: minmax(80px, 40%) minmax(0, 1fr); gap: 6px; align-items: center; font-size: 13px; }
+
+/* A13: presses per day in an app's usage */
+.cc-app-bars { display: flex; align-items: flex-end; gap: 2px; height: 80px; border-bottom: 1px solid #4b5565; margin: 6px 0; }
+.cc-app-bars > * { flex: 1; min-width: 3px; background: #174ba6; border-radius: 2px 2px 0 0; }
+
+/* A17: the Create app choices */
+.cc-app-start { border: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.cc-app-start legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.cc-app-start .st-check-line { align-items: flex-start; }
+
+/* A18: why a button is off */
+.cc-app-btn { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0; }
+.cc-app-wait { font-size: 13px; color: #353e4c; }
+
+/* A21: page widths and two columns (one column on narrow screens) */
+.cc-app-view.cc-app-w-narrow .cc-app-page { max-width: 520px; }
+.cc-app-view.cc-app-w-wide .cc-app-page { max-width: 1100px; }
+.cc-app-view.cc-app-w-full .cc-app-page { max-width: none; }
+.cc-appb-canvas.cc-app-w-narrow { max-width: 520px; }
+.cc-appb-canvas.cc-app-w-wide, .cc-appb-canvas.cc-app-w-full { max-width: none; }
+.cc-app-page.cc-app-cols2, .cc-appb-canvas.cc-app-cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; align-content: start; }
+.cc-app-cols2 > .cc-app-span { grid-column: 1 / -1; }
+@media (max-width: 700px) { .cc-app-page.cc-app-cols2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* A25: the app's accent (its text colour is worked out for contrast), logo and look settings */
+.cc-app-view[data-accent] .cc-app-page { border-top: 3px solid var(--cc-app-accent); }
+.cc-app-view[data-accent] .cc-app-page .ui-btn-primary, .cc-app-view[data-accent] .cc-app-page .ui-btn-primary:hover:not(:disabled) { background: var(--cc-app-accent); border-color: var(--cc-app-accent); color: var(--cc-app-accent-text); }
+.cc-app-view[data-accent] .cc-app-page .ui-btn-primary:hover:not(:disabled) { filter: brightness(.92); }
+.cc-app-logo { max-height: 32px; max-width: 160px; object-fit: contain; }
+.cc-app-look { border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; padding: 6px 8px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.cc-app-look legend { font-weight: 600; padding: 0 4px; }
+.cc-app-look input[type="color"] { width: 34px; height: 30px; padding: 0; border: 1px solid var(--ui-border); border-radius: 4px; }
+
+/* A13: the folder tree sits in a list page, whose items are rows with a line under them: the tree keeps its own layout */
+.cc-list .cc-app-folders li { display: block; min-height: 0; border-bottom: none; }

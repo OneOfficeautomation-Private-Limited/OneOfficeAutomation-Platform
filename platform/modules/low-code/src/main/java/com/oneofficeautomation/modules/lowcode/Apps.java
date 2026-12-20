@@ -57,8 +57,7 @@ public final class Apps {
         r.component("result", "Result");
         FieldTypes.register(r, data, ctx.db());
         for (AppAction a : List.of(new RunAgentAction(), new CreateRecordAction(), new UpdateRecordAction(), new DeleteRecordAction(),
-            new AddQueueItemAction(), new GoPageAction(), new OpenLinkAction())) r.action(a);
-        UnavailableAction.all().forEach(r::action);
+            new AddQueueItemAction(), new GoPageAction(), new OpenLinkAction(), new StartWorkflowAction(ctx), new SendDocumentAction(ctx), new AnswerTaskAction(ctx))) r.action(a);
         return r;
     }
 

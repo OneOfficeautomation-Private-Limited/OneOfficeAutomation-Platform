@@ -26,6 +26,7 @@ function server(apps = [app]) {
     if (url === "/api/apps" && method === "GET") return ok({ apps });
     if (url === "/api/pools") return ok({ pools: [{ id: "pool_7", name: "Night pool", devices: [] }] });
     if (url === "/api/devices") return ok({ devices: [{ id: "dev_42", name: "PRABHU" }] });
+    if (url === "/api/roles") return ok({ roles: [{ name: "bot_runner", builtin: true }, { name: "viewer", builtin: true }] });
     if (url === "/api/apps" && method === "POST") return ok({ ...app, id: "app_2", name: body.name });
     if (url === "/api/apps/app_1") return ok({ ...app, definition });
     if (url === "/api/apps/app_1/act") return ok({ run_id: "run_9", message: "Refund started for ACME." });
@@ -39,6 +40,12 @@ function server(apps = [app]) {
 
 const person = (permissions: string[]) => ({ id: "1", username: "vic", display_name: "Vic", role: "viewer", permissions }) as unknown as CrUser;
 
+
+/** A17: Create app asks what to start from; Blank is chosen first. */
+async function createBlank() {
+  fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+  fireEvent.click(within(await screen.findByRole("dialog", { name: "Create app" })).getByRole("button", { name: "Continue" }));
+}
 describe("Apps", () => {
   it("is in the Build menu for everyone signed in", () => {
     expect(MENU_SECTIONS.find((s) => s.id === "build")!.pages).toContainEqual({ id: "apps", label: "Apps" });
@@ -53,7 +60,7 @@ describe("Apps", () => {
     expect(await screen.findByText("Globex")).toBeTruthy();
     const go = screen.getByRole("button", { name: "Refund now" }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Customer (required)"), { target: { value: "ACME" } });
+    fireEvent.change(screen.getByLabelText("Customer *"), { target: { value: "ACME" } });
     await act(async () => { fireEvent.click(go); });
     expect(await screen.findByText("Refund started for ACME.")).toBeTruthy();
     expect(screen.getByText("RF-77")).toBeTruthy();
@@ -63,16 +70,19 @@ describe("Apps", () => {
   it("lets app makers make an app from components", async () => {
     const { api, calls } = server();
     render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
-    fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+    await createBlank();
     const dialog = await screen.findByRole("region", { name: "New app" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Requests" } });
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Agent runners" }));
+    // A12: shared with a role through the people, teams and roles picker
+    const who = within(dialog).getByRole("combobox", { name: "Who may use it" });
+    fireEvent.focus(who); fireEvent.change(who, { target: { value: "bot_r" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /bot_runner/ }));
     fireEvent.click(within(within(dialog).getByRole("group", { name: "Add a part" })).getByRole("button", { name: "Text" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish" })); });
-    const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { name: string; audience: string[]; definition: { pages: { components: { kind: string }[] }[] } };
+    const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { name: string; may_use: string[]; definition: { pages: { components: { kind: string }[] }[] } };
     expect(post.name).toBe("Requests");
-    expect(post.audience).toEqual(["bot_runner"]);
+    expect(post.may_use).toEqual(["role:bot_runner"]);
     expect(post.definition.pages[0].components.map((c) => c.kind)).toEqual(["heading", "input", "button", "result", "text"]);
   });
 
@@ -88,7 +98,7 @@ describe("Apps", () => {
   it("adds a new part after the chosen part, or where it is dropped; moves, copies, deletes and undoes (RU-075, A7)", async () => {
     const { api, calls } = server();
     render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
-    fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+    await createBlank();
     const dialog = await screen.findByRole("region", { name: "New app" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Requests" } });
     const outline = within(dialog).getByRole("list", { name: "Parts on this page" });
@@ -125,7 +135,7 @@ describe("Apps", () => {
   it("picks where a button's agent runs from the pools and runners by name, keeping the id (RU-075)", async () => {
     const { api, calls } = server();
     render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
-    fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+    await createBlank();
     const dialog = await screen.findByRole("region", { name: "New app" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Requests" } });
     fireEvent.click(within(within(dialog).getByRole("list", { name: "Parts on this page" })).getByRole("button", { name: "Button Submit" }));
@@ -186,7 +196,7 @@ describe("Apps", () => {
       fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "" } });
       fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "live" } });
       expect(rows()).toEqual(["Onboarding · /HR", "Refunds · /Finance"]);
-      fireEvent.change(screen.getByRole("combobox", { name: "Folder" }), { target: { value: "/HR" } });
+      fireEvent.click(screen.getByRole("button", { name: /^HR/ }));   // the folder tree (A13)
       expect(rows()).toEqual(["Onboarding · /HR"]);
       fireEvent.click(screen.getByRole("button", { name: /Clear/ }));
       fireEvent.click(screen.getByRole("button", { name: /Used \(30 days\)/ }));
@@ -321,7 +331,7 @@ describe("Apps", () => {
       await menu("Preview the draft");
       expect(await screen.findByText("Preview of the draft.")).toBeTruthy();
       expect(location.hash).toContain("app_draft=1");
-      fireEvent.change(await screen.findByLabelText("Customer (required)"), { target: { value: "ACME" } });
+      fireEvent.change(await screen.findByLabelText("Customer *"), { target: { value: "ACME" } });
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save request" })); });
       expect(calls.find((c) => c.url === "/api/apps/app_1/act")!.body).toMatchObject({ draft: true });
     });
@@ -410,7 +420,7 @@ describe("Apps", () => {
     it("offers the server's switched-on types in the builder, with each type's settings", async () => {
       const { api, calls } = server4();
       render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
-      fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+      await createBlank();
       const b = await screen.findByRole("region", { name: "New app" });
       fireEvent.change(within(b).getByLabelText("Name"), { target: { value: "Prices" } });
       fireEvent.click(within(within(b).getByRole("list", { name: "Parts on this page" })).getByRole("button", { name: "Field Customer" }));
@@ -466,11 +476,11 @@ describe("Apps", () => {
       fireEvent.click(within(form).getByRole("button", { name: "Ask" }));   // Days is required and empty
       expect(within(form).getByText("Days is required.")).toBeTruthy();
       expect(calls.some((c) => c.url === "/api/apps/app_4/act")).toBe(false);
-      fireEvent.change(within(form).getByLabelText("Days (required)"), { target: { value: "40" } });
+      fireEvent.change(within(form).getByLabelText("Days *"), { target: { value: "40" } });
       expect(within(form).getByText("Days is at most 30.")).toBeTruthy();
-      fireEvent.change(within(form).getByLabelText("Days (required)"), { target: { value: "3" } });
+      fireEvent.change(within(form).getByLabelText("Days *"), { target: { value: "3" } });
       fireEvent.change(within(form).getByLabelText("Kind"), { target: { value: "Sick" } });
-      const note = within(form).getByLabelText("Doctor's note (required)");   // shown now, and required once Days is filled in
+      const note = within(form).getByLabelText("Doctor's note *");   // shown now, and required once Days is filled in
       fireEvent.change(note, { target: { value: "AB12" } });
       expect(within(form).getByText("Doctor's note is two letters and four digits.")).toBeTruthy();
       fireEvent.change(note, { target: { value: "AB1234" } });
@@ -482,7 +492,7 @@ describe("Apps", () => {
     it("sets checks and conditions in the builder", async () => {
       const { api, calls } = server5();
       render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
-      fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+      await createBlank();
       const b = await screen.findByRole("region", { name: "New app" });
       fireEvent.change(within(b).getByLabelText("Name"), { target: { value: "Leave 2" } });
       fireEvent.click(within(b).getByRole("button", { name: "Field" }));   // added at the end: input2 (field1)
@@ -557,7 +567,7 @@ describe("Apps", () => {
     it("offers the server's actions in the builder, says which are not available, and sets change-a-record", async () => {
       const { api, calls } = server6();
       render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
-      fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+      await createBlank();
       const b = await screen.findByRole("region", { name: "New app" });
       fireEvent.change(within(b).getByLabelText("Name"), { target: { value: "Orders 2" } });
       fireEvent.click(within(within(b).getByRole("list", { name: "Parts on this page" })).getByRole("button", { name: /^Button/ }));

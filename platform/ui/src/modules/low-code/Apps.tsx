@@ -1,9 +1,14 @@
 import "./consoleApi";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import type { CrApi, CrUser, FlowVariable } from "../../api/cr";
-import type { AppComponent, AppCondition, AppDefinition, AppEmbed, AppInfo, AppRegistryEntry, AppVersion } from "./consoleApi";
+import { CrFailure, type CrApi, type CrUser, type FlowVariable } from "../../api/cr";
+import type { AppComponent, AppCondition, AppDefinition, AppInfo, AppPage, AppRegistryEntry, AppSettings, AppVersion, DataEntity } from "./consoleApi";
+import { StartChoice, type AppStart } from "./AppStart";
+import { AgentChoice, BucketChoice, ProcessChoice } from "./pickers";
 import { calcText } from "./appCalc";
 import { problem, required as isRequired, shown, startValues, usedBy } from "./appRules";
+import { AccessFields, AppFolders, AppUsage, EmbedLinks, ImportApp, exportApp, inFolder } from "./AppAdmin";
+import { AppRecords, EntityPicker, RecordsEditor, columnTitle, entityFields, shownValue, useEntities, type RowPress } from "./AppRecords";
+export { columnTitle } from "./AppRecords";
 import { AgentInputs, Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError, vaultRefsFrom,
   FilterSummary, Pager, addressQuery, chipsOf, pageRows, setAddressKeys, useListState, useRowsPerPage } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
@@ -19,7 +24,7 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 /** What an app's page needs from the server: the console's API, or an embed link's (EmbedApp). */
-export type AppApi = Pick<CrApi, "app" | "appAct" | "appRun" | "appRecords" | "appOptions" | "appUpload">;
+export type AppApi = Pick<CrApi, "app" | "appAct" | "appRun" | "appRecords" | "appOptions" | "appUpload" | "appActRow" | "appRecordsCsv">;
 
 const HELP: HelpTopic = { title: "Apps", about: "Simple apps made of pages, fields and buttons, used here in the console by people who never open Studio.",
   items: [
@@ -70,9 +75,21 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
   const [backToBuilder, setBackToBuilder] = useState(false);
   const [versions, setVersions] = useState<AppInfo | null>(null);
   const [editing, setEditing] = useState<AppInfo | "new" | null>(null);
+  // A17: what a new app starts from; the choice is asked first
+  const [choosing, setChoosing] = useState(false);
+  const [start, setStart] = useState<AppStart | null>(null);
   const [deleting, setDeleting] = useState<AppInfo | null>(null);
   const [copying, setCopying] = useState<AppInfo | null>(null);
   const [embeds, setEmbeds] = useState<AppInfo | null>(null);
+  const [usage, setUsage] = useState<AppInfo | null>(null);
+  const [importing, setImporting] = useState(false);
+  // the address changed by hand, by Back or by a link (#/apps, #/apps?app=x): show what it names
+  useEffect(() => {
+    const sync = () => { const q = addressQuery(); if (!location.hash.startsWith("#/apps")) return;
+      setOpen(q.get("app")); setPreview(q.get("app_draft") === "1"); };
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
   const filters = useListState({ page: "apps", keys: ["q", "status", "folder", "sort", "desc", "page"], text: ["q"], defaults: { sort: "name" }, active: !open });
   const [size, setSize] = useRowsPerPage("apps", 50);
   const maker = user.permissions.includes("apps.manage");
@@ -85,7 +102,7 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase();
     const hit = (list ?? []).filter((a) => (!words || (a.name + " " + (a.description ?? "")).toLowerCase().includes(words))
-      && (!status || a.status === status) && (!folder || (a.folder ?? "") === (folder === "/" ? "" : folder)));
+      && (!status || a.status === status) && inFolder(a.folder, folder));
     const by = SORTS[sort];
     return [...hit].sort((a, b) => (desc ? -1 : 1) * (by(a, b) || SORTS.name(a, b)));
   }, [list, q, status, folder, sort, desc]);
@@ -95,7 +112,7 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
     onPage={(p) => setAddressKeys("apps", { app_page: p })} backLabel={backToBuilder ? "← Back to the builder" : undefined}
     onBack={() => { const id = open; const back = backToBuilder; setBackToBuilder(false); openApp(null); if (back) edit(id); }} />;
   // A7: the builder is a page of its own (three panes), in place of the list
-  if (editing) return <AppDesigner api={api} app={editing === "new" ? null : editing} onClose={() => { setEditing(null); load(); }} onSaved={(t) => { onNotice(t); setEditing(null); load(); }}
+  if (editing) return <AppDesigner api={api} app={editing === "new" ? null : editing} start={editing === "new" ? start : null} onClose={() => { setEditing(null); load(); }} onSaved={(t) => { onNotice(t); setEditing(null); load(); }}
     onNotice={onNotice} onPreview={(id) => { setEditing(null); setBackToBuilder(true); openApp(id, true); }} />;
   const remove = (a: AppInfo) => api.deleteApp(a.id).then(() => { onNotice("Deleted the app " + a.name + "."); setDeleting(null); load(); }, (e) => { setDeleting(null); setError(message(e)); });
   const onSort = (k: SortKey, d: boolean) => filters.set({ sort: k, desc: d ? "1" : "" });
@@ -107,17 +124,19 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
         <HelpButton topic={HELP} /><PageIntro k="page:apps" />
         {list && <span className="cc-list-count">{list.length + (list.length === 1 ? " app" : " apps")}</span>}
         <span className="ov-fill" />
-        {maker && <Button kind="primary" onClick={() => setEditing("new")}>Create app</Button>}
+        {maker && <Button kind="secondary" onClick={() => setImporting(true)}>Import app…</Button>}
+        {maker && <Button kind="primary" onClick={() => setChoosing(true)}>Create app</Button>}
       </header><PageTabs />
       {error && <PageError text={error} />}
+      <div className="cc-explorer-body">
+      {list && folders.some(Boolean) && <AppFolders apps={list} folder={folder === "/" ? "" : folder} onFolder={(f) => filters.set({ folder: f })} />}
+      <div className="cc-files-pane">
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <span className="cc-list-search"><TextInput type="search" aria-label="Search apps" placeholder="Search apps" title="Search by name or description; pick a name from the list to go straight to it" list="cc-app-names" value={q}
             onChange={(e) => filters.set({ q: e.target.value })} /></span>
           <datalist id="cc-app-names">{(list ?? []).map((a) => <option key={a.id} value={a.name} />)}</datalist>
           <Select aria-label="Status" value={status} onChange={(e) => filters.set({ status: e.target.value })} options={STATUS_OPTIONS} />
-          {folders.some(Boolean) && <Select aria-label="Folder" value={folder} onChange={(e) => filters.set({ folder: e.target.value })}
-            options={[{ value: "", label: "Any folder" }, ...folders.map((f) => ({ value: f || "/", label: f || "Top level" }))]} />}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Apps list tools"><RefreshButton onClick={load} /></div>
       </div>
@@ -152,6 +171,8 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
                     ...(a.can_edit !== false ? [{ key: "versions", label: "Versions…", onSelect: () => setVersions(a) }] : []),
                     { key: "copy", label: "Copy…", onSelect: () => setCopying(a) },
                     { key: "embed", label: "Embed links…", onSelect: () => setEmbeds(a) },
+                    { key: "usage", label: "Usage…", onSelect: () => setUsage(a) },
+                    { key: "export", label: "Export", onSelect: () => { exportApp(api, a).then(() => onNotice("Exported " + a.name + ": import the file on another One CommandCenter."), (e) => setError(message(e))); } },
                     ...(a.can_edit !== false ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(a) }] : [])]} /></td>}
                 </tr>
               ))}
@@ -163,7 +184,11 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
         </div>
         {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
       </div>
+      </div></div>
       {embeds && <EmbedLinks api={api} app={embeds} onClose={() => setEmbeds(null)} onNotice={onNotice} />}
+      {usage && <AppUsage api={api} app={usage} onClose={() => setUsage(null)} />}
+      {choosing && <StartChoice api={api} onClose={() => setChoosing(false)} onChosen={(x) => { setChoosing(false); setStart(x); setEditing("new"); }} />}
+      {importing && <ImportApp api={api} onClose={() => setImporting(false)} onDone={(made) => { setImporting(false); onNotice("Imported " + made.name + " as a draft. Check it, then publish."); load(); setEditing(made); }} />}
       {copying && <CopyApp api={api} app={copying} onClose={() => setCopying(null)} onDone={(made) => { setCopying(null); onNotice("Made the draft " + made.name + ". Change it, then publish."); load(); setEditing(made); }} />}
       {versions && <AppVersions api={api} app={versions} onClose={() => setVersions(null)} onRestored={(t) => { onNotice(t); setVersions(null); load(); }} />}
     </section>
@@ -207,15 +232,22 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
   // A9: after a button was refused, fields say what is missing too (until then only what is wrong)
   const [tried, setTried] = useState(false);
   const [result, setResult] = useState<AppResult | null>(null);
+  // A20: the field the server said is at fault (a duplicate, a required value), marked until it is changed
+  const [serverBad, setServerBad] = useState<{ field: string; text: string; value: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.app(appId, draft).then((a) => { const pages = a.definition?.pages ?? []; setApp(a);
     setFields(startValues(pages.flatMap((p) => p.components), initial));   // A9: each field's default, then the link's values
     setPageState(pages.some((p) => p.id === initialPage) ? initialPage! : pages[0]?.id ?? ""); }, (e) => setError(message(e))); }, [api, appId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const current = app?.definition?.pages.find((p) => p.id === page);
+  // A25: the app's own look and language; numbers and dates follow the language (A19)
+  const settings = app?.definition?.settings ?? {};
+  const locale = settings.language || undefined;
   // RU-082: the app's own field labels, so a records list says "Customer", not the stored name "customer"
   const labels = useMemo(() => Object.fromEntries((app?.definition?.pages ?? []).flatMap((p) => p.components)
     .filter((c) => c.kind === "input" && c.name && c.label).map((c) => [c.name!, c.label!])), [app]);
+  // A18: the names of the fields a button waits for, in the page's words
+  const names = labels;
   /** Follows a run to its end; true when it succeeded. */
   const follow = async (runId: string, success: string) => {
     for (let i = 0; i < 900; i++) {
@@ -252,23 +284,51 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
       const wrong = (current?.components ?? []).filter((x) => problem(x, fields, used.has(x.name ?? "")));
       if (wrong.length) { setTried(true); setResult({ text: "Check " + wrong.map((x) => x.label || x.name).join(", ") + ".", error: true }); return; }
     }
+    await run(c, () => api.appAct(appId, c.id, fields, draft));
+  };
+  /** A11: a row button of a list, on one record; the page's fields it uses are checked first. */
+  const pressRow: RowPress = async (list, b, recordId) => {
+    const used = usedBy(b);
+    const wrong = (current?.components ?? []).filter((x) => problem(x, fields, used.has(x.name ?? "")));
+    if (wrong.length) { setTried(true); setResult({ text: "Check " + wrong.map((x) => x.label || x.name).join(", ") + ".", error: true }); return; }
+    await run({ ...b, after: b.after ?? "keep" }, () => api.appActRow(appId, list.id, b.id, recordId, fields, draft));
+  };
+  const run = async (c: AppComponent, call: () => ReturnType<AppApi["appAct"]>) => {
     setBusy(true); setError(null);
     try {
-      const r = await api.appAct(appId, c.id, fields, draft);
+      const r = await call();
       if (r.page) { setPage(r.page); setResult(null); return; }
       if (r.link) {   // A10: opened in a new tab; the result keeps the link for when the browser blocks it
         window.open(r.link, "_blank", "noopener,noreferrer");
         setResult({ text: r.message ?? "Opened in a new tab.", link: r.link }); return;
       }
-      if (r.run_id) { if (await follow(r.run_id, r.message ?? "Done.")) { refresh(null); clearPage(c); } }   // the agent may have changed records
+      setServerBad(null);
+      let ok = true;
+      if (r.run_id) { ok = await follow(r.run_id, r.message ?? "Done."); if (ok) { refresh(null); clearPage(c); } }   // the agent may have changed records
       else { setResult({ text: r.message ?? "Done.", outputs: r.outputs }); if (r.refresh?.length) refresh(r.refresh); clearPage(c); }
-    } catch (e) { setResult({ text: message(e), error: true }); }
+      // A25: after a button worked, the page the app maker chose (its message shows there, in its Result part)
+      if (ok && settings.after_submit && settings.after_submit !== page && app?.definition?.pages.some((p) => p.id === settings.after_submit)) setPage(settings.after_submit);
+    } catch (e) {
+      const field = e instanceof CrFailure && typeof e.error.details?.field === "string" ? e.error.details.field : null;
+      setServerBad(field ? { field, text: e instanceof CrFailure ? e.error.message : message(e), value: fields[field] } : null);
+      setResult({ text: message(e), error: true });
+    }
     finally { setBusy(false); }
   };
+  const wrongOf = (c: AppComponent) => {
+    if (c.kind !== "input") return null;
+    const own = problem(c, fields, tried);
+    if (own) return own;
+    return serverBad && serverBad.field === c.name && fields[serverBad.field] === serverBad.value ? serverBad.text : null;
+  };
+  const cols = current?.columns === 2;
+  const accentOk = !!settings.accent && /^#[0-9A-Fa-f]{6}$/.test(settings.accent);
   return (
-    <section className="st-page cc-home cc-list" aria-labelledby="cc-app-title">
+    <section className={"st-page cc-home cc-list cc-app-view" + (current?.width ? " cc-app-w-" + current.width : "")} aria-labelledby="cc-app-title" lang={locale}
+      data-accent={accentOk ? "" : undefined} style={accentOk ? { ["--cc-app-accent" as string]: settings.accent, ["--cc-app-accent-text" as string]: textOn(settings.accent!) } : undefined}>
       <header className="cc-list-head">
         {onBack && <Button kind="plain" onClick={onBack}>{backLabel ?? "← Apps"}</Button>}
+        {settings.logo && <img className="cc-app-logo" src={settings.logo} alt="" referrerPolicy="no-referrer" />}
         <h1 id="cc-app-title">{app?.name ?? "App"}</h1>
         {app && app.definition && app.definition.pages.length > 1 && <span className="cc-inline" role="tablist" aria-label="Pages">
           {app.definition.pages.map((p) => <Button key={p.id} kind={p.id === page ? "secondary" : "plain"} role="tab" aria-selected={p.id === page} onClick={() => setPage(p.id)}>{p.title || p.id}</Button>)}</span>}
@@ -276,17 +336,32 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
       {draft && <p className="cc-list-bulk" role="status"><strong>Preview of the draft.</strong>&nbsp;People using the app still see
         {app?.version ? " version " + app.version : " nothing until it is published"}. Buttons here really run: records, work items and agent runs are real.</p>}
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {current && <div className="cc-list-panel cc-app-page" role="form" aria-label={current.title || app?.name}>
-        {current.components.filter((c) => c.kind !== "input" || shown(c, fields)).map((c) => <AppPart key={c.kind === "input" ? c.id + ":" + resets : c.id} api={api} appId={appId} c={c}
-          fields={fields} setFields={setFields} result={result} busy={busy} onPress={press} labels={labels}
-          asking={asking === c.id} onCancel={() => setAsking(null)} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft}
-          problem={c.kind === "input" ? problem(c, fields, tried) : null} />)}
+      {current && <div className={"cc-list-panel cc-app-page" + (cols ? " cc-app-cols2" : "")} role="form" aria-label={current.title || app?.name}>
+        {current.components.filter((c) => c.kind !== "input" || shown(c, fields)).map((c) => {
+          const part = <AppPart key={c.kind === "input" ? c.id + ":" + resets : c.id} api={api} appId={appId} c={c}
+            fields={fields} setFields={setFields} result={result} busy={busy} onPress={press} labels={labels} locale={locale} names={names}
+            asking={asking === c.id} onCancel={() => setAsking(null)} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft}
+            problem={wrongOf(c)} onRow={pressRow} />;
+          // A21: in two columns each part takes one, or both with "Full width"; headings, results and lists always take both
+          return cols ? <div key={c.id + ":" + resets} className={c.span || ["heading", "result", "records"].includes(c.kind) ? "cc-app-span" : undefined}>{part}</div> : part;
+        })}
       </div>}
     </section>
   );
 }
 
-function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft, preview, problem: wrong, asking, onCancel }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
+/** A25: black or white, whichever reads better on the accent colour (WCAG relative luminance). */
+export function textOn(hex: string): string {
+  const ch = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const l = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  return (l + 0.05) / 0.05 > 1.05 / (l + 0.05) ? "#000000" : "#ffffff";
+}
+
+function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft, preview, problem: wrong, asking, onCancel, onRow, locale, names = {} }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
+  /** A19: the app's language, for numbers and dates. */
+  locale?: string;
+  /** A18: field labels by name, for "Fill in …" under a button that waits. */
+  names?: Record<string, string>;
   setFields: (f: Fields) => void; result: AppResult | null; busy: boolean; onPress: (c: AppComponent, answered?: boolean) => void;
   labels: Record<string, string>; stamp: number; draft?: boolean;
   /** In the builder: nothing is read from or sent to the server. */
@@ -294,26 +369,32 @@ function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labe
   /** A9: what is wrong with the field's value, in words. */
   problem?: string | null;
   /** A10: the button's question is on screen. */
-  asking?: boolean; onCancel?: () => void }) {
+  asking?: boolean; onCancel?: () => void;
+  /** A11: a row button pressed in a Records list. */
+  onRow?: RowPress }) {
   switch (c.kind) {
     case "heading": return <h2 className="cc-log-title">{c.text}</h2>;
     case "text": return <p>{c.text}</p>;
     case "input": return <div className={wrong ? "cc-app-bad" : undefined}>
-      <FieldInput api={api} appId={appId} c={c} fields={fields} setFields={setFields} draft={draft} preview={preview} />
-      {wrong && <p className="cc-app-err" aria-live="polite">{(c.label || c.name) + " " + wrong + "."}</p>}</div>;
+      <FieldInput api={api} appId={appId} c={c} fields={fields} setFields={setFields} draft={draft} preview={preview} locale={locale} />
+      {wrong && <p className="cc-app-err" aria-live="polite">{/^[A-Z]/.test(wrong) ? wrong.replace(/\.?$/, ".") : (c.label || c.name) + " " + wrong + "."}</p>}</div>;
     case "button": {
-      const missing = c.requires?.some((n) => fields[n] === undefined || fields[n] === "");
+      const waiting = (c.requires ?? []).filter((n) => fields[n] === undefined || fields[n] === "" || (Array.isArray(fields[n]) && !(fields[n] as string[]).length));
+      const missing = waiting.length > 0;
       if (asking) return <div className="cc-app-ask" role="alertdialog" aria-label={c.label || "Go"}>   {/* A10: asked in place, no pop-up */}
         <p>{c.confirm}</p>
         <span className="cc-inline"><Button kind="primary" disabled={busy} onClick={() => onPress(c, true)}>{"Yes, " + (c.label || "go").toLowerCase()}</Button>
           <Button kind="secondary" onClick={onCancel}>No</Button></span></div>;
-      return <p><Button kind={c.style === "secondary" ? "secondary" : "primary"} disabled={busy || missing} onClick={() => onPress(c)}>{c.label || "Go"}</Button></p>;
+      const hintId = "cc-app-wait-" + c.id;
+      return <p className="cc-app-btn"><Button kind={c.style === "secondary" ? "secondary" : "primary"} disabled={busy || missing} aria-describedby={missing ? hintId : undefined}
+        onClick={() => onPress(c)}>{c.label || "Go"}</Button>
+        {missing && <span id={hintId} className="cc-app-wait">Fill in {waiting.map((n) => names[n] || n).join(", ")} first</span>}</p>;
     }
     case "result": return result ? <div className={result.error ? "st-alert" : "cc-list-bulk"} role="status"><span>{result.text}</span>
       {result.link && <a href={result.link} target="_blank" rel="noopener noreferrer">{result.link}</a>}
       {result.outputs && Object.keys(result.outputs).length > 0 && <dl className="cc-app-out">{Object.entries(result.outputs).map(([k, v]) =>
-        <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl>}</div> : null;
-    case "records": return <AppRecords api={api} appId={appId} c={c} labels={labels} stamp={stamp} draft={draft} />;
+        <div key={k}><dt>{labels[k] ?? columnTitle(k)}</dt><dd>{shownValue(v, locale)}</dd></div>)}</dl>}</div> : null;   {/* A20: in the app's words; A19: formatted */}
+    case "records": return <AppRecords api={api} appId={appId} c={c} labels={labels} stamp={stamp} draft={draft} fields={fields} onRow={onRow} busy={busy} locale={locale} />;
     default: return null;
   }
 }
@@ -321,7 +402,8 @@ function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labe
 /** A8: the field types the builder offers when the server's list cannot be read (the server checks every type at save). */
 /** A10: the actions this module registers, for when the server's list cannot be read. */
 const BUILT_IN_ACTIONS: AppRegistryEntry[] = [["run_agent", "Run an agent"], ["create_record", "Add a data store record"], ["update_record", "Change a data store record"],
-  ["delete_record", "Delete a data store record"], ["add_queue_item", "Add a work item"], ["go_page", "Open a page"], ["open_link", "Open a link"]]
+  ["delete_record", "Delete a data store record"], ["add_queue_item", "Add a work item"], ["go_page", "Open a page"], ["open_link", "Open a link"],
+  ["start_workflow", "Start a workflow"], ["send_document", "Send a document to a Document Automation process"], ["answer_task", "Answer a Task inbox task"]]
   .map(([key, label]) => ({ key, label, on: true }));
 
 const BUILT_IN_TYPES: [string, string][] = [["text", "Text"], ["textarea", "Long text"], ["number", "Number"], ["date", "Date"], ["boolean", "Yes/no"], ["choice", "Choice"],
@@ -330,12 +412,12 @@ const BUILT_IN_TYPES: [string, string][] = [["text", "Text"], ["textarea", "Long
 const OTHER = "\u0000other";
 
 /** One field of an app's page, by its type (A8). The server checks each value again when a button is pressed. */
-function FieldInput({ api, appId, c, fields, setFields, draft, preview }: { api: AppApi; appId: string; c: AppComponent; fields: Fields; setFields: (f: Fields) => void;
-  draft?: boolean; preview?: boolean }) {
+function FieldInput({ api, appId, c, fields, setFields, draft, preview, locale }: { api: AppApi; appId: string; c: AppComponent; fields: Fields; setFields: (f: Fields) => void;
+  draft?: boolean; preview?: boolean; locale?: string }) {
   const name = c.name ?? "";
   const v = fields[name];
   const set = (x: string | boolean | string[]) => setFields({ ...fields, [name]: x });
-  const label = (c.label || name) + (isRequired(c, fields) ? " (required)" : "");
+  const label = (c.label || name) + (isRequired(c, fields) ? " *" : "");   // A18: the console's own required mark
   const choices = c.choices ?? [];
   const [other, setOther] = useState(false);
   const [options, setOptions] = useState<{ value: string; label: string }[] | null>(null);
@@ -346,7 +428,9 @@ function FieldInput({ api, appId, c, fields, setFields, draft, preview }: { api:
     case "hidden": return preview ? <p className="cc-appb-ghost">Hidden value{c.default ? " " + c.default : ""}: sent with the buttons, its users do not see it.</p> : null;
     case "readonly": return <Field label={c.label || name} hint={c.hint}>{(id) => <output id={id} className="cc-app-value">{c.default || "Not set"}</output>}</Field>;
     case "calculated": {
-      const t = preview ? "= " + (c.formula || "no formula yet") : calcText(c.formula ?? "", fields, c.decimals);
+      const raw = preview ? "= " + (c.formula || "no formula yet") : calcText(c.formula ?? "", fields, c.decimals);
+      // A19: a calculated number in the app's language (1,234.50 or 1.234,50)
+      const t = !preview && raw !== "" && !isNaN(Number(raw)) ? Number(raw).toLocaleString(locale, c.decimals !== undefined ? { minimumFractionDigits: c.decimals, maximumFractionDigits: c.decimals } : undefined) : raw;
       return <Field label={c.label || name} hint={c.hint}>{(id) => <output id={id} className="cc-app-value" aria-live="polite">{t || "Fills in as the fields are typed"}</output>}</Field>;
     }
     case "multi_choice": {
@@ -388,31 +472,6 @@ function FieldInput({ api, appId, c, fields, setFields, draft, preview }: { api:
   }
 }
 
-/** A column title in words: the app's label for that field, else the stored name made readable (credit_limit: Credit limit). */
-export const columnTitle = (name: string, labels: Record<string, string> = {}) => labels[name]
-  ?? (name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase().replace(/^./, (x) => x.toUpperCase()) || name);
-
-function AppRecords({ api, appId, c, labels, stamp, draft }: { api: AppApi; appId: string; c: AppComponent; labels: Record<string, string>; stamp: number; draft?: boolean }) {
-  const [data, setData] = useState<{ records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string }[] } | null>(null);
-  const [q, setQ] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  // stamp: changes when a button changed this list's entity (A1), so the list loads again with the same search
-  useEffect(() => { api.appRecords(appId, c.id, q, draft).then(setData, (e) => setError(message(e))); }, [api, appId, c.id, q, stamp, draft]);
-  const cols = c.columns?.length ? c.columns : (data?.fields ?? []).map((f) => f.name);
-  return (
-    <div>
-      {c.title && <h3 className="cc-log-title">{c.title}</h3>}
-      {error && <p className="st-alert" role="alert">{error}</p>}
-      <span className="cc-list-search"><TextInput type="search" aria-label={"Search " + (c.title || c.entity)} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-      <table className="cc-list-table" aria-label={c.title || c.entity}>
-        <thead><tr>{cols.map((k) => <th key={k} scope="col">{columnTitle(k, labels)}</th>)}</tr></thead>
-        <tbody>{(data?.records ?? []).map((r) => <tr key={r.id} className="is-static">{cols.map((k) => <td key={k} className="cc-clip">{String(r.data[k] ?? "")}</td>)}</tr>)}
-          {data && !data.records.length && <tr className="is-static"><td colSpan={Math.max(1, cols.length)} className="cc-none">No records.</td></tr>}</tbody>
-      </table>
-    </div>
-  );
-}
-
 const newId = (kind: string, taken: Set<string>) => { let i = 1; while (taken.has(kind + i)) i++; return kind + i; };
 /** A part in words for the builder's lists: "Field Amount", "Button Ask for the check". */
 const partLabel = (c: AppComponent) => c.kind === "result" ? "Result" : (KIND_LABEL[c.kind] ?? c.kind) + " " + (c.label || c.title || c.text?.slice(0, 40) || c.name || c.entity || c.id);
@@ -424,16 +483,19 @@ const DRAG_MOVE = "application/x-ooa-app-move";
  * chosen part) and the parts on this page. Middle: the page as its users will see it; click a part to choose it, drag
  * it to move it. Right: the settings of the chosen part, the page and the app.
  */
-function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api: CrApi; app: AppInfo | null; onClose: () => void; onSaved: (t: string) => void;
-  onNotice: (t: string) => void; onPreview: (id: string) => void }) {
+function AppDesigner({ api, app, start, onClose, onSaved, onNotice, onPreview }: { api: CrApi; app: AppInfo | null; onClose: () => void; onSaved: (t: string) => void;
+  onNotice: (t: string) => void; onPreview: (id: string) => void;
+  /** A17: what a new app starts from (a template, an entity, an agent's inputs, a process). */
+  start?: AppStart | null }) {
   // A6: the app's id once its first draft is saved
   const [savedId, setSavedId] = useState<string | null>(app?.id ?? null);
   const [hasDraft, setHasDraft] = useState(!!app?.draft_shown);
   const [publishing, setPublishing] = useState<string | null>(null);   // the note while the Publish box is open
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [v, setV] = useState({ name: app?.name ?? "", description: app?.description ?? "", audience: app?.audience ?? [], folder: app?.folder ?? "" });
-  const [def, setDefNow] = useState<AppDefinition>(app?.definition ?? { pages: [{ id: "main", title: "Main", components: [
+  const [v, setV] = useState({ name: app?.name ?? start?.name ?? "", description: app?.description ?? "", use: app?.may_use ?? (app?.audience ?? []).map((r) => r.includes(":") ? r : "role:" + r),
+    editors: app?.editors ?? [], folder: app?.folder ?? "" });
+  const [def, setDefNow] = useState<AppDefinition>(app?.definition ?? start?.definition ?? { pages: [{ id: "main", title: "Main", components: [
     { id: "heading1", kind: "heading", text: "Request" }, { id: "input1", kind: "input", name: "customer", label: "Customer", type: "text", required: true },
     { id: "button1", kind: "button", label: "Submit", action: { kind: "create_record", entity: "", values: { customer: "{customer}" } } }, { id: "result1", kind: "result" }] }] });
   // Undo and Redo: the pages as they were; typing in the settings within a second of the last key is one step
@@ -455,10 +517,13 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
   // A8/A24: what the server offers (switched-off parts and field types are not offered); null: the built-in lists
   const [registry, setRegistry] = useState<{ components: AppRegistryEntry[]; field_types: AppRegistryEntry[]; actions?: AppRegistryEntry[] } | null>(null);
   useEffect(() => { api.appRegistry().then(setRegistry, () => setRegistry(null)); }, [api]);
+  const entities = useEntities(api);   // A22: the pickers list the data store's entities and their fields
   const page = def.pages[Math.min(pageIdx, def.pages.length - 1)];
   const ids = useMemo(() => new Set(def.pages.flatMap((p) => p.components.map((c) => c.id))), [def]);
   const chosenIdx = page.components.findIndex((c) => c.id === chosen);
-  const setPageComps = (comps: AppComponent[], typing = false) => setDef({ pages: def.pages.map((p) => p === page ? { ...p, components: comps } : p) }, typing);
+  const setPageSet = (x: Partial<AppPage>, typing = false) => setDef({ ...def, pages: def.pages.map((p) => p === page ? { ...p, ...x } : p) }, typing);
+  const setSettings = (x: Partial<AppSettings>, typing = false) => setDef({ ...def, settings: { ...def.settings, ...x } }, typing);
+  const setPageComps = (comps: AppComponent[], typing = false) => setDef({ ...def, pages: def.pages.map((p) => p === page ? { ...p, components: comps } : p) }, typing);
   const setComp = (i: number, c: AppComponent) => setPageComps(page.components.map((x, j) => j === i ? c : x), true);
   const choose = (id: string | null) => { setChosen(id); if (id) setTab("part"); };
   const moveTo = (from: number, to: number) => {
@@ -485,8 +550,8 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
     if (![DRAG_NEW, DRAG_MOVE].some((t) => e.dataTransfer.types.includes(t))) return;
     e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setDrop(e.clientY < r.top + r.height / 2 ? i : i + 1);
   };
-  const addPage = () => { const pid = newId("page", new Set(def.pages.map((p) => p.id))); setDef({ pages: [...def.pages, { id: pid, title: "Page " + (def.pages.length + 1), components: [] }] }); setPageIdx(def.pages.length); setChosen(null); };
-  const body = () => ({ name: v.name.trim(), description: v.description, folder: v.folder.trim(), audience: v.audience, definition: def });
+  const addPage = () => { const pid = newId("page", new Set(def.pages.map((p) => p.id))); setDef({ ...def, pages: [...def.pages, { id: pid, title: "Page " + (def.pages.length + 1), components: [] }] }); setPageIdx(def.pages.length); setChosen(null); };
+  const body = () => ({ name: v.name.trim(), description: v.description, folder: v.folder.trim(), audience: [], may_use: v.use, editors: v.editors, definition: def });
   /** Saves the pages as a draft: people using the app still get the published version. */
   const saveDraft = async () => {
     setBusy(true); setError(null);
@@ -498,7 +563,7 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
     api.saveApp(savedId, { ...body(), comment: note.trim() || undefined }).then((r) => onSaved("Published " + r.name + (r.version ? " as version " + r.version : "") + "."),
       (e) => { setBusy(false); setError(message(e)); }); };
   const discard = () => savedId && api.discardAppDraft(savedId).then(() => api.app(savedId, true)).then((a) => {
-    setDefNow(a.definition ?? def); setHist({ past: [], future: [], at: 0 }); setV({ name: a.name, description: a.description ?? "", audience: a.audience ?? [], folder: a.folder ?? "" });
+    setDefNow(a.definition ?? def); setHist({ past: [], future: [], at: 0 }); setV({ name: a.name, description: a.description ?? "", use: a.may_use ?? [], editors: a.editors ?? [], folder: a.folder ?? "" });
     setHasDraft(false); setDiscarding(false); setPageIdx(0); setChosen(null); onNotice("Discarded the draft of " + a.name + "; the builder shows version " + (a.version ?? 1) + " again.");
   }, (e) => { setDiscarding(false); setError(message(e)); });
   const live = app?.status === "live" ? app.version ?? 1 : 0;
@@ -563,10 +628,11 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
           </ol>
         </aside>
         <div className="cc-appb-mid" onClick={(e) => { if (e.target === e.currentTarget) setChosen(null); }}>
-          <div className={"cc-appb-canvas" + (width === "phone" ? " is-phone" : "")} role="region" aria-label="The page as its users see it"
+          <div className={"cc-appb-canvas" + (width === "phone" ? " is-phone" : "") + (page.columns === 2 && width !== "phone" ? " cc-app-cols2" : "")
+            + (page.width && width !== "phone" ? " cc-app-w-" + page.width : "")} role="region" aria-label="The page as its users see it"
             onDragOver={(e) => { if (!page.components.length && [DRAG_NEW, DRAG_MOVE].some((t) => e.dataTransfer.types.includes(t))) { e.preventDefault(); setDrop(0); } }}
             onDrop={(e) => onDropAt(e, drop ?? page.components.length)} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}>
-            {page.components.map((c, i) => <div key={c.id}>
+            {page.components.map((c, i) => <div key={c.id} className={page.columns === 2 && (c.span || ["heading", "result", "records"].includes(c.kind)) ? "cc-app-span" : undefined}>
               {drop === i && <div className="cc-appb-drop" aria-hidden="true"><span>Drop here</span></div>}
               <div className={"cc-appb-part" + (c.id === chosen ? " is-chosen" : "")} role="group" aria-label={partLabel(c)}
                 onMouseDownCapture={() => { if (c.id !== chosen) choose(c.id); }} onFocusCapture={() => { if (c.id !== chosen) choose(c.id); }}
@@ -600,30 +666,61 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
               <h2 className="cc-appb-h2">{partLabel(chosenPart)}</h2>
               <p className="cc-appb-note">Part id <code>{chosenPart.id}</code></p>
               <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} types={registry?.field_types} actions={registry?.actions}
-                others={page.components.filter((x) => x.kind === "input" && x.name && x.id !== chosenPart.id)} onChange={(x) => setComp(chosenIdx, x)} />
+                entities={entities} others={page.components.filter((x) => x.kind === "input" && x.name && x.id !== chosenPart.id)} onChange={(x) => setComp(chosenIdx, x)} />
+              {page.columns === 2 && !["heading", "result", "records"].includes(chosenPart.kind) && <label className="st-check-line cc-app-check"><input type="checkbox"
+                checked={!!chosenPart.span} onChange={(e) => setComp(chosenIdx, { ...chosenPart, span: e.target.checked || undefined })} /> Full width (both columns)</label>}
             </> : <p className="cc-none">Click a part on the page to change it.</p>)}
             {tab === "page" && <>
-              <Field label="Page title">{(id) => <TextInput id={id} value={page.title} onChange={(e) => setDef({ pages: def.pages.map((p) => p === page ? { ...p, title: e.target.value } : p) }, true)} />}</Field>
+              <Field label="Page title">{(id) => <TextInput id={id} value={page.title} onChange={(e) => setPageSet({ title: e.target.value }, true)} />}</Field>
               <p className="cc-none">Page id <code>{page.id}</code>: buttons that open this page use it.</p>
-              {def.pages.length > 1 && <Button kind="secondary" onClick={() => { setDef({ pages: def.pages.filter((p) => p !== page) }); setPageIdx(0); setChosen(null); }}>Remove this page</Button>}
+              <Field label="Width" hint="How wide the page is on a large screen">{(id) => <Select id={id} value={page.width ?? ""} onChange={(e) => setPageSet({ width: (e.target.value || undefined) as AppPage["width"] })}
+                options={[{ value: "", label: "Standard" }, { value: "narrow", label: "Narrow (a short form)" }, { value: "wide", label: "Wide" }, { value: "full", label: "The whole window" }]} />}</Field>
+              <Field label="Columns" hint="Two columns put fields side by side; phones always show one">{(id) => <Select id={id} value={String(page.columns ?? 1)}
+                onChange={(e) => setPageSet({ columns: e.target.value === "2" ? 2 : undefined })} options={[{ value: "1", label: "One column" }, { value: "2", label: "Two columns" }]} />}</Field>
+              {def.pages.length > 1 && <Button kind="secondary" onClick={() => { setDef({ ...def, pages: def.pages.filter((p) => p !== page), settings: def.settings?.after_submit === page.id ? { ...def.settings, after_submit: undefined } : def.settings }); setPageIdx(0); setChosen(null); }}>Remove this page</Button>}
             </>}
             {tab === "app" && <>
               <Field label="Name">{(id) => <TextInput id={id} value={v.name} maxLength={120} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
               <Field label="Description">{(id) => <TextInput id={id} value={v.description} maxLength={500} onChange={(e) => setV({ ...v, description: e.target.value })} />}</Field>
               <Field label="Folder" hint="Groups apps in the list, such as /Finance; empty for the top level">{(id) => <TextInput id={id} value={v.folder} maxLength={400} placeholder="/Finance"
                 onChange={(e) => setV({ ...v, folder: e.target.value })} />}</Field>
-              <div role="group" aria-label="Who may use it">
-                <strong>For</strong>
-                {ROLES.map(([k, l]) => <label key={k} className="st-check-line"><input type="checkbox" checked={v.audience.includes(k)}
-                  onChange={(e) => setV({ ...v, audience: e.target.checked ? [...v.audience, k] : v.audience.filter((x) => x !== k) })} /> {l}</label>)}
-                <p className="cc-none">{v.audience.length ? "" : "None ticked: everyone signed in."}</p>
-              </div>
+              <AccessFields api={api} use={v.use} editors={v.editors} onChange={(x) => setV({ ...v, use: x.use, editors: x.editors })} />
+              <AppLook settings={def.settings ?? {}} pages={def.pages} onChange={setSettings} />
             </>}
           </div>
         </aside>
       </div>
     </section>
   );
+}
+
+/** The languages offered first; any other language tag can be typed (global first: every list has Other). */
+const LANGUAGES: [string, string][] = [["en", "English"], ["en-GB", "English (United Kingdom)"], ["en-IN", "English (India)"], ["de", "German"], ["fr", "French"],
+  ["es", "Spanish"], ["pt-BR", "Portuguese (Brazil)"], ["it", "Italian"], ["nl", "Dutch"], ["ja", "Japanese"]];
+
+/** A25: the app's look and behaviour: its accent colour, logo, language (numbers and dates) and the page shown after a button. */
+function AppLook({ settings, pages, onChange }: { settings: AppSettings; pages: AppPage[]; onChange: (x: Partial<AppSettings>, typing?: boolean) => void }) {
+  const lang = settings.language ?? "";
+  const [otherLang, setOtherLang] = useState(!!lang && !LANGUAGES.some(([k]) => k === lang));
+  const colourOk = !settings.accent || /^#[0-9A-Fa-f]{6}$/.test(settings.accent);
+  const logoOk = !settings.logo || settings.logo.startsWith("https://");
+  return <fieldset className="cc-app-look"><legend>Look and language</legend>
+    <Field label="Accent colour" hint="Buttons and the page's top line; #RRGGBB, empty for the console's own">{(id) => <span className="cc-inline">
+      <input type="color" aria-label="Pick the accent colour" value={colourOk && settings.accent ? settings.accent : "#1f5fbf"} onChange={(e) => onChange({ accent: e.target.value }, true)} />
+      <TextInput id={id} value={settings.accent ?? ""} placeholder="#1F5FBF" maxLength={7} onChange={(e) => onChange({ accent: e.target.value || undefined }, true)} />
+      {settings.accent && <Button kind="plain" onClick={() => onChange({ accent: undefined })}>Clear</Button>}</span>}</Field>
+    {!colourOk && <p className="cc-app-err">The colour is # and six hex digits, such as #1F5FBF.</p>}
+    <Field label="Logo" hint="An https:// address of an image, shown beside the app's name">{(id) => <TextInput id={id} value={settings.logo ?? ""} placeholder="https://acme.example/logo.png"
+      maxLength={1000} onChange={(e) => onChange({ logo: e.target.value || undefined }, true)} />}</Field>
+    {!logoOk && <p className="cc-app-err">The logo is an https:// address.</p>}
+    <Field label="Language" hint="How numbers and dates are written on the app's pages">{(id) => <span className="cc-inline">
+      <Select id={id} value={otherLang ? OTHER : lang} onChange={(e) => { const x = e.target.value; setOtherLang(x === OTHER); onChange({ language: x === OTHER || !x ? undefined : x }); }}
+        options={[{ value: "", label: "The browser's language" }, ...LANGUAGES.map(([k, l]) => ({ value: k, label: l })), { value: OTHER, label: "Other…" }]} />
+      {otherLang && <TextInput aria-label="Language tag" placeholder="fr-CA" maxLength={35} value={lang} onChange={(e) => onChange({ language: e.target.value || undefined }, true)} />}</span>}</Field>
+    {pages.length > 1 && <Field label="After a button works" hint="The page to show next, such as a Thank you page">{(id) => <Select id={id} value={settings.after_submit ?? ""}
+      onChange={(e) => onChange({ after_submit: e.target.value || undefined })}
+      options={[{ value: "", label: "Stay on the same page" }, ...pages.map((p) => ({ value: p.id, label: p.title || p.id }))]} />}</Field>}
+  </fieldset>;
 }
 
 /** A part drawn in the builder as its users will see it; nothing runs and no records are read. */
@@ -654,16 +751,6 @@ function JsonField({ label, value, onChange, hint }: { label: string; value: unk
   const [bad, setBad] = useState(false);
   return <Field label={label} hint={bad ? "Not valid JSON yet" : hint}>{(id) => <TextArea id={id} rows={3} className="ui-mono" value={text}
     onChange={(e) => { setText(e.target.value); try { onChange(JSON.parse(e.target.value)); setBad(false); } catch { setBad(true); } }} />}</Field>;
-}
-
-/** The agent a button runs: chosen from the live agents (a typed path when the list cannot be read). */
-function AgentChoice({ api, value, onChange }: { api: CrApi; value: string; onChange: (v: string) => void }) {
-  const [list, setList] = useState<string[] | null>(null);
-  useEffect(() => { api.liveAgents().then((b) => setList(b.map((x) => x.path)), () => setList(null)); }, [api]);
-  return <Field label="Agent">{(id) => list && list.length
-    ? <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "Choose an agent" },
-        ...[...list, ...(value && !list.includes(value) ? [value] : [])].map((p) => ({ value: p, label: p.replace(/\.flow\.json$/, "").split("/").pop()!, group: p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : undefined }))]} />
-    : <TextInput id={id} value={value} placeholder="Finance/Refund.flow.json" onChange={(e) => onChange(e.target.value)} />}</Field>;
 }
 
 /**
@@ -708,6 +795,25 @@ const condText = (c: AppCondition | undefined, comps: AppComponent[]) => {
   const op = OPS.find(([k]) => k === (c.op ?? "="))?.[1] ?? "is";
   return (f?.label || c.field) + " " + op + (c.op === "empty" || c.op === "not_empty" ? "" : " " + (c.value || "(empty)"));
 };
+
+/**
+ * A22: an action's values as a box per field of the entity (each a fixed value or {field}); the JSON box when the
+ * entity's fields are not known.
+ */
+function ValuesEditor({ label, hint, entity, entities, refs, value, onChange }: { label: string; hint?: string; entity?: string; entities?: DataEntity[] | null;
+  refs: string[]; value: unknown; onChange: (v: Record<string, unknown>) => void }) {
+  const fields = entityFields(entities, entity);
+  const listId = useId();
+  if (!fields.length) return <JsonField label={label} hint={hint ?? 'Field to value, such as {"name": "{customer}"}'} value={value} onChange={onChange} />;
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const set = (k: string, x: string) => { const n = { ...v }; if (x === "") delete n[k]; else n[k] = x; onChange(n); };
+  return <fieldset className="cc-app-values"><legend>{label}{hint ? <span className="cc-none"> ({hint.toLowerCase()})</span> : null}</legend>
+    <datalist id={listId}>{refs.map((f) => <option key={f} value={"{" + f + "}"} />)}</datalist>
+    {fields.map((f) => <label key={f.name} className="cc-app-value-row"><span>{f.name}{f.required ? " *" : ""}</span>
+      <TextInput list={listId} aria-label={label + ": " + f.name} placeholder="A value or {field}" value={String(v[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} /></label>)}
+    {Object.keys(v).filter((k) => !fields.some((f) => f.name === k)).map((k) => <p key={k} className="cc-app-err">{k} is not a field of {entity}.</p>)}
+  </fieldset>;
+}
 
 /** A9: a field's own checks, by its type: default value, lowest and highest, length, a pattern with its message. */
 function FieldChecks({ c, onChange }: { c: AppComponent; onChange: (c: AppComponent) => void }) {
@@ -768,17 +874,11 @@ function EntityFieldChoice({ api, entity, field, onChange }: { api: CrApi; entit
       options={[{ value: "", label: chosen ? "Choose a field" : "Choose the entity first" }, ...(chosen?.fields ?? []).map((f) => ({ value: f, label: columnTitle(f) + " (" + f + ")" }))]} />}</Field></>;
 }
 
-/** A8: the storage bucket a file field keeps its files in. */
-function BucketChoice({ api, value, onChange }: { api: CrApi; value: string; onChange: (v: string) => void }) {
-  const [list, setList] = useState<string[] | null | undefined>(undefined);
-  useEffect(() => { api.dataBuckets().then((l) => setList(l.map((b) => b.name)), () => setList(null)); }, [api]);
-  return <Field label="Storage bucket" hint="Where the files are kept (Manage > Data store)">{(id) => list !== null
-    ? <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: !list ? "Loading…" : list.length ? "Choose a bucket" : "No buckets yet" },
-        ...(list ?? []).map((b) => ({ value: b, label: b })), ...(list && value && !list.some((b) => b.toLowerCase() === value.toLowerCase()) ? [{ value, label: value + " (not found)" }] : [])]} />
-    : <TextInput id={id} value={value} onChange={(e) => onChange(e.target.value)} />}</Field>;
-}
-
-function ComponentEditor({ api, c, pages, types, actions, others = [], onChange }: { api: CrApi; c: AppComponent; pages: string[]; types?: AppRegistryEntry[];
+function ComponentEditor({ api, c, pages, types, actions, entities, others = [], row, onChange }: { api: CrApi; c: AppComponent; pages: string[]; types?: AppRegistryEntry[];
+  /** A22: the data store's entities for the pickers (undefined while loading, null when they cannot be read). */
+  entities?: DataEntity[] | null;
+  /** A11: a row button of a list ({row_id}, {row_<field>} besides the page's fields). */
+  row?: boolean;
   /** A10: the server's actions; the built-in ones when it cannot be read. */
   actions?: AppRegistryEntry[];
   /** A9: the page's other fields, for conditions. */
@@ -816,22 +916,31 @@ function ComponentEditor({ api, c, pages, types, actions, others = [], onChange 
           {!["readonly", "calculated"].includes(ty) && <ConditionEditor label="Required when" value={c.required_when} others={others} onChange={(x) => onChange({ ...c, required_when: x })} />}</>}
       </div>;
     }
-    case "records": return <div className="cc-grid2">{t("entity", "Entity")}{t("title", "Title")}
-      <Field label="Columns" hint="Empty: every field">{(id) => <TextInput id={id} value={(c.columns ?? []).join(", ")}
-        onChange={(e) => onChange({ ...c, columns: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />}</Field>{t("sort", "Sort by")}</div>;
+    case "records": return <RecordsEditor c={c} entities={entities} pageFields={others.map((x) => x.name!)} onChange={onChange}
+      buttonEditor={(b, set) => <ComponentEditor api={api} c={b} pages={pages} types={types} actions={actions} entities={entities} others={others} row onChange={set} />} />;
     case "result": return <p className="cc-none">Shows the message and outputs of the last button pressed.</p>;
     case "button": {
       const a = c.action ?? { kind: "run_agent" };
       const setA = (x: Partial<NonNullable<AppComponent["action"]>>) => onChange({ ...c, action: { ...a, ...x } });
+      // what a value may name: the page's fields, and on a row button the row's record and values
+      const refList = [...others.map((x) => x.name!), ...(row ? ["row_id"] : [])];
+      const refsId = "cc-refs-" + c.id;
+      const fileFields = others.filter((x) => x.type === "file");
       return <div>
         <div className="cc-grid2">{t("label", "Label")}
           <Field label="Does">{(id) => <Select id={id} value={a.kind} onChange={(e) => setA({ kind: e.target.value })}
             options={(actions ?? BUILT_IN_ACTIONS).filter((x) => (x.on && !x.unavailable) || x.key === a.kind).map((x) => ({ value: x.key, label: x.label }))} />}</Field>
-          <Field label="Needs fields" hint="Names, separated by commas; the button waits for them">{(id) => <TextInput id={id} value={(c.requires ?? []).join(", ")}
-            onChange={(e) => onChange({ ...c, requires: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />}</Field>
+          {others.length > 0 ? <fieldset className="cc-app-multi"><legend>Waits for <span className="cc-none">(the button stays off until these are filled in)</span></legend>
+            {others.map((x) => <label key={x.name} className="st-check-line"><input type="checkbox" checked={(c.requires ?? []).includes(x.name!)}
+              onChange={(e) => onChange({ ...c, requires: e.target.checked ? [...(c.requires ?? []), x.name!] : (c.requires ?? []).filter((y) => y !== x.name) })} /> {x.label || x.name}</label>)}
+            {(c.requires ?? []).filter((n) => !others.some((x) => x.name === n)).map((n) => <p key={n} className="cc-app-err">{n} is not a field on this page.</p>)}</fieldset>
+            : <Field label="Needs fields" hint="Names, separated by commas; the button waits for them">{(id) => <TextInput id={id} value={(c.requires ?? []).join(", ")}
+              onChange={(e) => onChange({ ...c, requires: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />}</Field>}
           {a.kind !== "go_page" && <Field label="Message when done" hint="May use {field}">{(id) => <TextInput id={id} value={a.success ?? ""} onChange={(e) => setA({ success: e.target.value })} />}</Field>}
           {a.kind !== "go_page" && <Field label="Ask first" hint={a.kind === "delete_record" ? "Such as: Delete this order? It cannot be undone." : "A question asked before it runs; empty: none"}>{(id) =>
             <TextInput id={id} maxLength={300} value={c.confirm ?? ""} onChange={(e) => onChange({ ...c, confirm: e.target.value || undefined })} />}</Field>}
+          {(a.kind === "run_agent" || a.kind === "create_record" || a.kind === "update_record") && <label className="st-check-line cc-app-check"><input type="checkbox" checked={!!c.show_outputs}
+            onChange={(e) => onChange({ ...c, show_outputs: e.target.checked || undefined })} /> Show the values it gives back under the message</label>}
           {a.kind !== "go_page" && <Field label="After it works" hint="Clearing stops the same thing being sent twice">{(id) => <Select id={id} value={c.after ?? "clear"}
             onChange={(e) => onChange({ ...c, after: e.target.value === "keep" ? "keep" : undefined })}
             options={[{ value: "clear", label: "Clear the page's fields" }, { value: "keep", label: "Keep what was typed" }]} />}</Field>}
@@ -841,18 +950,41 @@ function ComponentEditor({ api, c, pages, types, actions, others = [], onChange 
           <RunsOn api={api} pool={a.pool ?? ""} runner={a.runner ?? ""} onChange={(x) => setA(x)} />
           </div>}
         {a.kind === "run_agent" && <ButtonInputs key={a.agent ?? ""} api={api} agent={a.agent ?? ""} value={a.inputs} onChange={(x) => setA({ inputs: x })} />}
-        {a.kind === "create_record" && <div className="cc-grid2">
-          <Field label="Entity">{(id) => <TextInput id={id} value={a.entity ?? ""} onChange={(e) => setA({ entity: e.target.value })} />}</Field>
-          <JsonField label="Values" hint='Field to value, such as {"name": "{customer}"}' value={a.values} onChange={(x) => setA({ values: x })} /></div>}
+        {a.kind === "create_record" && <div>
+          <EntityPicker value={a.entity ?? ""} entities={entities} onChange={(x) => setA({ entity: x })} />
+          <ValuesEditor label="Values" entity={a.entity} entities={entities} refs={refList} value={a.values} onChange={(x) => setA({ values: x })} /></div>}
         {a.kind === "add_queue_item" && <div className="cc-grid2">
           <Field label="Work queue">{(id) => <TextInput id={id} value={a.queue ?? ""} onChange={(e) => setA({ queue: e.target.value })} />}</Field>
           <JsonField label="Item data" value={a.data} onChange={(x) => setA({ data: x })} /></div>}
         {(a.kind === "update_record" || a.kind === "delete_record") && <div className="cc-grid2">
-          <Field label="Entity">{(id) => <TextInput id={id} value={a.entity ?? ""} onChange={(e) => setA({ entity: e.target.value })} />}</Field>
-          <Field label="Record" hint="Its id, from a field: such as {order_id}">{(id) => <TextInput id={id} value={a.record ?? ""} onChange={(e) => setA({ record: e.target.value })} />}</Field>
-          {a.kind === "update_record" && <JsonField label="New values" hint='Only the fields to change, such as {"status": "{status}"}' value={a.values} onChange={(x) => setA({ values: x })} />}</div>}
+          <EntityPicker value={a.entity ?? ""} entities={entities} onChange={(x) => setA({ entity: x })} />
+          <Field label="Record" hint={row ? "This row's record is {row_id}" : "Its id, from a field: such as {order_id}"}>{(id) => <TextInput id={id} value={a.record ?? ""} onChange={(e) => setA({ record: e.target.value })} />}</Field>
+          {a.kind === "update_record" && <ValuesEditor label="New values" hint="Only the fields to change" entity={a.entity} entities={entities} refs={refList} value={a.values} onChange={(x) => setA({ values: x })} />}</div>}
+        {a.kind === "start_workflow" && <div>
+          <AgentChoice api={api} label="Workflow" only=".process.json" value={a.workflow ?? ""} onChange={(x) => setA({ workflow: x })} />
+          <Field label="Reference" hint="Optional: how the run is found again, such as {order_number}">{(id) => <TextInput id={id} list={refsId} value={a.reference ?? ""} onChange={(e) => setA({ reference: e.target.value })} />}</Field>
+          <JsonField label="Start data" hint='Field to value, such as {"order": "{order_number}"}' value={a.data} onChange={(x) => setA({ data: x })} /></div>}
+        {a.kind === "send_document" && <div>
+          <ProcessChoice api={api} value={a.process ?? ""} onChange={(x) => setA({ process: x })} />
+          <Field label="The file" hint={fileFields.length ? "A file field of this page" : "Add a file field to the page first"}>{(id) =>
+            <Select id={id} value={(a.file ?? "").replace(/^\{|\}$/g, "")} onChange={(e) => { const f = fileFields.find((x) => x.name === e.target.value);
+              setA({ file: e.target.value ? "{" + e.target.value + "}" : "", bucket: f?.bucket ?? "" }); }}
+              options={[{ value: "", label: "Choose a file field" }, ...fileFields.map((x) => ({ value: x.name!, label: x.label || x.name! }))]} />}</Field></div>}
+        {a.kind === "answer_task" && <div>
+          <Field label="Task" hint={row ? "The task's id, such as {row_task}" : "The task's id, from a field, such as {task_id}"}>{(id) =>
+            <TextInput id={id} list={refsId} value={a.task ?? ""} onChange={(e) => setA({ task: e.target.value })} />}</Field>
+          <Field label="Answer">{(id) => <Select id={id} value={["approved", "rejected", "submitted"].includes(a.outcome ?? "") ? a.outcome! : a.outcome ? "other" : ""}
+            onChange={(e) => setA({ outcome: e.target.value === "other" ? "{" + (others[0]?.name ?? "answer") + "}" : e.target.value })}
+            options={[{ value: "", label: "Choose" }, { value: "approved", label: "Approve" }, { value: "rejected", label: "Reject" }, { value: "submitted", label: "Submit the form" },
+              { value: "other", label: "From a field ({field})" }]} />}</Field>
+          {a.outcome && !["approved", "rejected", "submitted"].includes(a.outcome) && <Field label="Field with the answer" hint="It holds approved or rejected">{(id) =>
+            <TextInput id={id} list={refsId} value={a.outcome ?? ""} onChange={(e) => setA({ outcome: e.target.value })} />}</Field>}
+          <Field label="Comment" hint="Optional, may use {field}">{(id) => <TextInput id={id} list={refsId} value={a.comment ?? ""} onChange={(e) => setA({ comment: e.target.value })} />}</Field>
+          <p className="cc-appb-note">The task is answered as the person who presses the button, and only if it is theirs to answer. Embed links cannot answer tasks.</p></div>}
         {a.kind === "open_link" && <Field label="Address" hint="https://..., may use {field}; opens in a new tab">{(id) =>
           <TextInput id={id} value={a.url ?? ""} onChange={(e) => setA({ url: e.target.value })} />}</Field>}
+        <datalist id={refsId}>{refList.map((f) => <option key={f} value={"{" + f + "}"} />)}</datalist>
+        <p className="cc-appb-note">To call a saved connection, run an agent: agents call connections on runners, where their secrets are kept.</p>
         {(actions ?? []).some((x) => x.unavailable) && <p className="cc-appb-note">Not available here yet: {(actions ?? []).filter((x) => x.unavailable)
           .map((x) => x.label + " (" + x.unavailable + ")").join("; ")}.</p>}
         {a.kind === "go_page" && <Field label="Page">{(id) => <Select id={id} value={a.page ?? ""} onChange={(e) => setA({ page: e.target.value })}
@@ -947,58 +1079,6 @@ function AppVersions({ api, app, onClose, onRestored }: { api: CrApi; app: AppIn
           {changes.length > 0 && <ul className="cc-app-changes">{changes.map((t, i) => <li key={i}>{t}</li>)}</ul>}
         </div>}
       </>}
-    </Dialog>
-  );
-}
-
-/**
- * An app's embed links (G68): each names the sites that may show the app in a frame; its key is shown once. The
- * chat app package puts the link in a tab of a chat tool.
- */
-function EmbedLinks({ api, app, onClose, onNotice }: { api: CrApi; app: AppInfo; onClose: () => void; onNotice: (t: string) => void }) {
-  const [list, setList] = useState<AppEmbed[] | null>(null);
-  const [v, setV] = useState({ name: "", origins: "" });
-  const [made, setMade] = useState<AppEmbed & { key: string; path: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => { api.appEmbeds(app.id).then(setList, (e) => setError(message(e))); }, [api, app.id]);
-  useEffect(() => { load(); }, [load]);
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const make = () => api.makeAppEmbed(app.id, { name: v.name.trim(), origins: v.origins.split(/[\s,]+/).filter(Boolean) })
-    .then((r) => { setMade(r); setV({ name: "", origins: "" }); setError(null); load(); }, (e) => setError(message(e)));
-  const remove = (e: AppEmbed) => api.deleteAppEmbed(app.id, e.id).then(() => { onNotice("Removed the embed link " + e.name + "; pages using it stop working."); load(); }, (x) => setError(message(x)));
-  const chat = () => made && api.chatPackage(app.id, made.id, made.key, origin).then((blob) => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = app.name.replace(/[^A-Za-z0-9 _-]/g, "") + " chat app.zip"; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  }, (e) => setError(message(e)));
-  return (
-    <Dialog open title={"Embed links for " + app.name} width={760} onClose={onClose} footer={<Button kind="plain" onClick={onClose}>Close</Button>}>
-      {error && <p className="st-alert" role="alert">{error}</p>}
-      <p className="cc-none">An embed link shows this app inside another site (a CRM, a service desk, a chat tool, an intranet) without signing in.
-        Whoever has the link can use the app, with the rights of its publisher, so make one only for what that site's users may do.
-        Add fields to the link's query to fill them in, such as ?customer=ACME.</p>
-      {made && <div className="cc-list-bulk" role="status">
-        <span>The link for {made.name}, shown this once: copy it now.</span>
-        <TextInput readOnly mono aria-label="Embed link" value={origin + made.path} onFocus={(e) => e.currentTarget.select()} />
-        <Button kind="secondary" onClick={chat} title="A package that adds the link as a tab in a chat tool that takes app packages">Chat app package</Button>
-        <Button kind="plain" onClick={() => setMade(null)}>Done</Button>
-      </div>}
-      <table className="cc-list-table" aria-label="Embed links">
-        <thead><tr><th scope="col">Link</th><th scope="col">Sites</th><th scope="col">Made</th><th scope="col">Last used</th><th scope="col"><span className="st-sr">Remove</span></th></tr></thead>
-        <tbody>
-          {(list ?? []).map((e) => <tr key={e.id} className="is-static"><td>{e.name}</td><td className="cc-clip" title={e.origins.join(" ")}>{e.origins.join(" ")}</td>
-            <td>{when(e.created)}</td><td>{e.last_used ? when(e.last_used) : "Never"}</td>
-            <td><Button kind="plain" aria-label={"Remove " + e.name} onClick={() => remove(e)}>Remove</Button></td></tr>)}
-          {list && !list.length && <tr className="is-static"><td colSpan={5} className="cc-none">No embed links yet.</td></tr>}
-        </tbody>
-      </table>
-      <h3 className="cc-log-title">New embed link</h3>
-      <div className="cc-grid2">
-        <Field label="Name">{(id) => <TextInput id={id} value={v.name} maxLength={80} placeholder="CRM account page" onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
-        <Field label="Sites that may show it" hint="https:// addresses, separated by spaces; *. for every subdomain">{(id) =>
-          <TextInput id={id} value={v.origins} placeholder="https://crm.acme.example https://*.intranet.acme.example" onChange={(e) => setV({ ...v, origins: e.target.value })} />}</Field>
-      </div>
-      <p><Button kind="primary" disabled={!v.name.trim() || !v.origins.trim()} onClick={make}>Make the link</Button></p>
     </Dialog>
   );
 }

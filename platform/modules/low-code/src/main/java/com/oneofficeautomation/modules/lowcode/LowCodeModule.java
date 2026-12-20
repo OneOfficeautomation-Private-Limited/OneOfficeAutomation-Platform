@@ -104,6 +104,12 @@ public final class LowCodeModule implements CommandCenterModule {
             if (m.equals("GET") && seg.length == 0) out = Map.of("apps", apps.list(u, "1".equals(q.get("mine"))));
             else if (m.equals("POST") && seg.length == 0) out = apps.save(u, null, ctx.jsonBody(ex), ip);
             else if (m.equals("GET") && route.equals("registry")) out = apps.registry().describe();
+            // A10b: the Document Automation processes an app maker may send documents to (empty when that module is off)
+            else if (m.equals("GET") && route.equals("document-processes")) {
+                ctx.require(u, "apps.manage", "make apps");
+                com.oneofficeautomation.controlroom.module.SharedServices.DocumentIntake di = ctx.service(com.oneofficeautomation.controlroom.module.SharedServices.DocumentIntake.class);
+                out = Map.of("processes", di == null ? List.of() : di.processes(u));
+            }
             else if (m.equals("POST") && route.equals("import")) out = transfer.importApp(u, ctx.jsonBody(ex), ip);
             else if (m.equals("GET") && seg.length == 1) out = apps.get(u, seg[0], "1".equals(q.get("draft")));
             else if (m.equals("PUT") && seg.length == 1) out = apps.save(u, seg[0], ctx.jsonBody(ex), ip);

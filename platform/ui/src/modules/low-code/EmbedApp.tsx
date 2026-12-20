@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import type { AppApi } from "./Apps";
+import { recordsParams, type RecordsQuery } from "./consoleApi";
 import { AppView } from "./Apps";
 
 /**
- * /embed/<link id>#k=<key> (gap G68): an app shown inside another site (Salesforce, ServiceNow, Teams, an intranet).
+ * /embed/<link id>#k=<key> (gap G68): an app shown inside another site (a CRM, a service desk, a chat tool, an intranet).
  * Nobody signs in: the key from the URL's fragment goes with each call as X-OOA-Embed-Key, and only the four embed
  * calls accept it. The page's query fills the app's fields, so the host page can pass the record the person is on
  * (?customer=ACME).
@@ -36,8 +37,19 @@ export class EmbedApi implements AppApi {
     if (!res.ok) throw new Error(data.error?.message ?? res.statusText ?? "Upload failed");
     return { path: data.path ?? "", name: data.name ?? file.name, bytes: data.bytes ?? file.size };
   }
-  appRecords(_app: string, component: string, q = "") {
-    return this.call<Awaited<ReturnType<AppApi["appRecords"]>>>("GET", "records/" + encodeURIComponent(component) + (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : ""));
+  appRecords(_app: string, component: string, query: RecordsQuery = {}) {
+    return this.call<Awaited<ReturnType<AppApi["appRecords"]>>>("GET", "records/" + encodeURIComponent(component) + recordsParams(query));
+  }
+  /** A11: a row button pressed on one record of a list. */
+  appActRow(_app: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>) {
+    return this.call<Awaited<ReturnType<AppApi["appAct"]>>>("POST", "act", { component, row_button: rowButton, record, fields });
+  }
+  /** A11: a list as CSV, when its maker allowed it. */
+  async appRecordsCsv(_app: string, component: string, query: RecordsQuery = {}) {
+    const res = await this.fetcher("/api/embed/" + encodeURIComponent(this.id) + "/records/" + encodeURIComponent(component) + "/csv" + recordsParams(query),
+      { credentials: "omit", headers: { "X-OOA-Embed-Key": this.key } });
+    if (!res.ok) { let m = res.statusText; try { m = (JSON.parse(await res.text()) as Err).error?.message ?? m; } catch { /* not JSON */ } throw new Error(m || "Export failed"); }
+    return res.blob();
   }
 }
 

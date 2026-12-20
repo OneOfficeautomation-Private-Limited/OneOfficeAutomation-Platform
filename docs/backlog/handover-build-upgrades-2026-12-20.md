@@ -10,7 +10,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A10 done, see 1.2. No PR yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **Apps finished 20 Dec** (A1-A25 and A10b, see 1.2). PR to master open; merge needs the owner's OK. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
@@ -89,9 +89,32 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
     first (owner decision). "Ask first": a question asked in place before the button runs (confirm, up to 300
     characters). A link result opens in a new tab and stays as a link in the Result part. Tests: low-code 37/37, UI
     918/918; checked on the local server (delete with its question, link with {inv} filled in).
-- Not started (UI): A11
-  records options, A12 access picker, A13 folders tree, A14 export/import/versions/usage menu items, A15 embed
-  settings, A16 "My apps" under Run, A17 start choices, A18-A22, A25.
+- **Finished 20 Dec, in one batch (owner: "fix all, test and check in in one go"):**
+  - A10b: three more button actions through services the kernel publishes (new
+    `control-room/.../module/SharedServices.java`; a module asks `ctx.service(Type)` and gets null when the owner is
+    off, so no module depends on another): **Start a workflow** (orchestration offers `WorkflowStarter`; runs as the
+    publisher, start data and reference from {field}), **Send a document to a Document Automation process** (DA offers
+    `DocumentIntake`, the same code as the assistant's send tool; only files uploaded to this app are sent),
+    **Answer a Task inbox task** (the kernel offers `TaskAnswers`; runs as the person who pressed, never the publisher,
+    so only their own tasks; embed links refused). Calling a saved connection stays with agents (said under the list).
+    New route `GET apps/document-processes` for the builder's process list. Test `AppsSharedServicesTest.java`.
+  - A11 records lists: search, sortable columns, pages, CSV export, filters ({field} values), rows a page, order,
+    up to 10 row buttons per row ({row_id}, asked first when they have a question). Files `AppRecords.tsx`.
+  - A12 access: "Who may use it" and "Who may change it" pickers (people, teams, roles).
+  - A13 folders tree on the Apps list (folders saved with or without a leading / count the same); A14 Import app...,
+    Export and Usage... on each row; A15 embed links with expiry, "acts as" role and allowed fields (`AppAdmin.tsx`).
+  - A16 Run > My apps (`MyApps.tsx`): the live apps shared with the person.
+  - A17 Create app asks what to start from: blank, a data store entity, an agent's inputs, a Document Automation
+    process, or one of three templates (`AppStart.tsx`; shared pickers moved to `pickers.tsx`).
+  - A18 required fields marked with *; a button that waits says "Fill in X first". A19 numbers and dates in the app's
+    language. A20 outputs titled in the app's words; the field the server names in a refusal is marked until changed.
+  - A21 page width (narrow, standard, wide, whole window) and two columns, with "Full width" per part.
+  - A22 entity, field and value pickers in the builder. A25 app settings: accent colour (text colour worked out for
+    contrast), logo address, language, and the page to open after a button works.
+  - The address bug: going back and forward keeps the open app and its page.
+  - Checks: UI 926/926, contrast, tsc; Java low-code, orchestration and document-automation tests; browser at
+    1366x768 on the local test server (folders, two columns, accent, de-DE total 3.703,50, after-button page,
+    Create app from an entity, Run > My apps).
 
 ### 1.3 `feat/ai-blocks-upgrades` (B1-B23): files started
 `platform/modules/ai-services/src/main/java/.../ai/`:
