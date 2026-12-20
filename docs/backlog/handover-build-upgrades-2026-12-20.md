@@ -9,7 +9,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
-| `feat/build-upgrades` | master b9310aaf | **Done:** B5 sentence-case page names (commit 4e519a8f). This handover and the review file. |
+| `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
 | `feat/apps-upgrades` | master b9310aaf | **WIP** (85f6a4dd): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
@@ -75,15 +75,15 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
 
 | Run | Result | Why / next step |
 |---|---|---|
-| PR #119 (`feat/build-upgrades`), first push | Failed: Windows "Build and run every test", in `:cli:test` | The action catalogue checksum (see 1.1). Fixed in the next commit; CI re-runs on the PR. Merge when green. |
+| PR #119 (`feat/build-upgrades`), first push | Failed: Windows "Build and run every test", in `:cli:test` | The action catalogue checksum (see 1.1). Fixed (f12de35a); the PR's CI and Security then passed and PR #119 was merged. The branch's own push run failed once in `:agent:compileJava` (stale cache, no error text) and passed when re-run. |
 | `feat/apps-upgrades`, `feat/ai-blocks-upgrades`, `feat/ideas-upgrades` | Failed (Windows build; Apps also the headless runner job) | Expected: unfinished code, never compiled. Fix while finishing each track. |
-| `tests/command-unit-tests` after merging PR #118 | Failed: PostgreSQL job, `:control-room:compileTestJava` with `control-room` main taken from the build cache | The same code passed on the PR. Looks like a stale cache; the failed job was re-run (attempt 2). If it fails again, compile `:control-room:compileTestJava` locally on that branch to see the error. |
+| `tests/command-unit-tests` after merging PR #118 | Failed: PostgreSQL job, `:control-room:compileTestJava` with `control-room` main taken from the build cache | The same code passed on the PR. Stale build cache: the re-run (attempt 2) passed. |
 
-CI tips: the job page hides most of the log; open the failed step to read it. Unauthenticated API calls are limited
+CI tips: a compile step that fails within a minute with no error text has so far always been a stale build cache; re-run the failed job. The job page hides most of the log; open the failed step to read it. Unauthenticated API calls are limited
 to 60 an hour, so poll the runs list every few minutes, not every run separately.
 
 ## 2. Suggested order
-1. `feat/build-upgrades`: run `./gradlew test`, fix any test that asserts an old page name, open a PR, merge when green.
+1. Done: `feat/build-upgrades` merged (PR #119). Start from master.
 2. One track at a time (Apps, then AI, then Ideas), each as its own PR: compile the WIP, finish the server side and
    its tests, then the screens. Defects (D) first inside each track.
 3. Shared items while doing the tracks: X1 one list pattern (use `components/useListState.ts`, sticky Actions, as on
