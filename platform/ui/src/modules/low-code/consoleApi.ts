@@ -6,7 +6,9 @@ import type { CrError } from "../../api/cr";
  * to CrApi when this file is loaded (its pages import it), so the kernel's client (api/cr.ts) carries no module's calls.
  */
 export type AppEmbed = { id: string; app_id: string; name: string; origins: string[]; created: string; created_by?: string; last_used?: string | null };
-export type AppInfo = { id: string; name: string; description?: string | null; audience: string[]; published_by: string; updated?: string; definition?: AppDefinition; can_edit?: boolean };
+export type AppInfo = { id: string; name: string; description?: string | null; audience: string[]; published_by: string; updated?: string; definition?: AppDefinition; can_edit?: boolean;
+  /** A13: the folder ("" at the top), draft or live, the published version (0 before the first) and button presses in the last 30 days. */
+  folder?: string; status?: "draft" | "live"; version?: number; has_draft?: boolean; used_30d?: number; may_use?: string[]; updated_by?: string | null };
 export type DataEntity = { id: string; name: string; folder: string; description?: string | null; fields: DataField[]; records: number; updated?: string; updated_by?: string | null };
 export type DataRecord = { id: string; data: Record<string, unknown>; created?: string; created_by?: string | null; updated?: string; updated_by?: string | null };
 export type DataBucket = { id: string; name: string; folder: string; description?: string | null; max_mb: number; files: number; bytes: number };
@@ -15,7 +17,7 @@ export type AppDefinition = { pages: { id: string; title: string; components: Ap
 /** The business data store (G66): entities with typed fields and their records, and storage buckets of files. */
 export type DataField = { name: string; type: string; required?: boolean; unique?: boolean; choices?: string[] };
 export type AppComponent = { id: string; kind: string; text?: string; name?: string; label?: string; hint?: string; type?: string; required?: boolean; choices?: string[];
-  style?: string; requires?: string[]; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string };
+  style?: string; requires?: string[]; after?: "clear" | "keep"; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string };
 /** Low-code apps (G67): pages of components; a button's action is kept by the server, the browser sends only which button and the fields. */
 export type AppAction = { kind: string; agent?: string; runner?: string; pool?: string; inputs?: Record<string, unknown>; entity?: string; values?: Record<string, unknown>;
   queue?: string; data?: Record<string, unknown>; page?: string; success?: string };
@@ -27,6 +29,7 @@ declare module "../../api/cr" {
     saveApp(id: string | null, body: {
       name: string;
       description?: string;
+      folder?: string;
       audience: string[];
       definition: AppDefinition;
     }): Promise<AppInfo>;
@@ -39,8 +42,10 @@ declare module "../../api/cr" {
       path: string;
     }>;
     deleteAppEmbed(id: string, embed: string): Promise<void>;
-    /** A Teams app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
-    teamsPackage(id: string, embed: string, key: string, baseUrl: string): Promise<Blob>;
+    /** A chat app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
+    chatPackage(id: string, embed: string, key: string, baseUrl: string): Promise<Blob>;
+    /** A14: a copy of the app as a new draft, under the name given (the server picks "<name> (copy)" when empty). */
+    duplicateApp(id: string, name: string): Promise<AppInfo>;
     deleteApp(id: string): Promise<void>;
     appAct(id: string, component: string, fields: Record<string, unknown>): Promise<{
       run_id?: string;
@@ -49,6 +54,8 @@ declare module "../../api/cr" {
       page?: string;
       message?: string;
       outputs?: Record<string, unknown>;
+      /** A1: the data store entities the button changed; Records lists of them load again. */
+      refresh?: string[];
     }>;
     appRun(id: string, runId: string): Promise<{
       status: string;
@@ -99,22 +106,22 @@ declare module "../../api/cr" {
 
 CrApi.prototype.apps = async function () { return (await this.request<{ apps?: AppInfo[] }>("GET", "apps")).apps ?? []; };
 CrApi.prototype.app = function (id: string) { return this.request<AppInfo>("GET", "apps/" + encodeURIComponent(id)); };
-CrApi.prototype.saveApp = function (id: string | null, body: { name: string; description?: string; audience: string[]; definition: AppDefinition }) {
+CrApi.prototype.saveApp = function (id: string | null, body: { name: string; description?: string; folder?: string; audience: string[]; definition: AppDefinition }) {
   return this.request<AppInfo>(id ? "PUT" : "POST", "apps" + (id ? "/" + encodeURIComponent(id) : ""), body); };
 CrApi.prototype.appEmbeds = async function (id: string) { return (await this.request<{ embeds?: AppEmbed[] }>("GET", "apps/" + encodeURIComponent(id) + "/embeds")).embeds ?? []; };
 CrApi.prototype.makeAppEmbed = function (id: string, body: { name: string; origins: string[] }) { return this.request<AppEmbed & { key: string; path: string }>("POST", "apps/" + encodeURIComponent(id) + "/embeds", body); };
 CrApi.prototype.deleteAppEmbed = async function (id: string, embed: string) { await this.request("DELETE", "apps/" + encodeURIComponent(id) + "/embeds/" + encodeURIComponent(embed)); };
-/** A Teams app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
-
-CrApi.prototype.teamsPackage = async function (id: string, embed: string, key: string, baseUrl: string) {
-  const res = await this.fetcher(this.base + "apps/" + encodeURIComponent(id) + "/embeds/" + encodeURIComponent(embed) + "/teams", { method: "POST", credentials: "same-origin",
+/** A chat app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
+CrApi.prototype.chatPackage = async function (id: string, embed: string, key: string, baseUrl: string) {
+  const res = await this.fetcher(this.base + "apps/" + encodeURIComponent(id) + "/embeds/" + encodeURIComponent(embed) + "/chat-package", { method: "POST", credentials: "same-origin",
     headers: { "X-OOA-Request": "1", "Content-Type": "application/json" }, body: JSON.stringify({ key, base_url: baseUrl }) });
   if (!res.ok) { let d: { error?: CrError } = {}; try { d = JSON.parse(await res.text()); } catch { /* not JSON */ } throw new CrFailure(res.status, d.error ?? { code: "HTTP." + res.status, message: res.statusText || "Failed" }); }
   return res.blob();
 };
+CrApi.prototype.duplicateApp = function (id: string, name: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/duplicate", { name: name.trim() }); };
 CrApi.prototype.deleteApp = async function (id: string) { await this.request("DELETE", "apps/" + encodeURIComponent(id)); };
 CrApi.prototype.appAct = function (id: string, component: string, fields: Record<string, unknown>) {
-  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown> }>("POST", "apps/" + encodeURIComponent(id) + "/act", { component, fields }); };
+  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown>; refresh?: string[] }>("POST", "apps/" + encodeURIComponent(id) + "/act", { component, fields }); };
 CrApi.prototype.appRun = function (id: string, runId: string) { return this.request<{ status: string; outputs?: Record<string, unknown>; error?: string }>("GET", "apps/" + encodeURIComponent(id) + "/runs/" + encodeURIComponent(runId)); };
 CrApi.prototype.appRecords = function (id: string, component: string, q = "") {
   return this.request<{ records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string }[] }>("GET", "apps/" + encodeURIComponent(id) + "/records/" + encodeURIComponent(component) + (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : "")); };

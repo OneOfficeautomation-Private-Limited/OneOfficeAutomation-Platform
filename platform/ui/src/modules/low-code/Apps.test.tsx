@@ -5,7 +5,8 @@ import { HelpProvider } from "../../components";
 import { MENU_SECTIONS } from "../../shell/menu";
 import { Apps } from "./Apps";
 
-afterEach(cleanup);
+// the open app is kept in the address (A2): each test starts on the list
+afterEach(() => { cleanup(); history.replaceState(null, "", "#/apps"); });
 
 const definition = { pages: [{ id: "main", title: "Refunds", components: [
   { id: "h", kind: "heading", text: "Ask for a refund" },
@@ -121,5 +122,103 @@ describe("Apps", () => {
     const { api } = server([]);
     render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
     expect(await screen.findByText("No apps yet. Make one with Create app.")).toBeTruthy();
+  });
+
+  describe("upgrades of 20 Dec (A1-A5, A13, A14)", () => {
+    const more = [
+      { ...app, status: "live", version: 3, used_30d: 12, folder: "/Finance" },
+      { id: "app_2", name: "Credit check", description: "Check a customer's credit", audience: [], published_by: "cara", status: "draft", version: 0, used_30d: 0, folder: "" },
+      { id: "app_3", name: "Onboarding", description: "New staff", audience: [], published_by: "cara", status: "live", version: 1, used_30d: 4, folder: "/HR" }];
+    const saveDef = { pages: [{ id: "main", title: "Orders", components: [
+      { id: "c", kind: "input", name: "customer", label: "Customer", type: "text" },
+      { id: "save", kind: "button", label: "Save", action: { kind: "create_record", entity: "Requests" } },
+      { id: "list", kind: "records", entity: "Requests", title: "Requests" },
+      { id: "other", kind: "records", entity: "Invoices", title: "Invoices" }, { id: "r", kind: "result" }] }, { id: "two", title: "Second", components: [{ id: "t", kind: "text", text: "Page two" }] }] };
+    function server2() {
+      const calls: { method: string; url: string; body?: unknown }[] = [];
+      const f = (async (url: string, init: RequestInit) => {
+        const method = init.method ?? "GET";
+        const body = init.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ method, url, body });
+        const ok = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+        if (url === "/api/apps" && method === "GET") return ok({ apps: more });
+        if (url === "/api/apps/app_1" && method === "GET") return ok({ ...more[0], definition: saveDef });
+        if (url === "/api/apps/app_1/act") return ok({ record_id: "rec_2", message: "Saved.", refresh: ["Requests"] });
+        if (url.startsWith("/api/apps/app_1/records/")) return ok({ records: [], total: 0, fields: [{ name: "customer" }] });
+        if (url === "/api/apps/app_2/duplicate") return ok({ ...more[1], id: "app_9", name: body.name, status: "draft", definition: saveDef });
+        if (url === "/api/pools" || url === "/api/devices") return ok({ pools: [], devices: [] });
+        return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
+      }) as typeof fetch;
+      return { api: new CrApi("/api/", f), calls };
+    }
+    const rows = () => within(screen.getByRole("table", { name: "Apps list" })).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent);
+
+    it("searches by name or description, filters by status and folder, and sorts both ways (A13)", async () => {
+      const { api } = server2();
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
+      await screen.findByText("Credit check");
+      expect(rows()).toEqual(["Credit check", "Onboarding · /HR", "Refunds · /Finance"]);
+      fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "credit" } });
+      expect(rows()).toEqual(["Credit check"]);
+      fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "" } });
+      fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "live" } });
+      expect(rows()).toEqual(["Onboarding · /HR", "Refunds · /Finance"]);
+      fireEvent.change(screen.getByRole("combobox", { name: "Folder" }), { target: { value: "/HR" } });
+      expect(rows()).toEqual(["Onboarding · /HR"]);
+      fireEvent.click(screen.getByRole("button", { name: /Clear/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Used \(30 days\)/ }));
+      expect(rows()[0]).toBe("Credit check");
+      fireEvent.click(screen.getByRole("button", { name: /Used \(30 days\)/ }));
+      expect(rows()[0]).toBe("Refunds · /Finance");
+      expect(within(screen.getByRole("table", { name: "Apps list" })).getByText("Draft")).toBeTruthy();
+      expect(document.querySelectorAll("#cc-app-names option").length).toBe(3);
+    });
+
+    it("copies an app under a new name as a draft and opens the copy in the builder (A14)", async () => {
+      const { api, calls } = server2();
+      const notices: string[] = [];
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={(t) => notices.push(t)} /></HelpProvider>);
+      fireEvent.keyDown(await screen.findByRole("button", { name: "Actions for Credit check" }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Copy…" }));
+      const dialog = await screen.findByRole("dialog", { name: "Copy Credit check" });
+      const name = within(dialog).getByLabelText("Name of the copy") as HTMLInputElement;
+      expect(name.value).toBe("Credit check (copy)");
+      fireEvent.change(name, { target: { value: "Credit check India" } });
+      await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Copy and open" })); });
+      expect(calls.find((c) => c.url === "/api/apps/app_2/duplicate")!.body).toEqual({ name: "Credit check India" });
+      expect(await screen.findByRole("dialog", { name: "App Credit check India" })).toBeTruthy();
+      expect(notices).toContain("Made the draft Credit check India. Change it, then publish.");
+    });
+
+    it("keeps the open app and page in the address, refreshes its entity's lists after a button, and clears the fields (A1, A2, A5)", async () => {
+      const { api, calls } = server2();
+      history.replaceState(null, "", "#/apps?app=app_1&app_page=main");
+      render(<HelpProvider><Apps api={api} user={person([])} onNotice={() => {}} /></HelpProvider>);
+      const box = await screen.findByLabelText("Customer") as HTMLInputElement;
+      await screen.findByRole("table", { name: "Invoices" });
+      const fetched = (id: string) => calls.filter((c) => c.url.startsWith("/api/apps/app_1/records/" + id)).length;
+      expect([fetched("list"), fetched("other")]).toEqual([1, 1]);
+      fireEvent.change(box, { target: { value: "ACME" } });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
+      expect(await screen.findByText("Saved.")).toBeTruthy();
+      expect([fetched("list"), fetched("other")]).toEqual([2, 1]);
+      expect(box.value).toBe("");
+      fireEvent.click(screen.getByRole("tab", { name: "Second" }));
+      expect(location.hash).toBe("#/apps?app=app_1&app_page=two");
+      fireEvent.click(screen.getByRole("button", { name: "← Apps" }));
+      expect(location.hash).toBe("#/apps");
+    });
+
+    it("names no other vendor in the embed links and uses made-up addresses (A3)", async () => {
+      const { api } = server2();
+      const f = api as unknown as { appEmbeds: () => Promise<unknown[]> };
+      f.appEmbeds = async () => [];
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
+      fireEvent.keyDown(await screen.findByRole("button", { name: "Actions for Onboarding" }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Embed links…" }));
+      const dialog = await screen.findByRole("dialog", { name: "Embed links for Onboarding" });
+      expect(dialog.textContent).toMatch(/a CRM, a service desk, a chat tool, an intranet/);
+      expect(dialog.innerHTML).not.toMatch(/salesforce|servicenow|teams|force\.com|microsoft/i);
+    });
   });
 });
