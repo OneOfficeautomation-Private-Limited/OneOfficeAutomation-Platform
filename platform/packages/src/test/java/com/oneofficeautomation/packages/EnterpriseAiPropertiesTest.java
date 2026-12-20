@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Options and actions added to the enterprise application and AI toolkits:
- * Terminal, SAP, Active Directory, Salesforce, ServiceNow, Jira, Workday, Generative AI, Prompt Skills, AI agents,
+ * Terminal, SAP, Active Directory, Salesforce, ServiceNow, Jira, Workday, Generative AI, Prompt skills, AI agents,
  * work queues and insights. Fake services, a scripted terminal engine, captured SAP scripts and an in-memory directory.
  */
 class EnterpriseAiPropertiesTest {

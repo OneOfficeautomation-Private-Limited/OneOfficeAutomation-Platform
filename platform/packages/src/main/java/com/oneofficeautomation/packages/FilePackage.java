@@ -538,7 +538,7 @@ public final class FilePackage {
 
     /**
      * G2: "Copy Control Room file" with the repository path known only while the agent runs (from a
-     * variable). One CommandCenter checks the run's user may view the file's folder and records it in the Audit Trail.
+     * variable). One CommandCenter checks the run's user may view the file's folder and records it in the Audit trail.
      */
     @Action(id = "get_from_command_center", name = "Get file from One CommandCenter", category = "Files", timeoutSeconds = 120, capabilities = {"filesystem", "network"},
             description = "Copy a file kept in One CommandCenter (its Agents page, Files) to the runner, by its path there; the path may come from a variable. "

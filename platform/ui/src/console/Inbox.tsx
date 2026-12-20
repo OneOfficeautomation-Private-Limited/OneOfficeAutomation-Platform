@@ -86,7 +86,7 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   }, [api, tab, all]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const t = setInterval(() => { if (!open) load(); }, 30_000); return () => clearInterval(t); }, [load, open]);
-  // #/inbox?task=<id> (a run waiting for a person, in Agent Activity): that task opens once the list has it
+  // #/inbox?task=<id> (a run waiting for a person, in Agent activity): that task opens once the list has it
   const linkedTask = useRef(new URLSearchParams(location.hash.split("?")[1] ?? "").get("task"));
   useEffect(() => {
     const id = linkedTask.current;

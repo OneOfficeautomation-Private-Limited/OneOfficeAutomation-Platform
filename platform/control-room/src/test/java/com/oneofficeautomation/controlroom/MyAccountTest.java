@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * My account (13 Nov 2026 round 3, item 9, stage A), the user menu: a person sees their own profile, where they are
- * signed in (and signs out everywhere else, recorded in the Audit Trail), and the runners they work with.
+ * signed in (and signs out everywhere else, recorded in the Audit trail), and the runners they work with.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MyAccountTest {

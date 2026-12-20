@@ -46,7 +46,7 @@ const HELP: HelpTopic = { title: "Value",
     { name: "Minutes a run", text: "The manual minutes one successful run of the agent saves; (default) means it uses the default from Settings." },
     { name: "Change savings…", text: "Click an agent, or use its ⋯ menu, to set its own minutes saved, its own cost of an hour and the runs a month "
       + "expected; leave a box empty to use the default. Needs permission to set savings (or to put versions in production)." },
-    { name: "Its runs in Agent Activity", text: "Lists the agent's successful runs, the ones counted here." },
+    { name: "Its runs in Agent activity", text: "Lists the agent's successful runs, the ones counted here." },
     { name: "This year's goal", text: "A goal in hours or money for the year, with what is saved so far and where this pace ends by 31 December. "
       + "Set it with Set the goal…; needs permission to set savings." },
     { name: "By work queue", text: "Work done through a queue counts each item at the queue's minutes saved and cost of an hour, when they are set, instead of "
@@ -90,7 +90,7 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
   const agents = (v?.agents ?? []).filter((a) => !folder || a.bot_path.startsWith(folder + "/"));
   const agentMenu = (a: Agent) => [
     ...(canChange ? [{ key: "minutes", label: "Change savings…", onSelect: () => setEditing(a) }] : []),
-    { key: "runs", label: "Its runs in Agent Activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", status: "success", bot: a.bot_path }).toString(); } },
+    { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", status: "success", bot: a.bot_path }).toString(); } },
     ...(can("repo.view") ? [{ key: "open", label: "Open in Agents", onSelect: () => { location.hash = "#/automation?q=" + encodeURIComponent(name(a.bot_path)); } }] : []),
   ];
   const nums = (r: ValueRow) => <><td className="cc-num">{r.hours} h</td><td className="cc-num">{money(r.money)}</td><td className="cc-num">{r.run_hours} h</td><td className="cc-num">{perRunHour(r)}</td></>;

@@ -10,7 +10,7 @@ import java.util.*;
  * My account (13 Nov 2026 round 3, item 9, stage A), the user menu: a person's own profile, where they are signed
  * in, and the runners they work with. Everyone may see their own; nothing here needs a permission and nothing is stored
  * beyond what users, sessions, teams, licence seats and runners already hold. Signing out other sessions is recorded in
- * the Audit Trail.
+ * the Audit trail.
  */
 final class MyAccount {
     private final ControlRoom cr;
@@ -65,7 +65,7 @@ final class MyAccount {
         return out;
     }
 
-    /** Stage B2: the person's own default runner, chosen by them; recorded in the Audit Trail. */
+    /** Stage B2: the person's own default runner, chosen by them; recorded in the Audit trail. */
     void chooseDefault(ControlRoom.User u, String deviceId, String ip) {
         cr.require(u, "devices.choose_own", "choose your own runner");
         if (deviceId == null || deviceId.isBlank()) throw new OoaException("CR.BAD_INPUT", "Choose a runner");
@@ -86,7 +86,7 @@ final class MyAccount {
     Map<String, Object> connectKey(ControlRoom.User u, String ip) {
         cr.require(u, "devices.register_own", "connect your own computer");
         if (cr.platform.intSetting("runner_registration_open") == 0)
-            throw new OoaException("CR.REGISTRATION_CLOSED", "New runners cannot register now", "An administrator opens registrations in Settings > Runner Machines.");
+            throw new OoaException("CR.REGISTRATION_CLOSED", "New runners cannot register now", "An administrator opens registrations in Settings > Runner machines.");
         // RU-004: one key in play. Their earlier unused keys stop working now, so a package downloaded before cannot
         // register by surprise later; the answer says a key was replaced so they know to download again.
         Instant now = ControlRoom.now();

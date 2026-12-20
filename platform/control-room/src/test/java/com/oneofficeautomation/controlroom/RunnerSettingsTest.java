@@ -113,7 +113,7 @@ class RunnerSettingsTest {
         cr.platform.updateSettings(admin, Map.of("run_max_hours", 24), null);
     }
 
-    /** Phase 0.1: a settings change keeps the old and the new value in the Audit Trail; long details keep every key. */
+    /** Phase 0.1: a settings change keeps the old and the new value in the Audit trail; long details keep every key. */
     @SuppressWarnings("unchecked")
     @Test void auditKeepsOldAndNewValues() {
         cr.platform.updateSettings(admin, Map.of("lockout_minutes", 30), null);   // was the default, 15

@@ -9,14 +9,14 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
 /**
  * Monitor > Runner status (item 11, docs/research/input-help-check.md): every runner on its own page, not
  * squeezed into a side panel of Overview. Its state, what it is running, why it needs attention, its load and version;
- * Runner Machines is where runners are managed.
+ * Runner machines is where runners are managed.
  */
 const HELP: HelpTopic = { title: "Runner status", about: "How every runner is doing now: online or not, what it runs, and what needs a look.",
   items: [
     { name: "Status", text: "Online, Offline, Out of service (taken out for maintenance) or Switched off." },
     { name: "Needs attention", text: "Why a runner needs a look: offline, out of service, over a limit or its OneRunner out of date." },
     { name: "Only those needing attention", text: "Shows just the runners with something to look at." },
-    { name: "Runner Machines", text: "Where runners are added, changed, switched off and updated." },
+    { name: "Runner machines", text: "Where runners are added, changed, switched off and updated." },
   ] };
 
 const STATE = (d: Runner) => d.status === "disabled" ? ["Switched off", "disabled"] : d.maintenance ? ["Out of service", "pending"]

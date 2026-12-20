@@ -13,7 +13,7 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
  * runner, when runners are busy (weekday by hour, in the viewer's time zone), busy hours per day, each runner's share
  * and current CPU and memory, and plain advice when runners are short or idle.
  * Review round 2 (1 Nov 2026): the period as a filter with the refresh icon, busy time under an hour in minutes, and each
- * runner on one line with its state as a pill; a row opens the runner on Runner Machines, with a menu per runner.
+ * runner on one line with its state as a pill; a row opens the runner on Runner machines, with a menu per runner.
  */
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -31,20 +31,20 @@ const HELP: HelpTopic = { title: "Runner capacity", about: "How much of your run
     { name: "Period", text: "Pick the last 24 hours, 7, 30 or 90 days, a month or dates you choose; every figure and chart covers that period. The page refreshes every minute." },
     { name: "Pool", text: "Only the runners of one runner pool, in every figure, chart and the table." },
     { name: "Export CSV", text: "Saves the table of runners for the period (and pool) as a CSV file, with CPU and memory." },
-    { name: "Online now, Offline now", text: "How many of the switched-on runners are connected now, and how many are not. Click either to open Runner Machines." },
+    { name: "Online now, Offline now", text: "How many of the switched-on runners are connected now, and how many are not. Click either to open Runner machines." },
     { name: "Schedules on", text: "How many schedules are switched on, and when the next one runs. Click it to open Schedules." },
     { name: "Of runner time in use", text: "The share of the switched-on runners' time spent running agents. At 80% or more, runs start to wait; "
       + "plain advice shows under the figures." },
     { name: "Busy", text: "The total time runners spent running agents, also shown as full-time people working 40 hours a week." },
     { name: "Waiting for a runner now", text: "Runs queued at this moment, how long runs waited for a runner on average, and the time within which 95% of them started. "
-      + "Click it to see the waiting runs in Agent Activity." },
+      + "Click it to see the waiting runs in Agent activity." },
     { name: "Most common errors on runners", text: "The errors that ended runs in the period, on any runner. Click an error to see those runs." },
     { name: "When runners are busy", text: "A heatmap by weekday and hour, in your time zone: darker means more of the runners' time in use. "
       + "Lighter hours suit new schedules." },
     { name: "Busy hours per day", text: "How many hours runners were busy on each day of the period (the last 31 days at most)." },
   ] };
 const HELP_RUNNERS: HelpTopic = { title: "Each runner", about: "Every runner's work in the period and how loaded it is now. "
-  + "Click a runner to open it on Runner Machines.",
+  + "Click a runner to open it on Runner machines.",
   items: [
     { name: "Status", text: "Online, Offline, Off, Out of service, or Busy (limit) when it is above the CPU or memory limit and takes no new work." },
     { name: "Pools", text: "The runner pools the runner belongs to." },
@@ -54,9 +54,9 @@ const HELP_RUNNERS: HelpTopic = { title: "Each runner", about: "Every runner's w
     { name: "CPU, Memory", text: "Its average and peak CPU and memory use over the period, kept every 5 minutes while it is online. "
       + "Empty before any were kept. How long they are kept is set in Settings (default 90 days)." },
     { name: "Average wait", text: "How long runs for this runner waited to start, on average." },
-    { name: "Now", text: "CPU and memory at this moment are on Runner status and Runner Machines." },
+    { name: "Now", text: "CPU and memory at this moment are on Runner status and Runner machines." },
     { name: "Busy (each runner)", text: "Hours spent running agents; on screens wider than 1440 px (Time in use gives the same as a share)." },
-    { name: "Actions (⋯)", text: "Open the runner on Runner Machines, or see its runs in Agent Activity." },
+    { name: "Actions (⋯)", text: "Open the runner on Runner machines, or see its runs in Agent activity." },
   ] };
 const pillOf = (d?: Runner) => !d || d.status === "disabled" ? "disabled" : d.status === "online" && !d.over_limit && !d.maintenance ? "active" : "failed";
 
@@ -150,7 +150,7 @@ export function Capacity({ api, user , title, tabs }: { api: CrApi; user: CrUser
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>{c.runners.map((r) => { const d = device(r.device_id); const nm = d ? d.nickname || d.name : r.name ? r.name + " (removed)" : "Removed runner"; const inPools = pools.filter((p) => p.devices.includes(r.device_id)).map((p) => p.name).join(", ");
               const open = () => { location.hash = "#/devices?runner=" + encodeURIComponent(r.device_id); };
-              return <tr key={r.device_id} className={d ? undefined : "is-static"} title={d ? "Open the runner on Runner Machines" : undefined} onClick={rowClick(() => { if (d) open(); })}>
+              return <tr key={r.device_id} className={d ? undefined : "is-static"} title={d ? "Open the runner on Runner machines" : undefined} onClick={rowClick(() => { if (d) open(); })}>
               <td title={d ? undefined : r.device_id}>{nm}</td>
               <td><span className={"cc-pill is-" + pillOf(d)}><span className="cc-pill-dot" />{stateOf(d)}</span></td>
               <td className="cc-clip cc-wide-only" title={inPools || undefined}>{inPools}</td>
@@ -163,7 +163,7 @@ export function Capacity({ api, user , title, tabs }: { api: CrApi; user: CrUser
               <td className={"cc-num" + ((r.cpu_peak ?? 0) >= 90 ? " cc-err" : "")} title={r.cpu_avg == null ? undefined : "Average " + r.cpu_avg + "%, peak " + r.cpu_peak + "%"}>{pct(r.cpu_avg, r.cpu_peak)}</td>
               <td className="cc-num cc-wide-only" title={r.mem_avg == null ? undefined : "Average " + r.mem_avg + "%, peak " + r.mem_peak + "%"}>{pct(r.mem_avg, r.mem_peak)}</td>
               <td className="cc-list-menu"><RowMenu label={"Actions for " + nm} items={[...(d ? [{ key: "open", label: "Open the runner", onSelect: open }] : []),
-                { key: "runs", label: "Its runs in Agent Activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", device: r.device_id }).toString(); } }]} /></td>
+                { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", device: r.device_id }).toString(); } }]} /></td>
             </tr>; })}
               {!c.runners.length && <tr className="is-static"><td colSpan={14} className="cc-none">{pool ? "No runners in this pool." : "No runners yet."}</td></tr>}</tbody>
           </table></div>

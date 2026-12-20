@@ -12,7 +12,7 @@ import java.util.*;
  * Administration tools for AI assistants (S3, 20 Nov 2026; docs/integration/one-chat-contract.md, section 3): what One
  * Chat (and later the OneChat service, through admin/tools and admin/actions) may offer as administration. Each tool is
  * done by the kernel's own method, so it checks exactly the permission the console page checks and writes the same
- * Audit Trail entries; a tool is offered only to people who have its permission. Look-ups (group admin_read, risk R0)
+ * Audit trail entries; a tool is offered only to people who have its permission. Look-ups (group admin_read, risk R0)
  * answer with a sentence and a small table; changes (admin_change, R2) and high-impact changes (admin_high, R3) say what
  * was done. Whether a group is offered at all, and whether it waits for a yes, is the assistant's settings' business.
  * The choices an input offers (people, schedules, runners, runs) are filled in for the person, so even a rules-only
@@ -55,12 +55,12 @@ final class AdminTools {
                     "runs.stop", List.of("stop run {run}", "stop the run {run}", "cancel run {run}", "stop a run"), "No: start the agent again if it is needed.", "#/activity"),
             new Def("runner_off", "admin_change", "R2", "Switch a runner off", "Switches a runner off: it takes no new work.",
                     "devices.manage", List.of("switch off runner {runner}", "disable runner {runner}", "take {runner} out of service", "switch a runner off"),
-                    "Yes: switch it on again in Runner Machines, or ask One Chat.", "#/devices"),
+                    "Yes: switch it on again in Runner machines, or ask One Chat.", "#/devices"),
             new Def("runner_on", "admin_change", "R2", "Switch a runner on", "Switches a runner on again, so it takes work.",
                     "devices.manage", List.of("switch on runner {runner}", "enable runner {runner}", "put {runner} back in service", "switch a runner on"),
                     "Yes: switch it off again.", "#/devices"),
             new Def("delete_person", "admin_high", "R3", "Delete a person",
-                    "Deletes a person's account: their sign-ins, API keys and team places go; the Audit Trail keeps their name. Refused while they still own schedules, triggers or other things.",
+                    "Deletes a person's account: their sign-ins, API keys and team places go; the Audit trail keeps their name. Refused while they still own schedules, triggers or other things.",
                     "users.manage", List.of("delete {person}", "remove {person}", "delete the account of {person}", "delete a person"), "No: it cannot be undone.", "#/users"));
 
     /** The tools this person may use now (their permissions decide), with each input's choices filled in for them. */
@@ -147,7 +147,7 @@ final class AdminTools {
             case "delete_person" -> {
                 String who = text(in, "person", null);
                 cr.deleteUser(u, who, ip);
-                yield said(who + " is deleted. The Audit Trail keeps their name.");
+                yield said(who + " is deleted. The Audit trail keeps their name.");
             }
             case "pause_schedule", "resume_schedule" -> {
                 String name = text(in, "schedule", null);

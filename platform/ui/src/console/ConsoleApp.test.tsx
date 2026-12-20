@@ -554,7 +554,7 @@ describe("rebuilt One CommandCenter console", () => {
       all.push(...entries());   // opening one closes the one before
     }
     expect(all).toEqual(["Agents", "Document Automation", "Apps", "AI building blocks", "Ideas",
-      "Agent Activity", "Workflow runs", "Start agents", "Work queues", "Task inbox", "Runners", "One Chat",
+      "Agent activity", "Workflow runs", "Start agents", "Work queues", "Task inbox", "Runners", "One Chat",
       "People", "Security", "Connections", "Shared data", "Agent ToolKits", "Platform",
       "Overview", "Operations", "Business", "Alerts", "AI governance"]);
     fireEvent.click(within(menu).getByRole("button", { name: "Monitor" }));   // the open one folds from its heading too
@@ -685,7 +685,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(menu).queryByRole("button", { name: "AI governance" })).toBeNull();
     fireEvent.click(within(menu).getByRole("button", { name: "Build" }));
     expect(within(menu).getByRole("button", { name: "Document Automation" })).toBeTruthy();   // now in Build (26 Nov 2026)
-    expect(within(menu).queryByRole("link", { name: "Model Connections" })).toBeNull();
+    expect(within(menu).queryByRole("link", { name: "Model connections" })).toBeNull();
     fireEvent.keyDown(screen.getByRole("button", { name: "Account: Vic Viewer" }), { key: "Enter" });
     await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Sign out" })); });
     expect(await screen.findByRole("form", { name: "Sign in" })).toBeTruthy();
@@ -695,7 +695,7 @@ describe("rebuilt One CommandCenter console", () => {
     const { api, endSession } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await screen.findByRole("button", { name: "Account: Asha Admin" });
-    await go("Runner Machines");
+    await go("Runner machines");
     endSession();   // timed out on the server, or signed out in another tab
     await act(async () => { await go("Environment locks"); });   // the next request is refused
     const form = await screen.findByRole("form", { name: "Sign in" });
@@ -732,10 +732,10 @@ describe("rebuilt One CommandCenter console", () => {
     location.hash = "";
   });
 
-  it("shows Agent Activity: a summary, In progress and Completed, filters, selected runs stopped or run again, columns, CSV", async () => {
+  it("shows Agent activity: a summary, In progress and Completed, filters, selected runs stopped or run again, columns, CSV", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.stop", "runs.start"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Agent Activity");
+    await go("Agent activity");
     const live = await screen.findByRole("table", { name: "Runs in progress" });
     expect(await within(live).findByText("Step 3 of 8: Open workbook")).toBeTruthy();   // the command's own name
     (document.activeElement as HTMLElement | null)?.blur();
@@ -801,7 +801,7 @@ describe("rebuilt One CommandCenter console", () => {
       return { ...r, runs: r.runs.map((x) => x.id === "r4" ? { ...x, healed_steps: 2 } : x) };
     };
     render(<ConsoleApp api={api} />);
-    await go("Agent Activity");
+    await go("Agent activity");
     const live = await screen.findByRole("table", { name: "Runs in progress" });
     expect(await within(live).findByText("Waiting for a person")).toBeTruthy();
     const task = within(live).getByRole("link", { name: "Task task_7 to be done" });
@@ -837,7 +837,7 @@ describe("rebuilt One CommandCenter console", () => {
   it("opens Scheduled from the summary: each schedule's next run, soonest first; selected ones turned off or run now", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "runs.start", "schedules.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Agent Activity");
+    await go("Agent activity");
     fireEvent.click(within(await screen.findByRole("group", { name: "Summary" })).getByText("Next scheduled: Invoice intake"));
     const list = await screen.findByRole("table", { name: "Scheduled runs" });
     await within(list).findByText("Nightly invoices");
@@ -903,7 +903,7 @@ describe("rebuilt One CommandCenter console", () => {
     // the latest runs; nothing to set up (queues, connections, rules and hours saved all exist)
     const latest = screen.getByRole("table", { name: "Latest runs" });
     expect(within(latest).getAllByRole("link", { name: "Invoice intake" })[0].getAttribute("href")).toBe("#/activity?run=r3");
-    // as in Agent Activity: its status pills, and a row opens the run
+    // as in Agent activity: its status pills, and a row opens the run
     expect(latest.querySelector(".cc-pill.is-failed")).toBeTruthy();
     fireEvent.click((within(latest).getAllByRole("row")[1] as HTMLTableRowElement).cells[3]);
     expect(location.hash).toMatch(/^#\/activity\?run=/);
@@ -916,7 +916,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(more).getByRole("link", { name: /^Runners/ }).getAttribute("href")).toBe("#/runner-status");
     expect(screen.queryByRole("list", { name: "Set up next" })).toBeNull();
     expect(screen.getByRole("link", { name: "Create alert rule" }).getAttribute("href")).toBe("#/alerts?new=1");
-    // the period, then a failure reason opens Agent Activity's Completed runs, filtered to it
+    // the period, then a failure reason opens Agent activity's Completed runs, filtered to it
     pickPeriod("Period", "Last 7 days");
     await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics?") && c.route.includes(dayStartParam(6)))).toBe(true));
     fireEvent.click(screen.getByRole("tab", { name: /^Failed runs/ }));
@@ -1135,7 +1135,7 @@ describe("rebuilt One CommandCenter console", () => {
     const notDone = screen.getByRole("table", { name: "Failed and denied" });
     expect(within(notDone).getByText("Runner PRABHU")).toBeTruthy();
     expect(within(notDone).getByText("run: r1")).toBeTruthy();
-    // a row opens the Audit Trail with its filters
+    // a row opens the Audit trail with its filters
     await act(async () => { fireEvent.click((within(notDone).getAllByRole("row")[1] as HTMLTableRowElement).cells[0]); });
     expect(location.hash).toContain("#/audit?");
     expect(location.hash).toContain("actor=adminA");
@@ -1168,7 +1168,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(heat).getByTitle("Sun 09:00 · not in the period").className).toBe("cc-heat-l0");
     pickPeriod("Period", "Last 30 days");
     await waitFor(() => expect(calls.some((c) => c.route.startsWith("analytics/capacity?") && c.route.includes(dayStartParam(29)))).toBe(true));
-    // a runner's state as a pill; its row opens the runner on Runner Machines
+    // a runner's state as a pill; its row opens the runner on Runner machines
     expect(within(a).getByText("Busy (limit)").closest(".cc-pill")!.className).toContain("is-failed");
     await act(async () => { fireEvent.click((a as HTMLTableRowElement).cells[3]); });
     expect(await screen.findByRole("dialog", { name: "Runner Runner A" })).toBeTruthy();
@@ -1578,15 +1578,15 @@ describe("rebuilt One CommandCenter console", () => {
     expect(location.hash).toBe("#/automation?q=Invoice%20intake");
     fireEvent.focus(search);
     fireEvent.change(search, { target: { value: "audit" } });
-    fireEvent.click(within(await screen.findByRole("listbox", { name: "Search results" })).getByRole("option", { name: /^Audit Trail/ }));
-    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Manage›Security›Audit Trail"));
+    fireEvent.click(within(await screen.findByRole("listbox", { name: "Search results" })).getByRole("option", { name: /^Audit trail/ }));
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "You are here" }).textContent).toBe("Manage›Security›Audit trail"));
     location.hash = "";
   });
 
   it("shows Runners: search in a chosen field, filters, settings for selected runners, out of service, details, pools", async () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "devices.manage", "pools.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
-    await go("Runner Machines");
+    await go("Runner machines");
     const list = await screen.findByRole("table", { name: "Runners list" });
     expect(await within(list).findByText("Runner B")).toBeTruthy();
     expect(within(list).getByText("Finance pool")).toBeTruthy();
@@ -1897,10 +1897,10 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "vault/my-value", body: { locker: "finance", name: "bank", attribute: "pin", value: "1234" } }));
   });
 
-  it("shows the Audit Trail: last 24 hours first, filters, a record in full, related records, export, history check", async () => {
+  it("shows the Audit trail: last 24 hours first, filters, a record in full, related records, export, history check", async () => {
     const { api, calls } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
-    await go("Audit Trail");
+    await go("Audit trail");
     const list = await screen.findByRole("table", { name: "Audit records" });
     // what happened in plain words beside its code, rows grouped by day, history checkpoints left out by default
     expect(await within(list).findByText("Created a user")).toBeTruthy();
@@ -2127,7 +2127,7 @@ describe("rebuilt One CommandCenter console", () => {
     const models = await within(sec).findByRole("group", { name: "Models people may choose" });
     fireEvent.click(within(models).getByRole("checkbox", { name: /llama/ }));
     fireEvent.change(within(sec).getByLabelText("Company instructions"), { target: { value: "Always name the run id." } });
-    fireEvent.click(within(within(sec).getByRole("group", { name: "Prompt Skills it may use" })).getByRole("checkbox", { name: /tone/ }));
+    fireEvent.click(within(within(sec).getByRole("group", { name: "Prompt skills it may use" })).getByRole("checkbox", { name: /tone/ }));
     expect(within(tabs).getByRole("tab", { name: /One Chat/ }).textContent).toContain("4");   // changed, not saved yet
     await act(async () => { fireEvent.click(within(sec).getByRole("button", { name: "Save One Chat" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "settings",
@@ -2230,7 +2230,7 @@ describe("rebuilt One CommandCenter console", () => {
     const list = await screen.findByRole("table", { name: "Schedules list" });
     expect(await within(list).findByText("Daily at 02:00 (Asia/Kolkata), not on India 2026")).toBeTruthy();
     expect(within(list).getByText("Pool Finance pool")).toBeTruthy();
-    // the last run says how it ended and opens in Agent Activity; one never run says so
+    // the last run says how it ended and opens in Agent activity; one never run says so
     const last = within(within(list).getByText("Nightly invoices").closest("tr")!).getByRole("link", { name: /Failed/ });
     expect(last.getAttribute("href")).toBe("#/activity?run=r7");
     expect(within(within(list).getByText("Hourly onboarding").closest("tr")!).getByText("Never")).toBeTruthy();
@@ -2771,7 +2771,7 @@ describe("rebuilt One CommandCenter console", () => {
     const { api } = fakeServer({ signedIn: admin });
     render(<ConsoleApp api={api} />);
     await screen.findByRole("navigation", { name: "One CommandCenter" });
-    await go("Model Connections");
+    await go("Model connections");
     await screen.findByRole("table", { name: "Model connections list" });
     fireEvent.click(screen.getAllByRole("button", { name: "Create connection" })[0]);
     const d = await screen.findByRole("dialog", { name: "Create model connection" });
@@ -2786,7 +2786,7 @@ describe("rebuilt One CommandCenter console", () => {
     const { api, calls } = fakeServer({ signedIn: { ...admin, permissions: [...admin.permissions, "skills.manage"] } as typeof admin });
     render(<ConsoleApp api={api} />);
     await screen.findByRole("navigation", { name: "One CommandCenter" });
-    await go("Model Connections");
+    await go("Model connections");
     const mc = await screen.findByRole("table", { name: "Model connections list" });
     expect(await within(mc).findByText("Masks personal data, Checks answers")).toBeTruthy();
     expect(within(mc).getByRole("img", { name: "90% of the budget" })).toBeTruthy();
@@ -2804,7 +2804,7 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Test connection" })); });
     expect(await within(d).findByText("Connected in 120 ms: pong")).toBeTruthy();
     fireEvent.click(within(d).getByRole("button", { name: "Cancel" }));
-    await go("Prompt Skills");
+    await go("Prompt skills");
     fireEvent.click(await within(await screen.findByRole("table", { name: "Skills list" })).findByText("summarise"));
     const sk = await screen.findByRole("dialog", { name: "summarise (v2)" });
     expect(within(sk).getByText("The prompt uses: text.")).toBeTruthy();

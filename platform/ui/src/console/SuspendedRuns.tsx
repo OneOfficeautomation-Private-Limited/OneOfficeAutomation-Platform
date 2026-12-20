@@ -4,7 +4,7 @@ import { Button, TextInput, PageError } from "../components";
 import { RefreshButton, rowClick, when } from "./ListParts";
 
 /**
- * Agent Activity > Suspended (gap G36, long-running agents): runs that ended for now to wait for a time, a Task inbox
+ * Agent activity > Suspended (gap G36, long-running agents): runs that ended for now to wait for a time, a Task inbox
  * task, a work item, another run or a call to their callback URL, with what each waits for and until when. A new run
  * carries on from the waiting step when the wait is over. People who may stop runs (runs.stop) resume one at once or
  * stop it (which cancels its wait), asked first; both are audited by One CommandCenter.
@@ -12,7 +12,7 @@ import { RefreshButton, rowClick, when } from "./ListParts";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const agentName = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 
-/** What a wait is for, in words (a wait from the waits list, or a run's waiting_for in Agent Activity). */
+/** What a wait is for, in words (a wait from the waits list, or a run's waiting_for in Agent activity). */
 export function waitsFor(w: Pick<RunWait, "kind" | "ref"> & { resume_at?: string | null }) {
   switch (w.kind) {
     case "time": return "A time: " + when(w.resume_at ?? w.ref ?? "");

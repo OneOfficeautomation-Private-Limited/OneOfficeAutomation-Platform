@@ -181,7 +181,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
 
 /** What to do with no runner, by what the person may do (G4): register their own, set runners up, or ask. */
 export function noRunnerWords(permissions: string[], canConnect: boolean): string {
-  if (permissions.includes("devices.manage")) return "No runner is set up for you yet. Make one your default runner in Manage > Users, or add yourself as a default user of a runner in Run > Runner Machines.";
+  if (permissions.includes("devices.manage")) return "No runner is set up for you yet. Make one your default runner in Manage > Users, or add yourself as a default user of a runner in Run > Runner machines.";
   if (canConnect || permissions.includes("devices.register_own")) return "No runner is set up for you yet. Use Connect to my computer below to make this computer your runner.";
   return "No runner is set up for you yet. Ask an administrator to give you one.";
 }

@@ -38,7 +38,7 @@ database, in containers, or as a multi-tenant service in several regions.
 
 | Role | What they do | Main part they use |
 | --- | --- | --- |
-| Agent builder (developer, citizen developer) | Designs, tests and debugs agents, forms, workflows and Prompt Skills; checks them in | OneAgentStudio |
+| Agent builder (developer, citizen developer) | Designs, tests and debugs agents, forms, workflows and Prompt skills; checks them in | OneAgentStudio |
 | Agent operator | Starts agents, watches runs, works on work-queue items | One CommandCenter console, One Chat |
 | Business user | Completes human tasks and approvals in workflows; starts agents they are allowed to run | Task inbox, One Chat |
 | Administrator | Manages people, roles, runners, vault, settings, licences, toolkits, model connections | One CommandCenter console, `ooa` command line |
@@ -52,7 +52,7 @@ database, in containers, or as a multi-tenant service in several regions.
 | Business applications (web, desktop, mainframe, SAP GUI) | Runner to application | What agents automate |
 | Cloud services (Microsoft 365, Google Workspace, Salesforce, ServiceNow, Jira, Slack, Workday, GitHub, AWS and others) | Runner to service (HTTPS) | Toolkit actions |
 | Databases (any JDBC source) | Runner to database | The Database toolkit |
-| Language model providers (OpenAI, Azure OpenAI, Anthropic, OpenAI-compatible, Hugging Face, Amazon Bedrock and SageMaker, Google Vertex AI) | Runner to provider | AI actions, AI agents, Prompt Skills |
+| Language model providers (OpenAI, Azure OpenAI, Anthropic, OpenAI-compatible, Hugging Face, Amazon Bedrock and SageMaker, Google Vertex AI) | Runner to provider | AI actions, AI agents, Prompt skills |
 | Identity provider (OpenID Connect or SAML 2.0) | Browser and One CommandCenter to provider | Single sign-on |
 | External vaults (HashiCorp Vault KV v2, Azure Key Vault, AWS Secrets Manager, CyberArk CCP) | One CommandCenter to vault | Credentials read at the moment of use |
 | Key stores for the master key (Azure Key Vault, AWS Secrets Manager, Google Secret Manager) | One CommandCenter at start | The vault master key |

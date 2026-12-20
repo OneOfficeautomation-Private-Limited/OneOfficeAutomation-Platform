@@ -65,7 +65,7 @@ The kernel finds it with `ServiceLoader` (the `Modules` registry), brings its ta
 with a `ModuleContext`. Without the module on the class path the kernel runs as before, without that feature.
 
 What a module asks the kernel for (`ModuleContext`): the tenant, the data folder, the database, the vault, active
-users, permission checks, folder access, vault folder access, system credentials, the Audit Trail, settings, the
+users, permission checks, folder access, vault folder access, system credentials, the Audit trail, settings, the
 outbound address check, agents' content and inputs, starting runs, a runner's runs, firing triggers, mailboxes, and
 the HTTP helpers its routes need.
 
@@ -82,7 +82,7 @@ What a module adds, in `start`:
 | Trigger kinds | `triggerKind(kind, label, rules)` | lists the kind, stores its settings as the module cleans them, and never polls it |
 | AI assistant tools | `mcpTools(tools)` | offers them through the MCP server before the agent tools |
 | Template content | `templatePart(part)` | asks the part to add to a shared bundle and to create its items on install |
-| A part of every run's job | `jobPart(key, part)` | puts it in the job under the key when a runner takes the run; a refusal fails the run before it starts (Prompt Skills) |
+| A part of every run's job | `jobPart(key, part)` | puts it in the job under the key when a runner takes the run; a refusal fails the run before it starts (Prompt skills) |
 | Requests before sign-in | `publicRoute(prefix, handler)` | sends `/api/{prefix}/...` to it; the module checks its own credential (low-code's embed key) |
 | A page other sites may frame | `embeddablePage(path, origins)` | serves the console page at `/{path}/{id}` with frame-ancestors from the module; an unknown id is 404 |
 | Runs that end | `onRunEnded(listener)` | tells it after the kernel's own follow-up (One Chat tells the chat at once) |
@@ -141,7 +141,7 @@ kernel, and feature modules plug into them through the contract:
 | --- | --- | --- |
 | P0 | Module map, boundary report (87 crossings on 7 Nov 2026), this record | done |
 | P1 | Module contract, `Modules` registry, schema 46 (`module_schema`), Document Automation moved out, CI `changes` job | done |
-| P2 | coe (automation ideas), ai-services (Prompt Skills, knowledge bases), low-code (apps, embed links, data store), one-chat moved out; contract grows job parts, public routes, embeddable pages, run-ended listeners, task stages, services (boundary crossings 81 -> 59) | done |
+| P2 | coe (automation ideas), ai-services (Prompt skills, knowledge bases), low-code (apps, embed links, data store), one-chat moved out; contract grows job parts, public routes, embeddable pages, run-ended listeners, task stages, services (boundary crossings 81 -> 59) | done |
 | P3 | testing (test sets; removed 26 Nov 2026 with Agent tests), governance (code analysis, policies, production approval), insights (analytics, dashboards, alerts), integration (Agent APIs, MCP server, Git sync), runner-management (pool auto-scaling); contract grows check-in listeners, the production gate, guardrails, repository changes, run requests, the no-runner hook; mixed tests move to the CLI's whole-product tests (boundary crossings 59 -> 26) | done |
 | P4 | orchestration: the workflow engine moves out; the Task inbox (`TaskInbox`) and `FlowFiles` stay the kernel's; contract grows the workflow engine hook (`WorkflowTasks`), definition checks, licence features and task notifications | done |
 | P5 | Toolkit groups in `platform/toolkits/<group>`, found with ServiceLoader (`ToolkitGroup`) instead of one list in `FirstPartyPackages`; One CommandCenter ships every group | done |

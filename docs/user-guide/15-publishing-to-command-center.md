@@ -173,7 +173,7 @@ When an administrator switches on approval before production (**Manage > Setting
 2. A second person with the approval right opens **Production approvals** in the **Manage ▾** menu of **Build >
    Automation** and clicks **Approve** (the version becomes live: "vn of <agent> is live.") or **Reject**, with an
    optional **Note**. You can **Withdraw** your own request.
-3. Nobody can decide their own request. Every step is in Audit Trail.
+3. Nobody can decide their own request. Every step is in Audit trail.
 
 Until then, runs keep using the version that was live before.
 
@@ -199,7 +199,7 @@ From One CommandCenter (details in the [Operators guide](05-operators-guide.md))
   webhooks.
 - **Work queues**: one run per work item.
 - **Workflow**: agents as stages beside people's tasks and approvals.
-- **Agent Activity** (**In progress** and **Completed**): follow and inspect every run, with the step timeline, the
+- **Agent activity** (**In progress** and **Completed**): follow and inspect every run, with the step timeline, the
   log, the variables and the error with its suggested fix.
 
 People can also start agents in their own words from [One Chat](16-one-chat.md).

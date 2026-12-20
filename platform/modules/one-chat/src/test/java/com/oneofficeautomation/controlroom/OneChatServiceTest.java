@@ -384,7 +384,7 @@ class OneChatServiceTest {
         cr.platform.updateSettings(admin, Map.of("chat_engine", "builtin"), null);
         assertEquals(403, callback("GET", "person", null, SERVICE_TOKEN, "default", jane).statusCode(), "the service is not chosen");
         assertEquals(200, callback("GET", "version", null, SERVICE_TOKEN, null, null).statusCode());
-        assertNotNull(db.one("SELECT seq FROM audit WHERE action = ? LIMIT ?", "onechat.callback_refused", 1), "refused callbacks are in the Audit Trail");
+        assertNotNull(db.one("SELECT seq FROM audit WHERE action = ? LIMIT ?", "onechat.callback_refused", 1), "refused callbacks are in the Audit trail");
     }
 
     @Test void eachAreaKeepsToItsList() throws Exception {
@@ -798,7 +798,7 @@ class OneChatServiceTest {
         assertEquals("default", sent.get("X-OOA-Tenant"));
         assertNull(sent.get("X-OOA-Person"), "One CommandCenter asks as itself: the person is gone");
         for (int i = 0; i < 100 && db.one("SELECT seq FROM audit WHERE action = ? AND object_id = ?", "onechat.person_forgotten", "leaver") == null; i++) Thread.sleep(100);
-        assertNotNull(db.one("SELECT seq FROM audit WHERE action = ? AND object_id = ?", "onechat.person_forgotten", "leaver"), "recorded in the Audit Trail");
+        assertNotNull(db.one("SELECT seq FROM audit WHERE action = ? AND object_id = ?", "onechat.person_forgotten", "leaver"), "recorded in the Audit trail");
         int before = (int) received.stream().filter(r -> "people/leaver".equals(r.get("path"))).count();
         Thread.sleep(8000);
         assertEquals(before, (int) received.stream().filter(r -> "people/leaver".equals(r.get("path"))).count(), "asked once only");
@@ -847,7 +847,7 @@ class OneChatServiceTest {
             String t = new PersonTokens(ctx).issue(ctx.activeUser("jane"), "chat", "s1", null);
             assertNotNull(new PersonTokens(ctx).check(t, "default"), "a new key, which every node then reads");
             assertNotEquals("not-readable-any-more", db.one("SELECT secret FROM onechat_keys WHERE id = ?", "person-token").get("secret"));
-            assertNotNull(db.one("SELECT seq FROM audit WHERE action = ?", "onechat.key_replaced"), "recorded in the Audit Trail");
+            assertNotNull(db.one("SELECT seq FROM audit WHERE action = ?", "onechat.key_replaced"), "recorded in the Audit trail");
         } finally { db.update("UPDATE onechat_keys SET secret = ? WHERE id = ?", before, "person-token"); }
     }
 }

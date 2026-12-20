@@ -56,12 +56,12 @@ public final class GlobalValuesPackage {
 
     /**
      * Changes a shared value (gap G30). In One CommandCenter the run's user needs Manage shared values, the value must
-     * fit the shared value's type, and the change is recorded in the Audit Trail; in Studio global-values.json in the
+     * fit the shared value's type, and the change is recorded in the Audit trail; in Studio global-values.json in the
      * workspace is changed. Only shared values that already exist can be changed.
      */
     @SuppressWarnings("unchecked")
     @Action(id = "set", name = "Set shared value", category = "Shared Global values", idempotent = true,
-            description = "Change a shared value that already exists. In One CommandCenter the user the run runs as needs permission to manage shared values; every change is recorded in the Audit Trail.",
+            description = "Change a shared value that already exists. In One CommandCenter the user the run runs as needs permission to manage shared values; every change is recorded in the Audit trail.",
             panel = "name, value | type")
     @Output(name = "value", description = "The value as stored.")
     public Map<String, Object> set(ActionContext ctx,

@@ -67,7 +67,7 @@ const COLUMNS: Column[] = [{ key: "type", label: "Type" }, { key: "status", labe
   { key: "by", label: "Modified by" }];
 const FROM_REPO = ["status", "version", "label", "analysis", "by"];
 const CLASS: Record<string, string> = { type: "st-col-type", changed: "st-col-changed" };
-const KINDS: [string, string][] = [["", "Type: Any"], ["folder", "Folders"], ["bot", "Agents"], ["process", "Workflows"], ["form", "Forms"], ["document", "Document types"], ["skill", "Prompt Skills"], ["script", "Scripts"], ["file", "Other files"]];
+const KINDS: [string, string][] = [["", "Type: Any"], ["folder", "Folders"], ["bot", "Agents"], ["process", "Workflows"], ["form", "Forms"], ["document", "Document types"], ["skill", "Prompt skills"], ["script", "Scripts"], ["file", "Other files"]];
 /** The Agents list's view, kept while the page is away (an agent is open) so closing the agent comes back to it. */
 type ListView = { folder: string; expanded: string[]; selected: string[]; kind: string };
 const listViews = new WeakMap<object, ListView>();

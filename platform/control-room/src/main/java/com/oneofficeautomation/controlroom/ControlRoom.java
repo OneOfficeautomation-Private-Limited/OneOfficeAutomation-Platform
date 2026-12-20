@@ -632,7 +632,7 @@ public final class ControlRoom {
     /**
      * Local recovery for a forgotten password, run from the console of One CommandCenter machine (`ooa reset-admin`):
      * gives the user a new one-time password, re-enables and unlocks the account, ends its sessions and records it in
-     * the Audit Trail. Only someone who can open the data folder can run it.
+     * the Audit trail. Only someone who can open the data folder can run it.
      */
     public String recoverUser(String username) {
         Map<String, Object> r = db.one("SELECT id, role FROM users WHERE username = ?", username);
@@ -1334,7 +1334,7 @@ public final class ControlRoom {
 
     /**
      * RU-066: a checked-in agent, workflow or form read by a running agent (Get file from One CommandCenter), never
-     * changed: its JSON text, as the run's user may view it (the folder's View access), recorded in the Audit Trail.
+     * changed: its JSON text, as the run's user may view it (the folder's View access), recorded in the Audit trail.
      * The version is the latest unless the step names one (production, a number or a label); the live production
      * version is given too, so an agent can check another is deployed.
      */
@@ -1410,13 +1410,13 @@ public final class ControlRoom {
     public Map<String, Object> registerDevice(String key, String name, String hostname, String os, String agentVersion, String ip) {
         if (platform.intSetting("runner_registration_open") == 0) {
             audit.record("agent:" + hostname, "device.register", "device", name, "registrations are closed in Settings", "failed", ip);
-            throw new OoaException("CR.REGISTRATION_CLOSED", "New runners cannot register now", "An administrator opens registrations in Settings > Runner Machines.");
+            throw new OoaException("CR.REGISTRATION_CLOSED", "New runners cannot register now", "An administrator opens registrations in Settings > Runner machines.");
         }
         return db.tx(() -> {
             Map<String, Object> k = key == null ? null : db.one("SELECT * FROM registration_keys WHERE key_hash = ?", Security.sha256(key));
             if (k == null || k.get("used_by") != null || Instant.parse(k.get("expires").toString()).isBefore(now())) {
                 audit.record("agent:" + hostname, "device.register", "device", name, null, "failed", ip);
-                throw new OoaException("CR.BAD_REGISTRATION_KEY", "The registration key is wrong, expired or already used", "Create a new key in One CommandCenter > Runner Machines.");
+                throw new OoaException("CR.BAD_REGISTRATION_KEY", "The registration key is wrong, expired or already used", "Create a new key in One CommandCenter > Runner machines.");
             }
             String deviceId = id("dev"), secret = Security.token(32);
             String nm = name == null || name.isBlank() ? hostname : name;
@@ -2045,7 +2045,7 @@ public final class ControlRoom {
                 requireToolkits(d, main, bundle);
                 custom = customToolkits.forJob(main, bundle);
                 files = repoFiles.forJob(main, String.valueOf(principal), role);
-                // what feature modules add to the job (Prompt Skills: the skills the agent names)
+                // what feature modules add to the job (Prompt skills: the skills the agent names)
                 for (Map.Entry<String, ModuleContext.JobPart> p : modules.jobParts.entrySet()) moduleParts.put(p.getKey(), p.getValue().forJob(main, bundle, String.valueOf(principal)));
             } catch (OoaException e) {
                 // a missing or forbidden file or skill fails the run before it starts, with the reason
@@ -2407,7 +2407,7 @@ public final class ControlRoom {
                 require(as, "runs.view", "see other runs");
                 Map<String, Object> r = db.one("SELECT r.id, r.bot_path, r.status, r.requested_by, r.run_as, r.created, r.started, r.finished, r.duration_ms, r.error, d.name AS device_name "
                         + "FROM runs r LEFT JOIN devices d ON d.id = r.device_id WHERE r.id = ?", job);
-                if (r == null || !folders.mayView(as, (String) r.get("bot_path"))) throw new OoaException("JOBS.NOT_FOUND", "There is no run '" + job + "' that " + as.username() + " may see", "Check the run id in Agent Activity; you see only runs you started or may manage.");
+                if (r == null || !folders.mayView(as, (String) r.get("bot_path"))) throw new OoaException("JOBS.NOT_FOUND", "There is no run '" + job + "' that " + as.username() + " may see", "Check the run id in Agent activity; you see only runs you started or may manage.");
                 out = jobRecord(r);
             }
             case "list_jobs" -> {
@@ -2427,7 +2427,7 @@ public final class ControlRoom {
             case "stop_job" -> {
                 if (runId.equals(job)) throw new OoaException("JOBS.SELF", "An agent cannot stop its own run this way", "Use the Stop agent step.");
                 Map<String, Object> r = db.one("SELECT bot_path, status FROM runs WHERE id = ?", job);
-                if (r == null || !folders.mayView(as, (String) r.get("bot_path"))) throw new OoaException("JOBS.NOT_FOUND", "There is no run '" + job + "' that " + as.username() + " may see", "Check the run id in Agent Activity; you see only runs you started or may manage.");
+                if (r == null || !folders.mayView(as, (String) r.get("bot_path"))) throw new OoaException("JOBS.NOT_FOUND", "There is no run '" + job + "' that " + as.username() + " may see", "Check the run id in Agent activity; you see only runs you started or may manage.");
                 if (!Set.of("queued", "running").contains(String.valueOf(r.get("status")))) out = Map.of("stopped", false, "status", r.get("status"));
                 else { control(as, job, "stop", null); out = Map.of("stopped", true, "status", "stopping"); }
             }
@@ -2530,7 +2530,7 @@ public final class ControlRoom {
      * Runs with filters (filter=active|progress|history|suspended, status, bot, device, user, source, kind, healed, q,
      * from, to: when the run was asked for, or for filter=history when it ended) and paging (offset, limit). Status, bot,
      * device, source and kind take one value or several as a comma
-     * list (tables and filters, item 2d). filter=progress is Agent Activity's In progress tab: queued and running runs
+     * list (tables and filters, item 2d). filter=progress is Agent activity's In progress tab: queued and running runs
      * and runs waiting for a person (status value waiting_person, Phase 3.7). Running runs carry their progress: steps
      * finished, total steps and the step running now; suspended runs carry what they wait for (waiting_for: kind, ref),
      * read for the whole page at once.

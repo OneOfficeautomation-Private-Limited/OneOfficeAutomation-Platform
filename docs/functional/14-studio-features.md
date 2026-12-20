@@ -365,7 +365,7 @@ Rules for Run from here and Run this step only:
 - **Connectors…** imports an OpenAPI, Swagger or Postman file as a custom connector, lists its operations (with a
   filter) and inserts a call step with its parameters filled from defaults.
 - Saved connections of the workspace can be listed, created, edited and deleted (secrets as vault references).
-- **Model Connections…** keeps Studio's own named model settings used by AI actions, Prompt Skills and the assistant.
+- **Model connections…** keeps Studio's own named model settings used by AI actions, Prompt skills and the assistant.
 
 ## 17. The assistant
 
@@ -412,7 +412,7 @@ listed. They work only while Studio runs ([document 04](04-schedules-and-trigger
 
 Forms (fields and their types), workflows (a diagram editor since 26 Nov 2026: step list, diagram, settings, Start and
 data, Who does what, Problems, Test run; see [06](06-workflows-and-human-tasks.md)), document
-intelligence (fields to extract), Prompt Skills (instructions, prompt, inputs, answer type, temperature), scripts and
+intelligence (fields to extract), Prompt skills (instructions, prompt, inputs, answer type, temperature), scripts and
 text files open in their own editors in the centre area, with Save and, for scripts, Run. Script and text files use the
 code editor of section 8 (colours for Python, PowerShell, JavaScript, VBScript, C#, VB.NET, SQL and JSON by file type).
 

@@ -7,7 +7,7 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Audit Trail (reviewed 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
+ * Manage > Audit trail (reviewed 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
  * (item types), action, person, result and object; a column chooser; a record's details with the changed values
  * and "more about this object" (related records); CSV export of the search; and the hash-chain check, which
  * shows whether history was edited (tamper evidence).
@@ -24,10 +24,10 @@ type Col = { key: string; label: string; cell: (a: AuditRecord) => string };
 /** Areas by the first part of the action (user.create is Users), with the mark and colour of their icon tile. */
 export const AREAS: [string, string, string, string][] = [["auth.", "Sign-ins", "In", "#2f6fde"], ["user.", "Users", "U", "#1d4ed8"], ["role.", "Roles", "Ro", "#475569"],
   ["team.", "Teams", "T", "#475569"], ["locker.", "Vault folders", "V", "#be185d"], ["vault.", "Credential vault", "V", "#be185d"], ["credential.", "Credentials", "V", "#be185d"],
-  ["repo.", "Agent Repository", "A", "#2f6fde"], ["lifecycle.", "Export and import", "A", "#2f6fde"], ["template.", "Templates", "A", "#2f6fde"], ["run.", "Runs", "R", "#0f766e"],
-  ["device.", "Runner Machines", "M", "#0e7490"], ["pool.", "Runner pools", "M", "#0e7490"], ["schedule.", "Schedules", "S", "#b45309"], ["trigger.", "Triggers", "S", "#b45309"],
+  ["repo.", "Agent repository", "A", "#2f6fde"], ["lifecycle.", "Export and import", "A", "#2f6fde"], ["template.", "Templates", "A", "#2f6fde"], ["run.", "Runs", "R", "#0f766e"],
+  ["device.", "Runner machines", "M", "#0e7490"], ["pool.", "Runner pools", "M", "#0e7490"], ["schedule.", "Schedules", "S", "#b45309"], ["trigger.", "Triggers", "S", "#b45309"],
   ["queue.", "Work queues", "Q", "#7c3aed"], ["dashboard.", "Dashboards", "D", "#0369a1"], ["alert.", "Alerts", "!", "#b91c1c"], ["settings.", "Settings", "Se", "#475569"],
-  ["license.", "Licenses", "L", "#475569"], ["apitask.", "Agent APIs", "P", "#1d4ed8"], ["apikey.", "API keys", "K", "#1d4ed8"], ["audit.", "Audit Trail", "H", "#475569"]];
+  ["license.", "Licenses", "L", "#475569"], ["apitask.", "Agent APIs", "P", "#1d4ed8"], ["apikey.", "API keys", "K", "#1d4ed8"], ["audit.", "Audit trail", "H", "#475569"]];
 /** What happened, in plain words; other actions fall back to their area and verb. */
 const WORDS: Record<string, string> = {
   "auth.login": "Signed in", "auth.logout": "Signed out", "auth.failed": "Sign-in refused", "user.create": "Created a user", "user.update": "Changed a user", "user.delete": "Deleted a user",
@@ -110,7 +110,7 @@ const COLS: Col[] = [
 ];
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, run and credential use, grouped by day. "
+const HELP: HelpTopic = { title: "Audit trail", about: "Every sign-in, change, run and credential use, grouped by day. "
   + "Records are chained by hashes, so any edit to history shows. Click a record to open it beside the list.",
   items: [
     { name: "Check history", text: "Checks the whole chain of records and says whether history is intact or where it was changed." },
@@ -127,7 +127,7 @@ const HELP: HelpTopic = { title: "Audit Trail", about: "Every sign-in, change, r
       + "The address keeps the period and filters, so a link or bookmark opens the same list." },
     { name: "Group by", text: "Puts the records of the page shown under a heading per action, user or object type, with a count; click a heading to fold it." },
     { name: "Columns", text: "Choose which columns the list shows, such as the address someone came from or the details; your choice is kept for next time." },
-    { name: "Export CSV", text: "Saves every record the filters find as a CSV file. The export is recorded in the Audit Trail too." },
+    { name: "Export CSV", text: "Saves every record the filters find as a CSV file. The export is recorded in the Audit trail too." },
     { name: "Actions (⋯)", text: "Open a record, find every record about the same object, or show the records from 5 minutes around it." },
   ] };
 const HELP_RECORD: HelpTopic = { title: "An audit record", about: "One record beside the list: what happened, who did it and from where, "
@@ -287,7 +287,7 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   return (
     <section className={"st-page cc-home cc-list cc-au" + (open ? " has-panel" : "")} aria-labelledby="cc-audit-title">
       <header className="cc-list-head">
-        <PageTitle id="cc-audit-title" name="Audit Trail" />
+        <PageTitle id="cc-audit-title" name="Audit trail" />
         <HelpButton topic={HELP} /><PageIntro k="page:audit" />
         {data && <span className="cc-list-count">{data.total} record{data.total === 1 ? "" : "s"} {f.around ? "within 5 minutes of " + hhmm(f.around) : rangeWords(range)}</span>}
         {check && <span className={"cc-pill is-" + (check.valid ? "success" : "failed")} role="status"><span className="cc-pill-dot" />{check.text}</span>}
@@ -303,7 +303,7 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
           <ChoiceFilter label="Area" value={choicesOf(f.area)} onChange={(v) => setFilter("area", choiceText(v))} options={AREAS.map(([value, label]) => ({ value, label }))} />
           <Button kind="plain" aria-expanded={more || !!f.actor || !!f.result} onClick={() => setMore(!more)}>{more ? "Fewer filters" : "More filters"}</Button>
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="Audit Trail tools">
+        <div className="cc-list-right" role="toolbar" aria-label="Audit trail tools">
           <GroupBy choices={AUDIT_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
           <Button kind="plain" onClick={() => setColumns(true)}>Columns</Button>
           <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
@@ -416,7 +416,7 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
           </ul>}
         </section>}
         <div className="cc-au-links">
-          {run && <a className="ui-btn ui-btn-secondary" href={"#/activity?run=" + encodeURIComponent(run)}>Open the run in Agent Activity</a>}
+          {run && <a className="ui-btn ui-btn-secondary" href={"#/activity?run=" + encodeURIComponent(run)}>Open the run in Agent activity</a>}
           {a.object_type && a.object_id && <Button kind="secondary" onClick={() => onSearch({ object_type: a.object_type!, object_id: a.object_id! }, { key: "any" })}>Every record about this {a.object_type}</Button>}
           {a.actor !== "system" && <Button kind="secondary" onClick={() => onSearch({ actor: a.actor }, { key: "custom", from: isoDay(a.ts), to: isoDay(a.ts) })}>Everything {a.actor.replace(/^agent:/, "")} did that day</Button>}
           <Button kind="secondary" onClick={() => onSearch({ around: a.ts })}>5 minutes around it</Button>

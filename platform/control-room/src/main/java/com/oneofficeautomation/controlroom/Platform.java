@@ -819,7 +819,7 @@ public final class Platform {
     // ===================== work queues =====================
 
     /**
-     * Saves checked settings in one transaction, with one Audit Trail entry that keeps each setting's old and new value:
+     * Saves checked settings in one transaction, with one Audit trail entry that keeps each setting's old and new value:
      * {setting: {was, now}} (a setting never saved before was its default).
      */
     private void write(User by, Map<String, Object> clean, String ip) {
@@ -843,7 +843,7 @@ public final class Platform {
         forgetSettings();
     }
 
-    /** Trace export's settings (Phase 4.11), checked by TraceExport (events.manage), saved with one Audit Trail entry. */
+    /** Trace export's settings (Phase 4.11), checked by TraceExport (events.manage), saved with one Audit trail entry. */
     void saveTraceExport(User by, Map<String, Object> clean, String ip) { write(by, clean, ip); }
 
     /** The AI gateway's default connection (Model names, connections.manage): a connection's name, or empty for the first by name. */
@@ -851,7 +851,7 @@ public final class Platform {
         cr.require(by, "connections.manage", "choose the default model connection");
         String n = name == null ? "" : name.trim();
         if (!n.isEmpty() && db.one("SELECT name FROM model_connections WHERE name = ?", n) == null)
-            throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + n + "'", "Choose one from the list, or create it under Model Connections first.");
+            throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + n + "'", "Choose one from the list, or create it under Model connections first.");
         write(by, Map.of("ai_default_connection", n), ip);
     }
 
@@ -2096,7 +2096,7 @@ public final class Platform {
         requireQueue(by, qid, "process", "validate work items in this queue");
         Map<String, Object> i = db.one("SELECT * FROM queue_items WHERE id = ? AND queue_id = ?", itemId, qid);
         if (i == null) throw notFound("Work item");
-        if (!"review".equals(i.get("status"))) throw new OoaException("CR.CONFLICT", "The item is not waiting for validation", "Reload Agent Activity: the run has moved on, so this action no longer applies.");
+        if (!"review".equals(i.get("status"))) throw new OoaException("CR.CONFLICT", "The item is not waiting for validation", "Reload Agent activity: the run has moved on, so this action no longer applies.");
         Map<String, Object> result = i.get("result") == null ? Map.of() : (Map<String, Object>) JsonLite.parse((String) i.get("result"));
         Map<String, Object> asked = result.get("validation") instanceof Map<?, ?> v && v.get("fields") instanceof Map<?, ?> f ? (Map<String, Object>) f : Map.of();
         if (Boolean.TRUE.equals(b.get("reject"))) {

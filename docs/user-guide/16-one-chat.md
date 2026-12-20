@@ -26,7 +26,7 @@ invoices for Acme", or ask "what are my runs?".
 - Anything that changes data shows you a summary first and waits for your **yes**.
 - The chat tells you when the run finishes, with its results, or why it failed. A failed run's message has a **Why
   did it fail?** button (section 2).
-- Every run started from chat shows in **Agent Runs** (source **chat**) and in the **One Audit Trail**, like any
+- Every run started from chat shows in **Agent Runs** (source **chat**) and in the **One Audit trail**, like any
   other run.
 
 ## 2. Use One Chat
@@ -56,7 +56,7 @@ you are being asked for values. A yes counts once: answering yes again does not 
 (or "my failed runs") for your five latest failed runs, each with its error code and its own button. The answer
 opens under the message: what the error code means and what to do, from the error catalogue, and, when AI is switched
 on and you have a model, a short explanation marked **AI-written**, made from the error and the run's last log lines
-with personal data masked. The same answer is in the run's details in Agent Activity. "My failed runs" belongs to
+with personal data masked. The same answer is in the run's details in Agent activity. "My failed runs" belongs to
 **Read runs and tasks**, like "what are my runs?".
 
 **Helpful or not.** Under each answer of the assistant and under a "Why did it fail?" answer, **Helpful** (thumbs up)
@@ -110,7 +110,7 @@ as far as their own role allows in the console:
 
 A look-up answers at once with a short sentence and a table (the first 20 rows) and **Open the page** for the rest. A
 change waits for your yes; deleting a person also needs someone else's approval. Each change is made by One
-CommandCenter itself, with the same checks and the same Audit Trail entry as the console page, plus a `chat.tool`
+CommandCenter itself, with the same checks and the same Audit trail entry as the console page, plus a `chat.tool`
 entry. People, schedules, runners and runs are offered by name, so "disable jsmith" works even in rules-only mode.
 Nobody can disable or delete themselves from chat.
 
@@ -174,7 +174,7 @@ answer carries a note saying so. The line shows **answering now: built in**, and
 
 Whichever engine answers, One CommandCenter decides what waits for a yes or an approval (section 3), checks each yes
 itself (the same person and chat, the same inputs, within 10 minutes, once), and records every run and change in the
-Audit Trail. The service hears when a run it started ends and when an approval is decided. It may put notices in a
+Audit trail. The service hears when a run it started ends and when an approval is decided. It may put notices in a
 person's own Task inbox, at most 30 an hour.
 
 **Model and behaviour**
@@ -194,7 +194,7 @@ person's own Task inbox, at most 30 an hour.
 | Setting | What it does |
 | --- | --- |
 | **Company instructions** | Rules the model gets before every request in the AI modes, like a project's instructions (up to 2,000 characters) |
-| **Prompt Skills it may use** | Shared Prompt Skills whose text the model also gets |
+| **Prompt skills it may use** | Shared Prompt skills whose text the model also gets |
 | **People may add their own instructions** | On: people add theirs in My account; they come after the company's and never replace them |
 
 **Tools and permissions** (each **Always**, **Ask first** or **Never**)
@@ -243,7 +243,7 @@ Studio's assistant, within what the administrator allows:
   for your yes. It only makes things stricter; a group set to **Never** stays off;
 - **Memory** (One Chat): the notes One Chat remembers for you, each with **Forget**, and **Forget everything**.
 
-Saving is recorded in the Audit Trail (that the instructions changed, not their text). When someone's account is
+Saving is recorded in the Audit trail (that the instructions changed, not their text). When someone's account is
 deleted, their choices go too.
 
 ## 7. How chat understands requests: the three modes
@@ -275,5 +275,5 @@ inputs the agent does not declare are dropped.
 
 - [14 Business users](14-business-users.md): the Task inbox, where R3 approvals arrive
 - [06 Administrator's guide](06-administrators-guide.md): roles, settings and AI governance
-- [13 AI in agents](13-ai-in-agents.md): One Model Connections
+- [13 AI in agents](13-ai-in-agents.md): One Model connections
 - [15 Publishing to the Command Center](15-publishing-to-command-center.md): check-in and the live version

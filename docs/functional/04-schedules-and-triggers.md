@@ -302,7 +302,7 @@ n failed runs in a row"). The setting `trigger_failure_grace_days` (0-30, defaul
 is paused only when the first of those failed runs started at least that many days ago. A trigger that fails often but
 only for a short time, for example while a system it reads is down for a day, keeps running. The time is the
 `created` time of the first failed run after the last run that did not fail. Both settings are under Settings > Runner
-Machines > Runs, triggers and work queues. The pause is in the Audit Trail (`trigger.switched_off`). Every kind of
+Machines > Runs, triggers and work queues. The pause is in the Audit trail (`trigger.switched_off`). Every kind of
 trigger counts (follow-up B1): a run belongs to a trigger by its source (`trigger:`, `webhook:` and `file:` carry the
 trigger's id, so runs from before the trigger history count too) or by the trigger's History (below), which also holds
 the runs a mail rule started for it. Runs started by hand or on a schedule for the same agent never count. A firing
@@ -315,7 +315,7 @@ with the run id, or `failed` with the error text), and the source (for example `
 or `mail-rule:RULE-ID`). Every kind passes through the same start, so webhooks, runner triggers, polled triggers,
 mail rules and module triggers (Document Automation) are all kept. The event's own data is not kept, as it can hold
 personal data; the run keeps its inputs. Calls refused before the start (an unknown webhook or a wrong secret) are in
-the Audit Trail only, so bad calls cannot fill the table. A failed start is also audited as `trigger.fire` with result
+the Audit trail only, so bad calls cannot fill the table. A failed start is also audited as `trigger.fire` with result
 `failed`.
 
 - `GET /api/triggers/{id}/history?limit&offset&outcome` returns `firings` (newest first, at most 200 a page, 50 by

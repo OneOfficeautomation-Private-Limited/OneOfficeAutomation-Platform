@@ -114,7 +114,7 @@ class InsightsExportTest {
         assertEquals(List.of("run_0", "run_1", "run_2", "run_3", "run_4"), all);
         assertEquals("CR.BAD_INPUT", code(() -> cr.modules.service(Analytics.class).dataRuns(admin, Map.of("after", "rubbish"))));
 
-        // audit: by sequence number; needs the Audit Trail's permission
+        // audit: by sequence number; needs the Audit trail's permission
         Map<String, Object> a = cr.modules.service(Analytics.class).dataAudit(admin, Map.of("limit", "3"));
         assertEquals(3, ((List<?>) a.get("items")).size());
         long last = ((Number) ((List<Map<String, Object>>) a.get("items")).get(2).get("seq")).longValue();

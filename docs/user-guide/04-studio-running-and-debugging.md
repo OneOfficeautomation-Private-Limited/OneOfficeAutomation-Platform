@@ -165,7 +165,7 @@ When the run ends:
 
 > **Tip:** Use **Log message** steps (with `${…}` text) to write what the agent is doing; they appear in the Run log here
 > and in One CommandCenter's run details. **Add log fields** (Log toolkit) attaches values such as the invoice number or
-> customer to every following log line, shown as `[invoice=INV-7, customer=Acme]` and searchable in Agent Activity,
+> customer to every following log line, shown as `[invoice=INV-7, customer=Acme]` and searchable in Agent activity,
 > until **Remove log fields**.
 
 ## 6. Debug with breakpoints

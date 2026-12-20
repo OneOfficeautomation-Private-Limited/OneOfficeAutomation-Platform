@@ -84,7 +84,7 @@ The Java Runner refuses `kind: Agent` with `RUN.WRONG_KIND`; AI agents in the Ja
 `Agent` kind with its own runtime exists in the Python reference (`reference/ooa/agents/runtime.py`).
 
 Other workspace item types sit beside agents: forms `*.form.json`, workflows `*.process.json`, document automations
-`*.doc.json`, Prompt Skills `ai-skills/*.json`, scripts `*.py`, `*.ps1`, `*.vbs`, `*.js`, and custom connectors
+`*.doc.json`, Prompt skills `ai-skills/*.json`, scripts `*.py`, `*.ps1`, `*.vbs`, `*.js`, and custom connectors
 `connectors/*.connector.json`.
 
 ## 3. Variables and types

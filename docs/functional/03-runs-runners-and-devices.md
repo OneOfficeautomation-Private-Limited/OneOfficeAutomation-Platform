@@ -36,7 +36,7 @@ runner, its inputs, its status and, when it ends, its duration, steps run, outpu
 
 | Source (as stored) | Started by |
 | --- | --- |
-| `manual` | A person, from Agent Repository > Run, or the API (`POST /api/runs`) |
+| `manual` | A person, from Agent repository > Run, or the API (`POST /api/runs`) |
 | `api` | Deployment to several targets through the API with `source: "api"` |
 | `schedule:ID` | A schedule, or its **Run now** |
 | `trigger:ID`, `file:ID`, `webhook:ID` | A trigger |
@@ -70,20 +70,20 @@ In this order; the first failing check refuses the run and nothing is queued:
 | The licence allows the run on that runner ([document 13](13-licensing-and-editions.md)) | `CR.LICENSE_REQUIRED`, `CR.LICENSE_EXPIRED` |
 | Every input is a declared input; Credential inputs are vault references | `CR.BAD_INPUT` |
 
-The start is recorded in the Audit Trail (`run.start`) and the runner is woken at once.
+The start is recorded in the Audit trail (`run.start`) and the runner is woken at once.
 
 ## 3. Run states and transitions
 
 | State | Meaning | Shown in |
 | --- | --- | --- |
-| `queued` | Waiting on its runner | Agent Activity > In progress |
-| `running` | Claimed by the runner and executing | Agent Activity > In progress, with progress |
+| `queued` | Waiting on its runner | Agent activity > In progress |
+| `running` | Claimed by the runner and executing | Agent activity > In progress, with progress |
 | `running` + pause requested | Shown as **Paused**; the run halts before its next step | Live |
 | `running` + stop requested | Shown as **Stopping** | Live |
 | `success` | Ended normally (including Stop agent with status success) | History |
 | `failed` | Ended with an error, or failed before it could start | History |
 | `stopped` | Stopped by a person (or a cancelled workflow) | History |
-| `suspended` | A long-running agent ended for now to wait (section 3.1); its runner is free; a new run carries on later | Agent Activity > Suspended; also In progress as **Waiting for a person** when it waits for a task (section 3.2) |
+| `suspended` | A long-running agent ended for now to wait (section 3.1); its runner is free; a new run carries on later | Agent activity > Suspended; also In progress as **Waiting for a person** when it waits for a task (section 3.2) |
 
 Transitions:
 
@@ -145,7 +145,7 @@ to 1,000,000 characters, 20 callback URLs per run. Every suspend, callback, resu
 ### 3.2 What the runs list shows (Phase 3.7)
 
 **Waiting for a person.** A suspended run whose open wait is a task (approval or form in the Task inbox) needs a person
-to carry on, so the runs list shows it as **Waiting for a person** in Agent Activity > In progress as well as in
+to carry on, so the runs list shows it as **Waiting for a person** in Agent activity > In progress as well as in
 Suspended. Runs waiting for a time, a work item, another run or a callback carry on by themselves and stay only in
 Suspended. A resumed run keeps the status `suspended` but has no open wait, so it is not counted.
 
@@ -214,7 +214,7 @@ answers as soon as a run of that runner is queued, paused, resumed or stopped.
 
 - A run can be started **as** another enabled user. It then goes to that user's default runner unless a runner or pool
   is given, and the agent's vault credentials, people's own vault values, shared values and repository files are
-  checked against that user. The Agent Activity lists show "requester as run-as user".
+  checked against that user. The Agent activity lists show "requester as run-as user".
 - Schedules and triggers can carry a run-as user; work queues run as the person who started processing.
 - **Deploy** (`POST /api/runs` with `run_as_users` and/or `device_ids`) starts one run per target. A target that cannot
   run is reported with its error while the others start; the answer gives the number started and failed.
@@ -250,7 +250,7 @@ An API task (Run > Start agents > Agent APIs, `apitasks.manage`) puts an agent b
 
 | Rule | Detail |
 | --- | --- |
-| Allowed toolkits | core, text, numbers, booleans, dates, lists, dictionaries, tables, JSON, CSV, XML, log, crypto, fuzzy, currency, shared values, PGP, REST, SOAP, generative AI, Prompt Skills, Knowledge Q&A, work queues, PDF, Excel, Word, PowerPoint, e-mail, Microsoft 365, Google, Salesforce, ServiceNow, Jira, Slack, Workday, GitHub, Azure DevOps, Asana, Zendesk, Okta, Box, DocuSign, Snowflake, Databricks, Kafka, custom connectors |
+| Allowed toolkits | core, text, numbers, booleans, dates, lists, dictionaries, tables, JSON, CSV, XML, log, crypto, fuzzy, currency, shared values, PGP, REST, SOAP, generative AI, Prompt skills, Knowledge Q&A, work queues, PDF, Excel, Word, PowerPoint, e-mail, Microsoft 365, Google, Salesforce, ServiceNow, Jira, Slack, Workday, GitHub, Azure DevOps, Asana, Zendesk, Okta, Box, DocuSign, Snowflake, Databricks, Kafka, custom connectors |
 | Refused | Any other toolkit (desktop, browser, programs, scripts, databases, server files, custom toolkits) in the agent or any agent it calls: `CR.NOT_SERVERLESS` |
 | Files | Every path stays inside the run's own temporary workspace (`FILE.OUTSIDE_WORKSPACE`), removed afterwards |
 | Concurrency | At most 4 serverless runs at once per One CommandCenter node; more wait queued |
@@ -366,7 +366,7 @@ until Settings `runner_screen_pictures` allows them. The latest of each is kept;
 
 - **Runner secrets** are replaced automatically every `runner_secret_days` (0-365, default 30; 0 turns it off). The old
   secret keeps working for a short while in case saving the new one is interrupted.
-- **Run time limit**: One CommandCenter sends `run_max_hours` (Settings > Runner Machines > Runs, triggers and work
+- **Run time limit**: One CommandCenter sends `run_max_hours` (Settings > Runner machines > Runs, triggers and work
   queues, 1-168 hours, default 24) with each job as `max_run_seconds`. A run that lasts longer fails with
   `RUN.TIMEOUT`; if the run's worker does not end, the runner ends it 10 minutes after the limit. Runners older than
   this release ignore the field and keep 24 hours.

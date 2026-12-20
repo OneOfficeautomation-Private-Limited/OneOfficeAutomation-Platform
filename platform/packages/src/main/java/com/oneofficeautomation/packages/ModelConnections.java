@@ -9,8 +9,8 @@ import java.util.*;
 import java.util.function.Supplier;
 
 /**
- * Model Connections: named language-model settings (provider, model, endpoint, API key reference) that AI actions,
- * Prompt Skills and AI agents use by name. They come from the "model_connections" service (One CommandCenter hands
+ * Model connections: named language-model settings (provider, model, endpoint, API key reference) that AI actions,
+ * Prompt skills and AI agents use by name. They come from the "model_connections" service (One CommandCenter hands
  * them to its runners) or from model-connections.json in the workspace:
  * {"default": "gpt", "connections": [{"name": "gpt", "provider": "openai", "model": "gpt-4o-mini",
  *   "api_key_env": "OPENAI_API_KEY"} or {"api_key": {"$credential": "ai/openai/key"}}]}. Keys themselves are never stored here.
@@ -68,7 +68,7 @@ final class ModelConnections {
         String wanted = "default".equals(name) && all.get("default") instanceof String d ? d : name;
         for (Object o : (List<Object>) all.getOrDefault("connections", List.of()))
             if (o instanceof Map<?, ?> c && wanted.equals(c.get("name"))) return (Map<String, Object>) c;
-        throw new ActionException("AI.NO_CONNECTION", "There is no model connection named '" + name + "'", "Create it under Model Connections, or pick another name.");
+        throw new ActionException("AI.NO_CONNECTION", "There is no model connection named '" + name + "'", "Create it under Model connections, or pick another name.");
     }
 
     /** Settings for one call: the connection supplies provider, model, endpoint and key; values set on the action win. */
@@ -202,7 +202,7 @@ final class ModelConnections {
     /** The error a reason stops the step with when no fallback can take over. */
     static ActionException stop(ActionContext ctx, Map<String, Object> c, String why) {
         if (BUDGET.equals(why))
-            return new ActionException("AI.BUDGET_REACHED", String.valueOf(c.get("blocked")), "An administrator raises the budget in Model Connections, or the budget starts again next month.");
+            return new ActionException("AI.BUDGET_REACHED", String.valueOf(c.get("blocked")), "An administrator raises the budget in Model connections, or the budget starts again next month.");
         return new ActionException("AI.REGION_NOT_ALLOWED", (c == null ? "A model" : "The model connection '" + c.get("name") + "'") + " " + reasonText(ctx, c, REGION),
                 "Give the connection a fallback in an allowed data region, or ask an administrator to allow its data region in the folder's AI guardrails policy (Manage > Policies).");
     }
@@ -252,7 +252,7 @@ final class ModelConnections {
     /** Settings for a fallback: its own provider, model, address and keys; the call's temperature, length, masking and options. */
     private static LlmClient.Config configFor(ActionContext ctx, Map<String, Object> n, LlmClient.Config from) {
         String model = n.get("model") instanceof String m && !m.isBlank() ? m : null;
-        if (model == null) throw new ActionException("AI.NO_MODEL", "The fallback '" + n.get("name") + "' names no model", "Choose its model in Model Connections.");
+        if (model == null) throw new ActionException("AI.NO_MODEL", "The fallback '" + n.get("name") + "' names no model", "Choose its model in Model connections.");
         LlmClient.Config cfg = GenAiPackage.cfg(String.valueOf(n.getOrDefault("provider", "openai")), model, key(ctx, n, "api_key"), (String) n.get("base_url"),
                 from.temperature(), from.maxTokens(), from.maskPii() || Boolean.TRUE.equals(guardrails(ctx).get("mask")), key(ctx, n, "aws_access_key_id"),
                 n.get("region") instanceof String r && !r.isBlank() ? r : null).withSessionToken(key(ctx, n, "aws_session_token"));
@@ -352,7 +352,7 @@ final class ModelConnections {
             int made = PER_RUN.merge(ctx.runId() + "|" + name, 1, Integer::sum);
             if (made > n.intValue())
                 throw new ActionException("AI.CALL_LIMIT", "This run reached the limit of " + n.intValue() + " calls through the model connection '" + name + "'",
-                    "An administrator raises Calls a run in Model Connections.");
+                    "An administrator raises Calls a run in Model connections.");
         }
         if (c.get("calls_per_minute") instanceof Number n && n.intValue() > 0) {
             Deque<Long> times = RECENT.computeIfAbsent(ctx.runId() + "|" + name, k -> new ArrayDeque<>());
