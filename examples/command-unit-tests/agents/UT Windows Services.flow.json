@@ -1316,7 +1316,7 @@
           "id": "s120",
           "action": "core/comment",
           "args": {
-            "text": "Is running is a condition; for a service that does not exist it stops with SERVICES.NOT_FOUND instead of answering false, so a misspelt name is noticed."
+            "text": "Is running is a condition; for a service that does not exist it answers false (real-user test F9, RU-030), so an agent can check before it starts or stops a service."
           }
         },
         {
@@ -1346,93 +1346,67 @@
               "id": "s124",
               "action": "core/set",
               "args": {
-                "variable": "ut_got_error",
-                "value": false
+                "variable": "s",
+                "value": "not running"
               }
             },
             {
               "id": "s125",
-              "action": "core/try",
-              "args": {},
-              "children": [
-                {
-                  "id": "s126",
-                  "action": "core/if",
-                  "args": {
-                    "condition": {
-                      "condition": "ooa.services/is_running",
-                      "args": {
-                        "name": "OoaUtNoSuchService9f3a"
-                      }
-                    }
-                  },
-                  "children": [
-                    {
-                      "id": "s127",
-                      "action": "core/set",
-                      "args": {
-                        "variable": "s",
-                        "value": "running"
-                      }
-                    }
-                  ],
-                  "description": "Is it running?"
-                }
-              ],
-              "description": "These steps should fail with SERVICES.NOT_FOUND",
-              "catch": [
-                {
-                  "codes": [
-                    "SERVICES.NOT_FOUND"
-                  ],
-                  "children": [
-                    {
-                      "id": "s128",
-                      "action": "core/set",
-                      "args": {
-                        "variable": "ut_got_error",
-                        "value": true
-                      },
-                      "description": "The expected error came"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "s129",
               "action": "core/if",
               "args": {
                 "condition": {
-                  "op": "eq",
-                  "left": "$ut_got_error$",
-                  "right": true
+                  "condition": "ooa.services/is_running",
+                  "args": {
+                    "name": "OoaUtNoSuchService9f3a"
+                  }
                 }
               },
               "children": [
                 {
-                  "id": "s130",
+                  "id": "s126",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "s",
+                    "value": "running"
+                  }
+                }
+              ],
+              "description": "Is it running?"
+            },
+            {
+              "id": "s127",
+              "action": "core/if",
+              "args": {
+                "condition": {
+                  "op": "eq",
+                  "left": "$s$",
+                  "right": "not running"
+                }
+              },
+              "children": [
+                {
+                  "id": "s128",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
                   }
                 }
               ],
-              "description": "Check error SERVICES.NOT_FOUND",
+              "description": "Check a service that does not exist is not running",
               "else": [
                 {
-                  "id": "s131",
+                  "id": "s129",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
-                    "message": "error SERVICES.NOT_FOUND: expected eq true, got ${ut_got_error}"
+                    "message": "a service that does not exist is not running: expected eq \"not running\", got ${s}"
                   },
                   "description": "Stop the case: the check failed"
                 }
               ]
             },
             {
-              "id": "s132",
+              "id": "s130",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -1443,7 +1417,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s133",
+              "id": "s131",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -1460,7 +1434,7 @@
               ],
               "children": [
                 {
-                  "id": "s134",
+                  "id": "s132",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1471,7 +1445,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s135",
+                  "id": "s133",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -1488,21 +1462,21 @@
       "description": "9. ooa.services/is_running - unknown service"
     },
     {
-      "id": "s136",
+      "id": "s134",
       "action": "core/step",
       "args": {
         "title": "10. Summary"
       },
       "children": [
         {
-          "id": "s137",
+          "id": "s135",
           "action": "core/comment",
           "args": {
             "text": "How many cases passed; the run fails when any case failed."
           }
         },
         {
-          "id": "s138",
+          "id": "s136",
           "action": "core/log",
           "args": {
             "message": "Unit test results: ${ut_pass} passed, ${ut_fail} failed\n${ut_report}",
@@ -1511,7 +1485,7 @@
           "description": "Write to the run log"
         },
         {
-          "id": "s139",
+          "id": "s137",
           "action": "core/if",
           "args": {
             "condition": {
@@ -1522,7 +1496,7 @@
           },
           "children": [
             {
-              "id": "s140",
+              "id": "s138",
               "action": "core/throw",
               "args": {
                 "code": "UT.FAILED",

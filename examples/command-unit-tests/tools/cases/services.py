@@ -20,9 +20,9 @@ def add(ua):
         f.act("ooa.services/get_status", desc="Status of wuauserv", name="wuauserv", out={"status": "s"})
         ua.check("matches", "$s$", "^(RUNNING|STOPPED|START_PENDING|STOP_PENDING|PAUSED)$", what="status")
     with fcase(ua, "ooa.services/is_running", "unknown service",
-               "Is running is a condition; for a service that does not exist it stops with SERVICES.NOT_FOUND instead "
-               "of answering false, so a misspelt name is noticed.") as (f, d):
-        def use(ff):
-            with ff.if_({"condition": "ooa.services/is_running", "args": {"name": NONE}}, desc="Is it running?"):
-                ff.set("s", "running")
-        ua.expect_error("SERVICES.NOT_FOUND", use)
+               "Is running is a condition; for a service that does not exist it answers false (real-user test F9, "
+               "RU-030), so an agent can check before it starts or stops a service.") as (f, d):
+        f.set("s", "not running")
+        with f.if_({"condition": "ooa.services/is_running", "args": {"name": NONE}}, desc="Is it running?"):
+            f.set("s", "running")
+        ua.check("eq", "$s$", "not running", what="a service that does not exist is not running")
