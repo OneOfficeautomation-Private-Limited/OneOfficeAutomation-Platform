@@ -5,66 +5,140 @@ import type { CrError } from "../../api/cr";
  * low-code's part of the console's API client (docs/architecture/13-modules.md, phase 6): its methods are added
  * to CrApi when this file is loaded (its pages import it), so the kernel's client (api/cr.ts) carries no module's calls.
  */
-export type AppEmbed = { id: string; app_id: string; name: string; origins: string[]; created: string; created_by?: string; last_used?: string | null };
-export type AppInfo = { id: string; name: string; description?: string | null; audience: string[]; published_by: string; updated?: string; definition?: AppDefinition; can_edit?: boolean };
+export type AppEmbed = { id: string; app_id: string; name: string; origins: string[]; created: string; created_by?: string; last_used?: string | null;
+  /** A15: when it stops working, the role it acts as (narrower than the publisher), the fields it may fill, how often it was used. */
+  expires?: string | null; act_as?: string | null; allowed_fields?: string[]; uses?: number; expired?: boolean };
+/** A15: a new embed link's settings. */
+export type AppEmbedNew = { name: string; origins: string[]; expires?: string; act_as?: string; allowed_fields?: string[] };
+/** A11: which records a list shows: a search, a page, a sort, and the page's field values its filters use. */
+export type RecordsQuery = { q?: string; page?: number; sort?: string; desc?: boolean; values?: Record<string, unknown> };
+export type RecordsPage = { records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string; type?: string }[];
+  page_size?: number; sort?: string; desc?: boolean };
+/** A14: what pressing an app's buttons looked like over the last days. */
+export type AppUsageReport = { total: number; days: { day: string; presses: number }[]; people: { name: string; presses: number }[]; buttons: { name: string; presses: number }[];
+  last?: string | null; embeds: { name: string; uses?: number; last_used?: string | null }[] };
+/** A14: what importing an app would do (check), or did. */
+export type AppImport = { name: string; name_taken: boolean; needs: Record<string, string[]>; missing: { kind: string; name: string }[]; dropped: string[]; app?: AppInfo };
+/** A25: an app's own look and behaviour. */
+export type AppSettings = { accent?: string; logo?: string; language?: string; after_submit?: string };
+/** A11: a list's filter: an entity field compared with a fixed value or a page field ({field}). */
+export type RecordsFilter = { field: string; op?: string; value?: string };
+export type AppInfo = { id: string; name: string; description?: string | null; audience: string[]; published_by: string; updated?: string; definition?: AppDefinition; can_edit?: boolean;
+  /** A13: the folder ("" at the top), draft or live, the published version (0 before the first) and button presses in the last 30 days. */
+  folder?: string; status?: "draft" | "live"; version?: number; has_draft?: boolean; used_30d?: number; may_use?: string[]; updated_by?: string | null;
+  /** A12: who may change it (role:, team:, user:); empty: every app maker. */
+  editors?: string[];
+  /** A6: true when the pages given are the unpublished draft (asked for with draft). */
+  draft_shown?: boolean };
+/** A6: a published version of an app. */
+export type AppVersion = { version: number; name: string; comment?: string | null; published: string; published_by: string; live?: boolean; definition?: AppDefinition };
 export type DataEntity = { id: string; name: string; folder: string; description?: string | null; fields: DataField[]; records: number; updated?: string; updated_by?: string | null };
 export type DataRecord = { id: string; data: Record<string, unknown>; created?: string; created_by?: string | null; updated?: string; updated_by?: string | null };
 export type DataBucket = { id: string; name: string; folder: string; description?: string | null; max_mb: number; files: number; bytes: number };
 export type BucketFile = { path: string; bytes: number; modified: string };
-export type AppDefinition = { pages: { id: string; title: string; components: AppComponent[] }[] };
+export type AppPage = { id: string; title: string; components: AppComponent[];
+  /** A21: how wide the page is, and one or two columns of parts. */
+  width?: "narrow" | "wide" | "full"; columns?: 1 | 2 };
+export type AppDefinition = { pages: AppPage[]; settings?: AppSettings };
 /** The business data store (G66): entities with typed fields and their records, and storage buckets of files. */
 export type DataField = { name: string; type: string; required?: boolean; unique?: boolean; choices?: string[] };
 export type AppComponent = { id: string; kind: string; text?: string; name?: string; label?: string; hint?: string; type?: string; required?: boolean; choices?: string[];
-  style?: string; requires?: string[]; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string };
+  style?: string; requires?: string[];
+  /** A10: a button's question asked before it runs (up to 300 characters). */
+  confirm?: string; after?: "clear" | "keep"; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string;
+  /** A8: a field's settings by type: currency code, Other allowed, the entity's field to choose from, the bucket for files, a formula, a fixed value. */
+  currency?: string; allow_other?: boolean; field?: string; bucket?: string; formula?: string; default?: string; decimals?: number;
+  /** A9: a field's own checks, and conditions that show it or make it required. */
+  min?: string; max?: string; min_length?: number; max_length?: number; pattern?: string; pattern_message?: string;
+  show_when?: AppCondition; required_when?: AppCondition;
+  /** A11: a Records list's filters, sort direction, rows a page, CSV export and buttons on each row. */
+  filters?: RecordsFilter[]; descending?: boolean; limit?: number; export?: boolean; row_buttons?: AppComponent[];
+  /** A20: show the agent's or record's values under the message. */
+  show_outputs?: boolean;
+  /** A21: in a two-column page, the part takes the whole width. */
+  span?: boolean };
+/** A9: a condition on another field of the page: equal (=), not equal (!=), empty, or filled (not_empty). */
+export type AppCondition = { field: string; op?: "=" | "!=" | "empty" | "not_empty"; value?: string };
+/** A8/A24: what the server offers: components, field types and button actions, each switched on or off. */
+export type AppRegistryEntry = { key: string; label: string; on: boolean; unavailable?: string };
 /** Low-code apps (G67): pages of components; a button's action is kept by the server, the browser sends only which button and the fields. */
 export type AppAction = { kind: string; agent?: string; runner?: string; pool?: string; inputs?: Record<string, unknown>; entity?: string; values?: Record<string, unknown>;
-  queue?: string; data?: Record<string, unknown>; page?: string; success?: string };
+  queue?: string; data?: Record<string, unknown>; page?: string; success?: string;
+  /** A10: the record to change or delete ({field}), the address to open. */
+  record?: string; url?: string;
+  /** A10b: the workflow to start and its reference; the process, bucket and file ({field}) to send; the task, answer and comment. */
+  workflow?: string; reference?: string; process?: string; bucket?: string; file?: string; task?: string; outcome?: string; comment?: string };
 
 declare module "../../api/cr" {
   interface CrApi {
-    apps(): Promise<AppInfo[]>;
-    app(id: string): Promise<AppInfo>;
+    /** mine (A16): only the apps shared with the person, as on Run > My apps. */
+    apps(mine?: boolean): Promise<AppInfo[]>;
+    /** draft: the unpublished draft's pages (for its makers), else the published ones. */
+    app(id: string, draft?: boolean): Promise<AppInfo>;
     saveApp(id: string | null, body: {
       name: string;
       description?: string;
+      folder?: string;
       audience: string[];
+      /** A12: who may use it and who may change it (role:, team:, user:). */
+      may_use?: string[]; editors?: string[];
       definition: AppDefinition;
+      /** A6: true keeps the pages as a draft (users still get the published version); comment: the note of a publish. */
+      draft?: boolean;
+      comment?: string;
     }): Promise<AppInfo>;
+    /** A6: the draft becomes the next version. */
+    publishApp(id: string, comment: string): Promise<AppInfo>;
+    discardAppDraft(id: string): Promise<AppInfo>;
+    appVersions(id: string): Promise<AppVersion[]>;
+    appVersion(id: string, version: number | "draft"): Promise<AppVersion>;
+    /** Publishes an earlier version again, as the next version. */
+    restoreAppVersion(id: string, version: number): Promise<AppInfo>;
     appEmbeds(id: string): Promise<AppEmbed[]>;
-    makeAppEmbed(id: string, body: {
-      name: string;
-      origins: string[];
-    }): Promise<AppEmbed & {
+    makeAppEmbed(id: string, body: AppEmbedNew): Promise<AppEmbed & {
       key: string;
       path: string;
     }>;
     deleteAppEmbed(id: string, embed: string): Promise<void>;
-    /** A Teams app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
-    teamsPackage(id: string, embed: string, key: string, baseUrl: string): Promise<Blob>;
+    /** A chat app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
+    chatPackage(id: string, embed: string, key: string, baseUrl: string): Promise<Blob>;
+    /** A14: a copy of the app as a new draft, under the name given (the server picks "<name> (copy)" when empty). */
+    duplicateApp(id: string, name: string): Promise<AppInfo>;
     deleteApp(id: string): Promise<void>;
-    appAct(id: string, component: string, fields: Record<string, unknown>): Promise<{
+    appAct(id: string, component: string, fields: Record<string, unknown>, draft?: boolean): Promise<{
       run_id?: string;
       record_id?: string;
+      /** A10: the address an "Open a link" button opens. */
+      link?: string;
       item_id?: string;
       page?: string;
       message?: string;
       outputs?: Record<string, unknown>;
+      /** A1: the data store entities the button changed; Records lists of them load again. */
+      refresh?: string[];
     }>;
     appRun(id: string, runId: string): Promise<{
       status: string;
       outputs?: Record<string, unknown>;
       error?: string;
     }>;
-    appRecords(id: string, component: string, q?: string): Promise<{
-      records: {
-        id: string;
-        data: Record<string, unknown>;
-      }[];
-      total: number;
-      fields: {
-        name: string;
-      }[];
-    }>;
+    /** A8: the server's field types (and components, actions), so the builder offers only what is switched on. */
+    appRegistry(): Promise<{ components: AppRegistryEntry[]; field_types: AppRegistryEntry[]; actions: AppRegistryEntry[] }>;
+    /** A8: the choices of a "choice from an entity" or "person" field. */
+    appOptions(id: string, component: string, draft?: boolean): Promise<{ value: string; label: string }[]>;
+    /** A8: a file for a file field; the field's value is the returned path. */
+    appUpload(id: string, component: string, file: File, draft?: boolean): Promise<{ path: string; name: string; bytes: number }>;
+    appRecords(id: string, component: string, query?: RecordsQuery, draft?: boolean): Promise<RecordsPage>;
+    /** A11: a list as a CSV file (when its maker allowed it). */
+    appRecordsCsv(id: string, component: string, query?: RecordsQuery, draft?: boolean): Promise<Blob>;
+    /** A11: a row button of a list pressed on one record. */
+    appActRow(id: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>, draft?: boolean): ReturnType<CrApi["appAct"]>;
+    /** A14: the app as one file, with what it needs; import (check: only say what would happen). */
+    exportApp(id: string): Promise<Record<string, unknown>>;
+    importApp(file: unknown, name?: string, check?: boolean): Promise<AppImport>;
+    appUsage(id: string): Promise<AppUsageReport>;
+    /** A10b: the Document Automation processes an app may send documents to (none when that module is off). */
+    appDocumentProcesses(): Promise<{ id: string; name: string; folder?: string; status?: string }[]>;
     dataEntities(): Promise<DataEntity[]>;
     saveDataEntity(id: string | null, body: {
       name: string;
@@ -97,27 +171,68 @@ declare module "../../api/cr" {
   }
 }
 
-CrApi.prototype.apps = async function () { return (await this.request<{ apps?: AppInfo[] }>("GET", "apps")).apps ?? []; };
-CrApi.prototype.app = function (id: string) { return this.request<AppInfo>("GET", "apps/" + encodeURIComponent(id)); };
-CrApi.prototype.saveApp = function (id: string | null, body: { name: string; description?: string; audience: string[]; definition: AppDefinition }) {
+CrApi.prototype.apps = async function (mine = false) { return (await this.request<{ apps?: AppInfo[] }>("GET", "apps" + (mine ? "?mine=1" : ""))).apps ?? []; };
+CrApi.prototype.app = function (id: string, draft = false) { return this.request<AppInfo>("GET", "apps/" + encodeURIComponent(id) + (draft ? "?draft=1" : "")); };
+CrApi.prototype.publishApp = function (id: string, comment: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/publish", { comment: comment.trim() }); };
+CrApi.prototype.discardAppDraft = function (id: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/discard", {}); };
+CrApi.prototype.appVersions = async function (id: string) { return (await this.request<{ versions?: AppVersion[] }>("GET", "apps/" + encodeURIComponent(id) + "/versions")).versions ?? []; };
+CrApi.prototype.appVersion = function (id: string, version: number | "draft") { return this.request<AppVersion>("GET", "apps/" + encodeURIComponent(id) + "/versions/" + version); };
+CrApi.prototype.restoreAppVersion = function (id: string, version: number) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/versions/" + version + "/restore", {}); };
+CrApi.prototype.saveApp = function (id: string | null, body: { name: string; description?: string; folder?: string; audience: string[]; may_use?: string[]; editors?: string[];
+  definition: AppDefinition; draft?: boolean; comment?: string }) {
   return this.request<AppInfo>(id ? "PUT" : "POST", "apps" + (id ? "/" + encodeURIComponent(id) : ""), body); };
 CrApi.prototype.appEmbeds = async function (id: string) { return (await this.request<{ embeds?: AppEmbed[] }>("GET", "apps/" + encodeURIComponent(id) + "/embeds")).embeds ?? []; };
-CrApi.prototype.makeAppEmbed = function (id: string, body: { name: string; origins: string[] }) { return this.request<AppEmbed & { key: string; path: string }>("POST", "apps/" + encodeURIComponent(id) + "/embeds", body); };
+CrApi.prototype.makeAppEmbed = function (id: string, body: AppEmbedNew) { return this.request<AppEmbed & { key: string; path: string }>("POST", "apps/" + encodeURIComponent(id) + "/embeds", body); };
 CrApi.prototype.deleteAppEmbed = async function (id: string, embed: string) { await this.request("DELETE", "apps/" + encodeURIComponent(id) + "/embeds/" + encodeURIComponent(embed)); };
-/** A Teams app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
-
-CrApi.prototype.teamsPackage = async function (id: string, embed: string, key: string, baseUrl: string) {
-  const res = await this.fetcher(this.base + "apps/" + encodeURIComponent(id) + "/embeds/" + encodeURIComponent(embed) + "/teams", { method: "POST", credentials: "same-origin",
+/** A chat app package (zip) whose tab shows the embed link; the key is needed again, as only its hash is kept. */
+CrApi.prototype.chatPackage = async function (id: string, embed: string, key: string, baseUrl: string) {
+  const res = await this.fetcher(this.base + "apps/" + encodeURIComponent(id) + "/embeds/" + encodeURIComponent(embed) + "/chat-package", { method: "POST", credentials: "same-origin",
     headers: { "X-OOA-Request": "1", "Content-Type": "application/json" }, body: JSON.stringify({ key, base_url: baseUrl }) });
   if (!res.ok) { let d: { error?: CrError } = {}; try { d = JSON.parse(await res.text()); } catch { /* not JSON */ } throw new CrFailure(res.status, d.error ?? { code: "HTTP." + res.status, message: res.statusText || "Failed" }); }
   return res.blob();
 };
+CrApi.prototype.duplicateApp = function (id: string, name: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/duplicate", { name: name.trim() }); };
 CrApi.prototype.deleteApp = async function (id: string) { await this.request("DELETE", "apps/" + encodeURIComponent(id)); };
-CrApi.prototype.appAct = function (id: string, component: string, fields: Record<string, unknown>) {
-  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown> }>("POST", "apps/" + encodeURIComponent(id) + "/act", { component, fields }); };
+CrApi.prototype.appAct = function (id: string, component: string, fields: Record<string, unknown>, draft = false) {
+  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown>; refresh?: string[]; link?: string }>("POST", "apps/" + encodeURIComponent(id) + "/act", draft ? { component, fields, draft: true } : { component, fields }); };
 CrApi.prototype.appRun = function (id: string, runId: string) { return this.request<{ status: string; outputs?: Record<string, unknown>; error?: string }>("GET", "apps/" + encodeURIComponent(id) + "/runs/" + encodeURIComponent(runId)); };
-CrApi.prototype.appRecords = function (id: string, component: string, q = "") {
-  return this.request<{ records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string }[] }>("GET", "apps/" + encodeURIComponent(id) + "/records/" + encodeURIComponent(component) + (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : "")); };
+/** A11: a list's query as the server reads it: q, page, sort, desc, draft, and v.<field> for the page's values. */
+export function recordsParams(query: RecordsQuery = {}, draft = false) {
+  const p = new URLSearchParams();
+  if (query.q?.trim()) p.set("q", query.q.trim());
+  if (query.page && query.page > 1) p.set("page", String(query.page));
+  if (query.sort) { p.set("sort", query.sort); p.set("desc", query.desc ? "1" : "0"); }
+  for (const [k, v] of Object.entries(query.values ?? {})) if (v !== undefined && v !== null && v !== "" && typeof v !== "object") p.set("v." + k, String(v));
+  if (draft) p.set("draft", "1");
+  const t = p.toString();
+  return t ? "?" + t : "";
+}
+CrApi.prototype.appRecords = function (id: string, component: string, query: RecordsQuery = {}, draft = false) {
+  return this.request<RecordsPage>("GET", "apps/" + encodeURIComponent(id) + "/records/" + encodeURIComponent(component) + recordsParams(query, draft)); };
+CrApi.prototype.appRecordsCsv = async function (id: string, component: string, query: RecordsQuery = {}, draft = false) {
+  const res = await this.fetcher(this.base + "apps/" + encodeURIComponent(id) + "/records/" + encodeURIComponent(component) + "/csv" + recordsParams(query, draft), { credentials: "same-origin" });
+  if (!res.ok) { let d: { error?: CrError } = {}; try { d = JSON.parse(await res.text()); } catch { /* not JSON */ } throw new CrFailure(res.status, d.error ?? { code: "HTTP." + res.status, message: res.statusText || "Failed" }); }
+  return res.blob();
+};
+CrApi.prototype.appActRow = function (id: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>, draft = false) {
+  return this.request("POST", "apps/" + encodeURIComponent(id) + "/act", { component, row_button: rowButton, record, fields, ...(draft ? { draft: true } : {}) }); };
+CrApi.prototype.exportApp = function (id: string) { return this.request<Record<string, unknown>>("GET", "apps/" + encodeURIComponent(id) + "/export"); };
+CrApi.prototype.importApp = function (file: unknown, name?: string, check = false) {
+  return this.request<AppImport>("POST", "apps/import", { file, ...(name?.trim() ? { name: name.trim() } : {}), ...(check ? { check: true } : {}) }); };
+CrApi.prototype.appDocumentProcesses = async function () { return (await this.request<{ processes?: { id: string; name: string; folder?: string; status?: string }[] }>("GET", "apps/document-processes")).processes ?? []; };
+CrApi.prototype.appUsage = function (id: string) { return this.request<AppUsageReport>("GET", "apps/" + encodeURIComponent(id) + "/usage"); };
+CrApi.prototype.appRegistry = function () { return this.request("GET", "apps/registry"); };
+CrApi.prototype.appOptions = async function (id: string, component: string, draft = false) {
+  return (await this.request<{ options?: { value: string; label: string }[] }>("GET", "apps/" + encodeURIComponent(id) + "/options/" + encodeURIComponent(component) + (draft ? "?draft=1" : ""))).options ?? []; };
+CrApi.prototype.appUpload = async function (id: string, component: string, file: File, draft = false) {
+  const res = await this.fetcher(this.base + "apps/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(component) + "?" + new URLSearchParams({ name: file.name, ...(draft ? { draft: "1" } : {}) }).toString(),
+    { method: "PUT", credentials: "same-origin", headers: { "X-OOA-Request": "1", "Content-Type": "application/octet-stream" }, body: file });
+  const text = await res.text();
+  let d: { error?: CrError; path?: string; name?: string; bytes?: number } = {};
+  try { d = JSON.parse(text); } catch { /* not JSON */ }
+  if (!res.ok) throw new CrFailure(res.status, d.error ?? { code: "HTTP." + res.status, message: res.statusText || "Upload failed" });
+  return { path: d.path ?? "", name: d.name ?? file.name, bytes: d.bytes ?? file.size };
+};
 CrApi.prototype.dataEntities = async function () { return (await this.request<{ entities?: DataEntity[] }>("GET", "data/entities")).entities ?? []; };
 CrApi.prototype.saveDataEntity = function (id: string | null, body: { name: string; folder: string; description?: string; fields: DataField[] }) {
   return this.request<DataEntity>(id ? "PUT" : "POST", "data/entities" + (id ? "/" + encodeURIComponent(id) : ""), body); };

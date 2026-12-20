@@ -10,7 +10,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf | **WIP** (85f6a4dd): server side only, part-way. Not compiled, not tested. No UI yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **Apps finished 20 Dec** (A1-A25 and A10b, see 1.2). PR to master open; merge needs the owner's OK. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
@@ -44,8 +44,77 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
   `AppUsage.java` (A13: used in 30 days).
 - Changed: `Apps.java`, `AppEmbeds.java` (A15 expiry/act-as/allowed fields/usage), `DataStore.java`,
   `LowCodeModule.java` (routes, schema() migrations); test `AppsUpgradesTest.java`, `AppEmbedsTest.java`.
-- Not started: every UI part (`platform/ui/src/modules/low-code`): A1, A2, A3, A4, A5, A7, A11, A12, A13 list,
-  A16 "My apps" under Run, A17 start choices, A18-A22, A25.
+- **Done 20 Dec (UI, owner's request "make Apps very user friendly"):**
+  - Main page (A4, A13 list): search by name or description with name suggestions, Status and Folder filters,
+    sortable columns kept in the address, paging; columns Status, Version, For, Used (30 days), Last changed; fits
+    1366 px with no sideways scroll; Actions stays in view.
+  - Copy (A14, part): Copy... on each row: new name, draft copy, opens in the builder.
+  - A1 lists refresh after a button; A2 app and page in the address (`#/apps?app=<id>&app_page=<page>`, the same
+    `?key=` pattern as Queues, not `#/apps/<id>`); A3 no vendor names, chat package route; A5 fields cleared after a
+    button works (per button: keep), button disabled while it runs. Builder: Folder field.
+  - Checked: low-code UI 19/19, whole UI 903/903, tsc, contrast; on a local server at 1366 x 768.
+  - A6 (done 20 Dec): the builder opens the draft; footer Cancel, Preview, Save draft, Publish... (an optional note
+    "what changed", button "Publish as version N"); a line says users still see version N, with Discard draft.
+    Preview opens the draft as users see it (banner: buttons really run), back to the builder; row menu "Preview
+    the draft" and "Versions...": who/when/note per version, Live mark, Compare any two (or the draft) in words
+    (diffDefinitions: pages and parts added, removed, changed with the settings, moved), Restore (publishes it again as
+    the next version). Tests 23/23 low-code, 907/907 UI; checked in the browser (save draft, preview, publish with a
+    note, compare, restore).
+  - A7 (done 20 Dec, layout B picked on the canvas https://claude.ai/artifact/Lh2Z8PK24rDpPViPNsDBTf): the builder is a page of
+    three panes. Left: pages, "Add a part" (drag onto the page, or click to add after the chosen part; find box) and the
+    parts on this page. Middle: the page as its users see it (computer or phone width); click a part to choose it; its
+    toolbar has drag, up, down, Copy, Delete; a "Drop here" line shows where a dragged part lands. Right: tabs Part
+    (the chosen part's settings), Page (title, remove), App (name, description, folder, who may use it). Undo/Redo
+    (typing in one box within a second is one step). The old "Place" select is gone. Tests 23/23 low-code, 907/907 UI.
+  - A8 (done 20 Dec, UI; the server part was already on the branch): the builder offers the server's switched-on field
+    types (GET apps/registry; the 16 built-in ones when it cannot be read) with each type's settings: choices + "Allow
+    other answers", currency code, entity and its field, storage bucket, value (hidden, read-only), formula + decimals.
+    The app page draws each type: Other... box, several choices with an Other box, e-mail/tel inputs, amount with its
+    currency, people and entity values (GET <id>/options/<part>), file upload (PUT <id>/files/<part>?name=), read-only
+    and calculated values (appCalc.ts = Calc.java, worked out while typing; the server works it out again). Fields are
+    drawn afresh after a clear. Embed links do the same (EmbedApi.appOptions/appUpload). Tests: low-code 27/27, UI
+    911/911; checked on a local server with every type (upload, options, Other, total 59.97 saved by the server).
+  - A9 (done 20 Dec, UI; FieldRules.java already enforced it): the builder has Checks (default value; lowest/highest
+    for numbers and amounts, earliest/latest for dates; fewest/most characters; a pattern with its own message) and
+    Conditions ("Show only when" / "Required when" another field is, is not, is empty, is filled in). appRules.ts has
+    the same rules as the server: the page opens with the defaults, hides fields whose condition fails, says under each
+    field what is wrong while typing, and stops a button press with "Check <fields>." (required shows after the first
+    refused press). The page in the builder says "Shown only when ..." under such fields. Tests: low-code 35/35, UI
+    916/916; checked on the local server (limits, pattern, required-when, show-when).
+  - A10 (done 20 Dec, UI; the actions were already on the server): the button's "Does" list comes from GET
+    apps/registry (built-in list when it cannot be read) and adds Change a data store record (entity, record {field},
+    new values), Delete a data store record (entity, record) and Open a link (https:// address with {field}). The four
+    actions the module contract cannot reach yet (start a workflow, send to a Document Automation process, answer a
+    Task inbox task, call a saved connection) are named under the list with the reason; they need a contract change
+    first (owner decision). "Ask first": a question asked in place before the button runs (confirm, up to 300
+    characters). A link result opens in a new tab and stays as a link in the Result part. Tests: low-code 37/37, UI
+    918/918; checked on the local server (delete with its question, link with {inv} filled in).
+- **Finished 20 Dec, in one batch (owner: "fix all, test and check in in one go"):**
+  - A10b: three more button actions through services the kernel publishes (new
+    `control-room/.../module/SharedServices.java`; a module asks `ctx.service(Type)` and gets null when the owner is
+    off, so no module depends on another): **Start a workflow** (orchestration offers `WorkflowStarter`; runs as the
+    publisher, start data and reference from {field}), **Send a document to a Document Automation process** (DA offers
+    `DocumentIntake`, the same code as the assistant's send tool; only files uploaded to this app are sent),
+    **Answer a Task inbox task** (the kernel offers `TaskAnswers`; runs as the person who pressed, never the publisher,
+    so only their own tasks; embed links refused). Calling a saved connection stays with agents (said under the list).
+    New route `GET apps/document-processes` for the builder's process list. Test `AppsSharedServicesTest.java`.
+  - A11 records lists: search, sortable columns, pages, CSV export, filters ({field} values), rows a page, order,
+    up to 10 row buttons per row ({row_id}, asked first when they have a question). Files `AppRecords.tsx`.
+  - A12 access: "Who may use it" and "Who may change it" pickers (people, teams, roles).
+  - A13 folders tree on the Apps list (folders saved with or without a leading / count the same); A14 Import app...,
+    Export and Usage... on each row; A15 embed links with expiry, "acts as" role and allowed fields (`AppAdmin.tsx`).
+  - A16 Run > My apps (`MyApps.tsx`): the live apps shared with the person.
+  - A17 Create app asks what to start from: blank, a data store entity, an agent's inputs, a Document Automation
+    process, or one of three templates (`AppStart.tsx`; shared pickers moved to `pickers.tsx`).
+  - A18 required fields marked with *; a button that waits says "Fill in X first". A19 numbers and dates in the app's
+    language. A20 outputs titled in the app's words; the field the server names in a refusal is marked until changed.
+  - A21 page width (narrow, standard, wide, whole window) and two columns, with "Full width" per part.
+  - A22 entity, field and value pickers in the builder. A25 app settings: accent colour (text colour worked out for
+    contrast), logo address, language, and the page to open after a button works.
+  - The address bug: going back and forward keeps the open app and its page.
+  - Checks: UI 926/926, contrast, tsc; Java low-code, orchestration and document-automation tests; browser at
+    1366x768 on the local test server (folders, two columns, accent, de-DE total 3.703,50, after-button page,
+    Create app from an entity, Run > My apps).
 
 ### 1.3 `feat/ai-blocks-upgrades` (B1-B23): files started
 `platform/modules/ai-services/src/main/java/.../ai/`:

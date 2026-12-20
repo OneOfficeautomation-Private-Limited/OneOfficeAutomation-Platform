@@ -211,6 +211,8 @@ public final class ControlRoom {
         loadUserRoles();
         // feature modules last: they use the kernel through their ModuleContext (docs/architecture/13-modules.md)
         this.modules = new Modules(this);
+        // Apps A10b: what the kernel offers modules through SharedServices (modules offer theirs in their start)
+        modules.kernelService(com.oneofficeautomation.controlroom.module.SharedServices.TaskAnswers.class, tasks::complete);
         modules.start();
     }
 
