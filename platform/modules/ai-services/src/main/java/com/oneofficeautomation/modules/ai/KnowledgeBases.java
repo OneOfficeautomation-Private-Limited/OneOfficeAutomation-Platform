@@ -46,7 +46,7 @@ public final class KnowledgeBases {
         return out;
     }
 
-    Map<String, Object> byName(String name) {
+    public Map<String, Object> byName(String name) {
         for (Map<String, Object> m : all()) if (String.valueOf(m.get("name")).equalsIgnoreCase(String.valueOf(name).strip()) || String.valueOf(m.get("id")).equals(name)) return m;
         throw new OoaException("CR.NOT_FOUND", "No knowledge base '" + name + "'", "Make it in Build > Knowledge bases first.");
     }
@@ -192,23 +192,47 @@ public final class KnowledgeBases {
                 ctx.audit("agent:" + run.get("bot_path"), "knowledge.publish", "knowledge_base", (String) m.get("id"), Map.of("passages", String.valueOf(r.get("passages")), "run", run.get("id")), "ok", null);
                 return Map.of("ok", true);
             }
-            return fetch(m, r.get("sha256"));
+            // B25: documents limited to a folder are left out for agents outside it
+            String path = String.valueOf(run.get("bot_path"));
+            return fetch(m, r.get("sha256"), f -> path.startsWith(f + "/"));
         } catch (IOException e) { throw new OoaException("CR.IO", "Cannot use the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there.", true, null); }
     }
 
     /** A base's index for whoever asks it (a run, or the page's Ask box): {not_modified} when the asker has this SHA-256 already. */
-    Map<String, Object> fetch(Map<String, Object> m, Object haveSha) {
+    Map<String, Object> fetch(Map<String, Object> m, Object haveSha) { return fetch(m, haveSha, f -> true); }
+
+    /**
+     * The index as the asker may have it (B25): passages of documents limited to a folder the asker may not use
+     * (mayUse says, for a folder) are left out, so the asker gets a smaller index of its own, with its own SHA-256.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> fetch(Map<String, Object> m, Object haveSha, java.util.function.Predicate<String> mayUse) {
         Path index = root.resolve((String) m.get("id")).resolve("index.json.gz");
         if (!Files.isRegularFile(index)) throw new OoaException("KNOWLEDGE.EMPTY", "The knowledge base " + m.get("name") + " has no index yet", "Run its indexing agent (Build index with this knowledge base).");
-        if (haveSha != null && !String.valueOf(haveSha).isEmpty() && String.valueOf(m.get("sha256")).equals(haveSha)) return Map.of("not_modified", true, "sha256", m.get("sha256"));
+        Set<String> hidden = new HashSet<>();
+        if (m.get("restricted") instanceof Map<?, ?> r) for (Map.Entry<?, ?> e : r.entrySet()) if (!mayUse.test(String.valueOf(e.getValue()))) hidden.add(String.valueOf(e.getKey()));
+        if (hidden.isEmpty() && haveSha != null && !String.valueOf(haveSha).isEmpty() && String.valueOf(m.get("sha256")).equals(haveSha)) return Map.of("not_modified", true, "sha256", m.get("sha256"));
         try {
             byte[] gz = Files.readAllBytes(index);
+            if (!hidden.isEmpty()) {
+                Map<String, Object> idx;
+                try (java.io.InputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(gz))) {
+                    idx = (Map<String, Object>) com.oneofficeautomation.sdk.JsonLite.parse(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+                List<Object> chunks = new ArrayList<>((List<Object>) idx.getOrDefault("chunks", List.of()));
+                chunks.removeIf(o -> o instanceof Map<?, ?> c && hidden.contains(String.valueOf(c.get("source"))));
+                idx.put("chunks", chunks);
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                try (java.util.zip.GZIPOutputStream out = new java.util.zip.GZIPOutputStream(buf)) { out.write(com.oneofficeautomation.sdk.JsonLite.write(idx).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                gz = buf.toByteArray();
+                if (haveSha != null && sha(gz).equals(haveSha)) return Map.of("not_modified", true, "sha256", haveSha);
+            }
             return Map.of("sha256", sha(gz), "content", Base64.getEncoder().encodeToString(gz));
         } catch (IOException e) { throw new OoaException("CR.IO", "Cannot use the knowledge base: " + e.getMessage(), "Check that the server's data folder has space and that the service account may read and write there.", true, null); }
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> cast(Map<?, ?> m) { return (Map<String, Object>) m; }
+    static Map<String, Object> cast(Map<?, ?> m) { return (Map<String, Object>) m; }
 
     static String sha(byte[] b) {
         try { return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(b)); }

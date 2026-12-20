@@ -140,6 +140,8 @@ public final class AiServicesModule implements CommandCenterModule {
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("passages")) out = Map.of("passages", sources.passages(u, seg[0], ctx.query(ex).get("source")));
             else if (m.equals("POST") && seg.length == 3 && seg[1].equals("sources") && seg[2].equals("file")) out = sources.addFile(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 3 && seg[1].equals("sources") && seg[2].equals("page")) out = sources.addPage(u, seg[0], ctx.jsonBody(ex), ip);
+            else if (m.equals("POST") && seg.length == 3 && seg[1].equals("sources") && seg[2].equals("records")) out = sources.addRecords(u, seg[0], ctx.jsonBody(ex), ip);
+            else if (m.equals("POST") && seg.length == 3 && seg[1].equals("documents") && seg[2].equals("folder")) out = sources.setDocumentFolder(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 3 && seg[1].equals("sources") && seg[2].equals("remove")) out = sources.removeSource(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 3 && seg[1].equals("documents") && seg[2].equals("remove")) out = sources.removeDocument(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("refresh")) out = sources.refresh(u, seg[0], ip);

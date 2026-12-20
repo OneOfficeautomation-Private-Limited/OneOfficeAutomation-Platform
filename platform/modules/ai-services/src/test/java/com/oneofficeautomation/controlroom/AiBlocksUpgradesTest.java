@@ -253,6 +253,71 @@ class AiBlocksUpgradesTest {
         assertTrue(skills().templates(jane).stream().allMatch(t -> t.get("category") != null), "every template has a category");
     }
 
+    @SuppressWarnings("unchecked")
+    void provide(Class<?> type, Object service) throws Exception {
+        java.lang.reflect.Field f = Modules.class.getDeclaredField("services");
+        f.setAccessible(true);
+        Map<Class<?>, Object> m = (Map<Class<?>, Object>) f.get(cr.modules);
+        if (service == null) m.remove(type); else m.put(type, service);
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void recordsSourcesFoldersPerDocumentAndReRanking() throws Exception {
+        // B24: an entity's records as a source, through the kernel's RecordSource contract
+        Map<String, Object> kb = kbs().save(admin, null, Map.of("name", "Orders KB", "description", "Orders"), null);
+        String id = (String) kb.get("id");
+        var sources = sourcesOf();
+        assertEquals("CR.UNAVAILABLE", code(() -> sources.addRecords(admin, id, Map.of("entity", "Orders"), null)), "no data store: said so");
+        provide(com.oneofficeautomation.controlroom.module.RecordSource.class, new com.oneofficeautomation.controlroom.module.RecordSource() {
+            public List<Map<String, Object>> entities(ControlRoom.User by) { return List.of(Map.of("name", "Orders")); }
+            public List<Map<String, Object>> records(ControlRoom.User by, String entity, int max) {
+                return List.of(Map.of("id", "o1", "customer", "Acme", "status", "Shipped on 3 March"), Map.of("id", "o2", "customer", "Globex", "status", "Waiting for stock"));
+            }
+        });
+        try {
+            assertEquals("CR.NOT_FOUND", code(() -> sources.addRecords(admin, id, Map.of("entity", "Nope"), null)));
+            Map<String, Object> s = sources.addRecords(admin, id, Map.of("entity", "Orders", "max", 100), null);
+            assertEquals(List.of("Orders"), s.get("entities"));
+            String text = "Returns: goods may be returned within 30 days of the order, in their box, with the receipt, to any of our shops or by post to the warehouse.\n\n"
+                + "Stock: an order waiting for stock is shipped as soon as the goods arrive, usually within five working days, and the customer is told by e-mail.\n\n"
+                + "Orders: an order placed before noon on a working day leaves the warehouse the same day, unless it is waiting for stock from a supplier.";
+            sources.addFile(admin, id, Map.of("name", "returns.md", "content", Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8))), null);
+            Map<String, Object> after = sources.refresh(admin, id, null);
+            assertEquals(true, ((Map<String, Object>) after.get("last_refresh")).get("ok"), String.valueOf(after.get("last_refresh")));
+            List<Map<String, Object>> docs = (List<Map<String, Object>>) after.get("documents");
+            assertTrue(docs.stream().anyMatch(d -> "Orders records.md".equals(d.get("source"))), String.valueOf(docs));
+            assertTrue(String.valueOf(sources.passages(admin, id, "Orders records.md")).contains("Waiting for stock"));
+
+            // B25: a document limited to a folder: people who may not see it get the base without it
+            sources.setDocumentFolder(admin, id, Map.of("source", "Orders records.md", "folder", "Finance"), null);
+            cr.folders.setPermissions(admin, "Finance", List.of(Map.of("principal", "user:admin", "access", "manage")), null);
+            Map<String, Object> shown;
+            try { shown = tries().ask(jane, id, new HashMap<>(Map.of("question", "Which order is waiting for stock?")), null); }
+            finally { cr.folders.setPermissions(admin, "Finance", List.of(), null); }
+            assertFalse(String.valueOf(shown.get("results")).contains("Waiting for stock"), "jane may not see Finance: " + shown);
+            Map<String, Object> all = tries().ask(admin, id, new HashMap<>(Map.of("question", "Which order is waiting for stock?")), null);
+            assertTrue(String.valueOf(all.get("results")).contains("Waiting for stock"));
+            assertEquals("Finance", ((List<Map<String, Object>>) sources.sources(admin, id).get("documents")).stream()
+                .filter(d -> d.get("source").equals("Orders records.md")).findFirst().orElseThrow().get("folder"));
+            // and a run: an agent outside the folder gets the index without it
+            Map<String, Object> outside = kbs().fetch(kbs().byName(id), null, f -> "Sales/Bot".startsWith(f + "/"));
+            Map<String, Object> inside = kbs().fetch(kbs().byName(id), null, f -> "Finance/Bot".startsWith(f + "/"));
+            assertNotEquals(outside.get("sha256"), inside.get("sha256"));
+            sources.setDocumentFolder(admin, id, Map.of("source", "Orders records.md", "folder", ""), null);
+            assertEquals(inside.get("sha256"), kbs().fetch(kbs().byName(id), null, f -> false).get("sha256"), "open again: the whole index");
+
+            // B26: re-ranking asks the model to pick the passages before it answers
+            kbs().saveSettings(admin, id, Map.of("rerank", true, "min_similarity", 0, "passage_size", 200, "overlap", 0), null);
+            sources.refresh(admin, id, null);
+            reply.set("{\"best\": [1]}");
+            int before = requests.size();
+            Map<String, Object> answered = tries().ask(admin, id, new HashMap<>(Map.of("question", "Which order is waiting for stock?", "connection", "local", "top_k", 1)), null);
+            assertTrue(String.valueOf(requests.subList(before, requests.size())).contains("You choose the passages"), "a re-ranking call first");
+            assertEquals(1, ((List<?>) answered.get("results")).size());
+            assertEquals("CR.BAD_INPUT", code(() -> kbs().saveSettings(admin, id, Map.of("rerank", "yes"), null)));
+        } finally { provide(com.oneofficeautomation.controlroom.module.RecordSource.class, null); }
+    }
+
     @Test @SuppressWarnings("unchecked")
     void knowledgeBasesHaveSourcesSettingsDocumentsAndRealSimilarity() throws Exception {
         Map<String, Object> kb = kbs().save(admin, null, Map.of("name", "Handbook", "description", "Staff handbook"), null);

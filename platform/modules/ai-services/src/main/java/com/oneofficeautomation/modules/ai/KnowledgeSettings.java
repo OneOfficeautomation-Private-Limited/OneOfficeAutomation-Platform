@@ -9,16 +9,16 @@ import java.util.*;
  * passage size and overlap (the indexing step's own defaults, 1,000 and 150 characters), the model connection that
  * makes embeddings (none: searched by words only), the file types that may be uploaded, the "no good match" cut-off
  * (passages under it are weak, and the model is not asked when the best is under it) and how often the base is
- * refreshed from its sources. A base saved before these existed reads the defaults, so nothing changes for it.
+ * refreshed from its sources, and whether the model re-ranks the passages before answering (B26). A base saved before these existed reads the defaults, so nothing changes for it.
  */
-record KnowledgeSettings(int passageSize, int overlap, String embeddingConnection, List<String> fileTypes, double minSimilarity, String refresh) {
+record KnowledgeSettings(int passageSize, int overlap, String embeddingConnection, List<String> fileTypes, double minSimilarity, String refresh, boolean rerank) {
     static final List<String> DEFAULT_TYPES = List.of("txt", "md", "csv", "json", "xml", "html", "htm", "docx", "pdf");
     /** Every type the indexing step reads (the Office ones need the reader that comes with the runner). */
     static final List<String> KNOWN_TYPES = List.of("txt", "md", "markdown", "csv", "tsv", "json", "xml", "log", "html", "htm", "yaml", "yml", "docx", "pdf", "doc", "rtf", "ppt", "pptx");
     static final List<String> REFRESH = List.of("off", "daily", "weekly");
     static final double DEFAULT_MIN_SIMILARITY = 0.3;
 
-    static KnowledgeSettings defaults() { return new KnowledgeSettings(1000, 150, "", DEFAULT_TYPES, DEFAULT_MIN_SIMILARITY, "off"); }
+    static KnowledgeSettings defaults() { return new KnowledgeSettings(1000, 150, "", DEFAULT_TYPES, DEFAULT_MIN_SIMILARITY, "off", false); }
 
     /** The settings of a base's meta.json, defaults for anything not set. */
     static KnowledgeSettings of(Map<String, Object> kb) {
@@ -49,7 +49,8 @@ record KnowledgeSettings(int passageSize, int overlap, String embeddingConnectio
         if (!(min >= 0 && min <= 1)) throw new OoaException("CR.BAD_INPUT", "The no good match cut-off is between 0 and 1");
         String refresh = m.get("refresh") == null ? d.refresh : String.valueOf(m.get("refresh"));
         if (!REFRESH.contains(refresh)) throw new OoaException("CR.BAD_INPUT", "Refresh is off, daily or weekly");
-        return new KnowledgeSettings(size, overlap, emb, List.copyOf(types), min, refresh);
+        if (m.get("rerank") != null && !(m.get("rerank") instanceof Boolean)) throw new OoaException("CR.BAD_INPUT", "Re-rank is true or false");
+        return new KnowledgeSettings(size, overlap, emb, List.copyOf(types), min, refresh, Boolean.TRUE.equals(m.get("rerank")));
     }
 
     private static int num(Object v, int d) {
@@ -61,7 +62,7 @@ record KnowledgeSettings(int passageSize, int overlap, String embeddingConnectio
     Map<String, Object> toMap() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("passage_size", passageSize); out.put("overlap", overlap); out.put("embedding_connection", embeddingConnection);
-        out.put("file_types", fileTypes); out.put("min_similarity", minSimilarity); out.put("refresh", refresh);
+        out.put("file_types", fileTypes); out.put("min_similarity", minSimilarity); out.put("refresh", refresh); out.put("rerank", rerank);
         return out;
     }
 }

@@ -2,6 +2,7 @@ package com.oneofficeautomation.modules.ai;
 
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
+import com.oneofficeautomation.controlroom.module.RecordSource;
 import com.oneofficeautomation.sdk.JsonLite;
 import com.oneofficeautomation.sdk.OoaException;
 
@@ -28,7 +29,7 @@ import java.util.zip.GZIPOutputStream;
  * under knowledge/&lt;id&gt;/sources/. Every change is in the Audit Trail.
  */
 public final class KnowledgeSources {
-    static final int MAX_FILES = 500, MAX_PAGES = 200;
+    static final int MAX_FILES = 500, MAX_PAGES = 200, MAX_RECORD_SOURCES = 20, MAX_RECORDS = 5000;
     static final String WEB_PAGES_SETTING = "ai_kb_web_pages", SCHEDULE_SETTING = "ai_kb_scheduled_refresh";
     private final ModuleContext ctx;
     private final KnowledgeBases kbs;
@@ -50,6 +51,13 @@ public final class KnowledgeSources {
         out.put("last_refresh", kb.get("last_refresh"));
         out.put("settings", KnowledgeSettings.of(kb).toMap());
         out.put("web_pages_allowed", ctx.intSetting(WEB_PAGES_SETTING) == 1);
+        // B24: data store records as a source, when a module offers them (the kernel's RecordSource contract)
+        RecordSource rs = ctx.service(RecordSource.class);
+        out.put("records", kb.getOrDefault("records", List.of()));
+        out.put("records_allowed", rs != null);
+        List<String> entities = new ArrayList<>();
+        if (rs != null) try { for (Map<String, Object> e : rs.entities(by)) entities.add(String.valueOf(e.get("name"))); } catch (OoaException ignored) { /* may not read the data store */ }
+        out.put("entities", entities);
         return out;
     }
 
@@ -117,11 +125,57 @@ public final class KnowledgeSources {
         return sources(by, id);
     }
 
+    /**
+     * B24: an entity's records as a source: {entity, max}. On each refresh the records (up to max, at most 5,000) are
+     * read as the person refreshing, one document per entity, a section per record with its fields.
+     */
+    public Map<String, Object> addRecords(User by, String id, Map<String, Object> b, String ip) {
+        ctx.require(by, "knowledge.manage", "manage knowledge bases");
+        RecordSource rs = ctx.service(RecordSource.class);
+        if (rs == null) throw new OoaException("CR.UNAVAILABLE", "Records cannot be added: the data store is not installed or is switched off", "Switch on the data store module, or add files instead.");
+        String entity = b.get("entity") == null ? "" : String.valueOf(b.get("entity")).strip();
+        if (rs.entities(by).stream().noneMatch(e -> entity.equalsIgnoreCase(String.valueOf(e.get("name")))))
+            throw ModuleContext.notFound("The entity " + entity);
+        int max = b.get("max") instanceof Number n ? n.intValue() : 1000;
+        if (max < 1 || max > MAX_RECORDS) throw new OoaException("CR.BAD_INPUT", "Records to read is between 1 and " + MAX_RECORDS);
+        Map<String, Object> kb = kbs.change(id, m -> {
+            List<Object> list = new ArrayList<>(m.get("records") instanceof List<?> l ? l : List.of());
+            list.removeIf(p -> p instanceof Map<?, ?> pm && entity.equalsIgnoreCase(String.valueOf(pm.get("entity"))));
+            if (list.size() >= MAX_RECORD_SOURCES) throw new OoaException("CR.BAD_INPUT", "A knowledge base reads up to " + MAX_RECORD_SOURCES + " entities");
+            list.add(new LinkedHashMap<>(Map.of("entity", entity, "max", max, "added", Instant.now().toString(), "by", by.username())));
+            m.put("records", list);
+            return m;
+        });
+        ctx.audit(by.username(), "knowledge.source.add", "knowledge_base", (String) kb.get("id"), Map.of("entity", entity, "max", max), "ok", ip);
+        return sources(by, id);
+    }
+
+    /**
+     * B25: limits one document to the people and agents of a folder: {source, folder}; an empty folder opens it again.
+     * Runs of agents outside the folder, and people who may not see it, get the base without its passages.
+     */
+    public Map<String, Object> setDocumentFolder(User by, String id, Map<String, Object> b, String ip) {
+        ctx.require(by, "knowledge.manage", "manage knowledge bases");
+        String source = b.get("source") == null ? "" : String.valueOf(b.get("source"));
+        String folder = b.get("folder") == null || String.valueOf(b.get("folder")).isBlank() ? "" : ctx.normalizeFolder(String.valueOf(b.get("folder")));
+        Map<String, Object> kb0 = kbs.byName(id);
+        if (documents(kb0).stream().noneMatch(d -> source.equals(d.get("source")))) throw ModuleContext.notFound("The document " + source);
+        Map<String, Object> kb = kbs.change(id, m -> {
+            Map<String, Object> r = new TreeMap<>(m.get("restricted") instanceof Map<?, ?> x ? KnowledgeBases.cast(x) : Map.of());
+            if (folder.isEmpty()) r.remove(source); else r.put(source, folder);
+            m.put("restricted", r);
+            return m;
+        });
+        ctx.audit(by.username(), "knowledge.document.folder", "knowledge_base", (String) kb.get("id"), Map.of("source", source, "folder", folder), "ok", ip);
+        return sources(by, id);
+    }
+
     /** Removes an uploaded file or a web page from the sources: {kind: file|page, name|url}. The index keeps it until the next refresh. */
     public Map<String, Object> removeSource(User by, String id, Map<String, Object> b, String ip) {
         ctx.require(by, "knowledge.manage", "manage knowledge bases");
         Map<String, Object> kb = kbs.byName(id);
-        String what = dropSource(kb, String.valueOf(b.get("kind")), String.valueOf(b.get("file".equals(b.get("kind")) ? "name" : "url")));
+        String kind = String.valueOf(b.get("kind"));
+        String what = dropSource(kb, kind, String.valueOf(b.get("file".equals(kind) ? "name" : "records".equals(kind) ? "entity" : "url")));
         if (what == null) throw ModuleContext.notFound("That source of " + kb.get("name"));
         ctx.audit(by.username(), "knowledge.source.remove", "knowledge_base", (String) kb.get("id"), Map.of("source", what), "ok", ip);
         return sources(by, id);
@@ -133,6 +187,15 @@ public final class KnowledgeSources {
             try { return Files.deleteIfExists(p) ? p.getFileName().toString() : null; } catch (IOException e) { throw io(e); }
         }
         boolean[] gone = {false};
+        if ("records".equals(kind)) {
+            kbs.change((String) kb.get("id"), m -> {
+                List<Object> list = new ArrayList<>(m.get("records") instanceof List<?> l ? l : List.of());
+                gone[0] = list.removeIf(p -> p instanceof Map<?, ?> pm && which.equalsIgnoreCase(String.valueOf(pm.get("entity"))));
+                m.put("records", list);
+                return m;
+            });
+            return gone[0] ? which : null;
+        }
         kbs.change((String) kb.get("id"), m -> {
             List<Object> pages = new ArrayList<>(m.get("web_pages") instanceof List<?> l ? l : List.of());
             gone[0] = pages.removeIf(p -> p instanceof Map<?, ?> pm && which.equalsIgnoreCase(String.valueOf(pm.get("url"))));
@@ -166,8 +229,10 @@ public final class KnowledgeSources {
                 int[] n = by.computeIfAbsent(String.valueOf(c.get("source")), k -> new int[2]);
                 n[0]++; n[1] += String.valueOf(c.get("text")).length();
             }
+        Map<?, ?> restricted = kb.get("restricted") instanceof Map<?, ?> r ? r : Map.of();
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map.Entry<String, int[]> e : by.entrySet()) out.add(Map.of("source", e.getKey(), "passages", e.getValue()[0], "characters", e.getValue()[1]));
+        for (Map.Entry<String, int[]> e : by.entrySet()) out.add(Map.of("source", e.getKey(), "passages", e.getValue()[0], "characters", e.getValue()[1],
+            "folder", restricted.get(e.getKey()) == null ? "" : String.valueOf(restricted.get(e.getKey()))));
         return out;
     }
 
@@ -232,8 +297,10 @@ public final class KnowledgeSources {
             List<Object> urls = new ArrayList<>();
             if (ctx.intSetting(WEB_PAGES_SETTING) == 1 && kb.get("web_pages") instanceof List<?> l)
                 for (Object o : l) if (o instanceof Map<?, ?> p) { String u = String.valueOf(p.get("url")); ctx.checkHost(u, "A knowledge base's web page"); urls.add(u); }
+            Path records = recordFiles(by, kb);
+            if (records != null) files.add(records.toAbsolutePath().toString());
             if (files.isEmpty() && urls.isEmpty())
-                throw new OoaException("KNOWLEDGE.NO_SOURCES", "This knowledge base has no sources to refresh from", "Upload files or add web pages on its Sources tab first.");
+                throw new OoaException("KNOWLEDGE.NO_SOURCES", "This knowledge base has no sources to refresh from", "Upload files, add web pages or records on its Sources tab first.");
             String embedding = s.embeddingConnection().isBlank() ? null : s.embeddingConnection();
             if (embedding != null) {
                 tries.aiOn();
@@ -266,6 +333,39 @@ public final class KnowledgeSources {
         }
         kbs.change((String) kb.get("id"), m -> { m.put("last_refresh", result); return m; });
         return result;
+    }
+
+    /**
+     * B24: writes the base's records sources as documents for a refresh, one per entity ("Orders records.md"), a section
+     * per record; null when it has none. Read as the person refreshing, so only records they may see.
+     */
+    @SuppressWarnings("unchecked")
+    private Path recordFiles(User by, Map<String, Object> kb) {
+        if (!(kb.get("records") instanceof List<?> list) || list.isEmpty()) return null;
+        RecordSource rs = ctx.service(RecordSource.class);
+        if (rs == null) throw new OoaException("CR.UNAVAILABLE", "The data store is not installed or is switched off, so the base's records cannot be read", "Switch it on, or remove the records sources.");
+        Path dir = kbs.folder(kb).resolve("records");
+        try {
+            if (Files.isDirectory(dir)) try (Stream<Path> s = Files.list(dir)) { for (Path p : s.toList()) Files.deleteIfExists(p); }
+            Files.createDirectories(dir);
+            for (Object o : list) {
+                if (!(o instanceof Map<?, ?> src)) continue;
+                String entity = String.valueOf(src.get("entity"));
+                int max = src.get("max") instanceof Number n ? n.intValue() : 1000;
+                StringBuilder md = new StringBuilder("# " + entity + " records\n\n");
+                for (Map<String, Object> r : rs.records(by, entity, max)) {
+                    md.append("## ").append(entity).append(" ").append(r.getOrDefault("id", "")).append("\n\n");
+                    for (Map.Entry<String, Object> f : r.entrySet()) {
+                        if (f.getKey().equals("id") || f.getValue() == null) continue;
+                        Object v = f.getValue();
+                        md.append(f.getKey()).append(": ").append(v instanceof Map || v instanceof List ? JsonLite.write(v) : String.valueOf(v)).append("\n");
+                    }
+                    md.append("\n");
+                }
+                Files.writeString(dir.resolve(safeFile(entity.replaceAll("[^\\p{L}\\p{N} _.()&+,-]", "_") + " records.md")), md, StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) { throw io(e); }
+        return dir;
     }
 
     /** Clock job: refreshes the bases whose schedule is due, each as the person who set its schedule. */

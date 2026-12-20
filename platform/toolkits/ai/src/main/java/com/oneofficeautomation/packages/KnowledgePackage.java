@@ -462,12 +462,18 @@ public final class KnowledgePackage {
 
     public Map<String, Object> ask(ActionContext ctx, String indexFile, String question, int topK, String connection, String provider, String model, Object key,
             String base, String embConnection, int max, boolean mask, int timeout, String kb) {
-        return ask(ctx, indexFile, question, topK, connection, provider, model, key, base, embConnection, max, mask, timeout, kb, null);
+        return ask(ctx, indexFile, question, topK, connection, provider, model, key, base, embConnection, max, mask, timeout, kb, null, false);
+    }
+
+    /** The signature before re-ranking (B26), kept for callers written before it. */
+    public Map<String, Object> ask(ActionContext ctx, String indexFile, String question, int topK, String connection, String provider, String model, Object key,
+            String base, String embConnection, int max, boolean mask, int timeout, String kb, BigDecimal minScore) {
+        return ask(ctx, indexFile, question, topK, connection, provider, model, key, base, embConnection, max, mask, timeout, kb, minScore, false);
     }
 
     @Action(id = "ask", name = "Ask", category = "Knowledge", timeoutSeconds = 600, capabilities = {"filesystem", "network", "ai"},
             description = "Answer a question from a knowledge index: the best passages go to the model, which answers from them only and cites them.",
-            panel = "(Index: A file = index_file / A knowledge base = knowledge_base), question, top_k, (Model to answer with: A saved connection = connection / Set up here = provider, model, api_key, base_url) | embedding_connection, min_score, max_tokens, mask_pii, timeout_seconds")
+            panel = "(Index: A file = index_file / A knowledge base = knowledge_base), question, top_k, (Model to answer with: A saved connection = connection / Set up here = provider, model, api_key, base_url) | embedding_connection, min_score, rerank, max_tokens, mask_pii, timeout_seconds")
     @Output(name = "answer", type = OoaType.STRING, description = "The answer, citing passages like [1].")
     @Output(name = "sources", type = OoaType.LIST, description = "The passages given to the model: n, source, passage, score, text.")
     @Output(name = "found", type = OoaType.BOOLEAN, description = "False when no passage matched well enough (the best is under min_score), so the model was not asked.")
@@ -488,10 +494,12 @@ public final class KnowledgePackage {
             @Input(name = "timeout_seconds", type = OoaType.NUMBER, required = false, defaultValue = "0", description = GenAiPackage.D_TIMEOUT) int timeout,
             @Input(name = "knowledge_base", type = OoaType.STRING, required = false, visibleWhen = "index_file=", description = D_KB) String kb,
             @Input(name = "min_score", type = OoaType.NUMBER, required = false, defaultValue = "0.15", min = 0, max = 1,
-                    description = "The best passage must score at least this (0 to 1) for the model to be asked; below it the answer is that the documents do not say. 0 asks whenever any passage matches.") BigDecimal minScore) {
+                    description = "The best passage must score at least this (0 to 1) for the model to be asked; below it the answer is that the documents do not say. 0 asks whenever any passage matches.") BigDecimal minScore,
+            @Input(name = "rerank", type = OoaType.BOOLEAN, required = false, defaultValue = "false",
+                    description = "Let the model pick the best passages from three times as many found by words and meaning, before it answers. One more model call; better passages when many look alike.") boolean rerank) {
         Index idx = load(indexPath(ctx, indexFile, kb));
         KnowledgeWords.warnIfMissing(ctx);
-        List<Hit> hits = rank(idx.chunks(), question, queryVector(ctx, idx, question, embConnection, null), topK);
+        List<Hit> hits = rank(idx.chunks(), question, queryVector(ctx, idx, question, embConnection, null), rerank ? Math.min(30, topK * 3) : topK);
         // RU-016: an unrelated question still gets a weak best passage by meaning (score 0.086); that is not a match.
         double floor = minScore == null ? DEFAULT_MIN_SCORE : minScore.doubleValue();
         if (!hits.isEmpty() && hits.get(0).score() < floor) {
@@ -500,15 +508,48 @@ public final class KnowledgePackage {
         }
         if (hits.isEmpty())
             return Out.of("answer", "The documents do not say.", "sources", List.of(), "found", false, "input_tokens", BigDecimal.ZERO, "output_tokens", BigDecimal.ZERO);
+        LlmClient.Config c = ModelConnections.config(ctx, connection, provider, model, key, base, 0, max, mask)
+            .with(LlmClient.Options.of(null, null, null, null, null, null, null, null, timeout));
+        if (rerank && hits.size() > topK) hits = reranked(ctx, c, question, hits, topK);
         StringBuilder passages = new StringBuilder();
         int n = 0;
         for (Hit h : hits) passages.append('[').append(++n).append("] (").append(h.chunk().source()).append(")\n").append(h.chunk().text()).append("\n\n");
-        LlmClient.Config c = ModelConnections.config(ctx, connection, provider, model, key, base, 0, max, mask)
-            .with(LlmClient.Options.of(null, null, null, null, null, null, null, null, timeout));
         LlmClient.Reply r = LlmClient.chat(ctx, c, List.of(Map.of("role", "system", "content", ANSWER_RULES),
             Map.of("role", "user", "content", "Passages:\n\n" + passages + "Question: " + question)), null, false, "knowledge_ask");
         if (r.text() == null) throw new ActionException("AI.EMPTY", "The model returned no text", "Retry or raise max_tokens.", true);
         return Out.of("answer", r.text(), "sources", results(hits), "found", true,
             "input_tokens", BigDecimal.valueOf(r.inTokens()), "output_tokens", BigDecimal.valueOf(r.outTokens()));
+    }
+
+    static final String RERANK_RULES = "You choose the passages that best help answer a question. Reply with JSON only: {\"best\": [passage numbers, best first]}. "
+        + "Leave out passages that do not help.";
+
+    /**
+     * B26 (21 Dec 2026): the model picks the best of the passages found by words and meaning, best first, keeping topK.
+     * A reply that cannot be read keeps the order found, with a warning, so the step still answers.
+     */
+    static List<Hit> reranked(ActionContext ctx, LlmClient.Config c, String question, List<Hit> hits, int topK) {
+        StringBuilder p = new StringBuilder();
+        for (int i = 0; i < hits.size(); i++) {
+            String t = hits.get(i).chunk().text();
+            p.append('[').append(i + 1).append("] ").append(t.length() > 800 ? t.substring(0, 800) + "…" : t).append("\n\n");
+        }
+        try {
+            LlmClient.Reply r = LlmClient.chat(ctx, c, List.of(Map.of("role", "system", "content", RERANK_RULES),
+                Map.of("role", "user", "content", "Question: " + question + "\n\nPassages:\n\n" + p)), null, true, "knowledge_rerank");
+            Object j = LlmClient.parseJson(r.text());
+            List<Hit> out = new ArrayList<>();
+            if (j instanceof Map<?, ?> m && m.get("best") instanceof List<?> best)
+                for (Object o : best) {
+                    int k = o instanceof Number num ? num.intValue() : -1;
+                    if (k >= 1 && k <= hits.size() && !out.contains(hits.get(k - 1))) out.add(hits.get(k - 1));
+                    if (out.size() == topK) break;
+                }
+            if (!out.isEmpty()) return out;
+            ctx.warn("The model named no passages when re-ranking; the passages found by words and meaning are used.");
+        } catch (ActionException e) {
+            ctx.warn("Re-ranking failed (" + e.getMessage() + "); the passages found by words and meaning are used.");
+        }
+        return hits.subList(0, Math.min(topK, hits.size()));
     }
 }

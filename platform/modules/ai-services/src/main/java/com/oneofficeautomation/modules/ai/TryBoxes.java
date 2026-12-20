@@ -123,7 +123,7 @@ public final class TryBoxes {
             kbs = req -> {
                 if (!String.valueOf(kb.get("name")).equalsIgnoreCase(String.valueOf(req.get("name")).strip()) || !"fetch".equals(req.get("op")))
                     throw new OoaException("CR.FORBIDDEN", "Only the skill's knowledge base can be read here", "Ground the skill in one knowledge base.");
-                return knowledge.fetch(kb, req.get("sha256"));
+                return knowledge.fetch(kb, req.get("sha256"), f -> ctx.mayView(u, f + "/_"));   // B25: only documents the person may see
             };
         }
         Map<String, Object> r = run(u, connection, Map.of(skill, eff), SKILL_TRY, kbs, a -> ToolkitCall.run(ToolkitCall.SKILLS, "run", a, in));
@@ -244,7 +244,7 @@ public final class TryBoxes {
         Function<Map<String, Object>, Map<String, Object>> kbs = req -> {
             if (!name.equalsIgnoreCase(String.valueOf(req.get("name")).strip()) || !"fetch".equals(req.get("op")))
                 throw new OoaException("CR.FORBIDDEN", "Only the knowledge base asked can be read here", "Ask one knowledge base at a time.");
-            return knowledge.fetch(kb, req.get("sha256"));
+            return knowledge.fetch(kb, req.get("sha256"), f -> ctx.mayView(u, f + "/_"));   // B25: only documents the person may see
         };
         Map<String, Object> out = new LinkedHashMap<>();
         // B4: the passages' real similarity (by meaning with embeddings, else the share of the question's words found),
@@ -262,7 +262,7 @@ public final class TryBoxes {
         if (connection != null && !noGoodMatch) {
             Map<String, Object> ask = new HashMap<>();
             ask.put("knowledge_base", name); ask.put("top_k", topK); ask.put("question", question); ask.put("connection", connection); ask.put("provider", "openai");
-            ask.put("max_tokens", 1024); ask.put("mask_pii", true); ask.put("timeout_seconds", 120); ask.put("min_score", java.math.BigDecimal.ZERO);
+            ask.put("max_tokens", 1024); ask.put("mask_pii", true); ask.put("timeout_seconds", 120); ask.put("min_score", java.math.BigDecimal.ZERO); ask.put("rerank", KnowledgeSettings.of(kb).rerank());
             Map<String, Object> r = embeddingsVia(() -> run(u, connection, Map.of(), KB_ASK, kbs, a -> ToolkitCall.run(ToolkitCall.KNOWLEDGE, "ask", a, ask)));
             out.put("results", marked(r.get("sources"), cutoff));
             out.put("answer", r.get("answer"));
