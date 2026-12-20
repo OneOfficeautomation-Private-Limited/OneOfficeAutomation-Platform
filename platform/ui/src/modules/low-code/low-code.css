@@ -65,3 +65,8 @@
 .cc-appb-panel { padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
 .cc-appb-panel .cc-grid2 { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .cc-appb-head .cc-app-pubnote { max-width: 420px; }
+
+/* A8: a read-only or calculated value, and a field of several choices */
+.cc-app-value { display: block; min-height: 30px; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--ui-divider, #d5dae1); border-radius: 6px; background: #f6f8fa; color: var(--ui-text, #17202b); }
+.cc-app-multi { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.cc-app-multi legend { font-weight: 600; padding: 0; margin-bottom: 2px; }

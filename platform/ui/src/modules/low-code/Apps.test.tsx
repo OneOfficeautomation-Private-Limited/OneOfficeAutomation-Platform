@@ -225,7 +225,7 @@ describe("Apps", () => {
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
       expect(await screen.findByText("Saved.")).toBeTruthy();
       expect([fetched("list"), fetched("other")]).toEqual([2, 1]);
-      expect(box.value).toBe("");
+      expect((screen.getByLabelText("Customer") as HTMLInputElement).value).toBe("");   // drawn afresh after the clear (A8)
       fireEvent.click(screen.getByRole("tab", { name: "Second" }));
       expect(location.hash).toBe("#/apps?app=app_1&app_page=two");
       fireEvent.click(screen.getByRole("button", { name: "← Apps" }));
@@ -342,6 +342,91 @@ describe("Apps", () => {
       await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Restore" })); });
       expect(calls.some((c) => c.method === "POST" && c.url === "/api/apps/app_1/versions/1/restore")).toBe(true);
       expect(notices).toContain("Published version 1 of Orders again, as version 3.");
+    });
+  });
+
+  describe("field types (A8)", () => {
+    const fieldsDef = { pages: [{ id: "main", title: "Order", components: [
+      { id: "q", kind: "input", name: "qty", label: "Quantity", type: "number" },
+      { id: "p", kind: "input", name: "price", label: "Price", type: "currency", currency: "EUR" },
+      { id: "t", kind: "input", name: "total", label: "Total", type: "calculated", formula: "{qty} * {price}", decimals: 2 },
+      { id: "rg", kind: "input", name: "region", label: "Region", type: "choice", choices: ["North", "South"], allow_other: true },
+      { id: "tg", kind: "input", name: "tags", label: "Tags", type: "multi_choice", choices: ["Urgent", "VIP"], allow_other: true },
+      { id: "ow", kind: "input", name: "owner", label: "Owner", type: "user" },
+      { id: "cu", kind: "input", name: "cust", label: "Customer", type: "entity_choice", entity: "Customers", field: "name" },
+      { id: "dc", kind: "input", name: "doc", label: "Order form", type: "file", bucket: "Docs" },
+      { id: "sr", kind: "input", name: "src", type: "hidden", default: "crm" },
+      { id: "nt", kind: "input", name: "note", label: "Note", type: "readonly", default: "Checked by finance" },
+      { id: "send", kind: "button", label: "Send", action: { kind: "create_record", entity: "Orders", values: {} } }] }] };
+    const orders = { id: "app_3", name: "Orders", description: "", audience: [], status: "live", version: 1, can_edit: true, updated: "2026-12-20T08:00:00Z" };
+    function server4() {
+      const calls: { method: string; url: string; body?: unknown }[] = [];
+      const f = (async (url: string, init: RequestInit) => {
+        const method = init.method ?? "GET";
+        const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
+        calls.push({ method, url, body });
+        const ok = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+        if (url === "/api/apps" && method === "GET") return ok({ apps: [orders] });
+        if (url === "/api/apps" && method === "POST") return ok({ ...orders, id: "app_9", name: (body as { name: string }).name });
+        if (url === "/api/apps/registry") return ok({ components: [], actions: [], field_types: [{ key: "text", label: "Text", on: true }, { key: "currency", label: "Amount of money", on: true },
+          { key: "entity_choice", label: "Choice from a data store entity", on: true }, { key: "calculated", label: "Calculated", on: true }, { key: "file", label: "File upload", on: false }] });
+        if (url === "/api/data/entities") return ok({ entities: [{ id: "e1", name: "Customers", folder: "/", fields: [{ name: "name", type: "text" }, { name: "credit_limit", type: "number" }], records: 2 }] });
+        if (url.startsWith("/api/apps/app_3?") || url === "/api/apps/app_3") return ok({ ...orders, definition: fieldsDef });
+        if (url === "/api/apps/app_3/options/ow") return ok({ options: [{ value: "cara", label: "Cara Diaz" }] });
+        if (url === "/api/apps/app_3/options/cu") return ok({ options: [{ value: "Globex", label: "Globex" }] });
+        if (url.startsWith("/api/apps/app_3/files/dc?")) return ok({ path: "apps/app_3/2026-12-20/x1-form.pdf", name: "form.pdf", bytes: 3 });
+        if (url === "/api/apps/app_3/act") return ok({ message: "Saved." });
+        return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
+      }) as typeof fetch;
+      return { api: new CrApi("/api/", f), calls };
+    }
+
+    it("shows each type as its own input and sends values the server can check", async () => {
+      const { api, calls } = server4();
+      render(<HelpProvider><Apps api={api} user={person([])} onNotice={() => {}} /></HelpProvider>);
+      fireEvent.click(await screen.findByText("Orders"));
+      const form = await screen.findByRole("form", { name: "Order" });
+      fireEvent.change(within(form).getByLabelText("Quantity"), { target: { value: "3" } });
+      fireEvent.change(within(form).getByLabelText("Price"), { target: { value: "2.5" } });
+      expect(within(form).getByText("EUR")).toBeTruthy();
+      expect(within(form).getByLabelText("Total").textContent).toBe("7.50");   // worked out while typing
+      fireEvent.change(within(form).getByLabelText("Region"), { target: { value: "\u0000other" } });
+      fireEvent.change(within(form).getByLabelText("Region: other"), { target: { value: "East" } });
+      fireEvent.click(within(form).getByRole("checkbox", { name: "Urgent" }));
+      fireEvent.change(within(form).getByLabelText("Tags: other answers"), { target: { value: "Gold" } });
+      await within(form).findByRole("option", { name: "Cara Diaz" });
+      fireEvent.change(within(form).getByLabelText("Owner"), { target: { value: "cara" } });
+      await within(form).findByRole("option", { name: "Globex" });
+      fireEvent.change(within(form).getByLabelText("Customer"), { target: { value: "Globex" } });
+      await act(async () => { fireEvent.change(within(form).getByLabelText("Order form"), { target: { files: [new File(["abc"], "form.pdf")] } }); });
+      expect(await within(form).findByText("Uploaded form.pdf")).toBeTruthy();
+      expect(within(form).getByLabelText("Note").textContent).toBe("Checked by finance");
+      expect(within(form).queryByText(/crm/)).toBeNull();   // a hidden value is not shown
+      await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Send" })); });
+      expect(calls.find((c) => c.url === "/api/apps/app_3/act")!.body).toEqual({ component: "send", fields: {
+        qty: "3", price: "2.5", region: "East", tags: ["Urgent", "Gold"], owner: "cara", cust: "Globex", doc: "apps/app_3/2026-12-20/x1-form.pdf" } });
+    });
+
+    it("offers the server's switched-on types in the builder, with each type's settings", async () => {
+      const { api, calls } = server4();
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
+      fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+      const b = await screen.findByRole("region", { name: "New app" });
+      fireEvent.change(within(b).getByLabelText("Name"), { target: { value: "Prices" } });
+      fireEvent.click(within(within(b).getByRole("list", { name: "Parts on this page" })).getByRole("button", { name: "Field Customer" }));
+      const type = await within(b).findByRole("option", { name: "Amount of money" });
+      expect(within(type.parentElement!).queryByRole("option", { name: "File upload" })).toBeNull();   // switched off on this server
+      fireEvent.change(within(b).getByLabelText("Type"), { target: { value: "currency" } });
+      fireEvent.change(within(b).getByLabelText("Currency"), { target: { value: "inr" } });
+      expect((within(b).getByLabelText("Currency") as HTMLInputElement).value).toBe("INR");
+      fireEvent.change(within(b).getByLabelText("Type"), { target: { value: "entity_choice" } });
+      await within(b).findByRole("option", { name: "Customers" });
+      fireEvent.change(within(b).getByLabelText("Entity"), { target: { value: "Customers" } });
+      fireEvent.change(within(b).getByLabelText("Its field"), { target: { value: "credit_limit" } });
+      fireEvent.click(within(b).getByRole("button", { name: "Publish…" }));
+      await act(async () => { fireEvent.click(within(b).getByRole("button", { name: "Publish" })); });
+      const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { definition: { pages: { components: Record<string, unknown>[] }[] } };
+      expect(post.definition.pages[0].components.find((c) => c.id === "input1")).toMatchObject({ type: "entity_choice", currency: "INR", entity: "Customers", field: "credit_limit" });
     });
   });
 });

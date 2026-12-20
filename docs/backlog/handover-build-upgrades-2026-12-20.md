@@ -10,7 +10,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A7 done, see 1.2. No PR yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A8 done, see 1.2. No PR yet. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
@@ -66,7 +66,15 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
     toolbar has drag, up, down, Copy, Delete; a "Drop here" line shows where a dragged part lands. Right: tabs Part
     (the chosen part's settings), Page (title, remove), App (name, description, folder, who may use it). Undo/Redo
     (typing in one box within a second is one step). The old "Place" select is gone. Tests 23/23 low-code, 907/907 UI.
-- Not started (UI): A8-A10 field and button settings, A11
+  - A8 (done 20 Dec, UI; the server part was already on the branch): the builder offers the server's switched-on field
+    types (GET apps/registry; the 16 built-in ones when it cannot be read) with each type's settings: choices + "Allow
+    other answers", currency code, entity and its field, storage bucket, value (hidden, read-only), formula + decimals.
+    The app page draws each type: Other... box, several choices with an Other box, e-mail/tel inputs, amount with its
+    currency, people and entity values (GET <id>/options/<part>), file upload (PUT <id>/files/<part>?name=), read-only
+    and calculated values (appCalc.ts = Calc.java, worked out while typing; the server works it out again). Fields are
+    drawn afresh after a clear. Embed links do the same (EmbedApi.appOptions/appUpload). Tests: low-code 27/27, UI
+    911/911; checked on a local server with every type (upload, options, Other, total 59.97 saved by the server).
+- Not started (UI): A9-A10 field and button settings, A11
   records options, A12 access picker, A13 folders tree, A14 export/import/versions/usage menu items, A15 embed
   settings, A16 "My apps" under Run, A17 start choices, A18-A22, A25.
 

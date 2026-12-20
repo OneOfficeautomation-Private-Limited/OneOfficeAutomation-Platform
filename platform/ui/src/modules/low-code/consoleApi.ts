@@ -21,7 +21,11 @@ export type AppDefinition = { pages: { id: string; title: string; components: Ap
 /** The business data store (G66): entities with typed fields and their records, and storage buckets of files. */
 export type DataField = { name: string; type: string; required?: boolean; unique?: boolean; choices?: string[] };
 export type AppComponent = { id: string; kind: string; text?: string; name?: string; label?: string; hint?: string; type?: string; required?: boolean; choices?: string[];
-  style?: string; requires?: string[]; after?: "clear" | "keep"; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string };
+  style?: string; requires?: string[]; after?: "clear" | "keep"; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string;
+  /** A8: a field's settings by type: currency code, Other allowed, the entity's field to choose from, the bucket for files, a formula, a fixed value. */
+  currency?: string; allow_other?: boolean; field?: string; bucket?: string; formula?: string; default?: string; decimals?: number };
+/** A8/A24: what the server offers: components, field types and button actions, each switched on or off. */
+export type AppRegistryEntry = { key: string; label: string; on: boolean; unavailable?: string };
 /** Low-code apps (G67): pages of components; a button's action is kept by the server, the browser sends only which button and the fields. */
 export type AppAction = { kind: string; agent?: string; runner?: string; pool?: string; inputs?: Record<string, unknown>; entity?: string; values?: Record<string, unknown>;
   queue?: string; data?: Record<string, unknown>; page?: string; success?: string };
@@ -77,6 +81,12 @@ declare module "../../api/cr" {
       outputs?: Record<string, unknown>;
       error?: string;
     }>;
+    /** A8: the server's field types (and components, actions), so the builder offers only what is switched on. */
+    appRegistry(): Promise<{ components: AppRegistryEntry[]; field_types: AppRegistryEntry[]; actions: AppRegistryEntry[] }>;
+    /** A8: the choices of a "choice from an entity" or "person" field. */
+    appOptions(id: string, component: string, draft?: boolean): Promise<{ value: string; label: string }[]>;
+    /** A8: a file for a file field; the field's value is the returned path. */
+    appUpload(id: string, component: string, file: File, draft?: boolean): Promise<{ path: string; name: string; bytes: number }>;
     appRecords(id: string, component: string, q?: string, draft?: boolean): Promise<{
       records: {
         id: string;
@@ -146,6 +156,18 @@ CrApi.prototype.appRun = function (id: string, runId: string) { return this.requ
 CrApi.prototype.appRecords = function (id: string, component: string, q = "", draft = false) {
   return this.request<{ records: { id: string; data: Record<string, unknown> }[]; total: number; fields: { name: string }[] }>("GET", "apps/" + encodeURIComponent(id) + "/records/" + encodeURIComponent(component)
     + (q.trim() || draft ? "?" + new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(draft ? { draft: "1" } : {}) }).toString() : "")); };
+CrApi.prototype.appRegistry = function () { return this.request("GET", "apps/registry"); };
+CrApi.prototype.appOptions = async function (id: string, component: string, draft = false) {
+  return (await this.request<{ options?: { value: string; label: string }[] }>("GET", "apps/" + encodeURIComponent(id) + "/options/" + encodeURIComponent(component) + (draft ? "?draft=1" : ""))).options ?? []; };
+CrApi.prototype.appUpload = async function (id: string, component: string, file: File, draft = false) {
+  const res = await this.fetcher(this.base + "apps/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(component) + "?" + new URLSearchParams({ name: file.name, ...(draft ? { draft: "1" } : {}) }).toString(),
+    { method: "PUT", credentials: "same-origin", headers: { "X-OOA-Request": "1", "Content-Type": "application/octet-stream" }, body: file });
+  const text = await res.text();
+  let d: { error?: CrError; path?: string; name?: string; bytes?: number } = {};
+  try { d = JSON.parse(text); } catch { /* not JSON */ }
+  if (!res.ok) throw new CrFailure(res.status, d.error ?? { code: "HTTP." + res.status, message: res.statusText || "Upload failed" });
+  return { path: d.path ?? "", name: d.name ?? file.name, bytes: d.bytes ?? file.size };
+};
 CrApi.prototype.dataEntities = async function () { return (await this.request<{ entities?: DataEntity[] }>("GET", "data/entities")).entities ?? []; };
 CrApi.prototype.saveDataEntity = function (id: string | null, body: { name: string; folder: string; description?: string; fields: DataField[] }) {
   return this.request<DataEntity>(id ? "PUT" : "POST", "data/entities" + (id ? "/" + encodeURIComponent(id) : ""), body); };

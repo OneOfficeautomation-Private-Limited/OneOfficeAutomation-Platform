@@ -1,7 +1,8 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, FlowVariable } from "../../api/cr";
-import type { AppComponent, AppDefinition, AppEmbed, AppInfo, AppVersion } from "./consoleApi";
+import type { AppComponent, AppDefinition, AppEmbed, AppInfo, AppRegistryEntry, AppVersion } from "./consoleApi";
+import { calcText } from "./appCalc";
 import { AgentInputs, Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError, vaultRefsFrom,
   FilterSummary, Pager, addressQuery, chipsOf, pageRows, setAddressKeys, useListState, useRowsPerPage } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
@@ -17,11 +18,13 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 /** What an app's page needs from the server: the console's API, or an embed link's (EmbedApp). */
-export type AppApi = Pick<CrApi, "app" | "appAct" | "appRun" | "appRecords">;
+export type AppApi = Pick<CrApi, "app" | "appAct" | "appRun" | "appRecords" | "appOptions" | "appUpload">;
 
 const HELP: HelpTopic = { title: "Apps", about: "Simple apps made of pages, fields and buttons, used here in the console by people who never open Studio.",
   items: [
-    { name: "Components", text: "Heading, Text, Field (text, long text, number, date, yes/no, choice), Button, Records (a table of a data store entity) and Result (what the last button gave back)." },
+    { name: "Components", text: "Heading, Text, Field, Button, Records (a table of a data store entity) and Result (what the last button gave back)." },
+    { name: "Field types", text: "Text, long text, number, date, yes/no, choice and several choices (each may allow other answers), e-mail address, phone number, amount of money (with its currency), "
+      + "a choice from a data store entity, a person, a file upload, a hidden value, a read-only value and a calculated value (a formula such as {quantity} * {price})." },
     { name: "Buttons", text: "Run an agent (its inputs from the fields, written as {field}; the app waits and shows the agent's outputs), add a data store record, add a work item to a queue, or open another page." },
     { name: "Rights", text: "An app acts with the rights of the person who last published it, checked every time it is used; saving checks they may run its agents, change its entities and work its queues. "
       + "Its users need only to be in its audience." },
@@ -183,7 +186,7 @@ function CopyApp({ api, app, onClose, onDone }: { api: CrApi; app: AppInfo; onCl
   );
 }
 
-type Fields = Record<string, string | boolean>;
+type Fields = Record<string, string | boolean | string[]>;
 
 /** Using an app: its pages, fields and buttons; runs started by a button are followed until they finish. */
 export function AppView({ api, appId, onBack, backLabel, initial, initialPage, onPage, draft }: { api: AppApi; appId: string; onBack?: () => void; backLabel?: string;
@@ -224,8 +227,11 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
     return false;
   };
   /** A5: after a button worked, its page's fields are cleared (unless the button keeps them), so a second press does not add the same again. */
+  // A8: fields are drawn afresh after a clear, so an "Other" box or a chosen file does not stay on screen
+  const [resets, setResets] = useState(0);
   const clearPage = (c: AppComponent) => {
     if (c.after === "keep") return;
+    setResets((n) => n + 1);
     const names = new Set((current?.components ?? []).filter((x) => x.kind === "input" && x.name).map((x) => x.name!));
     // back to how the page opened: empty, or the values an embedding site passed in
     setFields((f) => ({ ...Object.fromEntries(Object.entries(f).filter(([k]) => !names.has(k))), ...Object.fromEntries(Object.entries(initial ?? {}).filter(([k]) => names.has(k))) }));
@@ -252,28 +258,22 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
         {app?.version ? " version " + app.version : " nothing until it is published"}. Buttons here really run: records, work items and agent runs are real.</p>}
       {error && <p className="st-alert" role="alert">{error}</p>}
       {current && <div className="cc-list-panel cc-app-page" role="form" aria-label={current.title || app?.name}>
-        {current.components.map((c) => <AppPart key={c.id} api={api} appId={appId} c={c} fields={fields} setFields={setFields} result={result} busy={busy} onPress={press}
+        {current.components.map((c) => <AppPart key={c.kind === "input" ? c.id + ":" + resets : c.id} api={api} appId={appId} c={c} fields={fields} setFields={setFields} result={result} busy={busy} onPress={press}
           labels={labels} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft} />)}
       </div>}
     </section>
   );
 }
 
-function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
+function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft, preview }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
   setFields: (f: Fields) => void; result: { text: string; outputs?: Record<string, unknown>; error?: boolean } | null; busy: boolean; onPress: (c: AppComponent) => void;
-  labels: Record<string, string>; stamp: number; draft?: boolean }) {
-  const set = (v: string | boolean) => setFields({ ...fields, [c.name ?? ""]: v });
+  labels: Record<string, string>; stamp: number; draft?: boolean;
+  /** In the builder: nothing is read from or sent to the server. */
+  preview?: boolean }) {
   switch (c.kind) {
     case "heading": return <h2 className="cc-log-title">{c.text}</h2>;
     case "text": return <p>{c.text}</p>;
-    case "input": {
-      const v = fields[c.name ?? ""];
-      return <Field label={(c.label || c.name || "") + (c.required ? " (required)" : "")} hint={c.hint}>{(id) =>
-        c.type === "boolean" ? <input id={id} type="checkbox" checked={v === true} onChange={(e) => set(e.target.checked)} />
-          : c.type === "textarea" ? <TextArea id={id} rows={4} value={String(v ?? "")} onChange={(e) => set(e.target.value)} />
-          : c.type === "choice" ? <Select id={id} value={String(v ?? "")} onChange={(e) => set(e.target.value)} options={[{ value: "", label: "" }, ...(c.choices ?? []).map((x) => ({ value: x, label: x }))]} />
-          : <TextInput id={id} type={c.type === "number" ? "number" : c.type === "date" ? "date" : "text"} value={String(v ?? "")} onChange={(e) => set(e.target.value)} />}</Field>;
-    }
+    case "input": return <FieldInput api={api} appId={appId} c={c} fields={fields} setFields={setFields} draft={draft} preview={preview} />;
     case "button": {
       const missing = c.requires?.some((n) => fields[n] === undefined || fields[n] === "");
       return <p><Button kind={c.style === "secondary" ? "secondary" : "primary"} disabled={busy || missing} onClick={() => onPress(c)}>{c.label || "Go"}</Button></p>;
@@ -283,6 +283,71 @@ function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labe
         <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl>}</div> : null;
     case "records": return <AppRecords api={api} appId={appId} c={c} labels={labels} stamp={stamp} draft={draft} />;
     default: return null;
+  }
+}
+
+/** A8: the field types the builder offers when the server's list cannot be read (the server checks every type at save). */
+const BUILT_IN_TYPES: [string, string][] = [["text", "Text"], ["textarea", "Long text"], ["number", "Number"], ["date", "Date"], ["boolean", "Yes/no"], ["choice", "Choice"],
+  ["multi_choice", "Several choices"], ["email", "E-mail address"], ["phone", "Phone number"], ["currency", "Amount of money"], ["entity_choice", "Choice from a data store entity"],
+  ["user", "Person"], ["file", "File upload"], ["hidden", "Hidden value"], ["readonly", "Read-only value"], ["calculated", "Calculated"]];
+const OTHER = "\u0000other";
+
+/** One field of an app's page, by its type (A8). The server checks each value again when a button is pressed. */
+function FieldInput({ api, appId, c, fields, setFields, draft, preview }: { api: AppApi; appId: string; c: AppComponent; fields: Fields; setFields: (f: Fields) => void;
+  draft?: boolean; preview?: boolean }) {
+  const name = c.name ?? "";
+  const v = fields[name];
+  const set = (x: string | boolean | string[]) => setFields({ ...fields, [name]: x });
+  const label = (c.label || name) + (c.required ? " (required)" : "");
+  const choices = c.choices ?? [];
+  const [other, setOther] = useState(false);
+  const [options, setOptions] = useState<{ value: string; label: string }[] | null>(null);
+  const [upload, setUpload] = useState<{ busy?: boolean; name?: string; error?: string }>({});
+  const remote = c.type === "entity_choice" || c.type === "user";
+  useEffect(() => { if (remote && !preview) api.appOptions(appId, c.id, draft).then(setOptions, (e) => setUpload({ error: message(e) })); }, [api, appId, c.id, draft, remote, preview]);
+  switch (c.type) {
+    case "hidden": return preview ? <p className="cc-appb-ghost">Hidden value{c.default ? " " + c.default : ""}: sent with the buttons, its users do not see it.</p> : null;
+    case "readonly": return <Field label={c.label || name} hint={c.hint}>{(id) => <output id={id} className="cc-app-value">{c.default || "Not set"}</output>}</Field>;
+    case "calculated": {
+      const t = preview ? "= " + (c.formula || "no formula yet") : calcText(c.formula ?? "", fields, c.decimals);
+      return <Field label={c.label || name} hint={c.hint}>{(id) => <output id={id} className="cc-app-value" aria-live="polite">{t || "Fills in as the fields are typed"}</output>}</Field>;
+    }
+    case "multi_choice": {
+      const sel = Array.isArray(v) ? v : [];
+      const others = sel.filter((x) => !choices.includes(x));
+      return <fieldset className="cc-app-multi"><legend>{label}</legend>
+        {choices.map((x) => <label key={x} className="st-check-line"><input type="checkbox" checked={sel.includes(x)}
+          onChange={(e) => set(e.target.checked ? [...sel, x] : sel.filter((y) => y !== x))} /> {x}</label>)}
+        {c.allow_other && <TextInput aria-label={(c.label || name) + ": other answers"} placeholder="Other (separate with commas)" value={others.join(", ")}
+          onChange={(e) => set([...sel.filter((x) => choices.includes(x)), ...e.target.value.split(",").map((x) => x.trim()).filter(Boolean)])} />}
+        {c.hint && <p className="cc-none">{c.hint}</p>}</fieldset>;
+    }
+    default: return <Field label={label} hint={upload.error ?? c.hint}>{(id) => {
+      const text = typeof v === "string" ? v : "";
+      switch (c.type) {
+        case "boolean": return <input id={id} type="checkbox" checked={v === true} onChange={(e) => set(e.target.checked)} />;
+        case "textarea": return <TextArea id={id} rows={4} value={text} onChange={(e) => set(e.target.value)} />;
+        case "choice": {
+          const isOther = other || (!!text && !choices.includes(text));
+          return <span className="cc-inline">
+            <Select id={id} value={isOther ? OTHER : text} onChange={(e) => { const x = e.target.value; setOther(x === OTHER); set(x === OTHER ? "" : x); }}
+              options={[{ value: "", label: "" }, ...choices.map((x) => ({ value: x, label: x })), ...(c.allow_other ? [{ value: OTHER, label: "Other…" }] : [])]} />
+            {isOther && <TextInput aria-label={(c.label || name) + ": other"} placeholder="Type the answer" value={text} onChange={(e) => set(e.target.value)} />}</span>;
+        }
+        case "entity_choice": case "user":
+          return <Select id={id} value={text} onChange={(e) => set(e.target.value)} disabled={preview}
+            options={preview ? [{ value: "", label: c.type === "user" ? "People of this One CommandCenter" : "Values of " + (c.entity || "the entity") + (c.field ? " > " + c.field : "") }]
+              : [{ value: "", label: options ? "" : "Loading…" }, ...(options ?? []).map((o) => ({ value: o.value, label: o.label }))]} />;
+        case "file": return <span className="cc-inline">
+          <input id={id} type="file" disabled={preview || upload.busy} onChange={(e) => { const f = e.target.files?.[0]; if (!f) return;
+            setUpload({ busy: true }); api.appUpload(appId, c.id, f, draft).then((r) => { setUpload({ name: r.name }); set(r.path); }, (err) => { setUpload({ error: message(err) }); set(""); }); }} />
+          {upload.busy && <span role="status">Uploading…</span>}{upload.name && text && <span role="status">Uploaded {upload.name}</span>}</span>;
+        case "currency": return <span className="cc-inline"><TextInput id={id} type="number" step="any" inputMode="decimal" value={text} onChange={(e) => set(e.target.value)} />
+          {c.currency && <span aria-label={"in " + c.currency}>{c.currency}</span>}</span>;
+        default: return <TextInput id={id} type={c.type === "number" ? "number" : c.type === "date" ? "date" : c.type === "email" ? "email" : c.type === "phone" ? "tel" : "text"}
+          autoComplete={c.type === "email" ? "email" : c.type === "phone" ? "tel" : undefined} value={text} onChange={(e) => set(e.target.value)} />;
+      }
+    }}</Field>;
   }
 }
 
@@ -350,6 +415,9 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
   const [find, setFind] = useState("");
   const [drop, setDrop] = useState<number | null>(null);   // where a dragged part would land
   const [error, setError] = useState<string | null>(null);
+  // A8/A24: what the server offers (switched-off parts and field types are not offered); null: the built-in lists
+  const [registry, setRegistry] = useState<{ components: AppRegistryEntry[]; field_types: AppRegistryEntry[] } | null>(null);
+  useEffect(() => { api.appRegistry().then(setRegistry, () => setRegistry(null)); }, [api]);
   const page = def.pages[Math.min(pageIdx, def.pages.length - 1)];
   const ids = useMemo(() => new Set(def.pages.flatMap((p) => p.components.map((c) => c.id))), [def]);
   const chosenIdx = page.components.findIndex((c) => c.id === chosen);
@@ -398,7 +466,8 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
   }, (e) => { setDiscarding(false); setError(message(e)); });
   const live = app?.status === "live" ? app.version ?? 1 : 0;
   const noName = !v.name.trim();
-  const palette = Object.entries(KIND_LABEL).filter(([, l]) => l.toLowerCase().includes(find.trim().toLowerCase()));
+  const palette = Object.entries(KIND_LABEL).filter(([k, l]) => l.toLowerCase().includes(find.trim().toLowerCase())
+    && (!registry?.components?.length || registry.components.some((x) => x.key === k && x.on)));
   const title = app ? "App " + app.name : "New app";
   const chosenPart = chosenIdx >= 0 ? page.components[chosenIdx] : null;
   return (
@@ -490,7 +559,7 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
             {tab === "part" && (chosenPart ? <>
               <h2 className="cc-appb-h2">{partLabel(chosenPart)}</h2>
               <p className="cc-appb-note">Part id <code>{chosenPart.id}</code></p>
-              <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} onChange={(x) => setComp(chosenIdx, x)} />
+              <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} types={registry?.field_types} onChange={(x) => setComp(chosenIdx, x)} />
             </> : <p className="cc-none">Click a part on the page to change it.</p>)}
             {tab === "page" && <>
               <Field label="Page title">{(id) => <TextInput id={id} value={page.title} onChange={(e) => setDef({ pages: def.pages.map((p) => p === page ? { ...p, title: e.target.value } : p) }, true)} />}</Field>
@@ -533,7 +602,7 @@ function PartPreview({ c, labels }: { c: AppComponent; labels: Record<string, st
         </table>
       </div>;
     }
-    default: return <AppPart api={null as never} appId="" c={c} fields={fields} setFields={setFields} result={null} busy={false} onPress={() => undefined} labels={labels} stamp={0} />;
+    default: return <AppPart api={null as never} appId="" c={c} fields={fields} setFields={setFields} result={null} busy={false} onPress={() => undefined} labels={labels} stamp={0} preview />;
   }
 }
 
@@ -590,19 +659,61 @@ function ButtonInputs({ api, agent, value, onChange }: { api: CrApi; agent: stri
     onChange={onChange} credentials={vaultRefsFrom(api)} />;
 }
 
-function ComponentEditor({ api, c, pages, onChange }: { api: CrApi; c: AppComponent; pages: string[]; onChange: (c: AppComponent) => void }) {
+/** A8: the data store entity and its field a "choice from an entity" offers; typed names when the store cannot be read. */
+function EntityFieldChoice({ api, entity, field, onChange }: { api: CrApi; entity: string; field: string; onChange: (v: { entity: string; field: string }) => void }) {
+  // undefined while loading; null when the store cannot be read (then the names are typed)
+  const [list, setList] = useState<{ name: string; fields: string[] }[] | null | undefined>(undefined);
+  useEffect(() => { api.dataEntities().then((l) => setList(l.map((e) => ({ name: e.name, fields: e.fields.map((f) => f.name) }))), () => setList(null)); }, [api]);
+  const chosen = list?.find((e) => e.name.toLowerCase() === entity.toLowerCase());
+  if (list === null) return <>
+    <Field label="Entity">{(id) => <TextInput id={id} value={entity} onChange={(e) => onChange({ entity: e.target.value, field })} />}</Field>
+    <Field label="Its field" hint="The values offered">{(id) => <TextInput id={id} value={field} onChange={(e) => onChange({ entity, field: e.target.value })} />}</Field></>;
+  return <>
+    <Field label="Entity">{(id) => <Select id={id} value={chosen?.name ?? entity} onChange={(e) => onChange({ entity: e.target.value, field: "" })}
+      options={[{ value: "", label: list ? "Choose an entity" : "Loading…" }, ...(list ?? []).map((e) => ({ value: e.name, label: e.name })), ...(entity && !chosen ? [{ value: entity, label: entity + " (not found)" }] : [])]} />}</Field>
+    <Field label="Its field" hint="The values offered">{(id) => <Select id={id} value={field} disabled={!chosen} onChange={(e) => onChange({ entity, field: e.target.value })}
+      options={[{ value: "", label: chosen ? "Choose a field" : "Choose the entity first" }, ...(chosen?.fields ?? []).map((f) => ({ value: f, label: columnTitle(f) + " (" + f + ")" }))]} />}</Field></>;
+}
+
+/** A8: the storage bucket a file field keeps its files in. */
+function BucketChoice({ api, value, onChange }: { api: CrApi; value: string; onChange: (v: string) => void }) {
+  const [list, setList] = useState<string[] | null | undefined>(undefined);
+  useEffect(() => { api.dataBuckets().then((l) => setList(l.map((b) => b.name)), () => setList(null)); }, [api]);
+  return <Field label="Storage bucket" hint="Where the files are kept (Manage > Data store)">{(id) => list !== null
+    ? <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: !list ? "Loading…" : list.length ? "Choose a bucket" : "No buckets yet" },
+        ...(list ?? []).map((b) => ({ value: b, label: b })), ...(list && value && !list.some((b) => b.toLowerCase() === value.toLowerCase()) ? [{ value, label: value + " (not found)" }] : [])]} />
+    : <TextInput id={id} value={value} onChange={(e) => onChange(e.target.value)} />}</Field>;
+}
+
+function ComponentEditor({ api, c, pages, types, onChange }: { api: CrApi; c: AppComponent; pages: string[]; types?: AppRegistryEntry[]; onChange: (c: AppComponent) => void }) {
   const t = (k: keyof AppComponent, label: string, hint?: string) => <Field label={label} hint={hint}>{(id) =>
     <TextInput id={id} value={String(c[k] ?? "")} onChange={(e) => onChange({ ...c, [k]: e.target.value })} />}</Field>;
   switch (c.kind) {
     case "heading": case "text": return t("text", "Text");
-    case "input": return <div className="cc-grid2">
-      {t("name", "Field name", "Used as {name} in buttons")}{t("label", "Label")}
-      <Field label="Type">{(id) => <Select id={id} value={c.type ?? "text"} onChange={(e) => onChange({ ...c, type: e.target.value })}
-        options={[["text", "Text"], ["textarea", "Long text"], ["number", "Number"], ["date", "Date"], ["boolean", "Yes/no"], ["choice", "Choice"]].map(([value, label]) => ({ value, label }))} />}</Field>
-      {c.type === "choice" ? <Field label="Choices" hint="Separated by commas">{(id) => <TextInput id={id} value={(c.choices ?? []).join(", ")}
-        onChange={(e) => onChange({ ...c, choices: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />}</Field> : t("hint", "Hint")}
-      <label className="st-check-line"><input type="checkbox" checked={!!c.required} onChange={(e) => onChange({ ...c, required: e.target.checked })} /> Required</label>
-    </div>;
+    case "input": {
+      const ty = c.type ?? "text";
+      const offered: [string, string][] = types?.length ? types.filter((x) => x.on || x.key === ty).map((x) => [x.key, x.label]) : BUILT_IN_TYPES;
+      return <div className="cc-grid2">
+        {t("name", "Field name", "Used as {name} in buttons")}{t("label", "Label")}
+        <Field label="Type">{(id) => <Select id={id} value={ty} onChange={(e) => onChange({ ...c, type: e.target.value })}
+          options={offered.map(([value, label]) => ({ value, label }))} />}</Field>
+        {(ty === "choice" || ty === "multi_choice") && <>
+          <Field label="Choices" hint="Separated by commas">{(id) => <TextInput id={id} value={(c.choices ?? []).join(", ")}
+            onChange={(e) => onChange({ ...c, choices: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />}</Field>
+          <label className="st-check-line"><input type="checkbox" checked={!!c.allow_other} onChange={(e) => onChange({ ...c, allow_other: e.target.checked || undefined })} /> Allow other answers</label></>}
+        {ty === "currency" && <Field label="Currency" hint="Three-letter code, such as EUR, INR or USD; empty for none">{(id) => <TextInput id={id} maxLength={3} placeholder="EUR"
+          value={c.currency ?? ""} onChange={(e) => onChange({ ...c, currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") || undefined })} />}</Field>}
+        {ty === "entity_choice" && <EntityFieldChoice api={api} entity={c.entity ?? ""} field={c.field ?? ""} onChange={(x) => onChange({ ...c, ...x })} />}
+        {ty === "file" && <BucketChoice api={api} value={c.bucket ?? ""} onChange={(x) => onChange({ ...c, bucket: x })} />}
+        {(ty === "hidden" || ty === "readonly") && t("default", "Value", ty === "hidden" ? "Sent with the buttons; a value the link passes in takes its place" : "Shown to its users, who cannot change it")}
+        {ty === "calculated" && <>
+          {t("formula", "Formula", "Fields of this page, numbers and + - * / ( ), such as {quantity} * {price}")}
+          <Field label="Decimals" hint="Empty: as many as needed">{(id) => <TextInput id={id} type="number" min={0} max={6} value={c.decimals ?? ""}
+            onChange={(e) => onChange({ ...c, decimals: e.target.value === "" ? undefined : Math.max(0, Math.min(6, Math.round(Number(e.target.value)))) })} />}</Field></>}
+        {ty !== "hidden" && t("hint", "Hint")}
+        {!["hidden", "readonly", "calculated"].includes(ty) && <label className="st-check-line"><input type="checkbox" checked={!!c.required} onChange={(e) => onChange({ ...c, required: e.target.checked })} /> Required</label>}
+      </div>;
+    }
     case "records": return <div className="cc-grid2">{t("entity", "Entity")}{t("title", "Title")}
       <Field label="Columns" hint="Empty: every field">{(id) => <TextInput id={id} value={(c.columns ?? []).join(", ")}
         onChange={(e) => onChange({ ...c, columns: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />}</Field>{t("sort", "Sort by")}</div>;
