@@ -21,6 +21,8 @@ export type SkillOutputField = { name: string; type?: string; required?: boolean
 export type SkillDefinition = { prompt: string; system?: string; output: "text" | "json"; temperature: number; connection?: string; inputs: SkillInput[];
   /** B27: a model name an administrator maps to a connection (Connections > Model names). */
   model_task?: string;
+  /** B38: offered to AI assistants as a tool (MCP). */
+  as_tool?: boolean;
   knowledge?: { index?: string; base?: string; top_k?: number; query?: string };
   outputs?: SkillOutputField[]; output_schema?: unknown;
   /** B11: the Safety section. */
@@ -50,7 +52,15 @@ export type KbRefresh = { at: string; by?: string; how?: string; ok: boolean; pa
 export type KbSources = { id: string; name: string; files: { name: string; bytes: number; modified?: string }[]; web_pages: { url: string; added?: string; by?: string }[];
   records: { entity: string; max: number; added?: string; by?: string }[]; documents: { source: string; passages: number; characters: number; folder: string }[];
   last_refresh?: KbRefresh | null; settings: KnowledgeSettings; web_pages_allowed: boolean; records_allowed: boolean; entities: string[] };
-export type Guardrails = { id: string; name: string; description: string; used_by?: string[] };
+export type GuardrailRules = { blocked_topics: string[]; blocked_words: string[]; mask_pii: boolean; require_citations: boolean; answer_rules: string };
+export type Guardrails = { id: string; name: string; description: string; used_by?: string[]; rules?: GuardrailRules; owner?: string; updated?: string; updated_by?: string };
+/** B17, B34, B35, B40: the overview strip. */
+export type AiOverviewData = { connections: { name: string; used_tokens: number; budget_tokens: number; percent: number | null; warn: boolean; yours: boolean }[];
+  connections_ready: number; skills: number; knowledge_bases: number; month: { from: string; calls: number; tokens: number; cost: number };
+  by_person: { person: string; calls: number; tokens: number; cost: number }[]; by_folder: { folder: string; calls: number; tokens: number; cost: number }[];
+  everyone: boolean; data_rules: { ai_calls_kept_days: number; skills_masking: number }; may_manage: boolean };
+/** B36: a skill drafted by the assistant. */
+export type SkillDraft = { draft: { display_name: string; description: string; definition: SkillDefinition }; tests: SkillTest[]; notes: string; connection: string };
 
 declare module "../../api/cr" {
   interface CrApi {
@@ -98,6 +108,12 @@ declare module "../../api/cr" {
     skillTestRuns(name: string): Promise<SkillTestSummary[]>;
     runSkillTests(name: string, b: { connection: string; definition?: SkillDefinition; version?: number }): Promise<SkillTestRun>;
     guardrailSets(): Promise<Guardrails[]>;
+    saveGuardrails(id: string | null, g: { name: string; description: string; rules: GuardrailRules }): Promise<Guardrails>;
+    deleteGuardrails(id: string): Promise<void>;
+    aiOverview(): Promise<AiOverviewData>;
+    draftSkill(b: { task: string; definition?: SkillDefinition; connection?: string }): Promise<SkillDraft>;
+    exportSkillMd(name: string): Promise<{ file_name: string; content: string }>;
+    importSkillMd(text: string, name?: string): Promise<{ name: string; version: number }>;
     deleteSkill(name: string): Promise<void>;
     skillTemplates(): Promise<SkillTemplate[]>;
     /** RU-079: the model connections this person may try with, and their default. */
@@ -142,6 +158,12 @@ CrApi.prototype.skillTests = async function (name: string) { return (await this.
 CrApi.prototype.saveSkillTests = async function (name: string, tests: SkillTest[]) { return (await this.request<{ tests?: SkillTest[] }>("PUT", sk(name, "tests"), { tests })).tests ?? []; };
 CrApi.prototype.skillTestRuns = async function (name: string) { return (await this.request<{ runs?: SkillTestSummary[] }>("GET", sk(name, "test-runs"))).runs ?? []; };
 CrApi.prototype.runSkillTests = function (name: string, b) { return this.request<SkillTestRun>("POST", "ai-try/tests/" + encodeURIComponent(name), b); };
+CrApi.prototype.saveGuardrails = function (id: string | null, g) { return this.request<Guardrails>(id ? "PUT" : "POST", "ai-guardrails" + (id ? "/" + encodeURIComponent(id) : ""), g); };
+CrApi.prototype.deleteGuardrails = async function (id: string) { await this.request("DELETE", "ai-guardrails/" + encodeURIComponent(id)); };
+CrApi.prototype.aiOverview = function () { return this.request<AiOverviewData>("GET", "ai-overview"); };
+CrApi.prototype.draftSkill = function (b) { return this.request<SkillDraft>("POST", "skills/assistant", b); };
+CrApi.prototype.exportSkillMd = function (name: string) { return this.request<{ file_name: string; content: string }>("GET", sk(name, "export") + "?as=md"); };
+CrApi.prototype.importSkillMd = function (text: string, name?: string) { return this.request<{ name: string; version: number }>("POST", "skills/import", name ? { file: text, name } : { file: text }); };
 CrApi.prototype.guardrailSets = async function () { return (await this.request<{ guardrails?: Guardrails[] }>("GET", "ai-guardrails")).guardrails ?? []; };
 CrApi.prototype.deleteSkill = async function (name: string) { await this.request("DELETE", "skills/" + encodeURIComponent(name)); };
 CrApi.prototype.skillTemplates = async function () { return (await this.request<{ templates?: SkillTemplate[] }>("GET", "skills/templates")).templates ?? []; };

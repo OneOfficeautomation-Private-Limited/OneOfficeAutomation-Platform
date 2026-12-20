@@ -36,3 +36,7 @@ tr.is-weak td { color: var(--ui-text-2); }
 tr.is-cited td { background: var(--ui-tint); }
 .cc-ai-passages { margin: 0; padding-left: 24px; max-height: 60vh; overflow: auto; }
 .cc-ai-passages li { margin-bottom: 8px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-text); }
+/* B17: the overview strip over the skills list */
+.cc-ai-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 6px 12px; margin: 0 0 8px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-tint); color: var(--ui-text); font-size: 13px; }
+.cc-ai-strip b { font-weight: 600; }
+.cc-ai-warn { color: var(--ui-error-text); font-weight: 600; }

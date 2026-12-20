@@ -108,6 +108,7 @@ export function SafetyFields({ d, onChange, c, guardrails, disabled }: { d: Skil
       <Field label="Time limit (seconds)" hint="Empty: the step's own">{(id) => <TextInput id={id} type="number" min={1} max={1800} disabled={disabled} value={d.timeout_seconds ?? ""} onChange={(e) => set({ timeout_seconds: num(e.target.value) })} />}</Field>
       <Field label="Monthly cost cap" hint="In the connections' price currency; empty: none">{(id) => <TextInput id={id} type="number" min={0} step="0.01" disabled={disabled} value={d.monthly_cost_cap ?? ""} onChange={(e) => set({ monthly_cost_cap: num(e.target.value) })} />}</Field>
     </div>
+    <label className="st-check-line"><input type="checkbox" checked={!!d.as_tool} disabled={disabled} onChange={(e) => set({ as_tool: e.target.checked || undefined })} /> Offer to AI assistants as a tool (MCP), to people who may see the skill</label>
     <label className="st-check-line"><input type="checkbox" checked={d.mask_pii !== false} disabled={disabled} onChange={(e) => set({ mask_pii: e.target.checked ? undefined : false })} /> Mask personal data before the model sees it</label>
     <Field label="Guardrails" hint="Rules every answer follows (blocked topics and words, personal data, sources)">{(id) => <Select id={id} value={d.guardrail ?? ""} disabled={disabled}
       onChange={(e) => set({ guardrail: e.target.value || undefined })}

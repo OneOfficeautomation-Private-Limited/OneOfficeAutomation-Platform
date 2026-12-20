@@ -1,10 +1,11 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
-import type { Guardrails, KnowledgeBase, PromptSkill, SkillDefinition, SkillFull, SkillTemplate, TryChoices } from "./consoleApi";
+import type { Guardrails, KnowledgeBase, PromptSkill, SkillDefinition, SkillFull, SkillDraft, SkillTemplate, TryChoices } from "./consoleApi";
 import { SkillTry, message } from "./TryParts";
 import { InputsTable, KnowledgePicker, ModelPicker, OutputsTable, SafetyFields } from "./SkillParts";
 import { SkillTests, SkillUseTab, SkillVersions, testWords } from "./SkillTabs";
+import { AiOverviewStrip, GuardrailsDialog, SkillAssistantDialog } from "./AiExtras";
 import { Button, Dialog, Field, HelpButton, Pager, PrincipalPicker, Select, TextArea, TextInput, principalDirectory, principalLabel, principalTokens,
   pageRows, useRowsPerPage, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "../../console/ListParts";
@@ -52,10 +53,10 @@ function AskDelete({ name, onYes, onNo }: { name: string; onYes: () => void; onN
 }
 
 /** Saves a skill's export as a file (B13). */
-function download(name: string, data: unknown) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+function download(name: string, data: unknown, md?: boolean) {
+  const url = URL.createObjectURL(new Blob([md ? String(data) : JSON.stringify(data, null, 2)], { type: md ? "text/markdown" : "application/json" }));
   const a = document.createElement("a");
-  a.href = url; a.download = name + ".skill.json"; a.click();
+  a.href = url; a.download = md ? "SKILL.md" : name + ".skill.json"; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -65,7 +66,10 @@ const HELP: HelpTopic = { title: "Prompt skills",
   items: [
     { name: "Create skill", text: "Opens a new skill's page where you write its prompt and choose its answer. Needs permission to manage prompt skills." },
     { name: "From a template", text: "Lists ready-made skills by category; pick one with Use, give your copy a name and change it as you like." },
-    { name: "Import", text: "Makes a skill from a file exported from another One CommandCenter (Export in a skill's menu)." },
+    { name: "Import", text: "Makes a skill from a file exported from another One CommandCenter (Export in a skill's menu), or from a SKILL.md file made by other AI tools." },
+    { name: "Draft with AI…", text: "Describe the task in your own words; a model drafts the skill (prompt, inputs, answer). Nothing is saved until you check it and create it." },
+    { name: "Guardrails", text: "Named rule sets skills follow on every run: blocked topics and words, masking, required sources, answer rules." },
+    { name: "Overview", text: "The line above the list: model connections ready for you, this month's AI calls and cost; Details shows budgets, use by person and folder, and the data rules." },
     { name: "Show", text: "Every skill, only yours, only those shared with others, only templates, or only those whose last test failed." },
     { name: "Model", text: "A model name (set by an administrator in Model names, so the model behind it changes in one place) or a model connection." },
     { name: "Runs and Last test", text: "How many runs called the skill in the last 30 days, and the result of its tests the last time they ran." },
@@ -97,7 +101,9 @@ export function Skills({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   const [who, setWho] = useState("");
   const [at, setAt] = useState(1);
   const [size, setSize] = useRowsPerPage("skills", 50);
-  const [page, setPage] = useState<null | { name: string | null }>(null);   // a skill's own page (name null: a new one), in place of the list
+  const [page, setPage] = useState<null | { name: string | null; draft?: SkillDraft }>(null);
+  const [assist, setAssist] = useState(false);   // B36
+  const [rails, setRails] = useState(false);     // B19   // a skill's own page (name null: a new one), in place of the list
   const [templates, setTemplates] = useState(false);
   const [dup, setDup] = useState<PromptSkill | null>(null);
   const [ask, setAsk] = useState<PromptSkill | null>(null);   // a skill to delete, asked first
@@ -113,23 +119,25 @@ export function Skills({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
     .then(() => onNotice("Copied " + s.name + "."), () => setError("Copying is not allowed here: choose " + s.name + " on the Prompt Skills step."));
   const del = (s: PromptSkill) => api.deleteSkill(s.name).then(() => { onNotice("Deleted " + s.name + "."); setAsk(null); load(); }, (e) => setError(message(e)));
   const exp = (s: PromptSkill) => api.exportSkill(s.name).then((f) => download(s.name, f), (e) => setError(message(e)));
+  const expMd = (s: PromptSkill) => api.exportSkillMd(s.name).then((f) => download(s.name, f.content, true), (e) => setError(message(e)));   // B37
   const imp = (f: File | undefined) => {
     if (!f) return;
-    f.text().then((t) => api.importSkill(JSON.parse(t) as Record<string, unknown>)).then((r) => { onNotice("Imported " + r.name + " as version " + r.version + "."); load(); setPage({ name: r.name }); },
+    f.text().then((t) => /\.md$/i.test(f.name) || t.startsWith("---") ? api.importSkillMd(t) : api.importSkill(JSON.parse(t) as Record<string, unknown>)).then((r) => { onNotice("Imported " + r.name + " as version " + r.version + "."); load(); setPage({ name: r.name }); },
       (e) => setError(e instanceof SyntaxError ? "The file " + f.name + " is not a skill export (not JSON)." : message(e)));
     if (file.current) file.current.value = "";
   };
   const rowMenu = (s: PromptSkill) => [{ key: "open", label: "Open", onSelect: () => setPage({ name: s.name }) },
     ...(can("skills.manage") ? [{ key: "dup", label: "Duplicate…", onSelect: () => setDup(s) }] : []),
     { key: "export", label: "Export", onSelect: () => { exp(s); } },
+    { key: "export-md", label: "Export as SKILL.md", onSelect: () => { expMd(s); } },
     { key: "copy", label: "Copy the name", onSelect: () => { copy(s); } },
     ...(canChange(s) ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setAsk(s) }] : [])];
 
   if (page) return (
     <section className="st-page cc-home cc-explorer" aria-label="Prompt skill">
-      <SkillPage key={page.name ?? "new"} api={api} name={page.name} user={user} onClose={() => { setPage(null); load(); }}
+      <SkillPage key={page.name ?? "new"} api={api} name={page.name} draft={page.draft} user={user} onClose={() => { setPage(null); load(); }}
         onSaved={(t, name) => { onNotice(t); load(); setPage({ name }); }} onDeleted={(t) => { onNotice(t); setPage(null); load(); }}
-        onDuplicate={(s) => setDup(s)} onExport={(s) => exp(s)} />
+        onDuplicate={(s) => setDup(s)} onExport={(s) => exp(s)} onExportMd={(s) => expMd(s)} />
       {dup && <DuplicateDialog api={api} s={dup} onClose={() => setDup(null)} onMade={(n) => { onNotice("Made " + n + "."); setDup(null); load(); setPage({ name: n }); }} />}
     </section>
   );
@@ -142,11 +150,16 @@ export function Skills({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
         {list && <span className="cc-list-count">{list.length} skill{list.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
         {can("skills.manage") && <>
-          <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Skill file to import" onChange={(e) => imp(e.target.files?.[0])} />
+          <input ref={file} type="file" accept=".json,.md,application/json,text/markdown" hidden aria-label="Skill file to import" onChange={(e) => imp(e.target.files?.[0])} />
           <Button kind="secondary" onClick={() => file.current?.click()}>Import</Button>
+          <Button kind="secondary" onClick={() => setRails(true)}>Guardrails</Button>
           <Button kind="secondary" onClick={() => setTemplates(true)}>From a template</Button>
+          <Button kind="secondary" onClick={() => setAssist(true)}>Draft with AI…</Button>
           <Button kind="primary" onClick={() => setPage({ name: null })}>Create skill</Button></>}
       </header><PageTabs />
+      <AiOverviewStrip api={api} />
+      {assist && <SkillAssistantDialog api={api} onClose={() => setAssist(false)} onDraft={(d) => { setAssist(false); setPage({ name: null, draft: d }); }} />}
+      {rails && <GuardrailsDialog api={api} manage={can("ai_guardrails.manage")} onClose={() => setRails(false)} />}
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
       <div className="cc-list-filters" role="group" aria-label="Filters">
@@ -207,13 +220,15 @@ type Meta = { name: string; display: string; description: string; shared: boolea
 const EMPTY: SkillDefinition = { prompt: "", output: "text", temperature: 0.2, inputs: [] };
 
 /** A skill's own page: Prompt, Try, Tests, Versions and Use. */
-function SkillPage({ api, name, user, onClose, onSaved, onDeleted, onDuplicate, onExport }: { api: CrApi; name: string | null; user: CrUser; onClose: () => void;
-  onSaved: (t: string, name: string) => void; onDeleted: (t: string) => void; onDuplicate: (s: PromptSkill) => void; onExport: (s: PromptSkill) => void }) {
+function SkillPage({ api, name, draft, user, onClose, onSaved, onDeleted, onDuplicate, onExport, onExportMd }: { api: CrApi; name: string | null; draft?: SkillDraft; user: CrUser; onClose: () => void;
+  onSaved: (t: string, name: string) => void; onDeleted: (t: string) => void; onDuplicate: (s: PromptSkill) => void; onExport: (s: PromptSkill) => void; onExportMd: (s: PromptSkill) => void }) {
   const [s, setS] = useState<SkillFull | null>(null);
   const [tab, setTab] = useState<"prompt" | "try" | "tests" | "versions" | "use">("prompt");
   const [loads, setLoads] = useState(0);   // RU-077: read again after Save, so the header shows the new version, sharing and versions
-  const [d, setD] = useState<SkillDefinition>(EMPTY);
-  const [m, setM] = useState<Meta>({ name: "", display: "", description: "", shared: false, share: "", template: false, comment: "", temperature: "0.2" });
+  const [d, setD] = useState<SkillDefinition>(draft?.draft.definition ?? EMPTY);
+  const [m, setM] = useState<Meta>({ name: "", display: draft?.draft.display_name ?? "", description: draft?.draft.description ?? "", shared: false, share: "", template: false,
+    comment: draft ? "Drafted with AI" : "", temperature: String(draft?.draft.definition.temperature ?? 0.2) });
+  const [improve, setImprove] = useState(false);   // B36
   const [saved, setSaved] = useState("");
   const [draftRun, setDraftRun] = useState<{ id: string; def: string } | null>(null);
   const [c, setC] = useState<TryChoices | null>(null);
@@ -221,7 +236,7 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted, onDuplicate, 
   const [rails, setRails] = useState<Guardrails[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(draft ? "Drafted with AI" + (draft.notes ? ": " + draft.notes : ".") + " Check it, try it, then create it." : null);
   const who = useCallback(() => principalDirectory(api), [api]);
   useEffect(() => {
     api.tryConnections().then(setC, () => setC({ connections: [], default: "" }));
@@ -277,16 +292,23 @@ function SkillPage({ api, name, user, onClose, onSaved, onDeleted, onDuplicate, 
           <span className={"cc-pill is-" + (s.shared || s.share?.length ? "active" : "disabled")}><span className="cc-pill-dot" />{s.shared ? "Shared with everyone" : s.share?.length ? "Shared" : "Private"}</span>
           <span className="cc-none">{s.owner === user.username ? "Yours" : "Owned by " + s.owner}{!editable ? " · read only" : ""}{edited && editable ? " · not saved" : ""}</span></>}
         <span className="ov-fill" />
+        {editable && <Button kind="secondary" onClick={() => setImprove(true)}>{s || d.prompt.trim() ? "Improve with AI…" : "Draft with AI…"}</Button>}
         {editable && <Button kind="primary" disabled={!SKILL_NAME.test(code) || !d.prompt.trim() || (!!s && !edited)} onClick={save}>{s ? "Save as a new version" : "Create skill"}</Button>}
         {s && <RowMenu label={"More for " + s.name} items={[
           ...(can("skills.manage") ? [{ key: "dup", label: "Duplicate…", onSelect: () => onDuplicate(s) }] : []),
           { key: "export", label: "Export", onSelect: () => onExport(s) },
+          { key: "export-md", label: "Export as SKILL.md", onSelect: () => onExportMd(s) },
           ...(editable ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setAsking(true) }] : [])]} />}
         {close}
       </div>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {note && <p className="cc-ai-note" role="status">{note}</p>}
       {asking && s && <AskDelete name={s.name} onYes={remove} onNo={() => setAsking(false)} />}
+      {improve && <SkillAssistantDialog api={api} current={s || d.prompt.trim() ? def : undefined} onClose={() => setImprove(false)} onDraft={(x) => {
+        setImprove(false); setD(x.draft.definition); setTab("prompt");
+        setM({ ...m, display: m.display || x.draft.display_name, description: m.description || x.draft.description, temperature: String(x.draft.definition.temperature ?? m.temperature),
+          comment: m.comment || "Improved with AI" });
+        setNote((s ? "Suggested changes" : "Drafted with AI") + (x.notes ? ": " + x.notes : ".") + " Nothing is saved yet: check it and try it."); }} />}
       <div className="ov-tabs cc-list-tabs cc-agent-tabs" role="tablist" aria-label="About this skill">
         {tabs.map(([k, l]) => <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
