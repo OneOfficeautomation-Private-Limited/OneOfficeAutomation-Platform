@@ -5,6 +5,10 @@ import com.oneofficeautomation.modules.ai.KnowledgeBases;
 import com.oneofficeautomation.modules.ai.KnowledgeSources;
 import com.oneofficeautomation.modules.ai.PromptSkills;
 import com.oneofficeautomation.modules.ai.TryBoxes;
+import com.oneofficeautomation.modules.ai.SkillAssistant;
+import com.oneofficeautomation.modules.ai.SkillFiles;
+import com.oneofficeautomation.modules.ai.McpSkills;
+import com.oneofficeautomation.modules.ai.AiOverview;
 
 import com.oneofficeautomation.packages.FirstPartyPackages;
 import com.oneofficeautomation.sdk.JsonLite;
@@ -251,6 +255,67 @@ class AiBlocksUpgradesTest {
         assertEquals(false, skills().importSkill(jane, Map.of("file", file, "name", "sum_imported"), null).get("created"), "a new version of the same skill");
         assertEquals("CR.BAD_INPUT", code(() -> skills().importSkill(jane, Map.of("file", Map.of("format", "other")), null)));
         assertTrue(skills().templates(jane).stream().allMatch(t -> t.get("category") != null), "every template has a category");
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void assistantSkillFilesToolsAndTheOverview() throws Exception {
+        // B36: a model drafts a skill from a description; nothing is saved
+        reply.set("{\"display_name\": \"Sort e-mails\", \"description\": \"Sorts an e-mail.\", \"system\": \"You sort e-mails.\", "
+            + "\"prompt\": \"Sort into $categories$: $mail$\", \"output\": \"json\", \"temperature\": 0, "
+            + "\"inputs\": [{\"name\": \"mail\", \"type\": \"text\", \"required\": true}, {\"name\": \"categories\", \"type\": \"text\", \"required\": true}], "
+            + "\"outputs\": [{\"name\": \"category\", \"type\": \"text\", \"required\": true}], "
+            + "\"tests\": [{\"name\": \"An order\", \"inputs\": {\"mail\": \"Where is my parcel?\"}, \"check\": \"contains\", \"expected\": \"orders\"}], \"notes\": \"Assumed JSON.\"}");
+        SkillAssistant assistant = cr.modules.service(SkillAssistant.class);
+        Map<String, Object> drafted = assistant.draft(jane, Map.of("task", "Sort a customer e-mail into orders, returns or complaints", "connection", "local"), null);
+        Map<String, Object> d = (Map<String, Object>) ((Map<String, Object>) drafted.get("draft")).get("definition");
+        assertEquals("Sort into $categories$: $mail$", d.get("prompt"));
+        assertEquals(1, ((List<?>) drafted.get("tests")).size());
+        assertEquals("Sort e-mails", ((Map<String, Object>) drafted.get("draft")).get("display_name"));
+        assertEquals("CR.FORBIDDEN", code(() -> assistant.draft(bob, Map.of("task", "x"), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> assistant.draft(jane, Map.of("task", " "), null)));
+        reply.set("Sorry, I cannot.");
+        assertEquals("AI.BAD_JSON", code(() -> assistant.draft(jane, Map.of("task", "Sort e-mails", "connection", "local"), null)));
+        reply.set("{\"prompt\": \"\"}");
+        assertEquals("AI.BAD_ANSWER", code(() -> assistant.draft(jane, Map.of("task", "Sort e-mails", "connection", "local"), null)), "an empty prompt is no skill");
+
+        // B37: SKILL.md out and back in, and one made elsewhere
+        Map<String, Object> def = new HashMap<>(d);
+        def.put("as_tool", true); def.put("connection", "local");
+        skills().save(jane, "sort_mail", new HashMap<>(Map.of("description", "Sorts an e-mail.", "definition", def, "display_name", "Sort e-mails")), null);
+        String md = SkillFiles.toMarkdown(skills().export(jane, "sort_mail", null));
+        assertTrue(md.startsWith("---\nname: \"sort-mail\"\ndescription: \"Sorts an e-mail.\""), md);
+        assertTrue(md.contains("## Prompt\n\nSort into $categories$: $mail$"));
+        Map<String, Object> back = skills().importSkill(jane, Map.of("file", md, "name", "sort_mail_copy"), null);
+        assertEquals(true, back.get("created"));
+        assertEquals("Sort into $categories$: $mail$", skills().get(jane, "sort_mail_copy", null).get("definition") instanceof Map<?, ?> m2 ? m2.get("prompt") : "?");
+        String other = "---\nname: pdf-tips\ndescription: 'How to read PDF forms'\n---\n\n# PDF tips\n\nAlways read every page first.\n";
+        Map<String, Object> made = skills().importSkill(jane, Map.of("file", other), null);
+        assertEquals("pdf_tips", made.get("name"));
+        Map<String, Object> madeDef = (Map<String, Object>) skills().get(jane, "pdf_tips", null).get("definition");
+        assertEquals("$task$", madeDef.get("prompt"));
+        assertTrue(String.valueOf(madeDef.get("system")).contains("Always read every page first."));
+        assertEquals("CR.BAD_INPUT", code(() -> skills().importSkill(jane, Map.of("file", "just text"), null)));
+
+        // B38: a skill ticked "Offer to AI assistants" is an MCP tool, with its inputs as arguments
+        McpSkills mcp = cr.modules.service(McpSkills.class);
+        Map<String, Object> tool = mcp.tools(jane).stream().filter(t -> t.get("name").equals("skill_sort_mail")).findFirst().orElseThrow();
+        assertEquals(List.of("categories", "mail"), List.copyOf(((Map<String, Object>) ((Map<String, Object>) tool.get("inputSchema")).get("properties")).keySet()));
+        assertTrue(mcp.tools(jane).stream().noneMatch(t -> t.get("name").equals("skill_pdf_tips")), "not offered: not a tool");
+        assertTrue(mcp.names().contains("skill_sort_mail"));
+        reply.set("{\"category\": \"orders\"}");
+        Map<String, Object> called = mcp.call(jane, "skill_sort_mail", Map.of("mail", "Where is my parcel?", "categories", "orders, returns"), null);
+        assertEquals(Map.of("category", "orders"), called.get("answer"));
+        assertEquals("CR.NOT_FOUND", code(() -> mcp.call(jane, "skill_pdf_tips", Map.of("task", "x"), null)));
+        assertEquals("CR.NOT_FOUND", code(() -> mcp.call(bob, "skill_sort_mail", Map.of(), null)), "bob may not see jane's skill");
+
+        // B17/B40: the overview: connections, this month's use, by person
+        Map<String, Object> o = cr.modules.service(AiOverview.class).overview(admin);
+        assertTrue(((Number) o.get("skills")).intValue() >= 3);
+        assertTrue(((Number) ((Map<String, Object>) o.get("month")).get("calls")).longValue() >= 2);
+        assertTrue(((List<Map<String, Object>>) o.get("by_person")).stream().anyMatch(r -> r.get("person").equals("jane")));
+        Map<String, Object> own = cr.modules.service(AiOverview.class).overview(jane);
+        assertTrue(((List<Map<String, Object>>) own.get("by_person")).stream().allMatch(r -> r.get("person").equals("jane")), "others' use is hidden");
+        assertTrue(((List<?>) own.get("connections")).size() >= 1);
     }
 
     @SuppressWarnings("unchecked")

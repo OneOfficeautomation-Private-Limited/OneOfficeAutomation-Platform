@@ -196,6 +196,7 @@ public final class PromptSkills {
         if (m.get("guardrail") != null && (!(m.get("guardrail") instanceof String g) || g.length() > 80)) throw new OoaException("CR.BAD_INPUT", "guardrail is the name of guardrails");
         if (m.get("connection") != null && !(m.get("connection") instanceof String)) throw new OoaException("CR.BAD_INPUT", "connection is the name of a model connection");
         if (m.get("model_task") != null && (!(m.get("model_task") instanceof String t) || t.length() > 80)) throw new OoaException("CR.BAD_INPUT", "model_task is the name of a model task");
+        if (m.get("as_tool") != null && !(m.get("as_tool") instanceof Boolean)) throw new OoaException("CR.BAD_INPUT", "as_tool is true or false");
         SkillOutputs.check(m);
         SkillSafety.check(m);
         if (JsonLite.write(d).length() > MAX_DEFINITION) throw new OoaException("CR.TOO_LARGE", "A skill is at most " + MAX_DEFINITION + " characters", "Shorten the skill's instructions.");
@@ -345,6 +346,7 @@ public final class PromptSkills {
     public Map<String, Object> importSkill(User by, Map<String, Object> b, String ip) {
         ctx.require(by, "skills.manage", "change Prompt Skills");
         Object f = b.get("file");
+        if (f instanceof String md) f = SkillFiles.fromMarkdown(md);   // B37: a SKILL.md file
         if (!(f instanceof Map<?, ?> file) || !EXPORT_FORMAT.equals(file.get("format")))
             throw new OoaException("CR.BAD_INPUT", "This is not a Prompt Skill file", "Choose a file made with Export on a skill's menu.");
         String name = checkName(b.get("name") instanceof String n && !n.isBlank() ? n : String.valueOf(file.get("name")));
@@ -428,6 +430,9 @@ public final class PromptSkills {
 
     /** For a Try or a test: the skill's row as the person may see it. */
     Map<String, Object> forTry(User by, String name) { return row(by, name); }
+
+    /** Every skill row, for the MCP tools' names (B38); who may use each is checked when tools are listed or called. */
+    List<Map<String, Object>> allForTools() { return db.query("SELECT * FROM prompt_skills ORDER BY name"); }
 
     /**
      * The skills a run may use, as {name: definition}: those its agents name in ooa.ai_skills steps, each at its live

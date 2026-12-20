@@ -58,6 +58,23 @@ public final class AiServicesModule implements CommandCenterModule {
         ctx.provide(GuardrailSets.class, skills.guardrails);
         ctx.provide(SkillTemplates.class, skills.gallery);   // other modules add templates to the gallery
         ctx.jobPart("skills", skills::forJob);
+        TryBoxes tries = new TryBoxes(ctx, skills, knowledge);
+        ctx.provide(TryBoxes.class, tries);
+        SkillAssistant assistant = new SkillAssistant(ctx, tries);   // B36
+        // B38: skills offered to AI assistants as MCP tools; the setting mcp_skills turns them off
+        ctx.defineSetting("mcp_skills", 1, (v, saas) -> {
+            if (!v.equals("0") && !v.equals("1")) throw new OoaException("CR.BAD_INPUT", "Setting 'mcp_skills' must be from 0 to 1");
+        });
+        McpSkills mcp = new McpSkills(ctx, skills, tries);
+        ctx.mcpTools(mcp);
+        ctx.provide(McpSkills.class, mcp);
+        ctx.provide(SkillAssistant.class, assistant);
+        AiOverview overview = new AiOverview(ctx, tries, knowledge);   // B17, B34, B35, B40
+        ctx.provide(AiOverview.class, overview);
+        ctx.route("ai-overview", (ex, u, m, route, ip) -> {
+            if (!m.equals("GET") || !route.isEmpty()) throw ModuleContext.notFound("The route /api/ai-overview/" + route);
+            ctx.sendJson(ex, 200, overview.overview(u));
+        });
 
         // /api/skills: GET list; /templates: GET; /from-template, /import: POST; /{name}: GET (?version), PUT, DELETE;
         // /{name}/live, /sharing, /tests: PUT; /{name}/restore, /duplicate: POST; /{name}/export, /used-by, /tests, /test-runs(/{id}): GET
@@ -81,7 +98,11 @@ public final class AiServicesModule implements CommandCenterModule {
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("restore")) out = skills.restore(u, seg[0], ctx.jsonBody(ex).get("version"), ip);
             else if (m.equals("PUT") && seg.length == 2 && seg[1].equals("sharing")) out = skills.setSharing(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("duplicate")) out = skills.duplicate(u, seg[0], ctx.jsonBody(ex), ip);
-            else if (m.equals("GET") && seg.length == 2 && seg[1].equals("export")) out = skills.export(u, seg[0], ip);
+            else if (m.equals("GET") && seg.length == 2 && seg[1].equals("export")) {
+                Map<String, Object> file = skills.export(u, seg[0], ip);
+                out = "md".equals(ctx.query(ex).get("as")) ? Map.of("file_name", "SKILL.md", "content", SkillFiles.toMarkdown(file)) : file;   // B37
+            }
+            else if (m.equals("POST") && route.equals("assistant")) out = assistant.draft(u, ctx.jsonBody(ex), ip);   // B36
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("used-by")) out = skills.usedBy(u, seg[0]);
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("calls")) out = Map.of("calls", skills.calls(u, seg[0]), "days", SkillUsage.DAYS);
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("tests")) out = Map.of("tests", skills.tests(u, seg[0]));
@@ -108,8 +129,6 @@ public final class AiServicesModule implements CommandCenterModule {
         // person's model connections; /api/ai-try/skill/{name}: POST {values, connection, definition?, version?} (name
         // "draft" with a definition: a skill not saved yet); /api/ai-try/tests/{name}: POST {connection, definition?,
         // version?}; /api/ai-try/knowledge/{id}: POST {question, top_k, connection}
-        TryBoxes tries = new TryBoxes(ctx, skills, knowledge);
-        ctx.provide(TryBoxes.class, tries);
         ctx.route("ai-try", (ex, u, m, route, ip) -> {
             String[] seg = route.isEmpty() ? new String[0] : route.split("/");
             Object out;

@@ -106,6 +106,19 @@ public final class TryBoxes {
     /** One run of a skill's definition with values, as an agent's step runs it; the answer is checked against the declared outputs. */
     @SuppressWarnings("unchecked")
     private Map<String, Object> runSkill(User u, String skill, Map<String, Object> def, Map<String, Object> values, String chosen, Map<String, Object> tried) {
+        return runSkill(u, skill, def, values, chosen, tried, SKILL_TRY);
+    }
+
+    /**
+     * One model call of a definition as this person, for the module's other parts (the skill assistant, MCP tools):
+     * the same checks as a Try (AI on, the person's connections, the Safety section), recorded as recordedAs.
+     */
+    Map<String, Object> call(User u, String skill, Map<String, Object> def, Map<String, Object> values, String connection, String recordedAs) {
+        return runSkill(u, skill, def, values, connection == null ? "" : connection, new LinkedHashMap<>(), recordedAs);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> runSkill(User u, String skill, Map<String, Object> def, Map<String, Object> values, String chosen, Map<String, Object> tried, String recordedAs) {
         String connection = chosen.isEmpty() ? taskOrOwn(u, def) : pickConnection(u, chosen, text(def.get("connection")));
         tried.put("connection", connection);
         SkillSafety.connectionAllowed(def, connection);
@@ -126,7 +139,7 @@ public final class TryBoxes {
                 return knowledge.fetch(kb, req.get("sha256"), f -> ctx.mayView(u, f + "/_"));   // B25: only documents the person may see
             };
         }
-        Map<String, Object> r = run(u, connection, Map.of(skill, eff), SKILL_TRY, kbs, a -> ToolkitCall.run(ToolkitCall.SKILLS, "run", a, in));
+        Map<String, Object> r = run(u, connection, Map.of(skill, eff), recordedAs, kbs, a -> ToolkitCall.run(ToolkitCall.SKILLS, "run", a, in));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("text", r.get("text"));
         if (r.get("json") != null) out.put("json", r.get("json"));
