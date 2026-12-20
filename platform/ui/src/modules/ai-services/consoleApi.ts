@@ -4,16 +4,48 @@ import { CrApi } from "../../api/cr";
  * ai-services's part of the console's API client (docs/architecture/13-modules.md, phase 6): its methods are added
  * to CrApi when this file is loaded (its pages import it), so the kernel's client (api/cr.ts) carries no module's calls.
  */
+export type KnowledgeSettings = { passage_size: number; overlap: number; embedding_connection?: string | null; file_types: string[]; min_similarity: number; refresh: string };
 export type KnowledgeBase = { id: string; name: string; folder: string; description?: string; passages: number; documents: number; bytes: number;
-  created: string; created_by: string; updated?: string; updated_by_agent?: string; updated_by_run?: string };
-export type PromptSkill = { name: string; description?: string | null; owner: string; shared: boolean; template?: boolean; version: number; updated?: string; updated_by?: string };
-export type SkillDefinition = { prompt: string; system?: string; output: "text" | "json"; temperature: number; connection?: string; inputs: { name: string; description?: string }[];
-  knowledge?: { index: string; top_k?: number; query?: string } };
-/** A passage a knowledge search found (RU-079): its number, document, place in it, score (0 to 1) and text. */
-export type Passage = { n: number; source: string; passage: number; score: number; text: string };
-export type SkillTryResult = { text: string; json?: unknown; input_tokens: number; output_tokens: number; sources: Passage[]; version: number; connection: string };
-export type KnowledgeAskResult = { results: Passage[]; answer?: string; input_tokens?: number; output_tokens?: number; connection: string };
-export type SkillTemplate = { name: string; title?: string; description?: string };
+  created: string; created_by: string; updated?: string; updated_by_agent?: string; updated_by_run?: string; settings?: KnowledgeSettings };
+/** The last test run of a skill (B7, B21): when, how many passed and failed, and on which version. */
+export type SkillTestSummary = { id: string; version?: number | null; passed: number; failed: number; ts?: string; connection?: string };
+export type PromptSkill = { name: string; description?: string | null; owner: string; shared: boolean; template?: boolean; version: number; updated?: string; updated_by?: string;
+  /** B20: the name people read (the code name stays what agents call). */
+  display_name?: string; live_version?: number | null; share?: string[];
+  /** B21: the model (a model name, else a connection), use in 30 days and the last test. */
+  connection?: string; model_task?: string; output?: string; guardrail?: string; runs_30d?: number; agents_30d?: number; last_test?: SkillTestSummary | null };
+/** B9: an input with its type, whether it is required, an example and a description. */
+export type SkillInput = { name: string; type?: string; required?: boolean; example?: string; description?: string; default?: string };
+/** B8: a field of the answer. */
+export type SkillOutputField = { name: string; type?: string; required?: boolean; description?: string };
+export type SkillDefinition = { prompt: string; system?: string; output: "text" | "json"; temperature: number; connection?: string; inputs: SkillInput[];
+  /** B27: a model name an administrator maps to a connection (Connections > Model names). */
+  model_task?: string;
+  knowledge?: { index?: string; base?: string; top_k?: number; query?: string };
+  outputs?: SkillOutputField[]; output_schema?: unknown;
+  /** B11: the Safety section. */
+  max_tokens?: number; timeout_seconds?: number; mask_pii?: boolean; allowed_connections?: string[]; monthly_cost_cap?: number;
+  /** B19: the guardrails it follows. */
+  guardrail?: string };
+export type SkillVersion = { version: number; updated_by?: string; updated?: string; comment?: string | null; test?: SkillTestSummary | null };
+export type SkillFull = PromptSkill & { definition: SkillDefinition; versions?: SkillVersion[]; newest_version?: number; live?: number; may_change?: boolean };
+/** A passage a knowledge search found (RU-079): its number, document, place in it, score (0 to 1) and text; B4: its real similarity and whether it is weak. */
+export type Passage = { n: number; source: string; passage: number; score: number; text: string; similarity?: number; weak?: boolean };
+export type SkillTryResult = { text: string; json?: unknown; input_tokens: number; output_tokens: number; sources: Passage[]; version: number | "draft"; connection: string; problems?: string[] };
+export type KnowledgeAskResult = { results: Passage[]; answer?: string; input_tokens?: number; output_tokens?: number; connection: string; min_similarity?: number; no_good_match?: boolean };
+export type SkillTemplate = { name: string; title?: string; description?: string; category?: string; built_in?: boolean };
+/** B7, B31: a test of a skill. check: equals, contains, matches (a pattern), json_field, ai_check (a second call marks it). */
+export type SkillTest = { id?: string; name: string; inputs: Record<string, string>; check: string; expected: string; field?: string };
+export type SkillTestResult = { id: string; name: string; passed: boolean; reason: string; answer: string };
+export type SkillTestRun = SkillTestSummary & { results: SkillTestResult[]; by?: string };
+/** B10, B27: what a skill may pick: the connections the person may use, and the model names. */
+export type TryChoices = { connections: string[]; default: string; tasks?: { name: string; description: string; connection: string; model: string }[]; may_manage?: boolean };
+export type SkillUse = { skill: string; days: number; runs_total: number; agents: { path: string; version: number; which: string; pinned_version?: number | null }[];
+  runs: { bot_path: string; runs: number; last?: string }[] };
+/** B32: one model call of a skill, as AI governance keeps it (never the prompt or the answer). */
+export type SkillCall = { ts: string; agent: string; run_id?: string | null; from_page: boolean; by?: string; pinned_version?: string | null; connection?: string;
+  model_name?: string | null; provider?: string; model?: string; input_tokens?: number; output_tokens?: number; ms?: number | null; cost?: number | null };
+export type Guardrails = { id: string; name: string; description: string; used_by?: string[] };
 
 declare module "../../api/cr" {
   interface CrApi {
@@ -25,30 +57,37 @@ declare module "../../api/cr" {
     }): Promise<KnowledgeBase>;
     deleteKnowledgeBase(id: string): Promise<void>;
     skills(): Promise<PromptSkill[]>;
-    skill(name: string): Promise<PromptSkill & {
-      definition: SkillDefinition;
-      versions?: {
-        version: number;
-        updated_by?: string;
-        updated?: string;
-        comment?: string | null;
-      }[];
-    }>;
+    skill(name: string, version?: number): Promise<SkillFull>;
     saveSkill(name: string, b: {
       description: string;
       definition: SkillDefinition;
       shared: boolean;
       template: boolean;
       comment: string | null;
+      display_name?: string;
+      share?: string[];
+      test_run?: string | null;
     }): Promise<{
       name: string;
       version: number;
     }>;
+    setSkillLive(name: string, version: number | null): Promise<unknown>;
+    restoreSkill(name: string, version: number): Promise<{ name: string; version: number }>;
+    duplicateSkill(name: string, newName: string): Promise<{ name: string; version: number }>;
+    exportSkill(name: string): Promise<Record<string, unknown>>;
+    importSkill(file: Record<string, unknown>, name?: string): Promise<{ name: string; version: number }>;
+    skillUsedBy(name: string): Promise<SkillUse>;
+    skillCalls(name: string): Promise<{ calls: SkillCall[]; days: number }>;
+    skillTests(name: string): Promise<SkillTest[]>;
+    saveSkillTests(name: string, tests: SkillTest[]): Promise<SkillTest[]>;
+    skillTestRuns(name: string): Promise<SkillTestSummary[]>;
+    runSkillTests(name: string, b: { connection: string; definition?: SkillDefinition; version?: number }): Promise<SkillTestRun>;
+    guardrailSets(): Promise<Guardrails[]>;
     deleteSkill(name: string): Promise<void>;
     skillTemplates(): Promise<SkillTemplate[]>;
     /** RU-079: the model connections this person may try with, and their default. */
-    tryConnections(): Promise<{ connections: string[]; default: string }>;
-    trySkill(name: string, b: { values: Record<string, string>; connection: string }): Promise<SkillTryResult>;
+    tryConnections(): Promise<TryChoices>;
+    trySkill(name: string, b: { values: Record<string, string>; connection: string; definition?: SkillDefinition }): Promise<SkillTryResult>;
     askKnowledgeBase(id: string, b: { question: string; top_k: number; connection: string }): Promise<KnowledgeAskResult>;
     skillFromTemplate(template: string, name: string): Promise<{
       name: string;
@@ -63,12 +102,25 @@ CrApi.prototype.deleteKnowledgeBase = async function (id: string) { await this.r
 // ---- Prompt Skills (reviewed prompt templates, versioned) and AI governance (every AI call) ----
 
 CrApi.prototype.skills = async function () { return (await this.request<{ skills?: PromptSkill[] }>("GET", "skills")).skills ?? []; };
-CrApi.prototype.skill = function (name: string) { return this.request<PromptSkill & { definition: SkillDefinition; versions?: { version: number; updated_by?: string; updated?: string; comment?: string | null }[] }>("GET", "skills/" + encodeURIComponent(name)); };
-CrApi.prototype.saveSkill = function (name: string, b: { description: string; definition: SkillDefinition; shared: boolean; template: boolean; comment: string | null }) { return this.request<{ name: string; version: number }>("PUT", "skills/" + encodeURIComponent(name), b); };
+CrApi.prototype.skill = function (name: string, version?: number) { return this.request<SkillFull>("GET", "skills/" + encodeURIComponent(name) + (version ? "?version=" + version : "")); };
+CrApi.prototype.saveSkill = function (name, b) { return this.request<{ name: string; version: number }>("PUT", "skills/" + encodeURIComponent(name), b); };
+const sk = (name: string, rest: string) => "skills/" + encodeURIComponent(name) + "/" + rest;
+CrApi.prototype.setSkillLive = function (name: string, version: number | null) { return this.request("PUT", sk(name, "live"), { version }); };
+CrApi.prototype.restoreSkill = function (name: string, version: number) { return this.request<{ name: string; version: number }>("POST", sk(name, "restore"), { version }); };
+CrApi.prototype.duplicateSkill = function (name: string, newName: string) { return this.request<{ name: string; version: number }>("POST", sk(name, "duplicate"), { name: newName }); };
+CrApi.prototype.exportSkill = function (name: string) { return this.request<Record<string, unknown>>("GET", sk(name, "export")); };
+CrApi.prototype.importSkill = function (file: Record<string, unknown>, name?: string) { return this.request<{ name: string; version: number }>("POST", "skills/import", name ? { file, name } : { file }); };
+CrApi.prototype.skillUsedBy = function (name: string) { return this.request<SkillUse>("GET", sk(name, "used-by")); };
+CrApi.prototype.skillCalls = function (name: string) { return this.request<{ calls: SkillCall[]; days: number }>("GET", sk(name, "calls")); };
+CrApi.prototype.skillTests = async function (name: string) { return (await this.request<{ tests?: SkillTest[] }>("GET", sk(name, "tests"))).tests ?? []; };
+CrApi.prototype.saveSkillTests = async function (name: string, tests: SkillTest[]) { return (await this.request<{ tests?: SkillTest[] }>("PUT", sk(name, "tests"), { tests })).tests ?? []; };
+CrApi.prototype.skillTestRuns = async function (name: string) { return (await this.request<{ runs?: SkillTestSummary[] }>("GET", sk(name, "test-runs"))).runs ?? []; };
+CrApi.prototype.runSkillTests = function (name: string, b) { return this.request<SkillTestRun>("POST", "ai-try/tests/" + encodeURIComponent(name), b); };
+CrApi.prototype.guardrailSets = async function () { return (await this.request<{ guardrails?: Guardrails[] }>("GET", "ai-guardrails")).guardrails ?? []; };
 CrApi.prototype.deleteSkill = async function (name: string) { await this.request("DELETE", "skills/" + encodeURIComponent(name)); };
 CrApi.prototype.skillTemplates = async function () { return (await this.request<{ templates?: SkillTemplate[] }>("GET", "skills/templates")).templates ?? []; };
-CrApi.prototype.tryConnections = function () { return this.request<{ connections: string[]; default: string }>("GET", "ai-try/connections"); };
-CrApi.prototype.trySkill = function (name: string, b: { values: Record<string, string>; connection: string }) { return this.request<SkillTryResult>("POST", "ai-try/skill/" + encodeURIComponent(name), b); };
+CrApi.prototype.tryConnections = function () { return this.request<TryChoices>("GET", "ai-try/connections"); };
+CrApi.prototype.trySkill = function (name: string, b: { values: Record<string, string>; connection: string; definition?: SkillDefinition }) { return this.request<SkillTryResult>("POST", "ai-try/skill/" + encodeURIComponent(name), b); };
 CrApi.prototype.askKnowledgeBase = function (id: string, b: { question: string; top_k: number; connection: string }) { return this.request<KnowledgeAskResult>("POST", "ai-try/knowledge/" + encodeURIComponent(id), b); };
 
 CrApi.prototype.skillFromTemplate = function (template: string, name: string) { return this.request<{ name: string }>("POST", "skills/from-template", { template, name }); };
