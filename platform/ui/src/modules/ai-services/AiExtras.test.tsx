@@ -98,3 +98,11 @@ describe("SKILL.md and guardrails (B37, B19)", () => {
     expect(await screen.findByText("Internal")).toBeTruthy();
   });
 });
+
+describe("The model catalogue in words (B28, B30)", () => {
+  it("says what a model can do and when it stays on the own network", async () => {
+    const { modelWords } = await import("./SkillParts");
+    expect(modelWords({ known: true, vision: true, json: true, tools: false, context: 128000 })).toBe("reads pictures · JSON answers · 128k tokens at once");
+    expect(modelWords({ known: false, own_network: true })).toBe("Not in the model catalogue · runs on your own network: prompts stay inside");
+  });
+});

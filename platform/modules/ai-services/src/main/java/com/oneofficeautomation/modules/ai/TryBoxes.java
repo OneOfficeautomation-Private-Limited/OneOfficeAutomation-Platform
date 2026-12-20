@@ -34,14 +34,23 @@ public final class TryBoxes {
     private final PromptSkills skills;
     private final KnowledgeBases knowledge;
 
-    public TryBoxes(ModuleContext ctx, PromptSkills skills, KnowledgeBases knowledge) { this.ctx = ctx; this.skills = skills; this.knowledge = knowledge; }
+    public TryBoxes(ModuleContext ctx, PromptSkills skills, KnowledgeBases knowledge) { this.ctx = ctx; this.skills = skills; this.knowledge = knowledge; this.catalogue = new ModelCatalogue(ctx); }
+
+    private final ModelCatalogue catalogue;
 
     /** The model connections the person may try with (their roles decide) and the default one: {connections: [names], default}. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> connections(User u) {
         Map<String, Object> c = ctx.modelConnectionsFor(ctx.rolesOf(u.username(), u.role()));
         List<String> names = new ArrayList<>();
-        for (Map<String, Object> m : (List<Map<String, Object>>) c.getOrDefault("connections", List.of())) names.add(String.valueOf(m.get("name")));
+        Map<String, Object> about = new LinkedHashMap<>();   // B28/B30: what each connection's model can do, and whether it stays on the own network
+        for (Map<String, Object> m : (List<Map<String, Object>>) c.getOrDefault("connections", List.of())) {
+            names.add(String.valueOf(m.get("name")));
+            Map<String, Object> a = new LinkedHashMap<>(catalogue.of(m.get("model") == null ? null : String.valueOf(m.get("model"))));
+            a.put("model", m.get("model") == null ? "" : m.get("model"));
+            a.put("own_network", ModelCatalogue.onOwnNetwork(m.get("base_url")));
+            about.put(String.valueOf(m.get("name")), a);
+        }
         Object def = c.get("default");
         // B10/B27: the model task names too, so a skill picks a task (mapped by an administrator) or a connection from a list
         List<Map<String, Object>> tasks = new ArrayList<>();
@@ -53,6 +62,7 @@ public final class TryBoxes {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("connections", names);
+        out.put("about", about);
         out.put("default", def == null || !names.contains(String.valueOf(def)) ? "" : String.valueOf(def));
         out.put("tasks", tasks);
         out.put("may_manage", ctx.can(u, "connections.manage"));
@@ -124,6 +134,10 @@ public final class TryBoxes {
         SkillSafety.connectionAllowed(def, connection);
         skills.safety.withinCap(skill, def);
         aiOn();
+        // B29: a picture input names a file on the machine that runs the skill; the server never reads its own files for a person
+        if (def.get("inputs") instanceof List<?> ins) for (Object o : ins)
+            if (o instanceof Map<?, ?> i && "image".equals(i.get("type")) && values.get(String.valueOf(i.get("name"))) != null && !String.valueOf(values.get(String.valueOf(i.get("name")))).isBlank())
+                throw new OoaException("CR.BAD_INPUT", "Pictures are sent from an agent's step on a runner, not from here", "Leave " + i.get("name") + " empty to try the rest, or run the skill in an agent.");
         Map<String, Object> eff = new LinkedHashMap<>(skills.effective(def));
         // the answer's shape is checked here, so the page shows the answer and what is wrong with it together
         eff.remove("outputs"); eff.remove("output_schema");

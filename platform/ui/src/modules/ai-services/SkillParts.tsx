@@ -7,7 +7,7 @@ import { Button, Field, IconButton, Select, TextInput } from "../../components";
  * administrator maps, or a connection, from lists), the inputs as a table (B9), the answer's fields (B8), the knowledge
  * base from a list (B10), the Safety section (B11) and the guardrails it follows (B19).
  */
-export const INPUT_TYPES = ["text", "number", "boolean", "list", "dictionary", "file", "any"];
+export const INPUT_TYPES = ["text", "number", "boolean", "list", "dictionary", "file", "image", "any"];
 export const OUTPUT_TYPES = ["text", "number", "boolean", "list", "object", "any"];
 
 /** The model choice as one value: "task:NAME", "conn:NAME" or "" (the run's default). */
@@ -30,7 +30,22 @@ export function ModelPicker({ id, c, d, onChange, disabled }: { id: string; c: T
     ...tasks.map((t) => ({ value: "task:" + t.name, label: "Model name: " + t.name + (t.connection ? " (" + t.connection + ")" : "") })),
     ...conns.map((n) => ({ value: "conn:" + n, label: "Connection: " + n })),
     ...(known ? [] : [{ value: v, label: (v.startsWith("task:") ? "Model name: " : "Connection: ") + v.slice(5) + " (not available to you)" }])];
-  return <Select id={id} value={v} disabled={disabled} onChange={(e) => onChange(withModel(d, e.target.value))} options={opts} />;
+  const conn = v.startsWith("conn:") ? v.slice(5) : v.startsWith("task:") ? tasks.find((t) => "task:" + t.name === v)?.connection ?? "" : c?.default ?? "";
+  const a = conn ? c?.about?.[conn] : undefined;
+  const pictures = d.inputs.some((i) => i.type === "image");
+  return <>
+    <Select id={id} value={v} disabled={disabled} onChange={(e) => onChange(withModel(d, e.target.value))} options={opts} />
+    {a && <p className="cc-none cc-ai-about">{modelWords(a)}</p>}
+    {a?.known && pictures && !a.vision && <p className="cc-ai-warn" role="status">This model does not read pictures; choose one that does for the picture inputs.</p>}
+  </>;
+}
+
+/** B28/B30: what a model can do, in words. */
+export function modelWords(a: { known: boolean; vision?: boolean; json?: boolean; tools?: boolean; context?: number; own_network?: boolean }) {
+  const parts = a.known ? [a.vision ? "reads pictures" : "text only", a.json ? "JSON answers" : "", a.tools ? "tools" : "",
+    a.context ? Math.round(a.context / 1000) + "k tokens at once" : ""].filter(Boolean) : ["Not in the model catalogue"];
+  if (a.own_network) parts.push("runs on your own network: prompts stay inside");
+  return parts.join(" · ");
 }
 
 /** B9: the inputs as a table: name, type, required, example, description. Names the prompt uses are added when saved. */

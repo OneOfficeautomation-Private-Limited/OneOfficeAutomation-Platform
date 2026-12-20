@@ -308,6 +308,22 @@ class AiBlocksUpgradesTest {
         assertEquals("CR.NOT_FOUND", code(() -> mcp.call(jane, "skill_pdf_tips", Map.of("task", "x"), null)));
         assertEquals("CR.NOT_FOUND", code(() -> mcp.call(bob, "skill_sort_mail", Map.of(), null)), "bob may not see jane's skill");
 
+        // B28/B30: what each connection's model can do, from the catalogue kept as data; a local address stays on the own network
+        Map<String, Object> about = (Map<String, Object>) ((Map<String, Object>) tries().connections(jane).get("about")).get("local");
+        assertEquals(false, about.get("known"), "stub-model is in no catalogue: " + about);
+        assertEquals(true, about.get("own_network"));
+        cr.platform.updateSettings(admin, Map.of("ai_model_catalogue", "[{\"match\": \"stub\", \"vision\": true, \"json\": true, \"context\": 8000}]"), null);
+        try {
+            about = (Map<String, Object>) ((Map<String, Object>) tries().connections(jane).get("about")).get("local");
+            assertEquals(true, about.get("vision"));
+            assertEquals(8000, ((Number) about.get("context")).intValue());
+        } finally { cr.platform.updateSettings(admin, Map.of("ai_model_catalogue", ""), null); }
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.updateSettings(admin, Map.of("ai_model_catalogue", "[{\"vision\": true}]"), null)), "each entry needs a match");
+        // B29: a picture input is sent from a runner's step; the server never reads its own files for a Try
+        Map<String, Object> pic = new HashMap<>(def("Describe: $photo$"));
+        pic.put("inputs", List.of(Map.of("name", "photo", "type", "image")));
+        assertEquals("CR.BAD_INPUT", code(() -> tries().trySkill(jane, "draft", new HashMap<>(Map.of("definition", pic, "values", Map.of("photo", "C:/Windows/win.ini"), "connection", "local")), null)));
+
         // B17/B40: the overview: connections, this month's use, by person
         Map<String, Object> o = cr.modules.service(AiOverview.class).overview(admin);
         assertTrue(((Number) o.get("skills")).intValue() >= 3);

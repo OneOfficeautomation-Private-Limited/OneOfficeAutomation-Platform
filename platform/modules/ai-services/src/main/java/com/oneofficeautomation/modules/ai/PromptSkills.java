@@ -23,7 +23,7 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  */
 public final class PromptSkills {
     static final int MAX_DEFINITION = 100_000;
-    static final List<String> INPUT_TYPES = List.of("text", "number", "boolean", "list", "dictionary", "file", "any");
+    static final List<String> INPUT_TYPES = List.of("text", "number", "boolean", "list", "dictionary", "file", "image", "any");
     static final String EXPORT_FORMAT = "ooa-prompt-skill";
     private final ModuleContext ctx;
     private final Db db;

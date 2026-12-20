@@ -41,7 +41,10 @@ export type SkillTest = { id?: string; name: string; inputs: Record<string, stri
 export type SkillTestResult = { id: string; name: string; passed: boolean; reason: string; answer: string };
 export type SkillTestRun = SkillTestSummary & { results: SkillTestResult[]; by?: string };
 /** B10, B27: what a skill may pick: the connections the person may use, and the model names. */
-export type TryChoices = { connections: string[]; default: string; tasks?: { name: string; description: string; connection: string; model: string }[]; may_manage?: boolean };
+/** B28/B30: what a connection's model can do (from the model catalogue, kept as data) and whether it stays on the own network. */
+export type ModelAbout = { known: boolean; vision?: boolean; json?: boolean; tools?: boolean; context?: number; model?: string; own_network?: boolean };
+export type TryChoices = { connections: string[]; default: string; tasks?: { name: string; description: string; connection: string; model: string }[]; may_manage?: boolean;
+  about?: Record<string, ModelAbout> };
 export type SkillUse = { skill: string; days: number; runs_total: number; agents: { path: string; version: number; which: string; pinned_version?: number | null }[];
   runs: { bot_path: string; runs: number; last?: string }[] };
 /** B32: one model call of a skill, as AI governance keeps it (never the prompt or the answer). */

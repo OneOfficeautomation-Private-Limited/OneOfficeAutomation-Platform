@@ -67,6 +67,7 @@ public final class AiServicesModule implements CommandCenterModule {
         });
         McpSkills mcp = new McpSkills(ctx, skills, tries);
         ctx.mcpTools(mcp);
+        ctx.defineSetting("ai_model_catalogue", "", (v, saas) -> ModelCatalogue.check(v));   // B28: models added as data
         ctx.provide(McpSkills.class, mcp);
         ctx.provide(SkillAssistant.class, assistant);
         AiOverview overview = new AiOverview(ctx, tries, knowledge);   // B17, B34, B35, B40

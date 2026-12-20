@@ -104,7 +104,7 @@ public final class AiSkillsPackage {
                     .with(LlmClient.Options.of(topP, null, null, null, null, null, null, null, timeout));
             List<Map<String, Object>> m = new ArrayList<>();
             if (system != null) m.add(Map.of("role", "system", "content", system));
-            m.add(Map.of("role", "user", "content", prompt));
+            m.add(Map.of("role", "user", "content", withPictures(s, values, prompt)));
             LlmClient.Reply r = LlmClient.chat(ctx, c, m, null, json, "skill:" + name);
             String text = r.text();
             Object parsed = json ? LlmClient.parseJson(text) : null;
@@ -117,6 +117,24 @@ public final class AiSkillsPackage {
             return Out.of("text", "", "json", null, "success", false, "error", e.code() + ": " + e.getMessage(),
                     "input_tokens", java.math.BigDecimal.ZERO, "output_tokens", java.math.BigDecimal.ZERO, "sources", sources);
         }
+    }
+
+    /**
+     * B29 (21 Dec 2026): the user message with the pictures of the skill's "image" inputs: each value is the path of a
+     * .png, .jpg, .gif or .webp file on the runner, sent with the prompt to models that read pictures. The prompt alone
+     * when the skill has none.
+     */
+    static Object withPictures(Map<String, Object> skill, Map<String, Object> values, String prompt) {
+        if (!(skill.get("inputs") instanceof List<?> ins) || values == null) return prompt;
+        List<Map<String, Object>> parts = new ArrayList<>();
+        for (Object o : ins)
+            if (o instanceof Map<?, ?> i && "image".equals(i.get("type")) && i.get("name") instanceof String n && values.get(n) != null && !String.valueOf(values.get(n)).isBlank())
+                parts.add(LlmClient.imagePart(java.nio.file.Path.of(String.valueOf(values.get(n)).strip())));
+        if (parts.isEmpty()) return prompt;
+        List<Map<String, Object>> content = new ArrayList<>();
+        content.add(Map.of("type", "text", "text", prompt));
+        content.addAll(parts);
+        return content;
     }
 
     /** Earlier signatures, kept for callers written before the override, error and grounding options. */
