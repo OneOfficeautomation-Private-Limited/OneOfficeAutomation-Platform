@@ -65,7 +65,8 @@ public final class LowCodeModule implements CommandCenterModule {
         ctx.permission("data.manage");
         // A24: registry entries switched off (component:records, field:file, action:delete_record); empty keeps all on
         ctx.defineSetting(AppRegistry.SETTING, "", (v, saas) -> {
-            if (!v.isBlank() && !v.matches("\\s*(component|field|action):[a-z][a-z0-9_]*(\\s*[,\\s]\\s*(component|field|action):[a-z][a-z0-9_]*)*\\s*"))
+            // each part checked on its own (one pattern over the whole list could take exponential time on a crafted value)
+            if (!v.isBlank() && !java.util.Arrays.stream(v.strip().split("[,\\s]+")).allMatch(p -> p.matches("(component|field|action):[a-z][a-z0-9_]*")))
                 throw new OoaException("CR.BAD_INPUT", "List the parts to switch off as group:key, separated by commas, such as action:delete_record, field:file");
         });
         DataStore data = new DataStore(ctx);
