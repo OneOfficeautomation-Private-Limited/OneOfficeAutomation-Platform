@@ -25,8 +25,10 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
   changed to sentence case: Runner machines, Prompt skills, Model connections, Audit trail, Agent activity, Agent
   repository. Command names (e.g. "Run Prompt Skill") keep title case, like all commands. Not changed (decide with the
   owner): licence names "Attended Runner" / "Unattended Runner".
-- Checks: `npx tsc --noEmit` clean; `npx vitest run` 899/899 pass. The full Java run (`./gradlew test`) was stopped
-  before it finished: **run it** (messages changed in control-room, cli, one-chat, packages, insights, governance).
+- Checks: `npx tsc --noEmit` clean; `npx vitest run` 899/899 pass. `./gradlew :cli:test`: 1803 tests, 1 failed
+  (ActionCatalogTest: the catalogue checksum); fixed by regenerating `docs/reference/action-catalog.jsonl` with
+  `ooa catalog --out docs/reference/action-catalog.jsonl` (build the CLI with `./gradlew :cli:installDist`).
+  Whenever command descriptions change, regenerate this file. PR #119 is open for this branch.
 - A23 (one docs-link version): could not be reproduced. All pages give `v=<server version>` once `/api/help-links`
   has answered (shell/helpCatalogue.ts; HelpLinks uses useHelpLinks, which re-renders). The `v=latest` seen in the
   review was a page drawn before the answer. Left as is; the page-header part of A23 is B3 (AI editor header).
@@ -68,6 +70,17 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
   (new permission ideas.suggest for C12).
 - Not started: every UI part (`platform/ui/src/modules/coe`): C1, C2 read view, C9 board, C12 suggest form, C13 report,
   C16 form sections, C18 views, and the screens for all of the above.
+
+## 1.5 CI on 20 Dec (all runs finished)
+
+| Run | Result | Why / next step |
+|---|---|---|
+| PR #119 (`feat/build-upgrades`), first push | Failed: Windows "Build and run every test", in `:cli:test` | The action catalogue checksum (see 1.1). Fixed in the next commit; CI re-runs on the PR. Merge when green. |
+| `feat/apps-upgrades`, `feat/ai-blocks-upgrades`, `feat/ideas-upgrades` | Failed (Windows build; Apps also the headless runner job) | Expected: unfinished code, never compiled. Fix while finishing each track. |
+| `tests/command-unit-tests` after merging PR #118 | Failed: PostgreSQL job, `:control-room:compileTestJava` with `control-room` main taken from the build cache | The same code passed on the PR. Looks like a stale cache; the failed job was re-run (attempt 2). If it fails again, compile `:control-room:compileTestJava` locally on that branch to see the error. |
+
+CI tips: the job page hides most of the log; open the failed step to read it. Unauthenticated API calls are limited
+to 60 an hour, so poll the runs list every few minutes, not every run separately.
 
 ## 2. Suggested order
 1. `feat/build-upgrades`: run `./gradlew test`, fix any test that asserts an old page name, open a PR, merge when green.
