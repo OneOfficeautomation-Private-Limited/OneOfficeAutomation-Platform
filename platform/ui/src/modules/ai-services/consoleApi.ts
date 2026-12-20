@@ -4,7 +4,7 @@ import { CrApi } from "../../api/cr";
  * ai-services's part of the console's API client (docs/architecture/13-modules.md, phase 6): its methods are added
  * to CrApi when this file is loaded (its pages import it), so the kernel's client (api/cr.ts) carries no module's calls.
  */
-export type KnowledgeSettings = { passage_size: number; overlap: number; embedding_connection?: string | null; file_types: string[]; min_similarity: number; refresh: string };
+export type KnowledgeSettings = { passage_size: number; overlap: number; embedding_connection?: string | null; file_types: string[]; min_similarity: number; refresh: string; rerank?: boolean };
 export type KnowledgeBase = { id: string; name: string; folder: string; description?: string; passages: number; documents: number; bytes: number;
   created: string; created_by: string; updated?: string; updated_by_agent?: string; updated_by_run?: string; settings?: KnowledgeSettings };
 /** The last test run of a skill (B7, B21): when, how many passed and failed, and on which version. */
@@ -45,6 +45,11 @@ export type SkillUse = { skill: string; days: number; runs_total: number; agents
 /** B32: one model call of a skill, as AI governance keeps it (never the prompt or the answer). */
 export type SkillCall = { ts: string; agent: string; run_id?: string | null; from_page: boolean; by?: string; pinned_version?: string | null; connection?: string;
   model_name?: string | null; provider?: string; model?: string; input_tokens?: number; output_tokens?: number; ms?: number | null; cost?: number | null };
+/** A knowledge base's sources and documents (B15, B24, B25). */
+export type KbRefresh = { at: string; by?: string; how?: string; ok: boolean; passages?: number; documents?: number; skipped?: unknown[]; by_meaning?: boolean; code?: string; error?: string; fix?: string };
+export type KbSources = { id: string; name: string; files: { name: string; bytes: number; modified?: string }[]; web_pages: { url: string; added?: string; by?: string }[];
+  records: { entity: string; max: number; added?: string; by?: string }[]; documents: { source: string; passages: number; characters: number; folder: string }[];
+  last_refresh?: KbRefresh | null; settings: KnowledgeSettings; web_pages_allowed: boolean; records_allowed: boolean; entities: string[] };
 export type Guardrails = { id: string; name: string; description: string; used_by?: string[] };
 
 declare module "../../api/cr" {
@@ -56,6 +61,16 @@ declare module "../../api/cr" {
       description: string;
     }): Promise<KnowledgeBase>;
     deleteKnowledgeBase(id: string): Promise<void>;
+    kbSources(id: string): Promise<KbSources>;
+    addKbFile(id: string, name: string, content: string): Promise<KbSources>;
+    addKbPage(id: string, url: string): Promise<KbSources>;
+    addKbRecords(id: string, entity: string, max: number): Promise<KbSources>;
+    removeKbSource(id: string, b: { kind: "file" | "page" | "records"; name?: string; url?: string; entity?: string }): Promise<KbSources>;
+    removeKbDocument(id: string, source: string): Promise<KbSources>;
+    setKbDocumentFolder(id: string, source: string, folder: string): Promise<KbSources>;
+    kbPassages(id: string, source: string): Promise<{ seq: number; text: string }[]>;
+    refreshKb(id: string): Promise<KbSources>;
+    saveKbSettings(id: string, s: Partial<KnowledgeSettings>): Promise<unknown>;
     skills(): Promise<PromptSkill[]>;
     skill(name: string, version?: number): Promise<SkillFull>;
     saveSkill(name: string, b: {
@@ -99,6 +114,17 @@ CrApi.prototype.knowledgeBases = async function () { return (await this.request<
 CrApi.prototype.saveKnowledgeBase = function (id: string | null, body: { name: string; folder: string; description: string }) {
   return this.request<KnowledgeBase>(id ? "PUT" : "POST", "knowledge-bases" + (id ? "/" + encodeURIComponent(id) : ""), body); };
 CrApi.prototype.deleteKnowledgeBase = async function (id: string) { await this.request("DELETE", "knowledge-bases/" + encodeURIComponent(id)); };
+const kbp = (id: string, rest: string) => "knowledge-bases/" + encodeURIComponent(id) + "/" + rest;
+CrApi.prototype.kbSources = function (id: string) { return this.request<KbSources>("GET", kbp(id, "sources")); };
+CrApi.prototype.addKbFile = function (id: string, name: string, content: string) { return this.request<KbSources>("POST", kbp(id, "sources/file"), { name, content }); };
+CrApi.prototype.addKbPage = function (id: string, url: string) { return this.request<KbSources>("POST", kbp(id, "sources/page"), { url }); };
+CrApi.prototype.addKbRecords = function (id: string, entity: string, max: number) { return this.request<KbSources>("POST", kbp(id, "sources/records"), { entity, max }); };
+CrApi.prototype.removeKbSource = function (id: string, b) { return this.request<KbSources>("POST", kbp(id, "sources/remove"), b); };
+CrApi.prototype.removeKbDocument = function (id: string, source: string) { return this.request<KbSources>("POST", kbp(id, "documents/remove"), { source }); };
+CrApi.prototype.setKbDocumentFolder = function (id: string, source: string, folder: string) { return this.request<KbSources>("POST", kbp(id, "documents/folder"), { source, folder }); };
+CrApi.prototype.kbPassages = async function (id: string, source: string) { return (await this.request<{ passages?: { seq: number; text: string }[] }>("GET", kbp(id, "passages?source=" + encodeURIComponent(source)))).passages ?? []; };
+CrApi.prototype.refreshKb = function (id: string) { return this.request<KbSources>("POST", kbp(id, "refresh"), {}); };
+CrApi.prototype.saveKbSettings = function (id: string, s) { return this.request("PUT", kbp(id, "settings"), s); };
 // ---- Prompt Skills (reviewed prompt templates, versioned) and AI governance (every AI call) ----
 
 CrApi.prototype.skills = async function () { return (await this.request<{ skills?: PromptSkill[] }>("GET", "skills")).skills ?? []; };

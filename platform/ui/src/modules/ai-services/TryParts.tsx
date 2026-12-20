@@ -41,16 +41,36 @@ export function ConnectionSelect({ id, c, value, onChange, none }: { id: string;
 }
 
 /** The passages a search found, best first, with their real similarity (B4); weak ones are marked. */
-export function Passages({ list, label }: { list: Passage[]; label: string }) {
+export function Passages({ list, label, marked }: { list: Passage[]; label: string; marked?: number | null }) {
   if (!list.length) return <p className="cc-none">No passage matched.</p>;
   return <div className="cc-list-scroll cc-try-passages">
     <table className="cc-list-table" aria-label={label}>
       <thead><tr><th scope="col">#</th><th scope="col">Document</th><th scope="col">Similarity</th><th scope="col">Passage</th></tr></thead>
-      <tbody>{list.map((p) => <tr key={p.n} className={"is-static" + (p.weak ? " is-weak" : "")}>
+      <tbody>{list.map((p) => <tr key={p.n} id={"cc-passage-" + p.n} className={"is-static" + (p.weak ? " is-weak" : "") + (marked === p.n ? " is-cited" : "")}>
         <td>[{p.n}]</td><td className="cc-clip" title={p.source + " · passage " + p.passage}>{p.source}</td>
         <td>{Number(p.similarity ?? p.score).toFixed(2)}{p.weak && <span className="cc-tag">weak</span>}</td>
         <td className="cc-try-text">{p.text}</td></tr>)}</tbody>
     </table>
+  </div>;
+}
+
+/**
+ * B23: an answer with its numbered sources: each [n] is a button that marks passage n below; Copy copies the answer
+ * with a list of the sources it cites.
+ */
+export function CitedAnswer({ text, sources, onCite }: { text: string; sources: Passage[]; onCite: (n: number) => void }) {
+  const [copied, setCopied] = useState(false);
+  const parts = text.split(/(\[\d{1,2}\])/g);
+  const cited = [...new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])))].filter((n) => sources.some((s) => s.n === n));
+  const copy = () => {
+    const list = cited.map((n) => { const s = sources.find((x) => x.n === n)!; return "[" + n + "] " + s.source + ", passage " + s.passage; }).join("\n");
+    (navigator.clipboard?.writeText(text + (list ? "\n\nSources:\n" + list : "")) ?? Promise.reject(new Error("no clipboard"))).then(() => setCopied(true), () => setCopied(false));
+  };
+  return <div className="cc-ai-answer">
+    <p className="cc-try-answer">{parts.map((p, i) => { const m = /^\[(\d{1,2})\]$/.exec(p); const n = m ? Number(m[1]) : 0;
+      return m && sources.some((s) => s.n === n) ? <button key={i} type="button" className="cc-ai-cite" title={"Show passage " + n} onClick={() => onCite(n)}>[{n}]</button> : <span key={i}>{p}</span>; })}</p>
+    <div className="cc-inline"><Button kind="plain" onClick={copy}>{copied ? "Copied" : "Copy the answer"}</Button>
+      {cited.length > 0 && <span className="cc-none">Cites {cited.map((n) => sources.find((s) => s.n === n)!.source).filter((v, i, a) => a.indexOf(v) === i).join(", ")}</span>}</div>
   </div>;
 }
 
@@ -108,6 +128,8 @@ export function KnowledgeAsk({ api, kb, onClose }: { api: CrApi; kb: { id: strin
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<KnowledgeAskResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [marked, setMarked] = useState<number | null>(null);
+  const cite = (n: number) => { setMarked(n); document.getElementById("cc-passage-" + n)?.scrollIntoView?.({ block: "nearest" }); };
   const ask = () => {
     setBusy(true); setError(null); setResult(null);
     api.askKnowledgeBase(kb.id, { question: question.trim(), top_k: Math.min(20, Math.max(1, Number(topK) || 5)), connection })
@@ -130,9 +152,9 @@ export function KnowledgeAsk({ api, kb, onClose }: { api: CrApi; kb: { id: strin
         {result.no_good_match && <p className="cc-ai-info">No good match: no passage reaches the base's cut-off of {Number(result.min_similarity ?? 0).toFixed(2)}
           {connection ? ", so the model was not asked" : ""}. Change the cut-off in the base's settings if good passages are marked weak.</p>}
         {result.answer !== undefined && result.answer !== null && <><h3 className="cc-log-title">Answer <span className="cc-none">({result.connection} · {result.input_tokens} tokens in, {result.output_tokens} out)</span></h3>
-          <pre className="cc-try-answer">{result.answer}</pre></>}
+          <CitedAnswer text={result.answer} sources={result.results ?? []} onCite={cite} /></>}
         <h3 className="cc-log-title">Passages found</h3>
-        <Passages list={result.results ?? []} label="Passages found" />
+        <Passages list={result.results ?? []} label="Passages found" marked={marked} />
       </div>}
     </Dialog>
   );

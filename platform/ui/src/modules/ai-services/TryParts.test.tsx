@@ -114,11 +114,14 @@ describe("Knowledge base Ask box (RU-079)", () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Ask" })); });
     const row = (await within(dialog).findByText("returns.md")).closest("tr")!;
     expect(within(row).getByText("0.83")).toBeTruthy();
-    expect(within(dialog).queryByText("30 days [1].")).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "[1]" })).toBeNull();
     expect(calls.find((c) => c.url === "/api/ai-try/knowledge/kb_1")!.body).toEqual({ question: "How long to return goods?", top_k: 5, connection: "" });
     await screen.findByRole("option", { name: "local" });
     fireEvent.change(within(dialog).getByLabelText("Model connection"), { target: { value: "local" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Ask" })); });
-    expect(await within(dialog).findByText("30 days [1].")).toBeTruthy();
+    const cite = await within(dialog).findByRole("button", { name: "[1]" });   // B23: numbered sources
+    expect(cite.closest("p")!.textContent).toBe("30 days [1].");
+    fireEvent.click(cite);
+    expect(within(dialog).getByText("returns.md").closest("tr")!.className).toContain("is-cited");
   });
 });
