@@ -34,10 +34,10 @@ final class AnswerTaskAction implements AppAction {
     @SuppressWarnings("unchecked")
     public Map<String, Object> run(ActCall c) {
         SharedServices.TaskAnswers tasks = ctx.service(SharedServices.TaskAnswers.class);
-        if (tasks == null) throw new OoaException("APP.UNAVAILABLE", "The Task inbox is not offered to apps here");
+        if (tasks == null) throw new OoaException("APP.UNAVAILABLE", "The Task inbox is not offered to apps here", "An administrator switches on the Task inbox module in Manage > Modules.");
         if (c.owner() == null || c.owner().startsWith("embed:")) throw new OoaException("CR.FORBIDDEN", "Tasks are answered by a signed-in person", "Open the app in One CommandCenter to answer tasks.");
         User u = ctx.activeUser(c.owner());
-        if (u == null) throw new OoaException("CR.FORBIDDEN", "Your account is not active");
+        if (u == null) throw new OoaException("CR.FORBIDDEN", "Your account is not active", "Ask an administrator to make your account active again.");
         String outcome = c.text("outcome").toLowerCase(Locale.ROOT);
         if (!OUTCOMES.contains(outcome)) throw new OoaException("CR.BAD_INPUT", "Choose approved or rejected");
         Map<String, Object> answers = c.action().get("answers") instanceof Map<?, ?> m ? new LinkedHashMap<>((Map<String, Object>) m) : Map.of();

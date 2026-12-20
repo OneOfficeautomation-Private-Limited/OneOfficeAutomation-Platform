@@ -33,7 +33,7 @@ final class StartWorkflowAction implements AppAction {
     @SuppressWarnings("unchecked")
     public Map<String, Object> run(ActCall c) {
         SharedServices.WorkflowStarter starter = ctx.service(SharedServices.WorkflowStarter.class);
-        if (starter == null) throw new OoaException("APP.UNAVAILABLE", "Workflows are not running on this One CommandCenter");
+        if (starter == null) throw new OoaException("APP.UNAVAILABLE", "Workflows are not running on this One CommandCenter", "An administrator switches on the workflow module in Manage > Modules, or remove this action from the app.");
         c.require("runs.start", "start workflows from apps");
         String path = c.text("workflow");
         if (c.limit() != null) c.ctx().requirePathAccess(c.limit().username(), c.limit().role(), path, "run", "start workflows from apps");

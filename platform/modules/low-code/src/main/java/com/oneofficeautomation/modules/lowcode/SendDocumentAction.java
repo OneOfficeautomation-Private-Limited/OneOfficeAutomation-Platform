@@ -32,7 +32,7 @@ final class SendDocumentAction implements AppAction {
 
     public Map<String, Object> run(ActCall c) {
         SharedServices.DocumentIntake intake = ctx.service(SharedServices.DocumentIntake.class);
-        if (intake == null) throw new OoaException("APP.UNAVAILABLE", "Document Automation is not running on this One CommandCenter");
+        if (intake == null) throw new OoaException("APP.UNAVAILABLE", "Document Automation is not running on this One CommandCenter", "An administrator sets up Document Automation in Manage > Settings, or remove this action from the app.");
         c.require("docs.manage", "send documents to Document Automation from apps");
         String path = c.text("file");
         if (path.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Choose the file to send first");
