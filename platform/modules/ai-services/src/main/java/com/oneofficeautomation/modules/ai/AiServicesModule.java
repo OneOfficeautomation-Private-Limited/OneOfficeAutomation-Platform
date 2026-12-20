@@ -83,6 +83,7 @@ public final class AiServicesModule implements CommandCenterModule {
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("duplicate")) out = skills.duplicate(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("export")) out = skills.export(u, seg[0], ip);
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("used-by")) out = skills.usedBy(u, seg[0]);
+            else if (m.equals("GET") && seg.length == 2 && seg[1].equals("calls")) out = Map.of("calls", skills.calls(u, seg[0]), "days", SkillUsage.DAYS);
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("tests")) out = Map.of("tests", skills.tests(u, seg[0]));
             else if (m.equals("PUT") && seg.length == 2 && seg[1].equals("tests")) out = Map.of("tests", skills.saveTests(u, seg[0], ctx.jsonBody(ex), ip));
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("test-runs")) out = Map.of("runs", skills.testRuns(u, seg[0]));

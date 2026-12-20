@@ -43,7 +43,20 @@ public final class TryBoxes {
         List<String> names = new ArrayList<>();
         for (Map<String, Object> m : (List<Map<String, Object>>) c.getOrDefault("connections", List.of())) names.add(String.valueOf(m.get("name")));
         Object def = c.get("default");
-        return Map.of("connections", names, "default", def == null || !names.contains(String.valueOf(def)) ? "" : String.valueOf(def));
+        // B10/B27: the model task names too, so a skill picks a task (mapped by an administrator) or a connection from a list
+        List<Map<String, Object>> tasks = new ArrayList<>();
+        for (Map<String, Object> a : ctx.modelAliases()) {
+            Map<String, Object> t = new LinkedHashMap<>();
+            t.put("name", a.get("alias")); t.put("description", a.get("description") == null ? "" : a.get("description"));
+            t.put("connection", a.get("connection")); t.put("model", a.get("model") == null ? "" : a.get("model"));
+            tasks.add(t);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("connections", names);
+        out.put("default", def == null || !names.contains(String.valueOf(def)) ? "" : String.valueOf(def));
+        out.put("tasks", tasks);
+        out.put("may_manage", ctx.can(u, "connections.manage"));
+        return out;
     }
 
     /**
@@ -93,7 +106,7 @@ public final class TryBoxes {
     /** One run of a skill's definition with values, as an agent's step runs it; the answer is checked against the declared outputs. */
     @SuppressWarnings("unchecked")
     private Map<String, Object> runSkill(User u, String skill, Map<String, Object> def, Map<String, Object> values, String chosen, Map<String, Object> tried) {
-        String connection = pickConnection(u, chosen, text(def.get("connection")));
+        String connection = chosen.isEmpty() ? taskOrOwn(u, def) : pickConnection(u, chosen, text(def.get("connection")));
         tried.put("connection", connection);
         SkillSafety.connectionAllowed(def, connection);
         skills.safety.withinCap(skill, def);
@@ -151,7 +164,9 @@ public final class TryBoxes {
                 Map<String, Object> out = runSkill(u, skill, def, values(c.get("inputs")), connection, tried);
                 used = String.valueOf(out.get("connection"));
                 String answer = out.get("json") != null ? JsonLite.write(out.get("json")) : String.valueOf(out.get("text"));
-                Map<String, Object> verdict = SkillTests.judge(c, String.valueOf(out.get("text")), out.get("json"));
+                Map<String, Object> verdict = "ai_check".equals(c.get("check"))
+                        ? aiCheck(u, skill, String.valueOf(c.get("expected")), answer, String.valueOf(out.get("connection")))
+                        : SkillTests.judge(c, String.valueOf(out.get("text")), out.get("json"));
                 List<String> problems = (List<String>) out.get("problems");
                 if (Boolean.TRUE.equals(verdict.get("passed")) && !problems.isEmpty()) { verdict.put("passed", false); verdict.put("reason", String.join("; ", problems)); }
                 r.putAll(verdict);
@@ -169,6 +184,27 @@ public final class TryBoxes {
         Map<String, Object> kept = skills.tests.keep(skill, version, u.username(), used, results);
         ctx.audit(u.username(), "skill.test", "skill", skill, Map.of("version", version == null ? "draft" : version, "passed", kept.get("passed"), "failed", kept.get("failed")), "ok", ip);
         return kept;
+    }
+
+    /** The marking prompt of an AI check (B31): the model marks an answer against what the test says a good one does. */
+    static final String MARKING = "You mark an answer given by an AI model. A good answer: $criteria$\n\nThe answer to mark:\n<<<\n$answer$\n>>>\n\n"
+            + "Reply with JSON only: {\"pass\": true or false, \"reason\": \"one short sentence\"}. Pass it only if it does what a good answer does.";
+
+    /**
+     * B31: an AI check, where a second call (same connection, temperature 0) marks the answer against the test's words
+     * on what a good answer does. Its cost counts to the skill, as the test's own call does.
+     */
+    private Map<String, Object> aiCheck(User u, String skill, String criteria, String answer, String connection) {
+        Map<String, Object> def = new LinkedHashMap<>();
+        def.put("prompt", MARKING); def.put("output", "json"); def.put("temperature", 0); def.put("max_tokens", 300);
+        def.put("inputs", List.of(Map.of("name", "criteria"), Map.of("name", "answer")));
+        Map<String, Object> got = runSkill(u, skill, def, new LinkedHashMap<>(Map.of("criteria", criteria, "answer", answer)), connection, new LinkedHashMap<>());
+        Map<String, Object> r = new LinkedHashMap<>();
+        if (got.get("json") instanceof Map<?, ?> j && j.get("pass") instanceof Boolean pass) {
+            r.put("passed", pass);
+            r.put("reason", pass ? "" : "AI check: " + (j.get("reason") == null ? "the answer does not do what a good one does" : j.get("reason")));
+        } else { r.put("passed", false); r.put("reason", "AI check: the marking model did not answer pass or fail"); }
+        return r;
     }
 
     /**
@@ -284,6 +320,17 @@ public final class TryBoxes {
     }
 
     /** The connection to use: the one chosen, else the skill's own, else the person's default; it must be one their roles allow. */
+    /** B27: the first connection of the skill's task name the person may use (its fallbacks next), else the skill's own. */
+    @SuppressWarnings("unchecked")
+    private String taskOrOwn(User u, Map<String, Object> def) {
+        List<String> task = skills.taskConnections(def);
+        if (task.isEmpty()) return pickConnection(u, "", text(def.get("connection")));
+        List<String> mine = (List<String>) connections(u).get("connections");
+        for (String c : task) if (mine.contains(c)) return c;
+        throw new OoaException("AI.NO_CONNECTION", "None of the connections of the model name " + def.get("model_task") + " is available to you",
+                "Choose a model connection in Try, or ask an administrator to allow your role on " + String.join(" or ", task) + ".");
+    }
+
     private String pickConnection(User u, String chosen, String skillOwn) {
         Map<String, Object> c = connections(u);
         @SuppressWarnings("unchecked") List<String> names = (List<String>) c.get("connections");

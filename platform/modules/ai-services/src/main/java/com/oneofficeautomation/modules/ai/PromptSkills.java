@@ -85,6 +85,7 @@ public final class PromptSkills {
             row.put("live_version", m.get("live_version"));
             row.put("share", share);
             row.put("connection", def.get("connection") == null ? "" : def.get("connection"));
+            row.put("model_task", def.get("model_task") == null ? "" : def.get("model_task"));
             row.put("output", def.getOrDefault("output", "text"));
             row.put("guardrail", def.get("guardrail") == null ? "" : def.get("guardrail"));
             int[] u = recent.getOrDefault(name, new int[]{0, 0});
@@ -194,6 +195,7 @@ public final class PromptSkills {
         }
         if (m.get("guardrail") != null && (!(m.get("guardrail") instanceof String g) || g.length() > 80)) throw new OoaException("CR.BAD_INPUT", "guardrail is the name of guardrails");
         if (m.get("connection") != null && !(m.get("connection") instanceof String)) throw new OoaException("CR.BAD_INPUT", "connection is the name of a model connection");
+        if (m.get("model_task") != null && (!(m.get("model_task") instanceof String t) || t.length() > 80)) throw new OoaException("CR.BAD_INPUT", "model_task is the name of a model task");
         SkillOutputs.check(m);
         SkillSafety.check(m);
         if (JsonLite.write(d).length() > MAX_DEFINITION) throw new OoaException("CR.TOO_LARGE", "A skill is at most " + MAX_DEFINITION + " characters", "Shorten the skill's instructions.");
@@ -212,6 +214,7 @@ public final class PromptSkills {
         Object def = b.get("definition");
         checkDefinition(def);
         checkGuardrail(def);
+        if (def instanceof Map<?, ?> dm) taskConnections((Map<String, Object>) dm);   // B27: a task name must exist when saved
         String json = JsonLite.write(def);
         boolean shared = Boolean.TRUE.equals(b.get("shared")), template = Boolean.TRUE.equals(b.get("template"));
         if (template && !ctx.can(by, "skills.all")) throw denied("publish skill templates");
@@ -390,10 +393,38 @@ public final class PromptSkills {
 
     public Map<String, Object> testRun(User by, String name, String id) { ctx.require(by, "skills.view", "view Prompt Skills"); return tests.run(String.valueOf(row(by, name).get("name")), id); }
 
+    public List<Map<String, Object>> calls(User by, String name) { ctx.require(by, "skills.view", "view Prompt Skills"); return usage.calls(by, String.valueOf(row(by, name).get("name"))); }
+
     public Map<String, Object> usedBy(User by, String name) { ctx.require(by, "skills.view", "view Prompt Skills"); return usage.usedBy(by, String.valueOf(row(by, name).get("name"))); }
 
     /** The skill as runs and tries get it: guardrails applied. */
-    Map<String, Object> effective(Map<String, Object> definition) { return guardrails.apply(definition); }
+    Map<String, Object> effective(Map<String, Object> definition) {
+        Map<String, Object> eff = guardrails.apply(definition);
+        List<String> task = taskConnections(definition);
+        if (task.isEmpty()) return eff;
+        // B27: a task name is turned into the connection it is mapped to now, so switching the model needs no skill change
+        Map<String, Object> out = new LinkedHashMap<>(eff);
+        out.put("connection", task.get(0));   // a run then falls back as that connection's own fallback says (LlmClient.chat)
+        return out;
+    }
+
+    /**
+     * B27: the connections a skill's model task name stands for, the main one first, then its fallbacks; empty when the
+     * skill names no task. A task name that no longer exists stops the run with the reason.
+     */
+    @SuppressWarnings("unchecked")
+    List<String> taskConnections(Map<String, Object> definition) {
+        if (!(definition.get("model_task") instanceof String t) || t.isBlank()) return List.of();
+        for (Map<String, Object> a : ctx.modelAliases())
+            if (t.equals(a.get("alias"))) {
+                List<String> out = new ArrayList<>();
+                if (a.get("connection") instanceof String c && !c.isBlank()) out.add(c);
+                if (a.get("fallbacks") instanceof List<?> f) for (Object x : f) if (x != null && !out.contains(String.valueOf(x))) out.add(String.valueOf(x));
+                if (out.isEmpty()) break;
+                return out;
+            }
+        throw new OoaException("AI.NO_MODEL_TASK", "There is no model name '" + t + "'", "An administrator adds it under Connections > Model names, or choose another one in the skill.");
+    }
 
     /** For a Try or a test: the skill's row as the person may see it. */
     Map<String, Object> forTry(User by, String name) { return row(by, name); }

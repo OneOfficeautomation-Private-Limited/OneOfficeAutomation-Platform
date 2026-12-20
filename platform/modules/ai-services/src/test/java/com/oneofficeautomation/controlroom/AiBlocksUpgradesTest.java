@@ -115,6 +115,44 @@ class AiBlocksUpgradesTest {
     }
 
     @Test @SuppressWarnings("unchecked")
+    void modelNamesAiChecksAndTheSkillsCalls() {
+        // B27: a skill asks for a model name; the administrator maps the name to a connection
+        Map<String, Object> d = def("Sort: $message$");
+        d.put("model_task", "careful");
+        assertEquals("AI.NO_MODEL_TASK", code(() -> skills().save(jane, "tasked", Map.of("definition", d), null)), "the name must exist");
+        cr.aiGateway.saveAlias(admin, "careful", Map.of("connection", "local", "fallbacks", List.of(), "description", "Careful extraction"), null);
+        skills().save(jane, "tasked", Map.of("definition", d), null);
+        Map<String, Object> listed = tries().connections(jane);
+        assertEquals("careful", ((List<Map<String, Object>>) listed.get("tasks")).get(0).get("name"));
+        reply.set("Category: orders");
+        Map<String, Object> r = tries().trySkill(jane, "tasked", new HashMap<>(Map.of("values", Map.of("message", "Where?"), "connection", "")), null);
+        assertEquals("local", r.get("connection"), "the model name's connection is used");
+        assertEquals("careful", skills().list(jane).stream().filter(x -> x.get("name").equals("tasked")).findFirst().orElseThrow().get("model_task"));
+
+        // B31: an AI check, where a second call marks the answer
+        assertEquals("CR.BAD_INPUT", code(() -> skills().saveTests(jane, "tasked", Map.of("tests", List.of(Map.of("name", "a", "check", "ai_check", "expected", " "))), null)));
+        skills().saveTests(jane, "tasked", Map.of("tests", List.of(Map.of("name", "names it", "inputs", Map.of("message", "Where?"), "check", "ai_check", "expected", "Names the category"))), null);
+        reply.set("{\"pass\": false, \"reason\": \"no category named\"}");
+        int before = requests.size();
+        Map<String, Object> failed = tries().runTests(jane, "tasked", new HashMap<>(Map.of("connection", "local")), null);
+        assertEquals(0, ((Number) failed.get("passed")).intValue());
+        Map<String, Object> res = ((List<Map<String, Object>>) failed.get("results")).get(0);
+        assertEquals("AI check: no category named", res.get("reason"));
+        assertEquals(before + 2, requests.size(), "the answer, then its marking");
+        assertTrue(String.valueOf(requests.get(before + 1)).contains("Names the category"));
+        reply.set("{\"pass\": true, \"reason\": \"fine\"}");
+        assertEquals(1, ((Number) tries().runTests(jane, "tasked", new HashMap<>(Map.of("connection", "local")), null).get("passed")).intValue());
+
+        // B32: the skill's calls, newest first, without prompts or answers
+        List<Map<String, Object>> calls = skills().calls(jane, "tasked");
+        assertFalse(calls.isEmpty());
+        assertEquals("local", calls.get(0).get("connection"));
+        assertEquals(true, calls.get(0).get("from_page"));
+        assertFalse(String.valueOf(calls).contains("Where?"), "never the values or the prompt");
+        assertEquals("CR.NOT_FOUND", code(() -> skills().calls(bob, "tasked")), "only people who may see the skill");
+    }
+
+    @Test @SuppressWarnings("unchecked")
     void aDraftIsTriedTestsAreKeptWithTheVersionAndOutputsAreChecked() {
         reply.set("{\"category\": \"orders\"}");
         Map<String, Object> d = def("Sort: $message$");

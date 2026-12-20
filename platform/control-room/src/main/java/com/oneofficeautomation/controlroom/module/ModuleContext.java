@@ -150,6 +150,13 @@ public interface ModuleContext {
     Map<String, Object> modelConnectionsFor(List<String> roles);
 
     /**
+     * The AI gateway's model task names (B27, 20 Dec 2026): {alias, connection, fallbacks, description, provider?, model?,
+     * missing?}. A skill that asks for a task name gets the connection the administrator maps it to, so a model is
+     * switched in one place. Default: none (an older kernel).
+     */
+    default List<Map<String, Object>> modelAliases() { return List.of(); }
+
+    /**
      * Administration tools for AI assistants (S3, 20 Nov 2026): those this person's permissions allow, as plain maps
      * {id, group (admin_read, admin_change, admin_high), risk, name, description, examples, inputs, undo?, page}, with
      * each input's choices filled in for them.

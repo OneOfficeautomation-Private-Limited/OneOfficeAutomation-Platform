@@ -19,7 +19,7 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.now;
  * version it is saved as.
  */
 final class SkillTests {
-    static final List<String> CHECKS = List.of("equals", "contains", "matches", "json_field");
+    static final List<String> CHECKS = List.of("equals", "contains", "matches", "json_field", "ai_check");
     static final int MAX_CASES = 50;
     private final Db db;
 
@@ -48,11 +48,12 @@ final class SkillTests {
         for (Object o : l) {
             if (!(o instanceof Map<?, ?> m)) throw new OoaException("CR.BAD_INPUT", "Each test is {name, inputs, check, expected, field}");
             String check = m.get("check") == null ? "contains" : String.valueOf(m.get("check"));
-            if (!CHECKS.contains(check)) throw new OoaException("CR.BAD_INPUT", "A test's check is equals, contains, matches or json_field");
+            if (!CHECKS.contains(check)) throw new OoaException("CR.BAD_INPUT", "A test's check is equals, contains, matches, json_field or ai_check");
             String name = m.get("name") == null ? "" : String.valueOf(m.get("name")).strip();
             String expected = m.get("expected") == null ? "" : String.valueOf(m.get("expected"));
             String field = m.get("field") == null ? "" : String.valueOf(m.get("field")).strip();
             if (name.length() > 200 || expected.length() > 4000 || field.length() > 200) throw new OoaException("CR.BAD_INPUT", "A test's name and field are up to 200 characters, its expected value up to 4,000");
+            if (check.equals("ai_check") && expected.isBlank()) throw new OoaException("CR.BAD_INPUT", "Test " + (seq + 1) + ": say what a good answer does, for the AI check to mark it by");
             if (check.equals("json_field") && field.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Test " + (seq + 1) + ": say which JSON field to check");
             if (check.equals("matches")) try { Pattern.compile(expected); } catch (PatternSyntaxException e) { throw new OoaException("CR.BAD_INPUT", "Test " + (seq + 1) + ": the pattern is not valid: " + e.getDescription()); }
             Object in = m.get("inputs") == null ? Map.of() : m.get("inputs");

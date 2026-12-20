@@ -241,6 +241,7 @@ public final class Modules {
             }
             return all;
         }
+        public List<Map<String, Object>> modelAliases() { return cr.aiGateway.aliases(); }
         public List<Map<String, Object>> adminTools(User u) { return new AdminTools(cr).tools(u); }
         public Map<String, Object> runAdminTool(User u, String id, Map<String, Object> inputs, String ip) { return new AdminTools(cr).run(u, id, inputs, ip); }
         public List<Map<String, Object>> toolkitManifests() { return cr.toolkitManifests(); }

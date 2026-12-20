@@ -98,6 +98,39 @@ final class SkillUsage {
         return out;
     }
 
+    static final int MAX_CALLS = 100;
+
+    /**
+     * B32: the skill's model calls of the last 30 days, newest first (up to 100), each with when, which agent and run
+     * (or a try or test from the page), version, connection, model, tokens, time taken and cost, as AI governance
+     * keeps them. The prompts and answers are never kept, so never shown. Agents the person may not see are left out.
+     */
+    List<Map<String, Object>> calls(User by, String skill) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT ts, purpose, bot_path, run_id, requested_by, connection, alias, provider, model, input_tokens, output_tokens, latency_ms, cost "
+                + "FROM ai_calls WHERE ts >= ? AND purpose LIKE 'skill:%'", since())) {
+            if (!skill.equals(skillOf(r.get("purpose")))) continue;
+            String path = r.get("bot_path") == null ? "" : String.valueOf(r.get("bot_path"));
+            boolean fromPage = path.equals(TryBoxes.SKILL_TRY) || path.isEmpty();
+            if (!fromPage && !ctx.mayView(by, path)) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            String p = String.valueOf(r.get("purpose"));
+            m.put("ts", r.get("ts"));
+            m.put("agent", fromPage ? "" : path);
+            m.put("run_id", fromPage ? null : r.get("run_id"));
+            m.put("from_page", fromPage);
+            m.put("by", r.get("requested_by"));
+            m.put("pinned_version", p.contains("@") ? p.substring(p.indexOf('@') + 1) : null);
+            m.put("connection", r.get("connection")); m.put("model_name", r.get("alias"));
+            m.put("provider", r.get("provider")); m.put("model", r.get("model"));
+            m.put("input_tokens", r.get("input_tokens")); m.put("output_tokens", r.get("output_tokens"));
+            m.put("ms", r.get("latency_ms")); m.put("cost", r.get("cost"));
+            out.add(m);
+        }
+        out.sort((a, b) -> String.valueOf(b.get("ts")).compareTo(String.valueOf(a.get("ts"))));
+        return out.size() > MAX_CALLS ? new ArrayList<>(out.subList(0, MAX_CALLS)) : out;
+    }
+
     /** The skill names Run Prompt Skill steps of a flow give (name or name@version). */
     static void names(Object o, Set<String> out) {
         if (o instanceof Map<?, ?> m) {
