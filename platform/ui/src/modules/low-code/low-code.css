@@ -78,3 +78,8 @@
 :root .cc-main .cc-appb .cc-appb-sub, .cc-appb-sub { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #353e4c; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--ui-divider, #d5dae1); }
 .cc-appb-cond { margin: 2px 0 0; font-size: 12px; color: #353e4c; font-style: italic; }
 .cc-appb-cond-edit { display: flex; flex-direction: column; gap: 6px; }
+
+/* A10: a button's question, asked in place */
+.cc-app-ask { border: 1px solid #b54708; background: #fffaeb; border-radius: 6px; padding: 8px 10px; }
+.cc-app-ask p { margin: 0 0 6px; color: #1d2733; font-weight: 600; }
+.cc-appb-note { margin: 6px 0 0; font-size: 12px; color: #353e4c; }

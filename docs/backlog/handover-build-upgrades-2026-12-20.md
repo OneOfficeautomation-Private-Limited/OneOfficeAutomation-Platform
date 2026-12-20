@@ -10,7 +10,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A9 done, see 1.2. No PR yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A10 done, see 1.2. No PR yet. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
@@ -81,7 +81,15 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
     field what is wrong while typing, and stops a button press with "Check <fields>." (required shows after the first
     refused press). The page in the builder says "Shown only when ..." under such fields. Tests: low-code 35/35, UI
     916/916; checked on the local server (limits, pattern, required-when, show-when).
-- Not started (UI): A10 button settings, A11
+  - A10 (done 20 Dec, UI; the actions were already on the server): the button's "Does" list comes from GET
+    apps/registry (built-in list when it cannot be read) and adds Change a data store record (entity, record {field},
+    new values), Delete a data store record (entity, record) and Open a link (https:// address with {field}). The four
+    actions the module contract cannot reach yet (start a workflow, send to a Document Automation process, answer a
+    Task inbox task, call a saved connection) are named under the list with the reason; they need a contract change
+    first (owner decision). "Ask first": a question asked in place before the button runs (confirm, up to 300
+    characters). A link result opens in a new tab and stays as a link in the Result part. Tests: low-code 37/37, UI
+    918/918; checked on the local server (delete with its question, link with {inv} filled in).
+- Not started (UI): A11
   records options, A12 access picker, A13 folders tree, A14 export/import/versions/usage menu items, A15 embed
   settings, A16 "My apps" under Run, A17 start choices, A18-A22, A25.
 

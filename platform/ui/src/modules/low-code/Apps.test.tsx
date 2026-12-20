@@ -1,5 +1,5 @@
-import { createEvent, act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { createEvent, act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CrApi, type CrUser } from "../../api/cr";
 import { HelpProvider } from "../../components";
 import { MENU_SECTIONS } from "../../shell/menu";
@@ -501,6 +501,77 @@ describe("Apps", () => {
       const comps = (calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { definition: { pages: { components: Record<string, unknown>[] }[] } }).definition.pages[0].components;
       expect(comps.find((c) => c.id === "input1")).toMatchObject({ max_length: 40, pattern: "[A-Za-z ]+", pattern_message: "has letters only" });
       expect(comps.find((c) => c.id === "input2")).toMatchObject({ type: "number", min: "1", default: "2", show_when: { field: "customer", op: "not_empty" } });
+    });
+  });
+
+  describe("more button actions (A10)", () => {
+    const def10 = { pages: [{ id: "main", title: "Orders", components: [
+      { id: "o", kind: "input", name: "order_id", label: "Order", type: "text" },
+      { id: "del", kind: "button", label: "Delete", confirm: "Delete this order? It cannot be undone.", action: { kind: "delete_record", entity: "Orders", record: "{order_id}" } },
+      { id: "web", kind: "button", label: "Track", style: "secondary", after: "keep", action: { kind: "open_link", url: "https://track.acme.example/{order_id}" } },
+      { id: "r", kind: "result" }] }] };
+    const orders = { id: "app_5", name: "Orders", description: "", audience: [], status: "live", version: 1, can_edit: true, updated: "2026-12-20T08:00:00Z" };
+    function server6() {
+      const calls: { method: string; url: string; body?: unknown }[] = [];
+      const f = (async (url: string, init: RequestInit) => {
+        const method = init.method ?? "GET";
+        const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
+        calls.push({ method, url, body });
+        const ok = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+        if (url === "/api/apps" && method === "GET") return ok({ apps: [orders] });
+        if (url === "/api/apps" && method === "POST") return ok({ ...orders, id: "app_9", name: (body as { name: string }).name });
+        if (url === "/api/apps/app_5") return ok({ ...orders, definition: def10 });
+        if (url === "/api/apps/app_5/act") return ok((body as { component: string }).component === "web"
+          ? { link: "https://track.acme.example/A-17" } : { message: "Deleted.", refresh: [] });
+        if (url === "/api/apps/registry") return ok({ components: [], field_types: [], actions: [
+          { key: "run_agent", label: "Run an agent", on: true }, { key: "update_record", label: "Change a data store record", on: true },
+          { key: "open_link", label: "Open a link", on: true }, { key: "add_queue_item", label: "Add a work item", on: false },
+          { key: "start_workflow", label: "Start a workflow", on: true, unavailable: "not open to apps yet" }] });
+        return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
+      }) as typeof fetch;
+      return { api: new CrApi("/api/", f), calls };
+    }
+
+    it("asks a button's question first, and opens a link button's address in a new tab", async () => {
+      const { api, calls } = server6();
+      const open = vi.spyOn(window, "open").mockImplementation(() => null);
+      render(<HelpProvider><Apps api={api} user={person([])} onNotice={() => {}} /></HelpProvider>);
+      fireEvent.click(await screen.findByText("Orders"));
+      const form = await screen.findByRole("form", { name: "Orders" });
+      fireEvent.change(within(form).getByLabelText("Order"), { target: { value: "A-17" } });
+      fireEvent.click(within(form).getByRole("button", { name: "Delete" }));
+      const ask = within(form).getByRole("alertdialog", { name: "Delete" });
+      expect(within(ask).getByText("Delete this order? It cannot be undone.")).toBeTruthy();
+      fireEvent.click(within(ask).getByRole("button", { name: "No" }));
+      expect(calls.some((c) => c.url === "/api/apps/app_5/act")).toBe(false);
+      fireEvent.click(within(form).getByRole("button", { name: "Delete" }));
+      await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Yes, delete" })); });
+      expect(calls.filter((c) => c.url === "/api/apps/app_5/act").map((c) => c.body)).toEqual([{ component: "del", fields: { order_id: "A-17" } }]);
+      fireEvent.change(within(form).getByLabelText("Order"), { target: { value: "A-17" } });
+      await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Track" })); });
+      expect(open).toHaveBeenCalledWith("https://track.acme.example/A-17", "_blank", "noopener,noreferrer");
+      expect(within(form).getByRole("link", { name: "https://track.acme.example/A-17" })).toBeTruthy();   // in case the browser blocked the tab
+      open.mockRestore();
+    });
+
+    it("offers the server's actions in the builder, says which are not available, and sets change-a-record", async () => {
+      const { api, calls } = server6();
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
+      fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+      const b = await screen.findByRole("region", { name: "New app" });
+      fireEvent.change(within(b).getByLabelText("Name"), { target: { value: "Orders 2" } });
+      fireEvent.click(within(within(b).getByRole("list", { name: "Parts on this page" })).getByRole("button", { name: /^Button/ }));
+      const does = within(b).getByLabelText("Does") as HTMLSelectElement;
+      await waitFor(() => expect([...does.options].map((o) => o.textContent)).toEqual(["Run an agent", "Change a data store record", "Open a link"]));
+      expect(within(b).getByText(/Not available here yet: Start a workflow \(not open to apps yet\)/)).toBeTruthy();
+      fireEvent.change(does, { target: { value: "update_record" } });
+      fireEvent.change(within(b).getByLabelText("Entity"), { target: { value: "Requests" } });
+      fireEvent.change(within(b).getByLabelText("Record"), { target: { value: "{customer}" } });
+      fireEvent.change(within(b).getByLabelText("Ask first"), { target: { value: "Change it?" } });
+      fireEvent.click(within(b).getByRole("button", { name: "Publish…" }));
+      await act(async () => { fireEvent.click(within(b).getByRole("button", { name: "Publish" })); });
+      const comps = (calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { definition: { pages: { components: Record<string, unknown>[] }[] } }).definition.pages[0].components;
+      expect(comps.find((c) => c.kind === "button")).toMatchObject({ confirm: "Change it?", action: { kind: "update_record", entity: "Requests", record: "{customer}" } });
     });
   });
 });

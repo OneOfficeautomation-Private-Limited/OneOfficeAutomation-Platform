@@ -206,7 +206,7 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
   const [fields, setFields] = useState<Fields>(initial ?? {});
   // A9: after a button was refused, fields say what is missing too (until then only what is wrong)
   const [tried, setTried] = useState(false);
-  const [result, setResult] = useState<{ text: string; outputs?: Record<string, unknown>; error?: boolean } | null>(null);
+  const [result, setResult] = useState<AppResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.app(appId, draft).then((a) => { const pages = a.definition?.pages ?? []; setApp(a);
@@ -241,7 +241,11 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
     // back to how the page opened: the fields' defaults, or the values an embedding site passed in
     setFields((f) => ({ ...Object.fromEntries(Object.entries(f).filter(([k]) => !names.has(k))), ...startValues(comps, initial) }));
   };
-  const press = async (c: AppComponent) => {
+  // A10: the button waiting for its question to be answered
+  const [asking, setAsking] = useState<string | null>(null);
+  const press = async (c: AppComponent, answered = false) => {
+    if (c.confirm && !answered) { setAsking(c.id); return; }
+    setAsking(null);
     // A9: the page's own checks first, so the person sees at once what to correct (the server checks again)
     if (c.action?.kind !== "go_page") {
       const used = usedBy(c);
@@ -252,6 +256,10 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
     try {
       const r = await api.appAct(appId, c.id, fields, draft);
       if (r.page) { setPage(r.page); setResult(null); return; }
+      if (r.link) {   // A10: opened in a new tab; the result keeps the link for when the browser blocks it
+        window.open(r.link, "_blank", "noopener,noreferrer");
+        setResult({ text: r.message ?? "Opened in a new tab.", link: r.link }); return;
+      }
       if (r.run_id) { if (await follow(r.run_id, r.message ?? "Done.")) { refresh(null); clearPage(c); } }   // the agent may have changed records
       else { setResult({ text: r.message ?? "Done.", outputs: r.outputs }); if (r.refresh?.length) refresh(r.refresh); clearPage(c); }
     } catch (e) { setResult({ text: message(e), error: true }); }
@@ -270,20 +278,23 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
       {error && <p className="st-alert" role="alert">{error}</p>}
       {current && <div className="cc-list-panel cc-app-page" role="form" aria-label={current.title || app?.name}>
         {current.components.filter((c) => c.kind !== "input" || shown(c, fields)).map((c) => <AppPart key={c.kind === "input" ? c.id + ":" + resets : c.id} api={api} appId={appId} c={c}
-          fields={fields} setFields={setFields} result={result} busy={busy} onPress={press} labels={labels} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft}
+          fields={fields} setFields={setFields} result={result} busy={busy} onPress={press} labels={labels}
+          asking={asking === c.id} onCancel={() => setAsking(null)} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft}
           problem={c.kind === "input" ? problem(c, fields, tried) : null} />)}
       </div>}
     </section>
   );
 }
 
-function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft, preview, problem: wrong }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
-  setFields: (f: Fields) => void; result: { text: string; outputs?: Record<string, unknown>; error?: boolean } | null; busy: boolean; onPress: (c: AppComponent) => void;
+function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft, preview, problem: wrong, asking, onCancel }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
+  setFields: (f: Fields) => void; result: AppResult | null; busy: boolean; onPress: (c: AppComponent, answered?: boolean) => void;
   labels: Record<string, string>; stamp: number; draft?: boolean;
   /** In the builder: nothing is read from or sent to the server. */
   preview?: boolean;
   /** A9: what is wrong with the field's value, in words. */
-  problem?: string | null }) {
+  problem?: string | null;
+  /** A10: the button's question is on screen. */
+  asking?: boolean; onCancel?: () => void }) {
   switch (c.kind) {
     case "heading": return <h2 className="cc-log-title">{c.text}</h2>;
     case "text": return <p>{c.text}</p>;
@@ -292,9 +303,14 @@ function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labe
       {wrong && <p className="cc-app-err" aria-live="polite">{(c.label || c.name) + " " + wrong + "."}</p>}</div>;
     case "button": {
       const missing = c.requires?.some((n) => fields[n] === undefined || fields[n] === "");
+      if (asking) return <div className="cc-app-ask" role="alertdialog" aria-label={c.label || "Go"}>   {/* A10: asked in place, no pop-up */}
+        <p>{c.confirm}</p>
+        <span className="cc-inline"><Button kind="primary" disabled={busy} onClick={() => onPress(c, true)}>{"Yes, " + (c.label || "go").toLowerCase()}</Button>
+          <Button kind="secondary" onClick={onCancel}>No</Button></span></div>;
       return <p><Button kind={c.style === "secondary" ? "secondary" : "primary"} disabled={busy || missing} onClick={() => onPress(c)}>{c.label || "Go"}</Button></p>;
     }
     case "result": return result ? <div className={result.error ? "st-alert" : "cc-list-bulk"} role="status"><span>{result.text}</span>
+      {result.link && <a href={result.link} target="_blank" rel="noopener noreferrer">{result.link}</a>}
       {result.outputs && Object.keys(result.outputs).length > 0 && <dl className="cc-app-out">{Object.entries(result.outputs).map(([k, v]) =>
         <div key={k}><dt>{k}</dt><dd>{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl>}</div> : null;
     case "records": return <AppRecords api={api} appId={appId} c={c} labels={labels} stamp={stamp} draft={draft} />;
@@ -303,6 +319,11 @@ function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labe
 }
 
 /** A8: the field types the builder offers when the server's list cannot be read (the server checks every type at save). */
+/** A10: the actions this module registers, for when the server's list cannot be read. */
+const BUILT_IN_ACTIONS: AppRegistryEntry[] = [["run_agent", "Run an agent"], ["create_record", "Add a data store record"], ["update_record", "Change a data store record"],
+  ["delete_record", "Delete a data store record"], ["add_queue_item", "Add a work item"], ["go_page", "Open a page"], ["open_link", "Open a link"]]
+  .map(([key, label]) => ({ key, label, on: true }));
+
 const BUILT_IN_TYPES: [string, string][] = [["text", "Text"], ["textarea", "Long text"], ["number", "Number"], ["date", "Date"], ["boolean", "Yes/no"], ["choice", "Choice"],
   ["multi_choice", "Several choices"], ["email", "E-mail address"], ["phone", "Phone number"], ["currency", "Amount of money"], ["entity_choice", "Choice from a data store entity"],
   ["user", "Person"], ["file", "File upload"], ["hidden", "Hidden value"], ["readonly", "Read-only value"], ["calculated", "Calculated"]];
@@ -432,7 +453,7 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
   const [drop, setDrop] = useState<number | null>(null);   // where a dragged part would land
   const [error, setError] = useState<string | null>(null);
   // A8/A24: what the server offers (switched-off parts and field types are not offered); null: the built-in lists
-  const [registry, setRegistry] = useState<{ components: AppRegistryEntry[]; field_types: AppRegistryEntry[] } | null>(null);
+  const [registry, setRegistry] = useState<{ components: AppRegistryEntry[]; field_types: AppRegistryEntry[]; actions?: AppRegistryEntry[] } | null>(null);
   useEffect(() => { api.appRegistry().then(setRegistry, () => setRegistry(null)); }, [api]);
   const page = def.pages[Math.min(pageIdx, def.pages.length - 1)];
   const ids = useMemo(() => new Set(def.pages.flatMap((p) => p.components.map((c) => c.id))), [def]);
@@ -578,7 +599,7 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
             {tab === "part" && (chosenPart ? <>
               <h2 className="cc-appb-h2">{partLabel(chosenPart)}</h2>
               <p className="cc-appb-note">Part id <code>{chosenPart.id}</code></p>
-              <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} types={registry?.field_types}
+              <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} types={registry?.field_types} actions={registry?.actions}
                 others={page.components.filter((x) => x.kind === "input" && x.name && x.id !== chosenPart.id)} onChange={(x) => setComp(chosenIdx, x)} />
             </> : <p className="cc-none">Click a part on the page to change it.</p>)}
             {tab === "page" && <>
@@ -757,7 +778,9 @@ function BucketChoice({ api, value, onChange }: { api: CrApi; value: string; onC
     : <TextInput id={id} value={value} onChange={(e) => onChange(e.target.value)} />}</Field>;
 }
 
-function ComponentEditor({ api, c, pages, types, others = [], onChange }: { api: CrApi; c: AppComponent; pages: string[]; types?: AppRegistryEntry[];
+function ComponentEditor({ api, c, pages, types, actions, others = [], onChange }: { api: CrApi; c: AppComponent; pages: string[]; types?: AppRegistryEntry[];
+  /** A10: the server's actions; the built-in ones when it cannot be read. */
+  actions?: AppRegistryEntry[];
   /** A9: the page's other fields, for conditions. */
   others?: AppComponent[]; onChange: (c: AppComponent) => void }) {
   const t = (k: keyof AppComponent, label: string, hint?: string) => <Field label={label} hint={hint}>{(id) =>
@@ -803,10 +826,12 @@ function ComponentEditor({ api, c, pages, types, others = [], onChange }: { api:
       return <div>
         <div className="cc-grid2">{t("label", "Label")}
           <Field label="Does">{(id) => <Select id={id} value={a.kind} onChange={(e) => setA({ kind: e.target.value })}
-            options={[["run_agent", "Run an agent"], ["create_record", "Add a data store record"], ["add_queue_item", "Add a work item"], ["go_page", "Open a page"]].map(([value, label]) => ({ value, label }))} />}</Field>
+            options={(actions ?? BUILT_IN_ACTIONS).filter((x) => (x.on && !x.unavailable) || x.key === a.kind).map((x) => ({ value: x.key, label: x.label }))} />}</Field>
           <Field label="Needs fields" hint="Names, separated by commas; the button waits for them">{(id) => <TextInput id={id} value={(c.requires ?? []).join(", ")}
             onChange={(e) => onChange({ ...c, requires: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />}</Field>
           {a.kind !== "go_page" && <Field label="Message when done" hint="May use {field}">{(id) => <TextInput id={id} value={a.success ?? ""} onChange={(e) => setA({ success: e.target.value })} />}</Field>}
+          {a.kind !== "go_page" && <Field label="Ask first" hint={a.kind === "delete_record" ? "Such as: Delete this order? It cannot be undone." : "A question asked before it runs; empty: none"}>{(id) =>
+            <TextInput id={id} maxLength={300} value={c.confirm ?? ""} onChange={(e) => onChange({ ...c, confirm: e.target.value || undefined })} />}</Field>}
           {a.kind !== "go_page" && <Field label="After it works" hint="Clearing stops the same thing being sent twice">{(id) => <Select id={id} value={c.after ?? "clear"}
             onChange={(e) => onChange({ ...c, after: e.target.value === "keep" ? "keep" : undefined })}
             options={[{ value: "clear", label: "Clear the page's fields" }, { value: "keep", label: "Keep what was typed" }]} />}</Field>}
@@ -822,6 +847,14 @@ function ComponentEditor({ api, c, pages, types, others = [], onChange }: { api:
         {a.kind === "add_queue_item" && <div className="cc-grid2">
           <Field label="Work queue">{(id) => <TextInput id={id} value={a.queue ?? ""} onChange={(e) => setA({ queue: e.target.value })} />}</Field>
           <JsonField label="Item data" value={a.data} onChange={(x) => setA({ data: x })} /></div>}
+        {(a.kind === "update_record" || a.kind === "delete_record") && <div className="cc-grid2">
+          <Field label="Entity">{(id) => <TextInput id={id} value={a.entity ?? ""} onChange={(e) => setA({ entity: e.target.value })} />}</Field>
+          <Field label="Record" hint="Its id, from a field: such as {order_id}">{(id) => <TextInput id={id} value={a.record ?? ""} onChange={(e) => setA({ record: e.target.value })} />}</Field>
+          {a.kind === "update_record" && <JsonField label="New values" hint='Only the fields to change, such as {"status": "{status}"}' value={a.values} onChange={(x) => setA({ values: x })} />}</div>}
+        {a.kind === "open_link" && <Field label="Address" hint="https://..., may use {field}; opens in a new tab">{(id) =>
+          <TextInput id={id} value={a.url ?? ""} onChange={(e) => setA({ url: e.target.value })} />}</Field>}
+        {(actions ?? []).some((x) => x.unavailable) && <p className="cc-appb-note">Not available here yet: {(actions ?? []).filter((x) => x.unavailable)
+          .map((x) => x.label + " (" + x.unavailable + ")").join("; ")}.</p>}
         {a.kind === "go_page" && <Field label="Page">{(id) => <Select id={id} value={a.page ?? ""} onChange={(e) => setA({ page: e.target.value })}
           options={[{ value: "", label: "" }, ...pages.map((p) => ({ value: p, label: p }))]} />}</Field>}
       </div>;
@@ -829,6 +862,9 @@ function ComponentEditor({ api, c, pages, types, others = [], onChange }: { api:
     default: return null;
   }
 }
+
+/** What the Result part shows: the last button's message, its outputs, and (A10) the link it opened. */
+type AppResult = { text: string; outputs?: Record<string, unknown>; error?: boolean; link?: string };
 
 /** A part in words for the compare list: "Button Save request", "Field Customer name", "Records Requests". */
 const partName = (c: AppComponent) => "the " + (KIND_LABEL[c.kind] ?? c.kind).toLowerCase() + " \u201c" + (c.label || c.title || c.text?.slice(0, 40) || c.name || c.id) + "\u201d";

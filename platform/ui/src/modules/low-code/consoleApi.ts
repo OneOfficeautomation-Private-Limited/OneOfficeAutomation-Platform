@@ -21,7 +21,9 @@ export type AppDefinition = { pages: { id: string; title: string; components: Ap
 /** The business data store (G66): entities with typed fields and their records, and storage buckets of files. */
 export type DataField = { name: string; type: string; required?: boolean; unique?: boolean; choices?: string[] };
 export type AppComponent = { id: string; kind: string; text?: string; name?: string; label?: string; hint?: string; type?: string; required?: boolean; choices?: string[];
-  style?: string; requires?: string[]; after?: "clear" | "keep"; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string;
+  style?: string; requires?: string[];
+  /** A10: a button's question asked before it runs (up to 300 characters). */
+  confirm?: string; after?: "clear" | "keep"; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string;
   /** A8: a field's settings by type: currency code, Other allowed, the entity's field to choose from, the bucket for files, a formula, a fixed value. */
   currency?: string; allow_other?: boolean; field?: string; bucket?: string; formula?: string; default?: string; decimals?: number;
   /** A9: a field's own checks, and conditions that show it or make it required. */
@@ -33,7 +35,9 @@ export type AppCondition = { field: string; op?: "=" | "!=" | "empty" | "not_emp
 export type AppRegistryEntry = { key: string; label: string; on: boolean; unavailable?: string };
 /** Low-code apps (G67): pages of components; a button's action is kept by the server, the browser sends only which button and the fields. */
 export type AppAction = { kind: string; agent?: string; runner?: string; pool?: string; inputs?: Record<string, unknown>; entity?: string; values?: Record<string, unknown>;
-  queue?: string; data?: Record<string, unknown>; page?: string; success?: string };
+  queue?: string; data?: Record<string, unknown>; page?: string; success?: string;
+  /** A10: the record to change or delete ({field}), the address to open. */
+  record?: string; url?: string };
 
 declare module "../../api/cr" {
   interface CrApi {
@@ -74,6 +78,8 @@ declare module "../../api/cr" {
     appAct(id: string, component: string, fields: Record<string, unknown>, draft?: boolean): Promise<{
       run_id?: string;
       record_id?: string;
+      /** A10: the address an "Open a link" button opens. */
+      link?: string;
       item_id?: string;
       page?: string;
       message?: string;
