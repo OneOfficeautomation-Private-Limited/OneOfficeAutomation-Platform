@@ -153,7 +153,7 @@ class AiBlocksUpgradesTest {
         assertEquals(1, failing.get("failed"));
         assertEquals(2, failing.get("version"));
         assertEquals("CR.BAD_INPUT", code(() -> skills().saveTests(jane, "route", Map.of("tests", List.of(Map.of("check", "matches", "expected", "(unclosed"))), null)));
-        assertEquals("CR.BAD_INPUT", code(() -> skills().save(jane, "route", Map.of("definition", Map.of("prompt", "x", "output", "text", "outputs", List.of(Map.of("name", "a"))))), null)),
+        assertEquals("CR.BAD_INPUT", code(() -> skills().save(jane, "route", Map.of("definition", Map.of("prompt", "x", "output", "text", "outputs", List.of(Map.of("name", "a")))), null)),
             "output fields need a JSON answer");
         reply.set("Category: orders");
     }
@@ -200,7 +200,7 @@ class AiBlocksUpgradesTest {
     @Test @SuppressWarnings("unchecked")
     void skillsAreDuplicatedExportedAndImported() {
         skills().save(jane, "sum", Map.of("description", "Summary", "display_name", "Summarise", "definition", def("Sum: $t$")), null);
-        skills().saveTests(jane, "sum", Map.of("tests", List.of(Map.of("name", "a", "inputs", Map.of("t", "x"), "check", "contains", "expected", "x")))), null);
+        skills().saveTests(jane, "sum", Map.of("tests", List.of(Map.of("name", "a", "inputs", Map.of("t", "x"), "check", "contains", "expected", "x"))), null);
         skills().duplicate(jane, "sum", Map.of("name", "sum_copy"), null);
         assertEquals("Copy of Summarise", skills().get(jane, "sum_copy", null).get("display_name"));
         assertEquals(1, skills().tests(jane, "sum_copy").size(), "the tests come along");

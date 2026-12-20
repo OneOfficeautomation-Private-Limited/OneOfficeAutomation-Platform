@@ -65,9 +65,8 @@ public final class KnowledgeSources {
     }
 
     static String safeFile(String name) {
-        String n = name == null ? "" : name.replace('\\', '/');
-        n = n.substring(n.lastIndexOf('/') + 1).strip();
-        if (!n.matches("[\\p{L}\\p{N} _.()&+,-]{1,150}") || n.startsWith(".") || n.contains(".."))
+        String n = name == null ? "" : name.strip();   // a name only: a folder in it (a/b.md, ../b.md) is refused, never stripped
+        if (n.contains("/") || n.contains("\\") || !n.matches("[\\p{L}\\p{N} _.()&+,-]{1,150}") || n.startsWith(".") || n.contains(".."))
             throw new OoaException("CR.BAD_INPUT", "The file name '" + name + "' is not allowed", "Use letters, digits, spaces and _ . - ( ) in file names, up to 150.");
         return n;
     }
