@@ -11,7 +11,7 @@ import java.util.*;
  * them, in a system vault folder the Credential vault page does not list), never shown back, and sent only to that
  * person's own runners when they ask to check them or to set them as the runner's Windows sign-in. One set for every
  * runner (as in Community Edition), or one for a single runner (as in the cloud). Setting, checking and applying are in
- * the Audit Trail; the values never are.
+ * the Audit trail; the values never are.
  *
  * The request and the runner's answer use runner_files (kind 'login'): content 'check' or 'apply' while waiting,
  * 'sent:...' once given to the runner with its heartbeat, then 'ok' or 'applied', or an error.

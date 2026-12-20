@@ -75,7 +75,7 @@ const runnerGroups = (pools: RunnerPool[]): GroupChoice<Runner>[] => [
 const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-const HELP: HelpTopic = { title: "Runner Machines", about: "Machines running the OneRunner, and runner pools that share work between them. "
+const HELP: HelpTopic = { title: "Runner machines", about: "Machines running the OneRunner, and runner pools that share work between them. "
   + "A runner is online when it checked in during the last minute; the list refreshes every 15 seconds. "
   + "Click a runner to see its details, health, logs and screen.",
   items: [
@@ -192,14 +192,14 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-dev-title">
       <header className="cc-list-head">
-        <PageTitle id="cc-dev-title" name="Runner Machines" />
+        <PageTitle id="cc-dev-title" name="Runner machines" />
         <HelpButton topic={HELP} /><PageIntro k="page:devices" />
         {runners && <span className="cc-list-count">{runners.length} runner{runners.length === 1 ? "" : "s"} · {online} of {runners.length} online · {pools.length} pool{pools.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
         {tab === "runners" && manage && <Button kind="primary" onClick={() => setDialog({ kind: "register" })}>Create runner</Button>}
         {tab === "pools" && can("pools.manage") && <Button kind="primary" onClick={() => setDialog({ kind: "pool", pool: null })}>New runner pool</Button>}
       </header><PageTabs />
-      <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Runner Machines">
+      <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Runner machines">
         {(["runners", "pools"] as const).map((t) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { setTab(t); setSelected([]); }}>
           {t === "runners" ? "Runners" : "Runner pools"}{runners && <span className="ov-cnt">{t === "runners" ? runners.length : pools.length}</span>}</button>)}
       </div>

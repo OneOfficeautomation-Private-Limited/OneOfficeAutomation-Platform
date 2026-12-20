@@ -235,7 +235,7 @@ export function PublicRepository({ api, status, home, onStatus, onCheckOut, onOp
           <label className={"cc-chip-check" + (deep ? " is-on" : "")}><input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Include subfolders</label>
           <span className="cc-list-count" aria-live="polite">{list ? agents.length + (agents.length === 1 ? " agent" : " agents") + " shown" : ""}</span>
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="Agent Repository">
+        <div className="cc-list-right" role="toolbar" aria-label="Agent repository">
           {status.sameServer ? <span className="st-muted">Signed in through One CommandCenter</span>
             : <><span className="st-muted" title={status.url ?? undefined}>Signed in as {me}</span>
               <Button kind="plain" onClick={async () => { try { onStatus(await api.crDisconnect()); setList(null); onNotice("Signed out of One CommandCenter."); } catch (e) { onError(e); } }}>Sign out</Button></>}

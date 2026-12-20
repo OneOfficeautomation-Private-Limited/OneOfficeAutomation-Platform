@@ -1034,7 +1034,7 @@ describe("new Studio", () => {
     const box = within(dialog).getByRole("combobox", { name: "Find a command" });
     const labels = () => within(dialog).getAllByRole("option").map((o) => o.querySelector(".ui-palette-label")!.textContent);
     // the step menu, the More menu, the shortcuts and the menu's pages, each once
-    expect(labels()).toEqual(expect.arrayContaining(["Cut", "Find in this agent", "Save the open item", "Agent Activity", "Show these keyboard shortcuts"]));
+    expect(labels()).toEqual(expect.arrayContaining(["Cut", "Find in this agent", "Save the open item", "Agent activity", "Show these keyboard shortcuts"]));
     expect(labels().filter((l) => l === "Move up")).toHaveLength(1);
     expect(labels().filter((l) => l === "Cut")).toHaveLength(1);
     fireEvent.change(box, { target: { value: "find in" } });
@@ -1835,7 +1835,7 @@ describe("new Studio", () => {
     render(<App api={fakeServer().api} />);
     await openIntake();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Dependencies" }));
-    for (const g of ["Child agents and agent tools", "Scripts", "Prompt Skills", "Files", "Used by"]) expect(await screen.findByRole("region", { name: g })).toBeTruthy();
+    for (const g of ["Child agents and agent tools", "Scripts", "Prompt skills", "Files", "Used by"]) expect(await screen.findByRole("region", { name: g })).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Files" })).getByText("Not in the workspace")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Child agents and agent tools" })).getByRole("button", { name: "step s3" })).toBeTruthy();
   });

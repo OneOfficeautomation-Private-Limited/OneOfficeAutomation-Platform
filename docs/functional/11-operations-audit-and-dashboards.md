@@ -4,18 +4,18 @@
 
 What One CommandCenter shows and keeps about the work it does: the console menu and live updates, Home, the Agent
 Runs pages (Live and History) and run details, the Operations analytics, dashboards built on business figures (KPIs),
-the Audit Trail with its integrity check, export and forwarding, retention of runs, logs, AI calls, work items and
+the Audit trail with its integrity check, export and forwarding, retention of runs, logs, AI calls, work items and
 audit records, e-mail from One CommandCenter, backups, and One CommandCenter details page.
 
 ## Contents
 
 1. The console menu and live updates
 2. Home
-3. Agent Activity: In progress and Scheduled
-4. Agent Activity: Completed and run details
+3. Agent activity: In progress and Scheduled
+4. Agent activity: Completed and run details
 5. Operational Insights: Overview and Operations
 6. Business figures (KPIs) and dashboards
-7. Audit Trail
+7. Audit trail
 8. Retention
 9. E-mail from One CommandCenter
 10. Backups
@@ -28,9 +28,9 @@ The menu has four sections (since 16 Dec 2026: Setup left the console for the do
 
 | Section | Pages (permission) |
 | --- | --- |
-| Build | Agents (`repo.view`; Public, and Private, the builder's own workspace, for `repo.checkin`), Document Automation (`repo.view`), Workflows (designed in Studio), Apps, Prompt Skills (`skills.view`), Knowledge bases (`repo.view`), Automation ideas |
-| Run | Agent Activity (`runs.view`), Workflow runs (`runs.view`), Start agents: Schedules (`schedules.view`), Triggers (`triggers.view`), Agent APIs (`apitasks.manage`), Upcoming runs (`analytics.view`); Work queues (`queues.view`), Task inbox (everyone), Runner Machines and Environment locks (`devices.view`), One Chat |
-| Manage | Users, Roles (`users.manage`), Teams (`teams.manage`, or anyone who leads a team), Credential vault (members), Policies (`settings.manage`), Audit Trail (`audit.view`), Connections (`globals.view`), Model Connections (`connections.manage`), Shared Global values (`globals.view`), Data store (`data.view`), Agent ToolKits (`toolkits.manage`), Settings (`settings.manage`), Licenses (`users.manage` or `settings.manage`; installing a licence needs `settings.manage`), Templates (`settings.manage`), Event subscriptions (`events.manage`) |
+| Build | Agents (`repo.view`; Public, and Private, the builder's own workspace, for `repo.checkin`), Document Automation (`repo.view`), Workflows (designed in Studio), Apps, Prompt skills (`skills.view`), Knowledge bases (`repo.view`), Automation ideas |
+| Run | Agent activity (`runs.view`), Workflow runs (`runs.view`), Start agents: Schedules (`schedules.view`), Triggers (`triggers.view`), Agent APIs (`apitasks.manage`), Upcoming runs (`analytics.view`); Work queues (`queues.view`), Task inbox (everyone), Runner machines and Environment locks (`devices.view`), One Chat |
+| Manage | Users, Roles (`users.manage`), Teams (`teams.manage`, or anyone who leads a team), Credential vault (members), Policies (`settings.manage`), Audit trail (`audit.view`), Connections (`globals.view`), Model connections (`connections.manage`), Shared Global values (`globals.view`), Data store (`data.view`), Agent ToolKits (`toolkits.manage`), Settings (`settings.manage`), Licenses (`users.manage` or `settings.manage`; installing a licence needs `settings.manage`), Templates (`settings.manage`), Event subscriptions (`events.manage`) |
 | Monitor | Status, Dashboards, Operations, Runner status, Business, Alerts, Alert rules (`analytics.view`), AI governance (`audit.view`) |
 
 The section of the current page is open; the menu can be narrowed to icons. Pages redraw themselves within about a
@@ -52,10 +52,10 @@ Since Phase 3.1 (December 2026) every list follows one standard, built from shar
 
 | Page | Keys |
 | --- | --- |
-| Agent Activity `#/activity` | `tab`, `status`, `period`, `from`, `to`, `q`, `bot`, `device`, `source`, `user`, `group`, `page` |
-| Audit Trail `#/audit` | `range`, `from`, `to`, `around`, `q`, `area`, `actor`, `result`, `action`, `object_type`, `object_id`, `sort`, `group`, `page` |
+| Agent activity `#/activity` | `tab`, `status`, `period`, `from`, `to`, `q`, `bot`, `device`, `source`, `user`, `group`, `page` |
+| Audit trail `#/audit` | `range`, `from`, `to`, `around`, `q`, `area`, `actor`, `result`, `action`, `object_type`, `object_id`, `sort`, `group`, `page` |
 | Work queues `#/queues` | `q`, `group`, `page` |
-| Runner Machines `#/devices` | `tab`, `searchIn`, `q`, `status`, `pool`, `group`, `page` |
+| Runner machines `#/devices` | `tab`, `searchIn`, `q`, `status`, `pool`, `group`, `page` |
 | Schedules `#/schedules` | `q`, `state`, `agent`, `group`, `page` |
 | Triggers `#/triggers` | `q`, `where`, `health`, `group`, `page` |
 | Task inbox `#/inbox` | `tab`, `q`, `kind`, `overdue`, `mine`, `all`, `group`, `page` |
@@ -67,14 +67,14 @@ Since Phase 3.1 (December 2026) every list follows one standard, built from shar
   Clear all". × takes one filter off; Clear all resets the filters (the tab and grouping stay). It replaces each
   page's own Clear filters button, and the column-heading filters are drawn in the same line.
 - **Pager.** "1–50 of 340 · ‹ › · Rows per page 25/50/100", the size remembered per list in the browser. Completed
-  runs, the Audit Trail, a queue's work items and Alerts are paged by the server (`limit` and `offset`; runs, audit
+  runs, the Audit trail, a queue's work items and Alerts are paged by the server (`limit` and `offset`; runs, audit
   records and queue items return `total`, alerts return `more: true` when a next page exists). Runners, Users, Work
   queues, Agents, Triggers, Schedules, the Task inbox and runs in progress (up to 200) are paged in the browser.
 - **Group by.** A heading row per value with its count, folded and unfolded on click; rows with no value come last as
-  "(none)". Lists paged by the server group the page shown and say "on this page". The choices: Agent Activity
+  "(none)". Lists paged by the server group the page shown and say "on this page". The choices: Agent activity
   (Status, Agent, Folder, Runner, How started, Runner kind), work items (Status, Tag, Attempts), Work queues (Folder, Status),
   runners (Status, Pool, Type), Agents (Type, Status, Folder), Triggers (Event, Agent, Health), Schedules (Status,
-  Agent), Alerts (Severity, Kind, Status), Task inbox (Kind, Assigned to, Overdue), Audit Trail (Action, User, Object
+  Agent), Alerts (Severity, Kind, Status), Task inbox (Kind, Assigned to, Overdue), Audit trail (Action, User, Object
   type), Users (Role, Status).
 
 ## 2. Home
@@ -103,7 +103,7 @@ A figure has no link when the person's role may not open its list. The Completed
 ended, as the figures do (`GET /api/runs` with `filter=history`: `from` and `to` apply to `finished`, index
 `runs_finished`, schema 56), so "Failed: 4" opens 4 runs. Insights > Overview builds its run links the same way.
 
-## 3. Agent Activity: In progress and Scheduled
+## 3. Agent activity: In progress and Scheduled
 
 On top, a summary: runs running now, runs waiting for a runner, runs failed and ended in the last 24 hours (with the
 share completed), and the next scheduled run. Each figure opens the matching tab and filter.
@@ -117,7 +117,7 @@ Stop asks the agent to stop after its current step; there is no forced stop.
 and the holiday calendar it skips. Selected schedules can be run now (`runs.start`) or turned on and off
 (`schedules.manage`); schedules are made and changed on the Schedules page.
 
-## 4. Agent Activity: Completed and run details
+## 4. Agent activity: Completed and run details
 
 Finished runs (success, failed, stopped) with status, duration, steps and error code.
 
@@ -175,7 +175,7 @@ with its runs, the number of agents and the agent failing with it most), the age
 attention (offline, out of service, above their CPU or memory limit, or with an old OneRunner), work queues with items
 waiting (overdue against their target, processing on or off) and, for `connections.manage`, AI tokens used this month
 against each connection's budget (80% or more is marked). Each figure and error opens the page behind it with the
-matching filter (Agent Activity takes `tab`, `status`, `period`, `q` and `bot` in its address). Cards a viewer may not
+matching filter (Agent activity takes `tab`, `status`, `period`, `q` and `bot` in its address). Cards a viewer may not
 see are left out; the screen refreshes every 30 seconds.
 
 Since 1 Nov 2026 the menu splits the dashboards into operations and business: **Overview · Alerts ·
@@ -209,7 +209,7 @@ and average.
 **Operations > Audit** (`audit.view`): for a period, the audit entries, the people who acted
 (sign-in attempts with unknown names count), sign-ins and failed sign-ins, actions not done (failed or denied) and the
 busiest day; entries by activity, by who (a runner once, whoever it acted for) and by result, and per day; and the
-latest 20 that failed or were denied. Bars set filters (who, activity, result); rows and figures open the Audit Trail
+latest 20 that failed or were denied. Bars set filters (who, activity, result); rows and figures open the Audit trail
 with the same filters (it reads `actor`, `area`, `result`, `object_id` and `range` from its address).
 `GET /api/analytics/audit?days=&actor=&kind=&result=&tz=`.
 
@@ -379,7 +379,7 @@ For Power BI, Tableau or a data warehouse: rows a page at a time, oldest first, 
 
 Audit entries can also be forwarded as they happen, by syslog or HTTPS, to a SIEM (Settings > E-mail, proxy and SIEM).
 
-## 7. Audit Trail
+## 7. Audit trail
 
 - Every sign-in, change, run, credential use, task and workflow event is recorded with time, actor, action, object
   type and id, details, result (`ok`, `failed`, `denied`, `not_found`) and address.
@@ -561,14 +561,14 @@ within about 30 seconds.
 
 | Action | Permission |
 | --- | --- |
-| Agent Activity and run details | `runs.view` |
+| Agent activity and run details | `runs.view` |
 | Overview, Operations, Business, dashboards, alerts (see, acknowledge), the runs and KPI data API | `analytics.view` |
 | Make, change, share, copy and e-mail dashboards | `insights.design` (admin only unless a custom role grants it) |
 | Savings per agent and work queue, the yearly goal | `insights.admin` (admin only unless a custom role grants it) |
 | Alert rules (make, change, test, delete) | `alerts.manage` (admin only) |
 | Event subscriptions and the metrics token | `events.manage` (admin only) |
 | `GET /metrics` with a signed-in session (or the metrics token) | `metrics.view` (admin only) |
-| Audit Trail, export, verify, Operations > Audit, the audit data API | `audit.view` |
+| Audit trail, export, verify, Operations > Audit, the audit data API | `audit.view` |
 | Retention, e-mail, backups, syslog, nodes | `settings.manage` |
 
 ## Related documents

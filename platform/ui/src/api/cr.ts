@@ -708,7 +708,7 @@ export class CrApi {
   saveModelDefault(connection: string) { return this.call<ModelDefault>("PUT", "ai/v1/default", { connection }); }
   // ---- Agent APIs: an agent behind its own address and token ----
   async agentApis() { return (await this.call<{ tasks?: AgentApi[] }>("GET", "apitasks")).tasks ?? []; }
-  // ---- Agent Repository: folders and their permissions, agents with versions, labels, live production and approvals ----
+  // ---- Agent repository: folders and their permissions, agents with versions, labels, live production and approvals ----
   async repo(folder?: string) { return (await this.call<{ bots?: RepoAgent[] }>("GET", "repo" + (folder ? "?folder=" + encodeURIComponent(folder) : ""))).bots ?? []; }
   async deletedAgents() { return (await this.call<{ bots?: RepoAgent[] }>("GET", "repo?deleted=true")).bots ?? []; }
   async repoFolders() { return (await this.call<{ folders?: RepoFolder[] }>("GET", "repo/folders")).folders ?? []; }
@@ -813,7 +813,7 @@ export class CrApi {
   async setAgentSavings(path: string, b: { minutes_saved: number | null; hourly_cost: number | null; estimated_runs_month: number | null }) { await this.call("POST", "repo/roi", { path, ...b }); }
   async setQueueSavings(queueId: string, b: { minutes_saved: number | null; hourly_cost: number | null }) { await this.call("POST", "analytics/queue-savings", { queue_id: queueId, ...b }); }
   async setSavingsGoal(hours: number | null, money: number | null) { await this.call("POST", "analytics/goal", { hours, money }); }
-  // ---- Agent Repository: export and import, promotion, code analysis, repository files ----
+  // ---- Agent repository: export and import, promotion, code analysis, repository files ----
   exportAgents(b: { paths: string[]; version: string; include_dependencies: boolean }) { return this.call<AgentBundle>("POST", "lifecycle/export", b); }
   importAgents(b: { bundle: AgentBundle; conflict: "skip" | "overwrite"; production: boolean; target_folder: string | null }) { return this.call<ImportResult>("POST", "lifecycle/import", b); }
   promoteAgents(b: { paths: string[]; version: string; include_dependencies: boolean; target_url: string; api_key_ref: string; conflict: "skip" | "overwrite"; production: boolean }) {

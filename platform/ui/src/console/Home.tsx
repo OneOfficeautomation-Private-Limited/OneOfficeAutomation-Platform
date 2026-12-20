@@ -8,7 +8,7 @@ const HELP: HelpTopic = { title: "Status", about: "How your agents are doing at 
   items: [
     { name: "Figures", text: "Running now, waiting, succeeded and failed in the last 24 hours, the success rate, runners online, agents, schedules, work items and hours saved. Click one to open its list already filtered, showing the same runs, runners or items it counts." },
     { name: "Runs in the last 7 days", text: "Each day's runs, by how they ended." },
-    { name: "Recent failures", text: "The latest runs that failed, with why; click one to open it in Agent Activity." },
+    { name: "Recent failures", text: "The latest runs that failed, with why; click one to open it in Agent activity." },
     { name: "Most used agents", text: "The agents run most in the last 7 days." },
     { name: "Runners", text: "Each runner and whether it is online now." },
     { name: "Pick up where you left off", text: "The agents you changed and the runs you started last." },

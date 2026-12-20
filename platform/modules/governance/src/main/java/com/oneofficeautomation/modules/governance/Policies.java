@@ -88,7 +88,7 @@ public final class Policies {
                 pid, name, kind, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), now(), by.username());
         else db.update("UPDATE policies SET name = ?, description = ?, rules = ?, folders = ?, updated = ?, updated_by = ? WHERE id = ?",
                 name, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), pid);
-        // the Audit Trail keeps each field as it was and as it is now (was is empty for a new policy)
+        // the Audit trail keeps each field as it was and as it is now (was is empty for a new policy)
         Map<String, Object> changes = new LinkedHashMap<>();
         wasNow(changes, "name", old == null ? null : old.get("name"), name);
         wasNow(changes, "kind", old == null ? null : old.get("kind"), kind);
@@ -105,7 +105,7 @@ public final class Policies {
         Map<String, Object> r = db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", id);
         if (r == null) throw notFound("Policy " + id);
         db.update("DELETE FROM policies WHERE id = ?", id);
-        // what was deleted, in full, so the Audit Trail can tell what the folders lost
+        // what was deleted, in full, so the Audit trail can tell what the folders lost
         Map<String, Object> gone = new LinkedHashMap<>();
         gone.put("name", r.get("name"));
         gone.put("kind", r.get("kind"));
@@ -147,7 +147,7 @@ public final class Policies {
         if (in.get("models") instanceof List<?> l) for (Object o : l) {
             String n = String.valueOf(o);
             if (db.one("SELECT name FROM model_connections WHERE name = ?", n) == null)
-                throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + n + "'", "Pick models from Model Connections.");
+                throw new OoaException("CR.BAD_INPUT", "There is no model connection named '" + n + "'", "Pick models from Model connections.");
             if (!models.contains(n)) models.add(n);
         }
         g.put("models", models);
@@ -340,7 +340,7 @@ public final class Policies {
         return m;
     }
 
-    /** Adds {key: {was, now}} to an Audit Trail entry's details. */
+    /** Adds {key: {was, now}} to an Audit trail entry's details. */
     static void wasNow(Map<String, Object> details, String key, Object was, Object now) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("was", was);

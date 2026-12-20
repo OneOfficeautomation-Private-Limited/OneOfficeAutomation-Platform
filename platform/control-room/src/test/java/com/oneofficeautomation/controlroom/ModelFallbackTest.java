@@ -69,7 +69,7 @@ class ModelFallbackTest {
             assertEquals("India", a.get("data_region"));
             assertEquals("2026-01-31", a.get("retires_on"));
             assertFalse(job.stream().filter(x -> "d".equals(x.get("name"))).findFirst().orElseThrow().containsKey("fallback"));
-            assertFalse(db.query("SELECT seq FROM audit WHERE action = 'connection.save' AND details LIKE ?", "%\"fallback\":\"b\"%").isEmpty(), "the fallback is in the Audit Trail");
+            assertFalse(db.query("SELECT seq FROM audit WHERE action = 'connection.save' AND details LIKE ?", "%\"fallback\":\"b\"%").isEmpty(), "the fallback is in the Audit trail");
         } finally { db.close(); }
     }
 }

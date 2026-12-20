@@ -15,7 +15,7 @@ import com.oneofficeautomation.controlroom.module.ModuleContext;
  * Document Automation's tools for AI assistants (MCP, on POST /api/mcp beside the agents): list processes, send a
  * document, ask its status and its result, list the documents waiting for the person's review, and approve or reject
  * one. Every call goes through DocFlowProxy as the signed-in person, so the docs.* permissions and the processes' folder
- * permissions apply as on the screens, and each call is in the Audit Trail (mcp.tool). Nothing waits for the reading:
+ * permissions apply as on the screens, and each call is in the Audit trail (mcp.tool). Nothing waits for the reading:
  * documents_send answers with the document's id at once, documents_status says when it is read, documents_result gives
  * the fields. Settings > AI assistants (MCP) > Document Automation tools turns them off (mcp_documents).
  */

@@ -179,7 +179,7 @@ Claiming (`claimNext`) is atomic: the runner's oldest highest-priority `queued` 
 - re-checks the licence (it may have expired since queueing);
 - collects child agents (production versions, transitively), shared values (with the run-as user's own values where
   allowed), the run-as user's role, model connections the role may use, saved connections, repository files listed in
-  `requires.files`, Prompt Skills the agents name, and custom toolkit jars;
+  `requires.files`, Prompt skills the agents name, and custom toolkit jars;
 - checks that the runner has every toolkit used (`RUN.TOOLKIT_MISSING`).
 
 Any failure here fails the run with its reason before it starts.

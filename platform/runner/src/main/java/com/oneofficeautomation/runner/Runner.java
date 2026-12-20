@@ -848,7 +848,7 @@ public final class Runner {
                 emit("run.resumed", null, data());
             }
             if (System.nanoTime() > deadlineNanos)
-                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
+                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner machines > Stop a run after), or split the agent.");
         }
 
         @SuppressWarnings("unchecked")
@@ -2363,7 +2363,7 @@ public final class Runner {
             long start = System.nanoTime();
             long stepEnd = start + (long) Math.min(timeoutSeconds * 1e9, Long.MAX_VALUE / 4.0);
             if (deadlineNanos != Long.MAX_VALUE && start >= deadlineNanos)
-                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
+                throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration", "Raise the run time limit (Settings > Runner machines > Stop a run after), or split the agent.");
             // the step's Watch for interruptions goes with it, so a UI toolkit's check on the worker sees the same scopes
             Watch caller = watch.get().copy();
             String inside = enclosing.get();   // and the step it is in, as the worker thread was made for an earlier step
@@ -2388,7 +2388,7 @@ public final class Runner {
                 worker.remove();
                 if (System.nanoTime() >= deadlineNanos && deadlineNanos < stepEnd)
                     throw new OoaException("RUN.TIMEOUT", "Run exceeded its maximum duration while a step was running; the step was stopped",
-                            "Raise the run time limit (Settings > Runner Machines > Stop a run after), or split the agent.");
+                            "Raise the run time limit (Settings > Runner machines > Stop a run after), or split the agent.");
                 throw new OoaException("STEP.TIMEOUT", "Action did not finish within " + timeoutSeconds + " s",
                         "Raise timeoutSeconds on the step or check the target application.", true, null);
             } catch (ExecutionException e) {

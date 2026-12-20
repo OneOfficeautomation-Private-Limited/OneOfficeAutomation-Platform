@@ -27,7 +27,7 @@ const HELP: HelpTopic = { title: "AI governance", about: "Every AI model call ma
     { name: "Period", text: "Pick the last 7, 30 or 90 days, the last year, a month or dates you choose; the figures and lists cover that period." },
     { name: "Calls with personal data masked", text: "How many calls had personal data hidden from the model before it was sent." },
     { name: "Calls where the AI used tools", text: "How many calls in which the model asked to use a tool, such as running another action." },
-    { name: "Recent calls", text: "One line per call, newest first. Click a call to open the run that made it in Agent Activity." },
+    { name: "Recent calls", text: "One line per call, newest first. Click a call to open the run that made it in Agent activity." },
     { name: "Fingerprint", text: "A fingerprint (SHA-256) of the prompt, so the same prompt can be recognised without the prompt itself being kept." },
     { name: "By agent", text: "Calls and tokens per agent. Click an agent to see only its calls in Recent calls; Show every agent goes back." },
     { name: "By model", text: "Calls and tokens in and out per provider and model, for example to compare costs." },

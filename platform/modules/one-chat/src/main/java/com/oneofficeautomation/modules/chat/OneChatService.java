@@ -410,7 +410,7 @@ public final class OneChatService {
 
     /**
      * A deleted person's chats and notes go from the service too (S5c, contract section 7: DELETE people/{username}).
-     * People deleted in the last FORGET_FOR (the Audit Trail's user.delete) are queued once each (id forget-SEQ); each is
+     * People deleted in the last FORGET_FOR (the Audit trail's user.delete) are queued once each (id forget-SEQ); each is
      * sent with the service token and the tenant, no person token, until the service says done (200, or 404: nothing
      * kept), retried with the same waits as events for up to FORGET_FOR. Runs whenever the service has a token, also
      * while the built-in engine is chosen, since the service may still hold their chats from before.

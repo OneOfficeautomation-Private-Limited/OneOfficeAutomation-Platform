@@ -20,7 +20,7 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  * One Chat in the Command Center. The conversation itself (engines, confirmation, approval rules) is the conversation
  * module; this class is its host: it decides which agents a person may run (runs.start and folder run access, production
  * versions only), starts runs as that person on the chat_runner runner or pool, puts R3 requests in the Task inbox for
- * the chat_approvers, calls models through the AI Gateway (ChatModel) and writes the One Audit Trail.
+ * the chat_approvers, calls models through the AI Gateway (ChatModel) and writes the One Audit trail.
  */
 public final class Chat implements ChatPlatform {
     /** The stage name that marks a Task inbox approval or notice as One Chat's (it has no workflow run). */

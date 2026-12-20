@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * G2 (21 Nov 2026): a running agent gets a file kept in One CommandCenter by its path (Get file from One
- * CommandCenter), read as the run's user and recorded in the Audit Trail.
+ * CommandCenter), read as the run's user and recorded in the Audit trail.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RepoFileRequestTest {
@@ -36,7 +36,7 @@ class RepoFileRequestTest {
         Map<String, Object> f = cr.runRequest(dev, run, "repo_file", Map.of("path", "Templates/rates.csv"));
         assertEquals("EUR,1\n", new String(Base64.getDecoder().decode(String.valueOf(f.get("content")))));
         assertEquals("text/csv", f.get("content_type"));
-        assertTrue(db.query("SELECT action FROM audit WHERE action = ?", "agent.repo_file").size() >= 1, "recorded in the Audit Trail");
+        assertTrue(db.query("SELECT action FROM audit WHERE action = ?", "agent.repo_file").size() >= 1, "recorded in the Audit trail");
         OoaException e = assertThrows(OoaException.class, () -> cr.runRequest(dev, run, "repo_file", Map.of("path", "Templates/none.csv")));
         assertTrue(e.code().endsWith("NOT_FOUND"), e.code());
     }

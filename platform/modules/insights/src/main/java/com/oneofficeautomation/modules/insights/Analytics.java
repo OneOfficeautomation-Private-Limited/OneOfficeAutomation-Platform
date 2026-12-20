@@ -380,7 +380,7 @@ public final class Analytics {
         return m;
     }
 
-    /** Who acts for One CommandCenter itself in the Audit Trail (anything else that is not a runner is a person, known or not). */
+    /** Who acts for One CommandCenter itself in the Audit trail (anything else that is not a runner is a person, known or not). */
     public static final Set<String> SYSTEM_ACTORS = Set.of("system", "scheduler", "workflow", "webhook", "mcp", "api task", "api key", "ooa vault rekey");
 
     /** A runner by its name: "agent:PC-1 for alice" is the runner PC-1 acting for alice. */
@@ -391,7 +391,7 @@ public final class Analytics {
      * before the dot), by who, with each one's kind (a person, a runner or the system; a runner once, whoever it acted
      * for), by result and by day (in tz); the people who acted (sign-in attempts with unknown names count too), the
      * sign-ins and failed sign-ins, the busiest day; and the latest entries that failed or were denied. Filters: actor
-     * (a runner with everyone it acted for), kind and result. Needs the Audit Trail's permission.
+     * (a runner with everyone it acted for), kind and result. Needs the Audit trail's permission.
      */
     public Map<String, Object> audit(User by, Map<String, String> q) {
         ctx.require(by, "audit.view", "view audit figures");
@@ -883,7 +883,7 @@ public final class Analytics {
         return page(items, rows.size() == n && last != null ? cursor(String.valueOf(last.get("ts")), last.get("id")) : null);
     }
 
-    /** Audit entries, a page at a time, oldest first, after a sequence number. Needs the Audit Trail's permission. */
+    /** Audit entries, a page at a time, oldest first, after a sequence number. Needs the Audit trail's permission. */
     public Map<String, Object> dataAudit(User by, Map<String, String> q) {
         ctx.require(by, "audit.view", "read audit data");
         long after = q.get("after") == null || q.get("after").isBlank() ? 0 : Long.parseLong(q.get("after").replaceAll("[^0-9]", "0"));

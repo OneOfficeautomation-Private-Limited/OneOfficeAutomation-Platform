@@ -81,7 +81,7 @@ export function BusinessAgents({ api, user, onNotice, title, tabs }: { api: CrAp
             {a.values.length > 3 && <span className="cc-none"> +{a.values.length - 3} more</span>}</td>
           <td className="cc-num">{a.runs}</td><td className="cc-num">{a.runs_with_values}</td><td>{when(a.last_run)}</td>
           <td className="cc-list-menu"><RowMenu label={"Actions for " + name(a.bot_path)} items={[{ key: "open", label: "Dashboard, data profile and Compare", onSelect: () => setOpen(a.bot_path) },
-            { key: "runs", label: "Its runs in Agent Activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", bot: a.bot_path }).toString(); } }]} /></td></tr>)}
+            { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", bot: a.bot_path }).toString(); } }]} /></td></tr>)}
           {!rows.length && <tr className="is-static"><td colSpan={7} className="cc-none">{list.length ? "No agent matches." : "No agent's runs returned values in the period."}</td></tr>}</tbody>
       </table></div></div>}
     </section>
@@ -170,7 +170,7 @@ function Dashboard({ stats, prof }: { stats: AgentStats; prof: VariableProfile }
     </div>
     <div className="cc-list-panel"><div className="cc-list-scroll"><table className="cc-list-table" aria-label="Each run's values">
       <thead><tr><th scope="col">Run</th><th scope="col">Ended</th>{cols.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
-      <tbody>{(prof.recent ?? []).map((r) => <tr key={r.id} title="Open the run in Agent Activity" onClick={rowClick(() => { location.hash = "#/activity?run=" + encodeURIComponent(r.id); })}>
+      <tbody>{(prof.recent ?? []).map((r) => <tr key={r.id} title="Open the run in Agent activity" onClick={rowClick(() => { location.hash = "#/activity?run=" + encodeURIComponent(r.id); })}>
         <td className="ui-mono"><a href={"#/activity?run=" + encodeURIComponent(r.id)}>{r.id.slice(0, 12)}…</a></td><td>{(ENDED[r.status] ?? r.status) + " · " + when(r.created)}</td>
         {cols.map((c) => <td key={c} className="cc-clip" title={shown(r.outputs[c])}>{shown(r.outputs[c])}</td>)}</tr>)}
         {!prof.recent?.length && <tr className="is-static"><td colSpan={2 + cols.length} className="cc-none">No run returned values in the period.</td></tr>}</tbody>

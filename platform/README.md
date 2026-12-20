@@ -138,16 +138,16 @@ agents read them.
 
 ## What is in the platform now
 
-- **OneAgentStudio**: agents, headless API agents, forms, workflows, document intelligence, Prompt Skills and scripts;
-  debugger with breakpoints, Quick add, flow view, AI assistant, Model Connections and custom connectors.
+- **OneAgentStudio**: agents, headless API agents, forms, workflows, document intelligence, Prompt skills and scripts;
+  debugger with breakpoints, Quick add, flow view, AI assistant, Model connections and custom connectors.
 - **Toolkits**: core logic and data, files, Office (Excel, Word, PowerPoint), Microsoft 365, Google Workspace, email,
   PDF, browser, Windows, databases, REST/SOAP and custom connectors (OpenAPI, Swagger, Postman), and enterprise apps
   (Salesforce, ServiceNow, Jira, Slack, Workday, SAP GUI, Active Directory, terminal, GitHub, Azure DevOps, Asana,
-  Zendesk, Okta, Box, DocuSign, Snowflake, Databricks, Kafka), plus generative AI, AI agents and Prompt Skills.
+  Zendesk, Okta, Box, DocuSign, Snowflake, Databricks, Kafka), plus generative AI, AI agents and Prompt skills.
   See the command catalogue (research), `../docs/research/COMMAND_CATALOG.md`.
-- **One CommandCenter**: agent repository, Agent Activity, runners and runner pools, schedules with holiday calendars,
+- **One CommandCenter**: agent repository, Agent activity, runners and runner pools, schedules with holiday calendars,
   triggers, work queues, Workflow with a Task inbox, Credential vault with external vaults, shared values, users,
-  custom roles, API keys, single sign-on, AI governance, an MCP server for AI assistants, and the Audit Trail.
+  custom roles, API keys, single sign-on, AI governance, an MCP server for AI assistants, and the Audit trail.
 
 ## Next slices
 

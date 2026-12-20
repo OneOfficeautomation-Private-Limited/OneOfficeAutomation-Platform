@@ -12,7 +12,7 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
  * 31 Oct 2026). Laid out as the design plan's step 2b (dense and clean): one row of figures with an icon each, what
  * needs attention in one tabbed panel, the latest runs as a table, and short side panels; "all clear" is one line.
  * Each figure opens the page behind it. Only what the viewer may see is shown; it refreshes every 30 seconds.
- * Review round 2 (31 Oct 2026): the latest runs as in Agent Activity (its status pills, the agent icon and version, a row
+ * Review round 2 (31 Oct 2026): the latest runs as in Agent activity (its status pills, the agent icon and version, a row
  * opens the run, the error's message on hover), and the next scheduled runs.
  * Item 11 (docs/research/input-help-check.md): no short side panels. Runners, upcoming runs, work queues and AI use are
  * one card each with "View all", which opens their own full page (Runner status, Upcoming runs, Operations > Work
@@ -29,7 +29,7 @@ const HELP: HelpTopic = { title: "Overview", about: "How your agents, runners, w
       + "over a limit or out of date, and work queues behind." },
     { name: "Alerts, Failed runs, Runners, Queues", text: "The same, one kind at a time. Failed runs groups the failures by error; "
       + "click an error to see those runs." },
-    { name: "Latest runs", text: "The last few runs, as in Agent Activity. Click a run to open it." },
+    { name: "Latest runs", text: "The last few runs, as in Agent activity. Click a run to open it." },
     { name: "Runners, Upcoming runs, Work queues, AI use", text: "A card each with the main figure; View all opens its own full page." },
     { name: "Set up next", text: "Things not set up yet, such as work queues, model connections, alert rules or minutes saved, with a link to do it." },
     { name: "Create alert rule", text: "Opens Alerts with a new rule ready to fill in. It needs the Manage alert rules permission." },
@@ -46,10 +46,10 @@ const short = (n: number) => n >= 1_000_000 ? Math.round(n / 100_000) / 10 + "M"
 const waiting = (q: WorkQueue) => (q.counts.new ?? 0) + (q.counts.retry ?? 0);
 const errCode = (e?: string | null) => { if (!e) return ""; try { return JSON.parse(e).code ?? ""; } catch { return ""; } };
 const errText = (e?: string | null) => { if (!e) return ""; try { return JSON.parse(e).message ?? ""; } catch { return e; } };
-/** A run's state as Agent Activity names and colours it. */
+/** A run's state as Agent activity names and colours it. */
 const STATUS: Record<string, string> = { queued: "Queued", running: "Running", paused: "Paused", stopping: "Stopping", success: "Completed", failed: "Failed", stopped: "Stopped" };
 const PILL: Record<string, string> = { queued: "pending", running: "active", paused: "pending", stopping: "pending", success: "success", failed: "failed", stopped: "stopped" };
-/** The Agent Activity address for a tab and filters. */
+/** The Agent activity address for a tab and filters. */
 const activity = (p: Record<string, string>) => listHref("activity", p);
 /** Why a runner needs attention, or null when it is fine. */
 export function trouble(d: Runner): string | null {
@@ -93,7 +93,7 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
   const [error, setError] = useState<string | null>(null);
   const [at, setAt] = useState<Date | null>(null);
   const can = (p: string) => user.permissions.includes(p);
-  /** The same period in Agent Activity's address. */
+  /** The same period in Agent activity's address. */
   const pq: Record<string, string> = { period: range.key, ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) };
 
   const load = useCallback(async () => {
@@ -214,10 +214,10 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
           </div>
 
           {latest && <div className="ov-panel">
-            <div className="ov-ph"><h2>Latest runs</h2><a href="#/activity?tab=completed" className="ov-more">Agent Activity ›</a></div>
+            <div className="ov-ph"><h2>Latest runs</h2><a href="#/activity?tab=completed" className="ov-more">Agent activity ›</a></div>
             {latest.length ? <table className="ov-t" aria-label="Latest runs">
               <thead><tr><th>Status</th><th>Agent</th><th>Runner</th><th>Start time</th><th className="n">Duration</th><th>Error message</th></tr></thead>
-              <tbody>{latest.map((r) => <tr key={r.id} className="is-open" title="Open this run in Agent Activity" onClick={rowClick(() => { location.hash = "#/activity?run=" + encodeURIComponent(r.id); })}>
+              <tbody>{latest.map((r) => <tr key={r.id} className="is-open" title="Open this run in Agent activity" onClick={rowClick(() => { location.hash = "#/activity?run=" + encodeURIComponent(r.id); })}>
                 <td><span className={"cc-pill is-" + (PILL[r.status] ?? "pending")}><span className="cc-pill-dot" />{STATUS[r.status] ?? r.status}</span></td>
                 <td><span className="cc-aico" aria-hidden="true">A</span><a href={"#/activity?run=" + encodeURIComponent(r.id)}>{name(r.bot_path)}</a>{r.version ? " v" + r.version : ""}</td>
                 <td title={r.device_id ?? undefined}>{runnerOf(r)}</td>

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Gap G30: a running agent changes a shared value and saves a credential, checked as the run's user; the administrator's
- * switch for credentials; the Audit Trail names the runner, run, agent and user and never holds a value; expiry dates.
+ * switch for credentials; the Audit trail names the runner, run, agent and user and never holds a value; expiry dates.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -69,7 +69,7 @@ class AgentWritesTest {
         String ok = JsonLite.write(a.get(1));
         assertTrue(ok.contains("agent:PC-1 for carl") && ok.contains(runCarl) && ok.contains("Ops/Reset.flow.json"), ok);
         // the details only: the row's time can contain "2500" by chance (SQL Server keeps 7 digits of seconds)
-        assertFalse(String.valueOf(a.get(1).get("details")).contains("2500"), "the value is not in the Audit Trail");
+        assertFalse(String.valueOf(a.get(1).get("details")).contains("2500"), "the value is not in the Audit trail");
     }
 
     @Test @Order(2)
@@ -95,11 +95,11 @@ class AgentWritesTest {
         db.update("UPDATE runs SET status = 'success' WHERE id = ?", runBob);
         assertEquals("VAULT.DENIED", code(() -> cr.agentWrites.setGlobal(dev, runBob, "threshold", 1)));
         db.update("UPDATE runs SET status = 'running' WHERE id = ?", runBob);
-        // the Audit Trail: who, which run, never a value
+        // the Audit trail: who, which run, never a value
         List<Map<String, Object>> a = audit("credential.set").stream().filter(x -> String.valueOf(x.get("actor")).startsWith("agent:")).toList();
         assertEquals(List.of("denied", "denied", "ok"), a.stream().map(x -> x.get("result")).toList().subList(0, 3));
         String all = JsonLite.write(cr.auditSearch(admin, Map.of("limit", "1000")));
-        assertFalse(all.contains("new-Secret-1"), "no secret in the Audit Trail");
+        assertFalse(all.contains("new-Secret-1"), "no secret in the Audit trail");
         assertTrue(JsonLite.write(a.get(2)).contains(runCarl) && JsonLite.write(a.get(2)).contains("by_agent"));
         // and off again: refused
         cr.platform.updateSettings(admin, Map.of("agents_write_credentials", 0), null);

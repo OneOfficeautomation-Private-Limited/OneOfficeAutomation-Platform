@@ -19,7 +19,7 @@ console where they are changed.
 
 | No. | Document | Subject |
 | --- | --- | --- |
-| 01 | [Agents and automation items](01-agents-and-automation-items.md) | Agents, headless API agents, scripts, forms, workflows, document intelligence, Prompt Skills; variables and types; inputs and outputs; child agents; triggers inside agents; versions |
+| 01 | [Agents and automation items](01-agents-and-automation-items.md) | Agents, headless API agents, scripts, forms, workflows, document intelligence, Prompt skills; variables and types; inputs and outputs; child agents; triggers inside agents; versions |
 | 02 | [Toolkits and actions](02-toolkits-and-actions.md) | The toolkit catalogue by area, sessions, saved connections, credentials in steps, More options, conditions, error handling per step |
 | 03 | [Runs, runners and devices](03-runs-runners-and-devices.md) | Run lifecycle and states, priorities, run-as users, run modes, serverless Agent APIs, runner registration, pools, default runners, temporary runners, screen state, after-run actions, updates |
 | 04 | [Schedules and triggers](04-schedules-and-triggers.md) | Schedule kinds, holiday calendars, time zones, trigger kinds, overlaps and missed runs |
@@ -27,9 +27,9 @@ console where they are changed.
 | 06 | [Workflows and human tasks](06-workflows-and-human-tasks.md) | Workflow stages, start forms, the Task inbox, approvals, assignment, due times, notifications |
 | 07 | [Vault, credentials and connections](07-vault-credentials-and-connections.md) | Vault folders and member roles, credentials and attributes, credential requests, external vaults, saved connections, shared values |
 | 08 | [Repository, versions and templates](08-repository-versions-and-templates.md) | Check-in and check-out, versions, labels, live production version, production approval, folders, Git sync, lifecycle, templates |
-| 09 | [AI features](09-ai-features.md) | Model Connections, budgets, masking, content check, AI governance, Prompt Skills, AI agents, web goal agent, Knowledge Q&A, AI calls tab, assistants over MCP |
+| 09 | [AI features](09-ai-features.md) | Model connections, budgets, masking, content check, AI governance, Prompt skills, AI agents, web goal agent, Knowledge Q&A, AI calls tab, assistants over MCP |
 | 10 | [Users, roles, teams and security](10-users-roles-teams-and-security-features.md) | Users, built-in and custom roles, every permission, teams, sign-in, SSO, two-step sign-in, password policy, API keys, switched-off roles |
-| 11 | [Operations, audit and dashboards](11-operations-audit-and-dashboards.md) | Agent Activity pages, Home, Operations, dashboards and KPIs, Audit Trail, retention, e-mail, backups |
+| 11 | [Operations, audit and dashboards](11-operations-audit-and-dashboards.md) | Agent activity pages, Home, Operations, dashboards and KPIs, Audit trail, retention, e-mail, backups |
 | 13 | [Licensing and editions](13-licensing-and-editions.md) | Evaluation, licence files and states, seats, enforcement, SaaS subscription seats |
 | 14 | [OneAgentStudio](14-studio-features.md) | Explorer, editor views, step settings, validation, run and debug, Run from here, child agents, recorder and capture, assistant, One CommandCenter link |
 
@@ -42,8 +42,8 @@ console where they are changed.
 | OneRunner | The service on each machine that takes runs from One CommandCenter and runs each agent in its own worker process. Called "runner" or "device" in the API. |
 | Credential vault | The encrypted credential store of One CommandCenter. |
 | Workflow | The workflow designer (in Studio) and runtime (in One CommandCenter) with the Task inbox. |
-| Model Connections | Named connections to AI model providers. |
-| Audit Trail | The hash-chained record of every sign-in, change, run and credential use. |
+| Model connections | Named connections to AI model providers. |
+| Audit trail | The hash-chained record of every sign-in, change, run and credential use. |
 
 ## Conventions
 

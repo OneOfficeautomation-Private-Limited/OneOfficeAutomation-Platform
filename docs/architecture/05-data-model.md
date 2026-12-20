@@ -130,7 +130,7 @@ and a **runtime** account with data read/write rights only.
 | `teams`, `team_members` | Teams with members and leads | `team_id`, `username`, `team_role` |
 | `auth_pending` | Sign-ins in progress shared by nodes | `token` (kind:token), `kind`, `data`, `expires` |
 
-### 4.2 Agent Repository
+### 4.2 Agent repository
 
 | Table | Purpose | Key columns |
 | --- | --- | --- |
@@ -197,7 +197,7 @@ and a **runtime** account with data read/write rights only.
 | `model_connections` | Central model connections | `name`, `provider`, `model`, `base_url`, `key_ref` (vault reference), `allowed_roles`, `model_type`, `monthly_tokens`, `calls_per_minute`, `calls_per_run`, `pii_analyzer_url`, `content_check`, `region`, `price_in_per_1k`, `price_out_per_1k`, `currency`, `retires_on` |
 | `ai_model_aliases` | Names services ask the AI gateway for | `alias`, `connection`, `fallbacks` (JSON list), `description`, `updated`, `updated_by` |
 | `ai_calls` | Governance record per model call | `run_id`, `bot_path`, `requested_by`, `ts`, `purpose`, `provider`, `model`, `connection`, `input_tokens`, `output_tokens`, `latency_ms`, `masked`, `tool_calls`, `prompt_sha256` (never the prompt); through the AI gateway also `caller`, `document_id`, `process_id`, `pages`, `cost` |
-| `prompt_skills`, `prompt_skill_versions` | Prompt Skills with history | `name`, `definition`, `version`, `shared`, `template`, `owner` |
+| `prompt_skills`, `prompt_skill_versions` | Prompt skills with history | `name`, `definition`, `version`, `shared`, `template`, `owner` |
 
 ### 4.7 Oversight, licensing and operations
 
