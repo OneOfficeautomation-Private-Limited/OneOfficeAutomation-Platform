@@ -17,7 +17,7 @@ OneChat stops serving something listed here. The DocFlow version of this page is
 | # | Decision |
 | --- | --- |
 | 1 | There are **three assistant options only**: Studio's **assistant panel** (development only), **One Chat** (everything else) and **AI assistants over MCP** (outside assistants such as Copilot or Claude). There is **no tray app and no desktop chat window** |
-| 2 | OneChat makes **no model calls of its own**: it asks One CommandCenter, so model keys, masking, budgets and the record of each call stay in One Model Connections |
+| 2 | OneChat makes **no model calls of its own**: it asks One CommandCenter, so model keys, masking, budgets and the record of each call stay in One Model connections |
 | 3 | OneChat is written in **Python** |
 | 4 | It replaces **One Chat's brain** and **Studio's Agent assistant**. In Studio it helps with **development only**. One Chat covers everything else, administration included, always within the person's own permissions |
 | 5 | It has **its own server and its own database** |
@@ -118,7 +118,7 @@ The area comes from the client's route, not from OneChat: Studio's panel uses `/
   - **administration and other work** the person may already do in the console (people, runners, schedules,
     triggers, work queues, settings and so on), with the same permissions as the console page;
   - put a notice in the person's own Task inbox;
-  - call a model and write to the Audit Trail.
+  - call a model and write to the Audit trail.
 - **Who can use it:** the same people as One Chat today. Viewing runs (`runs.view`) lets a person use the chat, and
   starting runs (`runs.start`) lets them start agents from it. Each administration tool needs the console
   permission of its page.
@@ -146,7 +146,7 @@ them, and Studio inserts them only when the person accepts.
 | The commands Studio offers, with their fields | Save, check in or publish an agent |
 | Check steps or a whole agent | Settings, users, roles, teams, runners, licences |
 | The agents the person may call from theirs (names, inputs, outputs; read-only) | Credentials and vault values |
-| Call a model; write to the Audit Trail; the Prompt Skills allowed for this area | Anything in the chat area's list that isn't also in this list |
+| Call a model; write to the Audit trail; the Prompt skills allowed for this area | Anything in the chat area's list that isn't also in this list |
 
 The panel needs Studio to be signed in to One CommandCenter, and the person needs the builder's right to check in
 agents (`repo.checkin`). An administrator using Studio gets the same development-only list.
@@ -188,8 +188,8 @@ goes to it (`context`: Studio's instructions, the open agent, the selected steps
 | `GET admin/tools` | chat | The administration tools the person may use now: name, description, inputs, and risk (read, change, high impact) | |
 | `POST admin/actions` | chat | Use one: `{tool, inputs, session_id, confirmation_id?}`. Answers like `POST runs`: a result, `{confirm}`, `{approval}` or `{refused}` | |
 | `POST notices` | chat | A notice in the person's own Task inbox, only to the person in the token | `notify` |
-| `POST model` | both | One model call through One Model Connections: `{connection?, messages, tools, purpose}` answers `{text, tool_calls}`. Masking, the budget, the person's limits and the call record apply, and the connection must be one the person may use (default: the area's model in section 10) | `callModel` |
-| `POST audit` | both | An Audit Trail entry; the action starts with `chat.` or `studio.` | `audit` |
+| `POST model` | both | One model call through One Model connections: `{connection?, messages, tools, purpose}` answers `{text, tool_calls}`. Masking, the budget, the person's limits and the call record apply, and the connection must be one the person may use (default: the area's model in section 10) | `callModel` |
+| `POST audit` | both | An Audit trail entry; the action starts with `chat.` or `studio.` | `audit` |
 | `GET studio/commands` | studio | The commands (toolkits and actions) Studio offers, with their fields | |
 | `POST studio/check` | studio | Checks steps or a whole agent the way Studio and `ooa validate` do; answers the problems found | |
 | `GET studio/agents` | studio | The agents the person may call from theirs: name, inputs, outputs | |
@@ -261,13 +261,13 @@ was planned for a tray app and a desktop chat window; both were dropped on 20 No
 | Kept by | What |
 | --- | --- |
 | OneChat (its own PostgreSQL) | Chats, messages, what the assistant remembers for each person (only when settings allow it), its own logs |
-| One CommandCenter | Runs, tasks, approvals, notices, the Audit Trail, the record of model calls, assistant settings, people and permissions |
+| One CommandCenter | Runs, tasks, approvals, notices, the Audit trail, the record of model calls, assistant settings, people and permissions |
 
 - **Every OneChat record carries the tenant id and the user name.** On premises the tenant is `default`.
 - **How long chats are kept:** an administrator's setting (section 10). Today's built-in engine drops a chat after 8
   hours unused.
 - **A deleted person:** One CommandCenter calls `DELETE people/{username}`, as itself: the service token and the
-  tenant, no person token. Built 25 Nov 2026 (S5c): each `user.delete` in the Audit Trail is queued once and retried
+  tenant, no person token. Built 25 Nov 2026 (S5c): each `user.delete` in the Audit trail is queued once and retried
   for up to 7 days, also while the built-in engine is chosen. A 404 counts as done. It is recorded as
   `onechat.person_forgotten`, or `onechat.person_not_forgotten` after 7 days. If someone of the same name was added
   again since, nothing is sent.
@@ -347,7 +347,7 @@ area.
 | Group | Administrator sets | Each person may adjust |
 | --- | --- | --- |
 | **Model and behaviour** | The default model per assistant (GPT, Claude, Bedrock, an in-house model) and which models people may choose; creativity (temperature); the longest answer; the answer language; One Chat's mode (rules, rules then AI, AI) | Their model, from the allowed list; their answer language |
-| **Instructions and skills** | Company instructions per assistant (like Claude's project instructions); the Prompt Skills each assistant may use; whether people may add their own instructions | Their own instructions, added after the company's |
+| **Instructions and skills** | Company instructions per assistant (like Claude's project instructions); the Prompt skills each assistant may use; whether people may add their own instructions | Their own instructions, added after the company's |
 | **Tools and permissions** | For each tool group, **Always allowed**, **Ask first** or **Never**. Groups: read runs and tasks, run agents, administration, documents, Studio checks. Who approves high-impact requests | Stricter only, for example "always ask me first" |
 | **Memory, limits and privacy** | Memory: off, this chat only, or across chats; how long chats are kept; token and cost limits per person; time-outs; masking personal data; whether prompts and answers are kept | Memory on or off for themselves; see and clear what it remembers |
 
@@ -475,7 +475,7 @@ service routes:
 - **Fallback:** **If the OneChat model fails, try** (`studio_fallback_connection`, empty by default) names another
   connection. It answers when the OneChat model fails or doesn't answer, and the suggestion's notes say so. A reached
   budget is never passed on to the fallback. Empty: Studio shows the error and the person can pick another connection.
-- **Connection preset:** in One Model Connections, **Start from › OneChat flow assistant** fills in the
+- **Connection preset:** in One Model connections, **Start from › OneChat flow assistant** fills in the
   OpenAI-compatible provider, model `ooa-flow-assistant`, address `http://127.0.0.1:8765/v1` and the vault reference
   `onechat/model/token`.
 - **Upgrades:** the model has its own versions. A new model ships when it beats the current one on a frozen test set

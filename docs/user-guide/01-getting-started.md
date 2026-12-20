@@ -5,7 +5,7 @@ step; business users and operators can skip the install part if someone has alre
 
 **What you will have at the end:** ONEOFFICEAUTOMATION running on one computer, your own administrator password, a
 tour of the menu, and a first agent that you built in OneAgentStudio, checked in to One CommandCenter, ran on a
-runner and looked at in **Agent Activity**.
+runner and looked at in **Agent activity**.
 
 ## Contents
 
@@ -203,13 +203,13 @@ one. Drag the menu's edge to make it wider or narrower. The menu is the same in 
 
 | Section | Pages | What you do there |
 | --- | --- | --- |
-| **Build** | Agents, Document Automation, Workflows, Apps, AI building blocks (Prompt Skills, Knowledge bases), Ideas | Everything used to make automations: agents, documents read with AI (an add-on module), workflows, apps and AI prompts |
-| **Run** | Agent Activity, Start agents (Schedules, Triggers, Agent APIs, Upcoming runs), Work queues, Task inbox, Runners (Runner Machines, Environment locks), One Chat | Running agents and following them: runs, when agents start, queues, tasks for people, the machines, and asking in plain words |
-| **Manage** | People (Users, Roles, Teams), Security (Credential vault, Policies, Audit Trail), Connections (Connections, Model Connections), Shared data (Shared Global values, Data store), Toolkits, Platform (Settings, Licenses, Event subscriptions) | All administration: people and access, secrets and rules, connections and AI models, shared values, toolkits, licences and system settings |
+| **Build** | Agents, Document Automation, Workflows, Apps, AI building blocks (Prompt skills, Knowledge bases), Ideas | Everything used to make automations: agents, documents read with AI (an add-on module), workflows, apps and AI prompts |
+| **Run** | Agent activity, Start agents (Schedules, Triggers, Agent APIs, Upcoming runs), Work queues, Task inbox, Runners (Runner machines, Environment locks), One Chat | Running agents and following them: runs, when agents start, queues, tasks for people, the machines, and asking in plain words |
+| **Manage** | People (Users, Roles, Teams), Security (Credential vault, Policies, Audit trail), Connections (Connections, Model connections), Shared data (Shared Global values, Data store), Toolkits, Platform (Settings, Licenses, Event subscriptions) | All administration: people and access, secrets and rules, connections and AI models, shared values, toolkits, licences and system settings |
 | **Monitor** | Overview (Status, Dashboards), Operations (Operations, Runner status), Business, Alerts (Alerts, Alert rules), AI usage (AI governance) | Dashboards and analytics: how things stand, how agents, runners and queues worked, what the work is worth, alerts and the record of AI use. See [05 Operator's guide](05-operators-guide.md#11-operational-insights-overview-alerts-and-operations) |
 
 You only see the pages your role allows. For example, a **Viewer** sees the agent repository, runs, runners,
-schedules, triggers, shared values, work queues, Monitor and Prompt Skills, but cannot change anything.
+schedules, triggers, shared values, work queues, Monitor and Prompt skills, but cannot change anything.
 
 **Agents** has two tabs: **Public** (on the left) is the agent repository, with the agents
 checked in to run; **Private** (on the right) is a builder's own workspace. Everyone sees the same menu and pages; only
@@ -258,7 +258,7 @@ The person icon on the top bar opens **My account**:
   licence seat, how you sign in, two-step sign-in, your last sign-in and from where, and when your password must change.
   From here open **Your API keys**, **Change password**, **Turn on two-step sign-in** and **Phone notifications**.
   **Where you are signed in** lists your sessions; **Sign out everywhere else** ends all but this one (recorded in the
-  Audit Trail).
+  Audit trail).
 - **Edit profile** (people who sign in with a password): your first name, last name and contact e-mail. With single
   sign-on or a directory, these come from your organisation's sign-in.
 - **My devices**: your default runner, every runner you are a default user of, and the runners you connected yourself
@@ -270,13 +270,13 @@ The person icon on the top bar opens **My account**:
     that works once, for one hour. Install the runner with the setup package (`Install.cmd` asks for both) or, where the
     product is installed, run `bin\ooa.bat agent register --url <address> --key <key>` and `bin\ooa.bat agent install-task`.
     The runner becomes your local runner and, if you have none, your default runner. Registrations must be open
-    (Settings > Runner Machines).
+    (Settings > Runner machines).
   - **Device credentials**: the Windows user name (`DOMAIN\name`, `.\name` or `AzureAD\name@company.com`) and password
     your unattended runs sign in with, for every runner of yours or one runner only. They are kept encrypted for you
     alone (not in the Credential vault's list), never shown again, and sent only to your own runners when you press
     **Check** (Windows signs the account in once to test it) or **Use for automatic sign-in** (the runner sets it as its
     Windows sign-in after a restart, as `ooa agent autologon` does; the runner needs Windows administrator rights for
-    that). The answer shows within a minute. Every change, check and use is in the Audit Trail; the password never is.
+    that). The answer shows within a minute. Every change, check and use is in the Audit trail; the password never is.
     Administrators who prefer passwords never to reach the server keep using `ooa agent autologon` on the runner.
 
 ### Keys that save time
@@ -336,11 +336,11 @@ administrator has turned on **Approval before production**; then the version wai
    runs the live version, v1.
 3. **Run on**: choose your computer's runner (it shows as online; the first online runner is chosen already).
 4. Fill in the input `name`, for example `One CommandCenter`.
-5. Press **Run**. One CommandCenter says "Started Hello (run ...): follow it in Agent Activity."
+5. Press **Run**. One CommandCenter says "Started Hello (run ...): follow it in Agent activity."
 
 ### 6.4 Look at the result
 
-Open **Run > Agent Activity**. Your run is on the **In progress** tab while it runs and on **Completed** once it
+Open **Run > Agent activity**. Your run is on the **In progress** tab while it runs and on **Completed** once it
 has ended. Click it: its details open beside the list with the status, how long it took, the steps run, and these
 tabs:
 
@@ -376,7 +376,7 @@ To license the product, an administrator moves One CommandCenter to SQL Server, 
 | You lost the one-time password, or forgot your password | Stop ONEOFFICEAUTOMATION (Ctrl+C in its window), run `bin\ooa.bat reset-admin` (or `reset-admin --user jane.doe`), start again and sign in with the new one-time password it prints. The reset is recorded in the audit trail. |
 | "Account locked" after wrong passwords | Five wrong passwords lock an account for 15 minutes. Wait, ask an administrator to **Reset password**, or run `reset-admin` (above), which also unlocks the account. |
 | **Run** is missing on an agent | The agent has no live production version yet, or your role cannot start runs (`runs.start`). |
-| The run stays **queued** | The chosen runner is offline. Check **Run > Runner Machines**: a runner is online when it has checked in during the last minute. |
+| The run stays **queued** | The chosen runner is offline. Check **Run > Runner machines**: a runner is online when it has checked in during the last minute. |
 | The check-in is refused with validation problems | Studio opens the problems list. Fix them, save and check in again. |
 | `bin\ooa.bat check` shows FAIL | Each line says what to fix (memory, disk, port, Java). Fix it and run the check again. |
 

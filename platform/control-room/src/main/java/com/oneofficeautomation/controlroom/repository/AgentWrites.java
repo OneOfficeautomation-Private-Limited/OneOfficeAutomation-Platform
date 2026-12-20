@@ -26,7 +26,7 @@ import com.oneofficeautomation.controlroom.ControlRoom.User;
  *   not written.</li>
  *   <li>Expiry check: the run's user must be able to use the vault folder (any place in it, consumers included).</li>
  * </ul>
- * Every change, and every refusal, is recorded in the Audit Trail with the runner, the run, the agent and the run's
+ * Every change, and every refusal, is recorded in the Audit trail with the runner, the run, the agent and the run's
  * user; values are never recorded.
  */
 public final class AgentWrites {

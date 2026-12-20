@@ -151,7 +151,7 @@ public final class CodeAnalysis {
         String json = JsonLite.write(clean);
         if (db.update("UPDATE code_policy SET json_value = ?, updated = ?, updated_by = ? WHERE id = 1", json, now(), by.username()) == 0)
             db.update("INSERT INTO code_policy (id, json_value, updated, updated_by) VALUES (1,?,?,?)", json, now(), by.username());
-        // the Audit Trail keeps the rules as they were and as they are now
+        // the Audit trail keeps the rules as they were and as they are now
         Map<String, Object> changes = new LinkedHashMap<>();
         Policies.wasNow(changes, "enforce_at_checkin", Boolean.TRUE.equals(was.get("enforce_at_checkin")), clean.get("enforce_at_checkin"));
         Policies.wasNow(changes, "rules", was.get("rules") == null ? Map.of() : was.get("rules"), clean.get("rules"));

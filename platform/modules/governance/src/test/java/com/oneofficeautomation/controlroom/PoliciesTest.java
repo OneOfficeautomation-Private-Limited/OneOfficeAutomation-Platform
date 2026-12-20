@@ -77,7 +77,7 @@ class PoliciesTest {
         assertEquals("ok", code(() -> cr.checkin(admin, "Finance/Invoices/Pay.flow.json", RepositoryLifecycleTest.flow("pay"), "v1", true, null)));
         cr.modules.service(Policies.class).delete(admin, (String) strict.get("id"), null);
         assertEquals(2, cr.modules.service(Policies.class).list(admin).size());
-        assertFalse(db.query("SELECT seq FROM audit WHERE action = 'policy.delete'").isEmpty(), "recorded in the Audit Trail");
+        assertFalse(db.query("SELECT seq FROM audit WHERE action = 'policy.delete'").isEmpty(), "recorded in the Audit trail");
     }
 
     /** Phase 2.8: Studio's analysis of an unsaved flow uses the policy of the folder it checks in at, as the gate does. */

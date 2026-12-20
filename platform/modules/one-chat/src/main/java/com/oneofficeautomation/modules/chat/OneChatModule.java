@@ -121,7 +121,7 @@ public final class OneChatModule implements CommandCenterModule {
             } else throw ModuleContext.notFound("The route /api/chat/" + route);
         });
         // GET /api/onechat/version: the OneChat service's version and whether it works with this release (Settings)
-        // GET /api/onechat/model-check: whether OneChat model servers behind Model Connections fit this release (S6)
+        // GET /api/onechat/model-check: whether OneChat model servers behind Model connections fit this release (S6)
         OneChatModelCheck.define(ctx);
         OneChatModelCheck modelCheck = new OneChatModelCheck(ctx);
         ctx.route("onechat", (ex, u, m, route, ip) -> {

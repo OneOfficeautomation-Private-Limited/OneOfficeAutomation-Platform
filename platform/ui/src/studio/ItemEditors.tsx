@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Button, CodeEditor, Field, Icon, IconTile, keyOf, languageOfFile, Select, SidePanel, TextInput, usePersistent, type IconName } from "../components";
 
 /**
- * Editors for the items other than agents: forms, document types, Prompt Skills and scripts (workflows: the orchestration
+ * Editors for the items other than agents: forms, document types, Prompt skills and scripts (workflows: the orchestration
  * module's editor, since 26 Nov 2026). Each works on
  * the item's own file format, the one the runtime uses, and hands every change up as a whole new copy, so Undo
  * is keeping the old one.
@@ -160,7 +160,7 @@ export function FormEditor({ data, onChange }: { data: Obj; onChange: Change<Obj
   );
 }
 
-// ---------------------------------------------------------------- document types and Prompt Skills
+// ---------------------------------------------------------------- document types and Prompt skills
 
 const PROVIDERS = [["openai", "OpenAI"], ["azure_openai", "Azure OpenAI"], ["anthropic", "Anthropic"], ["openai_compatible", "OpenAI-compatible (local or other)"],
   ["huggingface", "Hugging Face"], ["aws_bedrock", "Amazon Bedrock"], ["google_vertex", "Google Vertex AI"]].map(([value, label]) => ({ value, label }));

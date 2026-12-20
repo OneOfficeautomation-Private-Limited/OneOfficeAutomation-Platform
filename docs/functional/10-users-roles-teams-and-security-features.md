@@ -96,14 +96,14 @@ Permissions marked "admin only" belong to administrators unless a custom role gr
 | `insights.design` (admin only) | Make, change, share, copy and e-mail dashboards |
 | `insights.admin` (admin only) | Savings per agent and work queue, and the yearly goal (Business > Value) |
 | `apitasks.manage` | Manage Agent APIs |
-| `skills.view` | See and use Prompt Skills |
-| `skills.manage` | Create and change own Prompt Skills |
-| `skills.all` (admin only) | Change anyone's Prompt Skills |
-| `connections.manage` (admin only) | Manage and test Model Connections |
+| `skills.view` | See and use Prompt skills |
+| `skills.manage` | Create and change own Prompt skills |
+| `skills.all` (admin only) | Change anyone's Prompt skills |
+| `connections.manage` (admin only) | Manage and test Model connections |
 | `toolkits.manage` (admin only) | Switch toolkits on and off, upload own toolkits, trusted publishers |
 | `users.manage` (admin only) | Manage users and roles, default runners, licence seats, act on any task |
 | `teams.manage` (admin only) | Create teams and change any team |
-| `audit.view` (admin only) | Audit Trail and AI governance |
+| `audit.view` (admin only) | Audit trail and AI governance |
 | `settings.manage` (admin only) | Settings, licences, backups, retention, Git sync, code analysis policy, template catalogue, nodes |
 
 Every API call checks one permission; the console hides pages and buttons a person cannot use. A refused call answers

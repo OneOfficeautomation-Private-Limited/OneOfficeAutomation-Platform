@@ -29,7 +29,7 @@ const SearchWords = modulePart<{ api: CrApi; onNotice: (t: string) => void; onEr
 type Kind = "text" | "number" | "area" | "check" | "select" | "roles" | "pick" | "multi" | "seg";
 /**
  * One setting. pick is one choice and multi a comma-separated list, both from a list the server gives (source: the
- * One Model Connections or the shared Prompt Skills); empty is what an empty pick means.
+ * One Model connections or the shared Prompt skills); empty is what an empty pick means.
  */
 type Setting = { key: string; label: string; hint?: string; unit?: string; kind: Kind; min?: number; max?: number; step?: number; placeholder?: string;
   options?: [string, string][]; source?: "connections" | "skills" | "mailSenders" | "roles"; empty?: string };
@@ -53,7 +53,7 @@ const assistantGroups = (p: "chat_" | "studio_", modelKey: string, extra: Settin
     { key: p + "language", label: "Answer language", hint: "Agent names, codes and values are never translated.", kind: "select", options: LANGUAGE_CHOICES }] },
   { title: "Instructions and skills", settings: [
     { key: p + "instructions", label: "Company instructions", hint: "Given to the model before every request. Up to 2,000 characters.", kind: "area" },
-    { key: p + "skills", label: "Prompt Skills it may use", hint: "Shared skills from Build › Prompt Skills.", kind: "multi", source: "skills" },
+    { key: p + "skills", label: "Prompt skills it may use", hint: "Shared skills from Build › Prompt skills.", kind: "multi", source: "skills" },
     { key: p + "own_instructions", label: "People may add their own instructions", hint: "Added after the company's, never instead of them.", kind: "check" }] },
 ];
 
@@ -162,7 +162,7 @@ const SECTIONS: Section[] = [
       { key: "sso_default_role", label: "Role for new people", hint: "Single sign-on only. Empty: only existing accounts sign in this way.", kind: "text", placeholder: "viewer" },
       { key: "sso_group_roles", label: "Groups to roles", hint: "Single sign-on, the directory and SCIM. One line per group: group = role. The first match wins, at every sign-in.", kind: "area", placeholder: "OOA Admins = admin\nFinance Automation = bot_runner" }] },
   ] },
-  { id: "runners", title: "Runner Machines", mark: "M", colour: "#0e7490", about: "Updates, temporary runners, secrets, limits and screen pictures for every runner (a runner can have its own limits).", groups: [
+  { id: "runners", title: "Runner machines", mark: "M", colour: "#0e7490", about: "Updates, temporary runners, secrets, limits and screen pictures for every runner (a runner can have its own limits).", groups: [
     { title: "Updates and secrets", settings: [
       { key: "runner_auto_update", label: "Update runners automatically", hint: "To this One CommandCenter's version, when they are idle.", kind: "check" },
       { key: "runner_secret_days", label: "Give runners a new secret every", hint: "0 = never.", unit: "days", kind: "number", min: 0, max: 365 },
@@ -180,7 +180,7 @@ const SECTIONS: Section[] = [
       { key: "trigger_failure_grace_days", label: "Only when failing for at least", hint: "Days since the first of those failed runs. 0 = no wait.", unit: "days", kind: "number", min: 0, max: 30 },
       { key: "queue_abandon_hours", label: "Mark work items abandoned after", hint: "In progress this long without an answer. 0 = never.", unit: "hours", kind: "number", min: 0, max: 720 }] },
     { title: "Screens", settings: [
-      { key: "runner_screen_pictures", label: "Pictures of a runner's screen", hint: "Administrators may ask for one; each is recorded in the Audit Trail.", kind: "check" },
+      { key: "runner_screen_pictures", label: "Pictures of a runner's screen", hint: "Administrators may ask for one; each is recorded in the Audit trail.", kind: "check" },
       { key: "runner_error_screenshots", label: "Screenshots when a step fails", hint: "Off: Catch blocks that ask for one get none.", kind: "check" }] },
     // item 1 (21 Nov 2026): the run window on a runner's screen, as OneAgentStudio shows it
     { title: "Run window", settings: [
@@ -210,7 +210,7 @@ const SECTIONS: Section[] = [
   ] },
   // S2 (20 Nov 2026), layout A from the design plan: one section, a tab per assistant, each with its own Save
   { id: "mcp", title: "AI assistants", mark: "AI", colour: "#6d28d9", about: "Studio's assistant, One Chat and outside assistants (MCP). You set the company rules here; each person adjusts within them under My account › AI assistants.", groups: [], tabs: [
-    { id: "studio", title: "Studio assistant", mark: "S", colour: "#2f6fde", note: "Development only. Studio follows these settings while it is signed in to One CommandCenter; on its own it keeps its own Model Connections.",
+    { id: "studio", title: "Studio assistant", mark: "S", colour: "#2f6fde", note: "Development only. Studio follows these settings while it is signed in to One CommandCenter; on its own it keeps its own Model connections.",
       groups: [...assistantGroups("studio_", "studio_connection", []),
         { title: "Limits and privacy", settings: [
           { key: "studio_ktokens_per_person", label: "Tokens per person", hint: "0 = only the Model Connection's own budget.", unit: "thousand a month", kind: "number", min: 0, max: 100000 },
@@ -347,7 +347,7 @@ const settingsOf = (s: Section) => groupsOf(s).flatMap((g) => g.settings);
 const tabSection = (s: Section, t: Tab): Section => ({ id: s.id + ":" + t.id, title: t.title, about: s.about, mark: t.mark, colour: t.colour, groups: t.groups });
 /** The Help panel's text for settings: how to use each one (settingsHelp.ts), or its hint. */
 const helpOf = (title: string, list: Setting[], about?: string): HelpTopic => ({ title, about, items: list.map((x) => ({ name: x.label, text: SETTING_HELP[x.key] ?? x.hint ?? "" })) });
-const PAGE_HELP: HelpTopic = { title: "Settings", about: "Settings for everyone, by section. Change a value, then save its section with the bar that appears; each section saves on its own and every change is recorded in the Audit Trail. Find a setting searches every section.",
+const PAGE_HELP: HelpTopic = { title: "Settings", about: "Settings for everyone, by section. Change a value, then save its section with the bar that appears; each section saves on its own and every change is recorded in the Audit trail. Find a setting searches every section.",
   items: SECTIONS.map((s) => ({ name: s.title, text: s.about })) };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const str = (v: unknown) => v === null || v === undefined ? "" : String(v);
@@ -456,7 +456,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
       const all: [string, string][] = [...list, ...on.filter((n) => !list.some(([k]) => k === n)).map((n) => [n, n + " (not found)"] as [string, string])];
       control = all.length ? <span className="cc-set-chips" role="group" aria-label={x.label}>{all.map(([k, l]) => <label key={k} className="cc-set-chip">
           <input type="checkbox" checked={on.includes(k)} onChange={(e) => set((e.target.checked ? [...on, k] : on.filter((o) => o !== k)).join(","))} />{l}</label>)}</span>
-        : <span className="cc-set-hint">{x.source === "roles" ? "No roles yet." : x.source === "connections" ? "No One Model Connections yet: add them in AI › One Model Connections." : "No shared Prompt Skills yet: share them in Build › Prompt Skills."}</span>;
+        : <span className="cc-set-hint">{x.source === "roles" ? "No roles yet." : x.source === "connections" ? "No One Model connections yet: add them in AI › One Model connections." : "No shared Prompt skills yet: share them in Build › Prompt skills."}</span>;
     } else {
       control = <TextInput id={id} aria-describedby={hintId} className={x.kind === "number" ? "cc-set-num" : undefined} type={x.kind === "number" ? "number" : "text"}
         min={x.min} max={x.max} step={x.step} value={v} placeholder={x.placeholder} onChange={(e) => set(e.target.value)} />;
@@ -488,7 +488,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
       <header className="cc-list-head">
         <PageTitle id="cc-settings-title" name="Settings" />
         <HelpButton topic={PAGE_HELP} /><PageIntro k="page:settings" />
-        <span className="cc-list-count">For everyone · each section saves on its own · every change goes to the Audit Trail</span>
+        <span className="cc-list-count">For everyone · each section saves on its own · every change goes to the Audit trail</span>
         <span className="ov-fill" />
         <span className="cc-list-search"><TextInput type="search" aria-label="Search settings" placeholder="Find a setting" value={q} onChange={(e) => setQ(e.target.value)} /></span>
       </header><PageTabs />

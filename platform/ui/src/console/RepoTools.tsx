@@ -4,7 +4,7 @@ import { Button, Dialog, Field, Icon, Select, TextInput, Tree, type TreeNode, re
 import { when } from "./ListParts";
 
 /**
- * Agent Repository, part 2 (reviewed 31 Oct 2026): export agents as a bundle with
+ * Agent repository, part 2 (reviewed 31 Oct 2026): export agents as a bundle with
  * the agents they call, or promote them straight to another One CommandCenter; import a bundle after seeing what it holds;
  * the code analysis policy and a report for all agents; an agent's own analysis; and the files kept in a folder.
  */
@@ -181,7 +181,7 @@ export function ImportAgents({ api, folder, onClose, onDone }: { api: CrApi; fol
     if (!f) return;
     try {
       const b = JSON.parse(await f.text()) as AgentBundle;
-      if (!Array.isArray(b?.agents)) throw new Error("This is not an agent bundle: export one from an Agent Repository.");
+      if (!Array.isArray(b?.agents)) throw new Error("This is not an agent bundle: export one from an Agent repository.");
       setBundle(b);
     } catch (e) { setError(e instanceof SyntaxError ? "This file is not JSON: choose a .ooabundle.json file." : message(e)); }
   };

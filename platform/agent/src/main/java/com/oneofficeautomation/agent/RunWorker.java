@@ -179,9 +179,9 @@ public final class RunWorker {
                 .service("global_values", (java.util.function.Supplier<Object>) () -> globals).service("bot_invoker", invoker)
                 // saved connections (address and vault references per connector) from One CommandCenter; secrets resolve through the vault above
                 .service("connections", (java.util.function.Supplier<Object>) () -> job.getOrDefault("connections", Map.of()))
-                // Model Connections from One CommandCenter; their keys are vault references resolved through the vault above.
+                // Model connections from One CommandCenter; their keys are vault references resolved through the vault above.
                 .service("model_connections", (java.util.function.Supplier<Object>) () -> job.getOrDefault("model_connections", Map.of()))
-                // Prompt Skills kept in One CommandCenter; a skill file in the workspace is used when One CommandCenter sends none
+                // Prompt skills kept in One CommandCenter; a skill file in the workspace is used when One CommandCenter sends none
                 .service("prompt_skills", (java.util.function.Supplier<Object>) () -> skills)
                 // the folder's AI guardrails (Administration > Policies): masking, models allowed, content check
                 .service("ai_guardrails", (java.util.function.Supplier<Object>) () -> job.getOrDefault("guardrails", Map.of()))

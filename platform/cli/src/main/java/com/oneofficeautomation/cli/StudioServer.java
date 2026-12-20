@@ -329,7 +329,7 @@ public final class StudioServer {
                 sendJson(ex, 200, Map.of("saved", ws.writeItem(rel, text, json::parse)));
             } else send(ex, 405, "text/plain", "Method not allowed");
         } else if (route.equals("model-connections") && method.equals("GET")) {
-            // Model Connections (model-connections.json); "connections" are the saved connector connections below
+            // Model connections (model-connections.json); "connections" are the saved connector connections below
             Path f = ws.root.resolve("model-connections.json");
             sendJson(ex, 200, Files.isRegularFile(f) ? json.parse(Files.readString(f)) : Map.of("default", "", "connections", List.of()));
         } else if (route.equals("model-connections") && method.equals("PUT")) {

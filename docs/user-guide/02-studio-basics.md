@@ -38,7 +38,7 @@ Workspace**.
 - Your workspace is private. When an agent is ready to share or to run on other computers, you **check it in** to One
   One CommandCenter (see [Publishing to One CommandCenter](15-publishing-to-command-center.md)).
 
-Besides agents, the workspace holds **forms**, **workflows**, **document intelligence** items, **Prompt Skills**,
+Besides agents, the workspace holds **forms**, **workflows**, **document intelligence** items, **Prompt skills**,
 **scripts** (Python, PowerShell, VBScript, JavaScript) and ordinary files such as workbooks and CSV files.
 
 ## 2. Open OneAgentStudio
@@ -211,7 +211,7 @@ On the right, **Details** has four tabs:
 | **Properties** | The selected step's settings: its inputs, outputs, error handling and note. With **no step selected** (press Esc), the agent's own id (under **Advanced: the agent's id**; One CommandCenter and Run agent steps know the agent by it, so change it only on purpose with **Change the id…**) and **Description** (people who run it and AI agents read it). |
 | **Variables** | The agent's variables: inputs, outputs and those inside the agent, plus system variables and Shared Global values. |
 | **Triggers** | Triggers that start the agent on this computer while the workspace runs. |
-| **Dependencies** | What the agent needs and who uses it: **Child agents and agent tools**, **Scripts**, **Prompt Skills**, **Files** and **Used by**. |
+| **Dependencies** | What the agent needs and who uses it: **Child agents and agent tools**, **Scripts**, **Prompt skills**, **Files** and **Used by**. |
 
 ### 4.5 The Output panel
 
@@ -270,7 +270,7 @@ shows only for items that have templates):
 | **Workflow** | A chain of agents, people and approvals. |
 | **Form** | A screen people fill in or approve (used by workflows and by the Interactive forms toolkit). |
 | **Document type** | Fields to read from documents with AI (see [AI in agents](13-ai-in-agents.md)). |
-| **Prompt Skill** | A reusable, tested AI prompt. Prompt Skills always go into the `ai-skills` folder. |
+| **Prompt Skill** | A reusable, tested AI prompt. Prompt skills always go into the `ai-skills` folder. |
 | **API agent** | An agent that runs on the server with no desktop. |
 | **Python script**, **PowerShell script** | A script file that agents call with the Scripts toolkit. |
 

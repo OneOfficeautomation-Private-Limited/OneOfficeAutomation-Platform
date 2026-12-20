@@ -30,7 +30,7 @@ stores that hold no secrets themselves: saved connections and shared values (glo
 - A secret is never shown again after it is stored, never written into settings, steps, schedules or inputs (only vault
   references `folder/credential/attribute` are), and is masked as `****` in every log, event, variable view and error.
 - A secret is handed to an agent only while its run is running, only on the runner the run is on, and only when the
-  run's user may use the folder. Every read is recorded in the Audit Trail, including refusals.
+  run's user may use the folder. Every read is recorded in the Audit trail, including refusals.
 
 ## 2. Vault folders
 

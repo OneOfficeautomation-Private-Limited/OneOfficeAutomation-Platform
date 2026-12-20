@@ -131,7 +131,7 @@ In OneAgentStudio, make an agent with one step, **Log to file**, that writes a l
 runner from **Build > Agents** (or say "run <agent name>" in **Run > One Chat**). See
 [Getting started](01-getting-started.md).
 
-**Done when:** the run is **Success** in **Run > Agent Activity** and the line is in the file.
+**Done when:** the run is **Success** in **Run > Agent activity** and the line is in the file.
 
 ## On a cloud workspace
 

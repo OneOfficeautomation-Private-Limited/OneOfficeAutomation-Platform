@@ -8,7 +8,7 @@ within budget.
 1. [What you can do with AI](#1-what-you-can-do-with-ai)
 2. [Set up a model connection](#2-set-up-a-model-connection)
 3. [Generative AI steps](#3-generative-ai-steps)
-4. [Prompt Skills](#4-prompt-skills)
+4. [Prompt skills](#4-prompt-skills)
 5. [AI agents that use your agents as tools](#5-ai-agents-that-use-your-agents-as-tools)
 6. [The web goal agent](#6-the-web-goal-agent)
 7. [Knowledge Q&A](#7-knowledge-qa)
@@ -27,7 +27,7 @@ The **AI** section of the Actions panel has four groups:
 | Group | Use it to |
 | --- | --- |
 | **Generative AI** | Prompt a model; chat; work with pictures; summarise, classify, translate, extract fields, sentiment, language, key phrases, named entities, personal data; generate pictures |
-| **Prompt Skills** | Run a reviewed, reusable prompt by name |
+| **Prompt skills** | Run a reviewed, reusable prompt by name |
 | **Knowledge Q&A** | Answer questions from your own documents, with citations |
 | **AI agents** | Let a model reach a goal by calling your agents as tools |
 
@@ -42,7 +42,7 @@ Instead of repeating the provider, model and key on every step, name the setting
 
 **In Studio (for your local runs):**
 
-1. Open the **Theme and density** menu (sun icon) in the top bar and choose **Model Connections…**.
+1. Open the **Theme and density** menu (sun icon) in the top bar and choose **Model connections…**.
 2. Click **+ Connection**. For each connection set:
    - a **name** (for example `gpt`), and **Default** for the one used when a step names none;
    - **Provider** and **Model** (for example `gpt-4o-mini`);
@@ -52,7 +52,7 @@ Instead of repeating the provider, model and key on every step, name the setting
 3. Click **Save**. The settings go to `model-connections.json` in your workspace; keys are never stored there, only where
    to find them.
 
-**In One CommandCenter (for runs on runners):** Manage > **Model Connections**. Administrators also set which roles may
+**In One CommandCenter (for runs on runners):** Manage > **Model connections**. Administrators also set which roles may
 use each connection, monthly token budgets, call limits, personal-data detection and content checks. Runs receive the
 connections they are allowed to use.
 
@@ -88,7 +88,7 @@ More options include **Temperature** (0 is the most predictable), **Max tokens**
 The sample agent `O5-ai-ticket-triage` in `examples/use-cases` (and the *Sorting support tickets with AI* template) is a
 complete version.
 
-## 4. Prompt Skills
+## 4. Prompt skills
 
 A Prompt Skill is a prompt that someone has written and reviewed once, kept as a named item, and run by many agents.
 
@@ -96,7 +96,7 @@ A Prompt Skill is a prompt that someone has written and reviewed once, kept as a
 
 1. **+ Create > Prompt Skill**, give a name (for example `invoice_summary`). It goes into the `ai-skills` folder.
 2. In the designer:
-   - **Description**: what the skill does; shown in the Prompt Skills list.
+   - **Description**: what the skill does; shown in the Prompt skills list.
    - **Instructions (system)**: the role and rules for the model.
    - **Prompt template**: the prompt, with `${name}` where values go. The placeholders found are shown as chips.
    - **Model**: **Provider**, **Model**, **Temperature**, **Base URL (optional)**.
@@ -108,7 +108,7 @@ A Prompt Skill is a prompt that someone has written and reviewed once, kept as a
 
 API keys never go into skill files: give the step a **Connection**, or an **API key** credential.
 
-In One CommandCenter (Build > **Prompt Skills**), skills are shared, versioned and can start from templates. A skill kept
+In One CommandCenter (Build > **Prompt skills**), skills are shared, versioned and can start from templates. A skill kept
 there wins over a file of the same name in a runner's workspace.
 
 ## 5. AI agents that use your agents as tools
@@ -370,7 +370,7 @@ them in **Settings › AI assistants › Studio assistant**:
 | **Longest answer** | 100 to 8,000 tokens; 4,000 by default |
 | **Answer language** | The language of step names and notes; command names, variables and values stay as they are |
 | **Company instructions** | Rules the model gets before every request, such as naming rules or preferred commands (up to 2,000 characters) |
-| **Prompt Skills it may use** | Shared Prompt Skills whose text the model also gets |
+| **Prompt skills it may use** | Shared Prompt skills whose text the model also gets |
 | **People may add their own instructions** | Builders add theirs in My account; they come after the company's and never replace them |
 | **Tokens per person** | The most tokens one builder may use with the assistant each month, in thousands; 0 (the default) leaves only the Model Connection's budget |
 | **Wait for an answer** | 30 to 600 seconds; 300 by default |
@@ -379,7 +379,7 @@ them in **Settings › AI assistants › Studio assistant**:
 The company's Model Connection then applies its masking, budget and the record of each call (the call shows in AI
 governance as "Studio assistant"). Studio still checks every suggested step before it shows it, and the assistant
 only suggests: it never saves, checks in or runs anything. Studio on its own (not signed in) keeps using its own
-Model Connections, as before.
+Model connections, as before.
 
 When an administrator has chosen the **OneChat service** as One Chat's engine (Settings › AI assistants › One Chat ›
 Engine), the service answers Studio's assistant too, with the agent open in Studio as context. It works for
@@ -387,14 +387,14 @@ development only: it may read Studio's commands, check steps and see the agents 
 the settings above. Studio still checks what it suggests. When the service can't answer, the Studio assistant's own
 Model Connection answers instead, and the notes start with a sentence saying so.
 
-A **OneChat model** can also be one of your Model Connections: an OpenAI-compatible connection whose model is
+A **OneChat model** can also be one of your Model connections: an OpenAI-compatible connection whose model is
 `ooa-flow-assistant` (Auto), `ooa-flow-assistant-fast`, `-smart` or `-ultra`. Settings › AI assistants › Studio
 assistant shows whether that model was built for this release's actions. With **Send results to the OneChat model for
 training** on (off by default), Studio tells it whether the builder inserted or discarded each suggestion.
 
 ## 10. Good practice: masking, budgets, testing
 
-- **Mask personal data.** Keep **Hide personal data** on (it is on by default for AI agents and Prompt Skills): email
+- **Mask personal data.** Keep **Hide personal data** on (it is on by default for AI agents and Prompt skills): email
   addresses, phone numbers and card numbers are replaced before the text leaves, and put back in the answer.
   Administrators can add a Presidio analyzer for names, places and IDs.
 - **Send only what is needed.** Extract the relevant part of a document before prompting; never send whole mailboxes.
@@ -414,7 +414,7 @@ training** on (off by default), Studio tells it whether the builder inserted or 
 
 | What you see | Cause and fix |
 | --- | --- |
-| The assistant says it needs a language model | Set up a connection in **Model Connections…**. |
+| The assistant says it needs a language model | Set up a connection in **Model connections…**. |
 | "API keys are never stored in connections" when saving | Point to an environment variable or a vault credential instead of typing the key. |
 | An authorisation error from the provider | The key is wrong or expired, or the environment variable is not set for ONEOFFICEAUTOMATION. |
 | `AI.BUDGET_REACHED` / `AI.CALL_LIMIT` | The connection's monthly budget or per-run limit is used up. Ask your administrator. |

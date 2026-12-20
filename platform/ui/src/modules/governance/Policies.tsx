@@ -60,7 +60,7 @@ const HELP_POLICY: HelpTopic = {
     { name: "Allowed data regions", text: "AI guardrails: the data regions (where the provider keeps the data, set on each model connection) the folder's AI steps may use. "
       + "A connection outside them, or with no data region, goes to its fallback in an allowed region, or the step stops. None ticked: any data region." },
     { name: "Folders", text: "Add the folders the policy applies to; sub-folders follow it too. A folder can have one policy of each kind." },
-    { name: "Save changes", text: "Saves the policy. It is used from the next check-in or analysis; every change is recorded in the Audit Trail." },
+    { name: "Save changes", text: "Saves the policy. It is used from the next check-in or analysis; every change is recorded in the Audit trail." },
   ] };
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);

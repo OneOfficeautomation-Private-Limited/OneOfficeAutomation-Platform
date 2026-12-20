@@ -83,7 +83,7 @@ shows them again.
 **Manage connections…** opens the list of the workspace's saved connections, where you can add, change and delete
 them; the **Connection** list on a step shows the same connections.
 
-**Model Connections** (for AI) are a different thing: see [AI in agents](13-ai-in-agents.md).
+**Model connections** (for AI) are a different thing: see [AI in agents](13-ai-in-agents.md).
 
 ## 4. Microsoft 365
 

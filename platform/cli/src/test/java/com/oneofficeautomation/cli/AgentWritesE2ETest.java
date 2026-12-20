@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Gap G30 end to end: a real runner's worker process changes a shared value and saves a credential with its expiry
  * through the relay (worker, Bot Agent, One CommandCenter's agent routes); the administrator's switch is honoured and
- * the secret never appears in run data or the Audit Trail.
+ * the secret never appears in run data or the Audit trail.
  */
 class AgentWritesE2ETest {
     /** The HTTP helpers of the main end-to-end test, pointed at this test's server. */
@@ -76,7 +76,7 @@ class AgentWritesE2ETest {
             assertEquals(in60, call("GET", "/api/vault/credential?locker=it&name=app", admin, null).body().get("expires"));
             assertFalse(JsonLite.write(run).contains("Fresh-Pass-2"), "the secret is not in run data");
             String audit = JsonLite.write(call("GET", "/api/audit?limit=1000", admin, null).body());
-            assertFalse(audit.contains("Fresh-Pass-2") || audit.contains("Old-Pass-1"), "nor in the Audit Trail");
+            assertFalse(audit.contains("Fresh-Pass-2") || audit.contains("Old-Pass-1"), "nor in the Audit trail");
             assertTrue(audit.contains("agent:G30-PC for admin") && audit.contains(run2));
         } finally {
             if (agent != null) agent.stop();

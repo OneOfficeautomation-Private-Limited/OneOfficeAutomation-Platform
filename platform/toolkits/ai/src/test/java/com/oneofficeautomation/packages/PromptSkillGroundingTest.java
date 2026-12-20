@@ -10,7 +10,7 @@ import static com.oneofficeautomation.packages.ConnectorsTest.*;
 import static com.oneofficeautomation.packages.PackagesTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Prompt Skills grounded in a knowledge index and in documents given to the run (gap: knowledge-base grounding and file inputs). */
+/** Prompt skills grounded in a knowledge index and in documents given to the run (gap: knowledge-base grounding and file inputs). */
 class PromptSkillGroundingTest {
     static final SecureString KEY = new SecureString("sk-test", "k");
 

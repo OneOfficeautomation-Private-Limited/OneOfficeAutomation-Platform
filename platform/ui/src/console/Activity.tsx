@@ -22,7 +22,7 @@ import { TraceWaterfall, subRunLabel } from "./RunTrace";
 import { WhyFailedAnswer, useWhyFailed } from "./WhyFailed";
 
 /**
- * Run > Agent Activity (In progress, Scheduled, Historical), with job details
+ * Run > Agent activity (In progress, Scheduled, Historical), with job details
  * (input and output arguments, the log, why it ended) and a live session log and request-stop (reviewed
  * 31 Oct 2026). A summary row; tabs: In progress (queued and running, refreshed
  * every 5 seconds), Scheduled (each schedule's next run), Suspended (long-running agents waiting, G36) and Completed (a chosen period, the last 90 days unless
@@ -157,7 +157,7 @@ const RUN_GROUPS: GroupChoice<Run>[] = [
 type Summary = { running: number; queued: number; failed: number; ended: number; succeeded: number; next: Schedule | null; schedulesOn: number | null;
   suspended: number | null; completed: number; waitingPerson: number };
 
-const HELP: HelpTopic = { title: "Agent Activity", about: "What is running now, what runs next on a schedule, and every run that has ended. "
+const HELP: HelpTopic = { title: "Agent activity", about: "What is running now, what runs next on a schedule, and every run that has ended. "
   + "Click a run to open it beside the list.",
   items: [
     { name: "Running now", text: "The figures at the top open the runs behind them: "
@@ -375,7 +375,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   return (
     <section className={"st-page cc-home cc-list" + (details ? " has-run" : "")} aria-labelledby="cc-act-title">
       <header className="cc-list-head">
-        <PageTitle id="cc-act-title" name="Agent Activity" />
+        <PageTitle id="cc-act-title" name="Agent activity" />
         <HelpButton topic={HELP} /><PageIntro k="page:activity" />
         {data && tab === "completed" && <span className="cc-list-count">{data.total} run{data.total === 1 ? "" : "s"} {periodWords}
           {byOutcome.map(([n, l]) => " · " + n + " " + l).join("")}</span>}
@@ -394,7 +394,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
           <strong className="cc-sum-text">{summary.next ? new Date(summary.next.next_run!).toLocaleString() : "None"}</strong>
           <span>{summary.next ? "Next scheduled: " + name(summary.next.bot_path) : "No schedule is on"}</span></button>}
       </div>}
-      <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Agent Activity">
+      <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Agent activity">
         {tabs.map(([t, label]) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => go(t)}>
           {label}{counts[t] != null && <span className="ov-cnt">{counts[t]}</span>}</button>)}
       </div>

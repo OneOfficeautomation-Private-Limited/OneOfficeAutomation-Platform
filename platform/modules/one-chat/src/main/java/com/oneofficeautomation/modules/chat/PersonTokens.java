@@ -23,7 +23,7 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  * the person's permissions as they are now.
  *
  * <p>The key needs nothing from a vault key rotation or a tenant move (so it is not in TenantMove.SECRETS): when the
- * stored key can no longer be read, a new one is made and recorded in the Audit Trail, and only tokens of the last five
+ * stored key can no longer be read, a new one is made and recorded in the Audit trail, and only tokens of the last five
  * minutes stop working. Each node reads the stored key again every minute, so a cluster agrees on it.
  */
 public final class PersonTokens {

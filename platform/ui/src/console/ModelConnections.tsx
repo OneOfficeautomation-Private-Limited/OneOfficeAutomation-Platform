@@ -6,14 +6,14 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 
 /**
- * Manage > Model Connections (reviewed 31 Oct
+ * Manage > Model connections (reviewed 31 Oct
  * 2026): named connections to an AI model that agents use. Each shows its provider and model, the roles that may use
  * it, its key's vault reference, tokens used this month against the budget (limits), and its privacy
  * settings. Create in sections: model, where it runs and what it costs, key and access, privacy and safety, budget;
  * Test connection before saving.
  * Review round 2 (1 Nov 2026): one line per connection (its description and key reference in full on hover), a menu per
  * connection (Edit, Test connection, Copy the name, Delete asked first), and rows you cannot open shown as such.
- * The model catalogue (1 Dec 2026, board "DDI · Model Connections A"): Runs (local or cloud, with the region), prices per
+ * The model catalogue (1 Dec 2026, board "DDI · Model connections A"): Runs (local or cloud, with the region), prices per
  * million tokens, Retires, a strip for models retiring soon with the model names that use them; Roles, Key and Last
  * modified under Columns.
  */
@@ -33,7 +33,7 @@ export const DATA_REGIONS = ["European Union", "European Economic Area", "United
 const CURRENCIES = ["USD", "EUR", "GBP", "INR", "JPY", "AUD", "CAD", "CHF", "SGD", "AED", "SAR", "CNY"];
 const OTHER = "other";
 /** The page's own Help topic (HELP above is the hint for each provider). */
-const PAGE_HELP: HelpTopic = { title: "Model Connections", about: "Named connections to AI models that agents and services use through prompt skills, "
+const PAGE_HELP: HelpTopic = { title: "Model connections", about: "Named connections to AI models that agents and services use through prompt skills, "
   + "AI agents, generative AI actions and model names. Keys stay in the Credential vault; agents receive only the reference.",
   items: [
     { name: "Create connection", text: "Name the connection, pick the provider and model, give the vault reference of its API key, "
@@ -139,7 +139,7 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-mc-title">
       <header className="cc-list-head">
-        <PageTitle id="cc-mc-title" name="Model Connections" />
+        <PageTitle id="cc-mc-title" name="Model connections" />
         <HelpButton topic={PAGE_HELP} /><PageIntro k="page:connections" />
         {list && <span className="cc-list-count">{list.length} model connection{list.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />

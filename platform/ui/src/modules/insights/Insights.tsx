@@ -69,14 +69,14 @@ export function BusinessPage({ api, user, onNotice }: { api: CrApi; user: CrUser
 }
 
 const RESULTS: [string, string][] = [["ok", "Done"], ["failed", "Failed"], ["denied", "Denied"]];
-const HELP_AUDIT: HelpTopic = { title: "Audit", about: "Who did what over a period, from the Audit Trail: what kind of activity, by whom, with what result, "
-  + "and on which days; and the latest actions that failed or were denied. You need the Audit Trail's permission.",
+const HELP_AUDIT: HelpTopic = { title: "Audit", about: "Who did what over a period, from the Audit trail: what kind of activity, by whom, with what result, "
+  + "and on which days; and the latest actions that failed or were denied. You need the Audit trail's permission.",
   items: [
     { name: "Period, Who, Activity, Result", text: "Narrow every figure and list. Clicking a bar sets the matching filter; Clear filters removes them." },
     { name: "People", text: "How many people did something in the period; the system and runners are counted apart." },
     { name: "Sign-ins", text: "Sign-ins with a password or single sign-on, and how many failed. Many failed sign-ins for one person can mean a guessed password." },
     { name: "Not done", text: "Actions that failed or were refused for lack of permission. The list below shows the latest 20." },
-    { name: "Open in Audit Trail", text: "Opens the Audit Trail with the same filters, where you can read each record, its changes, and export them." },
+    { name: "Open in Audit trail", text: "Opens the Audit trail with the same filters, where you can read each record, its changes, and export them." },
   ] };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const kindName = (k: string) => AREAS.find(([p]) => p === k + ".")?.[1] ?? (k === "mail" ? "E-mail" : k.charAt(0).toUpperCase() + k.slice(1));
@@ -95,7 +95,7 @@ function CountBars({ items, label, onPick, tone }: { items: { key: string; label
     <span className="cc-hbar-value">{x.value}</span></li>)}</ul>;
 }
 
-/** Operations > Audit: an audit dashboard over our Audit Trail. */
+/** Operations > Audit: an audit dashboard over our Audit trail. */
 function AuditFiguresTab({ api, title, tabs }: { api: CrApi; title: string; tabs: ReactNode }) {
   const [range, setRange] = usePersistent<DateRangeValue>("insights.audit.range", { key: "30d" });
   const [f, setF] = useState<Record<string, string>>({});
@@ -106,7 +106,7 @@ function AuditFiguresTab({ api, title, tabs }: { api: CrApi; title: string; tabs
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
 
   const label = rangeShort(range);
-  /** The Audit Trail with the same filters (and a record's own object, when given). */
+  /** The Audit trail with the same filters (and a record's own object, when given). */
   const trail = (extra: Record<string, string> = {}) => "#/audit?" + new URLSearchParams({ range: range.key, ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}),
     ...(f.actor ? { actor: f.actor } : {}), ...(f.kind ? { area: choiceText(choicesOf(f.kind).map((k) => k + ".")) } : {}), ...(f.result ? { result: f.result } : {}), ...extra }).toString();
   const count = (r: string) => a?.by_result.find((x) => x.result === r)?.entries ?? 0;
@@ -119,7 +119,7 @@ function AuditFiguresTab({ api, title, tabs }: { api: CrApi; title: string; tabs
         <PageTitle id="cc-ins-title" name={title} />
         <HelpButton topic={HELP_AUDIT} /><PageIntro k="page:operations" />
         <span className="ov-fill" />
-        <Button kind="secondary" onClick={() => { location.hash = trail(); }}>Open in Audit Trail</Button>
+        <Button kind="secondary" onClick={() => { location.hash = trail(); }}>Open in Audit trail</Button>
       </header><PageTabs />
       {tabs}
       <div className="cc-list-tools">
@@ -161,10 +161,10 @@ function AuditFiguresTab({ api, title, tabs }: { api: CrApi; title: string; tabs
         </div>
         <div className="cc-list-panel cc-ops-lists" id="cc-ins-notdone">
           <div className="ov-tabs" role="presentation"><span className="ov-tab cc-ins-head">Failed and denied<span className={"ov-cnt" + (a.not_done.length ? " is-bad" : "")}>{a.not_done.length}</span></span>
-            <span className="ov-fill" /><a className="cc-ins-more" href={trail({ result: f.result || "failed" })}>In the Audit Trail</a></div>
+            <span className="ov-fill" /><a className="cc-ins-more" href={trail({ result: f.result || "failed" })}>In the Audit trail</a></div>
           <div className="cc-list-scroll"><table className="cc-list-table" aria-label="Failed and denied">
             <thead><tr><th scope="col">Event time</th><th scope="col">User</th><th scope="col">What</th><th scope="col">On</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead>
-            <tbody>{a.not_done.map((r: AuditRecord) => <tr key={r.seq} title="Open it in the Audit Trail"
+            <tbody>{a.not_done.map((r: AuditRecord) => <tr key={r.seq} title="Open it in the Audit trail"
               onClick={rowClick(() => { location.hash = trail({ actor: r.actor, result: r.result, ...(r.object_id ? { object_id: r.object_id } : {}) }); })}>
               <td>{when(r.ts)}</td><td className="cc-clip cc-clip-sm" title={whoName(r.actor)}>{whoName(r.actor)}</td><td>{wordsOf(r.action)}</td><td className="cc-clip cc-clip-sm" title={r.object_id ?? undefined}>{r.object_id ?? ""}</td>
               <td><span className={"cc-pill is-" + (r.result === "denied" ? "pending" : "failed")}><span className="cc-pill-dot" />{r.result === "denied" ? "Denied" : "Failed"}</span></td>

@@ -95,7 +95,7 @@ public interface ModuleContext {
     /** Whether the person may use the vault folder (as its consumer). */
     boolean consumesVaultFolder(String username, String role, String folder);
 
-    /** Records an Audit Trail entry; details is usually a map, or a short text. */
+    /** Records an Audit trail entry; details is usually a map, or a short text. */
     void audit(String by, String action, String objectType, String objectId, Object details, String outcome, String ip);
 
     /** A Settings value (the module's own, from {@link #defineSetting}, or the kernel's). */
@@ -509,7 +509,7 @@ public interface ModuleContext {
     /** CR.NOT_FOUND: "{what} not found". */
     static com.oneofficeautomation.sdk.OoaException notFound(String what) { return com.oneofficeautomation.controlroom.ControlRoom.notFoundError(what); }
 
-    /** A part a module adds to every run's job when a runner takes it (Prompt Skills: the skills the agent names). */
+    /** A part a module adds to every run's job when a runner takes it (Prompt skills: the skills the agent names). */
     @FunctionalInterface interface JobPart {
         /**
          * The part for this run: the agent's flow, its bundle (the agents it calls) and the person it runs as. Empty

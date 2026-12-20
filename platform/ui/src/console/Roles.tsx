@@ -32,12 +32,12 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "runs.view": { area: "Runs", kind: "see", label: "See runs" },
   "runs.start": { area: "Runs", kind: "run", label: "Start runs" },
   "runs.stop": { area: "Runs", kind: "run", label: "Pause and stop runs" },
-  "devices.view": { area: "Runner Machines", kind: "see", label: "See runners" },
-  "devices.manage": { area: "Runner Machines", kind: "admin", label: "Manage runners" },
-  "devices.choose_own": { area: "Runner Machines", kind: "change", label: "Choose own default runner" },
-  "devices.register_own": { area: "Runner Machines", kind: "change", label: "Connect own computer as a runner" },
-  "pools.manage": { area: "Runner Machines", kind: "admin", label: "Manage runner pools" },
-  "locks.manage": { area: "Runner Machines", kind: "admin", label: "Release environment locks" },
+  "devices.view": { area: "Runner machines", kind: "see", label: "See runners" },
+  "devices.manage": { area: "Runner machines", kind: "admin", label: "Manage runners" },
+  "devices.choose_own": { area: "Runner machines", kind: "change", label: "Choose own default runner" },
+  "devices.register_own": { area: "Runner machines", kind: "change", label: "Connect own computer as a runner" },
+  "pools.manage": { area: "Runner machines", kind: "admin", label: "Manage runner pools" },
+  "locks.manage": { area: "Runner machines", kind: "admin", label: "Release environment locks" },
   "ideas.manage": { area: "Agents", kind: "admin", label: "Assess automation ideas" },
   "apps.manage": { area: "Agents", kind: "change", label: "Make apps (they act with your rights)" },
   "data.view": { area: "Data store", kind: "see", label: "See the data store" },
@@ -77,7 +77,7 @@ const HIGH_RISK = new Set(["users.manage", "settings.manage", "lockers.manage", 
 const KINDS: [Kind, string][] = [["see", "See"], ["run", "Run"], ["change", "Change"], ["admin", "Administer"]];
 /** The icon tile of each area in the matrix: a short mark on the area's colour (white text at least 4.5:1). */
 const AREA_LOOK: Record<string, [string, string]> = {
-  Agents: ["A", "#2f6fde"], Runs: ["R", "#0f766e"], "Runner Machines": ["M", "#0e7490"], "Schedules and triggers": ["S", "#b45309"],
+  Agents: ["A", "#2f6fde"], Runs: ["R", "#0f766e"], "Runner machines": ["M", "#0e7490"], "Schedules and triggers": ["S", "#b45309"],
   "Work queues": ["Q", "#7c3aed"], "Shared values and vault": ["V", "#be185d"], "Agent APIs": ["P", "#1d4ed8"], Insights: ["I", "#0369a1"],
   AI: ["AI", "#6d28d9"], Administration: ["Ad", "#475569"],
 };
@@ -367,7 +367,7 @@ function RolePage({ api, role, copyOf, all, roles, onClose, onCopy, onDelete, on
             {!areas.some(([, ps]) => ps.some(visible)) && <tr><td colSpan={KINDS.length + 2} className="cc-none">No permission matches.</td></tr>}
           </tbody>
         </table>
-        <p className="cc-list-hint">Folder permissions (who may see or run what in each agent folder) are set on the folders in Agent Repository.</p>
+        <p className="cc-list-hint">Folder permissions (who may see or run what in each agent folder) are set on the folders in Agent repository.</p>
       </div>}
       {tab === "held" && <div className="cc-list-scroll">
         <table className="cc-list-table" aria-label="Held by">

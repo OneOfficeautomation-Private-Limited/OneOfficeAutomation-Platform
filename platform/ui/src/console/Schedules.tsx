@@ -13,7 +13,7 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * timing with a time zone) with holiday calendars and rules for missed times and overlaps.
  * Laid out as the design plan's list pattern (applied 31 Oct 2026): a count, one toolbar, the selected's actions in a
  * bar only while rows are ticked, a ⋯ menu per row.
- * Review round 2 (31 Oct 2026): the last run says how it ended and opens in Agent Activity; the agent has its icon, as in Automation.
+ * Review round 2 (31 Oct 2026): the last run says how it ended and opens in Agent activity; the agent has its icon, as in Automation.
  * Gap G35 (5 Nov 2026): monthly schedules (days of the month or the last day, or an ordinal weekday such as the first
  * Monday, every N months) and cron expressions,
  * with the next five times shown while the schedule is made.
@@ -21,7 +21,7 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.flow\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-/** How a schedule's last run ended, as a pill (the words and colours of Agent Activity). */
+/** How a schedule's last run ended, as a pill (the words and colours of Agent activity). */
 const LAST: Record<string, [string, string]> = { success: ["Completed", "success"], failed: ["Failed", "failed"], stopped: ["Stopped", "stopped"], running: ["Running", "active"], queued: ["Waiting", "pending"] };
 const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const DAY_WORDS: Record<string, string> = { MON: "Monday", TUE: "Tuesday", WED: "Wednesday", THU: "Thursday", FRI: "Friday", SAT: "Saturday", SUN: "Sunday" };
@@ -85,7 +85,7 @@ const HELP: HelpTopic = { title: "Schedules",
       + "agents count working days with it (Date and time: Add working days, Count working days, Next working day, Is working day)." },
     { name: "Times missed and overlapping runs", text: "When creating or opening a schedule: run once for times missed while One CommandCenter was down, or "
       + "skip them; and start another run or skip this time when the previous run is still going." },
-    { name: "Last run", text: "How the latest run ended and when. Click it to open that run in Agent Activity." },
+    { name: "Last run", text: "How the latest run ended and when. Click it to open that run in Agent activity." },
     { name: "Open", text: "Shows the schedule and its history; you can change its name, when it runs, its holiday calendar, owner, run-as person and "
       + "the two rules. A warning shows when its runs would overlap another schedule's on the same runner or pool. To change the agent or where it runs, "
       + "copy it as a new schedule and delete this one." },
@@ -218,7 +218,7 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                   <td><span className={"cc-pill is-" + (s.enabled ? "active" : "disabled")}><span className="cc-pill-dot" />{s.enabled ? "Enabled" : "Disabled"}</span></td>
                   <td><strong>{s.name}</strong></td><td><span className="cc-aico" aria-hidden="true">A</span>{agentName(s.bot_path)}</td><td>{runsOn(s)}</td>
                   <td title={repeats(s)}>{repeats(s, true)}{s.holiday_calendar ? ", not on " + s.holiday_calendar : ""}</td>
-                  <td>{s.enabled ? when(s.next_run) : <span className="cc-none">–</span>}</td><td>{s.last_run_id ? <a className="cc-last-run" href={"#/activity?run=" + encodeURIComponent(s.last_run_id)} title="Open this run in Agent Activity">
+                  <td>{s.enabled ? when(s.next_run) : <span className="cc-none">–</span>}</td><td>{s.last_run_id ? <a className="cc-last-run" href={"#/activity?run=" + encodeURIComponent(s.last_run_id)} title="Open this run in Agent activity">
                     <span className={"cc-pill is-" + (LAST[s.last_status ?? ""]?.[1] ?? "pending")}><span className="cc-pill-dot" />{LAST[s.last_status ?? ""]?.[0] ?? s.last_status}</span> {when(s.last_run)}</a>
                     : s.last_run ? when(s.last_run) : <span className="cc-none">Never</span>}</td>
                   <td>{s.created_by}{s.run_as && s.run_as !== s.created_by && <span className="cc-none"> · runs as {s.run_as}</span>}</td>

@@ -739,7 +739,7 @@ public final class ControlRoomServer {
             }
             // My account (round 3, item 9): a person's own profile, where they are signed in, and their runners
             // a ready runner installer (round 4, A1): GET runner-package/info says whether one can be made here;
-            // GET runner-package?key=... streams the ZIP for a key the person made (My devices or Runner Machines)
+            // GET runner-package?key=... streams the ZIP for a key the person made (My devices or Runner machines)
             case "runner-package" -> {
                 if (!m.equals("GET")) { notFound(ex); return; }
                 if (route.equals("runner-package/info")) { sendJson(ex, 200, RunnerPackage.availability(cr)); return; }

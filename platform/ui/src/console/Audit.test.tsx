@@ -23,7 +23,7 @@ function server() {
   return new CrApi("/api/", f);
 }
 
-describe("Audit Trail: old and new values (Phase 0.1)", () => {
+describe("Audit trail: old and new values (Phase 0.1)", () => {
   it("reads was/now details and keeps only the values that changed", () => {
     expect(changesOf(settingsChange)).toEqual([
       { key: "trigger_max_failures", was: 0, now: 3 },

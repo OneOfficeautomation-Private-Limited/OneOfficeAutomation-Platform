@@ -39,7 +39,7 @@ describe("trigger history", () => {
     expect(rows).toHaveLength(50);
     expect(within(rows[0]).getByText("Failed")).toBeTruthy();
     expect(within(rows[0]).getByText("The agent has no live version")).toBeTruthy();
-    expect(within(rows[1]).getByRole("link", { name: "run_1" }).getAttribute("href")).toBe("#/activity?run=run_1");   // the run, in Agent Activity
+    expect(within(rows[1]).getByRole("link", { name: "run_1" }).getAttribute("href")).toBe("#/activity?run=run_1");   // the run, in Agent activity
     expect(within(rows[1]).getByText("Completed")).toBeTruthy();
     expect(within(rows[1]).getByText("1 min 15 s")).toBeTruthy();
     expect(within(rows[2]).getByText("Running")).toBeTruthy();

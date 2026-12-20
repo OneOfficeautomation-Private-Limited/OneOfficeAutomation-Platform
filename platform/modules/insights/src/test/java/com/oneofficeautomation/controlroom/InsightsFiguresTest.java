@@ -60,7 +60,7 @@ class InsightsFiguresTest {
         assertEquals(2L, ((Number) signIns.get("entries")).longValue(), "admin's and nobody's failed sign-ins");
         assertEquals(0L, ((Number) cr.modules.service(Analytics.class).audit(admin, Map.of("days", "30", "kind", "a%")).get("entries")).longValue(), "a wildcard is not one");
 
-        // the Audit Trail's permission is needed
+        // the Audit trail's permission is needed
         ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "vic", "viewer");
         assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> cr.modules.service(Analytics.class).audit(viewer, Map.of())).code());
     }

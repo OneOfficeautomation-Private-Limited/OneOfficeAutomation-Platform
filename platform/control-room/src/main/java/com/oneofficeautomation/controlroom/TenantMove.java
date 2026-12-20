@@ -36,7 +36,7 @@ import java.util.zip.ZipOutputStream;
  * <pre>
  *   manifest.json          format, product and schema version, module versions, rows per table
  *   files/...              repository file contents (repo-files/SHA256), templates, buckets (and ai-content with history)
- *   audit/audit.jsonl      the Audit Trail, kept as a read-only archive (it does not join the tenant's own chain)
+ *   audit/audit.jsonl      the Audit trail, kept as a read-only archive (it does not join the tenant's own chain)
  *   db/TABLE.jsonl         the tables, one JSON row per line; stored secrets as {"$secret": plain text}
  *   end.json               how many secrets went in; the last entry, so the import knows the file is whole
  * </pre>
@@ -61,7 +61,7 @@ public final class TenantMove {
     /** Folders of the data folder that hold customer content (repo-files is handled by itself, as it may be a shared folder). */
     static final List<String> FOLDERS = List.of("templates", "buckets");
     static {
-        LEFT_OUT.put("audit", "kept as a read-only archive in the tenant's folder; the tenant's Audit Trail starts with the import");
+        LEFT_OUT.put("audit", "kept as a read-only archive in the tenant's folder; the tenant's Audit trail starts with the import");
         LEFT_OUT.put("sessions", "people sign in again at the new address");
         LEFT_OUT.put("auth_pending", "unfinished sign-ins end");
         LEFT_OUT.put("cluster_lease", "the region runs its own nodes");
@@ -208,7 +208,7 @@ public final class TenantMove {
                     }
                 }
             }
-            // the Audit Trail as it is, with its checkpoints, to keep as an archive
+            // the Audit trail as it is, with its checkpoints, to keep as an archive
             zip.putNextEntry(new ZipEntry("audit/audit.jsonl"));
             writeRows(db, "audit", zip, null, null);
             zip.closeEntry();

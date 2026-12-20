@@ -133,7 +133,7 @@ public final class RunWaits {
         String step = text(a.get("step_id"), 200);
         if (step == null) throw new OoaException("CR.BAD_INPUT", "The step to resume at is missing");
         if (db.one("SELECT id FROM run_waits WHERE run_id = ? AND status = 'waiting' AND step_id IS NOT NULL", runId) != null)
-            throw new OoaException("CR.CONFLICT", "This run is already suspended", "Reload Agent Activity: the run has moved on, so this action no longer applies.");
+            throw new OoaException("CR.CONFLICT", "This run is already suspended", "Reload Agent activity: the run has moved on, so this action no longer applies.");
         String values = JsonLite.write(a.get("values") instanceof Map<?, ?> v ? v : Map.of());
         if (values.length() > MAX_VALUES) throw new OoaException("LONGRUN.TOO_LARGE", "The agent's values take " + values.length() + " characters; at most " + MAX_VALUES + " can be kept while it waits",
             "Keep big tables and texts in a file or a work item, and only their name in a variable.");
@@ -163,13 +163,13 @@ public final class RunWaits {
             case "job" -> {
                 cr.require(as, "runs.view", "see other runs");
                 Map<String, Object> r = ref == null ? null : db.one("SELECT bot_path FROM runs WHERE id = ?", ref);
-                if (r == null || !cr.folders.mayView(as, (String) r.get("bot_path"))) throw new OoaException("CR.NOT_FOUND", "There is no run '" + ref + "' that " + as.username() + " may see", "Check the run id in Agent Activity; you see only runs you started or may manage.");
+                if (r == null || !cr.folders.mayView(as, (String) r.get("bot_path"))) throw new OoaException("CR.NOT_FOUND", "There is no run '" + ref + "' that " + as.username() + " may see", "Check the run id in Agent activity; you see only runs you started or may manage.");
                 if (rootRun(ref).equals(rootRun(runId))) throw new OoaException("CR.BAD_INPUT", "A run cannot wait for itself");
             }
             case "callback" -> {
                 Map<String, Object> w = ref == null ? null : db.one("SELECT * FROM run_waits WHERE id = ? AND kind = 'callback'", ref);
                 if (w == null || !runId.equals(w.get("run_id"))) throw new OoaException("CR.NOT_FOUND", "There is no callback '" + ref + "' of this run", "Make one with Create callback URL in this run.");
-                if (!"waiting".equals(w.get("status"))) throw new OoaException("CR.CONFLICT", "That callback is " + w.get("status"), "Reload Agent Activity: the run has moved on, so this action no longer applies.");
+                if (!"waiting".equals(w.get("status"))) throw new OoaException("CR.CONFLICT", "That callback is " + w.get("status"), "Reload Agent activity: the run has moved on, so this action no longer applies.");
                 db.update("UPDATE run_waits SET step_id = ?, saved_values = ?, timeout_at = ?, pool_id = ?, device_id = ? WHERE id = ? AND status = 'waiting'",
                     step, values, timeoutAt, poolId, run.get("device_id"), ref);
                 cr.audit.record(actor, "run.suspend", "run", runId, Map.of("wait", ref, "kind", kind), "ok", null);
@@ -267,7 +267,7 @@ public final class RunWaits {
         // the lookup is by hash; the hashes are compared again in constant time
         if (w == null || !MessageDigest.isEqual(hash.getBytes(StandardCharsets.US_ASCII), String.valueOf(w.get("token_hash")).getBytes(StandardCharsets.US_ASCII)))
             throw notFound("Callback");
-        if (!"waiting".equals(w.get("status")) || w.get("resume_at") != null) throw new OoaException("CR.CONFLICT", "This callback was already used, or its run no longer waits", "Reload Agent Activity: the run has moved on, so this action no longer applies.");
+        if (!"waiting".equals(w.get("status")) || w.get("resume_at") != null) throw new OoaException("CR.CONFLICT", "This callback was already used, or its run no longer waits", "Reload Agent activity: the run has moved on, so this action no longer applies.");
         if (body.length > MAX_CALLBACK_BODY) throw new OoaException("CR.TOO_LARGE", "A callback body is at most 64 KB", "Send a callback body of at most 64 KB.");
         String text = new String(body, StandardCharsets.UTF_8);
         Object parsed;
@@ -275,7 +275,7 @@ public final class RunWaits {
         catch (IllegalArgumentException e) { throw new OoaException("CR.BAD_JSON", "The callback body is not valid JSON", "Send the callback body as JSON."); }
         Map<String, Object> result = parsed instanceof Map<?, ?> m ? new LinkedHashMap<>(cast(m)) : new LinkedHashMap<>(Map.of("value", parsed == null ? "" : parsed));
         if (db.update("UPDATE run_waits SET payload = ?, resume_at = ? WHERE id = ? AND status = 'waiting' AND resume_at IS NULL", JsonLite.write(result), now(), w.get("id")) != 1)
-            throw new OoaException("CR.CONFLICT", "This callback was already used", "Reload Agent Activity: the run has moved on, so this action no longer applies.");
+            throw new OoaException("CR.CONFLICT", "This callback was already used", "Reload Agent activity: the run has moved on, so this action no longer applies.");
         cr.audit.record("callback", "run.callback", "run", (String) w.get("run_id"), Map.of("callback", w.get("id"), "bytes", body.length), "ok", ip);
         if (cr.cluster.isLeader()) Thread.ofVirtual().start(() -> { try { tick(); } catch (RuntimeException ignored) { /* the clock tries again */ } });
         return Map.of("accepted", true);
@@ -471,7 +471,7 @@ public final class RunWaits {
         r.putIfAbsent("resumed_by_user", by.username());
         if (JsonLite.write(r).length() > MAX_PAYLOAD) throw new OoaException("CR.BAD_INPUT", "The result is larger than 100,000 characters");
         String next = resume(w, answer(w, false, r), by.username(), ip);
-        if (next == null) throw new OoaException("CR.CONFLICT", "The run no longer waits", "Reload Agent Activity: the run has moved on, so this action no longer applies.");
+        if (next == null) throw new OoaException("CR.CONFLICT", "The run no longer waits", "Reload Agent activity: the run has moved on, so this action no longer applies.");
         return Map.of("run_id", next);
     }
 
@@ -496,7 +496,7 @@ public final class RunWaits {
     private Map<String, Object> waitFor(User by, String waitId) {
         Map<String, Object> w = db.one("SELECT * FROM run_waits WHERE id = ? AND step_id IS NOT NULL", waitId);
         if (w == null || !cr.folders.mayView(by, (String) w.get("bot_path"))) throw notFound("Wait");
-        if (!"waiting".equals(w.get("status"))) throw new OoaException("CR.CONFLICT", "The run no longer waits (" + w.get("status") + ")", "Reload Agent Activity: the run has moved on, so this action no longer applies.");
+        if (!"waiting".equals(w.get("status"))) throw new OoaException("CR.CONFLICT", "The run no longer waits (" + w.get("status") + ")", "Reload Agent activity: the run has moved on, so this action no longer applies.");
         return w;
     }
 

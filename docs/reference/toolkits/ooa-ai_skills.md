@@ -1,20 +1,20 @@
-# Prompt Skills
+# Prompt skills
 
-Toolkit `ooa.ai_skills`, version 1.0.0. Run saved, reusable prompt templates (Prompt Skills) with your values.
+Toolkit `ooa.ai_skills`, version 1.0.0. Run saved, reusable prompt templates (Prompt skills) with your values.
 
 [All toolkits](README.md)
 
 ## Contents
 
-- **Prompt Skills**: List Prompt Skills, Run Prompt Skill
+- **Prompt skills**: List Prompt skills, Run Prompt Skill
 
-## Prompt Skills
+## Prompt skills
 
-### List Prompt Skills
+### List Prompt skills
 
 `ooa.ai_skills/list` (action)
 
-List the Prompt Skills this run can use (from One CommandCenter and the workspace) with their descriptions.
+List the Prompt skills this run can use (from One CommandCenter and the workspace) with their descriptions.
 
 No settings.
 

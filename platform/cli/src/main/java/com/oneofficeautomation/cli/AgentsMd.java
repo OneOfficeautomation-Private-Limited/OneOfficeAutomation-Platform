@@ -75,7 +75,7 @@ final class AgentsMd {
 
                 - An agent is one file whose name ends in `.flow.json`, in any folder. The folder is only for order.
                 - Other items: forms `*.form.json`, workflows `*.process.json`, document types `*.doc.json`, object
-                  repositories `*.objects.json`, Prompt Skills `ai-skills/*.json`, and scripts (`.py`, `.ps1`, `.vbs`, `.js`).
+                  repositories `*.objects.json`, Prompt skills `ai-skills/*.json`, and scripts (`.py`, `.ps1`, `.vbs`, `.js`).
                 - Folders and files starting with a dot (`.ooa`, `.trash`) belong to Studio. Do not change them.
                 - A folder's `README.md` shows above its list in Studio: use it to say what the folder's agents are for.
 

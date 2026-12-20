@@ -16,7 +16,7 @@
     <Property Id="MODE_UI" Value="Express" />
     <Property Id="DB_KIND" Value="builtin" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
-    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Next steps: open One CommandCenter at https://this-computer:8720 (set up HTTPS first with bin\ooa.bat tls). A SQL Server account with a password: run Install.cmd -DbServer ... or bin\ooa.bat db set-password, then db init. Runners: Runner Machines &gt; Register a runner, or Download the runner installer." />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Next steps: open One CommandCenter at https://this-computer:8720 (set up HTTPS first with bin\ooa.bat tls). A SQL Server account with a password: run Install.cmd -DbServer ... or bin\ooa.bat db set-password, then db init. Runners: Runner machines &gt; Register a runner, or Download the runner installer." />
 
     <UI Id="OoaWizard">
       <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
@@ -166,7 +166,7 @@
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="260" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Runner" />
-        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="The One CommandCenter it works for, and a key from Runner Machines &gt; Register a runner." />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="The One CommandCenter it works for, and a key from Runner machines &gt; Register a runner." />
         <Control Id="UrlLabel" Type="Text" X="20" Y="54" Width="95" Height="12" Text="One CommandCenter:" />
         <Control Id="Url" Type="Edit" X="120" Y="52" Width="235" Height="15" Property="URL" />
         <Control Id="KeyLabel" Type="Text" X="20" Y="74" Width="95" Height="12" Text="Registration key:" />

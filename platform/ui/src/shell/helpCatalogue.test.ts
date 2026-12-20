@@ -12,7 +12,7 @@ describe("help links (13 Nov 2026 round 3, item 6)", () => {
     expect(helpLinks("page:devices")).toEqual({
       doc: DEFAULT_DOCS_BASE + "go?k=page%3Adevices&v=1.0.0-dev&kind=doc",
       video: DEFAULT_DOCS_BASE + "go?k=page%3Adevices&v=1.0.0-dev&kind=video" });
-    expect(helpLinks("page:devices", "Runner Machines").video).toBe(DEFAULT_DOCS_BASE + "go?k=page%3Adevices&v=1.0.0-dev&kind=video&t=Runner+Machines");
+    expect(helpLinks("page:devices", "Runner machines").video).toBe(DEFAULT_DOCS_BASE + "go?k=page%3Adevices&v=1.0.0-dev&kind=video&t=Runner+machines");
     expect(errorLink("RUN.INPUT_MISSING")).toBe(DEFAULT_DOCS_BASE + "go?k=error%3ARUN.INPUT_MISSING&v=1.0.0-dev&kind=doc");
     setHelpConfig({ version: "1.0.0", docs_base: "https://intranet.example.com/ooa-docs", links: { "page:schedules": { video: "https://youtu.be/abc" } } });
     expect(helpLinks("page:activity").doc).toBe("https://intranet.example.com/ooa-docs/go?k=page%3Aactivity&v=1.0.0&kind=doc");   // a company's own copy has /go/ too
