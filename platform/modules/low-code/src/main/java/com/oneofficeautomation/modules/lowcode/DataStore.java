@@ -145,28 +145,28 @@ public final class DataStore {
         switch ((String) f.get("type")) {
             case "number" -> {
                 if (v instanceof Number x) return new BigDecimal(x.toString());
-                try { return new BigDecimal(String.valueOf(v).trim()); } catch (NumberFormatException e) { throw new OoaException("DATA.BAD_VALUE", n + " is a number, not '" + v + "'", "Give a value of the type the message names."); }
+                try { return new BigDecimal(String.valueOf(v).trim()); } catch (NumberFormatException e) { throw new OoaException("DATA.BAD_VALUE", n + " is a number, not '" + v + "'", "Give a value of the type the message names.", false, Map.of("field", n)); }
             }
             case "boolean" -> {
                 if (v instanceof Boolean x) return x;
                 String s = String.valueOf(v).trim().toLowerCase(Locale.ROOT);
                 if (List.of("true", "yes", "1").contains(s)) return true;
                 if (List.of("false", "no", "0").contains(s)) return false;
-                throw new OoaException("DATA.BAD_VALUE", n + " is yes or no, not '" + v + "'", "Give a value of the type the message names.");
+                throw new OoaException("DATA.BAD_VALUE", n + " is yes or no, not '" + v + "'", "Give a value of the type the message names.", false, Map.of("field", n));
             }
             case "date" -> {
                 String s = String.valueOf(v).trim();
                 try { return LocalDate.parse(s.length() > 10 ? s.substring(0, 10) : s).toString(); }
-                catch (DateTimeParseException e) { throw new OoaException("DATA.BAD_VALUE", n + " is a date (yyyy-MM-dd), not '" + v + "'", "Give a value of the type the message names."); }
+                catch (DateTimeParseException e) { throw new OoaException("DATA.BAD_VALUE", n + " is a date (yyyy-MM-dd), not '" + v + "'", "Give a value of the type the message names.", false, Map.of("field", n)); }
             }
             case "choice" -> {
                 String s = String.valueOf(v).trim();
-                if (!((List<Object>) f.get("choices")).contains(s)) throw new OoaException("DATA.BAD_VALUE", n + " is one of " + f.get("choices") + ", not '" + s + "'", "Give a value of the type the message names.");
+                if (!((List<Object>) f.get("choices")).contains(s)) throw new OoaException("DATA.BAD_VALUE", n + " is one of " + f.get("choices") + ", not '" + s + "'", "Give a value of the type the message names.", false, Map.of("field", n));
                 return s;
             }
             default -> {
                 String s = v instanceof Map || v instanceof List ? JsonLite.write(v) : String.valueOf(v);
-                if (s.length() > 10_000) throw new OoaException("DATA.BAD_VALUE", n + " is up to 10,000 characters", "Give a value of the type the message names.");
+                if (s.length() > 10_000) throw new OoaException("DATA.BAD_VALUE", n + " is up to 10,000 characters", "Give a value of the type the message names.", false, Map.of("field", n));
                 return s;
             }
         }
@@ -187,11 +187,11 @@ public final class DataStore {
         }
         for (Map<String, Object> f : fs) {
             Object v = data.get(f.get("name"));
-            if (Boolean.TRUE.equals(f.get("required")) && v == null) throw new OoaException("DATA.REQUIRED", "The field " + f.get("name") + " is required", "Fill in the field the message names.");
+            if (Boolean.TRUE.equals(f.get("required")) && v == null) throw new OoaException("DATA.REQUIRED", "The field " + f.get("name") + " is required", "Fill in the field the message names.", false, Map.of("field", f.get("name")));
             if (Boolean.TRUE.equals(f.get("unique")) && v != null)
                 for (Map<String, Object> other : all(entity))
                     if (!other.get("id").equals(recordId) && String.valueOf(v).equalsIgnoreCase(String.valueOf(((Map<String, Object>) other.get("data")).get(f.get("name")))))
-                        throw new OoaException("DATA.DUPLICATE", "Another record already has " + f.get("name") + " " + v, "Record " + other.get("id"));
+                        throw new OoaException("DATA.DUPLICATE", "Another record already has " + f.get("name") + " " + v, "Record " + other.get("id"), false, Map.of("field", f.get("name"), "record", other.get("id")));
         }
         if (JsonLite.write(data).length() > 100_000) throw new OoaException("DATA.TOO_LARGE", "A record is up to 100,000 characters", "Store less in one record or file, or put large files in a share.");
         return data;
