@@ -113,6 +113,83 @@
       ],
       "port": 8730,
       "cwd": "C:/OOA/OneOfficeAutomation-Platform/.claude/worktrees/oneofficeautomation-platform-connect-030d24/platform"
+    },
+    {
+      "name": "s1-commandcenter",
+      "runtimeExecutable": "C:\\OOA\\OneOfficeAutomation-Platform\\.claude\\worktrees\\studio-s1\\platform\\cli\\build\\install\\ooa\\bin\\ooa.bat",
+      "runtimeArgs": [
+        "control-room",
+        "--port",
+        "8791",
+        "--data",
+        "C:\\OOA\\ooa-s1-test\\data"
+      ],
+      "port": 8791
+    },
+    {
+      "name": "s1-studio",
+      "runtimeExecutable": "C:\\OOA\\OneOfficeAutomation-Platform\\.claude\\worktrees\\studio-s1\\platform\\cli\\build\\install\\ooa\\bin\\ooa.bat",
+      "runtimeArgs": [
+        "studio",
+        "--port",
+        "8712",
+        "--workspace",
+        "C:\\OOA\\ooa-s1-test\\workspace",
+        "--url",
+        "http://localhost:8791"
+      ],
+      "port": 8712
+    },
+    {
+      "name": "s1-check",
+      "runtimeExecutable": "C:\\OOA\\OneOfficeAutomation-Platform\\.claude\\worktrees\\studio-s1\\platform\\cli\\build\\install\\ooa\\bin\\ooa.bat",
+      "runtimeArgs": [
+        "control-room",
+        "--port",
+        "8792",
+        "--data",
+        "C:\\Users\\virup\\AppData\\Local\\Temp\\claude\\s\\019803334437\\scratchpad\\s1-check-data"
+      ],
+      "port": 8792
+    },
+    {
+      "name": "docs-dist",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/OOA/OneOfficeAutomation-Docs/node_modules/@docusaurus/core/bin/docusaurus.mjs",
+        "serve",
+        "C:/OOA/OneOfficeAutomation-Docs/apps/docs",
+        "--dir",
+        "dist",
+        "--port",
+        "3200",
+        "--no-open"
+      ],
+      "port": 3200
+    },
+    {
+      "name": "n1-commandcenter",
+      "runtimeExecutable": "C:\\OOA\\OneOfficeAutomation-Platform\\.claude\\worktrees\\platform-hostinger-setup-54da22\\platform\\cli\\build\\install\\ooa\\bin\\ooa.bat",
+      "runtimeArgs": [
+        "control-room",
+        "--port",
+        "8793",
+        "--data",
+        "C:\\Users\\virup\\AppData\\Local\\Temp\\claude\\s\\019803334437\\scratchpad\\n1fresh"
+      ],
+      "port": 8793
+    },
+    {
+      "name": "batch-studio",
+      "runtimeExecutable": "C:\\OOA\\OneOfficeAutomation-Platform\\.claude\\worktrees\\platform-hostinger-setup-54da22\\platform\\cli\\build\\install\\ooa\\bin\\ooa.bat",
+      "runtimeArgs": [
+        "studio",
+        "--port",
+        "8794",
+        "--workspace",
+        "C:\\Users\\virup\\AppData\\Local\\Temp\\claude\\s\\019803334437\\scratchpad\\studio-ws"
+      ],
+      "port": 8794
     }
   ]
 }
