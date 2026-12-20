@@ -6,11 +6,6 @@
 .cc-app-out div { display: contents; }
 .cc-app-out dt { font-weight: 600; }
 .cc-app-out dd { margin: 0; overflow-wrap: anywhere; }
-.cc-app-design { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
-.cc-app-design > li { border: 1px solid var(--ui-border); border-radius: 4px; padding: 8px; }
-/* RU-075: the part being worked on (new parts go after it), and the Add bar kept in view while the dialog scrolls */
-.cc-app-design > li.is-working { border-color: var(--ui-accent); box-shadow: inset 3px 0 0 var(--ui-accent); }
-.cc-app-add { position: sticky; bottom: -18px; z-index: 1; background: var(--ui-bg); border-top: 1px solid var(--ui-border); padding: 8px 0; flex-wrap: wrap; }
 .cc-embed { min-height: 100vh; background: var(--ui-bg); }
 
 /* Build > Apps list (A4, A13): the Actions column stays in view if the list scrolls sideways (the description takes the free width: cc-fill) */
@@ -29,3 +24,44 @@
 .cc-app-changes { margin: 4px 0 0; padding-left: 20px; }
 .cc-app-changes li { margin: 2px 0; }
 .cc-app-cmp select { width: auto; min-width: 180px; }
+
+/* A7: the app builder in three panes: pages and parts | the page as its users see it | settings */
+.cc-appb { display: flex; flex-direction: column; height: calc(100vh - 96px); min-height: 520px; padding: 0; }
+.cc-appb-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--ui-border); }
+.cc-appb .cc-appb-head h1 { margin: 0; font-size: 17px; }
+.cc-appb-tag { font-size: 12px; border: 1px solid #9a5b00; color: #7a4700; border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.cc-appb-head select { width: auto; }
+.cc-appb-body { flex: 1; display: flex; min-height: 0; }
+.cc-appb-left { width: 230px; flex: none; border-right: 1px solid var(--ui-border); padding: 4px 10px 10px; overflow: auto; }
+.cc-appb-right { width: 320px; flex: none; border-left: 1px solid var(--ui-border); display: flex; flex-direction: column; min-height: 0; }
+:root .cc-main .cc-appb .cc-appb-h, .cc-appb-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ui-text-2, #353e4c); margin: 10px 0 4px; }
+:root .cc-main .cc-appb .cc-appb-h2, .cc-appb-h2 { font-size: 14px; font-weight: 700; margin: 0; color: var(--ui-text, #17202b); }
+.cc-appb-note { font-size: 12px; margin: 0 0 4px; color: var(--ui-text-2, #353e4c); }
+.cc-appb-list { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 3px; }
+.cc-appb-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 3px 8px; border: 1px solid var(--ui-divider, #d5dae1);
+  border-radius: 6px; font-size: 13px; background: var(--ui-bg); color: var(--ui-text, #17202b); cursor: pointer; overflow-wrap: anywhere; }
+.cc-appb-item:hover { border-color: #7d8797; }
+.cc-appb-item[aria-current] { background: #e3edfb; border-color: #174ba6; color: #0f3478; font-weight: 600; }
+.cc-appb-item:focus-visible, .cc-appb-tabs button:focus-visible, .cc-appb-tools button:focus-visible { outline: 2px solid var(--ui-focus, #1F74C9); outline-offset: 1px; }
+.cc-appb-grip { color: #4b5565; cursor: grab; user-select: none; }
+.cc-appb-mid { flex: 1; min-width: 0; background: #eef1f5; padding: 16px; overflow: auto; }
+.cc-appb-canvas { max-width: 760px; margin: 0 auto; background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 8px; padding: 22px; display: flex; flex-direction: column; gap: 12px; min-height: 160px; }
+.cc-appb-canvas.is-phone { max-width: 390px; }
+.cc-appb-part { position: relative; border-radius: 4px; padding: 2px 4px; outline: 1px dashed transparent; outline-offset: 2px; }
+.cc-appb-part:hover { outline-color: #7d8797; }
+.cc-appb-part.is-chosen { outline: 2px solid #174ba6; }
+.cc-appb-part > p, .cc-appb-part h2 { margin: 2px 0; }
+.cc-appb-tools { position: absolute; top: -12px; right: 4px; display: flex; gap: 2px; background: #174ba6; border-radius: 6px; padding: 2px; z-index: 1; }
+.cc-appb-tools button { all: unset; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; cursor: pointer; }
+.cc-appb-tools button:hover { background: #0f3478; }
+.cc-appb-tools button:disabled { opacity: .55; cursor: default; }
+.cc-appb-tools .cc-appb-grip { color: #fff; padding: 3px 6px; }
+.cc-appb-drop { border-top: 2px dashed #174ba6; margin: 8px 0; position: relative; }
+.cc-appb-drop span { position: absolute; left: 0; top: -11px; background: #174ba6; color: #fff; font-size: 11px; border-radius: 9px; padding: 2px 8px; }
+.cc-appb-ghost { border: 1px dashed #7d8797; border-radius: 6px; padding: 8px; font-size: 13px; color: #353e4c; }
+.cc-appb-tabs { display: flex; border-bottom: 1px solid var(--ui-border); }
+.cc-appb-tabs button { all: unset; flex: 1; text-align: center; height: 34px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ui-text, #17202b); border-bottom: 3px solid transparent; }
+.cc-appb-tabs button[aria-selected="true"] { border-bottom-color: #174ba6; color: #0f3478; }
+.cc-appb-panel { padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.cc-appb-panel .cc-grid2 { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.cc-appb-head .cc-app-pubnote { max-width: 420px; }

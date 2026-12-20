@@ -10,7 +10,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A5 and A6 done, see 1.2. No PR yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page, A1-A7 done, see 1.2. No PR yet. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
@@ -60,7 +60,13 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
     (diffDefinitions: pages and parts added, removed, changed with the settings, moved), Restore (publishes it again as
     the next version). Tests 23/23 low-code, 907/907 UI; checked in the browser (save draft, preview, publish with a
     note, compare, restore).
-- Not started (UI): A7 (canvas first), A8-A10 field and button settings, A11
+  - A7 (done 20 Dec, layout B picked on the canvas https://claude.ai/artifact/Lh2Z8PK24rDpPViPNsDBTf): the builder is a page of
+    three panes. Left: pages, "Add a part" (drag onto the page, or click to add after the chosen part; find box) and the
+    parts on this page. Middle: the page as its users see it (computer or phone width); click a part to choose it; its
+    toolbar has drag, up, down, Copy, Delete; a "Drop here" line shows where a dragged part lands. Right: tabs Part
+    (the chosen part's settings), Page (title, remove), App (name, description, folder, who may use it). Undo/Redo
+    (typing in one box within a second is one step). The old "Place" select is gone. Tests 23/23 low-code, 907/907 UI.
+- Not started (UI): A8-A10 field and button settings, A11
   records options, A12 access picker, A13 folders tree, A14 export/import/versions/usage menu items, A15 embed
   settings, A16 "My apps" under Run, A17 start choices, A18-A22, A25.
 

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createEvent, act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { CrApi, type CrUser } from "../../api/cr";
 import { HelpProvider } from "../../components";
@@ -64,10 +64,10 @@ describe("Apps", () => {
     const { api, calls } = server();
     render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", { name: "New app" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Requests" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Text" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Agent runners" }));
+    fireEvent.click(within(within(dialog).getByRole("group", { name: "Add a part" })).getByRole("button", { name: "Text" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish" })); });
     const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { name: string; audience: string[]; definition: { pages: { components: { kind: string }[] }[] } };
@@ -85,18 +85,37 @@ describe("Apps", () => {
     expect(heads).toEqual(["Customer", "Credit limit"]);
   });
 
-  it("adds a new part after the part being worked on, or where Place says (RU-075)", async () => {
+  it("adds a new part after the chosen part, or where it is dropped; moves, copies, deletes and undoes (RU-075, A7)", async () => {
     const { api, calls } = server();
     render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", { name: "New app" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Requests" } });
-    const parts = within(dialog).getByRole("list", { name: "Components" });
-    fireEvent.focus(within(parts).getAllByLabelText("Text")[0]);          // working on the heading
-    fireEvent.click(within(dialog).getByRole("button", { name: "Text" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Field" })); // follows the new text
-    fireEvent.change(within(dialog).getByLabelText("Place"), { target: { value: "top" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Heading" }));
+    const outline = within(dialog).getByRole("list", { name: "Parts on this page" });
+    const palette = within(dialog).getByRole("group", { name: "Add a part" });
+    fireEvent.click(within(outline).getByRole("button", { name: "Heading Request" }));   // working on the heading
+    expect(within(dialog).getByRole("tab", { name: "Part" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(within(palette).getByRole("button", { name: "Text" }));
+    fireEvent.click(within(palette).getByRole("button", { name: "Field" }));   // follows the new text
+    // a heading dragged from the left and dropped above the first part
+    const page = within(dialog).getByRole("region", { name: "The page as its users see it" });
+    const dt = { types: ["application/x-ooa-app-part"], getData: (t: string) => t === "application/x-ooa-app-part" ? "heading" : "", setData: () => {}, setDragImage: () => {} };
+    const first = within(page).getByRole("group", { name: "Heading Request" });
+    const over = createEvent.dragOver(first, { dataTransfer: dt });
+    Object.defineProperty(over, "clientY", { value: -5 });   // above the middle of the first part (jsdom has no DragEvent position)
+    fireEvent(first, over);
+    expect(within(page).getByText("Drop here")).toBeTruthy();
+    fireEvent.drop(page, { dataTransfer: dt });
+    // Copy then Delete the new heading, Undo the delete, then Undo the copy: back to one new heading
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove heading3" }));
+    expect(within(outline).getAllByRole("button").map((b) => b.textContent)).toEqual(["Heading New heading", "Heading Request", "Text New text", "Field New field", "Field Customer", "Button Submit", "Result"]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+    expect(within(outline).getAllByRole("button")).toHaveLength(8);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+    expect(within(outline).getAllByRole("button")).toHaveLength(7);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Redo" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish" })); });
     const post = calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { definition: { pages: { components: { id: string }[] }[] } };
@@ -107,8 +126,9 @@ describe("Apps", () => {
     const { api, calls } = server();
     render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("region", { name: "New app" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Requests" } });
+    fireEvent.click(within(within(dialog).getByRole("list", { name: "Parts on this page" })).getByRole("button", { name: "Button Submit" }));
     fireEvent.change(within(dialog).getByLabelText("Does"), { target: { value: "run_agent" } });
     const runsOn = await within(dialog).findByLabelText("Runs on") as HTMLSelectElement;
     await screen.findByRole("option", { name: "PRABHU" });
@@ -189,7 +209,7 @@ describe("Apps", () => {
       fireEvent.change(name, { target: { value: "Credit check India" } });
       await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Copy and open" })); });
       expect(calls.find((c) => c.url === "/api/apps/app_2/duplicate")!.body).toEqual({ name: "Credit check India" });
-      expect(await screen.findByRole("dialog", { name: "App Credit check India" })).toBeTruthy();
+      expect(await screen.findByRole("region", { name: "App Credit check India" })).toBeTruthy();
       expect(notices).toContain("Made the draft Credit check India. Change it, then publish.");
     });
 
@@ -280,13 +300,13 @@ describe("Apps", () => {
       const notices: string[] = [];
       render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={(t) => notices.push(t)} /></HelpProvider>);
       await menu("Edit");
-      const dialog = await screen.findByRole("dialog", { name: "App Orders" });
+      const dialog = await screen.findByRole("region", { name: "App Orders" });
       expect(within(dialog).getByText(/You are changing a draft. People using the app still see version 2/)).toBeTruthy();
-      expect(within(dialog).getByDisplayValue("Amount")).toBeTruthy();   // the draft's pages, not version 2's
+      expect(within(dialog).getByRole("group", { name: "Field Amount" })).toBeTruthy();   // the draft's pages, not version 2's
       await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save draft" })); });
       expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ draft: true });
       expect(notices).toContain("Saved the draft of Orders.");
-      expect(screen.getByRole("dialog", { name: "App Orders" })).toBeTruthy();   // stays open
+      expect(screen.getByRole("region", { name: "App Orders" })).toBeTruthy();   // stays open
       fireEvent.click(within(dialog).getByRole("button", { name: "Publish…" }));
       fireEvent.change(within(dialog).getByLabelText("What changed"), { target: { value: "Added Amount" } });
       await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Publish as version 3" })); });

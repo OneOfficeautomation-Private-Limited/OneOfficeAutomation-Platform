@@ -90,6 +90,9 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
   if (open) return <AppView key={open + (preview ? ":draft" : "")} api={api} appId={open} draft={preview} initialPage={addressQuery().get("app_page") ?? undefined}
     onPage={(p) => setAddressKeys("apps", { app_page: p })} backLabel={backToBuilder ? "← Back to the builder" : undefined}
     onBack={() => { const id = open; const back = backToBuilder; setBackToBuilder(false); openApp(null); if (back) edit(id); }} />;
+  // A7: the builder is a page of its own (three panes), in place of the list
+  if (editing) return <AppDesigner api={api} app={editing === "new" ? null : editing} onClose={() => { setEditing(null); load(); }} onSaved={(t) => { onNotice(t); setEditing(null); load(); }}
+    onNotice={onNotice} onPreview={(id) => { setEditing(null); setBackToBuilder(true); openApp(id, true); }} />;
   const remove = (a: AppInfo) => api.deleteApp(a.id).then(() => { onNotice("Deleted the app " + a.name + "."); setDeleting(null); load(); }, (e) => { setDeleting(null); setError(message(e)); });
   const onSort = (k: SortKey, d: boolean) => filters.set({ sort: k, desc: d ? "1" : "" });
   const cols = maker ? 8 : 7;
@@ -159,8 +162,6 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
       {embeds && <EmbedLinks api={api} app={embeds} onClose={() => setEmbeds(null)} onNotice={onNotice} />}
       {copying && <CopyApp api={api} app={copying} onClose={() => setCopying(null)} onDone={(made) => { setCopying(null); onNotice("Made the draft " + made.name + ". Change it, then publish."); load(); setEditing(made); }} />}
       {versions && <AppVersions api={api} app={versions} onClose={() => setVersions(null)} onRestored={(t) => { onNotice(t); setVersions(null); load(); }} />}
-      {editing && <AppDesigner api={api} app={editing === "new" ? null : editing} onClose={() => { setEditing(null); load(); }} onSaved={(t) => { onNotice(t); setEditing(null); load(); }}
-        onNotice={onNotice} onPreview={(id) => { setEditing(null); setBackToBuilder(true); openApp(id, true); }} />}
     </section>
   );
 }
@@ -311,41 +312,75 @@ function AppRecords({ api, appId, c, labels, stamp, draft }: { api: AppApi; appI
 }
 
 const newId = (kind: string, taken: Set<string>) => { let i = 1; while (taken.has(kind + i)) i++; return kind + i; };
+/** A part in words for the builder's lists: "Field Amount", "Button Ask for the check". */
+const partLabel = (c: AppComponent) => c.kind === "result" ? "Result" : (KIND_LABEL[c.kind] ?? c.kind) + " " + (c.label || c.title || c.text?.slice(0, 40) || c.name || c.entity || c.id);
+const DRAG_NEW = "application/x-ooa-app-part";
+const DRAG_MOVE = "application/x-ooa-app-move";
 
-/** Making or changing an app: name, audience, pages and their components in order. */
+/**
+ * A7: the app builder in three panes. Left: pages, the parts to add (drag onto the page, or click to add after the
+ * chosen part) and the parts on this page. Middle: the page as its users will see it; click a part to choose it, drag
+ * it to move it. Right: the settings of the chosen part, the page and the app.
+ */
 function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api: CrApi; app: AppInfo | null; onClose: () => void; onSaved: (t: string) => void;
   onNotice: (t: string) => void; onPreview: (id: string) => void }) {
-  // A6: the app's id once its first draft is saved; whether the pages differ from what was last saved
+  // A6: the app's id once its first draft is saved
   const [savedId, setSavedId] = useState<string | null>(app?.id ?? null);
   const [hasDraft, setHasDraft] = useState(!!app?.draft_shown);
   const [publishing, setPublishing] = useState<string | null>(null);   // the note while the Publish box is open
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [v, setV] = useState({ name: app?.name ?? "", description: app?.description ?? "", audience: app?.audience ?? [], folder: app?.folder ?? "" });
-  const [def, setDef] = useState<AppDefinition>(app?.definition ?? { pages: [{ id: "main", title: "Main", components: [
+  const [def, setDefNow] = useState<AppDefinition>(app?.definition ?? { pages: [{ id: "main", title: "Main", components: [
     { id: "heading1", kind: "heading", text: "Request" }, { id: "input1", kind: "input", name: "customer", label: "Customer", type: "text", required: true },
     { id: "button1", kind: "button", label: "Submit", action: { kind: "create_record", entity: "", values: { customer: "{customer}" } } }, { id: "result1", kind: "result" }] }] });
-  const [pageIdx, setPageIdx] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const page = def.pages[pageIdx];
-  const ids = useMemo(() => new Set(def.pages.flatMap((p) => p.components.map((c) => c.id))), [def]);
-  const setPageComps = (comps: AppComponent[]) => setDef({ pages: def.pages.map((p, i) => i === pageIdx ? { ...p, components: comps } : p) });
-  const setComp = (i: number, c: AppComponent) => setPageComps(page.components.map((x, j) => j === i ? c : x));
-  const move = (i: number, d: number) => { const l = [...page.components]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x); setPageComps(l); };
-  // RU-075: a new part goes after the part being worked on (the one last clicked or typed in), or where "Place" says;
-  // the end only when no part is chosen. The new part then becomes the one worked on, so parts added in a row stay in order.
-  const [place, setPlace] = useState<string>("end");
-  const after = page.components.findIndex((c) => "after:" + c.id === place);
-  const at = place === "top" ? 0 : after >= 0 ? after + 1 : page.components.length;
-  const placeValue = place === "top" || after >= 0 ? place : "end";
-  const add = (kind: string) => {
-    const made = { id: newId(kind, ids), kind, ...(kind === "input" ? { name: newId("field", new Set(page.components.map((c) => c.name ?? ""))), type: "text" } : {}),
-      ...(kind === "button" ? { label: "Go", action: { kind: "run_agent", agent: "", inputs: {} } } : {}) } as AppComponent;
-    const l = [...page.components];
-    l.splice(at, 0, made);
-    setPageComps(l);
-    setPlace("after:" + made.id);
+  // Undo and Redo: the pages as they were; typing in the settings within a second of the last key is one step
+  const [hist, setHist] = useState<{ past: AppDefinition[]; future: AppDefinition[]; at: number }>({ past: [], future: [], at: 0 });
+  const setDef = (d: AppDefinition, typing = false) => {
+    const now = Date.now();
+    setHist((h) => ({ past: typing && now - h.at < 1000 && h.past.length ? h.past : [...h.past.slice(-49), def], future: [], at: typing ? now : 0 }));
+    setDefNow(d);
   };
+  const undo = () => { const p = hist.past[hist.past.length - 1]; if (!p) return; setHist({ past: hist.past.slice(0, -1), future: [def, ...hist.future], at: 0 }); setDefNow(p); };
+  const redo = () => { const f = hist.future[0]; if (!f) return; setHist({ past: [...hist.past, def], future: hist.future.slice(1), at: 0 }); setDefNow(f); };
+  const [pageIdx, setPageIdx] = useState(0);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [tab, setTab] = useState<"part" | "page" | "app">(app ? "part" : "app");
+  const [width, setWidth] = useState<"desktop" | "phone">("desktop");
+  const [find, setFind] = useState("");
+  const [drop, setDrop] = useState<number | null>(null);   // where a dragged part would land
+  const [error, setError] = useState<string | null>(null);
+  const page = def.pages[Math.min(pageIdx, def.pages.length - 1)];
+  const ids = useMemo(() => new Set(def.pages.flatMap((p) => p.components.map((c) => c.id))), [def]);
+  const chosenIdx = page.components.findIndex((c) => c.id === chosen);
+  const setPageComps = (comps: AppComponent[], typing = false) => setDef({ pages: def.pages.map((p) => p === page ? { ...p, components: comps } : p) }, typing);
+  const setComp = (i: number, c: AppComponent) => setPageComps(page.components.map((x, j) => j === i ? c : x), true);
+  const choose = (id: string | null) => { setChosen(id); if (id) setTab("part"); };
+  const moveTo = (from: number, to: number) => {
+    const l = [...page.components]; const [x] = l.splice(from, 1); l.splice(to > from ? to - 1 : to, 0, x); setPageComps(l);
+  };
+  const made = (kind: string): AppComponent => ({ id: newId(kind, ids), kind, ...(kind === "input" ? { name: newId("field", new Set(page.components.map((c) => c.name ?? ""))), label: "New field", type: "text" } : {}),
+    ...(kind === "heading" ? { text: "New heading" } : {}), ...(kind === "text" ? { text: "New text" } : {}),
+    ...(kind === "button" ? { label: "Go", action: { kind: "run_agent", agent: "", inputs: {} } } : {}) } as AppComponent);
+  /** RU-075: a new part goes where it is dropped, else after the chosen part, else at the end; it becomes the chosen part. */
+  const add = (kind: string, at?: number) => {
+    const c = made(kind); const l = [...page.components];
+    l.splice(at ?? (chosenIdx >= 0 ? chosenIdx + 1 : l.length), 0, c);
+    setPageComps(l); choose(c.id);
+  };
+  const copy = (i: number) => { const c = { ...structuredClone(page.components[i]), id: newId(page.components[i].kind, ids) }; const l = [...page.components]; l.splice(i + 1, 0, c); setPageComps(l); choose(c.id); };
+  const remove = (i: number) => { setPageComps(page.components.filter((_, j) => j !== i)); setChosen(null); };
+  const onDropAt = (e: React.DragEvent, at: number) => {
+    e.preventDefault(); setDrop(null);
+    const kind = e.dataTransfer.getData(DRAG_NEW); const from = e.dataTransfer.getData(DRAG_MOVE);
+    if (kind) add(kind, at);
+    else if (from) { const i = page.components.findIndex((c) => c.id === from); if (i >= 0 && i !== at && i + 1 !== at) moveTo(i, at); }
+  };
+  const overPart = (e: React.DragEvent, i: number) => {
+    if (![DRAG_NEW, DRAG_MOVE].some((t) => e.dataTransfer.types.includes(t))) return;
+    e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setDrop(e.clientY < r.top + r.height / 2 ? i : i + 1);
+  };
+  const addPage = () => { const pid = newId("page", new Set(def.pages.map((p) => p.id))); setDef({ pages: [...def.pages, { id: pid, title: "Page " + (def.pages.length + 1), components: [] }] }); setPageIdx(def.pages.length); setChosen(null); };
   const body = () => ({ name: v.name.trim(), description: v.description, folder: v.folder.trim(), audience: v.audience, definition: def });
   /** Saves the pages as a draft: people using the app still get the published version. */
   const saveDraft = async () => {
@@ -358,65 +393,148 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
     api.saveApp(savedId, { ...body(), comment: note.trim() || undefined }).then((r) => onSaved("Published " + r.name + (r.version ? " as version " + r.version : "") + "."),
       (e) => { setBusy(false); setError(message(e)); }); };
   const discard = () => savedId && api.discardAppDraft(savedId).then(() => api.app(savedId, true)).then((a) => {
-    setDef(a.definition ?? def); setV({ name: a.name, description: a.description ?? "", audience: a.audience ?? [], folder: a.folder ?? "" });
-    setHasDraft(false); setDiscarding(false); setPageIdx(0); onNotice("Discarded the draft of " + a.name + "; the builder shows version " + (a.version ?? 1) + " again.");
+    setDefNow(a.definition ?? def); setHist({ past: [], future: [], at: 0 }); setV({ name: a.name, description: a.description ?? "", audience: a.audience ?? [], folder: a.folder ?? "" });
+    setHasDraft(false); setDiscarding(false); setPageIdx(0); setChosen(null); onNotice("Discarded the draft of " + a.name + "; the builder shows version " + (a.version ?? 1) + " again.");
   }, (e) => { setDiscarding(false); setError(message(e)); });
   const live = app?.status === "live" ? app.version ?? 1 : 0;
+  const noName = !v.name.trim();
+  const palette = Object.entries(KIND_LABEL).filter(([, l]) => l.toLowerCase().includes(find.trim().toLowerCase()));
+  const title = app ? "App " + app.name : "New app";
+  const chosenPart = chosenIdx >= 0 ? page.components[chosenIdx] : null;
   return (
-    <Dialog open title={app ? "App " + app.name : "New app"} width={980} onClose={onClose}
-      footer={publishing !== null
-        ? <><span className="cc-app-pubnote"><TextInput aria-label="What changed" placeholder="What changed (optional), such as: added the Amount field" maxLength={1000} value={publishing}
-            autoFocus onChange={(e) => setPublishing(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !busy) publish(publishing); }} /></span>
+    <section className="st-page cc-appb" aria-label={title}>
+      <header className="cc-appb-head">
+        <Button kind="plain" onClick={onClose}>← Apps</Button>
+        <h1>{v.name.trim() || "New app"}</h1>
+        {(hasDraft || app?.status === "draft" || !app) && <span className="cc-appb-tag">{live ? "Draft · users still see version " + live : "Not published yet"}</span>}
+        <span className="ov-fill" />
+        {publishing !== null ? <>
+          <span className="cc-app-pubnote"><TextInput aria-label="What changed" placeholder="What changed (optional), such as: added the Amount field" maxLength={1000} value={publishing}
+            autoFocus onChange={(e) => setPublishing(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !busy) publish(publishing); if (e.key === "Escape") setPublishing(null); }} /></span>
           <Button kind="plain" onClick={() => setPublishing(null)}>Back</Button>
-          <Button kind="primary" disabled={busy || !v.name.trim()} onClick={() => publish(publishing)}>{live ? "Publish as version " + (live + 1) : "Publish"}</Button></>
-        : <><Button kind="plain" onClick={onClose}>Cancel</Button>
-          <Button kind="secondary" disabled={busy || !v.name.trim()} title="Save the draft and open it as its users will see it"
+          <Button kind="primary" disabled={busy || noName} onClick={() => publish(publishing)}>{live ? "Publish as version " + (live + 1) : "Publish"}</Button></>
+        : <>
+          <Button kind="plain" disabled={!hist.past.length} onClick={undo}>Undo</Button>
+          <Button kind="plain" disabled={!hist.future.length} onClick={redo}>Redo</Button>
+          <Select aria-label="Show the page as on" value={width} onChange={(e) => setWidth(e.target.value === "phone" ? "phone" : "desktop")}
+            options={[{ value: "desktop", label: "A computer" }, { value: "phone", label: "A phone" }]} />
+          <Button kind="secondary" onClick={onClose}>Cancel</Button>
+          <Button kind="secondary" disabled={busy || noName} title={noName ? "Give the app a name first (App tab)" : "Save the draft and open it as its users will see it"}
             onClick={async () => { const id = await saveDraft(); if (id) onPreview(id); }}>Preview</Button>
-          <Button kind="secondary" disabled={busy || !v.name.trim()} onClick={async () => { if (await saveDraft()) onNotice("Saved the draft of " + v.name.trim() + "."); }}>Save draft</Button>
-          <Button kind="primary" disabled={busy || !v.name.trim()} onClick={() => setPublishing("")}>Publish…</Button></>}>
+          <Button kind="secondary" disabled={busy || noName} title={noName ? "Give the app a name first (App tab)" : undefined}
+            onClick={async () => { if (await saveDraft()) onNotice("Saved the draft of " + v.name.trim() + "."); }}>Save draft</Button>
+          <Button kind="primary" disabled={busy || noName} title={noName ? "Give the app a name first (App tab)" : undefined} onClick={() => setPublishing("")}>Publish…</Button></>}
+      </header>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {(hasDraft || app?.status === "draft") && <div className="cc-list-bulk" role="status">
-        <span>{live ? "You are changing a draft. People using the app still see version " + live + " until you publish."
-          : "This app is not published yet: nobody can use it until you publish it."}</span>
-        {live > 0 && hasDraft && !discarding && <Button kind="plain" onClick={() => setDiscarding(true)}>Discard draft…</Button>}
+      {(hasDraft && live > 0 || discarding) && <div className="cc-list-bulk" role="status">
+        <span>You are changing a draft. People using the app still see version {live} until you publish.</span>
+        {!discarding && <Button kind="plain" onClick={() => setDiscarding(true)}>Discard draft…</Button>}
         {discarding && <><span>Throw away the draft and go back to version {live}?</span><Button kind="danger" onClick={discard}>Discard</Button>
           <Button kind="plain" onClick={() => setDiscarding(false)}>Keep it</Button></>}
       </div>}
-      <div className="cc-grid2">
-        <Field label="Name">{(id) => <TextInput id={id} value={v.name} maxLength={120} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
-        <Field label="Description">{(id) => <TextInput id={id} value={v.description} maxLength={500} onChange={(e) => setV({ ...v, description: e.target.value })} />}</Field>
-        <Field label="Folder" hint="Groups apps in the list, such as /Finance; empty for the top level">{(id) => <TextInput id={id} value={v.folder} maxLength={400} placeholder="/Finance"
-          onChange={(e) => setV({ ...v, folder: e.target.value })} />}</Field>
+      <div className="cc-appb-body">
+        <aside className="cc-appb-left" aria-label="Pages and parts">
+          <h2 className="cc-appb-h">Pages</h2>
+          <ul className="cc-appb-list" aria-label="Pages">
+            {def.pages.map((p, i) => <li key={p.id}><button type="button" className="cc-appb-item" aria-current={p === page ? "page" : undefined}
+              onClick={() => { setPageIdx(i); setChosen(null); }}>{p.title || p.id}</button></li>)}
+          </ul>
+          <Button kind="plain" onClick={addPage}>+ Add a page</Button>
+          <h2 className="cc-appb-h">Add a part</h2>
+          <p className="cc-appb-note">Drag onto the page, or click to add after the chosen part.</p>
+          <TextInput type="search" aria-label="Find a part" placeholder="Find a part" value={find} onChange={(e) => setFind(e.target.value)} />
+          <div className="cc-appb-list" role="group" aria-label="Add a part">
+            {palette.map(([k, l]) => <button key={k} type="button" className="cc-appb-item" draggable onClick={() => add(k)}
+              onDragStart={(e) => { e.dataTransfer.setData(DRAG_NEW, k); e.dataTransfer.effectAllowed = "copy"; }} onDragEnd={() => setDrop(null)}>
+              <span aria-hidden="true" className="cc-appb-grip">⋮⋮</span>{l}</button>)}
+            {!palette.length && <p className="cc-none">No part is called that.</p>}
+          </div>
+          <h2 className="cc-appb-h">On this page</h2>
+          <ol className="cc-appb-list" aria-label="Parts on this page">
+            {page.components.map((c) => <li key={c.id}><button type="button" className="cc-appb-item" aria-current={c.id === chosen ? "true" : undefined}
+              onClick={() => choose(c.id)}>{partLabel(c)}</button></li>)}
+            {!page.components.length && <li className="cc-none">No parts yet.</li>}
+          </ol>
+        </aside>
+        <div className="cc-appb-mid" onClick={(e) => { if (e.target === e.currentTarget) setChosen(null); }}>
+          <div className={"cc-appb-canvas" + (width === "phone" ? " is-phone" : "")} role="region" aria-label="The page as its users see it"
+            onDragOver={(e) => { if (!page.components.length && [DRAG_NEW, DRAG_MOVE].some((t) => e.dataTransfer.types.includes(t))) { e.preventDefault(); setDrop(0); } }}
+            onDrop={(e) => onDropAt(e, drop ?? page.components.length)} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}>
+            {page.components.map((c, i) => <div key={c.id}>
+              {drop === i && <div className="cc-appb-drop" aria-hidden="true"><span>Drop here</span></div>}
+              <div className={"cc-appb-part" + (c.id === chosen ? " is-chosen" : "")} role="group" aria-label={partLabel(c)}
+                onMouseDownCapture={() => { if (c.id !== chosen) choose(c.id); }} onFocusCapture={() => { if (c.id !== chosen) choose(c.id); }}
+                onDragOver={(e) => overPart(e, i)}>
+                {c.id === chosen && <div className="cc-appb-tools" role="toolbar" aria-label={"Change " + partLabel(c)}>
+                  <span className="cc-appb-grip" draggable title="Drag to move" aria-hidden="true"
+                    onDragStart={(e) => { e.dataTransfer.setData(DRAG_MOVE, c.id); e.dataTransfer.effectAllowed = "move";
+                      const box = e.currentTarget.closest(".cc-appb-part"); if (box) e.dataTransfer.setDragImage(box, 16, 16); }} onDragEnd={() => setDrop(null)}>⋮⋮</span>
+                  <button type="button" aria-label={"Move " + c.id + " up"} disabled={i === 0} onClick={() => { moveTo(i, i - 1); }}>↑</button>
+                  <button type="button" aria-label={"Move " + c.id + " down"} disabled={i === page.components.length - 1} onClick={() => moveTo(i, i + 2)}>↓</button>
+                  <button type="button" onClick={() => copy(i)}>Copy</button>
+                  <button type="button" aria-label={"Remove " + c.id} onClick={() => remove(i)}>Delete</button>
+                </div>}
+                <PartPreview c={c} labels={{}} />
+              </div>
+            </div>)}
+            {drop === page.components.length && <div className="cc-appb-drop" aria-hidden="true"><span>Drop here</span></div>}
+            {!page.components.length && <p className="cc-none">This page is empty: drag a part here from the left.</p>}
+          </div>
+        </div>
+        <aside className="cc-appb-right" aria-label="Settings">
+          <div role="tablist" aria-label="Settings of" className="cc-appb-tabs">
+            {([["part", "Part"], ["page", "Page"], ["app", "App"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k}
+              onClick={() => setTab(k)}>{l}</button>)}
+          </div>
+          <div role="tabpanel" aria-label={tab === "part" ? "Part" : tab === "page" ? "Page" : "App"} className="cc-appb-panel">
+            {tab === "part" && (chosenPart ? <>
+              <h2 className="cc-appb-h2">{partLabel(chosenPart)}</h2>
+              <p className="cc-appb-note">Part id <code>{chosenPart.id}</code></p>
+              <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} onChange={(x) => setComp(chosenIdx, x)} />
+            </> : <p className="cc-none">Click a part on the page to change it.</p>)}
+            {tab === "page" && <>
+              <Field label="Page title">{(id) => <TextInput id={id} value={page.title} onChange={(e) => setDef({ pages: def.pages.map((p) => p === page ? { ...p, title: e.target.value } : p) }, true)} />}</Field>
+              <p className="cc-none">Page id <code>{page.id}</code>: buttons that open this page use it.</p>
+              {def.pages.length > 1 && <Button kind="secondary" onClick={() => { setDef({ pages: def.pages.filter((p) => p !== page) }); setPageIdx(0); setChosen(null); }}>Remove this page</Button>}
+            </>}
+            {tab === "app" && <>
+              <Field label="Name">{(id) => <TextInput id={id} value={v.name} maxLength={120} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
+              <Field label="Description">{(id) => <TextInput id={id} value={v.description} maxLength={500} onChange={(e) => setV({ ...v, description: e.target.value })} />}</Field>
+              <Field label="Folder" hint="Groups apps in the list, such as /Finance; empty for the top level">{(id) => <TextInput id={id} value={v.folder} maxLength={400} placeholder="/Finance"
+                onChange={(e) => setV({ ...v, folder: e.target.value })} />}</Field>
+              <div role="group" aria-label="Who may use it">
+                <strong>For</strong>
+                {ROLES.map(([k, l]) => <label key={k} className="st-check-line"><input type="checkbox" checked={v.audience.includes(k)}
+                  onChange={(e) => setV({ ...v, audience: e.target.checked ? [...v.audience, k] : v.audience.filter((x) => x !== k) })} /> {l}</label>)}
+                <p className="cc-none">{v.audience.length ? "" : "None ticked: everyone signed in."}</p>
+              </div>
+            </>}
+          </div>
+        </aside>
       </div>
-      <div role="group" aria-label="Who may use it" className="cc-inline">
-        <strong>For</strong>
-        {ROLES.map(([k, l]) => <label key={k} className="st-check-line"><input type="checkbox" checked={v.audience.includes(k)}
-          onChange={(e) => setV({ ...v, audience: e.target.checked ? [...v.audience, k] : v.audience.filter((x) => x !== k) })} /> {l}</label>)}
-        <span className="cc-none">{v.audience.length ? "" : "(none ticked: everyone signed in)"}</span>
-      </div>
-      <div className="cc-inline" role="group" aria-label="Pages">
-        {def.pages.map((p, i) => <Button key={p.id} kind={i === pageIdx ? "secondary" : "plain"} onClick={() => { setPageIdx(i); setPlace("end"); }}>{p.title || p.id}</Button>)}
-        <Button kind="plain" onClick={() => { const pid = newId("page", new Set(def.pages.map((p) => p.id))); setDef({ pages: [...def.pages, { id: pid, title: "Page " + (def.pages.length + 1), components: [] }] }); setPageIdx(def.pages.length); }}>+ Page</Button>
-        {def.pages.length > 1 && <Button kind="plain" onClick={() => { setDef({ pages: def.pages.filter((_, i) => i !== pageIdx) }); setPageIdx(0); }}>Remove this page</Button>}
-      </div>
-      <Field label="Page title">{(id) => <TextInput id={id} value={page.title} onChange={(e) => setDef({ pages: def.pages.map((p, i) => i === pageIdx ? { ...p, title: e.target.value } : p) })} />}</Field>
-      <ol className="cc-app-design" aria-label="Components">
-        {page.components.map((c, i) => (
-          <li key={c.id} className={place === "after:" + c.id ? "is-working" : undefined} onFocusCapture={() => setPlace("after:" + c.id)}>
-            <div className="cc-inline"><strong>{KIND_LABEL[c.kind]}</strong> <code>{c.id}</code><span className="ov-fill" />
-              <Button kind="plain" aria-label={"Move " + c.id + " up"} disabled={i === 0} onClick={() => move(i, -1)}>↑</Button>
-              <Button kind="plain" aria-label={"Move " + c.id + " down"} disabled={i === page.components.length - 1} onClick={() => move(i, 1)}>↓</Button>
-              <Button kind="plain" aria-label={"Remove " + c.id} onClick={() => { setPageComps(page.components.filter((_, j) => j !== i)); setPlace("end"); }}>Remove</Button></div>
-            <ComponentEditor api={api} c={c} pages={def.pages.map((p) => p.id)} onChange={(x) => setComp(i, x)} />
-          </li>
-        ))}
-      </ol>
-      <div className="cc-inline cc-app-add" role="group" aria-label="Add a component"><span>Add</span>
-        {Object.entries(KIND_LABEL).map(([k, l]) => <Button key={k} kind="secondary" onClick={() => add(k)}>{l}</Button>)}
-        <Select aria-label="Place" value={placeValue} onChange={(e) => setPlace(e.target.value)} options={[{ value: "top", label: "At the top" },
-          ...page.components.map((c) => ({ value: "after:" + c.id, label: "After " + KIND_LABEL[c.kind].toLowerCase() + " " + c.id })), { value: "end", label: "At the end" }]} /></div>
-    </Dialog>
+    </section>
   );
+}
+
+/** A part drawn in the builder as its users will see it; nothing runs and no records are read. */
+function PartPreview({ c, labels }: { c: AppComponent; labels: Record<string, string> }) {
+  const [fields, setFields] = useState<Fields>({});
+  switch (c.kind) {
+    case "button": return <p><Button kind={c.style === "secondary" ? "secondary" : "primary"} tabIndex={-1}>{c.label || "Go"}</Button></p>;
+    case "result": return <p className="cc-appb-ghost">The message of the last button pressed shows here.</p>;
+    case "records": {
+      const cols = c.columns?.length ? c.columns : [];
+      return <div>
+        {c.title && <h3 className="cc-log-title">{c.title}</h3>}
+        <table className="cc-list-table" aria-label={c.title || c.entity || "Records"}>
+          {cols.length > 0 && <thead><tr>{cols.map((k) => <th key={k} scope="col">{columnTitle(k, labels)}</th>)}</tr></thead>}
+          <tbody><tr className="is-static"><td colSpan={Math.max(1, cols.length)} className="cc-none">
+            {c.entity ? "Records of " + c.entity + " show here." : "Choose the entity in the part's settings."}</td></tr></tbody>
+        </table>
+      </div>;
+    }
+    default: return <AppPart api={null as never} appId="" c={c} fields={fields} setFields={setFields} result={null} busy={false} onPress={() => undefined} labels={labels} stamp={0} />;
+  }
 }
 
 const asJson = (o: unknown) => JSON.stringify(o ?? {}, null, 1);
