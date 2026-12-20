@@ -429,4 +429,78 @@ describe("Apps", () => {
       expect(post.definition.pages[0].components.find((c) => c.id === "input1")).toMatchObject({ type: "entity_choice", currency: "INR", entity: "Customers", field: "credit_limit" });
     });
   });
+
+  describe("field checks and conditions (A9)", () => {
+    const def9 = { pages: [{ id: "main", title: "Leave", components: [
+      { id: "k", kind: "input", name: "kind", label: "Kind", type: "choice", choices: ["Holiday", "Sick"], default: "Holiday" },
+      { id: "d", kind: "input", name: "days", label: "Days", type: "number", min: "1", max: "30", required: true },
+      { id: "n", kind: "input", name: "note", label: "Doctor's note", type: "text", show_when: { field: "kind", value: "Sick" }, required_when: { field: "days", op: "not_empty" },
+        pattern: "[A-Z]{2}[0-9]{4}", pattern_message: "is two letters and four digits" },
+      { id: "go", kind: "button", label: "Ask", action: { kind: "create_record", entity: "Leave", values: { d: "{days}", n: "{note}" } } },
+      { id: "r", kind: "result" }] }] };
+    const leave = { id: "app_4", name: "Leave", description: "", audience: [], status: "live", version: 1, can_edit: true, updated: "2026-12-20T08:00:00Z" };
+    function server5() {
+      const calls: { method: string; url: string; body?: unknown }[] = [];
+      const f = (async (url: string, init: RequestInit) => {
+        const method = init.method ?? "GET";
+        const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
+        calls.push({ method, url, body });
+        const ok = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+        if (url === "/api/apps" && method === "GET") return ok({ apps: [leave] });
+        if (url === "/api/apps" && method === "POST") return ok({ ...leave, id: "app_9", name: (body as { name: string }).name });
+        if (url === "/api/apps/app_4") return ok({ ...leave, definition: def9 });
+        if (url === "/api/apps/app_4/act") return ok({ message: "Asked." });
+        if (url === "/api/apps/registry") return ok({ components: [], actions: [], field_types: [{ key: "text", label: "Text", on: true }, { key: "number", label: "Number", on: true }] });
+        return new Response(JSON.stringify({ error: { code: "CR.NOT_FOUND", message: "no" } }), { status: 404 });
+      }) as typeof fetch;
+      return { api: new CrApi("/api/", f), calls };
+    }
+
+    it("opens with defaults, shows a field only when its condition holds, and stops a press with the field's own message", async () => {
+      const { api, calls } = server5();
+      render(<HelpProvider><Apps api={api} user={person([])} onNotice={() => {}} /></HelpProvider>);
+      fireEvent.click(await screen.findByText("Leave"));
+      const form = await screen.findByRole("form", { name: "Leave" });
+      expect((within(form).getByLabelText("Kind") as HTMLSelectElement).value).toBe("Holiday");
+      expect(within(form).queryByLabelText(/Doctor's note/)).toBeNull();
+      fireEvent.click(within(form).getByRole("button", { name: "Ask" }));   // Days is required and empty
+      expect(within(form).getByText("Days is required.")).toBeTruthy();
+      expect(calls.some((c) => c.url === "/api/apps/app_4/act")).toBe(false);
+      fireEvent.change(within(form).getByLabelText("Days (required)"), { target: { value: "40" } });
+      expect(within(form).getByText("Days is at most 30.")).toBeTruthy();
+      fireEvent.change(within(form).getByLabelText("Days (required)"), { target: { value: "3" } });
+      fireEvent.change(within(form).getByLabelText("Kind"), { target: { value: "Sick" } });
+      const note = within(form).getByLabelText("Doctor's note (required)");   // shown now, and required once Days is filled in
+      fireEvent.change(note, { target: { value: "AB12" } });
+      expect(within(form).getByText("Doctor's note is two letters and four digits.")).toBeTruthy();
+      fireEvent.change(note, { target: { value: "AB1234" } });
+      await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Ask" })); });
+      expect(calls.find((c) => c.url === "/api/apps/app_4/act")!.body).toEqual({ component: "go", fields: { kind: "Sick", days: "3", note: "AB1234" } });
+      expect((within(form).getByLabelText("Kind") as HTMLSelectElement).value).toBe("Holiday");   // cleared back to the default
+    });
+
+    it("sets checks and conditions in the builder", async () => {
+      const { api, calls } = server5();
+      render(<HelpProvider><Apps api={api} user={person(["apps.manage"])} onNotice={() => {}} /></HelpProvider>);
+      fireEvent.click(await screen.findByRole("button", { name: "Create app" }));
+      const b = await screen.findByRole("region", { name: "New app" });
+      fireEvent.change(within(b).getByLabelText("Name"), { target: { value: "Leave 2" } });
+      fireEvent.click(within(b).getByRole("button", { name: "Field" }));   // added at the end: input2 (field1)
+      fireEvent.change(within(b).getByLabelText("Type"), { target: { value: "number" } });
+      fireEvent.change(within(b).getByLabelText("Lowest"), { target: { value: "1" } });
+      fireEvent.change(within(b).getByLabelText("Default value"), { target: { value: "2" } });
+      fireEvent.change(within(b).getByLabelText("Show only when"), { target: { value: "customer" } });
+      fireEvent.change(within(b).getByLabelText("Show only when: test"), { target: { value: "not_empty" } });
+      expect(within(b).getByText("Shown only when Customer is filled in")).toBeTruthy();
+      fireEvent.click(within(within(b).getByRole("list", { name: "Parts on this page" })).getByRole("button", { name: "Field Customer" }));
+      fireEvent.change(within(b).getByLabelText("Most characters"), { target: { value: "40" } });
+      fireEvent.change(within(b).getByLabelText("Pattern"), { target: { value: "[A-Za-z ]+" } });
+      fireEvent.change(within(b).getByLabelText("Message when it does not match"), { target: { value: "has letters only" } });
+      fireEvent.click(within(b).getByRole("button", { name: "Publish…" }));
+      await act(async () => { fireEvent.click(within(b).getByRole("button", { name: "Publish" })); });
+      const comps = (calls.find((c) => c.method === "POST" && c.url === "/api/apps")!.body as { definition: { pages: { components: Record<string, unknown>[] }[] } }).definition.pages[0].components;
+      expect(comps.find((c) => c.id === "input1")).toMatchObject({ max_length: 40, pattern: "[A-Za-z ]+", pattern_message: "has letters only" });
+      expect(comps.find((c) => c.id === "input2")).toMatchObject({ type: "number", min: "1", default: "2", show_when: { field: "customer", op: "not_empty" } });
+    });
+  });
 });

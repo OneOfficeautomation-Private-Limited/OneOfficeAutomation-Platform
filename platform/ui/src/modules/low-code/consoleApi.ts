@@ -23,7 +23,12 @@ export type DataField = { name: string; type: string; required?: boolean; unique
 export type AppComponent = { id: string; kind: string; text?: string; name?: string; label?: string; hint?: string; type?: string; required?: boolean; choices?: string[];
   style?: string; requires?: string[]; after?: "clear" | "keep"; action?: AppAction; entity?: string; title?: string; columns?: string[]; sort?: string;
   /** A8: a field's settings by type: currency code, Other allowed, the entity's field to choose from, the bucket for files, a formula, a fixed value. */
-  currency?: string; allow_other?: boolean; field?: string; bucket?: string; formula?: string; default?: string; decimals?: number };
+  currency?: string; allow_other?: boolean; field?: string; bucket?: string; formula?: string; default?: string; decimals?: number;
+  /** A9: a field's own checks, and conditions that show it or make it required. */
+  min?: string; max?: string; min_length?: number; max_length?: number; pattern?: string; pattern_message?: string;
+  show_when?: AppCondition; required_when?: AppCondition };
+/** A9: a condition on another field of the page: equal (=), not equal (!=), empty, or filled (not_empty). */
+export type AppCondition = { field: string; op?: "=" | "!=" | "empty" | "not_empty"; value?: string };
 /** A8/A24: what the server offers: components, field types and button actions, each switched on or off. */
 export type AppRegistryEntry = { key: string; label: string; on: boolean; unavailable?: string };
 /** Low-code apps (G67): pages of components; a button's action is kept by the server, the browser sends only which button and the fields. */

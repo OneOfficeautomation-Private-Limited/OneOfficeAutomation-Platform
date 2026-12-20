@@ -1,8 +1,9 @@
 import "./consoleApi";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { CrApi, CrUser, FlowVariable } from "../../api/cr";
-import type { AppComponent, AppDefinition, AppEmbed, AppInfo, AppRegistryEntry, AppVersion } from "./consoleApi";
+import type { AppComponent, AppCondition, AppDefinition, AppEmbed, AppInfo, AppRegistryEntry, AppVersion } from "./consoleApi";
 import { calcText } from "./appCalc";
+import { problem, required as isRequired, shown, startValues, usedBy } from "./appRules";
 import { AgentInputs, Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError, vaultRefsFrom,
   FilterSummary, Pager, addressQuery, chipsOf, pageRows, setAddressKeys, useListState, useRowsPerPage } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
@@ -203,10 +204,13 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
   const refresh = (entities?: string[] | null) => setStamps((s) => entities ? { all: s.all, by: entities.reduce((m, e) => ({ ...m, [e.toLowerCase()]: (m[e.toLowerCase()] ?? 0) + 1 }), s.by) }
     : { all: s.all + 1, by: s.by });
   const [fields, setFields] = useState<Fields>(initial ?? {});
+  // A9: after a button was refused, fields say what is missing too (until then only what is wrong)
+  const [tried, setTried] = useState(false);
   const [result, setResult] = useState<{ text: string; outputs?: Record<string, unknown>; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.app(appId, draft).then((a) => { const pages = a.definition?.pages ?? []; setApp(a);
+    setFields(startValues(pages.flatMap((p) => p.components), initial));   // A9: each field's default, then the link's values
     setPageState(pages.some((p) => p.id === initialPage) ? initialPage! : pages[0]?.id ?? ""); }, (e) => setError(message(e))); }, [api, appId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const current = app?.definition?.pages.find((p) => p.id === page);
   // RU-082: the app's own field labels, so a records list says "Customer", not the stored name "customer"
@@ -231,12 +235,19 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
   const [resets, setResets] = useState(0);
   const clearPage = (c: AppComponent) => {
     if (c.after === "keep") return;
-    setResets((n) => n + 1);
-    const names = new Set((current?.components ?? []).filter((x) => x.kind === "input" && x.name).map((x) => x.name!));
-    // back to how the page opened: empty, or the values an embedding site passed in
-    setFields((f) => ({ ...Object.fromEntries(Object.entries(f).filter(([k]) => !names.has(k))), ...Object.fromEntries(Object.entries(initial ?? {}).filter(([k]) => names.has(k))) }));
+    setResets((n) => n + 1); setTried(false);
+    const comps = current?.components ?? [];
+    const names = new Set(comps.filter((x) => x.kind === "input" && x.name).map((x) => x.name!));
+    // back to how the page opened: the fields' defaults, or the values an embedding site passed in
+    setFields((f) => ({ ...Object.fromEntries(Object.entries(f).filter(([k]) => !names.has(k))), ...startValues(comps, initial) }));
   };
   const press = async (c: AppComponent) => {
+    // A9: the page's own checks first, so the person sees at once what to correct (the server checks again)
+    if (c.action?.kind !== "go_page") {
+      const used = usedBy(c);
+      const wrong = (current?.components ?? []).filter((x) => problem(x, fields, used.has(x.name ?? "")));
+      if (wrong.length) { setTried(true); setResult({ text: "Check " + wrong.map((x) => x.label || x.name).join(", ") + ".", error: true }); return; }
+    }
     setBusy(true); setError(null);
     try {
       const r = await api.appAct(appId, c.id, fields, draft);
@@ -258,22 +269,27 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
         {app?.version ? " version " + app.version : " nothing until it is published"}. Buttons here really run: records, work items and agent runs are real.</p>}
       {error && <p className="st-alert" role="alert">{error}</p>}
       {current && <div className="cc-list-panel cc-app-page" role="form" aria-label={current.title || app?.name}>
-        {current.components.map((c) => <AppPart key={c.kind === "input" ? c.id + ":" + resets : c.id} api={api} appId={appId} c={c} fields={fields} setFields={setFields} result={result} busy={busy} onPress={press}
-          labels={labels} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft} />)}
+        {current.components.filter((c) => c.kind !== "input" || shown(c, fields)).map((c) => <AppPart key={c.kind === "input" ? c.id + ":" + resets : c.id} api={api} appId={appId} c={c}
+          fields={fields} setFields={setFields} result={result} busy={busy} onPress={press} labels={labels} stamp={stamps.all + (c.entity ? stamps.by[c.entity.toLowerCase()] ?? 0 : 0)} draft={draft}
+          problem={c.kind === "input" ? problem(c, fields, tried) : null} />)}
       </div>}
     </section>
   );
 }
 
-function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft, preview }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
+function AppPart({ api, appId, c, fields, setFields, result, busy, onPress, labels, stamp, draft, preview, problem: wrong }: { api: AppApi; appId: string; c: AppComponent; fields: Fields;
   setFields: (f: Fields) => void; result: { text: string; outputs?: Record<string, unknown>; error?: boolean } | null; busy: boolean; onPress: (c: AppComponent) => void;
   labels: Record<string, string>; stamp: number; draft?: boolean;
   /** In the builder: nothing is read from or sent to the server. */
-  preview?: boolean }) {
+  preview?: boolean;
+  /** A9: what is wrong with the field's value, in words. */
+  problem?: string | null }) {
   switch (c.kind) {
     case "heading": return <h2 className="cc-log-title">{c.text}</h2>;
     case "text": return <p>{c.text}</p>;
-    case "input": return <FieldInput api={api} appId={appId} c={c} fields={fields} setFields={setFields} draft={draft} preview={preview} />;
+    case "input": return <div className={wrong ? "cc-app-bad" : undefined}>
+      <FieldInput api={api} appId={appId} c={c} fields={fields} setFields={setFields} draft={draft} preview={preview} />
+      {wrong && <p className="cc-app-err" aria-live="polite">{(c.label || c.name) + " " + wrong + "."}</p>}</div>;
     case "button": {
       const missing = c.requires?.some((n) => fields[n] === undefined || fields[n] === "");
       return <p><Button kind={c.style === "secondary" ? "secondary" : "primary"} disabled={busy || missing} onClick={() => onPress(c)}>{c.label || "Go"}</Button></p>;
@@ -298,7 +314,7 @@ function FieldInput({ api, appId, c, fields, setFields, draft, preview }: { api:
   const name = c.name ?? "";
   const v = fields[name];
   const set = (x: string | boolean | string[]) => setFields({ ...fields, [name]: x });
-  const label = (c.label || name) + (c.required ? " (required)" : "");
+  const label = (c.label || name) + (isRequired(c, fields) ? " (required)" : "");
   const choices = c.choices ?? [];
   const [other, setOther] = useState(false);
   const [options, setOptions] = useState<{ value: string; label: string }[] | null>(null);
@@ -544,6 +560,9 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
                   <button type="button" aria-label={"Remove " + c.id} onClick={() => remove(i)}>Delete</button>
                 </div>}
                 <PartPreview c={c} labels={{}} />
+                {c.kind === "input" && (c.show_when?.field || c.required_when?.field) && <p className="cc-appb-cond">
+                  {[c.show_when?.field ? "Shown only when " + condText(c.show_when, page.components) : "", c.required_when?.field ? "Required when " + condText(c.required_when, page.components) : ""]
+                    .filter(Boolean).join("; ")}</p>}
               </div>
             </div>)}
             {drop === page.components.length && <div className="cc-appb-drop" aria-hidden="true"><span>Drop here</span></div>}
@@ -559,7 +578,8 @@ function AppDesigner({ api, app, onClose, onSaved, onNotice, onPreview }: { api:
             {tab === "part" && (chosenPart ? <>
               <h2 className="cc-appb-h2">{partLabel(chosenPart)}</h2>
               <p className="cc-appb-note">Part id <code>{chosenPart.id}</code></p>
-              <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} types={registry?.field_types} onChange={(x) => setComp(chosenIdx, x)} />
+              <ComponentEditor key={chosenPart.id} api={api} c={chosenPart} pages={def.pages.map((p) => p.id)} types={registry?.field_types}
+                others={page.components.filter((x) => x.kind === "input" && x.name && x.id !== chosenPart.id)} onChange={(x) => setComp(chosenIdx, x)} />
             </> : <p className="cc-none">Click a part on the page to change it.</p>)}
             {tab === "page" && <>
               <Field label="Page title">{(id) => <TextInput id={id} value={page.title} onChange={(e) => setDef({ pages: def.pages.map((p) => p === page ? { ...p, title: e.target.value } : p) }, true)} />}</Field>
@@ -659,6 +679,58 @@ function ButtonInputs({ api, agent, value, onChange }: { api: CrApi; agent: stri
     onChange={onChange} credentials={vaultRefsFrom(api)} />;
 }
 
+const OPS: [NonNullable<AppCondition["op"]>, string][] = [["=", "is"], ["!=", "is not"], ["empty", "is empty"], ["not_empty", "is filled in"]];
+/** A condition in words: "Region is East". */
+const condText = (c: AppCondition | undefined, comps: AppComponent[]) => {
+  if (!c?.field) return "";
+  const f = comps.find((x) => x.kind === "input" && x.name === c.field);
+  const op = OPS.find(([k]) => k === (c.op ?? "="))?.[1] ?? "is";
+  return (f?.label || c.field) + " " + op + (c.op === "empty" || c.op === "not_empty" ? "" : " " + (c.value || "(empty)"));
+};
+
+/** A9: a field's own checks, by its type: default value, lowest and highest, length, a pattern with its message. */
+function FieldChecks({ c, onChange }: { c: AppComponent; onChange: (c: AppComponent) => void }) {
+  const ty = c.type ?? "text";
+  const set = (k: keyof AppComponent, v: string) => onChange({ ...c, [k]: v.trim() === "" ? undefined : v });
+  const len = (k: "min_length" | "max_length", v: string) => onChange({ ...c, [k]: v === "" ? undefined : Math.max(0, Math.min(10000, Math.round(Number(v)))) });
+  const box = (k: keyof AppComponent, label: string, type = "text", hint?: string) => <Field label={label} hint={hint}>{(id) =>
+    <TextInput id={id} type={type} value={String(c[k] ?? "")} onChange={(e) => set(k, e.target.value)} />}</Field>;
+  const numeric = ty === "number" || ty === "currency";
+  const texty = ["text", "textarea", "email", "phone"].includes(ty);
+  return <>
+    <h3 className="cc-appb-sub">Checks</h3>
+    {ty === "boolean"
+      ? <Field label="Starts">{(id) => <Select id={id} value={String(c.default ?? "") === "true" ? "true" : ""} onChange={(e) => set("default", e.target.value)}
+          options={[{ value: "", label: "Not ticked" }, { value: "true", label: "Ticked" }]} />}</Field>
+      : ty !== "file" && box("default", "Default value", ty === "date" ? "date" : numeric ? "number" : "text", ty === "multi_choice" ? "Choices separated by commas" : "What the field holds when the page opens")}
+    {numeric && <div className="cc-appb-pair">{box("min", "Lowest", "number")}{box("max", "Highest", "number")}</div>}
+    {ty === "date" && <div className="cc-appb-pair">{box("min", "Earliest", "date")}{box("max", "Latest", "date")}</div>}
+    {texty && <>
+      <div className="cc-appb-pair">
+        <Field label="Fewest characters">{(id) => <TextInput id={id} type="number" min={0} value={c.min_length ?? ""} onChange={(e) => len("min_length", e.target.value)} />}</Field>
+        <Field label="Most characters">{(id) => <TextInput id={id} type="number" min={0} value={c.max_length ?? ""} onChange={(e) => len("max_length", e.target.value)} />}</Field></div>
+      {box("pattern", "Pattern", "text", "A regular expression the whole value must match, such as [A-Z]{2}[0-9]{6}")}
+      {c.pattern && box("pattern_message", "Message when it does not match", "text", "Finishes the sentence: <label> ...; such as: is two letters and six digits")}</>}
+  </>;
+}
+
+/** A9: a condition on another field of the page; "Always" removes it. */
+function ConditionEditor({ label, value, others, onChange }: { label: string; value?: AppCondition; others: AppComponent[]; onChange: (v: AppCondition | undefined) => void }) {
+  const op = value?.op ?? "=";
+  const on = others.find((x) => x.name === value?.field);
+  const listId = useId();
+  return <div role="group" aria-label={label + ": condition"} className="cc-appb-cond-edit">
+    <Field label={label}>{(id) => <Select id={id} value={value?.field ?? ""} onChange={(e) => onChange(e.target.value ? { field: e.target.value, op, value: value?.value ?? "" } : undefined)}
+      options={[{ value: "", label: "Always" }, ...others.map((x) => ({ value: x.name!, label: (x.label || x.name!) + " (" + x.name + ")" })),
+        ...(value?.field && !on ? [{ value: value.field, label: value.field + " (not on this page)" }] : [])]} />}</Field>
+    {value?.field && <div className="cc-appb-pair">
+      <Select aria-label={label + ": test"} value={op} onChange={(e) => onChange({ ...value, op: e.target.value as AppCondition["op"] })} options={OPS.map(([k, l]) => ({ value: k, label: l }))} />
+      {(op === "=" || op === "!=") && <><TextInput aria-label={label + ": value"} list={listId} value={value.value ?? ""} onChange={(e) => onChange({ ...value, value: e.target.value })} />
+        <datalist id={listId}>{(on?.choices ?? []).map((x) => <option key={x} value={x} />)}{on?.type === "boolean" && <><option value="true" /><option value="false" /></>}</datalist></>}
+    </div>}
+  </div>;
+}
+
 /** A8: the data store entity and its field a "choice from an entity" offers; typed names when the store cannot be read. */
 function EntityFieldChoice({ api, entity, field, onChange }: { api: CrApi; entity: string; field: string; onChange: (v: { entity: string; field: string }) => void }) {
   // undefined while loading; null when the store cannot be read (then the names are typed)
@@ -685,7 +757,9 @@ function BucketChoice({ api, value, onChange }: { api: CrApi; value: string; onC
     : <TextInput id={id} value={value} onChange={(e) => onChange(e.target.value)} />}</Field>;
 }
 
-function ComponentEditor({ api, c, pages, types, onChange }: { api: CrApi; c: AppComponent; pages: string[]; types?: AppRegistryEntry[]; onChange: (c: AppComponent) => void }) {
+function ComponentEditor({ api, c, pages, types, others = [], onChange }: { api: CrApi; c: AppComponent; pages: string[]; types?: AppRegistryEntry[];
+  /** A9: the page's other fields, for conditions. */
+  others?: AppComponent[]; onChange: (c: AppComponent) => void }) {
   const t = (k: keyof AppComponent, label: string, hint?: string) => <Field label={label} hint={hint}>{(id) =>
     <TextInput id={id} value={String(c[k] ?? "")} onChange={(e) => onChange({ ...c, [k]: e.target.value })} />}</Field>;
   switch (c.kind) {
@@ -712,6 +786,11 @@ function ComponentEditor({ api, c, pages, types, onChange }: { api: CrApi; c: Ap
             onChange={(e) => onChange({ ...c, decimals: e.target.value === "" ? undefined : Math.max(0, Math.min(6, Math.round(Number(e.target.value)))) })} />}</Field></>}
         {ty !== "hidden" && t("hint", "Hint")}
         {!["hidden", "readonly", "calculated"].includes(ty) && <label className="st-check-line"><input type="checkbox" checked={!!c.required} onChange={(e) => onChange({ ...c, required: e.target.checked })} /> Required</label>}
+        {!["hidden", "readonly", "calculated"].includes(ty) && <FieldChecks c={c} onChange={onChange} />}
+        {others.length > 0 && ty !== "hidden" && <>
+          <h3 className="cc-appb-sub">Conditions</h3>
+          <ConditionEditor label="Show only when" value={c.show_when} others={others} onChange={(x) => onChange({ ...c, show_when: x })} />
+          {!["readonly", "calculated"].includes(ty) && <ConditionEditor label="Required when" value={c.required_when} others={others} onChange={(x) => onChange({ ...c, required_when: x })} />}</>}
       </div>;
     }
     case "records": return <div className="cc-grid2">{t("entity", "Entity")}{t("title", "Title")}
