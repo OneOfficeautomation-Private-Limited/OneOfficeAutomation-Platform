@@ -8,19 +8,23 @@ the invoices would otherwise be caught as duplicates of the last run's."""
 from helpers_platform import drop, renumber
 
 D = "ooa.documents/"
-AP = "AP - Supplier invoices"
-AP_VERSION = 4          # the live version of AP - Supplier invoices when this agent was built (case 18)
+AP = "$ap_process$"     # input ap_process: the AP test process (its name differs where AP - Supplier invoices is taken)
+AP_VERSION = "$ap_version$"   # input ap_version: that process's live version (case 18)
 DOCS = "${ut_dir}/da-docs/"
 CLEAN = DOCS + "01 Invoice - ACME Trading (clean).pdf"
 SECOND = DOCS + "12 Invoice - ACME Trading (second clean invoice).pdf"
 SCAN = DOCS + "02 Invoice - Gulf Office Supplies (scanned).png"
 UNKNOWN = DOCS + "R1 Invoice - unknown supplier.pdf"
 LOCKED = DOCS + "R7 Invoice - password protected.pdf"
+CORRUPT = DOCS + "R8 Corrupt file.pdf"
 COLLECTOR = "ut_da_collector"
 
 
 def add(ua):
     drop(ua, "")   # the command samples use the old process ut_invoices: only these cases are kept
+    ua.f.var("ap_process", "String", "input", "AP - Supplier invoices",
+             "The AP test process (approved suppliers, VAT 15%, duplicates, approval limit 25,000).")
+    ua.f.var("ap_version", "Number", "input", 4, "The live version of the AP test process.")
     for v, t in (("dc_id", "String"), ("dc_rev", "String"), ("dc_bad", "String"), ("dc_scan", "String"),
                  ("dc_status", "String"), ("dc_fields", "Dictionary"), ("dc_conf", "Dictionary"),
                  ("dc_tables", "Dictionary"), ("dc_done", "Boolean"), ("dc_review", "Boolean"),
@@ -53,17 +57,22 @@ def add(ua):
               out={"document_id": "dc_rev", "status": "dc_status", "needs_review": "dc_review"})
         ua.check_eq("dc_status", "validation")
         ua.check_eq("dc_review", True)
-    with ua.case(D + "send", "a password-protected PDF cannot be read",
-                 "Document Automation cannot open a locked PDF: the document is kept with status failed."):
-        f.act(D + "send", process=AP, path=LOCKED, wait=True, out={"document_id": "dc_bad", "status": "dc_status"})
+    with ua.case(D + "send", "a password-protected PDF is held in quarantine",
+                 "Safe intake holds a locked PDF in quarantine before it is read, so Send document is refused with "
+                 "DOCS.REFUSED and the reason. (Delete it from the quarantine afterwards.)"):
+        ua.expect_error("DOCS.REFUSED", lambda ff: ff.act(D + "send", process=AP, path=LOCKED, wait=True))
+    with ua.case(D + "send", "a corrupt PDF cannot be read",
+                 "A file that starts like a PDF but is broken gets through intake and cannot be opened: the document "
+                 "is kept with status failed."):
+        f.act(D + "send", process=AP, path=CORRUPT, wait=True, out={"document_id": "dc_bad", "status": "dc_status"})
         ua.check_eq("dc_status", "failed")
     with ua.case(D + "get_result", "a failed document says why",
-                 "Get document result of the locked PDF: done (nothing more will happen) and the error says why it "
+                 "Get document result of the corrupt PDF: done (nothing more will happen) and the error says why it "
                  "could not be read."):
         f.act(D + "get_result", document_id="$dc_bad$", out={"done": "dc_done", "error": "dc_text", "status": "dc_status"})
         ua.check_eq("dc_status", "failed")
         ua.check_eq("dc_done", True)
-        ua.check("contains", "$dc_text$", "password", what="the error")
+        ua.check("notEmpty", "$dc_text$", what="the error")
     with ua.case(D + "wait_for_document", "send a scanned invoice without waiting, then wait until it is read",
                  "Send document without wait returns at once; Wait for document then waits until the scanned "
                  "picture is read by OCR and gives its file name and invoice number."):
@@ -141,7 +150,7 @@ def add(ua):
               delete_after=False, out={"path": "dc_path"})
         ua.check("endsWith", "$dc_path$", ".pdf", what="the saved file")
     with ua.case(D + "download", "a failed document has no results, but its file can be saved",
-                 "Download as CSV of the locked PDF stops with DOCS.FAILED, saying it could not be read; kind original "
+                 "Download as CSV of the corrupt PDF stops with DOCS.FAILED, saying it could not be read; kind original "
                  "still saves the file it was sent as."):
         ua.expect_error("DOCS.FAILED", lambda ff: ff.act(D + "download", document_id="$dc_bad$", kind="csv",
                                                          folder="${ut_dir}/da-out/agent"))
@@ -170,7 +179,7 @@ def add(ua):
         ua.expect_error("DOCS.VERSION_CHANGED", lambda ff: ff.act(D + "send", process=AP, path=SECOND,
                                                                   process_version=999))
     with ua.case(D + "send", "the version the agent was built for is still live",
-                 f"With process_version {AP_VERSION} (the live version) the document is sent and read as usual."):
+                 "With process_version set to the live version (input ap_version) the document is sent and read as usual."):
         f.act(D + "send", process=AP, path=SECOND, wait=True, process_version=AP_VERSION, out={"status": "dc_status"})
         ua.check("in", "$dc_status$", ["success", "validation"], what="status")
     with ua.case(D + "send", "only PDF and pictures are sent",
