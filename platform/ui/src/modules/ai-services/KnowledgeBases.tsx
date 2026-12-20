@@ -18,6 +18,7 @@ import { KnowledgeAsk, message, useConnections } from "./TryParts";
 const size = (b: number) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1) + " MB";
 /** B22: which agents may use a base, in words. */
 export const usedByWords = (folder: string) => folder ? "Agents in " + folder : "All folders";
+const many = (n: number | undefined, one: string) => (n ?? 0) + " " + one + (n === 1 ? "" : "s");
 
 const HELP: HelpTopic = { title: "Knowledge bases", about: "Documents indexed once and asked by many agents: policies, manuals, product sheets, web pages, records.",
   items: [
@@ -153,7 +154,7 @@ function KbPage({ api, kb, manage, onClose, onNotice, onAsk }: { api: CrApi; kb:
     <div className="cc-agent-head">
       <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Knowledge bases</button> ›</span>
       <h1>{kb.name}</h1><HelpButton topic={HELP_KB} /><HelpLinks k="page:knowledge" />
-      <span className="cc-none">{usedByWords(kb.folder)} · {s ? s.documents.length + " documents" : ""}</span>
+      <span className="cc-none">{usedByWords(kb.folder)} · {s ? many(s.documents.length, "document") : ""}</span>
       <span className="ov-fill" />
       {manage && <Button kind="secondary" onClick={onAsk}>Ask…</Button>}
       {manage && <Button kind="primary" disabled={busy} onClick={() => act(api.refreshKb(kb.id), "Refreshed " + kb.name + ".")}>{busy ? "Working…" : "Refresh now"}</Button>}
@@ -161,7 +162,7 @@ function KbPage({ api, kb, manage, onClose, onNotice, onAsk }: { api: CrApi; kb:
     </div>
     {error && <p className="st-alert" role="alert">{error}</p>}
     {last && <p className={last.ok ? "cc-ai-note" : "st-alert"} role="status">{last.ok
-      ? <>Last refreshed {when(last.at)}{last.by ? " by " + last.by : ""}{last.how === "schedule" ? " (on schedule)" : ""}: {last.documents} documents, {last.passages} passages, searched by {last.by_meaning ? "meaning and words" : "words only"}
+      ? <>Last refreshed {when(last.at)}{last.by ? " by " + last.by : ""}{last.how === "schedule" ? " (on schedule)" : ""}: {many(last.documents, "document")}, {many(last.passages, "passage")}, searched by {last.by_meaning ? "meaning and words" : "words only"}
         {last.skipped?.length ? "; " + last.skipped.length + " skipped" : ""}.</>
       : <>The last refresh ({when(last.at)}) failed: {last.error}{last.fix ? " " + last.fix : ""}</>}</p>}
     <div className="ov-tabs cc-list-tabs cc-agent-tabs" role="tablist" aria-label="About this knowledge base">
