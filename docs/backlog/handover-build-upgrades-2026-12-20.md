@@ -10,7 +10,7 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf | **WIP** (85f6a4dd): server side only, part-way. Not compiled, not tested. No UI yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **In progress.** Server compiles and its tests pass (4df219bc). UI: main page and A1-A5 done (7d8f1155), see 1.2. No PR yet. |
 | `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
@@ -44,8 +44,18 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
   `AppUsage.java` (A13: used in 30 days).
 - Changed: `Apps.java`, `AppEmbeds.java` (A15 expiry/act-as/allowed fields/usage), `DataStore.java`,
   `LowCodeModule.java` (routes, schema() migrations); test `AppsUpgradesTest.java`, `AppEmbedsTest.java`.
-- Not started: every UI part (`platform/ui/src/modules/low-code`): A1, A2, A3, A4, A5, A7, A11, A12, A13 list,
-  A16 "My apps" under Run, A17 start choices, A18-A22, A25.
+- **Done 20 Dec (UI, owner's request "make Apps very user friendly"):**
+  - Main page (A4, A13 list): search by name or description with name suggestions, Status and Folder filters,
+    sortable columns kept in the address, paging; columns Status, Version, For, Used (30 days), Last changed; fits
+    1366 px with no sideways scroll; Actions stays in view.
+  - Copy (A14, part): Copy... on each row: new name, draft copy, opens in the builder.
+  - A1 lists refresh after a button; A2 app and page in the address (`#/apps?app=<id>&app_page=<page>`, the same
+    `?key=` pattern as Queues, not `#/apps/<id>`); A3 no vendor names, chat package route; A5 fields cleared after a
+    button works (per button: keep), button disabled while it runs. Builder: Folder field.
+  - Checked: low-code UI 19/19, whole UI 903/903, tsc, contrast; on a local server at 1366 x 768.
+- Not started (UI): A6 draft/preview/versions screens, A7 (canvas first), A8-A10 field and button settings, A11
+  records options, A12 access picker, A13 folders tree, A14 export/import/versions/usage menu items, A15 embed
+  settings, A16 "My apps" under Run, A17 start choices, A18-A22, A25.
 
 ### 1.3 `feat/ai-blocks-upgrades` (B1-B23): files started
 `platform/modules/ai-services/src/main/java/.../ai/`:
