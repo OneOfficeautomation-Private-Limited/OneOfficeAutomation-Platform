@@ -10,7 +10,7 @@ from helpers_platform import drop, renumber
 D = "ooa.documents/"
 AP = "$ap_process$"     # input ap_process: the AP test process (its name differs where AP - Supplier invoices is taken)
 AP_VERSION = "$ap_version$"   # input ap_version: that process's live version (case 18)
-DOCS = "${ut_dir}/da-docs/"
+DOCS = "${ut_dir}/da-run/"   # fresh copies of ${ut_dir}/da-docs, made at the start of each run (see fresh_copies)
 CLEAN = DOCS + "01 Invoice - ACME Trading (clean).pdf"
 SECOND = DOCS + "12 Invoice - ACME Trading (second clean invoice).pdf"
 SCAN = DOCS + "02 Invoice - Gulf Office Supplies (scanned).png"
@@ -20,11 +20,34 @@ CORRUPT = DOCS + "R8 Corrupt file.pdf"
 COLLECTOR = "ut_da_collector"
 
 
+# The files sent to a process. Each run sends its own copy with the run id added at the end (after the PDF's %%EOF or
+# the PNG's last chunk, where readers ignore it), so Document Automation's "same file" check does not hold a re-run.
+SENT = ["01 Invoice - ACME Trading (clean).pdf", "12 Invoice - ACME Trading (second clean invoice).pdf",
+        "02 Invoice - Gulf Office Supplies (scanned).png", "R1 Invoice - unknown supplier.pdf",
+        "R7 Invoice - password protected.pdf", "R8 Corrupt file.pdf", "03 Receipt - Corner Cafe.pdf",
+        "R11 ID card - expired.png"]
+
+
+def fresh_copies(ua):
+    """Set-up steps at the top of the agent: copy the test documents, then make each sent file unique to this run."""
+    f = ua.f
+    first = f.steps[0]["children"]
+    f._stack.append(first)
+    f.act("ooa.file/copy", desc="Copy the test documents for this run", source="${ut_dir}/da-docs", pattern="*",
+          target="${ut_dir}/da-run", overwrite=True)
+    for name in SENT:
+        f.act("ooa.file/write_text", desc="Make this run's copy of " + name + " unique", path=DOCS + name,
+              text="\n%ooa-unit-test-run ${sys.run_id}\n", append=True)
+    f._stack.pop()
+
+
 def add(ua):
     drop(ua, "")   # the command samples use the old process ut_invoices: only these cases are kept
     ua.f.var("ap_process", "String", "input", "AP - Supplier invoices",
-             "The AP test process (approved suppliers, VAT 15%, duplicates, approval limit 25,000).")
+             "The AP test process (approved suppliers, VAT 15%, approval limit 25,000; no duplicate rule, so the "
+             "test can be re-run).")
     ua.f.var("ap_version", "Number", "input", 4, "The live version of the AP test process.")
+    fresh_copies(ua)
     for v, t in (("dc_id", "String"), ("dc_rev", "String"), ("dc_bad", "String"), ("dc_scan", "String"),
                  ("dc_status", "String"), ("dc_fields", "Dictionary"), ("dc_conf", "Dictionary"),
                  ("dc_tables", "Dictionary"), ("dc_done", "Boolean"), ("dc_review", "Boolean"),
