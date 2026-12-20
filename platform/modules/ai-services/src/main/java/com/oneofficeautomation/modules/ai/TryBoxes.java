@@ -46,15 +46,36 @@ public final class TryBoxes {
         return Map.of("connections", names, "default", def == null || !names.contains(String.valueOf(def)) ? "" : String.valueOf(def));
     }
 
-    /** Runs a skill once with the values typed: {text, json?, input_tokens, output_tokens, sources, version, connection}. */
+    /**
+     * Runs a skill once with the values typed: {text, json?, input_tokens, output_tokens, sources, version, connection,
+     * problems}. B6: with "definition" in the body, the text being edited is run (a draft, not saved as a version);
+     * otherwise the version asked for, or the newest. Guardrails and the Safety section apply as for a run.
+     */
     @SuppressWarnings("unchecked")
     public Map<String, Object> trySkill(User u, String name, Map<String, Object> b, String ip) {
         ctx.require(u, "skills.manage", "try Prompt Skills");
-        Map<String, Object> s = skills.get(u, name, null);   // the skill must be one the person may see
-        String skill = (String) s.get("name");
-        Map<String, Object> tried = new LinkedHashMap<>(Map.of("version", s.get("version"), "connection", text(b.get("connection"))));
+        boolean draft = b.get("definition") != null;
+        String skill;
+        Map<String, Object> def;
+        Object version;
+        if ("draft".equals(name) && draft) {   // a skill not saved yet
+            skill = "draft"; version = "draft";
+            PromptSkills.checkDefinition(b.get("definition"));
+            def = (Map<String, Object>) b.get("definition");
+        } else {
+            Map<String, Object> s = skills.forTry(u, name);   // the skill must be one the person may see
+            skill = (String) s.get("name");
+            if (draft) { PromptSkills.checkDefinition(b.get("definition")); def = (Map<String, Object>) b.get("definition"); version = "draft"; }
+            else {
+                Integer v = b.get("version") instanceof Number n ? n.intValue() : null;
+                def = skills.definitionOf(s, v);
+                version = v != null ? v : s.get("version");
+            }
+        }
+        Map<String, Object> tried = new LinkedHashMap<>(Map.of("version", version, "connection", text(b.get("connection"))));
         try {
-            Map<String, Object> out = trySkill(u, s, b, tried);
+            Map<String, Object> out = runSkill(u, skill, def, values(b.get("values")), text(b.get("connection")), tried);
+            out.put("version", version);
             ctx.audit(u.username(), "skill.try", "skill", skill, tried, "ok", ip);
             return out;
         } catch (RuntimeException e) {
@@ -63,27 +84,91 @@ public final class TryBoxes {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> trySkill(User u, Map<String, Object> s, Map<String, Object> b, Map<String, Object> tried) {
-        Map<String, Object> def = (Map<String, Object>) s.get("definition");
+    private static Map<String, Object> values(Object v) {
         Map<String, Object> values = new LinkedHashMap<>();
-        if (b.get("values") instanceof Map<?, ?> v) for (Map.Entry<?, ?> e : v.entrySet()) values.put(String.valueOf(e.getKey()), e.getValue() == null ? "" : e.getValue());
-        String connection = pickConnection(u, text(b.get("connection")), text(def.get("connection")));
+        if (v instanceof Map<?, ?> m) for (Map.Entry<?, ?> e : m.entrySet()) values.put(String.valueOf(e.getKey()), e.getValue() == null ? "" : e.getValue());
+        return values;
+    }
+
+    /** One run of a skill's definition with values, as an agent's step runs it; the answer is checked against the declared outputs. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> runSkill(User u, String skill, Map<String, Object> def, Map<String, Object> values, String chosen, Map<String, Object> tried) {
+        String connection = pickConnection(u, chosen, text(def.get("connection")));
         tried.put("connection", connection);
+        SkillSafety.connectionAllowed(def, connection);
+        skills.safety.withinCap(skill, def);
         aiOn();
-        String skill = (String) s.get("name");
+        Map<String, Object> eff = new LinkedHashMap<>(skills.effective(def));
+        // the answer's shape is checked here, so the page shows the answer and what is wrong with it together
+        eff.remove("outputs"); eff.remove("output_schema");
         Map<String, Object> in = new HashMap<>();
-        in.put("skill", skill); in.put("values", values); in.put("connection", connection); in.put("fail_on_error", true); in.put("timeout_seconds", 120);
-        Map<String, Object> r = run(u, connection, Map.of(skill, def), SKILL_TRY, null, a -> ToolkitCall.run(ToolkitCall.SKILLS, "run", a, in));
+        in.put("skill", skill); in.put("values", values); in.put("connection", connection); in.put("fail_on_error", true);
+        in.put("timeout_seconds", def.get("timeout_seconds") instanceof Number t && t.intValue() > 0 ? t.intValue() : 120);
+        Function<Map<String, Object>, Map<String, Object>> kbs = null;
+        if (def.get("knowledge") instanceof Map<?, ?> k && k.get("base") instanceof String base && !base.isBlank()) {
+            Map<String, Object> kb = knowledge.byName(base);
+            kbs = req -> {
+                if (!String.valueOf(kb.get("name")).equalsIgnoreCase(String.valueOf(req.get("name")).strip()) || !"fetch".equals(req.get("op")))
+                    throw new OoaException("CR.FORBIDDEN", "Only the skill's knowledge base can be read here", "Ground the skill in one knowledge base.");
+                return knowledge.fetch(kb, req.get("sha256"));
+            };
+        }
+        Map<String, Object> r = run(u, connection, Map.of(skill, eff), SKILL_TRY, kbs, a -> ToolkitCall.run(ToolkitCall.SKILLS, "run", a, in));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("text", r.get("text"));
         if (r.get("json") != null) out.put("json", r.get("json"));
         out.put("input_tokens", r.get("input_tokens"));
         out.put("output_tokens", r.get("output_tokens"));
         out.put("sources", r.getOrDefault("sources", List.of()));
-        out.put("version", s.get("version"));
         out.put("connection", connection);
+        out.put("problems", SkillOutputs.problems(def, r.get("json"), r.get("text") == null ? null : String.valueOf(r.get("text"))));
         return out;
+    }
+
+    /**
+     * B7: runs every test of a skill on the saved version (or the version asked for), or on the draft being edited,
+     * and keeps the results with that version (a draft's are given the version it is saved as).
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> runTests(User u, String name, Map<String, Object> b, String ip) {
+        ctx.require(u, "skills.manage", "test Prompt Skills");
+        Map<String, Object> s = skills.forTry(u, name);
+        String skill = (String) s.get("name");
+        List<Map<String, Object>> cases = skills.tests.cases(skill);
+        if (cases.isEmpty()) throw new OoaException("CR.BAD_INPUT", "This skill has no tests yet", "Add a test with its inputs and the answer expected, then run the tests.");
+        Integer version;
+        Map<String, Object> def;
+        if (b.get("definition") != null) { PromptSkills.checkDefinition(b.get("definition")); def = (Map<String, Object>) b.get("definition"); version = null; }
+        else { Integer v = b.get("version") instanceof Number n ? n.intValue() : null; def = skills.definitionOf(s, v); version = v != null ? v : ((Number) s.get("version")).intValue(); }
+        String connection = text(b.get("connection"));
+        List<Map<String, Object>> results = new ArrayList<>();
+        String used = connection;
+        for (Map<String, Object> c : cases) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("id", c.get("id")); r.put("name", c.get("name"));
+            Map<String, Object> tried = new LinkedHashMap<>();
+            try {
+                Map<String, Object> out = runSkill(u, skill, def, values(c.get("inputs")), connection, tried);
+                used = String.valueOf(out.get("connection"));
+                String answer = out.get("json") != null ? JsonLite.write(out.get("json")) : String.valueOf(out.get("text"));
+                Map<String, Object> verdict = SkillTests.judge(c, String.valueOf(out.get("text")), out.get("json"));
+                List<String> problems = (List<String>) out.get("problems");
+                if (Boolean.TRUE.equals(verdict.get("passed")) && !problems.isEmpty()) { verdict.put("passed", false); verdict.put("reason", String.join("; ", problems)); }
+                r.putAll(verdict);
+                r.put("answer", answer.length() > 2000 ? answer.substring(0, 2000) + "…" : answer);
+            } catch (OoaException e) {
+                r.put("passed", false); r.put("reason", e.getMessage()); r.put("answer", "");
+                // the person's own setup is wrong (AI off, no connection, over the cap): the same for every test, so stop
+                if (Set.of("AI.DISABLED", "AI.NO_CONNECTION", "AI.SKILL_COST_CAP", "AI.MODEL_NOT_ALLOWED", "AI.TRY_UNAVAILABLE").contains(e.code())) {
+                    failed(u, "skill.test", "skill", skill, Map.of("version", version == null ? "draft" : version), e, ip);
+                    throw e;
+                }
+            }
+            results.add(r);
+        }
+        Map<String, Object> kept = skills.tests.keep(skill, version, u.username(), used, results);
+        ctx.audit(u.username(), "skill.test", "skill", skill, Map.of("version", version == null ? "draft" : version, "passed", kept.get("passed"), "failed", kept.get("failed")), "ok", ip);
+        return kept;
     }
 
     /**
@@ -126,22 +211,45 @@ public final class TryBoxes {
             return knowledge.fetch(kb, req.get("sha256"));
         };
         Map<String, Object> out = new LinkedHashMap<>();
+        // B4: the passages' real similarity (by meaning with embeddings, else the share of the question's words found),
+        // weak ones marked, and the base's "no good match" cut-off: under it the model is not asked
+        double cutoff = KnowledgeSettings.of(kb).minSimilarity();
         Map<String, Object> in = new HashMap<>();
-        in.put("knowledge_base", name); in.put("top_k", topK);
-        if (connection == null) {
-            in.put("query", question);
-            Map<String, Object> r = embeddingsVia(() -> run(u, null, Map.of(), KB_ASK, kbs, a -> ToolkitCall.run(ToolkitCall.KNOWLEDGE, "search", a, in)));
-            out.put("results", r.get("results"));
-        } else {
-            in.put("question", question); in.put("connection", connection); in.put("provider", "openai");
-            in.put("max_tokens", 1024); in.put("mask_pii", true); in.put("timeout_seconds", 120);
-            Map<String, Object> r = embeddingsVia(() -> run(u, connection, Map.of(), KB_ASK, kbs, a -> ToolkitCall.run(ToolkitCall.KNOWLEDGE, "ask", a, in)));
-            out.put("results", r.get("sources"));
+        in.put("knowledge_base", name); in.put("top_k", topK); in.put("query", question);
+        Map<String, Object> found = embeddingsVia(() -> run(u, null, Map.of(), KB_ASK, kbs, a -> ToolkitCall.run(ToolkitCall.KNOWLEDGE, "search", a, in)));
+        List<Map<String, Object>> results = marked(found.get("results"), cutoff);
+        double best = results.stream().mapToDouble(r -> ((Number) r.get("similarity")).doubleValue()).max().orElse(0);
+        boolean noGoodMatch = results.isEmpty() || best < cutoff;
+        out.put("results", results);
+        out.put("min_similarity", cutoff);
+        out.put("no_good_match", noGoodMatch);
+        if (connection != null && !noGoodMatch) {
+            Map<String, Object> ask = new HashMap<>();
+            ask.put("knowledge_base", name); ask.put("top_k", topK); ask.put("question", question); ask.put("connection", connection); ask.put("provider", "openai");
+            ask.put("max_tokens", 1024); ask.put("mask_pii", true); ask.put("timeout_seconds", 120); ask.put("min_score", java.math.BigDecimal.ZERO);
+            Map<String, Object> r = embeddingsVia(() -> run(u, connection, Map.of(), KB_ASK, kbs, a -> ToolkitCall.run(ToolkitCall.KNOWLEDGE, "ask", a, ask)));
+            out.put("results", marked(r.get("sources"), cutoff));
             out.put("answer", r.get("answer"));
             out.put("input_tokens", r.get("input_tokens"));
             out.put("output_tokens", r.get("output_tokens"));
         }
         out.put("connection", connection == null ? "" : connection);
+        return out;
+    }
+
+    /** The passages with their similarity (the toolkit's, else its score) and whether each is under the cut-off. */
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> marked(Object list, double cutoff) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (list instanceof List<?> l) for (Object o : l) {
+            if (!(o instanceof Map<?, ?> p)) continue;
+            Map<String, Object> m = new LinkedHashMap<>((Map<String, Object>) p);
+            Object sim = m.get("similarity") instanceof Number n ? n : m.get("score");
+            double v = sim instanceof Number n ? n.doubleValue() : 0;
+            m.put("similarity", java.math.BigDecimal.valueOf(v).setScale(4, java.math.RoundingMode.HALF_UP));
+            m.put("weak", v < cutoff);
+            out.add(m);
+        }
         return out;
     }
 
@@ -170,7 +278,7 @@ public final class TryBoxes {
 
     private static String text(Object o) { return o == null ? "" : String.valueOf(o).strip(); }
 
-    private void aiOn() {
+    void aiOn() {
         if (ctx.intSetting("ai_enabled") != 1)
             throw new OoaException("AI.DISABLED", "AI is switched off in One CommandCenter", "Ask an administrator to switch it on (Manage > Settings > AI).");
     }
@@ -188,7 +296,7 @@ public final class TryBoxes {
 
     /** Runs one toolkit action in a work folder of its own, with the person's connections, then records its model calls and removes the folder. */
     @SuppressWarnings("unchecked")
-    private Map<String, Object> run(User u, String connection, Map<String, Object> skillDefs, String recordedAs, Function<Map<String, Object>, Map<String, Object>> kbs,
+    Map<String, Object> run(User u, String connection, Map<String, Object> skillDefs, String recordedAs, Function<Map<String, Object>, Map<String, Object>> kbs,
                                     Function<ActionContext, Map<String, Object>> action) {
         Map<String, Object> allowed = ctx.modelConnectionsFor(ctx.rolesOf(u.username(), u.role()));
         List<Map<String, Object>> list = (List<Map<String, Object>>) allowed.getOrDefault("connections", List.of());

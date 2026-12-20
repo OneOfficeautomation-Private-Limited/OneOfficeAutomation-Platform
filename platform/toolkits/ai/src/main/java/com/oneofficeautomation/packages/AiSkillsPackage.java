@@ -31,13 +31,15 @@ public final class AiSkillsPackage {
 
     @SuppressWarnings("unchecked")
     static Map<String, Object> load(ActionContext ctx, String name) {
-        if (!name.matches("^[A-Za-z0-9_-]{1,80}$")) throw new ActionException("AI.BAD_SKILL", "Invalid skill name '" + name + "'", "Use letters, digits, - and _.");
+        // a version may be pinned: NAME@VERSION (upgrade review 20 Dec 2026, B12), sent by One CommandCenter under that key
+        if (!name.matches("^[A-Za-z0-9_-]{1,80}(@[0-9]{1,6})?$")) throw new ActionException("AI.BAD_SKILL", "Invalid skill name '" + name + "'", "Use letters, digits, - and _ (and @ with a version number to pin one).");
         Map<String, Object> central = central(ctx);
         if (central.get(name) instanceof Map<?, ?> m) {
             if (!(m.get("prompt") instanceof String)) throw new ActionException("AI.BAD_SKILL", "Skill '" + name + "' needs at least a \"prompt\" text", "Add a prompt text to the skill: the instruction the model follows.");
             return (Map<String, Object>) m;
         }
-        Path p = LlmClient.skillsDir(ctx).resolve(name + ".json");
+        if (name.contains("@") && !central.isEmpty()) throw new ActionException("AI.SKILL_NOT_FOUND", "Prompt Skill '" + name + "' not found", "Check the skill's name and that the version exists (Versions on the skill's page).");
+        Path p = LlmClient.skillsDir(ctx).resolve(name.replaceFirst("@.*$", "") + ".json");
         if (!Files.isRegularFile(p)) throw new ActionException("AI.SKILL_NOT_FOUND", "Prompt Skill '" + name + "' not found", "Create ai-skills/" + name + ".json in the workspace.");
         try {
             Object v = JsonLite.parse(Files.readString(p));
@@ -82,12 +84,18 @@ public final class AiSkillsPackage {
             sources = (List<Object>) grounded[1];
             prompt = (String) grounded[0];
             String system = s.get("system") instanceof String x ? LlmClient.interpolate(x, values) : null;
+            // the question (the prompt with the values; never the skill's own instructions, which name the blocked topics)
+            SkillRules.checkQuestion(s, name, LlmClient.interpolate((String) s.get("prompt"), values));
             String conn = connection != null && !connection.isBlank() ? connection : (String) s.get("connection");
             String mdl = model != null && !model.isBlank() ? model : conn != null ? null : (String) s.get("model");
             if (mdl == null && conn == null) throw new ActionException("AI.NO_MODEL", "Skill '" + name + "' names no model", "Add \"model\" or \"connection\" to the skill, or set the model input.");
             double temp = temperature != null ? temperature : s.get("temperature") instanceof java.math.BigDecimal d ? d.doubleValue() : 0;
             int max = maxTokens != null ? maxTokens : s.get("max_tokens") instanceof java.math.BigDecimal d ? d.intValue() : 2000;
             if (max < 1 || max > 200_000) throw new ActionException("AI.BAD_OPTION", "max_tokens must be between 1 and 200000", "Set max_tokens between 1 and 200000, or leave it empty for the model's default.");
+            // the skill's Safety section: its model connections, and its own time limit when the step sets none
+            if (s.get("allowed_connections") instanceof List<?> al && !al.isEmpty())
+                SkillRules.connectionAllowed(s, name, conn != null && !conn.isBlank() ? conn : ModelConnections.all(ctx).get("default") instanceof String d ? d : null);
+            if (timeout <= 0 && s.get("timeout_seconds") instanceof java.math.BigDecimal ts) timeout = ts.intValue();
             Double topP = s.get("top_p") instanceof java.math.BigDecimal d ? d.doubleValue() : null;
             boolean json = "json".equals(s.get("output"));
             LlmClient.Config c = ModelConnections.config(ctx, conn, String.valueOf(s.getOrDefault("provider", "openai")), mdl, key,
@@ -99,7 +107,9 @@ public final class AiSkillsPackage {
             m.add(Map.of("role", "user", "content", prompt));
             LlmClient.Reply r = LlmClient.chat(ctx, c, m, null, json, "skill:" + name);
             String text = r.text();
-            return Out.of("text", text == null ? "" : text, "json", json ? LlmClient.parseJson(text) : null, "success", true, "error", "",
+            Object parsed = json ? LlmClient.parseJson(text) : null;
+            SkillRules.checkAnswer(s, name, text, !sources.isEmpty(), parsed);
+            return Out.of("text", text == null ? "" : text, "json", parsed, "success", true, "error", "",
                     "input_tokens", java.math.BigDecimal.valueOf(r.inTokens()), "output_tokens", java.math.BigDecimal.valueOf(r.outTokens()), "sources", sources);
         } catch (ActionException e) {
             if (failOnError) throw e;
@@ -128,13 +138,15 @@ public final class AiSkillsPackage {
     static Object[] ground(ActionContext ctx, Map<String, Object> skill, Map<String, Object> values, String prompt, String indexInput, Integer topKInput, List<Object> files) {
         Map<String, Object> k = skill.get("knowledge") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         String index = indexInput != null && !indexInput.isBlank() ? indexInput : k.get("index") instanceof String x && !x.isBlank() ? x : null;
+        // a knowledge base kept in One CommandCenter, by name (upgrade review 20 Dec 2026, B10)
+        String base = index == null && k.get("base") instanceof String b && !b.isBlank() ? b : null;
         int topK = topKInput != null ? topKInput : k.get("top_k") instanceof java.math.BigDecimal d ? d.intValue() : 4;
         if (topK < 1 || topK > 20) throw new ActionException("AI.BAD_OPTION", "top_k must be between 1 and 20", "Set top_k between 1 and 20.");
         StringBuilder before = new StringBuilder();
         List<Object> sources = new ArrayList<>();
-        if (index != null) {
+        if (index != null || base != null) {
             String query = k.get("query") instanceof String q && !q.isBlank() ? LlmClient.interpolate(q, values) : prompt;
-            KnowledgePackage.Index idx = KnowledgePackage.load(ctx.resolvePath(index));
+            KnowledgePackage.Index idx = KnowledgePackage.load(index != null ? ctx.resolvePath(index) : KnowledgePackage.indexPath(ctx, null, base));
             String conn = k.get("embedding_connection") instanceof String c ? c : null;
             List<KnowledgePackage.Hit> hits = KnowledgePackage.rank(idx.chunks(), query, KnowledgePackage.queryVector(ctx, idx, query, conn, null), topK);
             if (!hits.isEmpty()) {
@@ -142,7 +154,7 @@ public final class AiSkillsPackage {
                 int n = 0;
                 for (KnowledgePackage.Hit h : hits) before.append('[').append(++n).append("] (").append(h.chunk().source()).append(")\n").append(h.chunk().text()).append("\n\n");
                 sources = KnowledgePackage.results(hits);
-            } else ctx.info("No passage of " + index + " matches the prompt; the skill runs without them");
+            } else ctx.info("No passage of " + (index != null ? index : base) + " matches the prompt; the skill runs without them");
         }
         if (files != null && !files.isEmpty()) {
             int budget = MAX_FILE_CHARS;

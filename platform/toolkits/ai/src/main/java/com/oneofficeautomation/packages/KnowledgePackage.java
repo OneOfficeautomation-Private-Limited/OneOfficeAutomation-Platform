@@ -185,7 +185,15 @@ public final class KnowledgePackage {
 
     // ---------- search ----------
 
-    record Hit(Chunk chunk, double score) {}
+    /**
+     * A passage found: its score ranks it among the others (the best word match is 1); its similarity says how well it
+     * matches on its own, from 0 to 1 (upgrade review 20 Dec 2026, B4): by meaning (cosine) when the index has
+     * embeddings, else the share of the question's meaningful words the passage holds. So an unrelated passage that is
+     * merely the best of a poor lot no longer looks like a perfect match.
+     */
+    record Hit(Chunk chunk, double score, double similarity) {
+        Hit(Chunk chunk, double score) { this(chunk, score, score); }
+    }
 
     /**
      * BM25 over the passages' words, blended with cosine similarity when the query has a vector (70% meaning, 30% words).
@@ -222,10 +230,19 @@ public final class KnowledgePackage {
             if (qv != null && chunks.get(i).vector() != null) sem[i] = cosine(qv, chunks.get(i).vector());
         }
         List<Hit> hits = new ArrayList<>();
+        Set<String> terms = new HashSet<>(q);
         for (int i = 0; i < n; i++) {
             double l = maxLex > 0 ? lex[i] / maxLex : 0;
             double s = qv != null ? 0.7 * Math.max(0, sem[i]) + 0.3 * l : l;
-            if (s > 0) hits.add(new Hit(chunks.get(i), s));
+            if (s <= 0) continue;
+            double sim;
+            if (qv != null && chunks.get(i).vector() != null) sim = Math.max(0, Math.min(1, sem[i]));
+            else {
+                int have = 0;
+                for (String t : terms) if (tf.get(i).containsKey(t)) have++;
+                sim = terms.isEmpty() ? 0 : (double) have / terms.size();
+            }
+            hits.add(new Hit(chunks.get(i), s, sim));
         }
         hits.sort(Comparator.comparingDouble(Hit::score).reversed());
         return hits.subList(0, Math.min(topK, hits.size()));
@@ -415,6 +432,7 @@ public final class KnowledgePackage {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("n", BigDecimal.valueOf(++n)); m.put("source", h.chunk().source()); m.put("passage", BigDecimal.valueOf(h.chunk().seq()));
             m.put("score", BigDecimal.valueOf(h.score()).setScale(4, java.math.RoundingMode.HALF_UP)); m.put("text", h.chunk().text());
+            m.put("similarity", BigDecimal.valueOf(h.similarity()).setScale(4, java.math.RoundingMode.HALF_UP));
             out.add(m);
         }
         return out;
@@ -423,7 +441,7 @@ public final class KnowledgePackage {
     @Action(id = "search", name = "Search", category = "Knowledge", idempotent = true, timeoutSeconds = 120, capabilities = {"filesystem", "network", "ai"},
             description = "Find the passages of a knowledge index that best answer a question, by words and, when the index has embeddings, by meaning.",
             panel = "(Index: A file = index_file / A knowledge base = knowledge_base), query, top_k | connection, api_key")
-    @Output(name = "results", type = OoaType.LIST, description = "Best passages first: n, source, passage, score (0 to 1), text.")
+    @Output(name = "results", type = OoaType.LIST, description = "Best passages first: n, source, passage, score (0 to 1, the best is 1), similarity (0 to 1, how well each matches on its own), text.")
     public Map<String, Object> search(ActionContext ctx,
             @Input(name = "index_file", type = OoaType.FILE, required = false, visibleWhen = "knowledge_base=", description = D_INDEX) String indexFile,
             @Input(name = "query", type = OoaType.STRING, description = "The question or words to look for.") String query,

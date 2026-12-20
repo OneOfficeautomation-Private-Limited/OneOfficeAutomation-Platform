@@ -71,7 +71,7 @@ class PromptSkillsTest {
         assertEquals("CR.FORBIDDEN", code(() -> skills().save(bob, "summary", Map.of("definition", def), null)));
         assertEquals("CR.BAD_INPUT", code(() -> skills().save(jane, "bad", Map.of("definition", Map.of("output", "text")), null)));
         assertEquals("CR.FORBIDDEN", code(() -> skills().save(jane, "tpl", Map.of("definition", def, "template", true), null)), "only administrators publish templates");
-        assertEquals(3, skills().templates(jane).size(), "the built-in templates");
+        assertEquals(PromptSkills.builtInTemplates().size(), skills().templates(jane).size(), "the built-in templates");
         assertEquals("route", skills().fromTemplate(jane, "template_route_request", "route", null).get("name"));
 
         // a run gets the skills its agent names

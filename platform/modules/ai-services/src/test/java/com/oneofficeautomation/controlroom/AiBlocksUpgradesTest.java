@@ -1,0 +1,274 @@
+package com.oneofficeautomation.controlroom;
+
+import com.oneofficeautomation.modules.ai.GuardrailSets;
+import com.oneofficeautomation.modules.ai.KnowledgeBases;
+import com.oneofficeautomation.modules.ai.KnowledgeSources;
+import com.oneofficeautomation.modules.ai.PromptSkills;
+import com.oneofficeautomation.modules.ai.TryBoxes;
+
+import com.oneofficeautomation.packages.FirstPartyPackages;
+import com.oneofficeautomation.sdk.JsonLite;
+import com.oneofficeautomation.sdk.OoaException;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.*;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * AI building blocks upgrades (review of 20 Dec 2026, B1-B23): live and pinned skill versions for runs, sharing with
+ * roles, drafts tried without a version, tests kept with versions, declared outputs checked, the Safety section,
+ * guardrails, duplicate/export/import, and knowledge bases with sources, settings, documents and real similarity.
+ * Against a stand-in model server whose answer each test sets.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AiBlocksUpgradesTest {
+    Db db; ControlRoom cr; ControlRoom.User admin, jane, bob, carl; HttpServer model; Path data; String device;
+    final List<Map<String, Object>> requests = new CopyOnWriteArrayList<>();
+    final AtomicReference<String> reply = new AtomicReference<>("Category: orders");
+
+    ControlRoom.User real(String name) { return ControlRoom.user(db.one("SELECT * FROM users WHERE username = ?", name)); }
+
+    @BeforeAll void start() throws Exception {
+        data = Files.createTempDirectory("ooa-ai-blocks");
+        db = Db.embedded(data);
+        cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
+        admin = RepositoryLifecycleTest.boot(cr);
+        RepositoryLifecycleTest.person(cr, admin, "jane", "bot_creator");
+        RepositoryLifecycleTest.person(cr, admin, "bob", "viewer");
+        RepositoryLifecycleTest.person(cr, admin, "carl", "bot_runner");
+        jane = real("jane"); bob = real("bob"); carl = real("carl");
+        model = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        model.createContext("/v1/chat/completions", ex -> {
+            @SuppressWarnings("unchecked") Map<String, Object> body = (Map<String, Object>) JsonLite.parse(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            requests.add(body);
+            byte[] out = JsonLite.write(Map.of("choices", List.of(Map.of("message", Map.of("role", "assistant", "content", reply.get()))),
+                "usage", Map.of("prompt_tokens", 40, "completion_tokens", 4))).getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        model.start();
+        cr.platform.saveModelConnection(admin, Map.of("name", "local", "provider", "openai_compatible", "model", "stub-model",
+            "base_url", "http://127.0.0.1:" + model.getAddress().getPort() + "/v1"), null);
+        Map<String, Object> reg = cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "PC-1", "pc-1", "Windows 11", "0.2.0", null);
+        device = (String) reg.get("device_id");
+    }
+
+    @AfterAll void stop() { model.stop(0); cr.triggerPollers.stop(); db.close(); }
+
+    PromptSkills skills() { return cr.modules.service(PromptSkills.class); }
+    TryBoxes tries() { return cr.modules.service(TryBoxes.class); }
+    GuardrailSets guardrails() { return cr.modules.service(GuardrailSets.class); }
+    KnowledgeBases kbs() { return cr.modules.service(KnowledgeBases.class); }
+
+    static String code(Runnable r) { return assertThrows(OoaException.class, r::run).code(); }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> json(String s) { return (Map<String, Object>) JsonLite.parse(s); }
+
+    static Map<String, Object> def(String prompt) { return new HashMap<>(Map.of("prompt", prompt, "output", "text", "temperature", 0)); }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> claim() { return cr.claimNext(db.one("SELECT * FROM devices WHERE id = ?", device)); }
+
+    void finishAll() { db.update("UPDATE runs SET status = 'completed', finished = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running')"); }
+
+    @Test @SuppressWarnings("unchecked")
+    void runsGetTheLiveVersionOrThePinnedOneAndDisplayNamesAndSharingWork() {
+        skills().save(jane, "greet", Map.of("description", "Greets", "display_name", "Greet a customer", "definition", def("Hello v1 $name$"), "shared", true), null);
+        skills().save(jane, "greet", Map.of("description", "Greets", "definition", def("Hello v2 $name$"), "shared", true), null);
+        Map<String, Object> listed = skills().list(bob).stream().filter(s -> s.get("name").equals("greet")).findFirst().orElseThrow();
+        assertEquals("Greet a customer", listed.get("display_name"));
+        assertEquals(2, ((Number) skills().get(jane, "greet", null).get("live")).intValue(), "the live version follows the newest by default");
+
+        skills().setLive(jane, "greet", 1, null);
+        assertEquals("CR.FORBIDDEN", code(() -> skills().setLive(bob, "greet", 2, null)));
+        cr.checkin(jane, "Sales/Greet.flow.json", json("{\"kind\":\"TaskBot\",\"id\":\"g\",\"name\":\"g\",\"variables\":[],\"steps\":["
+            + "{\"id\":\"1\",\"action\":\"ooa.ai_skills/run\",\"args\":{\"skill\":\"greet\",\"values\":{}}},"
+            + "{\"id\":\"2\",\"action\":\"ooa.ai_skills/run\",\"args\":{\"skill\":\"greet@2\",\"values\":{}}}]}"), "v1", true, null);
+        cr.startRun("jane", "bot_creator", "Sales/Greet.flow.json", device, Map.of(), "manual", null);
+        Map<String, Object> sent = (Map<String, Object>) claim().get("skills");
+        assertEquals("Hello v1 $name$", ((Map<String, Object>) sent.get("greet")).get("prompt"), "the live version");
+        assertEquals("Hello v2 $name$", ((Map<String, Object>) sent.get("greet@2")).get("prompt"), "the pinned version");
+        finishAll();
+        assertEquals(1, ((List<?>) skills().usedBy(jane, "greet").get("agents")).size(), "used by the agent that names it");
+
+        // restore: an earlier version saved again as the newest
+        assertEquals(3, skills().restore(jane, "greet", 1, null).get("version"));
+        assertEquals("Hello v1 $name$", ((Map<String, Object>) skills().get(jane, "greet", 3).get("definition")).get("prompt"));
+
+        // sharing with a role: private to jane, then shared with bot_runner people
+        skills().save(jane, "private_one", Map.of("definition", def("Hi")), null);
+        assertTrue(skills().list(carl).stream().noneMatch(s -> s.get("name").equals("private_one")));
+        skills().setSharing(jane, "private_one", Map.of("shared", false, "share", List.of("role:bot_runner")), null);
+        assertTrue(skills().list(carl).stream().anyMatch(s -> s.get("name").equals("private_one")), "shared with carl's role");
+        assertTrue(skills().list(bob).stream().noneMatch(s -> s.get("name").equals("private_one")), "not with bob's");
+        assertEquals("CR.BAD_INPUT", code(() -> skills().setSharing(jane, "private_one", Map.of("share", List.of("nobody")), null)));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void aDraftIsTriedTestsAreKeptWithTheVersionAndOutputsAreChecked() {
+        reply.set("{\"category\": \"orders\"}");
+        Map<String, Object> d = def("Sort: $message$");
+        d.put("output", "json");
+        d.put("outputs", List.of(Map.of("name", "category", "type", "text", "required", true), Map.of("name", "reason", "type", "text", "required", true)));
+        d.put("inputs", List.of(Map.of("name", "message", "type", "text", "required", true, "example", "Where is my order?", "description", "The message")));
+        skills().save(jane, "route", Map.of("definition", d), null);
+        // B6: a draft is run without saving a version
+        Map<String, Object> draft = new HashMap<>(d);
+        draft.put("prompt", "Draft sort: $message$");
+        int before = requests.size();
+        Map<String, Object> r = tries().trySkill(jane, "route", new HashMap<>(Map.of("values", Map.of("message", "Where?"), "connection", "local", "definition", draft)), null);
+        assertEquals("draft", r.get("version"));
+        assertTrue(String.valueOf(requests.get(before)).contains("Draft sort: Where?"));
+        assertEquals(1, ((Number) skills().get(jane, "route", null).get("version")).intValue(), "no new version");
+        // B8: the answer misses a required field
+        assertEquals(List.of("The field reason is missing"), r.get("problems"));
+        // a skill not saved yet is tried as "draft"
+        assertEquals("draft", tries().trySkill(jane, "draft", new HashMap<>(Map.of("values", Map.of("message", "x"), "connection", "local", "definition", d)), null).get("version"));
+
+        // B7: tests, run on a draft, then given the version it is saved as
+        skills().saveTests(jane, "route", Map.of("tests", List.of(
+            Map.of("name", "orders", "inputs", Map.of("message", "Where is my order?"), "check", "json_field", "field", "category", "expected", "orders"),
+            Map.of("name", "pattern", "inputs", Map.of("message", "x"), "check", "matches", "expected", "categ.ry"))), null);
+        Map<String, Object> drafted = new HashMap<>(d);
+        drafted.put("outputs", List.of(Map.of("name", "category", "type", "text", "required", true)));
+        Map<String, Object> run = tries().runTests(jane, "route", new HashMap<>(Map.of("connection", "local", "definition", drafted)), null);
+        assertEquals(2, run.get("passed"), String.valueOf(run));
+        assertNull(run.get("version"));
+        skills().save(jane, "route", Map.of("definition", drafted, "test_run", run.get("id")), null);
+        Map<String, Object> v2 = ((List<Map<String, Object>>) skills().get(jane, "route", null).get("versions")).get(0);
+        assertEquals(2, ((Number) ((Map<String, Object>) v2.get("test")).get("passed")).intValue(), "the draft's run is kept with version 2");
+        // with the saved version, a failing check fails the test with its reason
+        skills().saveTests(jane, "route", Map.of("tests", List.of(Map.of("name", "eq", "inputs", Map.of("message", "x"), "check", "equals", "expected", "nope"))), null);
+        Map<String, Object> failing = tries().runTests(jane, "route", new HashMap<>(Map.of("connection", "local")), null);
+        assertEquals(1, failing.get("failed"));
+        assertEquals(2, failing.get("version"));
+        assertEquals("CR.BAD_INPUT", code(() -> skills().saveTests(jane, "route", Map.of("tests", List.of(Map.of("check", "matches", "expected", "(unclosed"))), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> skills().save(jane, "route", Map.of("definition", Map.of("prompt", "x", "output", "text", "outputs", List.of(Map.of("name", "a"))))), null)),
+            "output fields need a JSON answer");
+        reply.set("Category: orders");
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void guardrailsAndSafetyAreAppliedWhenTheSkillRuns() {
+        assertEquals("CR.FORBIDDEN", code(() -> guardrails().save(jane, null, Map.of("name", "Polite", "rules", Map.of()), null)), "administrators manage guardrails");
+        guardrails().save(admin, null, Map.of("name", "Polite", "rules", Map.of("blocked_topics", List.of("salaries"), "blocked_words", List.of("darn"),
+            "answer_rules", "Answer in two sentences.", "mask_pii", true)), null);
+        Map<String, Object> d = def("Answer: $question$");
+        d.put("guardrail", "Polite");
+        skills().save(jane, "helpdesk", Map.of("definition", d), null);
+        int before = requests.size();
+        tries().trySkill(jane, "helpdesk", new HashMap<>(Map.of("values", Map.of("question", "Where is the office?"), "connection", "local")), null);
+        String sent = String.valueOf(requests.get(before));
+        assertTrue(sent.contains("Answer in two sentences.") && sent.contains("salaries"), "the rules go to the model: " + sent);
+        int calls = requests.size();
+        assertEquals("AI.BLOCKED", code(() -> tries().trySkill(jane, "helpdesk", new HashMap<>(Map.of("values", Map.of("question", "What are the salaries?"), "connection", "local")), null)));
+        assertEquals(calls, requests.size(), "a blocked question never reaches the model");
+        reply.set("Oh darn, I do not know.");
+        assertEquals("AI.BLOCKED", code(() -> tries().trySkill(jane, "helpdesk", new HashMap<>(Map.of("values", Map.of("question", "Office?"), "connection", "local")), null)));
+        reply.set("Category: orders");
+        String id = (String) guardrails().list(jane).get(0).get("id");
+        assertEquals("CR.CONFLICT", code(() -> guardrails().delete(admin, id, null)), "in use by a skill");
+        assertEquals(List.of("helpdesk"), guardrails().list(jane).get(0).get("used_by"));
+        assertEquals("CR.NOT_FOUND", code(() -> skills().save(jane, "nogo", Map.of("definition", Map.of("prompt", "x", "guardrail", "Missing")), null)));
+
+        // Safety: allowed connections and a monthly cost cap (from AI governance)
+        Map<String, Object> capped = def("Cap: $x$");
+        capped.put("allowed_connections", List.of("other"));
+        skills().save(jane, "capped", Map.of("definition", capped), null);
+        assertEquals("AI.MODEL_NOT_ALLOWED", code(() -> tries().trySkill(jane, "capped", new HashMap<>(Map.of("values", Map.of("x", "1"), "connection", "local")), null)));
+        capped.put("allowed_connections", List.of("local"));
+        capped.put("monthly_cost_cap", 1);
+        capped.put("max_tokens", 50);
+        skills().save(jane, "capped", Map.of("definition", capped), null);
+        tries().trySkill(jane, "capped", new HashMap<>(Map.of("values", Map.of("x", "1"), "connection", "local")), null);
+        db.update("INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, purpose, connection, cost) VALUES (?,?,?,?,?,?,?,?)", "ai_test_cost", "run_x", "Sales/x.flow.json", "jane",
+            ModuleContextNow.now(), "skill:capped", "local", new java.math.BigDecimal("2.5"));
+        assertEquals("AI.SKILL_COST_CAP", code(() -> tries().trySkill(jane, "capped", new HashMap<>(Map.of("values", Map.of("x", "1"), "connection", "local")), null)));
+        assertEquals("CR.BAD_INPUT", code(() -> skills().save(jane, "bad_safety", Map.of("definition", Map.of("prompt", "x", "max_tokens", 0)), null)));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void skillsAreDuplicatedExportedAndImported() {
+        skills().save(jane, "sum", Map.of("description", "Summary", "display_name", "Summarise", "definition", def("Sum: $t$")), null);
+        skills().saveTests(jane, "sum", Map.of("tests", List.of(Map.of("name", "a", "inputs", Map.of("t", "x"), "check", "contains", "expected", "x")))), null);
+        skills().duplicate(jane, "sum", Map.of("name", "sum_copy"), null);
+        assertEquals("Copy of Summarise", skills().get(jane, "sum_copy", null).get("display_name"));
+        assertEquals(1, skills().tests(jane, "sum_copy").size(), "the tests come along");
+        assertEquals("CR.CONFLICT", code(() -> skills().duplicate(jane, "sum", Map.of("name", "sum_copy"), null)));
+        Map<String, Object> file = skills().export(jane, "sum", null);
+        assertEquals("ooa-prompt-skill", file.get("format"));
+        Map<String, Object> made = skills().importSkill(jane, Map.of("file", JsonLite.parse(JsonLite.write(file)), "name", "sum_imported"), null);
+        assertEquals(true, made.get("created"));
+        assertEquals("Sum: $t$", ((Map<String, Object>) skills().get(jane, "sum_imported", null).get("definition")).get("prompt"));
+        assertEquals(false, skills().importSkill(jane, Map.of("file", file, "name", "sum_imported"), null).get("created"), "a new version of the same skill");
+        assertEquals("CR.BAD_INPUT", code(() -> skills().importSkill(jane, Map.of("file", Map.of("format", "other")), null)));
+        assertTrue(skills().templates(jane).stream().allMatch(t -> t.get("category") != null), "every template has a category");
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void knowledgeBasesHaveSourcesSettingsDocumentsAndRealSimilarity() throws Exception {
+        Map<String, Object> kb = kbs().save(admin, null, Map.of("name", "Handbook", "description", "Staff handbook"), null);
+        String id = (String) kb.get("id");
+        // B16: today's values are the defaults
+        Map<String, Object> listed = kbs().list(admin).stream().filter(k -> k.get("id").equals(id)).findFirst().orElseThrow();
+        assertEquals(1000, ((Map<String, Object>) listed.get("settings")).get("passage_size"));
+        // B15: a file uploaded, a refresh builds the index from it with the base's settings
+        var sources = sourcesOf();
+        String text = "Leave: staff get 24 days of paid leave a year.\n\nExpenses: claims are paid within 10 days.";
+        sources.addFile(admin, id, Map.of("name", "handbook.md", "content", Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8))), null);
+        assertEquals("CR.BAD_INPUT", code(() -> sources.addFile(admin, id, Map.of("name", "tool.exe", "content", "AA=="), null)), "only the base's file types");
+        assertEquals("CR.BAD_INPUT", code(() -> sources.addFile(admin, id, Map.of("name", "../x.md", "content", "AA=="), null)));
+        assertEquals("CR.FORBIDDEN", code(() -> sources.addFile(bob, id, Map.of("name", "a.md", "content", "AA=="), null)));
+        kbs().saveSettings(admin, id, Map.of("passage_size", 200, "overlap", 0, "min_similarity", 0.5, "refresh", "daily"), null);
+        Map<String, Object> after = sources.refresh(admin, id, null);
+        Map<String, Object> last = (Map<String, Object>) after.get("last_refresh");
+        assertEquals(true, last.get("ok"), String.valueOf(last));
+        List<Map<String, Object>> docs = (List<Map<String, Object>>) after.get("documents");
+        assertEquals("handbook.md", docs.get(0).get("source"));
+        assertFalse(sources.passages(admin, id, "handbook.md").isEmpty());
+
+        // B4: the real similarity, weak passages marked, and no model asked under the cut-off
+        Map<String, Object> asked = tries().ask(admin, id, new HashMap<>(Map.of("question", "How many days of paid leave?")), null);
+        List<Map<String, Object>> results = (List<Map<String, Object>>) asked.get("results");
+        assertTrue(((Number) results.get(0).get("similarity")).doubleValue() >= 0.5, String.valueOf(results));
+        assertEquals(false, asked.get("no_good_match"));
+        int before = requests.size();
+        Map<String, Object> unrelated = tries().ask(admin, id, new HashMap<>(Map.of("question", "What is the refund policy for returned goods?", "connection", "local")), null);
+        assertEquals(true, unrelated.get("no_good_match"), String.valueOf(unrelated));
+        assertNull(unrelated.get("answer"));
+        assertEquals(before, requests.size(), "the model is not asked without a good match");
+
+        // a document removed from the index and its sources
+        Map<String, Object> removed = sources.removeDocument(admin, id, Map.of("source", "handbook.md"), null);
+        assertTrue(((List<?>) removed.get("documents")).isEmpty());
+        assertTrue(((List<?>) removed.get("files")).isEmpty());
+        // X5: the settings exported and imported
+        Map<String, Object> file = kbs().export(admin, id, null);
+        Map<String, Object> copy = kbs().importSettings(admin, Map.of("file", file, "name", "Handbook copy"), null);
+        assertEquals(200, ((Number) ((Map<String, Object>) copy.get("settings")).get("passage_size")).intValue());
+        // a refresh without sources says so
+        assertEquals("KNOWLEDGE.NO_SOURCES", code(() -> sources.refresh(admin, (String) copy.get("id"), null)));
+        // an embedding connection the person may not use is said clearly
+        kbs().saveSettings(admin, id, Map.of("embedding_connection", "nope"), null);
+        sources.addFile(admin, id, Map.of("name", "b.md", "content", Base64.getEncoder().encodeToString("Some text here.".getBytes(StandardCharsets.UTF_8))), null);
+        OoaException e = assertThrows(OoaException.class, () -> sources.refresh(admin, id, null));
+        assertEquals("AI.NO_CONNECTION", e.code());
+        assertTrue(e.getMessage().contains("embedding connection nope"), e.getMessage());
+    }
+
+    KnowledgeSources sourcesOf() { return cr.modules.service(KnowledgeSources.class); }
+
+    /** The server's clock, as the module reads it. */
+    static final class ModuleContextNow { static java.time.Instant now() { return com.oneofficeautomation.controlroom.module.ModuleContext.now(); } }
+
+}
