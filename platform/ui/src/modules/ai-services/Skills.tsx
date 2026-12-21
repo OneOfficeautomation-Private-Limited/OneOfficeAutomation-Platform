@@ -8,6 +8,7 @@ import { SkillTests, SkillUseTab, SkillVersions, testWords } from "./SkillTabs";
 import { AiOverviewStrip, GuardrailsDialog, SkillAssistantDialog } from "./AiExtras";
 import { Button, Dialog, Field, HelpButton, Pager, PrincipalPicker, Select, TextArea, TextInput, principalDirectory, principalLabel, principalTokens,
   pageRows, useRowsPerPage, type HelpTopic, PageError } from "../../components";
+import { ROLE_NAMES } from "../../console/roleNames";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { HelpLinks } from "../../shell/HelpLinks";
@@ -44,7 +45,9 @@ export const templateTitle = (t: SkillTemplate) => t.title
 /** The model a skill uses, in words (B21). */
 export const modelWords = (s: { model_task?: string; connection?: string }) => s.model_task ? s.model_task + " (model name)" : s.connection || "Run's default";
 /** Who a skill is shared with, in words (B14). */
-export const shareWords = (s: PromptSkill) => s.shared ? "Everyone" : s.share?.length ? s.share.map((t) => principalLabel(t)).join(", ") : "Only " + s.owner;
+/** Who may use a skill, in words; built-in roles by the names people read (Agent operator, not bot_runner). */
+export const shareWords = (s: PromptSkill) => s.shared ? "Everyone" : s.share?.length
+  ? s.share.map((t) => t.startsWith("role:") && ROLE_NAMES[t.slice(5)] ? "Role: " + ROLE_NAMES[t.slice(5)] : principalLabel(t)).join(", ") : "Only " + s.owner;
 
 /** The bar that asks before a skill and its versions are deleted. */
 function AskDelete({ name, onYes, onNo }: { name: string; onYes: () => void; onNo: () => void }) {

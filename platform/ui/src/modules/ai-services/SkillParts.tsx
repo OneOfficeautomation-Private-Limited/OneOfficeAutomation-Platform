@@ -101,7 +101,7 @@ export function KnowledgePicker({ id, kbs, d, onChange, disabled }: { id: string
     else out.knowledge = { ...(x.startsWith("base:") ? { base: x.slice(5) } : { index: x.slice(6) }), top_k: k?.top_k ?? 4, ...(k?.query ? { query: k.query } : {}) };
     onChange(out);
   };
-  const opts = [{ value: "", label: "None: no documents" }, ...(kbs ?? []).map((b) => ({ value: "base:" + b.name, label: b.name + (b.passages ? " (" + b.passages + " passages)" : " (empty)") }))];
+  const opts = [{ value: "", label: "None: no documents" }, ...(kbs ?? []).map((b) => ({ value: "base:" + b.name, label: b.name + (b.passages ? " (" + b.passages + (b.passages === 1 ? " passage)" : " passages)") : " (empty)") }))];
   if (v && !opts.some((o) => o.value === v)) opts.push({ value: v, label: v.startsWith("index:") ? "Index file " + v.slice(6) : v.slice(5) + " (not found)" });
   return <Select id={id} value={v} disabled={disabled} onChange={(e) => set(e.target.value)} options={opts} />;
 }
