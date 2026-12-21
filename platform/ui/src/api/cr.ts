@@ -45,7 +45,8 @@ export type CodeReport = { path: string; version: number; errors: number; warnin
   violations: { rule: string; severity: "error" | "warning"; step?: string | null; message: string }[] };
 /** A file kept in the repository (a template, workbook or list agents use); runners receive it before a run. */
 export type RepoFile = { path: string; size: number; sha256?: string; content_type?: string; updated?: string; updated_by?: string; version: number; folder: string; access: string };
-export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised" | "schedule_missed";
+export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised" | "schedule_missed"
+  | "run_waiting" | "runner_old_version" | "pool_no_runner" | "trigger_events_kept" | "queue_held";
 /** A notification in the bell (G2 N1): about a run, a runner or an alert; read is this person's own. */
 export interface AppNotification {
   id: string; event: string; severity: "critical" | "error" | "warning" | "info" | "success"; title: string; message?: string | null; link?: string | null;
@@ -83,9 +84,14 @@ export type CrError = { code: string; message: string; hint?: string; suggestedF
   /** What the server adds about the error, such as the field at fault (apps, A20). */
   details?: Record<string, unknown> };
 /** A run of an agent, as the runs list gives it; a running run carries its progress. */
+/** Run review R10: failed runs with one error (its code, or the first words of its message). */
+export type RunFailureGroup = { key: string; code?: string; message?: string; runs: number; agents: string[]; last?: string; run_ids: string[] };
+/** Run review R10/X7: where a run came from (a schedule, trigger or work queue, and the queue item it worked). */
+export type RunSource = { kind?: string; id?: string; name?: string; gone?: boolean; queue_item?: { id: string; queue_id: string; reference?: string | null; status: string } };
 export type Run = { id: string; bot_path: string; version?: number; device_id?: string; device_name?: string | null; status: string;
   requested_by?: string; run_as?: string | null; run_mode?: string; source?: string; created?: string; started?: string | null; finished?: string | null;
   duration_ms?: number | null; error?: string | null; pause_requested?: boolean; cancel_requested?: boolean; steps?: number | null;
+  /** Run review R10/X7: read with one run. */ source_link?: RunSource;
   progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null;
   /** Phase 3.7: the runner's type (serverless for serverless runs), steps found by a fallback locator, and what a suspended run waits for. */
   device_type?: string | null; healed_steps?: number | null; waiting_for?: { kind: RunWait["kind"]; ref?: string | null } | null };
@@ -175,20 +181,25 @@ export type TaskFormField = { id: string; type: string; label?: string; text?: s
 /** A task a workflow gives a person or role: fill in a form, approve, or read a notice. */
 export type HumanTask = { id: string; title: string; description?: string | null; kind: "form" | "approval" | "notification"; status: string; assignee?: string;
   claimed_by?: string | null; completed_by?: string | null; created?: string; due?: string | null; completed?: string | null; overdue?: boolean; can_act?: boolean; outcome?: string | null;
+  /** Run review Q16/Q17: the comment given when it was done, or why it was cancelled. */ task_comment?: string | null;
   form?: { fields?: TaskFormField[]; submitLabel?: string } | null; data?: Record<string, unknown>; result?: Record<string, unknown> | null; workflow_run_id?: string; stage?: string | null; stages?: { id: string; name: string }[];
   /** Where it comes from: its workflow's name and the request's reference. */
   workflow?: string | null; reference?: string | null;
   /** An approval's own button labels, and whether rejecting needs a reason (the workflow step says; 26 Nov 2026). */
   approve_label?: string; reject_label?: string; reason_required?: boolean };
 /** A holiday calendar: dates schedules skip, and (gap G34) the weekend agents' working-day steps skip too. */
-export type HolidayCalendar = { name: string; dates: string[]; weekend?: string[]; updated?: string; updated_by?: string };
+export type HolidayCalendar = { name: string; dates: string[]; weekend?: string[]; updated?: string; updated_by?: string; used_by?: number };
 /**
  * A schedule: an agent run on a runner, a pool or the run-as user's default runner, every N minutes, daily, weekly,
  * monthly (rule like "days=1,15,last" or "weekday=first MON;every=3;start=2026-11") or by a cron expression (rule).
  */
-export type Schedule = { id: string; name: string; bot_path: string; device_id?: string | null; pool_id?: string | null; run_as?: string | null; kind: "every" | "daily" | "weekly" | "monthly" | "cron";
+export type Schedule = { id: string; name: string; bot_path: string; device_id?: string | null; pool_id?: string | null; run_as?: string | null; kind: "once" | "every" | "daily" | "weekly" | "monthly" | "cron";
   every_minutes?: number | null; at_time?: string | null; days?: string | null; rule?: string | null; time_zone: string; holiday_calendar?: string | null; missed_runs?: string | null; overlap?: string | null;
   created_by?: string; next_run?: string | null; last_run?: string | null; enabled: boolean; inputs?: string | Record<string, unknown> | null;
+  /** Run review S4: the latest due time that did not start a run, and why. */
+  last_skipped?: string | null; last_skip_reason?: string | null;
+  /** Run review S8/S9/S11: first and last day, daily window, retry of a failed start, owner told, priority. */
+  starts_on?: string | null; ends_on?: string | null; window_from?: string | null; window_to?: string | null; start_retry_minutes?: number | null; notify_failed?: boolean | null; priority?: number | null;
   /** Its last run, and how that run ended (queued, running, success, failed or stopped). */
   last_run_id?: string | null; last_status?: string | null };
 /** A draft schedule's next times: UTC (time), in its time zone (local, with the offset), and whether a holiday skips it. */
@@ -204,7 +215,16 @@ export type ScheduleHistoryRow = { at: string; what: string; run_id?: string; st
 /** A trigger: an event that starts an agent, watched on a runner or checked by One CommandCenter (evaluated_on). */
 export type Trigger = { id: string; name: string; kind: string; bot_path: string; device_id?: string | null; run_as?: string | null; created_by?: string; enabled: boolean;
   status?: string | null; evaluated_on?: "runner" | "server" | null; windows_only?: boolean; fire_count?: number; last_fired?: string | null; last_error?: string | null;
-  folder?: string | null; pattern?: string | null; config?: Record<string, unknown> | null };
+  folder?: string | null; pattern?: string | null; config?: Record<string, unknown> | null;
+  /** Run review S15: events whose run could not start, waiting to try again, and those set aside after the last try. */
+  pending?: number; set_aside?: number };
+/** Run review S15: a trigger event whose run could not start (its data is kept encrypted and never shown). */
+export type TriggerPendingEvent = { id: string; created: string; attempts: number; next_try?: string | null; last_error?: string | null; status: "retry" | "dead"; source?: string | null };
+/** Run review X2: who may run agents as a person, and the schedules and triggers that run as them. */
+export type RunAsGrant = { principal: string; granted_by?: string | null; granted?: string | null };
+export type RunAsUse = { id: string; name: string; bot_path: string; created_by: string; type: "schedule" | "trigger"; allowed: boolean };
+/** Run review X4: one item's result in a bulk action. */
+export type BulkResult = { id: string; name?: string; ok: boolean; error?: string };
 /** Phase 3.9: one time a trigger fired: the run it started (with that run's status, end and duration) or why it could not start (detail). */
 export type TriggerFiring = { id: string; fired: string; outcome: "started" | "failed"; run_id?: string | null; source?: string | null; detail?: string | null;
   run_status?: string | null; run_finished?: string | null; duration_ms?: number | null };
@@ -213,10 +233,16 @@ export type TriggerHistory = { firings: TriggerFiring[]; total: number; started:
 /** A work queue: items an agent works one by one on a runner pool, with a service level and attempts per item. */
 export type WorkQueue = { id: string; name: string; description?: string | null; bot_path?: string | null; pool_id?: string | null; sla_minutes?: number | null; max_attempts: number;
   model_id?: string | null; processing: boolean; run_as?: string | null; counts: Record<string, number>; overdue?: number; encrypt_data?: boolean | null;
+  /** Run review Q3: the agent could not start; dispatch waits until this time and says why. */
+  dispatch_error?: string | null; dispatch_held_until?: string | null;
   /** Retry policy (29 Nov 2026): wait before trying a failed item again, doubled each time up to the longest wait; dead-letter queue for items failing for good. */
-  retry_delay_seconds?: number | null; retry_doubling?: boolean | null; retry_max_delay_seconds?: number | null; dead_letter_queue?: string | null };
+  retry_delay_seconds?: number | null; retry_doubling?: boolean | null; retry_max_delay_seconds?: number | null; dead_letter_queue?: string | null;
+  /** Run review Q2: the service-level clock pauses while an item is deferred. */
+  sla_pause_deferred?: boolean | null };
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
-  data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null };
+  data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null;
+  /** Run review Q4/Q5: the runner that worked it, and the queue a dead-letter item came from. */
+  device_id?: string | null; moved_from?: string | null };
 /** GET /api/help-links (Phase 3.10): the help addresses, "off" for a hidden Help item, the schema, and the installation id for administrators. */
 /** What feedback can be about (G3): key and label, as the server offers them. */
 export type FeedbackKinds = Record<string, string>;
@@ -309,7 +335,8 @@ export type StoreToolkit = { id: string; name: string; summary?: string; publish
 export type TemplateProcessResult = { name: string; folder?: string; status: "created" | "skipped" | "failed"; error?: string; note?: string };
 /** Runners that share work: a run sent to a pool goes to its least busy online runner. */
 export type RunnerPool = { id: string; name: string; description?: string | null; devices: string[]; created_by?: string; created?: string;
-  owners?: string[]; consumers?: string[]; can_manage?: boolean };
+  owners?: string[]; consumers?: string[]; can_manage?: boolean;
+  /** Run review R15: the schedules, API tasks and work queues that send work to it. */ used_by?: string[] };
 
 /**
  * What went wrong when a request got no usable answer (improvement list 12 Nov 2026, item 11): the server not answering,
@@ -397,8 +424,11 @@ export class CrApi {
   /** Runs: filter=active (queued, running), progress (those and runs waiting for a person) or history (finished), with status (also waiting_person),
    * bot, device, user, source, kind (attended, unattended, headless, serverless), healed=1, q, from, to, limit, offset. */
   runs(params: Record<string, string>) { return this.call<{ runs: Run[]; total: number }>("GET", "runs?" + new URLSearchParams(params).toString()); }
+  /** Run review R10: the failed runs a list's filters find, grouped by error. */
+  runFailures(params: Record<string, string>) { return this.call<{ groups: RunFailureGroup[]; read: number; more: boolean }>("GET", "runs/failures?" + new URLSearchParams(params).toString()); }
   /** One run with its events (only those after event number `after`, to follow a run as it goes). */
-  run(id: string, after = 0) { return this.call<Run & { events: RunEvent[] }>("GET", "runs/" + encodeURIComponent(id) + (after ? "?after=" + after : "")); }
+  /** A run with its events after seq `after`, a page at a time (run review R2): more says another page waits. */
+  run(id: string, after = 0) { return this.call<Run & { events: RunEvent[]; more?: boolean; last_seq?: number; events_total?: number; source_link?: RunSource }>("GET", "runs/" + encodeURIComponent(id) + (after ? "?after=" + after : "")); }
   /** The model calls a run made (recorded when it ends; prompts are never kept). */
   async runAiCalls(id: string) { return (await this.call<{ calls?: AiCall[] }>("GET", "runs/" + encodeURIComponent(id) + "/ai-calls")).calls ?? []; }
   /** Phase 4.11: the run's trace: nested spans with times, status, and each step's AI calls, tokens and cost. */
@@ -557,7 +587,7 @@ export class CrApi {
     return this.call<ScheduleRunChange>("POST", "schedules/" + encodeURIComponent(id) + "/run-changes", b);
   }
   undoScheduleRunChange(id: string, change: string) { return this.call<{ next_run?: string | null }>("DELETE", "schedules/" + encodeURIComponent(id) + "/run-changes/" + encodeURIComponent(change)); }
-  bulkSchedules(ids: string[], action: "enable" | "disable" | "owner", owner?: string) { return this.call<{ changed: number }>("POST", "schedules/bulk", { ids, action, ...(owner ? { owner } : {}) }); }
+  bulkSchedules(ids: string[], action: "enable" | "disable" | "owner", owner?: string) { return this.call<{ changed: number; results?: BulkResult[] }>("POST", "schedules/bulk", { ids, action, ...(owner ? { owner } : {}) }); }
   async calendars() { return (await this.call<{ calendars?: HolidayCalendar[] }>("GET", "calendars")).calendars ?? []; }
   /** Saves a calendar's dates; its weekend too when given (days MON..SUN; an empty list means every day is a working day). */
   async saveCalendar(name: string, dates: string[], weekend?: string[]) {
@@ -573,7 +603,14 @@ export class CrApi {
   async updateTrigger(id: string, b: Record<string, unknown>) { await this.call("PUT", "triggers/" + encodeURIComponent(id), b); }
   async pauseTrigger(id: string, pause: boolean) { await this.call("POST", "triggers/" + encodeURIComponent(id) + (pause ? "/pause" : "/resume")); }
   /** Checks One CommandCenter trigger now instead of waiting for its interval. */
-  pollTrigger(id: string) { return this.call<{ fired?: number; error?: string }>("POST", "triggers/" + encodeURIComponent(id) + "/poll"); }
+  pollTrigger(id: string) { return this.call<{ fired?: number; error?: string | null; busy?: boolean; kept?: number }>("POST", "triggers/" + encodeURIComponent(id) + "/poll"); }
+  async triggerPending(id: string) { return (await this.call<{ events?: TriggerPendingEvent[] }>("GET", "triggers/" + encodeURIComponent(id) + "/pending")).events ?? []; }
+  actOnTriggerPending(id: string, eventId: string, action: "retry" | "discard") {
+    return this.call<{ ok: boolean; started?: boolean }>("POST", "triggers/" + encodeURIComponent(id) + "/pending/" + encodeURIComponent(eventId) + "/" + action);
+  }
+  runAs(user: string) { return this.call<{ grants: RunAsGrant[]; used_by: RunAsUse[] }>("GET", "run-as/" + encodeURIComponent(user)); }
+  grantRunAs(user: string, principal: string) { return this.call<{ ok: boolean }>("POST", "run-as/" + encodeURIComponent(user), { principal }); }
+  revokeRunAs(user: string, principal: string) { return this.call<{ ok: boolean }>("DELETE", "run-as/" + encodeURIComponent(user) + "?principal=" + encodeURIComponent(principal)); }
   /** DA-1: "Sign in with Microsoft" for the Outlook trigger: whether it is offered, start, and poll. */
   async triggerMsSignInReady() { return (await this.call<{ ready: boolean }>("GET", "triggers/ms-signin")).ready; }
   triggerMsSignInStart() { return this.call<MsSignInStart>("POST", "triggers/ms-signin"); }
@@ -592,7 +629,10 @@ export class CrApi {
   queueItem(id: string, itemId: string) { return this.call<WorkItem>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId)); }
   async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
   /** retry, defer (until a time, or until someone presses Retry) or delete several items. */
-  async itemsAction(id: string, action: "retry" | "defer" | "delete", ids: string[], until?: string) { await this.call("POST", "queues/" + encodeURIComponent(id) + "/items/" + action, { ids, ...(until ? { until } : {}) }); }
+  /** Run review Q1: how many items changed, and how many were left as they were (in progress, or done). */
+  itemsAction(id: string, action: "retry" | "defer" | "delete", ids: string[], until?: string) {
+    return this.call<{ changed?: number; skipped?: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/" + action, { ids, ...(until ? { until } : {}) });
+  }
   /** Adds and removes tags on items (G31). */
   tagItems(id: string, ids: string[], add: string[], remove: string[]) { return this.call<{ changed: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/tag", { ids, add, remove }); }
   /** Releases items stuck in progress whose run has ended; attempts are kept (G31). */
@@ -607,11 +647,16 @@ export class CrApi {
   addItemsCsv(id: string, csv: string) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/csv", { csv }); }
   addItemsXlsx(id: string, file: string, sheet: string | null) { return this.call<{ added: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/xlsx", { file, sheet }); }
   validateItem(id: string, itemId: string, b: { fields?: Record<string, unknown>; reject?: boolean; reason?: string }) { return this.call<{ changed?: string[] }>("POST", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId) + "/validate", b); }
-  async itemsCsv(id: string, status: string) {
-    const res = await this.fetcher(this.base + "queues/" + encodeURIComponent(id) + "/items/export" + (status ? "?status=" + encodeURIComponent(status) : ""), { method: "GET", credentials: "same-origin" });
+  async itemsCsv(id: string, status: string) { return (await this.itemsExport(id, { status })).text; }
+  /** Run review Q6: the items the list shows (status, search, tags), and whether the export was cut at its limit. */
+  async itemsExport(id: string, f: { status?: string; q?: string; tag?: string }) {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) if (v) qs.set(k, v);
+    const res = await this.fetcher(this.base + "queues/" + encodeURIComponent(id) + "/items/export" + (qs.toString() ? "?" + qs : ""), { method: "GET", credentials: "same-origin" });
     const text = await res.text();
     if (!res.ok) throw new CrFailure(res.status, { code: "HTTP." + res.status, message: res.statusText || "Export failed" });
-    return text;
+    const cut = res.headers?.get?.("X-Cut");
+    return { text, cut: cut ? Number(cut) : null };
   }
   exportQueue(id: string, items: boolean) { return this.call<Record<string, unknown>>("GET", "queues/" + encodeURIComponent(id) + "/export" + (items ? "?items=true" : "")); }
   importQueue(definition: unknown, name: string | null) { return this.call<{ name: string; items: number; notes?: string[] }>("POST", "queues/import", { definition, name }); }

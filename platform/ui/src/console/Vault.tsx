@@ -5,6 +5,7 @@ import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
 
 /**
  * Manage > Credential vault (reviewed 31 Oct 2026): tabs Credentials, Vault folders (lockers)
@@ -36,7 +37,6 @@ const EXT_SECRET: Record<string, string> = { hashicorp: "Token", azure_keyvault:
 const PLACE: Record<string, string> = { owner: "Owner", manager: "Manager", participant: "Participant", consumer: "Consumer" };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const list = (v?: string | string[] | null) => (Array.isArray(v) ? v : String(v ?? "").split(",")).map((x) => x.trim()).filter(Boolean);
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 
 /** One row of the Credentials tab: a credential in a folder, its attributes and whether the caller's own values are set. */
 type CredRow = { folder: VaultFolder; name: string; attributes: string[]; userAttrs: string[]; mine: string[]; owner: string; updated?: string; updatedBy?: string; exp: CredentialExpiry };

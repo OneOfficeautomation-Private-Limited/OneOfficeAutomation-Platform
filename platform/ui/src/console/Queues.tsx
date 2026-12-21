@@ -141,7 +141,7 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
   const form = dialog?.kind === "edit" && <QueueForm api={api} queue={dialog.queue} pools={pools} queues={list ?? []} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); setVersion((v) => v + 1); load(); }} />;
   if (openId) return (
     <section className="st-page cc-home cc-explorer" aria-label="Work queue">
-      <QueueView key={openId} api={api} id={openId} version={version} can={can} poolName={poolName} onClose={() => { openQueue(null); load(); }} onNotice={onNotice}
+      <QueueView key={openId} api={api} id={openId} version={version} can={can} poolName={poolName} queueName={(qid) => list?.find((q) => q.id === qid)?.name ?? qid} onClose={() => { openQueue(null); load(); }} onNotice={onNotice}
         onEdit={(x) => setDialog({ kind: "edit", queue: x })} />
       {form}
     </section>
@@ -181,7 +181,7 @@ export function Queues({ api, user, onNotice }: { api: CrApi; user: CrUser; onNo
             <tbody>
               {groupedRows({ rows: pageOf, choice: group, folded, onFold: fold, span: 10, row: (x) => (
                 <tr key={x.id} onClick={rowClick(() => openQueue(x.id))}>
-                  <td><span className={"cc-pill is-" + (x.processing ? "active" : "disabled")}><span className="cc-pill-dot" />{x.processing ? "On" : "Off"}</span></td>
+                  <td title={x.processing && x.dispatch_error ? "Waiting: " + x.dispatch_error : undefined}><span className={"cc-pill is-" + (x.processing ? (x.dispatch_error ? "failed" : "active") : "disabled")}><span className="cc-pill-dot" />{x.processing ? (x.dispatch_error ? "Waiting" : "On") : "Off"}</span></td>
                   <td title={x.description ?? undefined}><strong>{x.name}</strong></td>
                   <td>{x.bot_path && <span className="cc-aico" aria-hidden="true">A</span>}{agentName(x.bot_path)}</td><td>{poolName(x.pool_id)}</td>
                   <td>{waiting(x)}{(x.counts.review ?? 0) > 0 && <span className="cc-tag">{x.counts.review} to validate</span>}</td>
@@ -212,13 +212,14 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
     sla: x?.sla_minutes ? String(x.sla_minutes) : "", attempts: String(x?.max_attempts ?? 2),
     wait: x?.retry_delay_seconds ? String(x.retry_delay_seconds) : "", longest: x?.retry_max_delay_seconds ? String(x.retry_max_delay_seconds) : "", dead: x?.dead_letter_queue ?? "" });
   const [doubling, setDoubling] = useState(!!x?.retry_doubling);
+  const [pauseDeferred, setPauseDeferred] = useState(!!x?.sla_pause_deferred);
   const [encrypt, setEncrypt] = useState(!!x?.encrypt_data);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.liveAgents().then((b) => setAgents(b.map((a) => a.path)), (e) => reportMinor("the list of agents", e)); api.itemModels().then(setModels, (e) => reportMinor("the item models", e)); }, [api]);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   const submit = () => api.saveQueue(x?.id ?? null, { name: v.name.trim(), description: v.description, bot_path: v.bot || null, pool_id: v.pool || null,
     sla_minutes: v.sla ? Number(v.sla) : null, max_attempts: Number(v.attempts), model_id: v.model || null, encrypt_data: encrypt,
-    retry_delay_seconds: v.wait ? Number(v.wait) : 0, retry_doubling: doubling, retry_max_delay_seconds: v.longest ? Number(v.longest) : null, dead_letter_queue: v.dead || null }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
+    retry_delay_seconds: v.wait ? Number(v.wait) : 0, retry_doubling: doubling, retry_max_delay_seconds: v.longest ? Number(v.longest) : null, dead_letter_queue: v.dead || null, sla_pause_deferred: pauseDeferred }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
   return (
     <Dialog open title={x ? "Work queue " + x.name : "Create work queue"} width={620} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!v.name.trim()} onClick={submit}>{x ? "Save changes" : "Create work queue"}</Button></>}>
@@ -235,6 +236,9 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
         <Field label="Service level (minutes from added to done)">{(id) => <TextInput id={id} type="number" min={0} value={v.sla} placeholder="240" onChange={set("sla")} />}</Field>
         <Field label="Attempts per item">{(id) => <TextInput id={id} type="number" min={1} max={10} value={v.attempts} onChange={set("attempts")} />}</Field>
       </div>
+      <label className="cc-switch"><input type="checkbox" role="switch" aria-label="Pause the service-level clock while an item is deferred" checked={pauseDeferred} onChange={(e) => setPauseDeferred(e.target.checked)} />
+        <span className="cc-switch-track" aria-hidden="true" />Pause the service-level clock while an item is deferred</label>
+      <p className="cc-list-hint">The clock runs from added to done for every unfinished item, including those to validate{pauseDeferred ? "" : " and deferred"}.</p>
       <h3 className="cc-log-title">When an item fails</h3>
       <div className="cc-grid2">
         <Field label="Wait before trying again (seconds)" hint="Empty or 0: at once, as before">{(id) => <TextInput id={id} type="number" min={0} max={86400} value={v.wait} placeholder="0" onChange={set("wait")} />}</Field>
@@ -253,7 +257,8 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
 }
 
 /** A queue's own page (View queue): Work items (status chips, one line per item), Details and Members; its actions on top. */
-function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit }: { api: CrApi; id: string; version: number; can: (p: string) => boolean; poolName: (id?: string | null) => string;
+function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onClose, onNotice, onEdit }: { api: CrApi; id: string; version: number; can: (p: string) => boolean; poolName: (id?: string | null) => string;
+  /** Run review Q5: the name of the queue a dead-letter item came from. */ queueName?: (id: string) => string;
   onClose: () => void; onNotice: (t: string) => void; onEdit: (q: WorkQueue) => void }) {
   type Full = Awaited<ReturnType<CrApi["queue"]>>;
   const [x, setX] = useState<Full | null>(null);
@@ -280,6 +285,12 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
   useEffect(() => { const t = setInterval(() => { if (!sub) load(); }, 10_000); return () => clearInterval(t); }, [load, sub]);
   const act = (fn: () => Promise<unknown>, done: string) => fn().then(() => { if (done) onNotice(done); setSelected([]); setSub(null); load(); }, (e) => setError(message(e)));
+  /** Run review Q1: a bulk action says what it did ("Retried 12 of 20; 8 were in progress or done"). */
+  const bulk = (fn: () => Promise<{ changed?: number; skipped?: number }>, verb: string, asked: number, why: string) => fn().then((r) => {
+    const n = r.changed ?? asked, left = r.skipped ?? asked - n;
+    onNotice(verb + " " + n + (left ? " of " + asked : "") + " item" + (asked === 1 ? "" : "s") + (left ? "; " + left + " " + (left === 1 ? "was" : "were") + " " + why : "") + ".");
+    setSelected([]); setSub(null); load();
+  }, (e) => setError(message(e)));
   const close = <CloseView onClick={onClose} to="the work queues" />;
   if (!x) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label="Work queue"><div className="cc-agent-head"><h1>Work queue</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
@@ -291,8 +302,23 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
     { key: "export", label: "Export definition", onSelect: () => { api.exportQueue(x.id, true).then((d) => save(x.name.replace(/[^A-Za-z0-9_.-]+/g, "_") + ".ooaqueue.json", JSON.stringify(d, null, 2), "application/json"), (e) => setError(message(e))); } },
     ...(manage ? [{ key: "delete", label: "Delete queue…", separatorBefore: true, onSelect: () => setConfirm(true) }] : [])];
   const itemMenu = (it: WorkItem) => [{ key: "open", label: it.status === "review" && work ? "Validate" : "Open", onSelect: () => open(it) },
+    // run review Q4: the item's run, in Agent activity
+    ...(it.run_id ? [{ key: "run", label: "Open run", onSelect: () => { location.hash = "#/activity?run=" + encodeURIComponent(it.run_id!); } }] : []),
+    // run review Q5: a dead-letter item goes back to the queue it came from
+    ...(work && it.moved_from ? [{ key: "back", label: "Move back to " + queueName(it.moved_from), onSelect: () => { moveBack([it]); } }] : []),
     ...(work && ["failed", "deferred"].includes(it.status) ? [{ key: "retry", label: "Retry", onSelect: () => { act(() => api.itemsAction(x.id, "retry", [it.id]), "Retrying " + (it.reference || it.id) + "."); } }] : []),
     ...(work && it.status === "in_progress" ? [{ key: "unlock", label: "Unlock", onSelect: () => { unlock([it.id]); } }] : [])];
+  /** Run review Q5: moves items back to the queues they came from (each to its own). */
+  const moveBack = async (items: WorkItem[]) => {
+    const by = new Map<string, string[]>();
+    for (const it of items) if (it.moved_from) by.set(it.moved_from, [...(by.get(it.moved_from) ?? []), it.id]);
+    try {
+      let n = 0;
+      for (const [to, ids] of by) n += (await api.transferItems(x.id, "move", to, ids)).count;
+      onNotice("Moved " + n + " item(s) back to where they came from" + (n < items.length ? "; " + (items.length - n) + " came from no other queue or could not move" : "") + ".");
+      setSelected([]); load();
+    } catch (e) { setError(message(e)); }
+  };
   const unlock = (ids: string[]) => act(() => api.unlockItems(x.id, ids).then((r) => { if (r.unlocked < ids.length) throw new Error("Unlocked " + r.unlocked + " of " + ids.length
     + " item(s): the others are not in progress, or their run is still going (stop it first)."); }), "Unlocked " + ids.length + " item(s).");
   const statusPill = (it: WorkItem) => {
@@ -316,6 +342,8 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
         {close}
       </div>
       {error && <p className="st-alert" role="alert">{error}</p>}
+      {x.processing && x.dispatch_error && <p className="st-alert" role="status">The agent could not start, so no item was taken: {x.dispatch_error}
+        {x.dispatch_held_until ? " Tries again at " + when(x.dispatch_held_until) + "." : ""} The items stay as they were and keep their tries.</p>}
       {confirm && <div className="st-alert cc-inline" role="alert"><span>Delete the queue {x.name} and all its items?</span>
         <Button kind="danger" onClick={() => act(() => api.deleteQueue(x.id), "Deleted " + x.name + ".").then(onClose)}>Delete</Button><Button kind="plain" onClick={() => setConfirm(false)}>Cancel</Button></div>}
       <div className="ov-tabs cc-list-tabs cc-agent-tabs" role="tablist" aria-label="About this queue">
@@ -335,19 +363,21 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
           </div>
           <div className="cc-list-right" role="toolbar" aria-label="Work items tools">
             <GroupBy choices={ITEM_GROUPS} value={group?.key ?? ""} onChange={(g) => filters.set({ group: g })} />
-            <Button kind="plain" onClick={() => api.itemsCsv(x.id, status).then((t) => save(x.name.replace(/[^A-Za-z0-9_.-]+/g, "_") + "-items.csv", t, "text/csv"), (e) => setError(message(e)))}>Export CSV</Button>
+            <Button kind="plain" onClick={() => api.itemsExport(x.id, { status, q: search.trim(), tag: tag.trim() }).then((r) => { save(x.name.replace(/[^A-Za-z0-9_.-]+/g, "_") + "-items.csv", r.text, "text/csv");
+              if (r.cut) onNotice("The export holds the first " + r.cut.toLocaleString() + " items only; filter the list to export the rest."); }, (e) => setError(message(e)))}>Export CSV</Button>
             <RefreshButton onClick={load} />
           </div>
         </div>
         {selected.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Item actions">
           <strong>{selected.length} selected</strong>
           {work && <>
-            <Button kind="secondary" onClick={() => act(() => api.itemsAction(x.id, "retry", selected), "Retrying " + selected.length + " item(s).")}>Retry</Button>
+            <Button kind="secondary" onClick={() => bulk(() => api.itemsAction(x.id, "retry", selected), "Retrying", selected.length, "not failed, deferred or waiting")}>Retry</Button>
             <Button kind="secondary" onClick={() => setSub("defer")}>Defer</Button>
             <Button kind="secondary" onClick={() => unlock(selected)}>Unlock</Button>
             <Button kind="secondary" onClick={() => setSub("tags")}>Tags…</Button>
             <Button kind="secondary" onClick={() => setSub("change")}>Change…</Button>
             <Button kind="secondary" onClick={() => setSub({ move: false })}>Copy to…</Button>
+            {(items?.items ?? []).some((it) => selected.includes(it.id) && it.moved_from) && <Button kind="secondary" onClick={() => { moveBack((items?.items ?? []).filter((it) => selected.includes(it.id))); }}>Move back</Button>}
             <Button kind="secondary" onClick={() => setSub({ move: true })}>Move to…</Button>
             <Button kind="danger" onClick={() => setSub("delete")}>Delete</Button>
           </>}
@@ -384,7 +414,7 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
         {x.description && <p>{x.description}</p>}
         <dl className="cc-facts cc-facts-wide">
           <dt>Agent</dt><dd>{agentName(x.bot_path)}</dd><dt>Runner pool</dt><dd>{poolName(x.pool_id)}</dd>
-          <dt>Attempts per item</dt><dd>{x.max_attempts}</dd><dt>Service level</dt><dd>{x.sla_minutes ? x.sla_minutes + " minutes" : "None"}</dd>
+          <dt>Attempts per item</dt><dd>{x.max_attempts}</dd><dt>Service level</dt><dd>{x.sla_minutes ? x.sla_minutes + " minutes" + (x.sla_pause_deferred ? ", paused while deferred" : "") : "None"}</dd>
           <dt>Processing</dt><dd>{x.processing ? "On" + (x.run_as ? " (as " + x.run_as + ")" : "") : "Off"}</dd>{x.model && <><dt>Item model</dt><dd>{x.model.name}</dd></>}
           <dt>Item data</dt><dd>{x.encrypt_data ? "Encrypted in the database" : "Not encrypted"}</dd>
           <dt>Retry wait</dt><dd>{x.retry_delay_seconds ? x.retry_delay_seconds + " s" + (x.retry_doubling ? ", doubled each time" : "") + (x.retry_max_delay_seconds ? ", at most " + x.retry_max_delay_seconds + " s" : "") : "At once"}</dd>
@@ -402,9 +432,9 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
 
       {sub === "add" && <AddItems api={api} queue={x} onClose={() => setSub(null)} onAdded={(n) => { onNotice("Added " + n + " item(s) to " + x.name + "."); setSub(null); load(); }} />}
       {sub === "members" && <Members api={api} queue={x} onClose={() => setSub(null)} onSaved={() => { onNotice("Saved the members of " + x.name + "."); setSub(null); load(); }} />}
-      {sub === "defer" && <DeferDialog count={selected.length} onClose={() => setSub(null)} onDefer={(until) => act(() => api.itemsAction(x.id, "defer", selected, until), "Deferred " + selected.length + " item(s).")} />}
+      {sub === "defer" && <DeferDialog count={selected.length} onClose={() => setSub(null)} onDefer={(until) => bulk(() => api.itemsAction(x.id, "defer", selected, until), "Deferred", selected.length, "in progress or done")} />}
       {sub === "delete" && <Dialog open title="Delete items" width={420} onClose={() => setSub(null)} footer={<>
-        <Button kind="plain" onClick={() => setSub(null)}>Cancel</Button><Button kind="danger" onClick={() => act(() => api.itemsAction(x.id, "delete", selected), "Deleted " + selected.length + " item(s).")}>Delete</Button></>}>
+        <Button kind="plain" onClick={() => setSub(null)}>Cancel</Button><Button kind="danger" onClick={() => bulk(() => api.itemsAction(x.id, "delete", selected), "Deleted", selected.length, "in progress")}>Delete</Button></>}>
         <p>Delete {selected.length} item(s)? Items being worked on are kept.</p></Dialog>}
       {sub === "tags" && <TagsDialog count={selected.length} onClose={() => setSub(null)}
         onSave={(add, remove) => act(() => api.tagItems(x.id, selected, add, remove), "Changed the tags of " + selected.length + " item(s).")} />}
@@ -415,7 +445,7 @@ function QueueView({ api, id, version, can, poolName, onClose, onNotice, onEdit 
         onDone={(to, name) => act(() => api.transferItems(x.id, sub.move ? "move" : "copy", to, selected).then((r) => { onNotice((sub.move ? "Moved " : "Copied ") + r.count + " item(s) to " + name
           + (r.skipped ? "; " + r.skipped + " left out, as " + name + " has their reference" : "") + "."); }), "")} />}
       {sub === "purge" && <PurgeDialog onClose={() => setSub(null)} onDelete={(b) => act(() => api.purgeItems(x.id, b).then((r) => onNotice("Deleted " + r.deleted + " item(s).")), "")} />}
-      {sub && typeof sub === "object" && "item" in sub && <ItemDialog api={api} queue={x} itemId={sub.item} canWork={work} onClose={() => setSub(null)} onSaved={(t) => { onNotice(t); setSub(null); load(); }} />}
+      {sub && typeof sub === "object" && "item" in sub && <ItemDialog api={api} queue={x} itemId={sub.item} canWork={work} queueName={queueName} onClose={() => setSub(null)} onSaved={(t) => { onNotice(t); setSub(null); load(); }} />}
       {sub && typeof sub === "object" && "validate" in sub && <Validate api={api} queue={x} item={sub.validate} onClose={() => setSub(null)} onDone={(t) => { onNotice(t); setSub(null); load(); }} />}
     </div>
   );
@@ -610,7 +640,8 @@ function Members({ api, queue: x, onClose, onSaved }: { api: CrApi; queue: WorkQ
 }
 
 /** An item: its data (by the model's fields, or as JSON), reference, priority, result and error. */
-function ItemDialog({ api, queue: x, itemId, canWork, onClose, onSaved }: { api: CrApi; queue: WorkQueue & { model?: ItemModel | null }; itemId: string; canWork: boolean; onClose: () => void; onSaved: (t: string) => void }) {
+function ItemDialog({ api, queue: x, itemId, canWork, queueName = (q) => q, onClose, onSaved }: { api: CrApi; queue: WorkQueue & { model?: ItemModel | null }; itemId: string; canWork: boolean;
+  queueName?: (id: string) => string; onClose: () => void; onSaved: (t: string) => void }) {
   const [it, setIt] = useState<WorkItem | null>(null);
   const [data, setData] = useState<Record<string, string>>({});
   const [json, setJson] = useState("");
@@ -635,7 +666,10 @@ function ItemDialog({ api, queue: x, itemId, canWork, onClose, onSaved }: { api:
     <Dialog open title={"Work item " + (it.reference || it.id)} width={680} onClose={onClose} footer={locked ? null : <Button kind="primary" onClick={submit}>Save changes</Button>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       <dl className="cc-facts"><dt>Status</dt><dd>{statusName(it.status)}</dd><dt>Attempts</dt><dd>{it.attempts}</dd><dt>Added</dt><dd>{when(it.created)}</dd>{it.finished && <><dt>Finished</dt><dd>{when(it.finished)}</dd></>}
-        {!!it.tags?.length && <><dt>Tags</dt><dd>{it.tags.join(", ")}</dd></>}{it.error_kind && <><dt>Exception</dt><dd>{KIND[it.error_kind] ?? it.error_kind}</dd></>}</dl>
+        {!!it.tags?.length && <><dt>Tags</dt><dd>{it.tags.join(", ")}</dd></>}{it.error_kind && <><dt>Exception</dt><dd>{KIND[it.error_kind] ?? it.error_kind}</dd></>}
+        {it.run_id && <><dt>Run</dt><dd><a className="st-link ui-mono" href={"#/activity?run=" + encodeURIComponent(it.run_id)}>{it.run_id}</a></dd></>}
+        {it.device_id && <><dt>Runner</dt><dd className="ui-mono">{it.device_id}</dd></>}
+        {it.moved_from && <><dt>Came from</dt><dd>{queueName(it.moved_from)}</dd></>}</dl>
       <div className="cc-grid2">
         <Field label="Reference">{(id) => <TextInput id={id} value={ref} disabled={locked} onChange={(e) => setRef(e.target.value)} />}</Field>
         <Field label="Priority">{(id) => <TextInput id={id} type="number" value={prio} disabled={locked} onChange={(e) => setPrio(e.target.value)} />}</Field>

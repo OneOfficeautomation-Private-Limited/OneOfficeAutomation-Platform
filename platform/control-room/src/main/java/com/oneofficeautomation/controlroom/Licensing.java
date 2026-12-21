@@ -476,8 +476,8 @@ public final class Licensing {
 
     /** A CSV cell: quoted when needed, and never starting like a spreadsheet formula. */
     public static String csv(String v) {
-        String s = !v.isEmpty() && "=+-@".indexOf(v.charAt(0)) >= 0 ? "'" + v : v;
-        return s.contains(",") || s.contains("\"") || s.contains("\n") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
+        String line = Platform.Csv.row(List.of(v == null ? "" : v));   // run review X3: the one CSV writer
+        return line.substring(0, line.length() - 2);
     }
 
     static String label(String type) {

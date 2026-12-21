@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AiCall, CrApi, CrUser, Run, RunEvent, RunTraceData, Schedule } from "../api/cr";
+import type { AiCall, BulkResult, CrApi, CrUser, Run, RunEvent, RunSource, RunTraceData, Schedule } from "../api/cr";
 import { AiFeedback, Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
-  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
-import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView, costText } from "./ListParts";
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
+import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView, costText, bulkProblems } from "./ListParts";
 /** A run's time, short enough for the list at 1366 px: "13 Nov, 08:49" (the year only when it is not this year); in full on hover. */
 function when(t?: string | null) {
   if (!t) return "";
@@ -20,6 +20,8 @@ import { errorLink } from "../components/errorLink";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { TraceWaterfall, subRunLabel } from "./RunTrace";
 import { WhyFailedAnswer, useWhyFailed } from "./WhyFailed";
+import { csvCell } from "../components/csv";
+import { RunFailures } from "./RunFailures";
 
 /**
  * Run > Agent activity (In progress, Scheduled, Historical), with job details
@@ -42,6 +44,17 @@ type Col = { key: string; label: string; cell: (r: Run) => string };
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const SOURCES: [string, string][] = [["manual", "Run now"], ["schedule", "Schedule"], ["trigger", "Trigger"], ["queue", "Work queue"], ["api", "API"], ["rerun", "Run again"], ["mcp", "AI assistant (MCP)"]];
+/** Run review R10/X7: a link to what started the run (schedule, trigger, work queue) and the queue item it worked. */
+function sourceLink(src?: RunSource) {
+  if (!src) return null;
+  const page: Record<string, string> = { schedule: "#/schedules?open=", trigger: "#/triggers?open=", queue: "#/queues?queue=" };
+  const from = src.kind && src.id && page[src.kind]
+    ? <><dt>Came from</dt><dd>{src.gone ? (src.kind === "queue" ? "A work queue" : "A " + src.kind) + " deleted since" : <a className="st-link" href={page[src.kind] + encodeURIComponent(src.id)}>{src.name ?? src.id}</a>}</dd></> : null;
+  const item = src.queue_item
+    ? <><dt>Work item</dt><dd><a className="st-link" href={"#/queues?queue=" + encodeURIComponent(src.queue_item.queue_id) + "&q=" + encodeURIComponent(src.queue_item.reference || src.queue_item.id)}>{src.queue_item.reference || src.queue_item.id}</a> · {src.queue_item.status.replace("_", " ")}</dd></> : null;
+  return <>{from}{item}</>;
+}
+
 export function howStarted(src?: string) {
   const s = String(src ?? "");
   const hit = SOURCES.find(([k]) => s === k || s.startsWith(k + ":"));
@@ -60,6 +73,8 @@ const HEALED_TIP = "Found by a fallback locator; update the captured objects";
 const healedText = (r: Run) => r.healed_steps ? r.healed_steps + " step" + (r.healed_steps === 1 ? "" : "s") : "";
 const waitingText = (r: Run) => r.waiting_for ? waitsFor(r.waiting_for) : "";
 const isActive = (r: Run) => r.status === "queued" || r.status === "running";
+/** The most events a run view reads into the browser (run review R2); a longer run says how many it shows. */
+const MAX_EVENTS = 100_000;
 function duration(ms?: number | null) {
   if (ms == null) return "";
   const s = Math.round(ms / 1000);
@@ -129,7 +144,6 @@ const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
 const PILL: Record<string, string> = { queued: "pending", running: "active", paused: "pending", stopping: "pending", success: "success", failed: "failed", stopped: "stopped", suspended: "pending",
   waiting_person: "pending" };
 const DAY = 86_400_000;
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 function save(fileName: string, text: string, type: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -140,7 +154,9 @@ function save(fileName: string, text: string, type: string) {
  * The list in the address (Phase 3.1): #/activity?tab=completed&status=failed&period=24h&q=…&bot=…&device=…&source=…
  * &user=…&group=agent&page=2. A run opens from #/activity?run=<id>, kept beside the list's keys.
  */
-const LIST_KEYS = ["tab", "status", "period", "from", "to", "q", "bot", "device", "source", "kind", "healed", "user", "group", "page"] as const;
+const LIST_KEYS = ["tab", "status", "period", "from", "to", "q", "bot", "device", "source", "kind", "healed", "user", "group", "page", "sort"] as const;
+/** Run review R8: the columns sorted by the server, and the server's name for each. */
+const SORTS: Record<string, string> = { status: "status", agent: "agent", runner: "runner", by: "requested_by", queued: "created", started: "started", ended: "finished", duration: "duration" };
 const TABS: Tab[] = ["progress", "scheduled", "suspended", "completed"];
 /** The keys sent to the server as they are (the period is sent as dates). */
 const QUERY_KEYS = ["status", "q", "bot", "device", "source", "kind", "healed", "user"] as const;
@@ -226,6 +242,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const [runners, setRunners] = useState<{ id: string; name: string }[]>([]);
   const [names, setNames] = useState<Names>({});
   const [choosing, setChoosing] = useState(false);
+  const [failures, setFailures] = useState(false);   // run review R10
   const [more, setMore] = useState(false);
   const [details, setDetails] = useState<string | null>(() => addressQuery().get("run"));
   const can = (p: string) => user.permissions.includes(p);
@@ -248,19 +265,21 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   };
 
   /** The query for the tab: Completed covers the chosen period, the last 90 days unless changed. */
-  const filterKey = [...QUERY_KEYS, "period", "from", "to"].map((k) => f[k]).join("\u0001");   // grouping and the page do not change the query
+  const filterKey = [...QUERY_KEYS, "period", "from", "to", "sort"].map((k) => f[k]).join("\u0001");   // grouping and the page do not change the query
   const params = useCallback((limit: number, off: number) => {
     // In progress: queued and running runs and those waiting for a person (Phase 3.7)
     const p: Record<string, string> = { filter: tab === "progress" ? "progress" : "history", limit: String(limit), offset: String(off) };
     for (const k of QUERY_KEYS) { const v = f[k]; if (v) p[k] = MULTI.includes(k) ? choiceParam(v) : v; }
     if (tab === "completed") Object.assign(p, rangeParams(rangeOf(f)));
+    if (f.sort && SORTS[f.sort.replace(/^-/, "")]) p.sort = (f.sort.startsWith("-") ? "-" : "") + SORTS[f.sort.replace(/^-/, "")];
     return p;
   }, [tab, filterKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     if (tab === "scheduled" || tab === "suspended") return;
     try {
-      const r = await api.runs(params(tab === "progress" ? 200 : size, tab === "progress" ? 0 : offset));
+      // run review R4: In progress is paged by the server too (it stopped at 200 runs without saying so)
+      const r = await api.runs(params(size, offset));
       setData(r); setError(null);
       setSelected((s) => s.filter((id) => r.runs.some((x) => x.id === id)));
     } catch (e) { setError(message(e)); }
@@ -290,12 +309,19 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const chosen = runs.filter((r) => selected.includes(r.id));
   const setFilter = (k: string, v: string) => list.set({ [k]: v });
   // a page past the end (fewer runs now, or a page number in an old link) goes to the last page there is
-  useEffect(() => { if (tab === "completed" && data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (what: "pause" | "resume" | "stop" | "rerun") => {
+    // run review R9: Stop asks first, naming the runs; the result names each run that could not change
+    if (what === "stop" && !confirm("Stop " + chosen.length + " run" + (chosen.length === 1 ? "" : "s") + " after the current step?\n"
+      + chosen.slice(0, 5).map((r) => name(r.bot_path) + " (" + r.id + ")").join("\n") + (chosen.length > 5 ? "\nand " + (chosen.length - 5) + " more" : ""))) return;
     let done = 0;
-    for (const r of chosen) { try { if (what === "rerun") await api.rerun(r.id); else await api.control(r.id, what); done++; } catch (e) { setError(message(e)); } }
+    const results: BulkResult[] = [];
+    for (const r of chosen) {
+      try { if (what === "rerun") await api.rerun(r.id); else await api.control(r.id, what); done++; results.push({ id: r.id, ok: true }); }
+      catch (e) { results.push({ id: r.id, name: name(r.bot_path), ok: false, error: message(e) }); }
+    }
     const verb = { pause: "Pause asked for", resume: "Resumed", stop: "Stop asked for", rerun: "Started again" }[what];
-    onNotice(verb + " " + done + " run" + (done === 1 ? "" : "s") + (what === "pause" || what === "stop" ? " (after the current step)" : "") + ".");
+    onNotice(verb + " " + done + " run" + (done === 1 ? "" : "s") + (what === "pause" || what === "stop" ? " (after the current step)" : "") + "." + bulkProblems(results));
     setSelected([]); load(); loadSummary();
   };
   /** CSV of the chosen runs, or of every run the filters find (read 500 at a time). */
@@ -314,7 +340,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     onNotice("Exported " + rows.length + " run" + (rows.length === 1 ? "" : "s") + ".");
   };
   const openRun = (id: string | null) => { setDetails(id); setAddressKeys("activity", { run: id }); };
-  const counts: Record<Tab, number | null> = { progress: summary ? summary.running + summary.queued + summary.waitingPerson : null, scheduled: summary?.schedulesOn ?? null, suspended: summary?.suspended ?? null,
+  const counts: Record<Tab, number | null> = { progress: tab === "progress" && data ? data.total : summary ? summary.running + summary.queued + summary.waitingPerson : null, scheduled: summary?.schedulesOn ?? null, suspended: summary?.suspended ?? null,
     completed: tab === "completed" && data ? data.total : summary?.completed ?? null };
   const tabs: [Tab, string][] = [["progress", "In progress"], ...(can("schedules.view") ? [["scheduled", "Scheduled"] as [Tab, string]] : []), ["suspended", "Suspended"], ["completed", "Completed"]];
 
@@ -330,8 +356,8 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     { key: "healed", label: "Healed steps", text: () => "only" },
     { key: "user", label: "Started by", text: (v) => v },
   ]);
-  /** In progress loads every running and waiting run (up to 200) and pages them here; Completed is paged by the server. */
-  const shownRuns = tab === "progress" ? pageRows(runs, list.page, size) : runs;
+  /** Both tabs are paged by the server. */
+  const shownRuns = runs;
   const periodWords = rangeWords(rangeOf(f));
   const byOutcome = data && data.runs.length === data.total && tab === "completed"
     ? ([["success", "completed"], ["failed", "failed"], ["stopped", "stopped"]] as const).map(([k, l]) => [runs.filter((r) => r.status === k).length, l] as const).filter(([n]) => n > 0) : [];
@@ -356,8 +382,8 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         // N4: in the bell when its list is on, else in the task inbox as before
         () => api.notificationCount().then((c) => c.enabled, () => false).then((bell) =>
           onNotice("You will be told " + (bell ? "in the bell" : "in your task inbox") + " when this run of " + name(r.bot_path) + " ends.")), (e) => setError(message(e))) }] : []),
-      ...(can("runs.start") && active ? [{ key: "stop", label: "Stop", onSelect: () => one("Stop asked for the run of " + name(r.bot_path) + " (after the current step)", () => api.control(r.id, "stop")) }] : []),
-      ...(can("runs.stop") && suspended ? [{ key: "stop", label: "Stop", onSelect: () => one("Stopped the suspended run of " + name(r.bot_path) + "; its wait is cancelled", () => api.control(r.id, "stop")) }] : []),
+      ...(can("runs.stop") && active ? [{ key: "stop", label: "Stop", onSelect: () => { if (confirm("Stop the run of " + name(r.bot_path) + " after the current step?")) one("Stop asked for the run of " + name(r.bot_path) + " (after the current step)", () => api.control(r.id, "stop")); } }] : []),
+      ...(can("runs.stop") && suspended ? [{ key: "stop", label: "Stop", onSelect: () => { if (confirm("Stop the suspended run of " + name(r.bot_path) + "? Its wait is cancelled.")) one("Stopped the suspended run of " + name(r.bot_path) + "; its wait is cancelled", () => api.control(r.id, "stop")); } }] : []),
       ...(can("runs.start") && !active && !suspended ? [{ key: "rerun", label: "Run again", onSelect: () => one("Started " + name(r.bot_path) + " again", () => api.rerun(r.id)) }] : []),
       ...(can("repo.view") ? [{ key: "agent", label: "Open the agent in Agents", onSelect: () => { location.hash = "#/automation?q=" + encodeURIComponent(name(r.bot_path)); } }] : []),
     ];
@@ -413,6 +439,16 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
             <GroupBy choices={RUN_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
             <Button kind="plain" onClick={() => setChoosing(true)}>Columns</Button>
             <Button kind="plain" onClick={() => exportCsv().catch((e) => setError(message(e)))}>{chosen.length ? "Export selected" : "Export CSV"}</Button>
+            {tab === "completed" && <Button kind="plain" onClick={() => setFailures(true)}>Failures by error</Button>}
+            {choicesOf(f.bot).length === 1 && typeof api.notifyMe === "function" && <Select aria-label="Alert me" value="" onChange={(e) => {
+              // run review R11: a personal alert on the agent this list is filtered to, in the bell or task inbox
+              const on = e.target.value as "failure" | "long" | "waiting";
+              if (!on) return;
+              const agent = choicesOf(f.bot)[0];
+              api.notifyMe({ agent, on }).then(() => onNotice("You will be told when " + name(agent) + ({ failure: " fails", long: " runs longer than an hour", waiting: " waits more than 15 minutes to start" })[on]
+                + ". Change it from the agent's Notify me in Agents."), (err) => setError(message(err)));
+            }} options={[{ value: "", label: "Alert me…" }, { value: "failure", label: "When a run fails" }, { value: "long", label: "When a run takes over an hour" },
+              { value: "waiting", label: "When a run waits over 15 minutes" }]} />}
             <RefreshButton onClick={() => { load(); loadSummary(); }} />
           </div>
         </div>
@@ -442,7 +478,15 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
               <thead><tr>
                 <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={shownRuns.length > 0 && shownRuns.every((r) => selected.includes(r.id))}
                   onChange={(e) => setSelected(e.target.checked ? shownRuns.map((r) => r.id) : [])} /></th>
-                {cols.map((c) => <th key={c.key} scope="col" className={c.key === "duration" || c.key === "steps" ? "cc-num" : c.key === "error" ? "cc-fill" : undefined}>{c.label}</th>)}
+                {cols.map((c) => {
+                  const cls = c.key === "duration" || c.key === "steps" ? "cc-num" : c.key === "error" ? "cc-fill" : undefined;
+                  if (!SORTS[c.key]) return <th key={c.key} scope="col" className={cls}>{c.label}</th>;
+                  // run review R8: a click sorts by the column (on the server, kept in the address); again: the other way
+                  const on = f.sort?.replace(/^-/, "") === c.key, desc = on && f.sort!.startsWith("-");
+                  return <th key={c.key} scope="col" className={cls} aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+                    <button type="button" className="cc-sort" title={"Sort by " + c.label.toLowerCase()} onClick={() => list.set({ sort: on && !desc ? "-" + c.key : on ? "" : c.key, page: "" })}>
+                      {c.label}{on ? (desc ? " ▼" : " ▲") : ""}</button></th>;
+                })}
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>
               </tr></thead>
               <tbody>
@@ -452,10 +496,12 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
               </tbody>
             </table>
           </div>
-          {data && <Pager total={tab === "progress" ? runs.length : data.total} page={list.page} size={size} onPage={list.setPage} onSize={setSize}
+          {data && <Pager total={data.total} page={list.page} size={size} onPage={list.setPage} onSize={setSize}
             note={tab === "progress" ? "refreshes every 5 seconds" : undefined} />}
         </div>
       </>}
+      {failures && <RunFailures api={api} params={(({ limit: _l, offset: _o, ...rest }) => rest)(params(1, 0))} canStart={can("runs.start")} onClose={() => setFailures(false)}
+        onNotice={(t) => { onNotice(t); load(); loadSummary(); }} onShow={(text) => { setFailures(false); list.set({ status: "failed", q: text, page: "" }); }} />}
       {choosing && (
         <Dialog open title="Columns" width={360} onClose={() => setChoosing(false)} footer={<Button kind="primary" onClick={() => setChoosing(false)}>Done</Button>}>
           <div className="cc-cols" role="group" aria-label="Columns shown">
@@ -498,8 +544,9 @@ function Upcoming({ api, user, agents, onNotice, onStarted }: { api: CrApi; user
   const chosen = shown.filter((s) => selected.includes(s.id));
   const runsOn = (s: Schedule) => s.pool_id ? targets["p:" + s.pool_id] ?? s.pool_id : s.device_id ? targets["d:" + s.device_id] ?? s.device_id : "";
   const turn = (on: boolean) => api.bulkSchedules(chosen.map((s) => s.id), on ? "enable" : "disable")
-    .then((r) => { onNotice("Turned " + (on ? "on " : "off ") + r.changed + " schedule" + (r.changed === 1 ? "" : "s") + "."); setSelected([]); load(); }, (e) => setError(message(e)));
+    .then((r) => { onNotice("Turned " + (on ? "on " : "off ") + r.changed + " schedule" + (r.changed === 1 ? "" : "s") + "." + bulkProblems(r.results)); setSelected([]); load(); }, (e) => setError(message(e)));
   const runNow = async () => {
+    if (!confirm("Run " + chosen.length + " schedule(s) now, each on its own runner and as its run-as person?")) return;
     let last = "";
     for (const s of chosen) { try { last = (await api.runSchedule(s.id)).run_id; } catch (e) { setError(message(e)); } }
     setSelected([]);
@@ -585,7 +632,10 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   const after = useRef(0);
   const can = (p: string) => user.permissions.includes(p);
 
-  useEffect(() => { after.current = 0; setEvents([]); setRun(null); setAi(null); setTrace(null); setFocus(null); }, [id]);
+  const loaded = useRef(0);
+  const [eventsTotal, setEventsTotal] = useState<number | null>(null);
+  const [capped, setCapped] = useState(false);
+  useEffect(() => { after.current = 0; loaded.current = 0; setEventsTotal(null); setCapped(false); setEvents([]); setRun(null); setAi(null); setTrace(null); setFocus(null); }, [id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
@@ -599,8 +649,14 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
         if (stop) return;
         const fresh = (r.events ?? []).filter((e) => e.seq > after.current);
         if (fresh.length) { after.current = Math.max(...fresh.map((e) => e.seq)); setEvents((o) => [...o, ...fresh]); }
+        if (r.last_seq && r.last_seq > after.current) after.current = r.last_seq;   // a page whose last events could not be read
+        if (r.events_total !== undefined) setEventsTotal(r.events_total);
         setRun(r); setError(null);
-        if (isActive(r)) timer = setTimeout(tick, 2000);
+        // run review R2: a long run's events come a page at a time; read on until the last (up to MAX_EVENTS in the browser)
+        loaded.current += r.events?.length ?? 0;
+        if (r.more && loaded.current < MAX_EVENTS) timer = setTimeout(tick, 0);
+        else if (r.more) setCapped(true);
+        else if (isActive(r)) timer = setTimeout(tick, 2000);
         else api.runAiCalls(id).then((c) => { if (!stop) setAi(c); }, (e) => reportMinor("the run's AI calls", e));
       } catch (e) { if (!stop) setError(message(e)); }
     };
@@ -658,7 +714,7 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
     return { seq: e.seq, t: e.ts != null ? "+" + (seconds(e.ts) - x.t0).toFixed(2) + "s" : "", step: e.stepId ?? "", text, kind };
   }), [events, names, x.t0]);
 
-  const control = (what: "pause" | "resume" | "stop") => api.control(id, what).then(() => {
+  const control = (what: "pause" | "resume" | "stop") => (what !== "stop" || confirm("Stop this run after the current step?")) && api.control(id, what).then(() => {
     onNotice({ pause: "Pause asked for: the agent pauses after the current step.", resume: "Resumed.", stop: "Stop asked for: the agent stops after the current step." }[what]);
     setNonce((n) => n + 1); onChanged();
   }, (e) => setError(message(e)));
@@ -728,6 +784,7 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
           <dt>Agent</dt><dd>{run.bot_path}{run.version ? " (version " + run.version + ")" : ""}</dd>
           <dt>Runner</dt><dd>{run.device_name ?? run.device_id ?? ""}</dd>
           <dt>Started by</dt><dd>{startedBy(run)} · {howStarted(run.source)}</dd>
+          {sourceLink(run.source_link)}
           <dt>Queued</dt><dd>{when(run.created)}</dd>
           <dt>Started</dt><dd>{when(run.started)}</dd>
           <dt>Ended</dt><dd>{when(run.finished)}</dd>
@@ -785,6 +842,8 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
       </div>
       {run && <div className="cc-run-foot">
         <Button kind="plain" onClick={download} disabled={!events.length}>Download log</Button>
+        {eventsTotal !== null && eventsTotal > events.length && <span className="cc-none" role="status">
+          {capped ? "Showing the first " + events.length.toLocaleString() + " of " + eventsTotal.toLocaleString() + " events" : "Reading events: " + events.length.toLocaleString() + " of " + eventsTotal.toLocaleString() + "…"}</span>}
         <span className="ov-fill" />
         {active && run.status === "running" && can("runs.stop") && (run.pause_requested
           ? <Button kind="secondary" onClick={() => control("resume")}>Resume</Button> : <Button kind="secondary" onClick={() => control("pause")}>Pause</Button>)}

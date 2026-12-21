@@ -45,7 +45,7 @@ describe("Environment locks page", () => {
     expect(within(table).getByText("Run r1 for ann")).toBeTruthy();
     expect(within(table).getByText("Runner B")).toBeTruthy();
     expect(within(table).getByText(/\(passed\)/)).toBeTruthy();
-    expect(screen.getByText("2 held")).toBeTruthy();
+    expect(screen.getByText(/^2 held · read /)).toBeTruthy();
     expect(within(table).queryByRole("button", { name: /Release/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Search locks"), { target: { value: "inbox" } });
     expect(within(table).queryByText("SAP login")).toBeNull();

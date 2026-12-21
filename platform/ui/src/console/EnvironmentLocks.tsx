@@ -33,10 +33,13 @@ export function EnvironmentLocks({ api, user, onNotice }: { api: CrApi; user: Cr
   const [q, setQ] = useState("");
   const [ask, setAsk] = useState<EnvironmentLock | null>(null);   // a lock to release, asked first
   const manage = user.permissions.includes("locks.manage");
+  const [readAt, setReadAt] = useState<Date | null>(null);
   const load = useCallback(async () => {
-    try { setList(await api.environmentLocks()); setError(null); } catch (e) { setError(message(e)); }
+    try { setList(await api.environmentLocks()); setError(null); setReadAt(new Date()); } catch (e) { setError(message(e)); }
   }, [api]);
   useEffect(() => { load(); }, [load]);
+  // run review R25: locks come and go with runs, so the list reads itself again every 15 seconds (not while asking to release)
+  useEffect(() => { const t = setInterval(() => { if (!ask && document.visibilityState !== "hidden") load(); }, 15_000); return () => clearInterval(t); }, [load, ask]);
   const shown = useMemo(() => (list ?? []).filter((l) => !q.trim()
     || [l.name, l.run_id, l.bot_path, l.held_by, l.device_name, l.comment].join(" ").toLowerCase().includes(q.trim().toLowerCase())), [list, q]);
   const release = (l: EnvironmentLock) => api.releaseEnvironmentLock(l.name)
@@ -48,7 +51,7 @@ export function EnvironmentLocks({ api, user, onNotice }: { api: CrApi; user: Cr
       <header className="cc-list-head">
         <PageTitle id="cc-locks-title" name="Environment locks" />
         <HelpButton topic={HELP} /><PageIntro k="page:locks" />
-        {list && <span className="cc-list-count">{list.length} held</span>}
+        {list && <span className="cc-list-count" title="The list refreshes every 15 seconds">{list.length} held{readAt ? " · read " + readAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}</span>}
         <span className="ov-fill" />
       </header><PageTabs />
       {error && <PageError text={error} />}

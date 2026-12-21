@@ -6,6 +6,7 @@ import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory,
 import { RefreshButton, RowMenu } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { csvCell } from "../../components/csv";
 
 /**
  * Monitor > Dashboards, rebuilt from today's console (reviewed 31 Oct 2026): dashboards of widgets over the KPIs agents record and over the
@@ -21,7 +22,6 @@ const AGGS: [NonNullable<DashWidget["agg"]>, string][] = [["sum", "Total"], ["av
 const GROUPS: [NonNullable<DashWidget["group"]>, string][] = [["none", "Nothing"], ["day", "Day"], ["week", "Week"], ["month", "Month"], ["agent", "Agent"], ["value", "A value"]];
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const titleOf = (w: DashWidget) => w.title || (w.source === "runs" ? METRICS.find(([m]) => m === (w.metric ?? "runs"))?.[1] ?? "Runs" : (AGGS.find(([a]) => a === (w.agg ?? "sum"))?.[1] ?? "") + " of " + w.kpi);
 const HELP: HelpTopic = { title: "Dashboards", about: "Business figures your agents record (outputs marked Business figure in OneAgentStudio) and figures about the "
   + "runs, on dashboards you keep to yourself or share. The figures refresh every minute.",

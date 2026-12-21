@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CrApi } from "../api/cr";
 import { ConsoleApp } from "./ConsoleApp";
 import { initials } from "./TopBar";
@@ -749,7 +749,10 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(live).getByText("Waiting for the runner")).toBeTruthy();
     expect(screen.getByRole("tab", { name: /In progress/ }).textContent).toContain("2");
     fireEvent.click(within(live).getByLabelText("Select the run of Onboard"));
+    const askedStop = vi.spyOn(window, "confirm").mockReturnValue(true);   // run review R9: Stop asks first, naming the runs
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop" })); });
+    expect(askedStop.mock.calls[0][0]).toContain("Onboard");
+    askedStop.mockRestore();
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "runs/r2/stop" }));
     expect(await screen.findByText("Stop asked for 1 run (after the current step).")).toBeTruthy();
 
@@ -849,7 +852,10 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Turn off" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "schedules/bulk", body: { ids: ["s1"], action: "disable" } }));
     fireEvent.click(within(list).getByLabelText("Select the schedule Nightly invoices"));
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(true);   // run review S7: Run now asks first
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Run now" })); });
+    expect(asked).toHaveBeenCalled();
+    asked.mockRestore();
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "schedules/s1/run" }));
     expect(await screen.findByRole("dialog", { name: "Run of Invoice intake" })).toBeTruthy();   // the run it started opens
     location.hash = "";
@@ -1033,7 +1039,7 @@ describe("rebuilt One CommandCenter console", () => {
     // runs going now
     s = await open("#/activity?tab=progress&status=running");
     const progress = await screen.findByRole("table", { name: "Runs in progress" });
-    await waitFor(() => expect(s.calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress") && c.route.includes("limit=200") && c.route.includes("status=running"))).toBe(true));
+    await waitFor(() => expect(s.calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress") && c.route.includes("offset=0") && c.route.includes("status=running"))).toBe(true));
     expect(await within(progress).findAllByText(/Invoice intake/)).not.toHaveLength(0);
     expect(within(progress).queryAllByText(/Onboard/)).toHaveLength(0);   // queued, not running
     expect(summary()).toContain("Status: Running");
@@ -1590,7 +1596,7 @@ describe("rebuilt One CommandCenter console", () => {
     const list = await screen.findByRole("table", { name: "Runners list" });
     expect(await within(list).findByText("Runner B")).toBeTruthy();
     expect(within(list).getByText("Finance pool")).toBeTruthy();
-    expect(screen.getByText(/1 of 2 online/)).toBeTruthy();
+    expect(screen.getByText(/of 2 available \(.*offline/)).toBeTruthy();   // run review R16: counted by the state each row shows
     expect(within(list).getByRole("button", { name: "Actions for Runner B" })).toBeTruthy();   // the list pattern: a menu per row
     // the first columns are what an operator watches; the rest wait in Columns, and the version says when an update is out
     expect(within(list).queryByRole("columnheader", { name: "Platform" })).toBeNull();
@@ -1652,7 +1658,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "pools", body: { name: "HR pool", description: "", devices: ["d1"], owners: [], consumers: ["bot_runner"] } }));
     fireEvent.click(screen.getByRole("tab", { name: /Runner pools/ }));
     const pools = await screen.findByRole("table", { name: "Runner pools list" });
-    expect(within(pools).getByText("1 of 1")).toBeTruthy();
+    expect(within(pools).getByText((_, el) => el?.tagName === "TD" && el.textContent === "0 of 1 · 1 busy")).toBeTruthy();   // R16: Runner A is over its limits
     expect(within(pools).getByText("1 runner").getAttribute("title")).toBe("Runner A");   // counted, named on hover
     fireEvent.keyDown(within(pools).getByRole("button", { name: "Actions for Finance pool" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Show its runners" }));

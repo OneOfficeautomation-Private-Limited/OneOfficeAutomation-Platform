@@ -961,9 +961,49 @@ public final class Db implements AutoCloseable {
         "CREATE INDEX ai_feedback_path ON ai_feedback (bot_path, ts)",
     };
 
+    /**
+     * Version 58 (run review, 21 Dec 2026): who may run agents as another person (run_as_grants; the owners of today's
+     * schedules and triggers that run as someone keep that right); trigger events whose run could not start, kept to
+     * try again and then set aside (trigger_pending), and a claim so one trigger is checked once at a time
+     * (polling_until); a queue whose agent could not start holds its dispatch for a while and says why.
+     */
+    private static final String[] SCHEMA_V58 = {
+        "CREATE TABLE run_as_grants (run_as VARCHAR(80) NOT NULL, principal VARCHAR(200) NOT NULL, granted_by VARCHAR(80), granted TIMESTAMP, PRIMARY KEY (run_as, principal))",
+        "INSERT INTO run_as_grants (run_as, principal, granted_by, granted) SELECT DISTINCT run_as, CONCAT('user:', created_by), 'upgrade', CURRENT_TIMESTAMP FROM schedules "
+            + "WHERE run_as IS NOT NULL AND created_by IS NOT NULL AND run_as <> created_by",
+        "INSERT INTO run_as_grants (run_as, principal, granted_by, granted) SELECT DISTINCT t.run_as, CONCAT('user:', t.created_by), 'upgrade', CURRENT_TIMESTAMP FROM triggers t "
+            + "WHERE t.run_as IS NOT NULL AND t.created_by IS NOT NULL AND t.run_as <> t.created_by "
+            + "AND NOT EXISTS (SELECT 1 FROM run_as_grants g WHERE g.run_as = t.run_as AND g.principal = CONCAT('user:', t.created_by))",
+        "CREATE TABLE trigger_pending (id VARCHAR(40) PRIMARY KEY, trigger_id VARCHAR(40) NOT NULL, created TIMESTAMP NOT NULL, event VARCHAR(100000), "
+            + "attempts INT NOT NULL, next_try TIMESTAMP, last_error VARCHAR(2000), status VARCHAR(10) NOT NULL, source VARCHAR(60))",
+        "CREATE INDEX trigger_pending_due ON trigger_pending (status, next_try)",
+        "CREATE INDEX trigger_pending_trigger ON trigger_pending (trigger_id, created)",
+        "ALTER TABLE triggers ADD COLUMN polling_until TIMESTAMP",
+        "ALTER TABLE queues ADD COLUMN dispatch_error VARCHAR(2000)",
+        "ALTER TABLE queues ADD COLUMN dispatch_held_until TIMESTAMP",
+        // run review R3: the pool a run was started on, so Run again uses the pool rather than the runner it got
+        "ALTER TABLE runs ADD COLUMN pool_id VARCHAR(40)",
+        // run review S4: a schedule's latest time without a run, and why (holiday, missed, overlap, could not start)
+        "ALTER TABLE schedules ADD COLUMN last_skipped TIMESTAMP",
+        "ALTER TABLE schedules ADD COLUMN last_skip_reason VARCHAR(300)",
+        // run review Q2: a queue may pause its service-level clock while an item is deferred
+        "ALTER TABLE queues ADD COLUMN sla_pause_deferred BOOLEAN",
+        // run review Q16/Q17: the comment given when a task was completed, or why it was cancelled
+        "ALTER TABLE human_tasks ADD COLUMN task_comment VARCHAR(2000)",
+        // run review S8/S9/S11: a schedule's first and last day, daily window, retry of a failed start, owner told, priority
+        "ALTER TABLE schedules ADD COLUMN starts_on VARCHAR(10)",
+        "ALTER TABLE schedules ADD COLUMN ends_on VARCHAR(10)",
+        "ALTER TABLE schedules ADD COLUMN window_from VARCHAR(5)",
+        "ALTER TABLE schedules ADD COLUMN window_to VARCHAR(5)",
+        "ALTER TABLE schedules ADD COLUMN start_retry_minutes INT",
+        "ALTER TABLE schedules ADD COLUMN start_retries INT",
+        "ALTER TABLE schedules ADD COLUMN notify_failed BOOLEAN",
+        "ALTER TABLE schedules ADD COLUMN priority INT",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 57;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57 };
+    public static final int LATEST = 58;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {

@@ -43,14 +43,43 @@ public final class TaskInbox {
         return assignedTo((String) t.get("assignee"), u);
     }
 
+    /**
+     * Run review Q14: an SQL condition for the tasks that are the person's (assigned to them, a role of theirs, everyone,
+     * a permission they have, or claimed or completed by them), so the limit applies after it, not before.
+     */
+    String mineClause(User u, List<Object> params) {
+        String list = "CONCAT(',', REPLACE(assignee, ' ', ''), ',')";
+        List<String> any = new ArrayList<>();
+        List<String> tokens = new ArrayList<>(List.of("user:" + u.username(), "role:*"));
+        for (String r : cr.rolesOf(u.username(), u.role())) tokens.add("role:" + r);
+        List<String> perms = cr.permissionsOf(u);
+        if (perms.contains("*")) any.add(list + " LIKE '%,perm:%'");
+        else for (String p : perms) tokens.add("perm:" + p);
+        for (String t : tokens) { any.add(list + " LIKE ?"); params.add("%," + t + ",%"); }
+        any.add("claimed_by = ?"); params.add(u.username());
+        any.add("completed_by = ?"); params.add(u.username());
+        return "(" + String.join(" OR ", any) + ")";
+    }
+
     /** Tasks for the signed-in person: assigned to them or their role (administrators see all with all=true). */
-    public List<Map<String, Object>> tasks(User u, String status, boolean all) {
+    public List<Map<String, Object>> tasks(User u, String status, boolean all) { return tasks(u, status, all, 500, 0); }
+
+    /** The same, a page at a time (limit 1 to 500, from offset). */
+    public List<Map<String, Object>> tasks(User u, String status, boolean all, int limit, int offset) {
         String st = status == null || status.isBlank() ? "open" : status;
         List<Map<String, Object>> out = new ArrayList<>();
-        List<Map<String, Object>> rows = st.equals("open")
-                ? db.query("SELECT * FROM human_tasks WHERE status IN ('open', 'claimed') ORDER BY COALESCE(due, created), created LIMIT 500")
-                : db.query("SELECT * FROM human_tasks WHERE status = ? ORDER BY completed DESC LIMIT 300", st);
         boolean admin = cr.can(u, "users.manage");
+        List<Object> params = new ArrayList<>();
+        String mineSql = admin && all ? "" : " AND " + mineClause(u, params);
+        int n = Math.max(1, Math.min(500, limit)), from = Math.max(0, offset);
+        List<Object> args = new ArrayList<>();
+        if (!st.equals("open")) args.add(st);
+        args.addAll(params);
+        List<Map<String, Object>> rows = st.equals("open")
+                ? db.query("SELECT * FROM human_tasks WHERE status IN ('open', 'claimed')" + mineSql + " ORDER BY COALESCE(due, created), created, id" + page(n, from), args.toArray())
+                : st.equals("completed")   // run review Q17: Done holds cancelled tasks too, with who or what cancelled them
+                ? db.query("SELECT * FROM human_tasks WHERE status IN (?, 'cancelled')" + mineSql + " ORDER BY COALESCE(completed, created) DESC, id" + page(n, from), args.toArray())
+                : db.query("SELECT * FROM human_tasks WHERE status = ?" + mineSql + " ORDER BY COALESCE(completed, created) DESC, id" + page(n, from), args.toArray());
         Map<String, Map<String, String>> folders = cr.folders.entries();
         Map<Object, Map<String, Object>> runs = new HashMap<>();   // each task's workflow, read once per run
         for (Map<String, Object> t : rows) {
@@ -71,10 +100,14 @@ public final class TaskInbox {
         return out;
     }
 
+    private static String page(int limit, int offset) { return " LIMIT " + limit + " OFFSET " + offset; }
+
     public long openTaskCount(User u) {
         long n = 0;
         Map<String, Map<String, String>> folders = cr.folders.entries();
-        for (Map<String, Object> t : db.query("SELECT kind, data, assignee, claimed_by, status FROM human_tasks WHERE status IN ('open', 'claimed')"))
+        List<Object> params = new ArrayList<>();
+        String mine = mineClause(u, params);
+        for (Map<String, Object> t : db.query("SELECT kind, data, assignee, claimed_by, status FROM human_tasks WHERE status IN ('open', 'claimed') AND " + mine, params.toArray()))
             if (("claimed".equals(t.get("status")) ? u.username().equals(t.get("claimed_by")) : assignedTo((String) t.get("assignee"), u)) && reviewVisible(u, t, folders)) n++;
         return n;
     }
@@ -137,9 +170,18 @@ public final class TaskInbox {
             }
             default -> out = "done";
         }
-        db.update("UPDATE human_tasks SET status = 'completed', outcome = ?, result = ?, completed = ?, completed_by = ?, claimed_by = COALESCE(claimed_by, ?) WHERE id = ?",
-                out, JsonLite.write(result), now(), u.username(), u.username(), taskId);
-        cr.audit.record(u.username(), "task.complete", "task", taskId, Map.of("outcome", out), "ok", ip);
+        // run review Q15: only one completion wins; a second (another tab, another person) is told, and nothing runs twice
+        boolean admin = cr.can(u, "users.manage");
+        // run review Q16: the comment is kept for every kind of task (it was kept for approvals only)
+        String note = comment == null || comment.isBlank() ? null : comment.strip().length() > 2000 ? comment.strip().substring(0, 2000) : comment.strip();
+        if (db.update("UPDATE human_tasks SET status = 'completed', outcome = ?, result = ?, completed = ?, completed_by = ?, claimed_by = COALESCE(claimed_by, ?), task_comment = ? "
+                + "WHERE id = ? AND (status = 'open' OR (status = 'claimed'" + (admin ? "" : " AND claimed_by = ?") + "))",
+                admin ? new Object[]{out, JsonLite.write(result), now(), u.username(), u.username(), note, taskId}
+                      : new Object[]{out, JsonLite.write(result), now(), u.username(), u.username(), note, taskId, u.username()}) == 0)
+            throw new OoaException("CR.CONFLICT", "Someone else completed or took this task just now", "Reload the inbox to see what was decided.");
+        Map<String, Object> detail = new LinkedHashMap<>(Map.of("outcome", out));
+        if (note != null) detail.put("comment", note.length() > 300 ? note.substring(0, 300) + "…" : note);
+        cr.audit.record(u.username(), "task.complete", "task", taskId, detail, "ok", ip);
         if (t.get("workflow_run_id") != null && !kind.equals("notification") && workflowTasks() != null)
             workflowTasks().completed(t, kind.equals("approval") ? out : "task_completed", result, u.username(), forcedNext);
         if (moduleStage != null) {

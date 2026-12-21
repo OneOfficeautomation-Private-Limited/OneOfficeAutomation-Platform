@@ -19,7 +19,9 @@ type Tab = "open" | "completed";
 const KIND: Record<string, string> = { form: "Fill in", approval: "Approve", notification: "Notice" };
 /** The tile of each kind of task: a letter on its colour (white text at least 4.5:1). */
 const TILE: Record<string, [string, string]> = { approval: ["A", "#1d6b38"], form: ["F", "#2f6fde"], notification: ["N", "#475569"] };
-const OUTCOME: Record<string, string> = { submitted: "Submitted", approved: "Approved", rejected: "Rejected", done: "Read", expired: "Expired", cancelled: "Cancelled" };
+const OUTCOME: Record<string, string> = { submitted: "Submitted", approved: "Approved", rejected: "Rejected", done: "Read", cancelled: "Cancelled" };
+/** Who closed a task: a person, or (for a cancelled one) what cancelled it. */
+const BY: Record<string, string> = { workflow: "The workflow", ideas: "Ideas" };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 /** What a permission lets people do, for "Given to everyone who may ..." (others show the permission's name). */
@@ -159,7 +161,7 @@ export function Inbox({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
                   {tab === "open" && <td>{t.claimed_by ? <span className="cc-pill is-active"><span className="cc-pill-dot" />Taken by {t.claimed_by === user.username ? "you" : t.claimed_by}</span> : <span className="cc-pill is-stopped">Waiting</span>}</td>}
                   <td title={t.assignee ?? undefined}>{assigneeText(t.assignee)}</td>
                   {tab === "open" ? <><td>{t.overdue && <span className="cc-pill is-failed"><span className="cc-pill-dot" />Overdue</span>} {t.due ? when(t.due) : <span className="cc-none">–</span>}</td><td>{when(t.created)}</td></>
-                    : <><td>{OUTCOME[t.outcome ?? ""] ?? t.outcome ?? t.status}</td><td>{t.completed_by ?? ""}</td><td>{when(t.completed)}</td></>}
+                    : <><td title={t.task_comment ?? undefined}>{OUTCOME[t.outcome ?? ""] ?? OUTCOME[t.status] ?? t.outcome ?? t.status}{t.task_comment ? <span className="cc-none"> · {t.task_comment.length > 60 ? t.task_comment.slice(0, 60) + "…" : t.task_comment}</span> : null}</td><td>{BY[t.completed_by ?? ""] ?? t.completed_by ?? ""}</td><td>{when(t.completed)}</td></>}
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.title} items={rowMenu(t)} /></td>
                 </tr>
               ) })}
@@ -213,7 +215,8 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
         <p className="cc-task-from">{KIND[t.kind] ?? t.kind}{t.workflow_run_id ? <>, from the workflow run <span className="ui-mono">{t.workflow_run_id}</span></> : null}.
           Given to {assigneeText(t.assignee).replace(/^(Everyone|Role) /, (m) => m.toLowerCase())}{t.created ? " on " + when(t.created) : ""}; {t.claimed_by ? "taken by " + t.claimed_by : "nobody has taken it yet"}.
           {t.due && <> Due {when(t.due)}{t.overdue ? " (overdue)" : ""}.</>}
-          {t.completed && <> Done {when(t.completed)}{t.completed_by ? " by " + t.completed_by : ""}{t.outcome ? " · " + (OUTCOME[t.outcome] ?? t.outcome) : ""}.</>}</p>
+          {t.completed && <> {t.status === "cancelled" ? "Cancelled" : "Done"} {when(t.completed)}{t.completed_by ? " by " + (BY[t.completed_by] ?? t.completed_by).replace(/^The /, "the ") : ""}{t.outcome && t.status !== "cancelled" ? " · " + (OUTCOME[t.outcome] ?? t.outcome) : ""}.</>}</p>
+        {t.task_comment && <p className="cc-task-comment"><strong>{t.status === "cancelled" ? "Why: " : "Comment: "}</strong>{t.task_comment}</p>}
         {t.description && <p>{t.description}</p>}
         {data.length > 0 && <section aria-label={t.kind === "approval" ? "What to decide" : "Workflow data"}>
           <h3 className="cc-au-sec">{t.kind === "approval" ? "What to decide" : "Workflow data"}</h3>

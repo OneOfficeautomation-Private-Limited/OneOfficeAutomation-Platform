@@ -467,6 +467,7 @@ public final class RunWaits {
     public Map<String, Object> resumeNow(User by, String waitId, Map<String, Object> result, String ip) {
         cr.require(by, "runs.stop", "control runs");
         Map<String, Object> w = waitFor(by, waitId);
+        cr.folders.require(by, (String) w.get("bot_path"), "run", "control this agent's runs");   // run review X1
         Map<String, Object> r = new LinkedHashMap<>(result == null ? Map.of() : result);
         r.putIfAbsent("resumed_by_user", by.username());
         if (JsonLite.write(r).length() > MAX_PAYLOAD) throw new OoaException("CR.BAD_INPUT", "The result is larger than 100,000 characters");
@@ -479,6 +480,7 @@ public final class RunWaits {
     public void cancel(User by, String waitId, String ip) {
         cr.require(by, "runs.stop", "control runs");
         Map<String, Object> w = waitFor(by, waitId);
+        cr.folders.require(by, (String) w.get("bot_path"), "run", "control this agent's runs");   // run review X1
         stopSuspended((String) w.get("run_id"), by.username(), ip);
     }
 

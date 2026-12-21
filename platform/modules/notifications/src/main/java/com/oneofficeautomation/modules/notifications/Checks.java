@@ -123,9 +123,9 @@ public final class Checks {
         if (ctx.intSetting("notification_queue_overdue") <= 0) return 0;
         int n = 0;
         String day = now.atZone(ZoneOffset.UTC).toLocalDate().toString();
-        for (Map<String, Object> q : ctx.db().query("SELECT id, name, sla_minutes FROM queues WHERE sla_minutes IS NOT NULL AND sla_minutes > 0")) {
+        for (Map<String, Object> q : ctx.db().query("SELECT id, name, sla_minutes, sla_pause_deferred FROM queues WHERE sla_minutes IS NOT NULL AND sla_minutes > 0")) {
             int sla = ((Number) q.get("sla_minutes")).intValue();
-            Map<String, Object> c = ctx.db().one("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN ('new', 'retry') AND created < ?",
+            Map<String, Object> c = ctx.db().one("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN (" + ModuleContext.queueSlaStatuses(q.get("sla_pause_deferred")) + ") AND created < ?",
                     q.get("id"), now.minus(Duration.ofMinutes(sla)));
             long late = c == null || c.get("n") == null ? 0 : ((Number) c.get("n")).longValue();
             if (late == 0) continue;

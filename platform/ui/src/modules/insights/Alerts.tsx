@@ -17,7 +17,7 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
  * search and filters by state, severity and rule, a row opening what the alert is about, a menu per alert and per rule,
  * and deleting a rule asked first.
  */
-type Scope = "agent" | "runner" | "queue" | "connection" | "schedule";
+type Scope = "agent" | "runner" | "queue" | "connection" | "schedule" | "pool" | "trigger";
 const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [string, number]; window?: [string, number]; hint: string }> = {
   run_failed: { label: "A run fails", scope: "agent", hint: "One alert for each failed run. It stays until someone acknowledges it." },
   failure_rate: { label: "Too many runs fail", scope: "agent", threshold: ["Failed share of finished runs (%)", 50], window: ["Over the last (minutes)", 60],
@@ -30,8 +30,14 @@ const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [strin
   // 29 Nov 2026: a schedule's run did not start (a holiday skip is meant, so it raises nothing)
   schedule_missed: { label: "A schedule did not run", scope: "schedule",
     hint: "When a run was skipped because its time was missed or the previous run was still going, or could not be started (owner disabled, no runner, a licence limit). Holidays raise nothing. It stays until someone acknowledges it." },
+  // run review X6 (21 Dec 2026): starts that wait, runner health, and work that could not start
+  run_waiting: { label: "A run waits too long to start", scope: "agent", window: ["Waiting longer than (minutes)", 15], hint: "One alert for each run still queued after this time (no free runner, a lock held, a runner offline). Clears when it starts." },
+  runner_old_version: { label: "A runner runs an older version", scope: "runner", hint: "Compared with the newest version any runner reports. Clears when the runner is updated." },
+  pool_no_runner: { label: "A runner pool has no free runner", scope: "pool", window: ["Runners silent for (minutes)", 5], hint: "When every runner of the pool is offline, in maintenance or switched off. Clears when one is back." },
+  trigger_events_kept: { label: "Trigger events could not start", scope: "trigger", threshold: ["Events waiting, at least", 1], hint: "Events whose run could not start, kept to be tried again or given up. Clears when none is left." },
+  queue_held: { label: "A work queue cannot start its agent", scope: "queue", hint: "The queue keeps its items and tries again every 2 minutes. Clears when its agent starts." },
 };
-const SCOPE_ANY: Record<Scope, string> = { agent: "Any agent", runner: "Any runner", queue: "Any work queue", connection: "Any model connection", schedule: "Any schedule" };
+const SCOPE_ANY: Record<Scope, string> = { agent: "Any agent", runner: "Any runner", queue: "Any work queue", connection: "Any model connection", schedule: "Any schedule", pool: "Any runner pool", trigger: "Any trigger" };
 const STATUS: Record<Alert["status"], string> = { open: "Open", acknowledged: "Acknowledged", cleared: "Cleared" };
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -97,7 +103,7 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
   // #/alerts?new=1 (Overview's New alert rule) opens the new rule straight away
   const [editing, setEditing] = useState<AlertRule | "new" | null>(() => user.permissions.includes("alerts.manage") && /[?&]new=1/.test(location.hash) ? "new" : null);
   const [deleting, setDeleting] = useState<AlertRule | null>(null);   // a rule to delete, asked first
-  const [choices, setChoices] = useState<Choices>({ agent: [], runner: [], queue: [], connection: [], schedule: [] });
+  const [choices, setChoices] = useState<Choices>({ agent: [], runner: [], queue: [], connection: [], schedule: [], pool: [], trigger: [] });
   const can = (p: string) => user.permissions.includes(p);
   const manage = can("alerts.manage");
 
@@ -117,10 +123,11 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
   useEffect(() => {   // the names behind each rule's scope, and the choices when making one
     const list = <T,>(ok: boolean, p: () => Promise<T[]>) => ok ? p().catch(() => [] as T[]) : Promise.resolve([] as T[]);
     Promise.all([list(can("repo.view"), () => api.agents()), list(can("devices.view"), () => api.runners()), list(can("queues.view"), () => api.queues()),
-      list(can("connections.manage"), () => api.modelConnections()), list(true, () => api.schedules())]).then(([a, d, q, c, s]) => setChoices({
+      list(can("connections.manage"), () => api.modelConnections()), list(true, () => api.schedules()), list(can("devices.view"), () => api.pools()),
+      list(can("triggers.view"), () => api.triggers())]).then(([a, d, q, c, s, p, t]) => setChoices({
       agent: a.map((x) => ({ value: x.path, label: name(x.path) })), runner: d.map((x) => ({ value: x.id, label: x.name })),
       queue: q.map((x) => ({ value: x.id, label: x.name })), connection: c.map((x) => ({ value: x.name, label: x.name })),
-      schedule: s.map((x) => ({ value: x.id, label: x.name })) }));
+      schedule: s.map((x) => ({ value: x.id, label: x.name })), pool: p.map((x) => ({ value: x.id, label: x.name })), trigger: t.map((x) => ({ value: x.id, label: x.name })) }));
   }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const scopeLabel = (r: AlertRule) => { const k = KINDS[r.kind]; if (!r.scope) return SCOPE_ANY[k.scope]; return choices[k.scope].find((c) => c.value === r.scope)?.label ?? (k.scope === "agent" ? name(r.scope) : r.scope); };

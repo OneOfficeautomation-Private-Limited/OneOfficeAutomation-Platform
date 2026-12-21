@@ -114,9 +114,12 @@ pre.cc-log { white-space: pre-wrap; word-break: break-word; }
 .cc-describe { display: grid; gap: 6px; margin: 8px 0; }
 .cc-shot { display: block; max-width: 100%; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); margin: 6px 0; }
 .cc-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+/* run review S9: four short fields in a row (dates and times), two on a narrow screen */
+.cc-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
 /* a group of fields turned off together (read-only ideas) */
 @media (max-width: 640px) {
 .cc-grid2 { grid-template-columns: 1fr; }
+.cc-grid4 { grid-template-columns: 1fr 1fr; }
 }
 .cc-status.is-active { color: var(--ui-success); }
 .cc-status.is-locked { color: var(--ui-error-text); }
@@ -1237,3 +1240,8 @@ html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui
 .cc-ws-list li { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--ui-border); }
 .cc-ws-open { display: flex; align-items: flex-end; gap: 8px; margin: 12px 0; }
 .cc-ws-open > :first-child { flex: 1; }
+
+/* run review R8: a sortable column heading reads as the heading, with an arrow when it sorts the list */
+.cc-list-table th .cc-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; white-space: nowrap; }
+.cc-list-table th .cc-sort:hover { text-decoration: underline; }
+.cc-list-table th .cc-sort:focus-visible { outline: 2px solid var(--focus, #2563eb); outline-offset: 2px; }

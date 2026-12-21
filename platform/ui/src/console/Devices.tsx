@@ -6,6 +6,7 @@ import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { modulePart } from "../modules/pages";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
 
 /** Auto-scaling a pool, when the runner-management module is installed. */
 /** Who registered a runner; "self:<name>" is a person who connected their own computer (My devices, round 3 item 9 B3). */
@@ -28,6 +29,9 @@ type Col = { key: string; label: string; cell: (d: Runner, pools: RunnerPool[]) 
 const STATUS: Record<string, string> = { online: "Online", busy: "Busy", maintenance: "Maintenance", offline: "Offline", disabled: "Disabled" };
 /** The status shown: disabled, maintenance, offline, busy (above a CPU or memory limit) or online. */
 const stateOf = (d: Runner) => d.status === "disabled" ? "disabled" : d.maintenance ? "maintenance" : d.status === "offline" ? "offline" : d.over_limit ? "busy" : "online";
+/** Run review R16: runners counted by the state each row shows (in maintenance or over its limits is not available). */
+const states = (runners: Runner[], ids?: string[]) => { const c: Record<string, number> = {}; for (const d of runners) if (!ids || ids.includes(d.id)) c[stateOf(d)] = (c[stateOf(d)] ?? 0) + 1; return c; };
+const stateLine = (c: Record<string, number>) => ["busy", "maintenance", "offline", "disabled"].filter((k) => c[k]).map((k) => c[k] + " " + STATUS[k].toLowerCase()).join(", ");
 const pct = (v?: number | null) => v == null ? "" : v + "%";
 const TYPE: Record<string, string> = { single_user: "Single-user", multi_user: "Multi-user", serverless: "Serverless (in One CommandCenter)" };
 const SCREEN: Record<string, string> = { unlocked: "Unlocked", locked: "Locked", no_desktop: "No desktop (service)" };
@@ -72,7 +76,6 @@ const runnerGroups = (pools: RunnerPool[]): GroupChoice<Runner>[] => [
   { key: "pool", label: "Pool", value: (d) => poolsOf(d, pools) },
   { key: "type", label: "Type", value: (d) => TYPE[d.device_type ?? "multi_user"] ?? d.device_type },
 ];
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 const HELP: HelpTopic = { title: "Runner machines", about: "Machines running the OneRunner, and runner pools that share work between them. "
@@ -173,7 +176,8 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
     onNotice("Exported " + rows.length + " runner" + (rows.length === 1 ? "" : "s") + ".");
   };
 
-  const online = (runners ?? []).filter((d) => d.status === "online").length;
+  const all = states(runners ?? []);
+  const online = all.online ?? 0;
   /** A row's own actions run on that runner alone (the dialogs act on the selected runners). */
   const only = (d: Runner, next: NonNullable<typeof dialog>) => { setSelected([d.id]); setDialog(next); };
   const rowMenu = (d: Runner) => [
@@ -194,7 +198,7 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
       <header className="cc-list-head">
         <PageTitle id="cc-dev-title" name="Runner machines" />
         <HelpButton topic={HELP} /><PageIntro k="page:devices" />
-        {runners && <span className="cc-list-count">{runners.length} runner{runners.length === 1 ? "" : "s"} · {online} of {runners.length} online · {pools.length} pool{pools.length === 1 ? "" : "s"}</span>}
+        {runners && <span className="cc-list-count">{runners.length} runner{runners.length === 1 ? "" : "s"} · {online} of {runners.length} available{stateLine(all) ? " (" + stateLine(all) + ")" : ""} · {pools.length} pool{pools.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
         {tab === "runners" && manage && <Button kind="primary" onClick={() => setDialog({ kind: "register" })}>Create runner</Button>}
         {tab === "pools" && can("pools.manage") && <Button kind="primary" onClick={() => setDialog({ kind: "pool", pool: null })}>New runner pool</Button>}
@@ -300,14 +304,14 @@ function Pools({ pools, runners, canManage, onOpen, onRunners, onScaling }: { po
   return (
     <div className="cc-list-panel"><div className="cc-list-scroll">
       <table className="cc-list-table" aria-label="Runner pools list">
-        <thead><tr><th scope="col">Pool</th><th scope="col">Description</th><th scope="col">Runners</th><th scope="col">Online</th><th scope="col">Owners</th><th scope="col">Users</th>
+        <thead><tr><th scope="col">Pool</th><th scope="col">Description</th><th scope="col">Runners</th><th scope="col">Available</th><th scope="col">Owners</th><th scope="col">Users</th>
           <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
         <tbody>
           {pools.map((p) => (
             <tr key={p.id} onClick={rowClick(() => mayOpen(p) && onOpen(p))} className={mayOpen(p) ? undefined : "is-static"}>
               <td><strong>{p.name}</strong></td><td>{p.description || <span className="cc-none">–</span>}</td>
               <td title={p.devices.map(nameOf).join(", ")}>{p.devices.length} runner{p.devices.length === 1 ? "" : "s"}</td>
-              <td>{p.devices.filter((id) => runners.find((d) => d.id === id)?.status === "online").length} of {p.devices.length}</td>
+              <td>{states(runners, p.devices).online ?? 0} of {p.devices.length}{stateLine(states(runners, p.devices)) ? <span className="cc-none"> · {stateLine(states(runners, p.devices))}</span> : null}</td>
               <td>{(p.owners ?? []).join(", ") || p.created_by || ""}</td><td>{(p.consumers ?? []).join(", ") || "Anyone who may start runs"}</td>
               <td className="cc-list-menu"><RowMenu label={"Actions for " + p.name} items={[...(mayOpen(p) ? [{ key: "open", label: "Open", onSelect: () => onOpen(p) }] : []),
                 { key: "runners", label: "Show its runners", onSelect: () => onRunners(p) },
@@ -452,14 +456,16 @@ function PoolDialog({ api, pool, members: initial, runners, chooseOwners, onClos
   const list = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
   const [error, setError] = useState<string | null>(null);
   const save = () => api.savePool(pool?.id ?? null, { name: name.trim(), description, devices: members, ...(chooseOwners ? { owners: list(owners) } : {}), consumers: list(consumers) }).then(() => onSaved("Saved runner pool " + name.trim() + "."), (e) => setError(message(e)));
-  const remove = () => api.deletePool(pool!.id).then(() => onSaved("Deleted runner pool " + pool!.name + "."), (e) => setError(message(e)));
+  const used = pool?.used_by ?? [];
+  const remove = () => confirm("Delete the runner pool " + pool!.name + "? Its " + pool!.devices.length + " runner(s) stay; only the pool goes.") && api.deletePool(pool!.id).then(() => onSaved("Deleted runner pool " + pool!.name + "."), (e) => setError(message(e)));
   return (
     <Dialog open title={pool ? "Runner pool " + pool.name : "New runner pool"} width={520} onClose={onClose} footer={<>
-      {pool && <Button kind="danger" onClick={remove}>Delete pool</Button>}
+      {pool && <Button kind="danger" disabled={used.length > 0} title={used.length ? "Still used by " + used.join(", ") : undefined} onClick={remove}>Delete pool</Button>}
       <span className="st-bar-fill" />
       <Button kind="plain" onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={!name.trim()} onClick={save}>Save</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
+      {used.length > 0 && <p className="cc-list-hint">Used by {used.join(", ")}. Send those elsewhere before deleting the pool.</p>}
       <Field label="Name">{(id) => <TextInput id={id} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />}</Field>
       <Field label="Description">{(id) => <TextArea id={id} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
       {chooseOwners && <Field label="Owners (user names, separated by commas): may change and delete the pool">{(id) =>

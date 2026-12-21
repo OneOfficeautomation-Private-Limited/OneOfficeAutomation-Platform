@@ -16,7 +16,7 @@ const HELP: HelpTopic = { title: "Upcoming runs", about: "The runs schedules wil
     { name: "Last run", text: "How the schedule's last run ended." },
     { name: "Schedules", text: "Where schedules are made, changed, paused and removed." },
   ] };
-const HOW: Record<Schedule["kind"], string> = { every: "Every few minutes", daily: "Daily", weekly: "Weekly", monthly: "Monthly", cron: "By a rule" };
+const HOW: Record<Schedule["kind"], string> = { once: "Once", every: "Every few minutes", daily: "Daily", weekly: "Weekly", monthly: "Monthly", cron: "By a rule" };
 const LAST: Record<string, [string, string]> = { success: ["Completed", "success"], failed: ["Failed", "failed"], stopped: ["Stopped", "stopped"], running: ["Running", "active"], queued: ["Queued", "pending"] };
 
 export function UpcomingRuns({ api }: { api: CrApi }) {

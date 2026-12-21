@@ -6,6 +6,7 @@ import { Button, DateRange, HelpButton, TextInput, rangeParams, usePersistent, t
 import { RefreshButton, costText, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { csvCell } from "../../components/csv";
 
 /**
  * Monitor > AI governance (prompt logs and audit, reviewed
@@ -18,7 +19,6 @@ const agentName = (p: string) => p.split("/").pop()!.replace(/\.flow\.json$/, ""
 const n = (v?: number | null) => Number(v ?? 0).toLocaleString();
 const list = (v?: string) => v && v !== "[]" ? v.replace(/[[\]"]/g, "") : "";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 type Tab = "recent" | "agents" | "models";
 
 const HELP: HelpTopic = { title: "AI governance", about: "Every AI model call made by agents: which model, how many tokens, "

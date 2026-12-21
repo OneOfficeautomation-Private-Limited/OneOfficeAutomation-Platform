@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, Runner, Trigger, TriggerHistory } from "../api/cr";
+import type { CrApi, CrUser, Runner, Trigger, TriggerHistory, TriggerPendingEvent } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, MicrosoftSignInDialog, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
@@ -84,7 +84,7 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const [runners, setRunners] = useState<Runner[]>([]);
   const [error, setError] = useState<string | null>(null);
   // the list in the address (Phase 3.1): #/triggers?q=…&where=server&health=error&group=kind&page=2 (new=… still opens Create trigger)
-  const filters = useListState({ page: "triggers", keys: ["q", "where", "health", "group", "page"], text: ["q"] });
+  const filters = useListState({ page: "triggers", keys: ["q", "where", "health", "group", "page", "open"], text: ["q"] });
   const f = filters.values;
   const setF = (patch: Record<string, string>) => filters.set(patch);
   const [size, setSize] = useRowsPerPage("triggers", 50);
@@ -100,6 +100,13 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     for (const fd of KINDS[ev].fields) { const v = q.get(fd[0]); if (v !== null && fd[4] !== "check") preset[fd[0]] = v; }
     return { kind: "new", event: ev, bot: q.get("bot") ?? undefined, preset };
   });
+  // run review X7: #/triggers?open=<id> (a run's "Came from" link) opens that trigger once the list is read
+  useEffect(() => {
+    if (!f.open || !list) return;
+    const t = list.find((x) => x.id === f.open);
+    if (t) setDialog({ kind: "edit", t }); else setError("That trigger is not in the list: it was deleted, or you may not see its folder.");
+    setF({ open: "" });
+  }, [f.open, list]);   // eslint-disable-line react-hooks/exhaustive-deps
   const manage = user.permissions.includes("triggers.manage");
 
   const load = useCallback(async () => {
@@ -121,7 +128,11 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     { key: "health", label: "Health", options: Object.entries(HEALTH).map(([value, label]) => ({ value, label })) }]);
   const errors = (list ?? []).filter((t) => health(t) === "error").length;
   const listening = (list ?? []).filter((t) => health(t) === "listening").length;
-  const checkNow = (t: Trigger) => api.pollTrigger(t.id).then((x) => { onNotice(x.error ? x.error : "Checked " + t.name + ": " + (x.fired ?? 0) + " new."); load(); }, (e) => setError(message(e)));
+  const checkNow = (t: Trigger) => api.pollTrigger(t.id).then((x) => {
+    onNotice(x.busy ? t.name + " is being checked already; its new items start from that check." : x.error ? x.error + (x.kept ? " " + x.kept + " kept to try again (see Waiting to start)." : "")
+      : "Checked " + t.name + ": " + (x.fired ?? 0) + " new.");
+    load();
+  }, (e) => setError(message(e)));
   const rowMenu = (t: Trigger) => [
     { key: "open", label: "Open", onSelect: () => setDialog({ kind: "edit", t }) },
     ...(manage && t.evaluated_on === "server" && t.enabled && !DOCUMENT_KINDS.includes(t.kind) ? [{ key: "check", label: "Check now", onSelect: () => { checkNow(t); } }] : []),
@@ -283,7 +294,7 @@ function NewTrigger({ api, runners, event, agent, preset, onClose, onCreated }: 
   );
 }
 
-type EditTab = "details" | "history";
+type EditTab = "details" | "history" | "waiting";
 
 /**
  * A trigger in two tabs: Details (its event and settings shown, and what can change in place: name, owner, run-as;
@@ -311,10 +322,11 @@ function EditTrigger({ api, t, tab: firstTab, manage, where, onClose, onSaved }:
         <Button kind="danger" onClick={() => api.deleteTrigger(t.id).then(() => onSaved("Deleted " + t.name + "."), (e) => setError(message(e)))}>Delete</Button>
         <Button kind="plain" onClick={() => setConfirm(false)}>Cancel</Button></div>}
       <div className="ov-tabs cc-list-tabs cc-run-tabs" role="tablist" aria-label="About this trigger">
-        {([["details", "Details"], ["history", "History"]] as const).map(([k, l]) =>
+        {([["details", "Details"], ["history", "History"], ["waiting", "Waiting to start" + ((t.pending ?? 0) + (t.set_aside ?? 0) ? " (" + ((t.pending ?? 0) + (t.set_aside ?? 0)) + ")" : "")]] as const).map(([k, l]) =>
           <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === "history" && <History api={api} id={t.id} />}
+      {tab === "waiting" && <Waiting api={api} id={t.id} manage={manage} />}
       {tab === "details" && <>
       <dl className="cc-facts">
         <dt>Event</dt><dd>{kindName(t.kind)}</dd>
@@ -334,6 +346,45 @@ function EditTrigger({ api, t, tab: firstTab, manage, where, onClose, onSaved }:
       </>}
     </Dialog>
   );
+}
+
+const WAIT_STATUS: Record<string, string> = { retry: "Tries again", dead: "Set aside" };
+
+/**
+ * Run review S15: the events the trigger saw whose agent could not start. Each is tried again after 1, 5, 15 and 60
+ * minutes, then set aside until someone tries it again or discards it. The event itself is kept encrypted and not shown.
+ */
+export function Waiting({ api, id, manage }: { api: CrApi; id: string; manage: boolean }) {
+  const [rows, setRows] = useState<TriggerPendingEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const read = useCallback(() => api.triggerPending(id).then((r) => { setRows(r); setError(null); }, (e) => setError(message(e))), [api, id]);
+  useEffect(() => { read(); }, [read]);
+  const act = (e: TriggerPendingEvent, action: "retry" | "discard") => api.actOnTriggerPending(id, e.id, action)
+    .then((r) => { setNote(action === "discard" ? "Discarded the event." : r.started ? "The agent started." : "The agent still could not start; the event waits for its next try."); read(); }, (x) => setError(message(x)));
+  return <div role="tabpanel" aria-label="Waiting to start">
+    {error && <p className="st-alert" role="alert">{error}</p>}
+    {note && <p className="st-muted" role="status">{note}</p>}
+    <p className="st-muted">Events the trigger saw whose agent could not start. Each is tried again after 1, 5, 15 and 60 minutes, then set aside until you try it again or discard it.</p>
+    <div className="cc-list-panel"><div className="cc-list-scroll">
+      <table className="cc-list-table" aria-label="Events waiting to start">
+        <thead><tr><th scope="col">Seen</th><th scope="col">State</th><th scope="col">Tries</th><th scope="col">Next try</th><th scope="col">Problem</th>{manage && <th scope="col"><span className="st-sr">Actions</span></th>}</tr></thead>
+        <tbody>
+          {rows?.map((e) => <tr key={e.id} className="is-static">
+            <td>{when(e.created)}</td>
+            <td><span className={"cc-pill is-" + (e.status === "dead" ? "failed" : "pending")}><span className="cc-pill-dot" />{WAIT_STATUS[e.status] ?? e.status}</span></td>
+            <td className="cc-num">{e.attempts}</td>
+            <td>{e.status === "retry" && e.next_try ? when(e.next_try) : <span className="cc-none">–</span>}</td>
+            <td>{e.last_error ? <span className="cc-err cc-clip cc-trig-problem" title={e.last_error}>{e.last_error}</span> : <span className="cc-none">–</span>}</td>
+            {manage && <td><span className="cc-inline"><Button kind="plain" onClick={() => act(e, "retry")}>Try now</Button>
+              <Button kind="plain" onClick={() => { if (confirm("Discard this event? Its agent will not run for it.")) act(e, "discard"); }}>Discard</Button></span></td>}
+          </tr>)}
+          {rows && !rows.length && <tr className="is-static"><td colSpan={manage ? 6 : 5} className="cc-none">Nothing is waiting: every event started its agent.</td></tr>}
+          {!rows && !error && <tr className="is-static"><td colSpan={manage ? 6 : 5} className="cc-none" role="status">Loading…</td></tr>}
+        </tbody>
+      </table>
+    </div></div>
+  </div>;
 }
 
 const HISTORY_PAGE = 50;
