@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, Runner, RunnerFile, RunnerPool } from "../api/cr";
-import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, usePersistent, type HelpTopic, PageError,
-  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, Select, choiceText, choicesOf, choiceParam, TextArea, TextInput, usePersistent, type HelpTopic, PageError,
+  FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { modulePart } from "../modules/pages";
 import { PageIntro } from "../shell/PageIntro";
@@ -69,7 +69,9 @@ const COLS: Col[] = [
 /** The fields the search box can look in. */
 const SEARCH_IN: [string, string][] = [["name", "Runner name"], ["nickname", "Nickname"], ["os", "Platform"], ["users", "Default users"], ["type", "Runner type"], ["lifespan", "Lifespan"], ["pools", "Runner pools"]];
 /** The list in the address (Phase 3.1): #/devices?tab=pools, or #/devices?searchIn=os&q=…&status=online&pool=<id>&group=pool&page=2. */
-const LIST_KEYS = ["tab", "searchIn", "q", "status", "pool", "group", "page"] as const;
+const LIST_KEYS = ["tab", "searchIn", "q", "status", "pool", "group", "page", "sort"] as const;
+/** Run review R22: the columns the server sorts by. */
+const SORTS: Record<string, string> = { status: "status", name: "name", running: "running", cpu: "cpu", version: "version", seen: "seen" };
 /** Group by, one line each (Phase 3.1); a runner in several pools is grouped under all their names. */
 const runnerGroups = (pools: RunnerPool[]): GroupChoice<Runner>[] => [
   { key: "status", label: "Status", value: (d) => STATUS[stateOf(d)] },
@@ -132,24 +134,29 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
   const manage = can("devices.manage");
   const [scaling, setScaling] = useState<RunnerPool | null>(null);   // a pool's auto-scaling (G52)
 
+  // run review R22: the list is searched, filtered, sorted and paged on the server; the header counts come with it
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [allCount, setAllCount] = useState(0);
+  const params = { searchIn, q: (f.q ?? "").trim(), status: choiceParam(f.status), pool: choiceParam(f.pool), sort: f.sort ?? "", offset: String((list.page - 1) * size), limit: String(size) };
+  const paramKey = JSON.stringify(params);
   const load = useCallback(async () => {
     try {
-      const [d, p] = await Promise.all([api.devices(), api.pools()]);
-      setRunners(d); setPools(p); setError(null);
-      setSelected((s) => s.filter((id) => d.some((x) => x.id === id)));
+      const [d, p] = await Promise.all([api.devicesPage(JSON.parse(paramKey)), api.pools()]);
+      setRunners(d.devices); setTotal(d.total); setCounts(d.counts ?? {}); setAllCount(d.all ?? d.total); setPools(p); setError(null);
+      setSelected((s) => s.filter((id) => d.devices.some((x) => x.id === id)));
     } catch (e) { setError(message(e)); }
-  }, [api]);
-  useEffect(() => { load(); }, [load]);
+  }, [api, paramKey]);
+  useEffect(() => { const t = setTimeout(load, params.q ? 250 : 0); return () => clearTimeout(t); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setAddressKeys("devices", { runner: null }); }, []);   // the runner named in the address is open; the address then keeps the list
-  useEffect(() => { const t = setInterval(() => { if (!dialog) load(); }, 15_000); return () => clearInterval(t); }, [load, dialog]);
+  // run review R21: the list keeps refreshing while a runner's details are open (that runner reads itself again too)
+  useEffect(() => { const t = setInterval(() => { if (!dialog || dialog.kind === "details") load(); }, 15_000); return () => clearInterval(t); }, [load, dialog]);
+  // every runner, for the pools (their members by name) and the pool dialog's list
+  const [allRunners, setAllRunners] = useState<Runner[]>([]);
+  useEffect(() => { if (tab === "pools" || dialog?.kind === "pool") api.devices().then(setAllRunners, (e) => setError(message(e))); }, [api, tab, dialog?.kind]);
 
-  const shown = useMemo(() => {
-    const text = (f.q ?? "").trim().toLowerCase();
-    const col = COLS.find((c) => c.key === searchIn)!;
-    return (runners ?? []).filter((d) => (!text || col.cell(d, pools).toLowerCase().includes(text) || (searchIn === "name" && (d.hostname ?? "").toLowerCase().includes(text)))
-      && choiceHas(f.status, stateOf(d)) && (!f.pool || pools.some((p) => choicesOf(f.pool).includes(p.id) && p.devices.includes(d.id))));
-  }, [runners, pools, f.q, f.status, f.pool, searchIn]);
-  const page = pageRows(shown, list.page, size);
+  const shown = runners ?? [];
+  const page = shown;
   const chosen = (runners ?? []).filter((d) => selected.includes(d.id));
   const cols = COLS.filter((c) => !hidden.includes(c.key));
   const setFilter = (k: string, v: string) => list.set({ [k]: v });
@@ -159,6 +166,20 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
     { key: "pool", label: "Pool", options: pools.map((p) => ({ value: p.id, label: p.name })) },
   ]);
 
+  /** Run review R23: enable or disable the selected runners in one call; disabling asks first when runs wait on them. */
+  const setEnabled = async (on: boolean) => {
+    const ids = chosen.filter((d) => d.enabled !== on).map((d) => d.id);
+    const waiting = chosen.filter((d) => !on && d.enabled).reduce((n, d) => n + (d.queued ?? 0), 0);
+    if (!on && waiting > 0 && !confirm("Disable " + ids.length + " runner" + (ids.length === 1 ? "" : "s") + "? " + waiting + " run" + (waiting === 1 ? " waits" : "s wait")
+      + " on them and stay" + (waiting === 1 ? "s" : "") + " waiting until they are enabled again (pool runs go to other runners).")) return;
+    try {
+      const r = await api.setDevicesEnabled(ids, on);
+      const bad = r.results.filter((x) => !x.ok);
+      onNotice((on ? "Enabled " : "Disabled ") + r.changed + " of " + ids.length + " runner" + (ids.length === 1 ? "" : "s") + "."
+        + (bad.length ? " Not changed: " + bad.map((x) => (x.name ?? x.id) + " (" + x.error + ")").join(", ") + "." : ""));
+      setSelected([]); load();
+    } catch (e) { setError(message(e)); }
+  };
   /** One action on each selected runner; counts what worked and shows the first failure. */
   const each = async (what: string, fn: (d: Runner) => Promise<unknown>) => {
     let done = 0, failed: string | null = null;
@@ -166,8 +187,9 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
     onNotice(what + " " + done + " runner" + (done === 1 ? "" : "s") + ".");
     setError(failed); setSelected([]); load();
   };
-  const exportCsv = () => {
-    const rows = chosen.length ? chosen : shown;
+  const exportCsv = async () => {
+    // every runner that matches, not only this page
+    const rows = chosen.length ? chosen : await api.devicesPage({ ...params, offset: "0", limit: "1000" }).then((r) => r.devices, (e) => { setError(message(e)); return [] as Runner[]; });
     const text = [["Runner id", ...COLS.map((c) => c.label)], ...rows.map((d) => [d.id, ...COLS.map((c) => c.cell(d, pools))])].map((l) => l.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
@@ -176,7 +198,7 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
     onNotice("Exported " + rows.length + " runner" + (rows.length === 1 ? "" : "s") + ".");
   };
 
-  const all = states(runners ?? []);
+  const all = counts;
   const online = all.online ?? 0;
   /** A row's own actions run on that runner alone (the dialogs act on the selected runners). */
   const only = (d: Runner, next: NonNullable<typeof dialog>) => { setSelected([d.id]); setDialog(next); };
@@ -198,14 +220,14 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
       <header className="cc-list-head">
         <PageTitle id="cc-dev-title" name="Runner machines" />
         <HelpButton topic={HELP} /><PageIntro k="page:devices" />
-        {runners && <span className="cc-list-count">{runners.length} runner{runners.length === 1 ? "" : "s"} · {online} of {runners.length} available{stateLine(all) ? " (" + stateLine(all) + ")" : ""} · {pools.length} pool{pools.length === 1 ? "" : "s"}</span>}
+        {runners && <span className="cc-list-count">{allCount} runner{allCount === 1 ? "" : "s"} · {online} of {allCount} available{stateLine(all) ? " (" + stateLine(all) + ")" : ""} · {pools.length} pool{pools.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
         {tab === "runners" && manage && <Button kind="primary" onClick={() => setDialog({ kind: "register" })}>Create runner</Button>}
         {tab === "pools" && can("pools.manage") && <Button kind="primary" onClick={() => setDialog({ kind: "pool", pool: null })}>New runner pool</Button>}
       </header><PageTabs />
       <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Runner machines">
         {(["runners", "pools"] as const).map((t) => <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { setTab(t); setSelected([]); }}>
-          {t === "runners" ? "Runners" : "Runner pools"}{runners && <span className="ov-cnt">{t === "runners" ? runners.length : pools.length}</span>}</button>)}
+          {t === "runners" ? "Runners" : "Runner pools"}{runners && <span className="ov-cnt">{t === "runners" ? allCount : pools.length}</span>}</button>)}
       </div>
       {error && <PageError text={error} />}
       {tab === "runners" ? <>
@@ -224,17 +246,17 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
           </div>
         </div>
         <div className="cc-list-panel">
-          <FilterSummary table="Runners list" shown={shown.length} total={runners?.length ?? null} noun={["runner", "runners"]} chips={chips} onClear={() => list.reset(["tab", "searchIn", "group"])} />
+          <FilterSummary table="Runners list" shown={total} total={runners ? allCount : null} noun={["runner", "runners"]} chips={chips} onClear={() => list.reset(["tab", "searchIn", "group"])} />
           {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Runner actions">
             <strong>{chosen.length} selected</strong>
             {manage && <>
               <Button kind="secondary" onClick={() => setDialog({ kind: "settings" })}>Update settings</Button>
-              <Button kind="secondary" onClick={() => each("Program update asked for on", (d) => api.updateRunnerProgram([d.id]))}>Update program</Button>
+              <Button kind="secondary" onClick={() => api.updateRunnerProgram(chosen.map((d) => d.id)).then((r) => { onNotice("Program update asked for on " + (r.requested ?? chosen.length) + " of " + chosen.length + " runner" + (chosen.length === 1 ? "" : "s") + "; each updates when it is idle."); setSelected([]); load(); }, (e) => setError(message(e)))}>Update program</Button>
               <Button kind="secondary" onClick={() => setDialog({ kind: "maintenance" })}>Maintenance</Button>
               {chosen.some((d) => d.maintenance) && <Button kind="secondary" onClick={() => api.maintenance(chosen.filter((d) => d.maintenance).map((d) => d.id), null)
                 .then((r) => { onNotice("Ended maintenance on " + r.updated + " runner" + (r.updated === 1 ? "" : "s") + "."); setSelected([]); load(); }, (e) => setError(message(e)))}>End maintenance</Button>}
-              {chosen.some((d) => d.enabled) && <Button kind="secondary" onClick={() => each("Disabled", (d) => api.patchDevice(d.id, { enabled: false }))}>Disable</Button>}
-              {chosen.some((d) => !d.enabled) && <Button kind="secondary" onClick={() => each("Enabled", (d) => api.patchDevice(d.id, { enabled: true }))}>Enable</Button>}
+              {chosen.some((d) => d.enabled) && <Button kind="secondary" onClick={() => setEnabled(false)}>Disable</Button>}
+              {chosen.some((d) => !d.enabled) && <Button kind="secondary" onClick={() => setEnabled(true)}>Enable</Button>}
             </>}
             {can("pools.manage") && <Button kind="secondary" onClick={() => setDialog({ kind: "pool", pool: null, members: chosen.map((d) => d.id) })}>Make a pool</Button>}
             {manage && <Button kind="danger" onClick={() => setDialog({ kind: "delete" })}>Delete</Button>}
@@ -245,7 +267,11 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
               <thead><tr>
                 <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((d) => selected.includes(d.id))}
                   onChange={(e) => setSelected(e.target.checked ? page.map((d) => d.id) : [])} /></th>
-                {cols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}
+                {cols.map((c) => { const k = SORTS[c.key]; if (!k) return <th key={c.key} scope="col">{c.label}</th>;
+                  const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
+                  return <th key={c.key} scope="col" aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+                    <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + c.label.toLowerCase()}
+                      onClick={() => list.set({ sort: on && !desc ? "-" + k : on ? "" : k, page: "" })}>{c.label}</button></th>; })}
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>
               </tr></thead>
               <tbody>
@@ -257,14 +283,14 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + d.name} items={rowMenu(d)} /></td>
                   </tr>
                 ) })}
-                {runners && !shown.length && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none">{runners.length ? "No runners match these filters." : "No runners yet. Add one from My devices > Connect to my computer, or with Create runner."}</td></tr>}
+                {runners && !shown.length && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none">{allCount ? "No runners match these filters." : "No runners yet. Add one from My devices > Connect to my computer, or with Create runner."}</td></tr>}
                 {!runners && !error && <tr className="is-static"><td colSpan={cols.length + 2} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>
           </div>
-          {runners && <Pager total={shown.length} page={list.page} size={size} onPage={list.setPage} onSize={setSize} note="refreshes every 15 seconds" />}
+          {runners && <Pager total={total} page={list.page} size={size} onPage={list.setPage} onSize={setSize} note="refreshes every 15 seconds" />}
         </div>
-      </> : <Pools pools={pools} runners={runners ?? []} canManage={can("pools.manage")} onOpen={(p) => setDialog({ kind: "pool", pool: p })}
+      </> : <Pools pools={pools} runners={allRunners} canManage={can("pools.manage")} onOpen={(p) => setDialog({ kind: "pool", pool: p })}
         onScaling={manage && PoolScalingDialog ? (p) => setScaling(p) : undefined}
         onRunners={(p) => { setSelected([]); list.set({ tab: "runners", searchIn: "", q: "", status: "", pool: p.id }); }} />}
 
@@ -290,10 +316,10 @@ export function Devices({ api, user, onNotice }: { api: CrApi; user: CrUser; onN
           <p>Delete {chosen.map((d) => d.name).join(", ")}? A deleted runner must be registered again before it gets work. Runners with work waiting or running, or used by a schedule or trigger, are kept.</p>
         </Dialog>
       )}
-      {dialog?.kind === "details" && (() => { const d = runners?.find((x) => x.id === dialog.id); return d &&
-        <RunnerDetails api={api} runner={d} pools={pools} manage={manage} onClose={() => setDialog(null)} onChanged={(t) => { onNotice(t); load(); }} />; })()}
+      {dialog?.kind === "details" && <OpenRunner api={api} id={dialog.id} listed={runners?.find((x) => x.id === dialog.id)} pools={pools} manage={manage}
+        onClose={() => setDialog(null)} onChanged={(t) => { onNotice(t); load(); }} />}
       {scaling && PoolScalingDialog && <PoolScalingDialog api={api} pool={scaling} onClose={() => setScaling(null)} onSaved={onNotice} />}
-      {dialog?.kind === "pool" && <PoolDialog api={api} pool={dialog.pool} members={dialog.members} runners={runners ?? []} chooseOwners={can("pools.manage")} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
+      {dialog?.kind === "pool" && <PoolDialog api={api} pool={dialog.pool} members={dialog.members} runners={allRunners} chooseOwners={can("pools.manage")} onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
     </section>
   );
 }
@@ -326,6 +352,19 @@ function Pools({ pools, runners, canManage, onOpen, onRunners, onScaling }: { po
 }
 
 /** A runner's details by topic (General, sessions, logs, program), with its own actions. */
+/** Run review R21: the open runner reads itself again every 15 seconds (and when it is not on the page shown). */
+function OpenRunner({ api, id, listed, pools, manage, onClose, onChanged }: { api: CrApi; id: string; listed?: Runner; pools: RunnerPool[]; manage: boolean; onClose: () => void; onChanged: (t: string) => void }) {
+  const [fresh, setFresh] = useState<Runner | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () => Promise.resolve().then(() => api.device(id)).then((r) => { if (live && r?.id) setFresh(r); }, () => { /* the list's copy stays */ });
+    read(); const t = setInterval(read, 15_000);
+    return () => { live = false; clearInterval(t); };
+  }, [api, id]);
+  const d = fresh ?? listed;
+  return d ? <RunnerDetails api={api} runner={d} pools={pools} manage={manage} onClose={onClose} onChanged={onChanged} /> : null;
+}
+
 function RunnerDetails({ api, runner: d, pools, manage, onClose, onChanged }:
   { api: CrApi; runner: Runner; pools: RunnerPool[]; manage: boolean; onClose: () => void; onChanged: (t: string) => void }) {
   const [name, setName] = useState(d.name);
@@ -460,6 +499,10 @@ function PoolDialog({ api, pool, members: initial, runners, chooseOwners, onClos
   const [share, setShare] = useState<"least_busy" | "in_order">(pool?.distribution === "in_order" ? "in_order" : "least_busy");
   const list = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
   const [error, setError] = useState<string | null>(null);
+  // run review R20: owners and users are picked from the people and roles (typed names still work when the lists cannot be read)
+  const directory = useCallback(() => principalDirectory(api), [api]);
+  const [find, setFind] = useState("");
+  const listed = runners.filter((d) => !find.trim() || (d.name + " " + (d.hostname ?? "") + " " + (d.nickname ?? "")).toLowerCase().includes(find.trim().toLowerCase()));
   const save = () => api.savePool(pool?.id ?? null, { name: name.trim(), description, devices: members, ...(chooseOwners ? { owners: list(owners) } : {}), consumers: list(consumers), when_none: whenNone, distribution: share }).then(() => onSaved("Saved runner pool " + name.trim() + "."), (e) => setError(message(e)));
   const used = pool?.used_by ?? [];
   const remove = () => confirm("Delete the runner pool " + pool!.name + "? Its " + pool!.devices.length + " runner(s) stay; only the pool goes.") && api.deletePool(pool!.id).then(() => onSaved("Deleted runner pool " + pool!.name + "."), (e) => setError(message(e)));
@@ -473,20 +516,24 @@ function PoolDialog({ api, pool, members: initial, runners, chooseOwners, onClos
       {used.length > 0 && <p className="cc-list-hint">Used by {used.join(", ")}. Send those elsewhere before deleting the pool.</p>}
       <Field label="Name">{(id) => <TextInput id={id} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />}</Field>
       <Field label="Description">{(id) => <TextArea id={id} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
-      {chooseOwners && <Field label="Owners (user names, separated by commas): may change and delete the pool">{(id) =>
-        <TextInput id={id} value={owners} placeholder="asha, ravi" onChange={(e) => setOwners(e.target.value)} />}</Field>}
-      <Field label="Users (roles, separated by commas): who may send runs to the pool; empty: anyone who may start runs">{(id) =>
-        <TextInput id={id} value={consumers} placeholder="bot_runner, Finance runners" onChange={(e) => setConsumers(e.target.value)} />}</Field>
+      {chooseOwners && <Field label="Owners: may change and delete the pool">{(id) =>
+        <PrincipalPicker id={id} label="Owners" kinds={["user"]} bareUsers source={directory} value={owners} onChange={setOwners} />}</Field>}
+      <Field label="Users (roles): who may send runs to the pool; none: anyone who may start runs">{(id) =>
+        <PrincipalPicker id={id} label="Users" kinds={["role"]} source={directory} value={list(consumers).map((r) => "role:" + r).join(", ")}
+          onChange={(v) => setConsumers(list(v).map((t) => t.replace(/^role:/, "")).join(", "))} />}</Field>
       <div className="cc-grid2">
         <Field label="When no runner is free">{(id) => <Select id={id} value={whenNone} onChange={(e) => setWhenNone(e.target.value as "wait" | "fail")}
           options={[{ value: "wait", label: "The run waits for the first free runner" }, { value: "fail", label: "The start fails at once" }]} />}</Field>
         <Field label="Share the work">{(id) => <Select id={id} value={share} onChange={(e) => setShare(e.target.value as "least_busy" | "in_order")}
           options={[{ value: "least_busy", label: "Least busy runner first" }, { value: "in_order", label: "First free runner in the order below" }]} />}</Field>
       </div>
+      {runners.length > 8 && <TextInput type="search" aria-label="Find runners" placeholder={"Find among " + runners.length + " runners"} value={find} onChange={(e) => setFind(e.target.value)} />}
+      <p className="cc-list-hint">{members.length} of {runners.length} runner{runners.length === 1 ? "" : "s"} in the pool</p>
       <div className="cc-cols" role="group" aria-label="Runners in the pool">
-        {runners.map((d) => <label key={d.id} className="st-check-line"><input type="checkbox" checked={members.includes(d.id)}
+        {listed.map((d) => <label key={d.id} className="st-check-line"><input type="checkbox" checked={members.includes(d.id)}
           onChange={(e) => setMembers(e.target.checked ? [...members, d.id] : members.filter((x) => x !== d.id))} /> {d.name} <span className="st-muted">({STATUS[d.status]})</span></label>)}
         {!runners.length && <p className="st-muted">No runners registered yet.</p>}
+        {runners.length > 0 && !listed.length && <p className="st-muted">No runner matches “{find}”.</p>}
       </div>
     </Dialog>
   );

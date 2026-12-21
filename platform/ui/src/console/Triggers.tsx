@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CrApi, CrUser, Runner, RunnerPool, Trigger, TriggerHistory, TriggerPendingEvent } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, MicrosoftSignInDialog, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
-import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
+import { RefreshButton, RowMenu, rowClick, when, bulkProblems } from "./ListParts";
+import { csvCell } from "../components/csv";
 import { ADVANCED_FIELDS, DOCUMENT_KINDS, KINDS, TRIGGER_GROUPS as GROUPS, type F } from "../shell/triggerKinds";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
@@ -78,13 +79,18 @@ const GROUP_BY: GroupChoice<Trigger>[] = [
   { key: "health", label: "Health", value: (t) => HEALTH[health(t)] },
 ];
 const WHERE = [{ value: "runner", label: "A runner" }, { value: "server", label: "One CommandCenter" }];
+/** Run review S23: a setting's name as its form calls it (the stored key when the form has none). */
+const fieldLabel = (kind: string, key: string) => KINDS[kind]?.fields.find((fd) => fd[0] === key)?.[1].replace(/ \(optional\)$/, "") ?? key.replace(/_/g, " ");
+const secretKey = (k: string) => /secret|password|token/i.test(k) && !k.endsWith("_ref");
 
 export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [list, setList] = useState<Trigger[] | null>(null);
   const [runners, setRunners] = useState<Runner[]>([]);
   const [error, setError] = useState<string | null>(null);
   // the list in the address (Phase 3.1): #/triggers?q=…&where=server&health=error&group=kind&page=2 (new=… still opens Create trigger)
-  const filters = useListState({ page: "triggers", keys: ["q", "where", "health", "group", "page", "open"], text: ["q"] });
+  const filters = useListState({ page: "triggers", keys: ["q", "where", "health", "kind", "group", "page", "open"], text: ["q"] });
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulk, setBulk] = useState<null | "owner" | "delete">(null);
   const f = filters.values;
   const setF = (patch: Record<string, string>) => filters.set(patch);
   const [size, setSize] = useRowsPerPage("triggers", 50);
@@ -110,22 +116,44 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const manage = user.permissions.includes("triggers.manage");
 
   const load = useCallback(async () => {
-    try { const [t, d] = await Promise.all([api.triggers(), api.devices().catch(() => [])]); setList(t); setRunners(d); setError(null); } catch (e) { setError(message(e)); }
+    try {
+      const [t, d] = await Promise.all([api.triggers(), api.devices().catch(() => [])]); setList(t); setRunners(d); setError(null);
+      setSelected((x) => x.filter((id) => t.some((y) => y.id === id)));
+    } catch (e) { setError(message(e)); }
   }, [api]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { const t = setInterval(() => { if (!dialog) load(); }, 30_000); return () => clearInterval(t); }, [load, dialog]);
+  useEffect(() => { const t = setInterval(() => { if (!dialog && !bulk) load(); }, 30_000); return () => clearInterval(t); }, [load, dialog, bulk]);
 
   const runnerName = (id?: string | null) => id ? runners.find((r) => r.id === id)?.name ?? id : "";
   const shown = useMemo(() => {
     const text = (f.q ?? "").trim().toLowerCase();
     return (list ?? []).filter((t) => (!text || (t.name + " " + t.bot_path + " " + kindName(t.kind) + " " + details(t)).toLowerCase().includes(text))
-      && (!f.where || t.evaluated_on === f.where) && choiceHas(f.health, health(t)));
-  }, [list, f.q, f.where, f.health]);
+      && (!f.where || t.evaluated_on === f.where) && choiceHas(f.health, health(t)) && choiceHas(f.kind, t.kind));
+  }, [list, f.q, f.where, f.health, f.kind]);
+  const chosen = (list ?? []).filter((t) => selected.includes(t.id));
+  const kinds = [...new Set((list ?? []).map((t) => t.kind))].sort((a, b) => kindName(a).localeCompare(kindName(b))).map((k) => ({ value: k, label: kindName(k) }));
+  // run review S24: one call for the selected triggers, a result for each
+  const bulkAct = (action: "enable" | "disable" | "delete" | "owner", owner?: string) => api.bulkTriggers(chosen.map((t) => t.id), action, owner).then((r) => {
+    const verb = { enable: "Resumed", disable: "Paused", delete: "Deleted", owner: "Gave" }[action];
+    onNotice(verb + " " + r.changed + " of " + chosen.length + " trigger" + (chosen.length === 1 ? "" : "s") + (owner ? " to " + owner : "") + "." + bulkProblems(r.results));
+    setSelected([]); setBulk(null); load();
+  });
+  const exportCsv = () => {
+    const rows = chosen.length ? chosen : shown;
+    const text = [["Trigger", "Status", "Event", "Listens on", "Agent", "Details", "Owner", "Run as", "Times fired", "Last fired", "Last problem"],
+      ...rows.map((t) => [t.name, HEALTH[health(t)], kindName(t.kind), t.evaluated_on === "server" ? "One CommandCenter" : runnerName(t.device_id), t.bot_path, details(t),
+        t.created_by ?? "", t.run_as ?? "", String(t.fire_count ?? 0), t.last_fired ? when(t.last_fired) : "", t.last_error ?? ""])].map((l) => l.map(csvCell).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    a.download = "triggers.csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    onNotice("Exported " + rows.length + " trigger" + (rows.length === 1 ? "" : "s") + ".");
+  };
   const page = pageRows(shown, filters.page, size);
   const act = (fn: () => Promise<unknown>, done: string) => fn().then(() => { onNotice(done); load(); }, (e) => setError(message(e)));
 
   const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "where", label: "Listens on", options: WHERE },
-    { key: "health", label: "Health", options: Object.entries(HEALTH).map(([value, label]) => ({ value, label })) }]);
+    { key: "health", label: "Health", options: Object.entries(HEALTH).map(([value, label]) => ({ value, label })) }, { key: "kind", label: "Event", options: kinds }]);
   const errors = (list ?? []).filter((t) => health(t) === "error").length;
   const listening = (list ?? []).filter((t) => health(t) === "listening").length;
   const checkNow = (t: Trigger) => api.pollTrigger(t.id).then((x) => {
@@ -155,22 +183,37 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
           <span className={"cc-chip" + (f.where ? " is-on" : "")}><Select aria-label="Listens on" value={f.where ?? ""} onChange={(e) => setF({ where: e.target.value })}
             options={[{ value: "", label: "Listens on: Anywhere" }, ...WHERE.map((w) => ({ value: w.value, label: "Listens on: " + w.label }))]} /></span>
           <ChoiceFilter label="Health" value={choicesOf(f.health)} onChange={(v) => setF({ health: choiceText(v) })} options={Object.entries(HEALTH).map(([value, label]) => ({ value, label }))} />
+          {kinds.length > 1 && <ChoiceFilter label="Event" value={choicesOf(f.kind)} onChange={(v) => setF({ kind: choiceText(v) })} options={kinds} />}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Triggers list tools">
           <GroupBy choices={GROUP_BY} value={group?.key ?? ""} onChange={(g) => setF({ group: g })} />
+          <Button kind="plain" onClick={exportCsv}>{chosen.length ? "Export selected" : "Export CSV"}</Button>
           <RefreshButton onClick={load} />
         </div>
       </div>
       <div className="cc-list-panel">
         <FilterSummary table="Triggers list" shown={shown.length} total={list?.length ?? null} noun={["trigger", "triggers"]} chips={chips} onClear={() => filters.reset(["group"])} />
+        {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Trigger actions">
+          <strong>{chosen.length} selected</strong>
+          {manage && <>
+            {chosen.some((t) => t.enabled) && <Button kind="secondary" onClick={() => bulkAct("disable").catch((e) => setError(message(e)))}>Pause</Button>}
+            {chosen.some((t) => !t.enabled) && <Button kind="secondary" onClick={() => bulkAct("enable").catch((e) => setError(message(e)))}>Resume</Button>}
+            <Button kind="secondary" onClick={() => setBulk("owner")}>Change owner</Button>
+            <Button kind="danger" onClick={() => setBulk("delete")}>Delete</Button>
+          </>}
+          <Button kind="plain" onClick={() => setSelected([])}>Clear selection</Button>
+        </div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Triggers list">
-            <thead><tr><th scope="col">Status</th><th scope="col">Trigger</th><th scope="col">Event</th><th scope="col">Listens on</th><th scope="col">Agent</th>
+            <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((t) => selected.includes(t.id))}
+              onChange={(e) => setSelected(e.target.checked ? page.map((t) => t.id) : [])} /></th><th scope="col">Status</th><th scope="col">Trigger</th><th scope="col">Event</th><th scope="col">Listens on</th><th scope="col">Agent</th>
               <th scope="col" className="cc-fill">Details</th><th scope="col" className="cc-num">Times fired</th><th scope="col">Last fired</th><th scope="col">Last problem</th>
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 10, row: (t) => (
-                <tr key={t.id} onClick={rowClick(() => setDialog({ kind: "edit", t }))}>
+              {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 11, row: (t) => (
+                <tr key={t.id} className={selected.includes(t.id) ? "is-selected" : ""} onClick={rowClick(() => setDialog({ kind: "edit", t }))}>
+                  <td className="cc-check"><input type="checkbox" aria-label={"Select " + t.name} checked={selected.includes(t.id)}
+                    onChange={(e) => setSelected(e.target.checked ? [...selected, t.id] : selected.filter((x) => x !== t.id))} /></td>
                   <td title={t.last_error ?? undefined}><span className={"cc-pill is-" + (health(t) === "listening" ? "active" : health(t) === "error" ? "failed" : "disabled")}><span className="cc-pill-dot" />{HEALTH[health(t)]}</span></td>
                   <td><strong>{t.name}</strong>{t.run_as && <span className="cc-none"> · runs as {t.run_as}</span>}</td>
                   <td>{kindName(t.kind)}</td>
@@ -185,8 +228,8 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.name} items={rowMenu(t)} /></td>
                 </tr>
               ) })}
-              {list && !shown.length && <tr className="is-static"><td colSpan={10} className="cc-none">{list.length ? "No triggers match." : "No triggers yet. Press Create trigger to start an agent when a file arrives, an e-mail comes in or another system calls."}</td></tr>}
-              {!list && !error && <tr className="is-static"><td colSpan={10} className="cc-none" role="status">Loading…</td></tr>}
+              {list && !shown.length && <tr className="is-static"><td colSpan={11} className="cc-none">{list.length ? "No triggers match." : "No triggers yet. Press Create trigger to start an agent when a file arrives, an e-mail comes in or another system calls."}</td></tr>}
+              {!list && !error && <tr className="is-static"><td colSpan={11} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
@@ -196,6 +239,14 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         onCreated={(t, hook) => { onNotice(t); load(); setDialog(hook ? { kind: "hook", ...hook } : null); }} />}
       {dialog?.kind === "edit" && <EditTrigger key={dialog.t.id} api={api} t={dialog.t} tab={dialog.tab} manage={manage} where={dialog.t.evaluated_on === "server" ? "One CommandCenter" : runnerName(dialog.t.device_id)}
         onClose={() => setDialog(null)} onSaved={(t) => { onNotice(t); setDialog(null); load(); }} />}
+      {bulk === "owner" && <TriggerOwner count={chosen.length} onClose={() => setBulk(null)} onSave={(o) => bulkAct("owner", o)} />}
+      {bulk === "delete" && (
+        <Dialog open title="Delete triggers" width={440} onClose={() => setBulk(null)} footer={<>
+          <Button kind="plain" onClick={() => setBulk(null)}>Cancel</Button>
+          <Button kind="danger" onClick={() => bulkAct("delete").catch((e) => { setBulk(null); setError(message(e)); })}>Delete {chosen.length}</Button></>}>
+          <p>Delete {chosen.map((t) => t.name).join(", ")}? Runs they started go on; events waiting to start are dropped.</p>
+        </Dialog>
+      )}
       {dialog?.kind === "hook" && (
         <Dialog open title="Webhook created" width={560} onClose={() => setDialog(null)} footer={<Button kind="primary" onClick={() => setDialog(null)}>Done</Button>}>
           <p>Call this address with POST. Send the secret in the X-OOA-Secret header. The secret is shown only now.</p>
@@ -351,8 +402,29 @@ function EditTrigger({ api, t, tab: firstTab, manage, where, onClose, onSaved }:
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const onRunner = t.evaluated_on === "runner";
+  // run review S23: the event's settings changed in place (not a New email trigger: its rule lives with the mail account)
+  const [changeSettings, setChangeSettings] = useState(false);
+  const fields = KINDS[t.kind]?.fields ?? [];
+  const start = useMemo(() => {
+    const c = (t.config ?? {}) as Record<string, unknown>, o: Record<string, string | boolean> = {};
+    for (const fd of fields) {
+      const raw = fd[0] === "folder" ? t.folder : fd[0] === "pattern" ? t.pattern : c[fd[0]];
+      o[fd[0]] = fd[4] === "check" ? raw === true || raw === "true" : secretKey(fd[0]) ? "" : raw == null ? "" : String(raw);
+    }
+    return o;
+  }, [t]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [settings, setSettings] = useState<Record<string, string | boolean>>(start);
   const save = () => {
     const b: Record<string, unknown> = { name: v.name.trim(), run_as: v.runAs.trim() || null, ...limitsBody(limits) };
+    if (changeSettings) {
+      const config: Record<string, unknown> = {};
+      for (const fd of fields) {
+        const x = settings[fd[0]];
+        if (x === start[fd[0]]) continue;   // only what was changed; a secret left empty is kept
+        config[fd[0]] = fd[4] === "check" ? !!x : fd[4] === "number" && String(x).trim() !== "" ? Number(x) : String(x).trim();
+      }
+      if (Object.keys(config).length) b.config = config;
+    }
     if (v.device !== (t.device_id ?? "") || v.pool !== (t.pool_id ?? "")) { b.device_id = v.device || null; b.pool_id = v.pool || null; }
     if (v.owner.trim() && v.owner.trim() !== t.created_by) b.owner = v.owner.trim();
     api.updateTrigger(t.id, b).then(() => onSaved("Saved " + v.name.trim() + "."), (e) => setError(message(e)));
@@ -381,9 +453,16 @@ function EditTrigger({ api, t, tab: firstTab, manage, where, onClose, onSaved }:
         <dt>Health</dt><dd>{HEALTH[health(t)]}{t.last_error ? ": " + t.last_error : ""}</dd>
         <dt>Fired</dt><dd>{t.fire_count ?? 0} times{t.last_fired ? ", last " + when(t.last_fired) : ""}</dd>
         {t.folder && <><dt>Folder</dt><dd className="ui-mono">{t.folder} / {t.pattern || "*"}</dd></>}
-        {c.map(([k, val]) => [<dt key={k + "t"}>{k}</dt>, <dd key={k + "d"} className="ui-mono">{String(val)}</dd>])}
+        {c.map(([k, val]) => [<dt key={k + "t"}>{fieldLabel(t.kind, k)}</dt>, <dd key={k + "d"} className="ui-mono">{typeof val === "boolean" ? (val ? "Yes" : "No") : String(val)}</dd>])}
       </dl>
-      <p className="st-muted">To change the event or its settings, create a new trigger and delete this one.</p>
+      {manage && t.kind !== "mail" && fields.length > 0 && <label className="cc-switch"><input type="checkbox" role="switch" aria-label="Change the event's settings" checked={changeSettings} onChange={(e) => setChangeSettings(e.target.checked)} />
+        <span className="cc-switch-track" aria-hidden="true" />Change the event's settings</label>}
+      {changeSettings && <div className="cc-grid2" role="group" aria-label="The event's settings">{fields.map((fd) => fd[4] === "check"
+        ? <label key={fd[0]} className="st-check-line"><input type="checkbox" checked={!!settings[fd[0]]} onChange={(e) => setSettings({ ...settings, [fd[0]]: e.target.checked })} /> {fd[1]}</label>
+        : <Field key={fd[0]} label={fd[1]}>{(id) => <TextInput id={id} type={fd[4] === "number" ? "number" : "text"} placeholder={secretKey(fd[0]) ? "Unchanged" : fd[2]} value={String(settings[fd[0]] ?? "")}
+            onChange={(e) => setSettings({ ...settings, [fd[0]]: e.target.value })} />}</Field>)}</div>}
+      {t.kind === "mail" && <p className="st-muted">A New email trigger's rule is changed in Mail accounts, under the account's rules. To change the event, create a new trigger and delete this one.</p>}
+      {t.kind !== "mail" && <p className="st-muted">To change the event itself, create a new trigger and delete this one.</p>}
       <div className="cc-grid2">
         <Field label="Name">{(id) => <TextInput id={id} value={v.name} disabled={!manage} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
         <Field label="Owner (it fires with the owner's permissions)">{(id) => <TextInput id={id} value={v.owner} disabled={!manage} onChange={(e) => setV({ ...v, owner: e.target.value })} />}</Field>
@@ -507,4 +586,19 @@ function History({ api, id }: { api: CrApi; id: string }) {
       {data && <Pager total={data.total} page={Math.floor(offset / HISTORY_PAGE) + 1} size={HISTORY_PAGE} onPage={(n) => setOffset((n - 1) * HISTORY_PAGE)} />}
     </div>
   </div>;
+}
+
+/** Run review S24: the selected triggers given to another owner; their runs then use that person's permissions. */
+function TriggerOwner({ count, onClose, onSave }: { count: number; onClose: () => void; onSave: (owner: string) => Promise<void> }) {
+  const [owner, setOwner] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Dialog open title="Change owner" width={420} onClose={onClose} footer={<>
+      <Button kind="plain" onClick={onClose}>Cancel</Button>
+      <Button kind="primary" disabled={!owner.trim()} onClick={() => onSave(owner.trim()).catch((e) => setError(message(e)))}>Change owner</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <Field label={"New owner (user name) for " + count + " trigger" + (count === 1 ? "" : "s")}>{(id) => <TextInput id={id} value={owner} onChange={(e) => setOwner(e.target.value)} />}</Field>
+      <p className="st-muted">Triggers fire with the owner's permissions and vault access.</p>
+    </Dialog>
+  );
 }

@@ -968,6 +968,8 @@ public final class Db implements AutoCloseable {
      * (polling_until); a queue whose agent could not start holds its dispatch for a while and says why.
      */
     private static final String[] SCHEMA_V58 = {
+        // run review S12: overlap takes wait_one and stop_previous (13 characters; it was VARCHAR(10))
+        "ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)",
         "CREATE TABLE run_as_grants (run_as VARCHAR(80) NOT NULL, principal VARCHAR(200) NOT NULL, granted_by VARCHAR(80), granted TIMESTAMP, PRIMARY KEY (run_as, principal))",
         "INSERT INTO run_as_grants (run_as, principal, granted_by, granted) SELECT DISTINCT run_as, CONCAT('user:', created_by), 'upgrade', CURRENT_TIMESTAMP FROM schedules "
             + "WHERE run_as IS NOT NULL AND created_by IS NOT NULL AND run_as <> created_by",
@@ -1048,6 +1050,8 @@ public final class Db implements AutoCloseable {
         "ALTER TABLE queues ADD COLUMN exception_reasons VARCHAR(2000)",
         "ALTER TABLE queues ADD COLUMN defer_reasons VARCHAR(2000)",
         "ALTER TABLE queue_items ADD COLUMN reason VARCHAR(200)",
+        // run review S12: how late a due time may be before it counts as missed (minutes; empty: 15)
+        "ALTER TABLE schedules ADD COLUMN missed_grace_minutes INT",
         "ALTER TABLE human_tasks ADD COLUMN others_may_act INT",
         "ALTER TABLE human_tasks ADD COLUMN take_on_open INT",
         // run review R31: custom roles that could see runners keep seeing environment locks, now its own permission
@@ -1160,6 +1164,9 @@ public final class Db implements AutoCloseable {
         if (!sqlServer) { java.util.regex.Matcher u = UNIQUE_NOT_NULL.matcher(ddl); return u.matches() ? u.group(1) : ddl; }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("ALTER TABLE (\\w+) ALTER COLUMN (\\w+) DROP NOT NULL").matcher(ddl);
         if (m.matches()) return SqlServerDialect.ddl("ALTER TABLE " + m.group(1) + " ALTER COLUMN " + m.group(2) + " " + columnType(m.group(1), m.group(2)) + " NULL");
+        // a wider column: SQL Server names the type (and that it may be NULL) after the column
+        java.util.regex.Matcher wider = java.util.regex.Pattern.compile("ALTER TABLE (\\w+) ALTER COLUMN (\\w+) SET DATA TYPE (.+)").matcher(ddl);
+        if (wider.matches()) return SqlServerDialect.ddl("ALTER TABLE " + wider.group(1) + " ALTER COLUMN " + wider.group(2) + " " + wider.group(3) + " NULL");
         return SqlServerDialect.ddl(ddl);
     }
 

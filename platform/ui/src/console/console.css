@@ -116,10 +116,14 @@ pre.cc-log { white-space: pre-wrap; word-break: break-word; }
 .cc-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 /* run review S9: four short fields in a row (dates and times), two on a narrow screen */
 .cc-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
+/* run review S12: three fields in a row (schedule rules) */
+.cc-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+@media (max-width: 1100px) { .cc-grid3 { grid-template-columns: 1fr 1fr; } }
 /* a group of fields turned off together (read-only ideas) */
 @media (max-width: 640px) {
 .cc-grid2 { grid-template-columns: 1fr; }
 .cc-grid4 { grid-template-columns: 1fr 1fr; }
+.cc-grid3 { grid-template-columns: 1fr; }
 }
 .cc-status.is-active { color: var(--ui-success); }
 .cc-status.is-locked { color: var(--ui-error-text); }
@@ -1253,3 +1257,14 @@ html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui
 /* run review Q21: a task's timeline, one line per step */
 .cc-timeline { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
 .cc-timeline li { margin: 0; }
+
+/* run review S14: the schedules timeline, a row per runner, runs as bars along a day or a week */
+.cc-timeline-grid { display: grid; gap: 2px; margin-top: 8px; max-height: 60vh; overflow: auto; font-size: 12px; }
+.cc-tl-row { display: grid; grid-template-columns: 180px 1fr; align-items: center; min-height: 22px; border-bottom: 1px solid var(--ui-divider); }
+.cc-tl-row > [role="rowheader"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; color: var(--ui-text); }
+.cc-tl-head { font-weight: 600; min-height: 20px; }
+.cc-tl-track { position: relative; height: 18px; }
+.cc-tl-tick { position: absolute; top: 2px; font-weight: 400; color: var(--ui-text); border-left: 1px solid var(--ui-border); padding-left: 3px; white-space: nowrap; }
+.cc-tl-run { position: absolute; top: 3px; height: 12px; min-width: 3px; padding: 0; border: 1px solid var(--ui-accent); border-radius: 2px; background: var(--ui-accent); cursor: pointer; }
+.cc-tl-run.is-clash { background: var(--ui-error-text); border-color: var(--ui-error-text); }
+.cc-tl-run:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }

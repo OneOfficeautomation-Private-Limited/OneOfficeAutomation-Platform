@@ -7,6 +7,8 @@ import org.junit.jupiter.api.function.Executable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,11 +17,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * Run review, batch 4 (21 Dec 2026): usability items. Queues: deleting as a right of its own (Q11), cheaper lists and
  * literal search (Q12), exception and defer reasons (Q13). Inbox: acting for someone else (Q22), the data a task shows
  * (Q23), taking a shared task on open and who has it open (Q24). Locks: a reason on release (R30) and their own view
- * permission (R31).
+ * permission (R31). Schedules: overlap rules and the missed-time grace (S12), changing what runs in place, bulk changes
+ * and paged history (S13), the timeline (S14). Triggers: settings changed in place (S23) and bulk actions (S24).
+ * Runners: the list on the server (R22) and enabling or disabling several in one call (R23).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RunReviewBatch4Test {
-    Db db; ControlRoom cr; ControlRoom.User admin;
+    Db db; ControlRoom cr; ControlRoom.User admin; String device, other, pool;
 
     static String code(Executable e) { return assertThrows(OoaException.class, e).code(); }
 
@@ -29,7 +33,21 @@ class RunReviewBatch4Test {
         cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
         admin = RepositoryLifecycleTest.boot(cr);
         cr.checkin(admin, "Ops/Work.flow.json", KernelTestKit.flow("Work"), "v1", true, null);
+        cr.checkin(admin, "Ops/Pay.flow.json", KernelTestKit.flow("Pay"), "v1", true, null);
+        device = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "Alpha", "alpha", "Windows 11", "0.2.0", null).get("device_id");
+        other = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "Bravo", "bravo", "Windows Server 2022", "0.2.0", null).get("device_id");
+        pool = (String) cr.platform.savePool(admin, null, "batch4 pool", "", List.of(other), null).get("id");
     }
+
+    String schedule(Map<String, Object> extra) {
+        Map<String, Object> s = new HashMap<>(Map.of("name", "S " + UUID.randomUUID(), "bot_path", "Ops/Work.flow.json", "device_id", device, "kind", "every", "every_minutes", 10, "time_zone", "UTC"));
+        s.putAll(extra);
+        return (String) cr.createSchedule(admin, s, null).get("id");
+    }
+
+    long runsOf(String sid, String status) { return cr.count("SELECT COUNT(*) AS n FROM runs WHERE source = ? AND status = ?", "schedule:" + sid, status); }
+
+    void due(String sid) { db.update("UPDATE schedules SET next_run = ? WHERE id = ?", ControlRoom.now().minusSeconds(30).truncatedTo(ChronoUnit.SECONDS), sid); }
 
     @AfterAll void stop() { cr.triggerPollers.stop(); db.close(); }
 
@@ -166,5 +184,152 @@ class RunReviewBatch4Test {
         db.update("INSERT INTO environment_locks (lock_key, name, run_id, acquired, expires) VALUES (?,?,?,?,?)", "erp login", "ERP login", "run-x", ControlRoom.now(), ControlRoom.now().plusSeconds(600));
         cr.locks.adminRelease(admin, "ERP login", "Run stuck after the outage", null);
         assertTrue(String.valueOf(db.one("SELECT details FROM audit WHERE action = 'lock.release' AND object_id = 'ERP login'").get("details")).contains("Run stuck after the outage"));
+    }
+
+    @Test void theWiderOverlapColumnIsWrittenForEachEngine() {
+        assertEquals("ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)", Db.ddl("ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)", false));
+        assertEquals("ALTER TABLE schedules ALTER COLUMN overlap NVARCHAR(20) NULL", Db.ddl("ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)", true));
+    }
+
+    @Test void aScheduleKeepsOneRunWaitingOrStopsThePreviousOneAndHasItsOwnGraceForMissedTimes() {
+        String sid = schedule(Map.of("overlap", "wait_one"));
+        due(sid); cr.tickSchedules();
+        assertEquals(1, runsOf(sid, "queued"), "the first run starts (it waits for the runner)");
+        due(sid); cr.tickSchedules();
+        assertEquals(1, runsOf(sid, "queued"), "wait_one: no second run while one waits");
+        assertFalse(Instant.parse(String.valueOf(db.one("SELECT next_run FROM schedules WHERE id = ?", sid).get("next_run"))).isAfter(ControlRoom.now()),
+                "the due time is kept, so it starts once the run before it ends");
+        cr.updateSchedule(admin, sid, new HashMap<>(Map.of("overlap", "stop_previous")), null);
+        due(sid); cr.tickSchedules();
+        assertEquals(1, runsOf(sid, "stopped"), "stop_previous: the waiting run is stopped");
+        assertEquals(1, runsOf(sid, "queued"), "and the new one starts");
+        assertNotNull(db.one("SELECT seq FROM audit WHERE action = 'schedule.stop_previous' AND object_id = ?", sid));
+        // the grace for a missed time: 1-1440 minutes, or none for One CommandCenter's setting
+        assertEquals("CR.BAD_INPUT", code(() -> cr.updateSchedule(admin, sid, new HashMap<>(Map.of("missed_grace_minutes", 5000)), null)));
+        cr.updateSchedule(admin, sid, new HashMap<>(Map.of("missed_grace_minutes", 45)), null);
+        assertEquals(45, ((Number) db.one("SELECT missed_grace_minutes FROM schedules WHERE id = ?", sid).get("missed_grace_minutes")).intValue());
+        assertEquals("CR.BAD_SCHEDULE", code(() -> cr.updateSchedule(admin, sid, new HashMap<>(Map.of("overlap", "sometimes")), null)));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void aSchedulesAgentRunnerAndInputsChangeInPlaceAndManyChangeAtOnce() {
+        String sid = schedule(Map.of("kind", "daily", "at_time", "03:00"));
+        Map<String, Object> what = new HashMap<>(Map.of("bot_path", "Ops/Pay.flow.json", "pool_id", pool, "inputs", Map.of("region", "north")));
+        what.put("device_id", null);   // only what is sent changes: the runner is taken off by sending none
+        cr.updateSchedule(admin, sid, what, null);
+        Map<String, Object> s = db.one("SELECT * FROM schedules WHERE id = ?", sid);
+        assertEquals("Ops/Pay.flow.json", s.get("bot_path"));
+        assertEquals(pool, s.get("pool_id"));
+        assertNull(s.get("device_id"), "a pool instead of the runner");
+        String change = String.valueOf(db.one("SELECT details FROM audit WHERE action = 'schedule.change' AND object_id = ?", sid).get("details"));
+        assertTrue(change.contains("Ops/Work.flow.json") && change.contains("Ops/Pay.flow.json"), "was and now are kept: " + change);
+        assertFalse(change.contains("north"), "input values are not written to the audit");
+        assertEquals("CR.NOT_FOUND", code(() -> cr.updateSchedule(admin, sid, new HashMap<>(Map.of("bot_path", "Ops/Missing.flow.json")), null)));
+        assertEquals("CR.NOT_FOUND", code(() -> cr.updateSchedule(admin, sid, new HashMap<>(Map.of("device_id", "dev-none")), null)));
+
+        String a = schedule(Map.of("kind", "daily", "at_time", "06:00")), b = schedule(Map.of("kind", "daily", "at_time", "07:00"));
+        Map<String, Object> r = cr.bulkSchedules(admin, new HashMap<>(Map.of("ids", List.of(a, b), "action", "time_zone", "time_zone", "Asia/Tokyo")), null);
+        assertEquals(2, ((Number) r.get("changed")).intValue());
+        assertEquals("Asia/Tokyo", db.one("SELECT time_zone FROM schedules WHERE id = ?", a).get("time_zone"));
+        cr.platform.saveCalendar(admin, "Batch4 days", List.of("2027-01-01"), null);
+        cr.bulkSchedules(admin, new HashMap<>(Map.of("ids", List.of(a, b), "action", "calendar", "holiday_calendar", "Batch4 days")), null);
+        assertEquals("Batch4 days", db.one("SELECT holiday_calendar FROM schedules WHERE id = ?", b).get("holiday_calendar"));
+        Map<String, Object> moved = new HashMap<>(Map.of("ids", List.of(a, b), "action", "runner", "device_id", other));
+        moved.put("pool_id", null);
+        cr.bulkSchedules(admin, moved, null);
+        assertEquals(other, db.one("SELECT device_id FROM schedules WHERE id = ?", a).get("device_id"));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.bulkSchedules(admin, new HashMap<>(Map.of("ids", List.of(a), "action", "time_zone", "time_zone", "Mars/Base")), null)));
+
+        // the history a page at a time
+        for (int i = 0; i < 3; i++) { due(a); cr.tickSchedules(); }
+        Map<String, Object> first = cr.scheduleHistory(admin, a, 2, 0), rest = cr.scheduleHistory(admin, a, 2, 2);
+        assertEquals(2, ((List<?>) first.get("history")).size());
+        assertEquals(Boolean.TRUE, first.get("more"));
+        assertFalse(((List<Map<String, Object>>) rest.get("history")).isEmpty());
+        assertNotEquals(((List<Map<String, Object>>) first.get("history")).get(0).get("at"), ((List<Map<String, Object>>) rest.get("history")).get(0).get("at"));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void theTimelineListsEachSchedulesRunsByRunnerForADayOrAWeek() {
+        String hourly = schedule(Map.of("kind", "every", "every_minutes", 60, "name", "Hourly timeline"));
+        Instant day = ControlRoom.now().truncatedTo(ChronoUnit.DAYS).plus(1, ChronoUnit.DAYS);
+        List<Map<String, Object>> runs = (List<Map<String, Object>>) cr.scheduleTimeline(admin, day, 1).get("runs");
+        List<Map<String, Object>> mine = runs.stream().filter(r -> hourly.equals(r.get("schedule_id"))).toList();
+        assertEquals(24, mine.size(), "every hour of the day");
+        assertEquals(device, mine.get(0).get("device_id"));
+        assertTrue(((Number) mine.get(0).get("minutes")).intValue() > 0);
+        List<Map<String, Object>> week = (List<Map<String, Object>>) cr.scheduleTimeline(admin, day, 7).get("runs");
+        assertTrue(week.stream().filter(r -> hourly.equals(r.get("schedule_id"))).count() >= 24 * 7 || Boolean.TRUE.equals(cr.scheduleTimeline(admin, day, 7).get("cut")));
+        ControlRoom.User nobody = RepositoryLifecycleTest.person(cr, admin, "tl-viewer", "viewer");
+        assertTrue(((List<?>) cr.scheduleTimeline(nobody, day, 1).get("runs")).stream().noneMatch(r -> hourly.equals(((Map<?, ?>) r).get("schedule_id")))
+                || cr.can(nobody, "schedules.view"), "a person sees only the schedules they may see");
+    }
+
+    @Test void aTriggersSettingsChangeInPlaceKeepingWhatWasNotSentAndAuditingWasAndNow() {
+        Map<String, Object> made = cr.createTrigger(admin, new HashMap<>(Map.of("name", "Orders poll", "kind", "http_poll", "bot_path", "Ops/Work.flow.json", "device_id", device,
+                "url", "https://api.example.com/orders", "items_path", "$.items[*]", "id_field", "id", "interval_seconds", 60)), null);
+        String tid = (String) made.get("id");
+        cr.updateTrigger(admin, tid, new HashMap<>(Map.of("config", Map.of("interval_seconds", 300))), null);
+        String config = String.valueOf(db.one("SELECT config FROM triggers WHERE id = ?", tid).get("config"));
+        assertTrue(config.contains("300") && config.contains("https://api.example.com/orders"), "the URL is kept: " + config);
+        assertNotNull(db.one("SELECT seq FROM audit WHERE action = 'trigger.change' AND object_id = ?", tid));
+        assertEquals("CR.BAD_TRIGGER", code(() -> cr.updateTrigger(admin, tid, new HashMap<>(Map.of("config", Map.of("interval_seconds", 1))), null)), "checked like a new trigger");
+
+        String folder = (String) cr.createTrigger(admin, new HashMap<>(Map.of("name", "Inbox files", "kind", "file", "bot_path", "Ops/Work.flow.json", "device_id", device,
+                "folder", "C:\\In", "pattern", "*.pdf")), null).get("id");
+        cr.updateTrigger(admin, folder, new HashMap<>(Map.of("config", Map.of("pattern", "*.xml"))), null);
+        Map<String, Object> f = db.one("SELECT folder, pattern FROM triggers WHERE id = ?", folder);
+        assertEquals("C:\\In", f.get("folder"));
+        assertEquals("*.xml", f.get("pattern"));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void manyTriggersArePausedResumedGivenAwayOrDeletedInOneCallWithAResultForEach() {
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 2; i++) ids.add((String) cr.createTrigger(admin, new HashMap<>(Map.of("name", "Bulk " + i, "kind", "webhook", "bot_path", "Ops/Work.flow.json", "device_id", device)), null).get("id"));
+        Map<String, Object> r = cr.bulkTriggers(admin, new HashMap<>(Map.of("ids", List.of(ids.get(0), ids.get(1), "trg-none"), "action", "disable")), null);
+        assertEquals(2, ((Number) r.get("changed")).intValue());
+        List<Map<String, Object>> results = (List<Map<String, Object>>) r.get("results");
+        assertEquals(Boolean.FALSE, results.get(2).get("ok"), "an unknown id says so");
+        assertEquals(Boolean.FALSE, db.one("SELECT enabled FROM triggers WHERE id = ?", ids.get(0)).get("enabled"));
+        cr.bulkTriggers(admin, new HashMap<>(Map.of("ids", ids, "action", "enable")), null);
+        assertEquals(Boolean.TRUE, db.one("SELECT enabled FROM triggers WHERE id = ?", ids.get(1)).get("enabled"));
+        RepositoryLifecycleTest.person(cr, admin, "trg-owner", "bot_creator");
+        cr.bulkTriggers(admin, new HashMap<>(Map.of("ids", ids, "action", "owner", "owner", "trg-owner")), null);
+        assertEquals("trg-owner", db.one("SELECT created_by FROM triggers WHERE id = ?", ids.get(0)).get("created_by"));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.bulkTriggers(admin, new HashMap<>(Map.of("ids", ids, "action", "explode")), null)));
+        ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "trg-viewer", "viewer");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.bulkTriggers(viewer, new HashMap<>(Map.of("ids", ids, "action", "delete")), null)));
+        cr.bulkTriggers(admin, new HashMap<>(Map.of("ids", ids, "action", "delete")), null);
+        assertNull(db.one("SELECT id FROM triggers WHERE id = ?", ids.get(0)));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void theRunnerListIsSearchedSortedAndPagedOnTheServerAndManyAreDisabledInOneCall() {
+        Map<String, Object> page = cr.devicesPage(admin, new HashMap<>(Map.of("sort", "-name", "limit", "1")));
+        assertEquals(1, ((List<?>) page.get("devices")).size());
+        assertTrue(((Number) page.get("total")).intValue() >= 2);
+        assertEquals("Bravo", ((List<Map<String, Object>>) page.get("devices")).get(0).get("name"), "sorted by name, the other way");
+        List<Map<String, Object>> byOs = (List<Map<String, Object>>) cr.devicesPage(admin, new HashMap<>(Map.of("searchIn", "os", "q", "server"))).get("devices");
+        assertEquals(List.of("Bravo"), byOs.stream().map(d -> d.get("name")).toList());
+        List<Map<String, Object>> inPool = (List<Map<String, Object>>) cr.devicesPage(admin, new HashMap<>(Map.of("pool", pool))).get("devices");
+        assertEquals(List.of("Bravo"), inPool.stream().map(d -> d.get("name")).toList());
+        List<Map<String, Object>> byPoolName = (List<Map<String, Object>>) cr.devicesPage(admin, new HashMap<>(Map.of("searchIn", "pools", "q", "batch4"))).get("devices");
+        assertEquals(List.of("Bravo"), byPoolName.stream().map(d -> d.get("name")).toList());
+        assertTrue(((Map<String, Object>) page.get("counts")).values().stream().mapToInt(n -> ((Number) n).intValue()).sum() >= 2, "a count per state of every runner");
+
+        String sid = schedule(Map.of("device_id", other));
+        due(sid); cr.tickSchedules();
+        Map<String, Object> r = cr.setDevicesEnabled(admin, List.of(device, other, "dev-none"), false, null);
+        assertEquals(2, ((Number) r.get("changed")).intValue());
+        List<Map<String, Object>> results = (List<Map<String, Object>>) r.get("results");
+        assertEquals(1, ((Number) results.get(1).get("queued")).intValue(), "the run waiting on Bravo is counted");
+        assertEquals(Boolean.FALSE, results.get(2).get("ok"));
+        List<Map<String, Object>> off = (List<Map<String, Object>>) cr.devicesPage(admin, new HashMap<>(Map.of("status", "disabled"))).get("devices");
+        assertTrue(off.size() >= 2);
+        cr.setDevicesEnabled(admin, List.of(device, other), true, null);
+        ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "dev-viewer", "viewer");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.setDevicesEnabled(viewer, List.of(device), false, null)));
+        assertNotNull(db.one("SELECT seq FROM audit WHERE action = 'device.disable'"));
     }
 }

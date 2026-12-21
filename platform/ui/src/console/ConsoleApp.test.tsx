@@ -222,13 +222,14 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route.startsWith("apikeys/") && init.method === "DELETE") return ok({});
     if (/^repo\/(permissions|recover|delete|move|copy|labels|undo-checkout|folders|folders\/rename)$/.test(route) || /^repo\/production-requests\/q\d\/\w+$/.test(route)) return ok({ ok: true, path: "Finance", agents: 0 });
     if (route === "devices" && init.method === "PATCH") return ok({ updated: (body.ids as string[]).length, changes: 1 });
-    if (route === "devices") return ok({ devices: [
+    if (route === "devices") return ok(runnersPage(url, [
       { id: "d1", name: "Runner A", hostname: "PC-A", os: "Windows 11", enabled: true, status: "online", device_type: "single_user", lifespan: "persistent", log_level: "info",
         default_users: ["admin"], running: 1, agent_version: "1.4.0", up_to_date: true, last_seen: new Date().toISOString(), registered: "2026-10-01T08:00:00Z", registered_by: "admin",
         cpu_pct: 93, mem_pct: 40, cpu_limit: 80, mem_limit: 0, over_limit: "CPU use 93% is above its limit of 80%" },
       { id: "d2", name: "Runner B", hostname: "VDI-7", os: "Windows Server 2022", enabled: true, status: "offline", device_type: "multi_user", lifespan: "temporary", log_level: "debug",
-        default_users: [], running: 0, agent_version: "1.3.0", up_to_date: false, registered: "2026-10-02T08:00:00Z" }] });
+        default_users: [], running: 0, agent_version: "1.3.0", up_to_date: false, registered: "2026-10-02T08:00:00Z" }]));
     if (/^devices\/d\d$/.test(route)) return ok({ ok: true });
+    if (route === "devices/enabled") return ok({ changed: (body.ids as string[]).length, results: (body.ids as string[]).map((id) => ({ id, ok: true })) });
     if (route === "devices/maintenance") return ok({ updated: (body.ids as string[]).length, runs_stopped: body.mode === "stop" ? 1 : 0 });
     if (/^devices\/d\d\/logs$/.test(route) && init.method === "POST") { logsAsked = true; return ok({ requested: true }); }
     if (/^devices\/d\d\/(logs|screen)$/.test(route)) return ok(logsAsked && route.endsWith("logs") ? { taken: "2026-10-30T09:00:00Z", requested_by: "admin", content: "== Runner log ==\nstarted" } : {});
@@ -481,6 +482,21 @@ async function go(name: string) {
   const tabs = screen.queryByRole("navigation", { name: group.label });
   const tab = tabs && within(tabs).queryByRole("button", { name });
   if (tab && tab.getAttribute("aria-current") !== "page") fireEvent.click(tab);
+}
+
+/** Run review R22: the runners list as the server answers it: searched in a field, filtered by state and pool, sorted, with the count per state. */
+function runnersPage(url: string, all: Record<string, unknown>[]) {
+  const p = new URLSearchParams(url.split("?")[1] ?? "");
+  const state = (d: Record<string, unknown>) => d.status === "disabled" ? "disabled" : d.maintenance ? "maintenance" : d.status === "offline" ? "offline" : d.over_limit ? "busy" : "online";
+  const counts: Record<string, number> = {};
+  for (const d of all) counts[state(d)] = (counts[state(d)] ?? 0) + 1;
+  const st = (p.get("status") ?? "").split(",").filter(Boolean), pools = (p.get("pool") ?? "").split(",").filter(Boolean);
+  const q = (p.get("q") ?? "").toLowerCase(), field = p.get("searchIn") ?? "name";
+  const poolNames: Record<string, string> = { d1: "Finance pool" };
+  const hay = (d: Record<string, unknown>) => String(field === "os" ? d.os : field === "nickname" ? d.nickname ?? "" : field === "users" ? (d.default_users as string[]).join(" ")
+    : field === "type" ? String(d.device_type).replace("_", " ") : field === "lifespan" ? d.lifespan : field === "pools" ? poolNames[String(d.id)] ?? "" : d.name + " " + d.hostname).toLowerCase();
+  const f = all.filter((d) => (!st.length || st.includes(state(d))) && (!pools.length || (pools.includes("p1") && d.id === "d1")) && (!q || hay(d).includes(q)));
+  return { devices: f, total: f.length, counts, all: all.length };
 }
 
 describe("rebuilt One CommandCenter console", () => {
@@ -1630,8 +1646,9 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await screen.findByText("Maintenance on 1 runner; stopping 1 run.")).toBeTruthy();
     fireEvent.click(await within(list).findByLabelText("Select Runner B"));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Disable" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "devices/d2", body: { enabled: false } }));
-    expect(await screen.findByText("Disabled 1 runner.")).toBeTruthy();
+    // run review R23: one call for all the selected runners, a result for each
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "devices/enabled", body: { ids: ["d2"], enabled: false } }));
+    expect(await screen.findByText("Disabled 1 of 1 runner.")).toBeTruthy();
     // a runner's details by topic
     fireEvent.click(within(list).getByText("Runner B"));
     const details = await screen.findByRole("dialog", { name: "Runner Runner B" });
@@ -1653,7 +1670,11 @@ describe("rebuilt One CommandCenter console", () => {
     const pool = await screen.findByRole("dialog", { name: "New runner pool" });
     expect((within(pool).getByLabelText(/Runner A/) as HTMLInputElement).checked).toBe(true);
     fireEvent.change(within(pool).getByLabelText("Name"), { target: { value: "HR pool" } });
-    fireEvent.change(within(pool).getByLabelText(/^Users/), { target: { value: "bot_runner" } });
+    // run review R20: the users are picked from the roles
+    const usersBox = within(pool).getByRole("combobox", { name: /^Users/ });
+    fireEvent.focus(usersBox);
+    fireEvent.change(usersBox, { target: { value: "bot_run" } });
+    fireEvent.mouseDown(await within(pool).findByRole("option", { name: /^Role: bot_runner/ }));
     await act(async () => { fireEvent.click(within(pool).getByRole("button", { name: "Save" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "pools", body: { name: "HR pool", description: "", devices: ["d1"], owners: [], consumers: ["bot_runner"], when_none: "wait", distribution: "least_busy" } }));
     fireEvent.click(screen.getByRole("tab", { name: /Runner pools/ }));

@@ -202,7 +202,9 @@ export type HolidayCalendar = { name: string; dates: string[]; weekend?: string[
  * monthly (rule like "days=1,15,last" or "weekday=first MON;every=3;start=2026-11") or by a cron expression (rule).
  */
 export type Schedule = { id: string; name: string; bot_path: string; device_id?: string | null; pool_id?: string | null; run_as?: string | null; kind: "once" | "every" | "daily" | "weekly" | "monthly" | "cron";
-  every_minutes?: number | null; at_time?: string | null; days?: string | null; rule?: string | null; time_zone: string; holiday_calendar?: string | null; missed_runs?: string | null; overlap?: string | null;
+  every_minutes?: number | null; at_time?: string | null; days?: string | null; rule?: string | null; time_zone: string; holiday_calendar?: string | null; missed_runs?: string | null;
+  /** allow, skip, wait_one (run review S12: keep one run waiting) or stop_previous (stop the run going on). */ overlap?: string | null;
+  /** Run review S12: minutes after its time that a time counts as missed (empty: One CommandCenter's setting). */ missed_grace_minutes?: number | null;
   created_by?: string; next_run?: string | null; last_run?: string | null; enabled: boolean; inputs?: string | Record<string, unknown> | null;
   /** Run review S4: the latest due time that did not start a run, and why. */
   last_skipped?: string | null; last_skip_reason?: string | null;
@@ -220,6 +222,7 @@ export type ScheduleConflicts = { minutes: number; conflicts: { schedule_id: str
 export type ScheduleUpcomingRun = { time: string; local: string; holiday: boolean; change?: "skipped" | "moved"; moved_from?: string; change_id?: string; reason?: string | null; by?: string };
 export type ScheduleUpcoming = { can_change: boolean; time_zone: string; runs: ScheduleUpcomingRun[] };
 export type ScheduleRunChange = { id?: string; next_run?: string | null; minutes?: number; conflicts: ScheduleConflicts["conflicts"] };
+export type ScheduleTimeline = { runs: { schedule_id: string; schedule: string; bot_path: string; device_id?: string | null; pool_id?: string | null; at: string; minutes: number }[]; cut?: boolean };
 export type ScheduleHistoryRow = { at: string; what: string; run_id?: string; status?: string; duration_ms?: number | null; error?: string | null; details?: string | null; by?: string };
 /** A trigger: an event that starts an agent, watched on a runner or checked by One CommandCenter (evaluated_on). */
 export type Trigger = { id: string; name: string; kind: string; bot_path: string; device_id?: string | null; run_as?: string | null; created_by?: string; enabled: boolean;
@@ -480,6 +483,17 @@ export class CrApi {
   async runners() { return (await this.call<{ devices?: { id: string; name: string }[] }>("GET", "devices")).devices ?? []; }
   /** Runners with everything the Runners page shows. */
   async devices() { return (await this.call<{ devices?: Runner[] }>("GET", "devices")).devices ?? []; }
+  /** Run review R22: runners searched, filtered, sorted and paged on the server, with the count per state of all of them. */
+  devicesPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ devices: Runner[]; total: number; counts: Record<string, number>; all: number }>("GET", "devices?" + new URLSearchParams(q));
+  }
+  /** Run review R21: one runner, read again while its details are open. */
+  device(id: string) { return this.call<Runner>("GET", "devices/" + encodeURIComponent(id)); }
+  /** Run review R23: several runners enabled or disabled in one call, a result for each (and the runs waiting on each disabled one). */
+  setDevicesEnabled(ids: string[], enabled: boolean) {
+    return this.call<{ changed: number; results: { id: string; name?: string; ok: boolean; error?: string; queued?: number }[] }>("POST", "devices/enabled", { ids, enabled });
+  }
   /** Settings for several runners at once: log_level, device_type, after_run (only those given change). */
   async updateDevices(ids: string[], changes: { log_level?: string; device_type?: string; after_run?: string; cpu_max?: number; mem_max?: number }) {
     return this.call<{ updated: number }>("PATCH", "devices", { ids, ...changes });
@@ -493,7 +507,7 @@ export class CrApi {
   runnerFile(id: string, kind: "logs" | "screen") { return this.call<RunnerFile>("GET", "devices/" + encodeURIComponent(id) + "/" + kind); }
   async deleteDevice(id: string) { await this.call("DELETE", "devices/" + encodeURIComponent(id)); }
   /** Ask runners to update their program when idle; and whether an update is available. */
-  updateRunnerProgram(ids: string[]) { return this.call<{ version?: string }>("POST", "devices/update", { ids }); }
+  updateRunnerProgram(ids: string[]) { return this.call<{ version?: string; requested?: number }>("POST", "devices/update", { ids }); }
   runnerProgram() { return this.call<{ available: boolean; version?: string; auto?: boolean }>("GET", "devices/update"); }
   /** A one-time key to register a runner (shown once). */
   registrationKey(temporary: boolean) { return this.call<{ key: string; temporary?: boolean }>("POST", "devices/registration-key", { hours: 24, temporary }); }
@@ -626,7 +640,10 @@ export class CrApi {
   /** The next times a draft schedule would run (nothing is saved); each says whether its holiday calendar skips it. */
   previewSchedule(b: Record<string, unknown>) { return this.call<SchedulePreview>("POST", "schedules/preview", b); }
   scheduleConflicts(b: Record<string, unknown>) { return this.call<ScheduleConflicts>("POST", "schedules/conflicts", b); }
-  async scheduleHistory(id: string, limit = 30) { return (await this.call<{ history?: ScheduleHistoryRow[] }>("GET", "schedules/" + encodeURIComponent(id) + "/history?limit=" + limit)).history ?? []; }
+  /** A page of a schedule's history, newest first (run review S13: offset for More). */
+  async scheduleHistory(id: string, limit = 30, offset = 0) { return (await this.call<{ history?: ScheduleHistoryRow[] }>("GET", "schedules/" + encodeURIComponent(id) + "/history?limit=" + limit + (offset ? "&offset=" + offset : ""))).history ?? []; }
+  /** Run review S14: every schedule's runs from a day for 1-7 days, by runner, each taken as long as its agent's runs usually take. */
+  scheduleTimeline(from: string, days: number) { return this.call<ScheduleTimeline>("GET", "schedules/timeline?from=" + encodeURIComponent(from) + "&days=" + days); }
   /** A schedule's next runs as they will happen, with one-run changes (skipped, moved). */
   scheduleUpcoming(id: string, count = 8) { return this.call<ScheduleUpcoming>("GET", "schedules/" + encodeURIComponent(id) + "/upcoming?count=" + count); }
   /** Skips one run or moves it to another time (check: only the overlaps a move would make; nothing is saved). */
@@ -635,6 +652,10 @@ export class CrApi {
   }
   undoScheduleRunChange(id: string, change: string) { return this.call<{ next_run?: string | null }>("DELETE", "schedules/" + encodeURIComponent(id) + "/run-changes/" + encodeURIComponent(change)); }
   bulkSchedules(ids: string[], action: "enable" | "disable" | "owner", owner?: string) { return this.call<{ changed: number; results?: BulkResult[] }>("POST", "schedules/bulk", { ids, action, ...(owner ? { owner } : {}) }); }
+  /** Run review S13: the selected schedules moved to a runner or pool, given a holiday calendar, or a time zone. */
+  bulkScheduleChange(ids: string[], action: "runner" | "calendar" | "time_zone", b: { device_id?: string | null; pool_id?: string | null; holiday_calendar?: string | null; time_zone?: string }) {
+    return this.call<{ changed: number; results?: BulkResult[] }>("POST", "schedules/bulk", { ids, action, ...b });
+  }
   async calendars() { return (await this.call<{ calendars?: HolidayCalendar[] }>("GET", "calendars")).calendars ?? []; }
   /** Saves a calendar's dates; its weekend too when given (days MON..SUN; an empty list means every day is a working day). */
   async saveCalendar(name: string, dates: string[], weekend?: string[]) {
@@ -665,6 +686,10 @@ export class CrApi {
   triggerMsSignInStart() { return this.call<MsSignInStart>("POST", "triggers/ms-signin"); }
   triggerMsSignInPoll(id: string) { return this.call<MsSignInState>("GET", "triggers/ms-signin/" + encodeURIComponent(id)); }
   async deleteTrigger(id: string) { await this.call("DELETE", "triggers/" + encodeURIComponent(id)); }
+  /** Run review S24: several triggers paused (disable), resumed (enable), deleted or given to another owner, a result for each. */
+  bulkTriggers(ids: string[], action: "enable" | "disable" | "delete" | "owner", owner?: string) {
+    return this.call<{ changed: number; results?: BulkResult[] }>("POST", "triggers/bulk", { ids, action, ...(owner ? { owner } : {}) });
+  }
   /** Phase 3.9: the trigger's firings, newest first (limit, offset, outcome started or failed). */
   triggerHistory(id: string, params: Record<string, string>) { return this.call<TriggerHistory>("GET", "triggers/" + encodeURIComponent(id) + "/history?" + new URLSearchParams(params).toString()); }
   // ---- Work queues: queues, their items, item models (work item templates), members ----
