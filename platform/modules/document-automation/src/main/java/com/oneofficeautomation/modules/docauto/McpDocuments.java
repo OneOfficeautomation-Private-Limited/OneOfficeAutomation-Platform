@@ -19,7 +19,7 @@ import com.oneofficeautomation.controlroom.module.ModuleContext;
  * documents_send answers with the document's id at once, documents_status says when it is read, documents_result gives
  * the fields. Settings > AI assistants (MCP) > Document Automation tools turns them off (mcp_documents).
  */
-final class McpDocuments implements ModuleContext.McpTools {
+final class McpDocuments implements ModuleContext.McpTools, com.oneofficeautomation.controlroom.module.SharedServices.DocumentIntake {
     static final String LIST = "documents_list_processes", SEND = "documents_send", STATUS = "documents_status", RESULT = "documents_result",
             REVIEWS = "documents_my_reviews", REVIEW = "documents_review";
     static final Set<String> NAMES = Set.of(LIST, SEND, STATUS, RESULT, REVIEWS, REVIEW);
@@ -119,7 +119,8 @@ final class McpDocuments implements ModuleContext.McpTools {
         return ((List<Object>) docflow.json(u, "GET", "df/flows", null)).stream().map(o -> (Map<String, Object>) o).toList();
     }
 
-    private List<Map<String, Object>> processes(User u) {
+    /** The processes the person may see (the tool documents_list_processes, and apps through SharedServices.DocumentIntake). */
+    public List<Map<String, Object>> processes(User u) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> f : visibleProcesses(u)) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -137,17 +138,31 @@ final class McpDocuments implements ModuleContext.McpTools {
     @SuppressWarnings("unchecked")
     private Map<String, Object> send(User u, Map<String, Object> args) {
         String process = need(args, "process"), fileName = need(args, "file_name");
-        if (!DocFlowProxy.READABLE.matcher(fileName).matches()) throw new OoaException("DOCS.FILE_TYPE", "Document Automation reads " + DocFlowProxy.READABLE_WORDS + ", not " + fileName, "Send the document as one of these files (save or print it as PDF first).");
         byte[] data;
         try { data = Base64.getMimeDecoder().decode(need(args, "content_base64")); } catch (IllegalArgumentException e) { throw new OoaException("CR.BAD_INPUT", "content_base64 is not Base64"); }
-        if (data.length == 0) throw new OoaException("CR.BAD_INPUT", "The file is empty");
+        Map<String, Object> out = submit(u, process, fileName, data, "assistant", null);
+        out.put("next", "Call " + STATUS + " with this document_id until done is true, then " + RESULT + ".");
+        return out;
+    }
+
+    /**
+     * Sends one file to a live process the person may see (SharedServices.DocumentIntake): the assistant's tool, and an
+     * app's Send a document button (source app:&lt;name&gt;).
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> submit(User u, String process, String fileName, byte[] data, String source, String ip) {
+        ctx.require(u, "docs.manage", "send documents to Document Automation");
+        if (!DocFlowProxy.READABLE.matcher(fileName).matches()) throw new OoaException("DOCS.FILE_TYPE", "Document Automation reads " + DocFlowProxy.READABLE_WORDS + ", not " + fileName, "Send the document as one of these files (save or print it as PDF first).");
+        if (data == null || data.length == 0) throw new OoaException("CR.BAD_INPUT", "The file is empty");
         if (data.length > ctx.maxBody()) throw new OoaException("CR.TOO_LARGE", "The file is larger than the Largest upload setting allows", "Upload a smaller file, or raise Largest upload in Manage > Settings > Document Automation.");
         Map<String, Object> flow = visibleProcesses(u).stream().filter(f -> process.equals(f.get("id")) || process.equalsIgnoreCase(String.valueOf(f.get("name")))).findFirst()
-                .orElseThrow(() -> new OoaException("CR.NOT_FOUND", "No Document Automation process '" + process + "' that you may see", "Call " + LIST + " for the names."));
+                .orElseThrow(() -> new OoaException("CR.NOT_FOUND", "No Document Automation process '" + process + "' that you may see", "Check the name: " + LIST + " (or Build > Document Automation) lists the processes."));
         String boundary = "ooa" + UUID.randomUUID().toString().replace("-", "");
         String type = DocFlowProxy.mimeOf(fileName);
-        Map<String, Object> r = (Map<String, Object>) docflow.exchange(u, "POST", "df/flows/" + flow.get("id") + "/documents", "source=assistant&requireLive=true&wait=false",
-                DocFlowProxy.multipart(boundary, fileName, type, data), Map.of("Content-Type", "multipart/form-data; boundary=" + boundary), "Assistant (" + u.username() + ")").json();
+        boolean app = source != null && source.startsWith("app:");
+        Map<String, Object> r = (Map<String, Object>) docflow.exchange(u, "POST", "df/flows/" + flow.get("id") + "/documents", "source=" + (app ? "app" : "assistant") + "&requireLive=true&wait=false",
+                DocFlowProxy.multipart(boundary, fileName, type, data), Map.of("Content-Type", "multipart/form-data; boundary=" + boundary),
+                (app ? "App " + source.substring(4) : "Assistant") + " (" + u.username() + ")").json();
         List<Object> docs = (List<Object>) r.getOrDefault("documents", List.of());
         Map<String, Object> d = docs.isEmpty() ? Map.of() : (Map<String, Object>) docs.get(0);
         Map<String, Object> out = new LinkedHashMap<>();
@@ -155,7 +170,6 @@ final class McpDocuments implements ModuleContext.McpTools {
         out.put("process", flow.get("name"));
         out.put("process_id", flow.get("id"));
         out.put("status", d.get("status"));
-        out.put("next", "Call " + STATUS + " with this document_id until done is true, then " + RESULT + ".");
         return out;
     }
 

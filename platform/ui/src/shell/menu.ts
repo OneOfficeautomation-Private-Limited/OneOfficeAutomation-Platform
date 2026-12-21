@@ -83,6 +83,7 @@ export const MENU_GROUPS: MenuGroup[] = [
   { id: "g-scheduling", label: "Start agents", icon: "clock", section: "run", pages: ["schedules", "triggers", "apitasks", "upcoming"] },
   { id: "g-queues", label: "Work queues", icon: "queue", section: "run", pages: ["queues"] },
   { id: "g-inbox", label: "Task inbox", icon: "list", section: "run", pages: ["inbox"] },
+  { id: "g-my-apps", label: "My apps", icon: "grid", section: "run", pages: ["my-apps"] },
   { id: "g-runners", label: "Runners", icon: "machine", section: "run", pages: ["devices", "locks"] },
   { id: "g-chat", label: "One Chat", icon: "chat", section: "run", pages: ["chat"] },
   { id: "g-people", label: "People", icon: "people", section: "manage", pages: ["users", "roles", "teams"] },

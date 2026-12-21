@@ -79,7 +79,9 @@ export type MySession = { id: string; created: string; expires: string; from: st
 export type MyDevices = { default_runner: string | null; hint?: string; can_choose?: boolean; can_connect?: boolean; credentials_set?: boolean;
   runners: { id: string; name: string; computer?: string; platform?: string; version?: string; last_seen?: string; status: string; shared: boolean; default: boolean;
     local?: boolean; login?: { state: "waiting" | "ok" | "applied" | "failed"; error?: string; at?: string } | null }[] };
-export type CrError = { code: string; message: string; hint?: string; suggestedFix?: string };
+export type CrError = { code: string; message: string; hint?: string; suggestedFix?: string;
+  /** What the server adds about the error, such as the field at fault (apps, A20). */
+  details?: Record<string, unknown> };
 /** A run of an agent, as the runs list gives it; a running run carries its progress. */
 export type Run = { id: string; bot_path: string; version?: number; device_id?: string; device_name?: string | null; status: string;
   requested_by?: string; run_as?: string | null; run_mode?: string; source?: string; created?: string; started?: string | null; finished?: string | null;

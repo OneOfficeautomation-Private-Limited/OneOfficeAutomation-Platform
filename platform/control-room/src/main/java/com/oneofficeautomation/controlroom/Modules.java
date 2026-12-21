@@ -55,6 +55,9 @@ public final class Modules {
 
     Modules(ControlRoom cr) { this.cr = cr; }
 
+    /** A service the kernel itself offers modules (SharedServices), such as answering Task inbox tasks. */
+    <T> void kernelService(Class<T> type, T service) { if (service == null) services.remove(type); else services.put(type, service); }
+
     /** The modules on the class path, each after the modules it depends on (a missing or circular dependency is refused). */
     static List<CommandCenterModule> discover() {
         Map<String, CommandCenterModule> byId = new LinkedHashMap<>();

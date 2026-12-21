@@ -554,7 +554,7 @@ describe("rebuilt One CommandCenter console", () => {
       all.push(...entries());   // opening one closes the one before
     }
     expect(all).toEqual(["Agents", "Document Automation", "Apps", "AI building blocks", "Ideas",
-      "Agent activity", "Workflow runs", "Start agents", "Work queues", "Task inbox", "Runners", "One Chat",
+      "Agent activity", "Workflow runs", "Start agents", "Work queues", "Task inbox", "My apps", "Runners", "One Chat",
       "People", "Security", "Connections", "Shared data", "Agent ToolKits", "Platform",
       "Overview", "Operations", "Business", "Alerts", "AI governance"]);
     fireEvent.click(within(menu).getByRole("button", { name: "Monitor" }));   // the open one folds from its heading too
