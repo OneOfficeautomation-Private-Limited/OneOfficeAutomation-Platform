@@ -21,10 +21,11 @@ export function AiOverviewStrip({ api }: { api: CrApi }) {
   if (!o) return null;
   const warn = o.connections.filter((c) => c.warn);
   return <div className="cc-ai-strip" role="region" aria-label="AI overview">
-    <span><b>{o.connections_ready}</b> model connection{o.connections_ready === 1 ? "" : "s"} ready for you</span>
+    <span><b>{o.connections_ready}</b> {o.may_manage ? <a href="#/connections">model connection{o.connections_ready === 1 ? "" : "s"}</a> : "model connection" + (o.connections_ready === 1 ? "" : "s")} ready for you</span>
     <span><b>{o.skills}</b> skills</span>
-    <span><b>{o.knowledge_bases}</b> knowledge bases</span>
+    <span><b>{o.knowledge_bases}</b> <a href="#/knowledge">knowledge bases</a></span>
     <span>This month{o.everyone ? "" : " (yours)"}: <b>{n0(o.month.calls)}</b> AI calls, <b>{n0(o.month.tokens)}</b> tokens, cost <b>{money(o.month.cost)}</b></span>
+    {o.everyone && <span><a href="#/ai-agents">AI agents</a> · <a href="#/governance">AI governance</a></span>}
     {warn.length > 0 && <span className="cc-ai-warn" role="status">{warn.map((c) => c.name + " has used " + c.percent + "% of its monthly budget").join("; ")}</span>}
     {o.connections_ready === 0 && <span className="cc-ai-warn">{o.may_manage ? <a href="#/connections">Add a model connection</a> : "Ask an administrator for a model connection"}</span>}
     <span className="ov-fill" />
