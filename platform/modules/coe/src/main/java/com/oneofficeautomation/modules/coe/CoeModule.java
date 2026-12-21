@@ -49,7 +49,17 @@ public final class CoeModule implements CommandCenterModule {
                 "ALTER TABLE ideas ADD COLUMN approval_state VARCHAR(20)",
                 "ALTER TABLE ideas ADD COLUMN approval_by VARCHAR(80)",
                 "ALTER TABLE ideas ADD COLUMN approval_at TIMESTAMP",
-                "ALTER TABLE ideas ADD COLUMN approval_comment VARCHAR(1000)"));
+                "ALTER TABLE ideas ADD COLUMN approval_comment VARCHAR(1000)",
+                // the workflow (21 Dec 2026): who has it now, since when, where it was before a hold, the planned stage dates
+                "ALTER TABLE ideas ADD COLUMN assignee VARCHAR(300)",
+                "ALTER TABLE ideas ADD COLUMN stage_entered TIMESTAMP",
+                "ALTER TABLE ideas ADD COLUMN hold_from VARCHAR(20)",
+                "ALTER TABLE ideas ADD COLUMN plan VARCHAR(4000)",
+                "ALTER TABLE idea_history ADD COLUMN action VARCHAR(20)",
+                "CREATE TABLE idea_tests (id VARCHAR(40) PRIMARY KEY, idea_id VARCHAR(40) NOT NULL, stage VARCHAR(20) NOT NULL, round_no INT NOT NULL, "
+                        + "passed INT, failed INT, result VARCHAR(10) NOT NULL, notes VARCHAR(2000), tester VARCHAR(80) NOT NULL, tested_at TIMESTAMP NOT NULL)",
+                "CREATE INDEX idea_tests_idea ON idea_tests (idea_id)",
+                "UPDATE ideas SET stage_entered = updated"));
     }
 
     public void start(ModuleContext ctx) {
@@ -58,11 +68,16 @@ public final class CoeModule implements CommandCenterModule {
         ctx.permission("ideas.configure");
         // C12: everyone signed in may suggest (custom roles get it when an administrator ticks it)
         ctx.permission("ideas.suggest", "viewer", "bot_runner", "bot_creator");
+        // the workflow (R1, 21 Dec 2026): see ideas; assess them (score, approve, assign); build them; test them (SIT, UAT)
+        ctx.permission("ideas.view", "viewer", "bot_runner", "bot_creator");
+        ctx.permission("ideas.assess");
+        ctx.permission("ideas.build", "bot_creator");
+        ctx.permission("ideas.test", "bot_runner", "bot_creator");
         Ideas ideas = new Ideas(ctx);
         IdeaTransfer transfer = ideas.transfer;
         ctx.provide(Ideas.class, ideas);
         // /api/ideas: GET list, POST new; /api/ideas/{id}: GET (with comments, files, history), PUT change, DELETE;
-        // /api/ideas/{id}/vote|move|comments|files|start-building; settings, views, similar, report, export, bundle
+        // /api/ideas/{id}/vote|move|assign|tests|plan|comments|files|start-building; bulk-move; settings, views, similar, report, export, bundle
         ctx.route("ideas", (ex, u, m, route, ip) -> {
             String[] seg = route.isEmpty() ? new String[0] : route.split("/");
             Map<String, String> q = ctx.query(ex);
@@ -97,8 +112,33 @@ public final class CoeModule implements CommandCenterModule {
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("vote")) out = ideas.vote(u, seg[0]);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("move")) {
                 Map<String, Object> b = ctx.jsonBody(ex);
-                out = ideas.move(u, seg[0], String.valueOf(b.get("stage")), b.get("reason") == null ? null : String.valueOf(b.get("reason")), ip);
+                out = ideas.act(u, seg[0], String.valueOf(b.get("stage")), b.get("reason") == null ? null : String.valueOf(b.get("reason")), ip);
             }
+            // the workflow: several ideas moved at once from a stage list (each checked as if moved alone)
+            else if (m.equals("POST") && seg.length == 1 && seg[0].equals("bulk-move")) {
+                Map<String, Object> b = ctx.jsonBody(ex);
+                List<Map<String, Object>> results = new java.util.ArrayList<>();
+                Object ids = b.get("ids");
+                List<String> list = ids instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
+                if (list.size() > 200) throw new OoaException("CR.BAD_INPUT", "Move up to 200 ideas at once", "Select fewer ideas.");
+                for (String id : list) {
+                    Map<String, Object> r = new java.util.LinkedHashMap<>();
+                    r.put("id", id);
+                    try {
+                        if (b.get("assignee") != null) ideas.reassign(u, id, String.valueOf(b.get("assignee")), b.get("reason") == null ? null : String.valueOf(b.get("reason")), ip);
+                        else ideas.act(u, id, String.valueOf(b.get("stage")), b.get("reason") == null ? null : String.valueOf(b.get("reason")), ip);
+                        r.put("ok", true);
+                    } catch (OoaException e) { r.put("ok", false); r.put("error", e.getMessage()); }
+                    results.add(r);
+                }
+                out = Map.of("results", results);
+            }
+            else if (m.equals("POST") && seg.length == 2 && seg[1].equals("assign")) {
+                Map<String, Object> b = ctx.jsonBody(ex);
+                out = ideas.reassign(u, seg[0], b.get("assignee") == null ? null : String.valueOf(b.get("assignee")), b.get("reason") == null ? null : String.valueOf(b.get("reason")), ip);
+            }
+            else if (m.equals("POST") && seg.length == 2 && seg[1].equals("tests")) out = ideas.recordTest(u, seg[0], ctx.jsonBody(ex), ip);
+            else if (m.equals("PUT") && seg.length == 2 && seg[1].equals("plan")) out = ideas.plan(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("start-building")) out = ideas.startBuilding(u, seg[0], ip);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("comments")) out = ideas.comment(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("comments")) { ideas.comments.delete(u, seg[0], seg[2], ip); out = ideas.detail(u, seg[0]); }
@@ -110,7 +150,7 @@ public final class CoeModule implements CommandCenterModule {
                 out = ideas.addFile(u, seg[0], name, ex.getRequestHeaders().getFirst("Content-Type"), content, ip);
             }
             else if (m.equals("GET") && seg.length == 3 && seg[1].equals("files")) {
-                Map<String, Object> f = ideas.files.row(seg[0], seg[2]);
+                Map<String, Object> f = ideas.fileRow(u, seg[0], seg[2]);
                 ctx.sendFile(ex, ideas.files.read(seg[0], seg[2]), String.valueOf(f.get("content_type")), String.valueOf(f.get("name")));
                 return;
             }

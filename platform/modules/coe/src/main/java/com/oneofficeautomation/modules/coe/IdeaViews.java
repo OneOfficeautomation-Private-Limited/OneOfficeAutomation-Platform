@@ -33,7 +33,8 @@ public final class IdeaViews {
         if (name.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Give the view a name");
         if (name.length() > 80) throw new OoaException("CR.BAD_INPUT", "A view's name is up to 80 characters");
         if (query.length() > 1000) throw new OoaException("CR.BAD_INPUT", "The view has too many filters to keep");
-        if (ctx.count("SELECT COUNT(*) AS n FROM idea_views WHERE username = ?", u.username()) >= 30) throw new OoaException("CR.BAD_INPUT", "You can keep up to 30 views", "Delete one you no longer use.");
+        // saving a view again under its name replaces it, so it never counts against the limit
+        if (ctx.count("SELECT COUNT(*) AS n FROM idea_views WHERE username = ? AND name <> ?", u.username(), name) >= 30) throw new OoaException("CR.BAD_INPUT", "You can keep up to 30 views", "Delete one you no longer use.");
         ctx.db().update("DELETE FROM idea_views WHERE username = ? AND name = ?", u.username(), name);
         ctx.db().update("INSERT INTO idea_views (id, username, name, query, created) VALUES (?,?,?,?,?)", id("iv"), u.username(), name, query, now());
         return mine(u);

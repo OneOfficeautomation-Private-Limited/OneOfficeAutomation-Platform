@@ -62,7 +62,7 @@ class IdeasTest {
         assertEquals(1, cr.modules.service(Ideas.class).vote(vic, id).get("votes"), "voting again takes the vote back");
 
         Map<String, Object> b = new HashMap<>(Map.of("title", "Post supplier invoices from the mailbox", "volume_month", 400, "minutes_each", 15, "status", "approved",
-            "rules_score", 5, "structured_score", 4, "stable_score", 4, "complexity", "medium", "hourly_cost", 40));
+            "rules_score", 5, "structured_score", 4, "stable_score", 4, "complexity", "medium", "hourly_cost", 40, "reason", "Clear case"));
         Map<String, Object> assessed = cr.modules.service(Ideas.class).save(admin, id, b, "127.0.0.1");
         assertEquals("approved", assessed.get("status"));
         assertEquals(Ideas.score(5, 4, 4, "medium", 1200), assessed.get("score"));
@@ -154,10 +154,12 @@ class IdeasTest {
         ideas().config.save(admin, Map.of("stages", stages), null);
         try {
             String id = (String) ideas().save(vic, null, new HashMap<>(Map.of("title", "Approve me")), null).get("id");
-            assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().move(vic, id, "assessing", null, null)).code());
-            assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().move(admin, id, "nowhere", null, null)).code());
-            ideas().move(admin, id, "assessing", "Looks promising", null);
-            Map<String, Object> waiting = ideas().move(admin, id, "approved", "Worth 1,200 hours", null);
+            assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().act(vic, id, "assessing", null, null)).code());
+            assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().act(admin, id, "nowhere", null, null)).code());
+            ideas().act(admin, id, "assessing", "Looks promising", null);
+            assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().act(admin, id, "approved", null, null)).code(), "it needs a score first");
+            ideas().save(admin, id, new HashMap<>(Map.of("title", "Approve me", "rules_score", 4, "structured_score", 4, "stable_score", 4)), null);
+            Map<String, Object> waiting = ideas().act(admin, id, "approved", "Worth 1,200 hours", null);
             assertEquals("assessing", waiting.get("status"), "it waits for the approver");
             assertEquals("approved", waiting.get("pending_stage"));
             String task = (String) waiting.get("approval_task");
@@ -173,12 +175,11 @@ class IdeasTest {
             assertEquals("Looks promising", h.get(1).get("reason"));
             assertTrue(String.valueOf(h.get(2).get("reason")).contains("Go ahead"));
 
-            // a stage that names who may move ideas into it
-            stages.get(4).put("movers", "user:ada");
-            ideas().config.save(admin, Map.of("stages", stages), null);
-            assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().move(admin, id, "live", null, null)).code());
-            Map<String, Object> moved = ideas().move(ada, id, "live", null, null);
+            // a move the workflow does not list: only a manager, and only with a reason
+            assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().act(admin, id, "live", null, null)).code());
+            Map<String, Object> moved = ideas().act(ada, id, "live", "Built outside the workflow", null);
             assertEquals("live", moved.get("status"));
+            assertEquals("move", ((List<Map<String, Object>>) ideas().detail(admin, id).get("history")).get(3).get("action"));
             ideas().delete(admin, id, null);
         } finally { ideas().config.save(admin, new HashMap<>(Collections.singletonMap("stages", null)), null); }
     }
@@ -254,5 +255,135 @@ class IdeasTest {
         assertTrue(cr.can(vic, "ideas.suggest"));
         assertFalse(cr.can(vic, "ideas.manage"));
         assertFalse(cr.can(vic, "ideas.configure"));
+        assertTrue(cr.can(vic, "ideas.view"));
+        assertFalse(cr.can(vic, "ideas.test"));
+        assertTrue(cr.can(rita, "ideas.test"));
+        assertFalse(cr.can(rita, "ideas.build"));
+        assertFalse(cr.can(rita, "ideas.assess"));
+    }
+
+    @Test void theDefaultWorkflowHasTestingAndClosedStages() {
+        List<String> keys = ideas().stages.list().stream().map(s -> String.valueOf(s.get("key"))).toList();
+        assertEquals(List.of("submitted", "assessing", "approved", "building", "sit", "uat", "live", "rejected", "on_hold", "withdrawn", "decommissioned"), keys);
+        assertEquals("testing", ideas().stages.kindOf("sit"));
+        assertEquals("decommission", ideas().stages.moveOf("live", "decommissioned").get("action"));
+        assertNull(ideas().stages.moveOf("submitted", "live"));
+        // a move to a stage not on the list, and a closed first stage, are refused
+        List<Map<String, Object>> bad = new ArrayList<>();
+        for (Map<String, Object> s : ideas().stages.list()) bad.add(new LinkedHashMap<>(s));
+        bad.get(0).put("moves", List.of(Map.of("to", "nowhere", "action", "forward")));
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().config.save(admin, Map.of("stages", bad), null)).code());
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void anIdeaGoesThroughBuildingSitAndUatToLiveAndIsDecommissioned() {
+        cr.createUser(admin, "bob", "Bob Builder", "bot_creator", null);
+        cr.createUser(admin, "olga", "Olga Owner", "viewer", null);
+        ControlRoom.User bob = new ControlRoom.User("bob", "bob", "bot_creator", "Bob Builder", false);
+        ControlRoom.User olga = new ControlRoom.User("olga", "olga", "viewer", "Olga Owner", false);
+        cr.checkin(admin, "Ideas/Vendors.flow.json", LicensingAndChecksTest.agent("vendors"), "v1", true, null);
+        String id = (String) ideas().save(vic, null, new HashMap<>(Map.of("title", "Vendor master updates", "volume_month", 200, "minutes_each", 9)), null).get("id");
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().act(rita, id, "assessing", null, null)).code(), "runners do not assess");
+        ideas().act(admin, id, "assessing", null, null);
+        ideas().save(admin, id, new HashMap<>(Map.of("title", "Vendor master updates", "volume_month", 200, "minutes_each", 9,
+            "rules_score", 5, "structured_score", 5, "stable_score", 4, "owner", "olga", "builder", "bob")), null);
+        ideas().act(admin, id, "approved", null, null);
+        Map<String, Object> d = ideas().detail(admin, id);
+        assertEquals(Set.of("approved", "building", "sit", "uat", "live"), ((Map<String, Object>) d.get("plan")).keySet(), "the stage dates are planned on approval");
+
+        // building: given to the builder; it needs the agent before it goes to SIT
+        assertEquals("user:bob", ideas().act(admin, id, "building", null, null).get("assignee"));
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().act(bob, id, "sit", null, null)).code());
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().act(rita, id, "sit", null, null)).code(), "not with her");
+        ideas().save(bob, id, new HashMap<>(Map.of("bot_path", "Ideas/Vendors.flow.json")), null);
+        ideas().act(bob, id, "sit", null, null);
+
+        // SIT: a failed round sends it back with a reason; it needs a passed round from when it came back
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().recordTest(rita, id, Map.of("result", "failed"), null)).code(), "say what failed");
+        ideas().recordTest(rita, id, Map.of("result", "failed", "passed", 14, "failed", 4, "notes", "Duplicate vendors not caught"), null);
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().act(rita, id, "uat", null, null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().act(rita, id, "building", " ", null)).code(), "a reason to send it back");
+        assertEquals("user:bob", ideas().act(rita, id, "building", "Duplicate vendors not caught", null).get("assignee"));
+        ideas().act(bob, id, "sit", null, null);
+        ideas().recordTest(rita, id, Map.of("result", "passed", "passed", 18, "failed", 0), null);
+        assertEquals("user:olga", ideas().act(rita, id, "uat", null, null).get("assignee"), "UAT goes to the business owner");
+
+        // UAT: the business owner signs off, never the builder
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().recordTest(bob, id, Map.of("result", "passed"), null)).code());
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().recordTest(rita, id, Map.of("result", "passed"), null)).code());
+        ideas().recordTest(olga, id, Map.of("result", "passed", "notes", "Checked 20 vendors"), null);
+        assertEquals("live", ideas().act(olga, id, "live", null, null).get("status"));
+
+        d = ideas().detail(admin, id);
+        List<Map<String, Object>> h = (List<Map<String, Object>>) d.get("history");
+        assertTrue(h.stream().anyMatch(r -> "back".equals(r.get("action")) && "sit".equals(r.get("from_stage"))));
+        assertEquals(3, ((List<?>) d.get("tests")).size());
+        List<Map<String, Object>> tl = (List<Map<String, Object>>) d.get("timeline");
+        assertEquals(List.of("submitted", "assessing", "approved", "building", "sit", "uat", "live"), tl.stream().map(r -> r.get("key")).toList());
+        assertNotNull(tl.get(4).get("actual_out"));
+        assertEquals(true, tl.get(6).get("current"));
+        Map<String, Object> sit = ((List<Map<String, Object>>) ideas().report(admin).get("stages")).stream().filter(s -> "sit".equals(s.get("key"))).findFirst().orElseThrow();
+        assertEquals(1L, sit.get("sent_back"));
+        assertEquals(50L, sit.get("test_pass_percent"));
+
+        // retiring it: a reason, and only by those who manage ideas
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().act(bob, id, "decommissioned", "Replaced", null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().act(admin, id, "decommissioned", null, null)).code());
+        assertEquals("decommissioned", ideas().act(admin, id, "decommissioned", "Replaced by the new vendor portal", null).get("status"));
+        ideas().delete(admin, id, null);
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void holdResumeReassignWithdrawAndPlannedDates() {
+        String id = (String) ideas().save(vic, null, new HashMap<>(Map.of("title", "Hold me")), null).get("id");
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().act(rita, id, "withdrawn", "Not mine", null)).code());
+        assertEquals("withdrawn", ideas().act(vic, id, "withdrawn", "Done another way", null).get("status"), "the submitter withdraws their own idea");
+        assertEquals("submitted", ideas().act(admin, id, "submitted", "Needed after all", null).get("status"));
+
+        ideas().act(admin, id, "assessing", null, null);
+        Map<String, Object> held = ideas().act(admin, id, "on_hold", "Waiting for the new ERP", null);
+        assertEquals("assessing", held.get("hold_from"));
+        assertTrue(((List<Map<String, Object>>) held.get("actions")).stream().anyMatch(a -> "resume".equals(a.get("action")) && "assessing".equals(a.get("to"))));
+        assertEquals("assessing", ideas().act(admin, id, "assessing", null, null).get("status"), "resumed where it was");
+
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().reassign(admin, id, "user:nobody", null, null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().reassign(admin, id, "user:vic,user:rita", null, null)).code());
+        assertEquals("user:rita", ideas().reassign(admin, id, "user:rita", "Knows the process", null).get("assignee"));
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().reassign(vic, id, "user:vic", null, null)).code());
+
+        // planned dates: the first time freely, a change with a reason
+        ideas().plan(admin, id, Map.of("plan", Map.of("assessing", Map.of("start", "2027-01-04", "end", "2027-01-08"))), null);
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().plan(admin, id, Map.of("plan", Map.of("assessing", Map.of("start", "2027-01-04", "end", "2027-01-15"))), null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().plan(admin, id, Map.of("plan", Map.of("assessing", Map.of("start", "2027-01-04", "end", "2027-01-01")), "reason", "x"), null)).code());
+        Map<String, Object> d = ideas().plan(admin, id, Map.of("plan", Map.of("assessing", Map.of("start", "2027-01-04", "end", "2027-01-15")), "reason", "Owner away"), null);
+        assertEquals("2027-01-15", ((Map<String, Map<String, Object>>) d.get("plan")).get("assessing").get("end"));
+        assertEquals("2027-01-15", d.get("due"));
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ideas().plan(vic, id, Map.of("plan", Map.of()), null)).code());
+        List<Map<String, Object>> h = (List<Map<String, Object>>) d.get("history");
+        assertTrue(h.stream().anyMatch(r -> "reassign".equals(r.get("action"))));
+        assertTrue(h.stream().anyMatch(r -> "plan".equals(r.get("action")) && String.valueOf(r.get("reason")).contains("Owner away")));
+        ideas().delete(admin, id, null);
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void ideasCanBeLimitedToThePersonsTeams() {
+        String ritas = (String) ideas().save(rita, null, new HashMap<>(Map.of("title", "Rita's team idea")), null).get("id");
+        String vics = (String) ideas().save(vic, null, new HashMap<>(Map.of("title", "Vic's own idea")), null).get("id");
+        ideas().config.save(admin, Map.of("access", Map.of("visibility", "teams")), null);
+        try {
+            List<String> seen = ((List<Map<String, Object>>) ideas().list(vic).get("ideas")).stream().map(i -> String.valueOf(i.get("id"))).toList();
+            assertTrue(seen.contains(vics));
+            assertFalse(seen.contains(ritas), "not in the same team");
+            assertEquals("CR.NOT_FOUND", assertThrows(OoaException.class, () -> ideas().detail(vic, ritas)).code());
+            assertTrue(((List<Map<String, Object>>) ideas().list(admin).get("ideas")).stream().anyMatch(i -> ritas.equals(i.get("id"))));
+        } finally { ideas().config.save(admin, new HashMap<>(Collections.singletonMap("access", null)), null); }
+        ideas().delete(admin, ritas, null);
+        ideas().delete(admin, vics, null);
+    }
+
+    @Test void aSavedViewCanBeSavedAgainAtTheLimit() {
+        for (int i = 0; i < 30; i++) ideas().views.save(ada, Map.of("name", "View " + i, "query", "q=" + i));
+        ideas().views.save(ada, Map.of("name", "View 3", "query", "q=changed"));
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ideas().views.save(ada, Map.of("name", "View 31", "query", ""))).code());
     }
 }
