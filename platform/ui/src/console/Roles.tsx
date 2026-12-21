@@ -38,7 +38,13 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "devices.register_own": { area: "Runner machines", kind: "change", label: "Connect own computer as a runner" },
   "pools.manage": { area: "Runner machines", kind: "admin", label: "Manage runner pools" },
   "locks.manage": { area: "Runner machines", kind: "admin", label: "Release environment locks" },
-  "ideas.manage": { area: "Agents", kind: "admin", label: "Assess automation ideas" },
+  "ideas.view": { area: "Automation ideas", kind: "see", label: "See automation ideas" },
+  "ideas.suggest": { area: "Automation ideas", kind: "change", label: "Suggest automation ideas" },
+  "ideas.assess": { area: "Automation ideas", kind: "change", label: "Assess automation ideas (score, approve, assign)" },
+  "ideas.build": { area: "Automation ideas", kind: "change", label: "Build automation ideas" },
+  "ideas.test": { area: "Automation ideas", kind: "run", label: "Test automation ideas (SIT, UAT)" },
+  "ideas.manage": { area: "Automation ideas", kind: "admin", label: "Manage automation ideas (any stage, any move)" },
+  "ideas.configure": { area: "Automation ideas", kind: "admin", label: "Change the ideas workflow and settings" },
   "apps.manage": { area: "Agents", kind: "change", label: "Make apps (they act with your rights)" },
   "data.view": { area: "Data store", kind: "see", label: "See the data store" },
   "data.edit": { area: "Data store", kind: "change", label: "Change data store records and files" },
@@ -79,7 +85,7 @@ const KINDS: [Kind, string][] = [["see", "See"], ["run", "Run"], ["change", "Cha
 const AREA_LOOK: Record<string, [string, string]> = {
   Agents: ["A", "#2f6fde"], Runs: ["R", "#0f766e"], "Runner machines": ["M", "#0e7490"], "Schedules and triggers": ["S", "#b45309"],
   "Work queues": ["Q", "#7c3aed"], "Shared values and vault": ["V", "#be185d"], "Agent APIs": ["P", "#1d4ed8"], Insights: ["I", "#0369a1"],
-  AI: ["AI", "#6d28d9"], Administration: ["Ad", "#475569"],
+  AI: ["AI", "#6d28d9"], "Automation ideas": ["Id", "#9a5b00"], Administration: ["Ad", "#475569"],
 };
 const infoOf = (p: string) => PERMS[p] ?? { area: "Other", kind: "admin" as Kind, label: p };
 /** Permissions in a steady order (by area as in AREA_LOOK, then as listed in PERMS), whatever order the server sends. */
