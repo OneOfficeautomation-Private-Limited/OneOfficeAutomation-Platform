@@ -27,7 +27,8 @@ class ModulePermissionsTest {
     static final Set<String> ADMIN_ONLY = Set.of("repo.production", "repo.approve", "repo.permissions", "lifecycle.export", "lifecycle.import", "queues.all",
             "teams.manage", "users.manage", "devices.manage", "lockers.manage", "globals.manage", "audit.view", "pools.manage", "locks.manage", "settings.manage",
             "events.manage", "metrics.view", "connections.manage", "toolkits.manage", "skills.all", "alerts.manage", "docs.engines", "insights.design",
-            "insights.admin", "ideas.manage", "data.manage", "outside_tools.manage");
+            "insights.admin", "ideas.manage", "data.manage", "outside_tools.manage",
+            "ai_guardrails.manage");   // AI building blocks B19 (21 Dec 2026): guardrail sets, given to roles by an administrator
 
     @Test
     void theBuiltInRolesKeepTheirPermissionsAndModulesOwnTheirs() throws Exception {

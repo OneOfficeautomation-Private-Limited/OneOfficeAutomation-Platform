@@ -10,8 +10,8 @@ walk through each item with the owner, one at a time, and fine-tune.
 | Branch (pushed to origin) | Base | State |
 |---|---|---|
 | `feat/build-upgrades` | master b9310aaf | **Done and MERGED** into master via PR #119 (20 Dec): B5 sentence-case page names, the action catalogue, this handover and the review file. Dev gets it after master's CI. |
-| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **Apps finished 20 Dec** (A1-A25 and A10b, see 1.2). PR to master open; merge needs the owner's OK. |
-| `feat/ai-blocks-upgrades` | master b9310aaf | **WIP** (5867c889): server side only, part-way. Not compiled, not tested. No UI yet. |
+| `feat/apps-upgrades` | master b9310aaf, master merged in 20 Dec | **Apps finished and MERGED** into master via PR #121 (21 Dec, merge 1847eea0, all 37 checks green). |
+| `feat/ai-blocks-upgrades` | master b9310aaf | **Built 20-21 Dec**: B1-B40 except the items listed as not done in `ai-blocks-report-2026-12-21.md` (same folder: what is done, what is not and why, tests run). Master (with #121) merged in. PR to master open; merge needs the owner's OK. |
 | `feat/ideas-upgrades` | master b9310aaf | **WIP** (f36ea4fd): server side only, part-way. Not compiled, not tested. No UI yet. |
 
 The three WIP branches were written by build agents that were stopped mid-task (token limit). Treat them as a head
@@ -116,7 +116,12 @@ Also done on 20 Dec (not part of this work): PR #118 (unit-test kit fixes) merge
     1366x768 on the local test server (folders, two columns, accent, de-DE total 3.703,50, after-button page,
     Create app from an entity, Run > My apps).
 
-### 1.3 `feat/ai-blocks-upgrades` (B1-B23): files started
+### 1.3 `feat/ai-blocks-upgrades` (B1-B40)
+
+**Superseded 21 Dec:** see `ai-blocks-report-2026-12-21.md` for the finished state. The notes below describe the
+WIP as it was found on 20 Dec.
+
+#### As found on 20 Dec: files started
 `platform/modules/ai-services/src/main/java/.../ai/`:
 - `SkillTests.java` (B7), `SkillOutputs.java` (B8), `SkillSafety.java` (B11), `SkillSharing.java` (B14),
   `SkillTemplates.java` (B18), `SkillUsage.java` (B13 used by, B21), `SkillMeta.java` (B9 inputs, B20 display name),

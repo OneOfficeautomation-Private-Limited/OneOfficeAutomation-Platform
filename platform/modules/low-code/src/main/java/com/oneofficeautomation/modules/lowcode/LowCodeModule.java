@@ -76,6 +76,15 @@ public final class LowCodeModule implements CommandCenterModule {
         AppTransfer transfer = new AppTransfer(ctx, apps);
         AppUsage usage = new AppUsage(ctx, apps);
         ctx.provide(DataStore.class, data);
+        // B24 (AI building blocks): records offered to other modules (knowledge bases) through the kernel's contract
+        ctx.provide(com.oneofficeautomation.controlroom.module.RecordSource.class, new com.oneofficeautomation.controlroom.module.RecordSource() {
+            public java.util.List<java.util.Map<String, Object>> entities(com.oneofficeautomation.controlroom.ControlRoom.User by) { return data.entities(by); }
+            @SuppressWarnings("unchecked")
+            public java.util.List<java.util.Map<String, Object>> records(com.oneofficeautomation.controlroom.ControlRoom.User by, String entity, int max) {
+                Object r = data.records(by, String.valueOf(data.entity(entity).get("id")), java.util.Map.of("limit", String.valueOf(Math.max(1, Math.min(max, 5000))))).get("records");
+                return r instanceof java.util.List<?> l ? (java.util.List<java.util.Map<String, Object>>) l : java.util.List.of();
+            }
+        });
         ctx.provide(Apps.class, apps);
         ctx.provide(AppRegistry.class, apps.registry());
         ctx.provide(AppEmbeds.class, embeds);
