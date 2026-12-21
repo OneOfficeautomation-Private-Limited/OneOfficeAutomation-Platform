@@ -249,7 +249,7 @@ public final class TaskInbox {
     public void reassign(User u, String taskId, String to, String reason, String ip) {
         Map<String, Object> t = db.one("SELECT * FROM human_tasks WHERE id = ?", taskId);
         if (t == null) throw notFound("Task");
-        if (!Set.of("open", "claimed").contains(String.valueOf(t.get("status")))) throw new OoaException("CR.CONFLICT", "This task is already " + t.get("status"));
+        if (!Set.of("open", "claimed").contains(String.valueOf(t.get("status")))) throw new OoaException("CR.CONFLICT", "This task is already " + t.get("status"), "Reload the Task inbox: someone else has acted on it.");
         boolean admin = cr.can(u, "users.manage");
         if (!admin && !mayAct(u, t)) throw denied("forward this task");
         String target = checkTarget(to);
@@ -304,7 +304,7 @@ public final class TaskInbox {
     /** claim, release, approve, reject (one comment for all) or done (notifications); a result for each task. */
     public List<Map<String, Object>> bulk(User u, List<Object> ids, String action, String comment, String ip) {
         if (ids == null || ids.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Choose at least one task");
-        if (ids.size() > 200) throw new OoaException("CR.TOO_LARGE", "At most 200 tasks at a time");
+        if (ids.size() > 200) throw new OoaException("CR.TOO_LARGE", "At most 200 tasks at a time", "Select 200 tasks or fewer and do the rest in a second step.");
         if (!Set.of("claim", "release", "approve", "reject", "done").contains(action)) throw new OoaException("CR.BAD_INPUT", "The action is claim, release, approve, reject or done");
         List<Map<String, Object>> out = new ArrayList<>();
         for (Object o : ids) {

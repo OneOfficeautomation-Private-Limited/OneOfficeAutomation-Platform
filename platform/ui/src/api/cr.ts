@@ -458,6 +458,11 @@ export class CrApi {
   async plugins() { return (await this.call<{ plugins?: ConsolePlugin[] }>("GET", "plugins")).plugins ?? []; }
   /** Runs: filter=active (queued, running), progress (those and runs waiting for a person) or history (finished), with status (also waiting_person),
    * bot, device, user, source, kind (attended, unattended, headless, serverless), healed=1, q, from, to, limit, offset. */
+  /** Run review R7: the figures on top of Agent activity in one call (kept a few seconds by the server). */
+  runSummary() {
+    return this.call<{ running: number; queued: number; failed: number; succeeded: number; ended: number; completed: number; waiting_person: number; suspended: number;
+      schedules_on?: number; next?: { id: string; name: string; bot_path: string; next_run: string } }>("GET", "runs/summary");
+  }
   runs(params: Record<string, string>) { return this.call<{ runs: Run[]; total: number }>("GET", "runs?" + new URLSearchParams(params).toString()); }
   /** Run review R10: the failed runs a list's filters find, grouped by error. */
   runFailures(params: Record<string, string>) { return this.call<{ groups: RunFailureGroup[]; read: number; more: boolean }>("GET", "runs/failures?" + new URLSearchParams(params).toString()); }
@@ -802,7 +807,17 @@ export class CrApi {
   async deleteMetricsToken() { await this.call("DELETE", "metrics-token"); }
   // ---- Environment locks: named locks one run holds at a time; administrators give one back ----
   async runWaits(status = "waiting") { return (await this.call<{ waits?: RunWait[] }>("GET", "run-waits?" + new URLSearchParams({ status }))).waits ?? []; }
-  async resumeRunWait(id: string) { return this.call<{ run_id: string }>("POST", "run-waits/" + encodeURIComponent(id) + "/resume", {}); }
+  /** Resumes a suspended run now; result (run review R13) is what the wait answers, such as { "approved": true }. */
+  async resumeRunWait(id: string, result?: Record<string, unknown>) { return this.call<{ run_id: string }>("POST", "run-waits/" + encodeURIComponent(id) + "/resume", result ? { result } : {}); }
+  /** Run review R13: suspended runs paged and filtered on the server (q, kind, soon in hours, offset, limit). */
+  runWaitsPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ waits: RunWait[]; total: number }>("GET", "run-waits?" + new URLSearchParams(q));
+  }
+  /** Run review R13: several suspended runs resumed (with one optional result) or stopped, a result for each. */
+  runWaitsBulk(ids: string[], action: "resume" | "stop", result?: Record<string, unknown>) {
+    return this.call<{ changed: number; results: BulkResult[] }>("POST", "run-waits/bulk", { ids, action, ...(result ? { result } : {}) });
+  }
   async cancelRunWait(id: string) { await this.call("POST", "run-waits/" + encodeURIComponent(id) + "/cancel", {}); }
   async environmentLocks() { return (await this.call<{ locks?: EnvironmentLock[] }>("GET", "environment-locks")).locks ?? []; }
   /** Run review R30: with the reason, kept in the audit trail. */

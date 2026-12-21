@@ -80,7 +80,8 @@ public final class TriggerPollers {
      */
     public void hold(Map<String, Object> t, Map<String, Object> event, String source, String why, Instant until, String status) {
         String json = JsonLite.write(event);
-        if (json.length() > MAX_EVENT) throw new OoaException("TRIGGER.EVENT_TOO_LARGE", "The event is too large to keep until the trigger may start a run");
+        if (json.length() > MAX_EVENT) throw new OoaException("TRIGGER.EVENT_TOO_LARGE", "The event is too large to keep until the trigger may start a run",
+                "Send a smaller event, or raise the trigger's runs-at-once limit so it starts a run at once instead of keeping the event.");
         String pid = ControlRoom.id("tpe");
         cr.db.update("INSERT INTO trigger_pending (id, trigger_id, created, event, attempts, next_try, last_error, status, source) VALUES (?,?,?,?,?,?,?,?,?)",
                 pid, t.get("id"), ControlRoom.now(), cr.vault.encrypt(json, "trigger_pending:" + pid), 0, until, clip(why), status,

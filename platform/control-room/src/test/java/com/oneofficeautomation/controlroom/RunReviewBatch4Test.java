@@ -332,4 +332,47 @@ class RunReviewBatch4Test {
         assertEquals("CR.FORBIDDEN", code(() -> cr.setDevicesEnabled(viewer, List.of(device), false, null)));
         assertNotNull(db.one("SELECT seq FROM audit WHERE action = 'device.disable'"));
     }
+
+    String suspendedRun(String kind, Instant timeout) {
+        String run = cr.startRun(admin.username(), admin.role(), "Ops/Work.flow.json", device, Map.of(), "manual", null).get("run_id").toString();
+        db.update("UPDATE runs SET status = 'suspended', finished = ? WHERE id = ?", ControlRoom.now(), run);
+        String wid = "w-" + UUID.randomUUID().toString().substring(0, 12);
+        db.update("INSERT INTO run_waits (id, run_id, bot_path, version, step_id, kind, ref, status, created, created_by, timeout_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                wid, run, "Ops/Work.flow.json", 1, "s1", kind, kind.equals("task") ? "task-1" : null, "waiting", ControlRoom.now(), "admin", timeout);
+        return wid;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void suspendedRunsArePagedAndFilteredOnTheServerAndStoppedManyAtOnce() {
+        String soon = suspendedRun("task", ControlRoom.now().plus(java.time.Duration.ofHours(3))), later = suspendedRun("callback", ControlRoom.now().plus(java.time.Duration.ofDays(5))),
+                never = suspendedRun("task", null);
+        Map<String, Object> all = cr.runWaits.page(admin, new HashMap<>(Map.of("offset", "0", "limit", "2")));
+        assertTrue(((Number) all.get("total")).intValue() >= 3);
+        assertEquals(2, ((List<?>) all.get("waits")).size());
+        List<String> tasks = ((List<Map<String, Object>>) cr.runWaits.page(admin, new HashMap<>(Map.of("offset", "0", "kind", "task"))).get("waits")).stream().map(w -> (String) w.get("id")).toList();
+        assertTrue(tasks.contains(soon) && tasks.contains(never) && !tasks.contains(later));
+        List<String> due = ((List<Map<String, Object>>) cr.runWaits.page(admin, new HashMap<>(Map.of("offset", "0", "soon", "24", "sort", "soon"))).get("waits")).stream().map(w -> (String) w.get("id")).toList();
+        assertTrue(due.contains(soon) && !due.contains(later) && !due.contains(never), "times out within 24 hours");
+        assertNull(((List<Map<String, Object>>) cr.runWaits.page(admin, new HashMap<>(Map.of("offset", "0", "kind", "callback"))).get("waits")).get(0).get("ref"), "a callback's own id is not shown");
+
+        Map<String, Object> r = cr.runWaits.bulk(admin, List.of(soon, never, "w-none"), "stop", null, null);
+        assertEquals(2, ((Number) r.get("changed")).intValue());
+        assertEquals(Boolean.FALSE, ((List<Map<String, Object>>) r.get("results")).get(2).get("ok"));
+        assertEquals("cancelled", db.one("SELECT status FROM run_waits WHERE id = ?", soon).get("status"));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.runWaits.bulk(admin, List.of(later), "explode", null, null)));
+        ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "wait-viewer", "viewer");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.runWaits.bulk(viewer, List.of(later), "stop", null, null)));
+    }
+
+    @Test void theActivityFiguresComeInOneCallAndAreKeptAFewSeconds() {
+        Map<String, Object> first = cr.runSummary(admin);
+        for (String k : List.of("running", "queued", "failed", "succeeded", "ended", "completed", "waiting_person", "suspended")) assertTrue(first.containsKey(k), k);
+        long queued = ((Number) first.get("queued")).longValue();
+        cr.startRun(admin.username(), admin.role(), "Ops/Work.flow.json", device, Map.of(), "manual", null);
+        assertSame(first, cr.runSummary(admin), "kept for a few seconds: open pages share one count");
+        ControlRoom.User other = RepositoryLifecycleTest.person(cr, admin, "sum-creator", "bot_creator");
+        assertTrue(((Number) cr.runSummary(other).get("queued")).longValue() >= queued + 1, "another person's figures are counted for them");
+        ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "sum-viewer", "viewer");
+        assertFalse(cr.runSummary(viewer).containsKey("next") && !cr.can(viewer, "schedules.view"), "the next schedule only for those who see schedules");
+    }
 }

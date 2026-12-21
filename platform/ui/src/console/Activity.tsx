@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AiCall, BulkResult, CrApi, CrUser, Run, RunEvent, RunSource, RunTraceData, Schedule } from "../api/cr";
-import { AiFeedback, Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
+import { AiFeedback, Button, ChoiceFilter, DateRange, Dialog, HelpButton, IconTile, PrincipalPicker, principalDirectory, Select, TextInput, choiceHas, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeWords, usePersistent, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, periodChip, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when as whenLong, CloseView, costText, bulkProblems } from "./ListParts";
 /** A run's time, short enough for the list at 1366 px: "13 Nov, 08:49" (the year only when it is not this year); in full on hover. */
@@ -293,6 +293,13 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
 
   /** The figures on top: running and waiting now, the last 24 hours, and the next scheduled run. */
   const loadSummary = useCallback(async () => {
+    // run review R7: one call; a server without it is asked the old way
+    const one = await Promise.resolve().then(() => api.runSummary()).catch(() => null);
+    if (one && typeof one.running === "number") {
+      setSummary({ running: one.running, queued: one.queued, failed: one.failed, ended: one.ended, succeeded: one.succeeded, completed: one.completed, waitingPerson: one.waiting_person,
+        suspended: one.suspended, schedulesOn: one.schedules_on ?? null, next: one.next ? ({ ...one.next, enabled: true } as unknown as Schedule) : null });
+      return;
+    }
     const since = new Date(Date.now() - DAY).toISOString();
     const n = (p: Record<string, string>) => api.runs({ ...p, limit: "1" }).then((r) => r.total, () => 0);
     const [running, queued, failed, ended, succeeded, schedules, waits, completed, waitingPerson] = await Promise.all([n({ filter: "active", status: "running" }), n({ filter: "active", status: "queued" }),
@@ -308,6 +315,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const runs = data?.runs ?? [];
   const chosen = runs.filter((r) => selected.includes(r.id));
   const setFilter = (k: string, v: string) => list.set({ [k]: v });
+  const people = useCallback(() => principalDirectory(api), [api]);   // run review R12: Started by is picked from the people
   // a page past the end (fewer runs now, or a page number in an old link) goes to the last page there is
   useEffect(() => { if (data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (what: "pause" | "resume" | "stop" | "rerun") => {
@@ -458,7 +466,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
           <ChoiceFilter label="Runner kind" value={choicesOf(f.kind)} onChange={(v) => setFilter("kind", choiceText(v))} options={KINDS.map(([value, label]) => ({ value, label }))} />
           {tab === "completed" && <label className={"cc-chip-check" + (f.healed ? " is-on" : "")} title={HEALED_TIP}>
             <input type="checkbox" checked={!!f.healed} onChange={(e) => setFilter("healed", e.target.checked ? "1" : "")} /> Healed steps only</label>}
-          <TextInput aria-label="Started by" placeholder="Started by (user name)" value={f.user ?? ""} onChange={(e) => setFilter("user", e.target.value)} />
+          <span className="cc-au-who"><PrincipalPicker label="Started by" single kinds={["user"]} bareUsers source={people} placeholder="Started by" value={f.user ?? ""} onChange={(v) => setFilter("user", v)} /></span>
         </div>}
         {error && <PageError text={error} />}
         <div className="cc-list-panel">
@@ -628,6 +636,10 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = usePersistent<RunTab>("activity.runTab", "steps");
   const [show, setShow] = useState("all");
+  // run review R12: words found in the log, and the error lines one at a time
+  const [find, setFind] = useState("");
+  const [at, setAt] = useState(-1);
+  const logRef = useRef<HTMLOListElement | null>(null);
   const [nonce, setNonce] = useState(0);
   const after = useRef(0);
   const can = (p: string) => user.permissions.includes(p);
@@ -725,7 +737,17 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   const state = run ? runState(run) : "";
   const err = parseError(run?.error);
   const elapsed = run ? run.duration_ms ?? (run.started ? Date.now() - Date.parse(run.started) : null) : null;
-  const shown = lines.filter((l) => show === "all" || l.kind === show);
+  const needle = find.trim().toLowerCase();
+  const shown = lines.filter((l) => (show === "all" || l.kind === show) && (!needle || (l.step + " " + l.text).toLowerCase().includes(needle)));
+  const errorLines = shown.filter((l) => l.kind === "errors").map((l) => l.seq);
+  /** Moves to the next (1) or previous (-1) error line shown, around the ends, and scrolls it into view. */
+  const goError = (dir: 1 | -1) => {
+    if (!errorLines.length) return;
+    const i = at < 0 ? (dir === 1 ? 0 : errorLines.length - 1) : (errorLines.indexOf(at) + dir + errorLines.length) % errorLines.length;
+    const seq = errorLines[i < 0 ? 0 : i];
+    setAt(seq);
+    logRef.current?.querySelector<HTMLElement>('[data-seq="' + seq + '"]')?.scrollIntoView?.({ block: "center" });
+  };
   const tabs: [RunTab, string][] = [["steps", "Steps (" + x.steps.length + ")"], ["trace", "Trace"], ["log", "Log (" + events.length + ")"], ["vars", "Variables (" + x.vars.size + ")"], ["io", "Inputs and outputs"],
     ...(ai?.length ? [["ai", "AI calls (" + ai.length + ")"] as [RunTab, string]] : [])];
   const open = tabs.some(([t]) => t === tab) ? tab : "steps";
@@ -817,10 +839,16 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
           </>)}
         {open === "log" && <>
           <div className="cc-bar cc-bar-tight"><Select aria-label="Show in the log" value={show} onChange={(e) => setShow(e.target.value)}
-            options={[{ value: "all", label: "Everything" }, { value: "errors", label: "Errors and retries" }, { value: "logs", label: "Log messages" }, { value: "vars", label: "Variables set" }]} /></div>
-          {shown.length ? <ol className="cc-log" aria-label="Steps and log">{shown.map((l) =>
-            <li key={l.seq} className={l.kind === "errors" ? "is-bad" : undefined}><span className="cc-log-t">{l.t}</span><span className="cc-log-step">{l.step}</span>{l.text}</li>)}</ol>
-            : <p className="st-muted">Nothing to show.</p>}
+            options={[{ value: "all", label: "Everything" }, { value: "errors", label: "Errors and retries" }, { value: "logs", label: "Log messages" }, { value: "vars", label: "Variables set" }]} />
+            <TextInput type="search" aria-label="Find in the log" placeholder="Find in the log" value={find} onChange={(e) => { setFind(e.target.value); setAt(-1); }} />
+            {needle && <span className="cc-none" role="status">{shown.length} line{shown.length === 1 ? "" : "s"}</span>}
+            <Button kind="plain" disabled={!errorLines.length} onClick={() => goError(-1)}>Previous error</Button>
+            <Button kind="plain" disabled={!errorLines.length} onClick={() => goError(1)}>Next error</Button>
+            {errorLines.length > 0 && <span className="cc-none">{at >= 0 ? errorLines.indexOf(at) + 1 + " of " : ""}{errorLines.length} error{errorLines.length === 1 ? "" : "s"}</span>}</div>
+          {shown.length ? <ol className="cc-log" aria-label="Steps and log" ref={logRef}>{shown.map((l) =>
+            <li key={l.seq} data-seq={l.seq} aria-current={l.seq === at ? "true" : undefined} className={(l.kind === "errors" ? "is-bad" : "") + (l.seq === at ? " is-at" : "") || undefined}>
+              <span className="cc-log-t">{l.t}</span><span className="cc-log-step">{l.step}</span>{l.text}</li>)}</ol>
+            : <p className="st-muted">{needle ? "No line has “" + find.trim() + "”." : "Nothing to show."}</p>}
         </>}
         {open === "vars" && (x.vars.size ? <table className="st-table" aria-label="Variables">
           <thead><tr><th scope="col">Variable</th><th scope="col">Last value</th></tr></thead>

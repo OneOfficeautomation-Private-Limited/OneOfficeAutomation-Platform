@@ -1090,6 +1090,7 @@ public final class ControlRoomServer {
             }
             case "runs" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.runsPage(u, q));
+                else if (m.equals("GET") && seg.length == 2 && seg[1].equals("summary")) sendJson(ex, 200, cr.runSummary(u));   // run review R7
                 else if (m.equals("GET") && seg.length == 2 && seg[1].equals("failures")) sendJson(ex, 200, cr.runFailures(u, q));   // run review R10
                 else if (m.equals("POST") && route.equals("runs/purge")) sendJson(ex, 200, cr.platform.purgeNow(u, map(body(ex)), ip));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("ai-calls")) sendJson(ex, 200, Map.of("calls", cr.platform.aiCallsOfRun(u, seg[1])));
@@ -1253,7 +1254,13 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "run-waits" -> {   // Activity > Suspended (G36): suspended runs, resume now, cancel
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("waits", cr.runWaits.list(u, q.get("status"), q.get("limit") != null && q.get("limit").matches("\\d{1,3}") ? Integer.parseInt(q.get("limit")) : 200)));
+                // run review R13: paged and filtered when the page asks (offset), the plain list otherwise
+                if (m.equals("GET") && seg.length == 1 && q.get("offset") != null) sendJson(ex, 200, cr.runWaits.page(u, q));
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("waits", cr.runWaits.list(u, q.get("status"), q.get("limit") != null && q.get("limit").matches("\\d{1,3}") ? Integer.parseInt(q.get("limit")) : 200)));
+                else if (m.equals("POST") && route.equals("run-waits/bulk")) {
+                    Map<String, Object> b = map(body(ex));
+                    sendJson(ex, 200, cr.runWaits.bulk(u, ControlRoom.csv(b.get("ids")), String.valueOf(b.get("action")), b.get("result") instanceof Map<?, ?> r ? (Map<String, Object>) r : null, ip));
+                }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("resume")) {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.runWaits.resumeNow(u, seg[1], b.get("result") instanceof Map<?, ?> r ? (Map<String, Object>) r : null, ip));

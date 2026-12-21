@@ -968,6 +968,9 @@ public final class Db implements AutoCloseable {
      * (polling_until); a queue whose agent could not start holds its dispatch for a while and says why.
      */
     private static final String[] SCHEMA_V58 = {
+        // run review R7: the run list's Started by filter and the per-schedule lookups read these
+        "CREATE INDEX runs_requested_by ON runs (requested_by, created)",
+        "CREATE INDEX runs_source ON runs (source, status)",
         // run review S12: overlap takes wait_one and stop_previous (13 characters; it was VARCHAR(10))
         "ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)",
         "CREATE TABLE run_as_grants (run_as VARCHAR(80) NOT NULL, principal VARCHAR(200) NOT NULL, granted_by VARCHAR(80), granted TIMESTAMP, PRIMARY KEY (run_as, principal))",

@@ -2796,6 +2796,50 @@ public final class ControlRoom {
         return w;
     }
 
+    /** Run review R7: each person's Agent activity figures, kept a few seconds so open pages share one count. */
+    private final Map<String, Map.Entry<Instant, Map<String, Object>>> runSummaries = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Duration RUN_SUMMARY_KEPT = Duration.ofSeconds(10);
+
+    /**
+     * Run review R7: the figures on top of Agent activity in one call (they were nine): running and queued now, waiting
+     * for a person, the last 24 hours by result, completed in 90 days, suspended runs and the next scheduled run. Counted
+     * with grouped queries over the runs the person may see, and kept for RUN_SUMMARY_KEPT.
+     */
+    public Map<String, Object> runSummary(User by) {
+        require(by, "runs.view", "view runs");
+        var kept = runSummaries.get(by.username());
+        if (kept != null && kept.getKey().isAfter(now())) return kept.getValue();
+        List<Object> p = new ArrayList<>();
+        String scope = folders.scopeClause(by, "view", "r.bot_path", p);
+        String w = " WHERE " + NOT_RESUMED + (scope == null ? "" : " AND " + scope);
+        Map<String, Object> out = new LinkedHashMap<>(Map.of("running", 0L, "queued", 0L, "failed", 0L, "succeeded", 0L, "ended", 0L));
+        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('queued', 'running') GROUP BY r.status", p.toArray()))
+            out.put((String) r.get("status"), ((Number) r.get("n")).longValue());
+        List<Object> day = new ArrayList<>(p); day.add(now().minus(Duration.ofDays(1)));
+        long ended = 0;
+        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ? GROUP BY r.status", day.toArray())) {
+            long n = ((Number) r.get("n")).longValue();
+            ended += n;
+            if ("success".equals(r.get("status"))) out.put("succeeded", n); else if ("failed".equals(r.get("status"))) out.put("failed", n);
+        }
+        out.put("ended", ended);
+        List<Object> ninety = new ArrayList<>(p); ninety.add(now().minus(Duration.ofDays(90)));
+        out.put("completed", count("SELECT COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ?", ninety.toArray()));
+        out.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r" + w + " AND " + WAITING_PERSON, p.toArray()));
+        List<Object> wp = new ArrayList<>();
+        String wscope = folders.scopeClause(by, "view", "w.bot_path", wp);
+        out.put("suspended", count("SELECT COUNT(*) AS n FROM run_waits w WHERE w.status = 'waiting' AND w.step_id IS NOT NULL" + (wscope == null ? "" : " AND " + wscope), wp.toArray()));
+        if (can(by, "schedules.view")) {
+            List<Map<String, Object>> on = schedules(by).stream().filter(s -> Boolean.TRUE.equals(s.get("enabled"))).toList();
+            out.put("schedules_on", on.size());
+            on.stream().filter(s -> s.get("next_run") != null).min(Comparator.comparing(s -> String.valueOf(s.get("next_run"))))
+                    .ifPresent(s -> out.put("next", Map.of("id", s.get("id"), "name", s.get("name"), "bot_path", s.get("bot_path"), "next_run", String.valueOf(s.get("next_run")))));
+        }
+        runSummaries.put(by.username(), Map.entry(now().plus(RUN_SUMMARY_KEPT), out));
+        if (runSummaries.size() > 1000) runSummaries.entrySet().removeIf(e -> e.getValue().getKey().isBefore(now()));
+        return out;
+    }
+
     public Map<String, Object> runsPage(User by, Map<String, String> q) {
         require(by, "runs.view", "view runs");
         List<Object> p = new ArrayList<>();

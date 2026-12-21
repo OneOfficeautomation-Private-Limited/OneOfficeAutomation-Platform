@@ -447,6 +447,59 @@ public final class RunWaits {
         return out;
     }
 
+
+    /**
+     * Run review R13: suspended runs paged and filtered on the server: q (agent, run id, started by, run as, what it
+     * waits for, runner), kind (comma-separated), soon (hours: only those that time out within them), offset and limit.
+     * Returns the page and the total the person may see.
+     */
+    public Map<String, Object> page(User by, Map<String, String> q) {
+        cr.require(by, "runs.view", "view runs");
+        StringBuilder where = new StringBuilder(" WHERE w.step_id IS NOT NULL AND w.status = 'waiting'");
+        List<Object> p = new ArrayList<>();
+        List<String> kinds = ControlRoom.csv(q.get("kind")).stream().filter(KINDS::contains).toList();
+        if (!kinds.isEmpty()) { where.append(" AND w.kind IN (").append(String.join(",", Collections.nCopies(kinds.size(), "?"))).append(")"); p.addAll(kinds); }
+        int soon = q.get("soon") != null && q.get("soon").matches("\\d{1,4}") ? Integer.parseInt(q.get("soon")) : 0;
+        if (soon > 0) { where.append(" AND w.timeout_at IS NOT NULL AND w.timeout_at <= ?"); p.add(now().plus(Duration.ofHours(soon))); }
+        String text = q.getOrDefault("q", "").strip().toLowerCase(Locale.ROOT);
+        if (!text.isEmpty()) {
+            String like = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            where.append(" AND (LOWER(w.bot_path) LIKE ? ESCAPE '!' OR LOWER(w.run_id) LIKE ? ESCAPE '!' OR LOWER(w.created_by) LIKE ? ESCAPE '!' OR LOWER(w.run_as) LIKE ? ESCAPE '!'"
+                    + " OR LOWER(w.ref) LIKE ? ESCAPE '!' OR LOWER(d.name) LIKE ? ESCAPE '!')");
+            for (int i = 0; i < 6; i++) p.add(like);
+        }
+        String order = "soon".equals(q.get("sort")) ? " ORDER BY CASE WHEN w.timeout_at IS NULL THEN 1 ELSE 0 END, w.timeout_at, w.created DESC" : " ORDER BY w.created DESC";
+        List<Map<String, Object>> seen = new ArrayList<>();
+        for (Map<String, Object> w : db.query("SELECT w.id, w.run_id, w.bot_path, w.version, w.step_id, w.kind, w.ref, w.status, w.resume_at, w.timeout_at, w.created, "
+                + "w.created_by, w.run_as, w.resumed_run_id, w.finished, w.device_id, d.name AS device_name, r.status AS run_status, r.finished AS suspended "
+                + "FROM run_waits w LEFT JOIN runs r ON r.id = w.run_id LEFT JOIN devices d ON d.id = w.device_id" + where + order + " LIMIT 5000", p.toArray())) {
+            if (!cr.folders.mayView(by, (String) w.get("bot_path"))) continue;
+            Map<String, Object> m = new LinkedHashMap<>(w);
+            if ("callback".equals(m.get("kind"))) m.put("ref", null);
+            seen.add(m);
+        }
+        int offset = Math.max(0, ControlRoom.intOr(q.get("offset"), 0)), limit = Math.max(1, Math.min(500, ControlRoom.intOr(q.get("limit"), 50)));
+        return Map.of("waits", seen.subList(Math.min(offset, seen.size()), Math.min(seen.size(), offset + limit)), "total", seen.size());
+    }
+
+    /** Run review R13: several suspended runs resumed now (with the same optional result) or stopped, a result for each. */
+    public Map<String, Object> bulk(User by, List<String> ids, String action, Map<String, Object> result, String ip) {
+        cr.require(by, "runs.stop", "control runs");
+        if (ids == null || ids.isEmpty() || ids.size() > 200) throw new OoaException("CR.BAD_INPUT", "Choose 1 to 200 suspended runs");
+        if (!List.of("resume", "stop").contains(action)) throw new OoaException("CR.BAD_INPUT", "The action is resume or stop");
+        List<Map<String, Object>> results = new ArrayList<>();
+        int n = 0;
+        for (String id : ids) {
+            Map<String, Object> r = new LinkedHashMap<>(Map.of("id", id));
+            try {
+                if (action.equals("resume")) r.put("run_id", resumeNow(by, id, result, ip).get("run_id")); else cancel(by, id, ip);
+                r.put("ok", true); n++;
+            } catch (OoaException e) { r.put("ok", false); r.put("error", e.getMessage()); }
+            results.add(r);
+        }
+        return Map.of("changed", n, "results", results);
+    }
+
     /** What a run waits for and the runs before and after it in its chain (for the run's page). */
     public Map<String, Object> chain(String runId) {
         Map<String, Object> m = new LinkedHashMap<>();

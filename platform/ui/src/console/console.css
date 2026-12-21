@@ -1268,3 +1268,12 @@ html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui
 .cc-tl-run { position: absolute; top: 3px; height: 12px; min-width: 3px; padding: 0; border: 1px solid var(--ui-accent); border-radius: 2px; background: var(--ui-accent); cursor: pointer; }
 .cc-tl-run.is-clash { background: var(--ui-error-text); border-color: var(--ui-error-text); }
 .cc-tl-run:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+
+/* run review R13: Resume now asks for an optional result beside the question */
+.cc-wait-ask { flex-wrap: wrap; }
+.cc-wait-result { display: inline-flex; gap: 6px; align-items: center; min-width: 280px; flex: 1 1 280px; }
+.cc-wait-result .ui-input { flex: 1; }
+
+/* run review R12: the error line moved to in a run's log, and the Started by picker in the filters */
+.cc-log li.is-at { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.cc-au-who { min-width: 200px; }
