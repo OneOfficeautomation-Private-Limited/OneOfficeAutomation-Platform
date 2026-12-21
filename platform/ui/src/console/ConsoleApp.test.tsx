@@ -260,7 +260,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "connections/test") return ok({ ok: true, ms: 120, answer: "pong" });
     if (/^connections\//.test(route)) return ok({ ok: true });
     if (route === "skills") return ok({ skills: [{ name: "summarise", owner: "admin", shared: true, version: 2, description: "Short summary" }] });
-    if (route === "skills/summarise" && (init.method ?? "GET") === "GET") return ok({ name: "summarise", owner: "admin", shared: true, version: 2,
+    if (route === "skills/summarise" && (init.method ?? "GET") === "GET") return ok({ name: "summarise", owner: "admin", shared: true, version: 2, may_change: true,
       definition: { prompt: "Summarise ${text}", output: "text", temperature: 0.2, inputs: [{ name: "text" }] }, versions: [{ version: 2, updated_by: "admin", comment: "shorter" }, { version: 1 }] });
     if (route === "skills/summarise") return ok({ name: "summarise", version: 3 });
     if (route === "governance") return ok({ totals: { calls: 12, input_tokens: 1000, output_tokens: 500, masked_calls: 3, tool_calls: 1, avg_latency_ms: 800 },
@@ -2807,15 +2807,16 @@ describe("rebuilt One CommandCenter console", () => {
     await go("Prompt skills");
     fireEvent.click(await within(await screen.findByRole("table", { name: "Skills list" })).findByText("summarise"));
     const sk = await screen.findByRole("dialog", { name: "summarise (v2)" });
-    expect(within(sk).getByText("The prompt uses: text.")).toBeTruthy();
+    expect((within(sk).getByLabelText("Input 1 name") as HTMLInputElement).value).toBe("text");   // the prompt's input, in the inputs table
     fireEvent.change(within(sk).getByLabelText(/^Prompt/), { target: { value: "Summarise ${text} for ${reader}" } });
     await act(async () => { fireEvent.click(within(sk).getByRole("button", { name: "Save as a new version" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "skills/summarise", body: expect.objectContaining({
-      definition: { prompt: "Summarise ${text} for ${reader}", output: "text", temperature: 0.2, inputs: [{ name: "text" }, { name: "reader" }] } }) }));
+      definition: expect.objectContaining({ prompt: "Summarise ${text} for ${reader}", output: "text", temperature: 0.2,
+        inputs: [{ name: "text" }, { name: "reader", type: "text" }] }) }) }));
     // a skill opens as its own page, with its versions; deleting from the list asks first
     expect(screen.queryByRole("table", { name: "Skills list" })).toBeNull();
     fireEvent.click(within(sk).getByRole("tab", { name: /^Versions/ }));
-    expect(within(sk).getByRole("table", { name: "Versions" })).toBeTruthy();
+    expect(within(sk).getByRole("table", { name: "Versions list" })).toBeTruthy();
     fireEvent.click(within(sk).getByRole("button", { name: "Close" }));
     const skills = await screen.findByRole("table", { name: "Skills list" });
     expect(within(skills).getByText("summarise").closest("td")!.getAttribute("title")).toBe("Short summary");

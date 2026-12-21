@@ -44,7 +44,7 @@ export function ConnectionSelect({ id, c, value, onChange, none }: { id: string;
 export function Passages({ list, label, marked }: { list: Passage[]; label: string; marked?: number | null }) {
   if (!list.length) return <p className="cc-none">No passage matched.</p>;
   return <div className="cc-list-scroll cc-try-passages">
-    <table className="cc-list-table" aria-label={label}>
+    <table className="cc-list-table cc-ai-found" aria-label={label}>
       <thead><tr><th scope="col">#</th><th scope="col">Document</th><th scope="col">Similarity</th><th scope="col">Passage</th></tr></thead>
       <tbody>{list.map((p) => <tr key={p.n} id={"cc-passage-" + p.n} className={"is-static" + (p.weak ? " is-weak" : "") + (marked === p.n ? " is-cited" : "")}>
         <td>[{p.n}]</td><td className="cc-clip" title={p.source + " · passage " + p.passage}>{p.source}</td>

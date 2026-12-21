@@ -27,13 +27,13 @@
 .cc-ai-def > div.is-changed { border-left-color: var(--ui-accent); background: var(--ui-tint); }
 .cc-ai-def dt { font-weight: 600; color: var(--ui-text); }
 .cc-ai-def dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-text); }
-tr.is-weak td { color: var(--ui-text-2); }
+.cc-ai-found tr.is-weak td { color: var(--ui-text-2); }
 .cc-ai-info { margin: 6px 0; padding: 6px 10px; border-radius: 4px; background: var(--ui-ai-bg); color: var(--ui-ai-text); }
 @media (max-width: 1100px) { .cc-grid3 { grid-template-columns: 1fr 1fr; } }
 /* B23: numbered sources in an answer; B15: a document's passages */
 .cc-ai-answer .cc-try-answer { white-space: pre-wrap; }
 .cc-ai-cite { border: 0; background: none; padding: 0 1px; color: var(--ui-accent-text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
-tr.is-cited td { background: var(--ui-tint); }
+.cc-ai-found tr.is-cited td { background: var(--ui-tint); }
 .cc-ai-passages { margin: 0; padding-left: 24px; max-height: 60vh; overflow: auto; }
 .cc-ai-passages li { margin-bottom: 8px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-text); }
 /* B17: the overview strip over the skills list */
