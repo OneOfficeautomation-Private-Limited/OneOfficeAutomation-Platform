@@ -1041,6 +1041,17 @@ public final class Db implements AutoCloseable {
         "ALTER TABLE queue_items ADD COLUMN deadline TIMESTAMP",
         // run review Q18/Q20: a task's priority (from its workflow step), and whose task it was when a delegate sees it
         "ALTER TABLE human_tasks ADD COLUMN priority INT",
+        // run review Q22/Q24: a step may forbid acting on someone else's task, and may turn off taking a shared task when it is opened
+        // run review Q12: items are found by their reference without reading the whole queue
+        "CREATE INDEX queue_items_ref ON queue_items (queue_id, reference)",
+        // run review Q13: each queue's list of exception and defer reasons; the reason an item failed or was deferred for
+        "ALTER TABLE queues ADD COLUMN exception_reasons VARCHAR(2000)",
+        "ALTER TABLE queues ADD COLUMN defer_reasons VARCHAR(2000)",
+        "ALTER TABLE queue_items ADD COLUMN reason VARCHAR(200)",
+        "ALTER TABLE human_tasks ADD COLUMN others_may_act INT",
+        "ALTER TABLE human_tasks ADD COLUMN take_on_open INT",
+        // run review R31: custom roles that could see runners keep seeing environment locks, now its own permission
+        "UPDATE roles SET permissions = CONCAT(permissions, ',locks.view') WHERE CONCAT(',', permissions, ',') LIKE '%,devices.view,%' AND CONCAT(',', permissions, ',') NOT LIKE '%,locks.view,%'",
         "CREATE TABLE task_delegations (id VARCHAR(40) PRIMARY KEY, from_user VARCHAR(80) NOT NULL, to_target VARCHAR(300) NOT NULL, starts VARCHAR(10) NOT NULL, "
             + "ends VARCHAR(10) NOT NULL, reason VARCHAR(500), created TIMESTAMP NOT NULL)",
         "CREATE INDEX task_delegations_from ON task_delegations (from_user)",

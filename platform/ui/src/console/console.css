@@ -1242,8 +1242,12 @@ html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui
 .cc-ws-open > :first-child { flex: 1; }
 
 /* run review R8: a sortable column heading reads as the heading, with an arrow when it sorts the list */
-.cc-list-table th .cc-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; white-space: nowrap; }
-.cc-list-table th .cc-sort:hover { text-decoration: underline; }
+/* a column heading that sorts (Activity, Work queues, Apps): the arrow is drawn, not text, so a column filter keeps the plain name */
+.cc-sort { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; color: inherit; text-align: inherit; white-space: nowrap; }
+.cc-sort:hover { text-decoration: underline; }
+.cc-sort[data-dir="asc"]::after { content: " \25B2"; }
+.cc-sort[data-dir="desc"]::after { content: " \25BC"; }
+.cc-sort:focus-visible { outline: 2px solid var(--ui-focus, #1F74C9); outline-offset: 2px; }
 .cc-list-table th .cc-sort:focus-visible { outline: 2px solid var(--focus, #2563eb); outline-offset: 2px; }
 
 /* run review Q21: a task's timeline, one line per step */

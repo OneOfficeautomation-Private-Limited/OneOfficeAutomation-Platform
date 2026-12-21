@@ -51,9 +51,10 @@ export function EnvironmentLocks({ api, user, onNotice }: { api: CrApi; user: Cr
   useEffect(() => { const t = setInterval(() => { if (!ask && !bulkAsk && tab === "held" && document.visibilityState !== "hidden") load(); }, 15_000); return () => clearInterval(t); }, [load, ask, bulkAsk, tab]);
   const shown = useMemo(() => (list ?? []).filter((l) => !q.trim()
     || [l.name, l.run_id, l.bot_path, l.held_by, l.device_name, l.comment].join(" ").toLowerCase().includes(q.trim().toLowerCase())), [list, q]);
-  const release = (l: EnvironmentLock) => api.releaseEnvironmentLock(l.name)
-    .then(() => { onNotice("Released the lock " + l.name + "."); setAsk(null); load(); }, (e) => { setAsk(null); setError(message(e)); });
-  const cols = manage ? 9 : 7;
+  const [oneReason, setOneReason] = useState("");
+  const release = (l: EnvironmentLock) => api.releaseEnvironmentLock(l.name, oneReason.trim())
+    .then(() => { onNotice("Released the lock " + l.name + "."); setAsk(null); setOneReason(""); load(); }, (e) => { setAsk(null); setError(message(e)); });
+  const cols = manage ? 11 : 9;
   const releaseMany = () => api.releaseLocks([...picked], reason.trim())
     .then((r) => { onNotice("Gave back " + r.released + " lock" + (r.released === 1 ? "" : "s") + "."); setPicked(new Set()); setBulkAsk(false); setReason(""); load(); }, (e) => setError(message(e)));
 
@@ -82,7 +83,8 @@ export function EnvironmentLocks({ api, user, onNotice }: { api: CrApi; user: Cr
       </div>
       <div className="cc-list-panel">
         {ask && <div className="cc-list-bulk" role="alert"><span>Release the lock {ask.name}? Run {ask.run_id} keeps running, and another run may take the lock at once.</span>
-          <Button kind="danger" onClick={() => release(ask)}>Release</Button><Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
+          <TextInput aria-label="Why the lock is released" placeholder="Why (kept in the audit trail)" value={oneReason} onChange={(e) => setOneReason(e.target.value)} />
+          <Button kind="danger" disabled={!oneReason.trim()} onClick={() => release(ask)}>Release</Button><Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
         {bulkAsk && <div className="cc-list-bulk" role="alert"><span>Give back {picked.size} lock{picked.size === 1 ? "" : "s"}? Their runs keep running.</span>
           <TextInput aria-label="Why the locks are given back" placeholder="Why (kept in the audit trail)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button kind="danger" disabled={!reason.trim()} onClick={releaseMany}>Give back</Button><Button kind="plain" onClick={() => setBulkAsk(false)}>Cancel</Button></div>}
@@ -90,14 +92,14 @@ export function EnvironmentLocks({ api, user, onNotice }: { api: CrApi; user: Cr
           <table className="cc-list-table" aria-label="Environment locks list">
             <thead><tr>{manage && <th scope="col" className="cc-check"><span className="st-sr">Select</span></th>}
               <th scope="col">Lock</th><th scope="col">Held by</th><th scope="col">Agent</th><th scope="col">State</th><th scope="col">Runner</th><th scope="col">Since</th><th scope="col">Lease until</th>
-              <th scope="col" className="cc-num">Waiting</th>
+              <th scope="col" className="cc-num">Waiting</th><th scope="col">Comment</th>
               {manage && <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>}</tr></thead>
             <tbody>
               {shown.map((l) => (
                 <tr key={l.name + (l.place ?? "")} className="is-static">
                   {manage && <td className="cc-check"><input type="checkbox" aria-label={"Select " + l.name} checked={picked.has(l.name)}
                     onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(l.name); else n.delete(l.name); setPicked(n); }} /></td>}
-                  <td className="cc-clip" title={l.comment || undefined}>{l.name}{l.place ? " (place " + l.place + ")" : ""}</td>
+                  <td className="cc-clip">{l.name}{l.place ? " (place " + l.place + ")" : ""}</td>
                   {/* run review R27: the holder run is a link */}
                   <td className="cc-clip"><a className="st-link" href={"#/activity?run=" + encodeURIComponent(l.run_id)}>Run {l.run_id}{l.held_by ? " for " + l.held_by : ""}</a></td>
                   <td className="cc-clip" title={l.bot_path || undefined}>{l.bot_path ? l.bot_path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "") : ""}</td>
@@ -107,6 +109,7 @@ export function EnvironmentLocks({ api, user, onNotice }: { api: CrApi; user: Cr
                   <td>{when(l.acquired)}</td>
                   <td>{when(l.expires)}{l.expired ? " (passed)" : ""}</td>
                   <td className="cc-num" title={(l.waiters ?? []).map((w) => "Run " + w.run_id + (w.device_name ? " on " + w.device_name : "") + " since " + when(w.since)).join("\n") || undefined}>{l.waiting ?? 0}</td>
+                  <td className="cc-clip" title={l.comment || undefined}>{l.comment ?? ""}</td>
                   {manage && <td className="cc-list-menu"><Button kind="secondary" aria-label={"Release " + l.name} onClick={() => setAsk(l)}>Release</Button></td>}
                 </tr>
               ))}

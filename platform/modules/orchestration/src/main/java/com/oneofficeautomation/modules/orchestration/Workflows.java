@@ -541,6 +541,9 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
                 tid, wf.get("id"), sid, type, title, s.get("description"), form == null ? null : JsonLite.write(form), JsonLite.write(visible(data)),
                 assignee, "open", now(), due);
         if (s.get("priority") instanceof Number pr) db.update("UPDATE human_tasks SET priority = ? WHERE id = ?", Math.max(0, Math.min(10, pr.intValue())), tid);   // run review Q20
+        // run review Q22/Q24: the step may forbid acting for others, and may turn off taking a shared task on open
+        if (Boolean.FALSE.equals(s.get("others_may_act"))) db.update("UPDATE human_tasks SET others_may_act = 0 WHERE id = ?", tid);
+        if (Boolean.FALSE.equals(s.get("take_on_open"))) db.update("UPDATE human_tasks SET take_on_open = 0 WHERE id = ?", tid);
         data.put("_task", tid);
         history(wf, h, sid, "task_created", Map.of("task_id", tid, "assignee", assignee));
         // Settings: the people the task is given to hear about it by e-mail, on their phone and in the Teams

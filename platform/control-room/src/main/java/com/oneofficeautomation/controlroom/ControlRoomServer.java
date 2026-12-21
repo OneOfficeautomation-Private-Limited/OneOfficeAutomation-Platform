@@ -714,6 +714,7 @@ public final class ControlRoomServer {
                 else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("delegations")) { cr.tasks.endDelegation(u, seg[2], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("forward")) { Map<String, Object> b = map(body(ex)); cr.tasks.reassign(u, seg[1], (String) b.get("to"), (String) b.get("reason"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("timeline")) sendJson(ex, 200, Map.of("events", cr.tasks.timeline(u, seg[1])));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("look")) sendJson(ex, 200, Map.of("others", cr.tasks.look(u, seg[1])));   // run review Q24
                 else if (m.equals("POST") && seg.length == 3 && (seg[2].equals("claim") || seg[2].equals("release"))) { cr.tasks.claim(u, seg[1], seg[2].equals("release"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("complete")) {
                     Map<String, Object> b = map(body(ex));
@@ -926,7 +927,7 @@ public final class ControlRoomServer {
                     Map<String, Object> b = map(body(ex));
                     Map<String, String> f = new HashMap<>();
                     if (b.get("filter") instanceof Map<?, ?> fm) fm.forEach((k, v) -> { if (v != null) f.put(String.valueOf(k), String.valueOf(v)); });
-                    sendJson(ex, 200, cr.platform.updateMatching(u, seg[1], f, seg[4], ControlRoom.instantOr(b.get("until")), ip));
+                    sendJson(ex, 200, cr.platform.updateMatching(u, seg[1], f, seg[4], ControlRoom.instantOr(b.get("until")), (String) b.get("reason"), ip));
                 }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("items")) sendJson(ex, 200, cr.platform.addItems(u, seg[1], (List<Object>) map(body(ex)).get("items"), ip));
                 // G31: tags, unlock, delete by filter, copy and move
@@ -949,7 +950,7 @@ public final class ControlRoomServer {
                 }
                 else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items")) {
                     Map<String, Object> b = map(body(ex));
-                    Map<String, Object> r = new LinkedHashMap<>(cr.platform.updateItems(u, seg[1], (List<Object>) b.get("ids"), seg[3], ControlRoom.instantOr(b.get("until")), ip));
+                    Map<String, Object> r = new LinkedHashMap<>(cr.platform.updateItems(u, seg[1], (List<Object>) b.get("ids"), seg[3], ControlRoom.instantOr(b.get("until")), ip, true, (String) b.get("reason")));
                     r.put("ok", true);
                     sendJson(ex, 200, r);
                 }
@@ -1272,7 +1273,7 @@ public final class ControlRoomServer {
             }
             case "environment-locks" -> {   // Run > Environment locks; the name is a query parameter, as it may hold a slash
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("locks", cr.locks.list(u)));
-                else if (m.equals("DELETE") && seg.length == 1) sendJson(ex, 200, cr.locks.adminRelease(u, q.get("name"), ip));
+                else if (m.equals("DELETE") && seg.length == 1) sendJson(ex, 200, cr.locks.adminRelease(u, q.get("name"), q.get("reason"), ip));   // run review R30: with a reason
                 // run review R28/R29: the catalogue, definitions and releasing several locks with a reason
                 else if (m.equals("GET") && seg.length == 2 && seg[1].equals("catalogue")) sendJson(ex, 200, Map.of("locks", cr.locks.catalogue(u, q)));
                 else if (m.equals("PUT") && seg.length == 2 && seg[1].equals("definitions")) sendJson(ex, 200, cr.locks.define(u, map(body(ex)), ip));

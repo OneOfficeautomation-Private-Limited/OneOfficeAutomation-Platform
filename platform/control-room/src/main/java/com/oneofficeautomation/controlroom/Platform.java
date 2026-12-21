@@ -1100,14 +1100,36 @@ public final class Platform {
         return m;
     }
 
+    /** Run review Q12: text for LIKE '%…%' ESCAPE '!', lower case, with %, _ and [ taken as written. */
+    static String likeAny(String text) {
+        return "%" + text.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + "%";
+    }
+
+    /**
+     * Every queue the person may see, with its counts. Run review Q12: the counts and the members of all queues are
+     * read in one query each (they were read per queue, every 10 seconds per open page).
+     */
     public List<Map<String, Object>> queues(User by) {
         cr.require(by, "queues.view", "view work queues");
         List<Map<String, Object>> out = new ArrayList<>();
+        Map<String, Map<String, Object>> counts = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT queue_id, status, COUNT(*) AS n FROM queue_items GROUP BY queue_id, status"))
+            counts.computeIfAbsent((String) r.get("queue_id"), k -> emptyCounts()).put((String) r.get("status"), r.get("n"));
+        Map<String, List<String>> members = new HashMap<>();
+        boolean all = cr.can(by, "queues.all");
+        List<String> mine = all ? List.of() : cr.teams.principalsOf(by.username(), by.role());
+        Set<String> hasMembers = new HashSet<>();
+        for (Map<String, Object> r : db.query("SELECT queue_id, principal, member_role FROM queue_members")) {
+            hasMembers.add((String) r.get("queue_id"));
+            if (mine.contains((String) r.get("principal"))) members.computeIfAbsent((String) r.get("queue_id"), k -> new ArrayList<>()).add((String) r.get("member_role"));
+        }
         for (Map<String, Object> q : db.query("SELECT * FROM queues ORDER BY name")) {
-            if (!queueAllows(by, (String) q.get("id"), "view")) continue;
+            String qid = (String) q.get("id");
+            List<String> my = members.getOrDefault(qid, List.of()).stream().distinct().toList();
+            if (!all && hasMembers.contains(qid) && my.isEmpty()) continue;
             Map<String, Object> m = new LinkedHashMap<>(q);
-            m.put("my_roles", memberRoles(by, (String) q.get("id")));
-            m.put("counts", counts((String) q.get("id")));
+            m.put("my_roles", my);
+            m.put("counts", counts.getOrDefault(qid, emptyCounts()));
             if (q.get("sla_minutes") instanceof Number sla && sla.intValue() > 0)
                 m.put("overdue", cr.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN (" + slaStatuses(q.get("sla_pause_deferred")) + ") AND created < ?",
                         q.get("id"), now().minus(Duration.ofMinutes(sla.intValue()))));
@@ -1116,9 +1138,14 @@ public final class Platform {
         return out;
     }
 
-    public Map<String, Object> counts(String queueId) {
+    private static Map<String, Object> emptyCounts() {
         Map<String, Object> c = new LinkedHashMap<>();
         for (String s : List.of("new", "in_progress", "review", "retry", "success", "failed", "deferred")) c.put(s, 0L);
+        return c;
+    }
+
+    public Map<String, Object> counts(String queueId) {
+        Map<String, Object> c = emptyCounts();
         for (Map<String, Object> r : db.query("SELECT status, COUNT(*) AS n FROM queue_items WHERE queue_id = ? GROUP BY status", queueId)) c.put((String) r.get("status"), r.get("n"));
         return c;
     }
@@ -1171,12 +1198,29 @@ public final class Platform {
             if (f != null && f.equals(e)) throw new OoaException("CR.BAD_INPUT", "The hours start and end at different times");
             db.update("UPDATE queues SET window_from = ?, window_to = ? WHERE id = ?", f, e, qid);
         }
+        for (String k : List.of("exception_reasons", "defer_reasons"))
+            if (q.containsKey(k)) db.update("UPDATE queues SET " + k + " = ? WHERE id = ?", reasonList(q.get(k)), qid);   // run review Q13
         if (q.containsKey("time_zone")) {
             String z = q.get("time_zone") instanceof String s && !s.isBlank() ? s.trim() : null;
             if (z != null) try { ZoneId.of(z); } catch (RuntimeException ex) { throw new OoaException("CR.BAD_INPUT", "Unknown time zone: " + z); }
             db.update("UPDATE queues SET time_zone = ? WHERE id = ?", z, qid);
         }
     }
+
+    /** Run review Q13: a list of reasons (an array, or one per line): each up to 100 characters, at most 50, stored one per line. */
+    static String reasonList(Object v) {
+        List<String> out = new ArrayList<>();
+        for (Object o : v instanceof List<?> l ? l : v == null ? List.of() : Arrays.asList(String.valueOf(v).split("\\R"))) {
+            String t = String.valueOf(o).strip();
+            if (t.isEmpty() || out.contains(t)) continue;
+            if (t.length() > 100) throw new OoaException("CR.BAD_INPUT", "A reason has at most 100 characters: " + t.substring(0, 40) + "…");
+            out.add(t);
+        }
+        if (out.size() > 50) throw new OoaException("CR.BAD_INPUT", "At most 50 reasons");
+        return out.isEmpty() ? null : String.join("\n", out);
+    }
+
+    static List<String> reasons(Object stored) { return stored == null ? List.of() : Arrays.stream(String.valueOf(stored).split("\n")).filter(x -> !x.isBlank()).toList(); }
 
     private static Integer smallInt(Object v, int min, int max, String what) {
         if (v == null || String.valueOf(v).isBlank()) return null;
@@ -1300,12 +1344,13 @@ public final class Platform {
         if (status != null && !status.isBlank()) { where.append(" AND status = ?"); p.add(status); }
         boolean encrypted = queueTools.encrypted(qid);
         if (q != null && !q.isBlank()) {
-            String like = "%" + q.toLowerCase(Locale.ROOT) + "%";
-            if (encrypted) { where.append(" AND LOWER(COALESCE(reference, '')) LIKE ?"); p.add(like); }
-            else { where.append(" AND (LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(data) LIKE ?)"); p.add(like); p.add(like); }
+            String like = likeAny(q);   // run review Q12: % and _ are searched as written
+            if (encrypted) { where.append(" AND LOWER(COALESCE(reference, '')) LIKE ? ESCAPE '!'"); p.add(like); }
+            else { where.append(" AND (LOWER(COALESCE(reference, '')) LIKE ? ESCAPE '!' OR LOWER(data) LIKE ? ESCAPE '!')"); p.add(like); p.add(like); }
         }
         where.append(QueueTools.tagFilter("tags", QueueTools.tags(f.get("tag")), p));
         if (f.get("error_kind") instanceof String ek && !ek.isBlank()) { where.append(" AND error_kind = ?"); p.add(ek); }
+        if (f.get("reason") instanceof String rs && !rs.isBlank()) { where.append(" AND reason = ?"); p.add(rs.strip()); }   // run review Q13
         if (f.get("created_from") instanceof String cf && !cf.isBlank()) { where.append(" AND created >= ?"); p.add(ControlRoom.instant(cf, false)); }
         if (f.get("created_to") instanceof String ct && !ct.isBlank()) { where.append(" AND created <= ?"); p.add(ControlRoom.instant(ct, true)); }
         if (f.get("sla") instanceof String sla && !sla.isBlank()) {
@@ -1368,12 +1413,15 @@ public final class Platform {
      * Run review Q7: an action (retry, defer, delete) on every item that matches the filters, in parts of 1,000, with
      * one audit record naming the filter. Returns {changed, skipped, matched}.
      */
-    public Map<String, Object> updateMatching(User by, String qid, Map<String, String> f, String action, Instant until, String ip) {
+    public Map<String, Object> updateMatching(User by, String qid, Map<String, String> f, String action, Instant until, String ip) { return updateMatching(by, qid, f, action, until, null, ip); }
+
+    /** Run review Q13: with the reason items are deferred for. */
+    public Map<String, Object> updateMatching(User by, String qid, Map<String, String> f, String action, Instant until, String reason, String ip) {
         cr.require(by, "queues.work", "change work items");
         List<Object> ids = matchingIds(by, qid, f);
         int changed = 0, skipped = 0;
         for (int i = 0; i < ids.size(); i += 1000) {
-            Map<String, Object> r = updateItems(by, qid, ids.subList(i, Math.min(ids.size(), i + 1000)), action, until, null, false);
+            Map<String, Object> r = updateItems(by, qid, ids.subList(i, Math.min(ids.size(), i + 1000)), action, until, null, false, reason);
             changed += ((Number) r.get("changed")).intValue(); skipped += ((Number) r.get("skipped")).intValue();
         }
         Map<String, Object> detail = new LinkedHashMap<>(Map.of("matched", ids.size(), "changed", changed, "filter", new TreeMap<>(f)));
@@ -1423,7 +1471,10 @@ public final class Platform {
      */
     public Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, Instant until, String ip) { return updateItems(by, qid, ids, action, until, ip, true); }
 
-    Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, Instant until, String ip, boolean audited) {
+    Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, Instant until, String ip, boolean audited) { return updateItems(by, qid, ids, action, until, ip, audited, null); }
+
+    /** Run review Q13: a defer says why (one of the queue's defer reasons, or any text for Other). */
+    public Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, Instant until, String ip, boolean audited, String reason) {
         cr.require(by, "queues.work", "change work items");
         int asked = ids == null ? 0 : ids.size();
         // run review Q1: what changed, and how many were left as they were (in progress, or done)
@@ -1431,15 +1482,19 @@ public final class Platform {
         requireQueue(by, qid, "process", "change work items in this queue");
         String to = switch (action) { case "retry" -> "new"; case "defer" -> "deferred"; default -> throw new OoaException("CR.BAD_INPUT", "Use retry, defer or delete"); };
         Instant deferUntil = to.equals("deferred") ? until : null;
+        String why = to.equals("deferred") && reason != null && !reason.isBlank() ? reason.strip().substring(0, Math.min(200, reason.strip().length())) : null;
         int n = 0;
         for (Object o : ids == null ? List.of() : ids) {
-            int one = db.update("UPDATE queue_items SET status = ?, attempts = CASE WHEN ? = 'new' THEN 0 ELSE attempts END, defer_until = ?, updated = ?, updated_by = ? WHERE id = ? AND queue_id = ? AND status IN ('failed', 'deferred', 'new', 'retry')",
-                    to, to, deferUntil, now(), by.username(), String.valueOf(o), qid);
-            if (one == 1) itemEvent(String.valueOf(o), qid, by.username(), action.equals("retry") ? "retried" : "deferred", deferUntil == null ? null : "until " + deferUntil);   // run review Q9
+            // a retried item starts afresh (its reason goes); a deferred one keeps why
+            int one = db.update("UPDATE queue_items SET status = ?, attempts = CASE WHEN ? = 'new' THEN 0 ELSE attempts END, defer_until = ?, updated = ?, updated_by = ?, reason = ? WHERE id = ? AND queue_id = ? AND status IN ('failed', 'deferred', 'new', 'retry')",
+                    to, to, deferUntil, now(), by.username(), why, String.valueOf(o), qid);
+            if (one == 1) itemEvent(String.valueOf(o), qid, by.username(), action.equals("retry") ? "retried" : "deferred",
+                    deferUntil == null && why == null ? null : ((deferUntil == null ? "" : "until " + deferUntil) + (why == null ? "" : (deferUntil == null ? "" : "; ") + why)));   // run review Q9
             n += one;
         }
         Map<String, Object> detail = new LinkedHashMap<>(Map.of("count", n));
         if (deferUntil != null) detail.put("until", deferUntil.toString());
+        if (why != null) detail.put("reason", why);
         if (audited) cr.audit.record(by.username(), "queue.items_" + action, "queue", qid, detail, "ok", ip);
         return Map.of("changed", n, "skipped", asked - n);
     }
@@ -1561,7 +1616,8 @@ public final class Platform {
     }
 
     // members: owners manage the queue, participants add and change items, consumers process them (their runs work it)
-    static final Set<String> MEMBER_ROLES = Set.of("owner", "participant", "consumer");
+    // run review Q11: deleting items is a right of its own (owners, and members given "remover")
+    static final Set<String> MEMBER_ROLES = Set.of("owner", "participant", "consumer", "remover");
 
     List<String> memberRoles(User u, String qid) {
         List<String> out = new ArrayList<>();
@@ -1587,14 +1643,22 @@ public final class Platform {
             case "view" -> !mine.isEmpty();
             case "add" -> mine.contains("participant");
             case "process" -> mine.contains("consumer");
+            case "delete" -> mine.contains("remover");
             default -> false;
         };
+    }
+
+    /** Run review Q11: what the person may do in a queue, so the page shows only those actions. */
+    public List<String> queueRights(User u, String qid) {
+        List<String> out = new ArrayList<>();
+        for (String need : List.of("view", "add", "process", "delete", "manage")) if (queueAllows(u, qid, need)) out.add(need);
+        return out;
     }
 
     public void requireQueue(User u, String qid, String need, String what) {
         if (db.one("SELECT id FROM queues WHERE id = ?", qid) == null) throw notFound("Queue");
         if (!queueAllows(u, qid, need)) throw new OoaException("CR.FORBIDDEN", "You do not have permission to " + what,
-                "Ask an owner of the queue to add you as " + (need.equals("add") ? "a participant" : need.equals("process") ? "a consumer" : "an owner") + ".");
+                "Ask an owner of the queue to add you as " + (need.equals("add") ? "a participant" : need.equals("process") ? "a consumer" : need.equals("delete") ? "a member who deletes items" : "an owner") + ".");
     }
 
     /** One queue with its counts, model and members. */
@@ -1606,6 +1670,9 @@ public final class Platform {
         m.put("model", m.get("model_id") == null ? null : Map.of("id", m.get("model_id"), "fields", modelFields((String) m.get("model_id"))));
         m.put("members", db.query("SELECT principal, member_role, updated, updated_by FROM queue_members WHERE queue_id = ? ORDER BY member_role, principal", qid));
         m.put("my_roles", memberRoles(by, qid));
+        m.put("rights", queueRights(by, qid));   // run review Q11
+        m.put("exception_reasons", reasons(m.get("exception_reasons")));   // run review Q13
+        m.put("defer_reasons", reasons(m.get("defer_reasons")));
         return m;
     }
 
@@ -1617,7 +1684,7 @@ public final class Platform {
         for (Object o : members == null ? List.of() : members) {
             if (!(o instanceof Map<?, ?> mm)) throw new OoaException("CR.BAD_INPUT", "Each member is {principal, role}");
             String principal = String.valueOf(mm.get("principal")), role = String.valueOf(mm.get("role"));
-            if (!MEMBER_ROLES.contains(role)) throw new OoaException("CR.BAD_INPUT", "Member roles are owner, participant and consumer");
+            if (!MEMBER_ROLES.contains(role)) throw new OoaException("CR.BAD_INPUT", "Member roles are owner, participant, consumer and remover");
             cr.teams.checkPrincipal(principal);
             clean.add(new String[]{principal, role});
         }
@@ -1775,7 +1842,7 @@ public final class Platform {
     /** Deletes items that are not being worked on; returns how many went. */
     public int deleteItems(User by, String qid, List<Object> ids, String ip) {
         cr.require(by, "queues.work", "delete work items");
-        requireQueue(by, qid, "add", "delete work items in this queue");
+        requireQueue(by, qid, "delete", "delete work items in this queue");   // run review Q11
         int n = 0;
         for (Object o : ids == null ? List.of() : ids) n += db.update("DELETE FROM queue_items WHERE id = ? AND queue_id = ? AND status <> 'in_progress'", String.valueOf(o), qid);
         cr.audit.record(by.username(), "queue.items_delete", "queue", qid, Map.of("count", n), "ok", ip);
@@ -1864,7 +1931,7 @@ public final class Platform {
         List<Object> p = new ArrayList<>(List.of(qid));
         String where = " WHERE queue_id = ?";
         if (status != null && !status.isBlank()) { where += " AND status = ?"; p.add(status); }
-        if (q != null && !q.isBlank()) { where += " AND (LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(data) LIKE ?)"; String like = "%" + q.toLowerCase(Locale.ROOT) + "%"; p.add(like); p.add(like); }
+        if (q != null && !q.isBlank()) { where += " AND (LOWER(COALESCE(reference, '')) LIKE ? ESCAPE '!' OR LOWER(data) LIKE ? ESCAPE '!')"; String like = likeAny(q); p.add(like); p.add(like); }
         where += QueueTools.tagFilter("tags", QueueTools.tags(tag), p);
         List<Map<String, Object>> rows = db.query("SELECT * FROM queue_items" +
                 where + " ORDER BY created, id LIMIT " + (EXPORT_MAX + 1), p.toArray());
@@ -1880,7 +1947,7 @@ public final class Platform {
             if (model == null) for (String k : d.keySet()) if (!fields.contains(k)) fields.add(k);
         }
         StringBuilder sb = new StringBuilder();
-        List<String> cols = List.of("id", "reference", "priority", "status", "attempts", "created", "finished", "defer_until", "run_id", "device_id", "tags", "error_kind", "error", "moved_from");
+        List<String> cols = List.of("id", "reference", "priority", "status", "attempts", "created", "finished", "defer_until", "run_id", "device_id", "tags", "error_kind", "error", "moved_from", "reason");
         List<String> head = new ArrayList<>(cols);
         // a data field named like a column is written as data.<name>, so no two columns share a heading
         for (String f : fields) head.add(cols.contains(f) ? "data." + f : f);
@@ -1911,7 +1978,7 @@ public final class Platform {
         Map<String, Object> def = new LinkedHashMap<>();
         def.put("format", "ooa.queue"); def.put("format_version", 1); def.put("exported_at", now().toString()); def.put("exported_by", by.username());
         Map<String, Object> settings = new LinkedHashMap<>();
-        for (String k : List.of("name", "description", "bot_path", "sla_minutes", "max_attempts", "retry_delay_seconds", "retry_doubling", "retry_max_delay_seconds", "sla_pause_deferred", "max_runners", "share_weight", "window_from", "window_to", "time_zone", "deadline_minutes")) settings.put(k, q.get(k));
+        for (String k : List.of("name", "description", "bot_path", "sla_minutes", "max_attempts", "retry_delay_seconds", "retry_doubling", "retry_max_delay_seconds", "sla_pause_deferred", "max_runners", "share_weight", "window_from", "window_to", "time_zone", "deadline_minutes", "exception_reasons", "defer_reasons")) settings.put(k, q.get(k));
         // the dead-letter queue by its name (ids differ between Command Centers)
         Map<String, Object> dead = q.get("dead_letter_queue") == null ? null : db.one("SELECT name FROM queues WHERE id = ?", q.get("dead_letter_queue"));
         settings.put("dead_letter_queue_name", dead == null ? null : dead.get("name"));

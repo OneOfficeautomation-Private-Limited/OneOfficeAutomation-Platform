@@ -150,7 +150,7 @@ class RunReviewDefectsTest {
         // Q6: the export follows the filters, has the run, tags and error columns, and keeps formulas as text
         Map<String, Object> all = cr.platform.exportCsv(admin, q, null, null, null, null);
         String csv = (String) all.get("csv");
-        assertTrue(csv.lines().findFirst().orElse("").startsWith("id,reference,priority,status,attempts,created,finished,defer_until,run_id,device_id,tags,error_kind,error,moved_from,n"), csv);
+        assertTrue(csv.lines().findFirst().orElse("").startsWith("id,reference,priority,status,attempts,created,finished,defer_until,run_id,device_id,tags,error_kind,error,moved_from,reason,n"), csv);
         assertEquals(4, all.get("rows"));
         assertEquals(Boolean.FALSE, all.get("cut"));
         assertTrue(csv.contains("'=HYPERLINK(1)"), csv);

@@ -40,7 +40,7 @@ describe("run review batch 3c", () => {
     fireEvent.click(within(view).getByRole("button", { name: "Select all 250 that match" }));
     expect(within(view).getByText("All 250 matching items selected")).toBeTruthy();
     await act(async () => { fireEvent.click(within(view).getByRole("button", { name: "Retry" })); });
-    expect(itemsActionMatching).toHaveBeenCalledWith("q1", "retry", expect.objectContaining({ error_kind: "system", sla: "overdue" }), undefined);
+    expect(itemsActionMatching).toHaveBeenCalledWith("q1", "retry", expect.objectContaining({ error_kind: "system", sla: "overdue" }), undefined, undefined);
     expect(onNotice).toHaveBeenCalledWith(expect.stringMatching(/^Retrying 240 of 250 items; 10 were/));
 
     // Q9: an item's history

@@ -265,7 +265,7 @@ public final class EnvironmentLocks {
 
     /** Every lock held, oldest first, with whether its lease ran out. */
     public List<Map<String, Object>> list(User by) {
-        cr.require(by, "devices.view", "see environment locks");
+        cr.require(by, "locks.view", "see environment locks");   // run review R31
         Instant now = now();
         Map<String, List<Map<String, Object>>> waiting = new HashMap<>();
         for (Map<String, Object> w : db.query("SELECT lock_key, run_id, bot_path, device_name, since FROM lock_waiters ORDER BY since")) waiting.computeIfAbsent((String) w.get("lock_key"), k -> new ArrayList<>()).add(w);
@@ -294,7 +294,7 @@ public final class EnvironmentLocks {
      * holders now, who waits, and its last holder. Filters: q (name), state (held | free | waiting).
      */
     public List<Map<String, Object>> catalogue(User by, Map<String, String> f) {
-        cr.require(by, "devices.view", "see environment locks");
+        cr.require(by, "locks.view", "see environment locks");   // run review R31
         Map<String, Map<String, Object>> byKey = new TreeMap<>();
         for (Map<String, Object> d : db.query("SELECT * FROM lock_definitions ORDER BY name")) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -373,14 +373,19 @@ public final class EnvironmentLocks {
     }
 
     /** An administrator gives back a lock, whoever holds it (audited with the run that held it). */
-    public Map<String, Object> adminRelease(User by, String name, String ip) {
+    public Map<String, Object> adminRelease(User by, String name, String ip) { return adminRelease(by, name, null, ip); }
+
+    /** Run review R30: with the reason the person gave, kept in the audit trail. */
+    public Map<String, Object> adminRelease(User by, String name, String reason, String ip) {
         cr.require(by, "locks.manage", "release environment locks");
         String n = name(name);
         Map<String, Object> row = db.one("SELECT run_id, name, bot_path, note FROM environment_locks WHERE lock_key = ?", key(n));
         if (row == null) throw notFound("Lock " + n);
         int done = db.update("DELETE FROM environment_locks WHERE lock_key = ? AND run_id = ?", key(n), row.get("run_id"));
         if (done > 0) remember(n, (String) row.get("run_id"), row);
-        cr.audit.record(by.username(), "lock.release", "lock", (String) row.get("name"), Map.of("run", String.valueOf(row.get("run_id")), "by_person", true), done > 0 ? "ok" : "not_found", ip);
+        Map<String, Object> detail = new LinkedHashMap<>(Map.of("run", String.valueOf(row.get("run_id")), "by_person", true));
+        if (reason != null && !reason.isBlank()) detail.put("reason", reason.strip());
+        cr.audit.record(by.username(), "lock.release", "lock", (String) row.get("name"), detail, done > 0 ? "ok" : "not_found", ip);
         return Map.of("released", done > 0);
     }
 }

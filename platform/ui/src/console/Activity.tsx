@@ -484,8 +484,8 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
                   // run review R8: a click sorts by the column (on the server, kept in the address); again: the other way
                   const on = f.sort?.replace(/^-/, "") === c.key, desc = on && f.sort!.startsWith("-");
                   return <th key={c.key} scope="col" className={cls} aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
-                    <button type="button" className="cc-sort" title={"Sort by " + c.label.toLowerCase()} onClick={() => list.set({ sort: on && !desc ? "-" + c.key : on ? "" : c.key, page: "" })}>
-                      {c.label}{on ? (desc ? " ▼" : " ▲") : ""}</button></th>;
+                    <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + c.label.toLowerCase()} onClick={() => list.set({ sort: on && !desc ? "-" + c.key : on ? "" : c.key, page: "" })}>
+                      {c.label}</button></th>;
                 })}
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>
               </tr></thead>

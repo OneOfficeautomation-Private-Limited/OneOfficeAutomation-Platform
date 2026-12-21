@@ -225,14 +225,36 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
   const submit = (outcome: string) => {
     if (outcome !== "rejected" && missing.length) { setError("Fill in: " + missing.join(", ")); return; }
     if (outcome === "rejected" && t.reason_required && !comment.trim()) { setError("Say why you reject it: this approval asks for a reason."); return; }
+    if (t.on_behalf_of && !comment.trim()) { setError("Say why you act on this task for them."); return; }
     api.completeTask(t.id, outcome, answers, comment).then(() => onDone((OUTCOME[outcome] ?? "Done") + ": " + t.title + "."), (e) => setError(message(e)));
   };
   const claim = (release: boolean) => api.claimTask(t.id, release).then(() => onDone(release ? "Gave back " + t.title + "." : "Took " + t.title + ": others no longer see it as open."), (e) => setError(message(e)));
   // run review Q18: forward to another person or role, with a reason; Q21: what happened to the task
   const [fwd, setFwd] = useState<{ to: string; reason: string } | null>(null);
   const [history, setHistory] = useState<TaskEvent[] | null>(null);
+  // run review Q24: a shared task is taken when opened (its step may say not), and the panel says who else has it open
+  const [others, setOthers] = useState<string[]>([]);
+  const took = useRef(false);
+  const [taken, setTaken] = useState(false);
+  useEffect(() => {
+    if (took.current || !t.take_on_open || !act || t.status !== "open" || t.on_behalf_of) return;
+    took.current = true;
+    api.claimTask(t.id).then(() => setTaken(true), () => { /* someone took it first: the list says so on refresh */ });
+  }, [api, t, act]);
+  useEffect(() => {
+    let live = true;
+    const look = () => Promise.resolve().then(() => api.lookAtTask(t.id)).then((o) => { if (live) setOthers(o); }, () => { /* seen by others: optional */ });
+    look(); const i = setInterval(look, 30_000);
+    return () => { live = false; clearInterval(i); };
+  }, [api, t.id]);
   const forward = () => fwd && api.forwardTask(t.id, fwd.to.trim(), fwd.reason.trim()).then(() => onDone("Forwarded " + t.title + " to " + fwd.to.trim() + "."), (e) => setError(message(e)));
+  // run review Q23: the data with the form's labels; the server leaves out internal keys and masks sensitive fields
+  const labelOf = new Map((t.form?.fields ?? []).filter((x) => x.id).map((x) => [x.id, x]));
   const data = Object.entries(t.data ?? {});
+  const shown = (k: string, v: unknown) => { const x = labelOf.get(k);
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (x?.type === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) return new Date(v.length === 10 ? v + "T00:00:00" : v).toLocaleDateString();
+    return typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? ""); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
@@ -259,12 +281,15 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
         {t.description && <p>{t.description}</p>}
         {data.length > 0 && <section aria-label={t.kind === "approval" ? "What to decide" : "Workflow data"}>
           <h3 className="cc-au-sec">{t.kind === "approval" ? "What to decide" : "Workflow data"}</h3>
-          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{typeof v === "object" ? JSON.stringify(v) : String(v)}</td></tr>)}</tbody></table>
+          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row" title={k}>{labelOf.get(k)?.label || k}</th><td>{shown(k, v)}</td></tr>)}</tbody></table>
         </section>}
         {fields.length > 0 && <div className="cc-taskform" role="group" aria-label="Form">
           {fields.map((x) => <FormField key={x.id || x.label} field={x} value={answers[x.id]} disabled={!act || readOnly} onChange={(v) => setAnswers({ ...answers, [x.id]: v })} />)}
         </div>}
-        {act && t.kind !== "notification" && <Field label={t.kind === "approval" && t.reason_required ? "Comment (needed when you reject)" : "Comment (optional)"}>{(id) => <TextArea id={id} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>}
+        {t.on_behalf_of && act && <p className="st-alert" role="note">This task is {assigneeText(t.on_behalf_of).replace(/^(Everyone|Role) /, (m) => m.toLowerCase())}'s. You act on their behalf: say why in the comment; the record says so.</p>}
+        {others.length > 0 && <p className="cc-none" role="status">Also open for {others.join(", ")}.</p>}
+        {taken && <p className="cc-none" role="status">You took this task when you opened it, so others see it is being worked on. Give back to let them have it.</p>}
+        {act && t.kind !== "notification" && <Field label={t.on_behalf_of ? "Why you act for them (needed)" : t.kind === "approval" && t.reason_required ? "Comment (needed when you reject)" : "Comment (optional)"}>{(id) => <TextArea id={id} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>}
         {act && t.status === "open" && t.kind !== "notification" && <p className="cc-none">Take it first if others share this task: they then see it as being worked on.</p>}
         {fwd && <div className="cc-grid2" role="group" aria-label="Forward">
           <Field label="To (user name, or role:name)">{(id) => <TextInput id={id} value={fwd.to} onChange={(e) => setFwd({ ...fwd, to: e.target.value })} />}</Field>
@@ -277,8 +302,8 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
         </section>
       </div>
       {act && <div className="cc-run-foot">
-        {t.status === "open" && t.kind !== "notification" && <Button kind="secondary" onClick={() => claim(false)}>Take it</Button>}
-        {t.status === "claimed" && <Button kind="secondary" onClick={() => claim(true)}>Give back</Button>}
+        {t.status === "open" && !taken && t.kind !== "notification" && <Button kind="secondary" onClick={() => claim(false)}>Take it</Button>}
+        {(t.status === "claimed" || taken) && <Button kind="secondary" onClick={() => claim(true)}>Give back</Button>}
         {!fwd && t.kind !== "notification" && <Button kind="secondary" onClick={() => setFwd({ to: "", reason: "" })}>Forward…</Button>}
         <span className="ov-fill" />
         {t.kind === "approval" ? <><Button kind="danger" onClick={() => submit("rejected")}>{t.reject_label || "Reject"}</Button><Button kind="primary" onClick={() => submit("approved")}>{t.approve_label || "Approve"}</Button></>

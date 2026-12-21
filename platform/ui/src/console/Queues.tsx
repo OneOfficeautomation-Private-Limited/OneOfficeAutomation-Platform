@@ -20,7 +20,10 @@ const STATUS: [string, string][] = [["new", "New"], ["in_progress", "In progress
 const statusName = (s: string) => STATUS.find(([k]) => k === s)?.[1] ?? s;
 const agentName = (p?: string | null) => p ? p.split("/").pop()!.replace(/\.flow\.json$/, "") : "Not chosen";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const MEMBER_ROLES: Record<string, string> = { owner: "Owner (manages the queue)", participant: "Participant (adds and changes items)", consumer: "Consumer (processes the items)" };
+const MEMBER_ROLES: Record<string, string> = { owner: "Owner (manages the queue)", participant: "Participant (adds and changes items)", consumer: "Consumer (processes the items)",
+  remover: "Remover (deletes items)" };
+/** Run review Q13: a queue's reasons, as a list (the server sends a list; an export may hold one per line). */
+const reasonsOf = (v?: string[] | string | null) => Array.isArray(v) ? v : (v ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
 const KIND: Record<string, string> = { business: "Business", system: "System" };
 const waiting = (q: WorkQueue) => (q.counts.new ?? 0) + (q.counts.retry ?? 0);
 const parsed = (v: unknown) => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return v; } };
@@ -39,6 +42,7 @@ const ITEM_GROUPS: GroupChoice<WorkItem>[] = [
   { key: "status", label: "Status", value: (it) => statusName(it.status) },
   { key: "tag", label: "Tag", value: (it) => (it.tags ?? []).join(", ") },
   { key: "attempts", label: "Attempts", value: (it) => String(it.attempts) },
+  { key: "reason", label: "Reason", value: (it) => it.reason ?? "" },
 ];
 
 const HELP: HelpTopic = { title: "Work queues",
@@ -90,7 +94,7 @@ const HELP_QUEUE: HelpTopic = { title: "Work queue",
     { name: "Export CSV", text: "Saves the items, or only those of the chosen status, as a CSV file." },
     { name: "Details", text: "The queue's agent, runner pool, attempts, service level, processing, item model and whether item data is encrypted. Edit "
       + "settings changes them." },
-    { name: "Members", text: "Who may use the queue: owners manage it, participants add and change items, consumers process them. With no members, everyone "
+    { name: "Members", text: "Who may use the queue: owners manage it, participants add and change items, consumers process them, removers delete items. With no members, everyone "
       + "whose role allows it can use it." },
     { name: "Export definition", text: "Saves the queue's settings, model, members and waiting items as a file that Import queue reads, here or on another "
       + "One CommandCenter." },
@@ -212,7 +216,8 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
     sla: x?.sla_minutes ? String(x.sla_minutes) : "", attempts: String(x?.max_attempts ?? 2),
     wait: x?.retry_delay_seconds ? String(x.retry_delay_seconds) : "", longest: x?.retry_max_delay_seconds ? String(x.retry_max_delay_seconds) : "", dead: x?.dead_letter_queue ?? "",
     maxRunners: x?.max_runners ? String(x.max_runners) : "", share: x?.share_weight ? String(x.share_weight) : "", from: x?.window_from ?? "", to: x?.window_to ?? "", zone: x?.time_zone ?? "",
-    deadline: x?.deadline_minutes ? String(x.deadline_minutes) : "" });
+    deadline: x?.deadline_minutes ? String(x.deadline_minutes) : "",
+    exReasons: reasonsOf(x?.exception_reasons).join("\n"), deferReasons: reasonsOf(x?.defer_reasons).join("\n") });
   const [doubling, setDoubling] = useState(!!x?.retry_doubling);
   const [pauseDeferred, setPauseDeferred] = useState(!!x?.sla_pause_deferred);
   const [encrypt, setEncrypt] = useState(!!x?.encrypt_data);
@@ -223,7 +228,7 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
     sla_minutes: v.sla ? Number(v.sla) : null, max_attempts: Number(v.attempts), model_id: v.model || null, encrypt_data: encrypt,
     retry_delay_seconds: v.wait ? Number(v.wait) : 0, retry_doubling: doubling, retry_max_delay_seconds: v.longest ? Number(v.longest) : null, dead_letter_queue: v.dead || null, sla_pause_deferred: pauseDeferred,
     max_runners: v.maxRunners ? Number(v.maxRunners) : null, share_weight: v.share ? Number(v.share) : null, window_from: v.from || null, window_to: v.to || null, time_zone: v.zone.trim() || null,
-    deadline_minutes: v.deadline ? Number(v.deadline) : null }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
+    deadline_minutes: v.deadline ? Number(v.deadline) : null, exception_reasons: reasonsOf(v.exReasons), defer_reasons: reasonsOf(v.deferReasons) }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
   return (
     <Dialog open title={x ? "Work queue " + x.name : "Create work queue"} width={620} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!v.name.trim()} onClick={submit}>{x ? "Save changes" : "Create work queue"}</Button></>}>
@@ -262,6 +267,11 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
         <span className="cc-switch-track" aria-hidden="true" />Double the wait each time</label>
       <Field label="Move items that fail for good to" hint="A dead-letter queue: the item keeps its error and says where it came from; fix it there and move it back">
         {(id) => <Select id={id} value={v.dead} onChange={set("dead")} options={[{ value: "", label: "Keep them here" }, ...queues.filter((q) => q.id !== x?.id).map((q) => ({ value: q.id, label: q.name }))]} />}</Field>
+      {/* run review Q13: the reasons people and agents choose from (Other always stays open) */}
+      <div className="cc-grid2">
+        <Field label="Exception reasons (one per line)" hint="Agents give one when an item fails; filter and group by it">{(id) => <TextArea id={id} rows={3} value={v.exReasons} placeholder={"Missing document\nAmount over limit"} onChange={(e) => setV({ ...v, exReasons: e.target.value })} />}</Field>
+        <Field label="Defer reasons (one per line)" hint="Chosen when deferring items; Other is always offered">{(id) => <TextArea id={id} rows={3} value={v.deferReasons} placeholder={"Waiting for the customer\nSystem closed"} onChange={(e) => setV({ ...v, deferReasons: e.target.value })} />}</Field>
+      </div>
       <label className="cc-switch"><input type="checkbox" role="switch" aria-label="Encrypt item data" checked={encrypt} onChange={(e) => setEncrypt(e.target.checked)} />
         <span className="cc-switch-track" aria-hidden="true" />Encrypt item data</label>
       <p className="cc-list-hint">Encrypted items are kept in the database with the credential vault's key and shown only to people and agents allowed to see the queue; searching their data no longer finds them.</p>
@@ -279,13 +289,13 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
   const [items, setItems] = useState<{ items: WorkItem[]; total: number } | null>(null);
   const [tab, setTab] = useState<"items" | "details" | "members">("items");
   // the items' filters, grouping and page, kept while the queue is open (the address keeps the queues list's own)
-  const filters = useListState({ page: "queues", keys: ["status", "q", "tag", "group", "page", "sort", "kind", "sla", "from", "to"], text: ["q", "tag"], active: false });
+  const filters = useListState({ page: "queues", keys: ["status", "q", "tag", "group", "page", "sort", "kind", "sla", "from", "to", "reason"], text: ["q", "tag"], active: false });
   const { status, q: search, tag } = filters.values;
   // run review Q8: sort and the extra filters, run on the server; Q7: an action on every matching item, not only this page
   const sort = filters.values.sort ?? "";
-  const extra = { sort, error_kind: filters.values.kind ?? "", sla: filters.values.sla ?? "", created_from: filters.values.from ?? "", created_to: filters.values.to ?? "" };
+  const extra = { sort, error_kind: filters.values.kind ?? "", sla: filters.values.sla ?? "", created_from: filters.values.from ?? "", created_to: filters.values.to ?? "", reason: filters.values.reason ?? "" };
   const extraKey = JSON.stringify(extra);
-  const filter = { status: status ?? "", q: (search ?? "").trim(), tag: (tag ?? "").trim(), error_kind: extra.error_kind, sla: extra.sla, created_from: extra.created_from, created_to: extra.created_to };
+  const filter = { status: status ?? "", q: (search ?? "").trim(), tag: (tag ?? "").trim(), error_kind: extra.error_kind, sla: extra.sla, created_from: extra.created_from, created_to: extra.created_to, reason: extra.reason };
   const [allMatching, setAllMatching] = useState(false);
   const [history, setHistory] = useState<string | null>(null);
   const setStatus = (v: string) => filters.set({ status: v });
@@ -314,21 +324,23 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
     setSelected([]); setAllMatching(false); setSub(null); load();
   }, (e) => setError(message(e)));
   /** Run review Q7: retry, defer or delete — the ticked items, or every item matching the filters. */
-  const many = (action: "retry" | "defer" | "delete", verb: string, why: string, until?: string) => allMatching
-    ? bulk(() => api.itemsActionMatching(id, action, filter, until), verb, items?.total ?? 0, why)
-    : bulk(() => api.itemsAction(id, action, selected, until), verb, selected.length, why);
+  const many = (action: "retry" | "defer" | "delete", verb: string, why: string, until?: string, reason?: string) => allMatching
+    ? bulk(() => api.itemsActionMatching(id, action, filter, until, reason), verb, items?.total ?? 0, why)
+    : bulk(() => api.itemsAction(id, action, selected, until, reason), verb, selected.length, why);
   const chosen = allMatching ? items?.total ?? 0 : selected.length;
   const sortBy = (k: string) => filters.set({ sort: sort === k ? "-" + k : sort === "-" + k ? "" : k });
   const sortHead = (k: string, label: string, cls?: string) => <th scope="col" className={cls} aria-sort={sort === k ? "ascending" : sort === "-" + k ? "descending" : "none"}>
-    <button type="button" className="cc-sort" onClick={() => sortBy(k)}>{label}{sort === k ? " ▲" : sort === "-" + k ? " ▼" : ""}</button></th>;
+    <button type="button" className="cc-sort" data-dir={sort === k ? "asc" : sort === "-" + k ? "desc" : undefined} onClick={() => sortBy(k)}>{label}</button></th>;
   const close = <CloseView onClick={onClose} to="the work queues" />;
   if (!x) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label="Work queue"><div className="cc-agent-head"><h1>Work queue</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
-  const work = can("queues.work"), manage = can("queues.manage");
+  // run review Q11: only the actions the person's place in the queue allows (a queue without members follows the roles)
+  const has = (r: string) => !x.rights || x.rights.includes(r);
+  const work = can("queues.work") && has("process"), adds = can("queues.work") && has("add"), removes = can("queues.work") && has("delete"), manage = can("queues.manage") && has("manage");
   const total = Object.values(x.counts).reduce((n, v) => n + (v ?? 0), 0);
   const open = (it: WorkItem) => setSub(it.status === "review" && work ? { validate: it } : { item: it.id });
   const more = [...(manage ? [{ key: "edit", label: "Edit settings", onSelect: () => onEdit(x) }] : []),
-    ...(work ? [{ key: "purge", label: "Delete finished items…", onSelect: () => setSub("purge") }] : []),
+    ...(removes ? [{ key: "purge", label: "Delete finished items…", onSelect: () => setSub("purge") }] : []),
     { key: "export", label: "Export definition", onSelect: () => { api.exportQueue(x.id, true).then((d) => save(x.name.replace(/[^A-Za-z0-9_.-]+/g, "_") + ".ooaqueue.json", JSON.stringify(d, null, 2), "application/json"), (e) => setError(message(e))); } },
     ...(manage ? [{ key: "delete", label: "Delete queue…", separatorBefore: true, onSelect: () => setConfirm(true) }] : [])];
   const itemMenu = (it: WorkItem) => [{ key: "open", label: it.status === "review" && work ? "Validate" : "Open", onSelect: () => open(it) },
@@ -336,7 +348,7 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
     { key: "history", label: "History", onSelect: () => setHistory(it.id) },
     ...(it.run_id ? [{ key: "run", label: "Open run", onSelect: () => { location.hash = "#/activity?run=" + encodeURIComponent(it.run_id!); } }] : []),
     // run review Q5: a dead-letter item goes back to the queue it came from
-    ...(work && it.moved_from ? [{ key: "back", label: "Move back to " + queueName(it.moved_from), onSelect: () => { moveBack([it]); } }] : []),
+    ...(adds && it.moved_from ? [{ key: "back", label: "Move back to " + queueName(it.moved_from), onSelect: () => { moveBack([it]); } }] : []),
     ...(work && ["failed", "deferred"].includes(it.status) ? [{ key: "retry", label: "Retry", onSelect: () => { act(() => api.itemsAction(x.id, "retry", [it.id]), "Retrying " + (it.reference || it.id) + "."); } }] : []),
     ...(work && it.status === "in_progress" ? [{ key: "unlock", label: "Unlock", onSelect: () => { unlock([it.id]); } }] : [])];
   /** Run review Q5: moves items back to the queues they came from (each to its own). */
@@ -368,7 +380,7 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
           {x.overdue ? <> · <span className="cc-risk">{x.overdue} past it</span></> : null}</span>
         <span className="ov-fill" />
         {work && <Button kind="secondary" onClick={() => act(() => api.setProcessing(x.id, !x.processing), (x.processing ? "Stopped " : "Started ") + x.name + ".")}>{x.processing ? "Stop processing" : "Start processing"}</Button>}
-        {work && <Button kind="primary" onClick={() => setSub("add")}>Add items</Button>}
+        {adds && <Button kind="primary" onClick={() => setSub("add")}>Add items</Button>}
         <RowMenu label={"More for " + x.name} items={more} />
         {close}
       </div>
@@ -395,6 +407,8 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
               options={[{ value: "", label: "Exception: Any" }, ...Object.entries(KIND).map(([value, label]) => ({ value, label: "Exception: " + label }))]} />
             {x.sla_minutes ? <Select aria-label="Service level" searchable={false} value={filters.values.sla ?? ""} onChange={(e) => filters.set({ sla: e.target.value })}
               options={[{ value: "", label: "Service level: Any" }, { value: "at_risk", label: "Service level: At risk" }, { value: "overdue", label: "Service level: Past it" }]} /> : null}
+            {(reasonsOf(x.exception_reasons).length > 0 || reasonsOf(x.defer_reasons).length > 0) && <Select aria-label="Reason" value={filters.values.reason ?? ""} onChange={(e) => filters.set({ reason: e.target.value })}
+              options={[{ value: "", label: "Reason: Any" }, ...[...new Set([...reasonsOf(x.exception_reasons), ...reasonsOf(x.defer_reasons)])].map((r) => ({ value: r, label: "Reason: " + r }))]} />}
             <TextInput type="date" aria-label="Added from" title="Added from" value={filters.values.from ?? ""} onChange={(e) => filters.set({ from: e.target.value })} />
             <TextInput type="date" aria-label="Added until" title="Added until" value={filters.values.to ?? ""} onChange={(e) => filters.set({ to: e.target.value })} />
           </div>
@@ -409,22 +423,19 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
           <strong>{allMatching ? "All " + chosen.toLocaleString() + " matching items selected" : selected.length + " selected"}</strong>
           {!allMatching && items && items.total > items.items.length && items.items.every((i) => selected.includes(i.id)) &&
             <button type="button" className="st-link" onClick={() => setAllMatching(true)}>Select all {items.total.toLocaleString()} that match</button>}
-          {work && allMatching && <>
+          {work && <>
             <Button kind="secondary" onClick={() => many("retry", "Retrying", "not failed, deferred or waiting")}>Retry</Button>
             <Button kind="secondary" onClick={() => setSub("defer")}>Defer</Button>
-            <Button kind="danger" onClick={() => setSub("delete")}>Delete</Button>
+            {!allMatching && <Button kind="secondary" onClick={() => unlock(selected)}>Unlock</Button>}
           </>}
-          {work && !allMatching && <>
-            <Button kind="secondary" onClick={() => many("retry", "Retrying", "not failed, deferred or waiting")}>Retry</Button>
-            <Button kind="secondary" onClick={() => setSub("defer")}>Defer</Button>
-            <Button kind="secondary" onClick={() => unlock(selected)}>Unlock</Button>
+          {adds && !allMatching && <>
             <Button kind="secondary" onClick={() => setSub("tags")}>Tags…</Button>
             <Button kind="secondary" onClick={() => setSub("change")}>Change…</Button>
             <Button kind="secondary" onClick={() => setSub({ move: false })}>Copy to…</Button>
             {(items?.items ?? []).some((it) => selected.includes(it.id) && it.moved_from) && <Button kind="secondary" onClick={() => { moveBack((items?.items ?? []).filter((it) => selected.includes(it.id))); }}>Move back</Button>}
             <Button kind="secondary" onClick={() => setSub({ move: true })}>Move to…</Button>
-            <Button kind="danger" onClick={() => setSub("delete")}>Delete</Button>
           </>}
+          {removes && <Button kind="danger" onClick={() => setSub("delete")}>Delete</Button>}
           <Button kind="plain" onClick={() => { setSelected([]); setAllMatching(false); }}>Clear selection</Button>
         </div>}
         <FilterSummary table="Work items" shown={items?.total ?? null} total={total} noun={["item", "items"]} onClear={() => filters.reset(["group"])}
@@ -444,7 +455,7 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
                   <td>{statusPill(it)}</td>
                   <td className="cc-num">{it.attempts}</td><td className="cc-num">{it.priority}</td><td>{when(it.created)}{it.deadline ? <span className="cc-none" title="Deadline"> · due {when(it.deadline)}</span> : null}</td>
                   <td title={it.updated_by ? "By " + it.updated_by : undefined}>{it.updated ? when(it.updated) : <span className="cc-none">–</span>}{it.updated_by ? <span className="cc-none"> · {it.updated_by}</span> : null}</td>
-                  <td className={it.error ? "cc-err cc-clip" : "cc-clip"} title={it.error ? short(it.error) : short(it.result)}>{it.error_kind && it.error ? <span className="cc-tag">{KIND[it.error_kind] ?? it.error_kind}</span> : null}{it.error ? short(it.error) : short(it.result) || <span className="cc-none">–</span>}</td>
+                  <td className={it.error ? "cc-err cc-clip" : "cc-clip"} title={it.error ? short(it.error) : short(it.result)}>{it.error_kind && it.error ? <span className="cc-tag">{KIND[it.error_kind] ?? it.error_kind}</span> : null}{it.reason ? <span className="cc-tag" title="Reason">{it.reason}</span> : null}{it.error ? short(it.error) : short(it.result) || <span className="cc-none">–</span>}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + (it.reference || it.id)} items={itemMenu(it)} /></td>
                 </tr>
               ) })}
@@ -477,7 +488,7 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
 
       {sub === "add" && <AddItems api={api} queue={x} onClose={() => setSub(null)} onAdded={(n) => { onNotice("Added " + n + " item(s) to " + x.name + "."); setSub(null); load(); }} />}
       {sub === "members" && <Members api={api} queue={x} onClose={() => setSub(null)} onSaved={() => { onNotice("Saved the members of " + x.name + "."); setSub(null); load(); }} />}
-      {sub === "defer" && <DeferDialog count={chosen} onClose={() => setSub(null)} onDefer={(until) => many("defer", "Deferred", "in progress or done", until)} />}
+      {sub === "defer" && <DeferDialog count={chosen} reasons={reasonsOf(x.defer_reasons)} onClose={() => setSub(null)} onDefer={(until, reason) => many("defer", "Deferred", "in progress or done", until, reason)} />}
       {sub === "delete" && <Dialog open title="Delete items" width={420} onClose={() => setSub(null)} footer={<>
         <Button kind="plain" onClick={() => setSub(null)}>Cancel</Button><Button kind="danger" onClick={() => many("delete", "Deleted", "in progress")}>Delete</Button></>}>
         <p>Delete {chosen.toLocaleString()} item(s){allMatching ? ", every item matching the filters" : ""}? Items being worked on are kept.</p></Dialog>}
@@ -491,19 +502,26 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
         onDone={(to, name) => act(() => api.transferItems(x.id, sub.move ? "move" : "copy", to, selected).then((r) => { onNotice((sub.move ? "Moved " : "Copied ") + r.count + " item(s) to " + name
           + (r.skipped ? "; " + r.skipped + " left out, as " + name + " has their reference" : "") + "."); }), "")} />}
       {sub === "purge" && <PurgeDialog onClose={() => setSub(null)} onDelete={(b) => act(() => api.purgeItems(x.id, b).then((r) => onNotice("Deleted " + r.deleted + " item(s).")), "")} />}
-      {sub && typeof sub === "object" && "item" in sub && <ItemDialog api={api} queue={x} itemId={sub.item} canWork={work} queueName={queueName} onClose={() => setSub(null)} onSaved={(t) => { onNotice(t); setSub(null); load(); }} />}
+      {sub && typeof sub === "object" && "item" in sub && <ItemDialog api={api} queue={x} itemId={sub.item} canWork={adds} queueName={queueName} onClose={() => setSub(null)} onSaved={(t) => { onNotice(t); setSub(null); load(); }} />}
       {sub && typeof sub === "object" && "validate" in sub && <Validate api={api} queue={x} item={sub.validate} onClose={() => setSub(null)} onDone={(t) => { onNotice(t); setSub(null); load(); }} />}
     </div>
   );
 }
 
-function DeferDialog({ count, onClose, onDefer }: { count: number; onClose: () => void; onDefer: (until?: string) => void }) {
+function DeferDialog({ count, reasons = [], onClose, onDefer }: { count: number; reasons?: string[]; onClose: () => void; onDefer: (until?: string, reason?: string) => void }) {
   const [until, setUntil] = useState("");
+  // run review Q13: why, from the queue's defer reasons, or any words (Other)
+  const [pick, setPick] = useState("");
+  const [other, setOther] = useState("");
+  const reason = pick === "__other" ? other.trim() : pick;
   return (
-    <Dialog open title="Defer items" width={420} onClose={onClose} footer={<>
-      <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" onClick={() => onDefer(until ? new Date(until).toISOString() : undefined)}>Defer</Button></>}>
+    <Dialog open title="Defer items" width={460} onClose={onClose} footer={<>
+      <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" onClick={() => onDefer(until ? new Date(until).toISOString() : undefined, reason || undefined)}>Defer</Button></>}>
       <p>{count} item(s) wait until this time, then are picked up again by themselves. Leave it empty to wait until someone presses Retry.</p>
       <Field label="Until (your time)">{(id) => <TextInput id={id} type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />}</Field>
+      <Field label="Why">{(id) => <Select id={id} searchable={false} value={pick} onChange={(e) => setPick(e.target.value)}
+        options={[{ value: "", label: "Not said" }, ...reasons.map((r) => ({ value: r, label: r })), { value: "__other", label: "Other…" }]} />}</Field>
+      {pick === "__other" && <Field label="Other reason">{(id) => <TextInput id={id} maxLength={200} value={other} onChange={(e) => setOther(e.target.value)} />}</Field>}
     </Dialog>
   );
 }
@@ -665,7 +683,8 @@ function Members({ api, queue: x, onClose, onSaved }: { api: CrApi; queue: WorkQ
   const directory = useCallback(() => principalDirectory(api), [api]);
   const [role, setRole] = useState("participant");
   const [error, setError] = useState<string | null>(null);
-  const ROLES: [string, string][] = [["owner", "Owner (manages the queue)"], ["participant", "Participant (adds and changes items)"], ["consumer", "Consumer (processes the items)"]];
+  const ROLES: [string, string][] = [["owner", "Owner (manages the queue)"], ["participant", "Participant (adds and changes items)"], ["consumer", "Consumer (processes the items)"],
+    ["remover", "Remover (deletes items)"]];
   return (
     <Dialog open title={"Members of " + x.name} width={560} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" onClick={() => api.setQueueMembers(x.id, rows).then(onSaved, (e) => setError(message(e)))}>Save members</Button></>}>

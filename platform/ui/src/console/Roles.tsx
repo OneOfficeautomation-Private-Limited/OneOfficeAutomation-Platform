@@ -38,6 +38,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "devices.choose_own": { area: "Runner machines", kind: "change", label: "Choose own default runner" },
   "devices.register_own": { area: "Runner machines", kind: "change", label: "Connect own computer as a runner" },
   "pools.manage": { area: "Runner machines", kind: "admin", label: "Manage runner pools" },
+  "locks.view": { area: "Runner machines", kind: "see", label: "See environment locks" },
   "locks.manage": { area: "Runner machines", kind: "admin", label: "Release environment locks" },
   "ideas.view": { area: "Automation ideas", kind: "see", label: "See automation ideas" },
   "ideas.suggest": { area: "Automation ideas", kind: "change", label: "Suggest automation ideas" },
@@ -76,6 +77,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "toolkits.manage": { area: "Administration", kind: "admin", label: "Manage agent toolkits" },
   "teams.manage": { area: "Administration", kind: "admin", label: "Manage teams" },
   "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles" },
+  "tasks.act_for": { area: "Administration", kind: "admin", label: "Act on other people's tasks (with a reason)" },
   "audit.view": { area: "Administration", kind: "admin", label: "See the audit trail" },
   "settings.manage": { area: "Administration", kind: "admin", label: "Change settings" },
 };

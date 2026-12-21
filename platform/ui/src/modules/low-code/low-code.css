@@ -11,12 +11,8 @@
 /* Build > Apps list (A4, A13): the Actions column stays in view if the list scrolls sideways (the description takes the free width: cc-fill) */
 .cc-apps-table th.cc-list-menu, .cc-apps-table td.cc-list-menu { position: sticky; right: 0; background: var(--ui-bg); box-shadow: -1px 0 0 var(--ui-divider); }
 .cc-apps-table th[aria-sort] { padding: 0; }
-.cc-sort { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 6px 8px; cursor: pointer; font: inherit; color: inherit; white-space: nowrap; }
-.cc-sort:hover { text-decoration: underline; }
-/* the sort arrow is drawn, not text, so the column filter keeps the plain column name */
-.cc-sort[data-dir="asc"]::after { content: " \25B2"; }
-.cc-sort[data-dir="desc"]::after { content: " \25BC"; }
-.cc-sort:focus-visible { outline: 2px solid var(--ui-focus, #1F74C9); outline-offset: -2px; }
+/* the sort button (console.css .cc-sort) fills the heading here, so the whole heading sorts */
+.cc-apps-table th[aria-sort] .cc-sort { display: block; width: 100%; padding: 6px 8px; }
 
 /* A6: the note box of Publish, and the list of changes between two versions */
 .cc-app-pubnote { flex: 1; min-width: 0; }

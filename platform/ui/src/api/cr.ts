@@ -180,13 +180,16 @@ export type LicenseUsage = { seats: Record<string, { label: string; total: numbe
   trend: { snap_day: string; license_type: string; used: number; total: number }[] };
 /** A field of a task's form (made in Studio's form designer). */
 export type TaskFormField = { id: string; type: string; label?: string; text?: string; placeholder?: string; options?: string[]; required?: boolean; help?: string;
-  min?: number; max?: number; default?: unknown };
+  min?: number; max?: number; default?: unknown;
+  /** Run review Q23: its value is masked where the task's data is shown. */ sensitive?: boolean };
 /** A task a workflow gives a person or role: fill in a form, approve, or read a notice. */
 export type HumanTask = { id: string; title: string; description?: string | null; kind: "form" | "approval" | "notification"; status: string; assignee?: string;
   claimed_by?: string | null; completed_by?: string | null; created?: string; due?: string | null; completed?: string | null; overdue?: boolean; can_act?: boolean; outcome?: string | null;
   /** Run review Q16/Q17: the comment given when it was done, or why it was cancelled. */ task_comment?: string | null;
   /** Run review Q18/Q20: priority from its workflow step, less than a quarter of its time left, and whose task it is when seen as a delegate. */
   priority?: number | null; at_risk?: boolean; delegated_from?: string | null;
+  /** Run review Q22/Q24: whose task it is when the person acts for someone else; a shared task is taken when opened. */
+  on_behalf_of?: string | null; take_on_open?: boolean;
   form?: { fields?: TaskFormField[]; submitLabel?: string } | null; data?: Record<string, unknown>; result?: Record<string, unknown> | null; workflow_run_id?: string; stage?: string | null; stages?: { id: string; name: string }[];
   /** Where it comes from: its workflow's name and the request's reference. */
   workflow?: string | null; reference?: string | null;
@@ -249,13 +252,16 @@ export type WorkQueue = { id: string; name: string; description?: string | null;
   /** Run review Q2: the service-level clock pauses while an item is deferred. */
   sla_pause_deferred?: boolean | null;
   /** Run review Q10: at most this many runners, its share, the hours it starts items in, and the minutes before an item's deadline it goes first. */
-  max_runners?: number | null; share_weight?: number | null; window_from?: string | null; window_to?: string | null; time_zone?: string | null; deadline_minutes?: number | null };
+  max_runners?: number | null; share_weight?: number | null; window_from?: string | null; window_to?: string | null; time_zone?: string | null; deadline_minutes?: number | null;
+  /** Run review Q11: what the person may do here (view, add, process, delete, manage); Q13: the queue's reasons. */
+  rights?: string[]; exception_reasons?: string[] | string | null; defer_reasons?: string[] | string | null };
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
   data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null;
   /** Run review Q4/Q5: the runner that worked it, and the queue a dead-letter item came from. */
   device_id?: string | null; moved_from?: string | null;
   /** Run review Q9/Q10: who last changed it, when, and its deadline. */
-  updated?: string | null; updated_by?: string | null; deadline?: string | null };
+  updated?: string | null; updated_by?: string | null; deadline?: string | null;
+  /** Run review Q13: why it failed or was deferred. */ reason?: string | null };
 /** Run review Q9: a line of an item's history: an attempt (its run) or a change someone made. */
 export type WorkItemEvent = { at: string; kind: "attempt" | "change"; run_id?: string; status?: string; runner?: string | null; error?: string | null; finished?: string | null;
   actor?: string | null; action?: string; detail?: string | null };
@@ -606,6 +612,8 @@ export class CrApi {
   async endDelegation(id: string) { await this.call("DELETE", "tasks/delegations/" + encodeURIComponent(id)); }
   /** Run review Q21. */
   async taskTimeline(id: string) { return (await this.call<{ events?: TaskEvent[] }>("GET", "tasks/" + encodeURIComponent(id) + "/timeline")).events ?? []; }
+  /** Run review Q24: says the person has the task open; returns who else has it open now. */
+  async lookAtTask(id: string) { return (await this.call<{ others?: string[] }>("POST", "tasks/" + encodeURIComponent(id) + "/look", {})).others ?? []; }
   async claimTask(id: string, release = false) { await this.call("POST", "tasks/" + encodeURIComponent(id) + (release ? "/release" : "/claim")); }
   async completeTask(id: string, outcome: string, answers: Record<string, unknown>, comment: string) { await this.call("POST", "tasks/" + encodeURIComponent(id) + "/complete", { outcome, answers, comment }); }
   // ---- Schedules and holiday calendars ----
@@ -672,8 +680,8 @@ export class CrApi {
     return this.call<{ items: WorkItem[]; total: number }>("GET", "queues/" + encodeURIComponent(id) + "/items?" + new URLSearchParams({ status, q, limit: String(limit), ...(tag ? { tag } : {}), ...(offset ? { offset: String(offset) } : {}), ...more }));
   }
   /** Run review Q7: an action on every item matching the filter. */
-  itemsActionMatching(id: string, action: "retry" | "defer" | "delete", filter: Record<string, string>, until?: string) {
-    return this.call<{ changed: number; skipped: number; matched: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/matching/" + action, { filter, ...(until ? { until } : {}) });
+  itemsActionMatching(id: string, action: "retry" | "defer" | "delete", filter: Record<string, string>, until?: string, reason?: string) {
+    return this.call<{ changed: number; skipped: number; matched: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/matching/" + action, { filter, ...(until ? { until } : {}), ...(reason ? { reason } : {}) });
   }
   /** Run review Q9. */
   async itemHistory(id: string, itemId: string) { return (await this.call<{ events?: WorkItemEvent[] }>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId) + "/history")).events ?? []; }
@@ -681,8 +689,8 @@ export class CrApi {
   async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
   /** retry, defer (until a time, or until someone presses Retry) or delete several items. */
   /** Run review Q1: how many items changed, and how many were left as they were (in progress, or done). */
-  itemsAction(id: string, action: "retry" | "defer" | "delete", ids: string[], until?: string) {
-    return this.call<{ changed?: number; skipped?: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/" + action, { ids, ...(until ? { until } : {}) });
+  itemsAction(id: string, action: "retry" | "defer" | "delete", ids: string[], until?: string, reason?: string) {
+    return this.call<{ changed?: number; skipped?: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/" + action, { ids, ...(until ? { until } : {}), ...(reason ? { reason } : {}) });
   }
   /** Adds and removes tags on items (G31). */
   tagItems(id: string, ids: string[], add: string[], remove: string[]) { return this.call<{ changed: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/tag", { ids, add, remove }); }
@@ -772,7 +780,8 @@ export class CrApi {
   async resumeRunWait(id: string) { return this.call<{ run_id: string }>("POST", "run-waits/" + encodeURIComponent(id) + "/resume", {}); }
   async cancelRunWait(id: string) { await this.call("POST", "run-waits/" + encodeURIComponent(id) + "/cancel", {}); }
   async environmentLocks() { return (await this.call<{ locks?: EnvironmentLock[] }>("GET", "environment-locks")).locks ?? []; }
-  async releaseEnvironmentLock(name: string) { await this.call("DELETE", "environment-locks?" + new URLSearchParams({ name })); }
+  /** Run review R30: with the reason, kept in the audit trail. */
+  async releaseEnvironmentLock(name: string, reason = "") { await this.call("DELETE", "environment-locks?" + new URLSearchParams({ name, ...(reason ? { reason } : {}) })); }
   /** Run review R28/R29: the lock catalogue, definitions, and giving back several locks with a reason. */
   async lockCatalogue(f: { q?: string; state?: string } = {}) { return (await this.call<{ locks?: LockEntry[] }>("GET", "environment-locks/catalogue?" + new URLSearchParams(f as Record<string, string>))).locks ?? []; }
   async defineLock(b: { name: string; description?: string; capacity?: number | null; default_lease?: number | null; wait_limit?: number | null }) { await this.call("PUT", "environment-locks/definitions", b); }

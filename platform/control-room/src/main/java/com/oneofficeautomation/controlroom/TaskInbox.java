@@ -41,9 +41,67 @@ public final class TaskInbox {
     }
 
     private boolean mayAct(User u, Map<String, Object> t) {
-        if (cr.can(u, "users.manage")) return true;
+        return ownTask(u, t) || (cr.can(u, "tasks.act_for") && othersMayAct(t));
+    }
+
+    /** The task is the person's: claimed by them, or (not claimed) given to them. */
+    private boolean ownTask(User u, Map<String, Object> t) {
         if ("claimed".equals(t.get("status"))) return u.username().equals(t.get("claimed_by"));
         return assignedTo((String) t.get("assignee"), u);
+    }
+
+    /** Run review Q22: a workflow step may forbid acting on its task for someone else. */
+    private static boolean othersMayAct(Map<String, Object> t) { return !(t.get("others_may_act") instanceof Number n && n.intValue() == 0); }
+
+    /** Run review Q22: acting on a task that is not the person's own, by the tasks.act_for permission. */
+    private boolean onBehalf(User u, Map<String, Object> t) { return !ownTask(u, t) && cr.can(u, "tasks.act_for"); }
+
+    /** Run review Q22: whose task it is, for the record of an action taken on their behalf. */
+    private static String whose(Map<String, Object> t) { return String.valueOf(t.get("claimed_by") != null ? t.get("claimed_by") : t.get("assignee")); }
+
+    /** Run review Q24: a task shared by several people (a role, a permission, everyone, or a list) is taken when opened, unless its step says not. */
+    static boolean takeOnOpen(Map<String, Object> t) {
+        if (t.get("take_on_open") instanceof Number n && n.intValue() == 0) return false;
+        String a = String.valueOf(t.get("assignee")).replace(" ", "");
+        return !"notification".equals(t.get("kind")) && (a.contains(",") || !a.startsWith("user:"));
+    }
+
+    /** Run review Q24: who has a task open now (task id → person → when last seen), kept in memory for two minutes. */
+    private final Map<String, Map<String, Instant>> looking = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Run review Q24: the person has the task open; returns the others who have it open too. */
+    public List<String> look(User u, String taskId) {
+        Map<String, Object> t = db.one("SELECT * FROM human_tasks WHERE id = ?", taskId);
+        if (t == null) throw notFound("Task");
+        if (!mayAct(u, t) && !assignedTo((String) t.get("assignee"), u)) throw denied("see this task");
+        Instant now = now(), old = now.minusSeconds(120);
+        Map<String, Instant> who = looking.computeIfAbsent(taskId, k -> new java.util.concurrent.ConcurrentHashMap<>());
+        who.put(u.username(), now);
+        who.values().removeIf(at -> at.isBefore(old));
+        looking.values().removeIf(Map::isEmpty);
+        return who.keySet().stream().filter(n -> !n.equals(u.username())).sorted().toList();
+    }
+
+    /** Run review Q23: keys never shown on a task (the engine's own), and names whose values are masked. */
+    static final java.util.regex.Pattern SENSITIVE = java.util.regex.Pattern.compile("(?i).*(password|passwd|secret|token|api_?key|pin|iban|card_?number|cvv|ssn).*");
+
+    /**
+     * Run review Q23: the data a task shows: internal keys (starting with _) left out, and fields the form marks as
+     * sensitive, or named like a password, secret, token or card number, masked.
+     */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> shownData(Object data, Object form) {
+        if (!(data instanceof Map<?, ?> d)) return Map.of();
+        Set<String> masked = new HashSet<>();
+        if (form instanceof Map<?, ?> f && f.get("fields") instanceof List<?> fields)
+            for (Object o : fields) if (o instanceof Map<?, ?> x && Boolean.TRUE.equals(x.get("sensitive")) && x.get("id") != null) masked.add(String.valueOf(x.get("id")));
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : d.entrySet()) {
+            String k = String.valueOf(e.getKey());
+            if (k.startsWith("_")) continue;
+            out.put(k, e.getValue() != null && (masked.contains(k) || SENSITIVE.matcher(k).matches()) ? "••••••" : e.getValue());
+        }
+        return out;
     }
 
     /**
@@ -115,7 +173,7 @@ public final class TaskInbox {
             ModuleContext.WorkflowTasks source = workflowTasks();
             if (t.get("workflow_run_id") != null && source != null) m.putAll(source.describe(t, runs));
             m.put("form", t.get("form") == null ? null : JsonLite.parse((String) t.get("form")));
-            m.put("data", t.get("data") == null ? Map.of() : JsonLite.parse((String) t.get("data")));
+            m.put("data", t.get("data") == null ? Map.of() : shownData(JsonLite.parse((String) t.get("data")), m.get("form")));   // run review Q23
             m.put("result", t.get("result") == null ? null : JsonLite.parse((String) t.get("result")));
             m.put("overdue", t.get("due") != null && "open,claimed".contains(String.valueOf(t.get("status"))) && Instant.parse(String.valueOf(t.get("due"))).isBefore(now()));
             m.put("at_risk", atRisk(t));   // run review Q20
@@ -123,6 +181,9 @@ public final class TaskInbox {
             String a = String.valueOf(t.get("assignee"));
             if (!assignedToSelf(a, u)) for (String d : stand) if (("," + a.replace(" ", "") + ",").contains(",user:" + d + ",")) { m.put("delegated_from", d); break; }
             m.put("can_act", mayAct(u, t) && Set.of("open", "claimed").contains(String.valueOf(t.get("status"))));
+            if (onBehalf(u, t) && othersMayAct(t)) m.put("on_behalf_of", whose(t));   // run review Q22: the person acts for someone else, with a reason
+            m.put("take_on_open", takeOnOpen(t));   // run review Q24
+            m.remove("others_may_act");
             out.add(m);
         }
         return out;
@@ -298,13 +359,14 @@ public final class TaskInbox {
         Map<String, Object> t = db.one("SELECT * FROM human_tasks WHERE id = ?", taskId);
         if (t == null) throw notFound("Task");
         if (!mayAct(u, t)) throw denied("work on this task");
+        boolean forOther = onBehalf(u, t);
         if (release) {
             db.update("UPDATE human_tasks SET status = 'open', claimed_by = NULL WHERE id = ? AND status = 'claimed'", taskId);
         } else {
             if (db.update("UPDATE human_tasks SET status = 'claimed', claimed_by = ? WHERE id = ? AND status = 'open'", u.username(), taskId) == 0)
                 throw new OoaException("CR.CONFLICT", "Someone else took this task", "Refresh the inbox.");
         }
-        cr.audit.record(u.username(), release ? "task.release" : "task.claim", "task", taskId, null, "ok", ip);
+        cr.audit.record(u.username(), release ? "task.release" : "task.claim", "task", taskId, forOther ? Map.of("on_behalf_of", whose(t)) : null, "ok", ip);
     }
 
     /** Completes a task: form answers (checked against the form), an approval outcome, or dismissing a notification. */
@@ -314,6 +376,10 @@ public final class TaskInbox {
         if (t == null) throw notFound("Task");
         if (!Set.of("open", "claimed").contains(String.valueOf(t.get("status")))) throw new OoaException("CR.CONFLICT", "This task is already " + t.get("status"), "Reload Agent activity: the run has moved on, so this action no longer applies.");
         if (!mayAct(u, t)) throw denied("complete this task");
+        // run review Q22: someone acting on another person's task says why; the record says on whose behalf
+        boolean forOther = onBehalf(u, t);
+        if (forOther && (comment == null || comment.isBlank()))
+            throw new OoaException("CR.BAD_INPUT", "This task is " + whose(t) + "'s: say why you complete it for them", "Write the reason in the comment.");
         String kind = String.valueOf(t.get("kind"));
         ModuleContext.TaskKind moduleKind = cr.modules == null ? null : cr.modules.taskKind(kind);
         if (moduleKind != null && moduleKind.completeElsewhere() != null)
@@ -344,7 +410,7 @@ public final class TaskInbox {
             default -> out = "done";
         }
         // run review Q15: only one completion wins; a second (another tab, another person) is told, and nothing runs twice
-        boolean admin = cr.can(u, "users.manage");
+        boolean admin = forOther;
         // run review Q16: the comment is kept for every kind of task (it was kept for approvals only)
         String note = comment == null || comment.isBlank() ? null : comment.strip().length() > 2000 ? comment.strip().substring(0, 2000) : comment.strip();
         if (db.update("UPDATE human_tasks SET status = 'completed', outcome = ?, result = ?, completed = ?, completed_by = ?, claimed_by = COALESCE(claimed_by, ?), task_comment = ? "
@@ -354,6 +420,7 @@ public final class TaskInbox {
             throw new OoaException("CR.CONFLICT", "Someone else completed or took this task just now", "Reload the inbox to see what was decided.");
         Map<String, Object> detail = new LinkedHashMap<>(Map.of("outcome", out));
         if (note != null) detail.put("comment", note.length() > 300 ? note.substring(0, 300) + "…" : note);
+        if (forOther) detail.put("on_behalf_of", whose(t));
         cr.audit.record(u.username(), "task.complete", "task", taskId, detail, "ok", ip);
         if (t.get("workflow_run_id") != null && !kind.equals("notification") && workflowTasks() != null)
             workflowTasks().completed(t, kind.equals("approval") ? out : "task_completed", result, u.username(), forcedNext);

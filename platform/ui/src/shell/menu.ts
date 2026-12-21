@@ -44,7 +44,7 @@ export const KERNEL_SECTIONS: MenuSection[] = [
     { id: "activity", label: "Agent activity", perm: "runs.view" },
     { id: "schedules", label: "Schedules", perm: "schedules.view" }, { id: "triggers", label: "Triggers", perm: "triggers.view" },
     { id: "queues", label: "Work queues", perm: "queues.view" }, { id: "inbox", label: "Task inbox" },
-    { id: "devices", label: "Runner machines", perm: "devices.view" }, { id: "locks", label: "Environment locks", perm: "devices.view" }] },
+    { id: "devices", label: "Runner machines", perm: "devices.view" }, { id: "locks", label: "Environment locks", perm: "locks.view" }] },
   { id: "manage", label: "Manage", color: "#475569", icon: "gear", pages: [
     { id: "users", label: "Users", perm: "users.manage" }, { id: "roles", label: "Roles", perm: "users.manage" },
     { id: "teams", label: "Teams", perm: "teams.manage|team_lead" },
