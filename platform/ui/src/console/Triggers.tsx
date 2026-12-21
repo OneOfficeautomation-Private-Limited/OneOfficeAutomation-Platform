@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, Runner, Trigger, TriggerHistory, TriggerPendingEvent } from "../api/cr";
+import type { CrApi, CrUser, Runner, RunnerPool, Trigger, TriggerHistory, TriggerPendingEvent } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, MicrosoftSignInDialog, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
@@ -207,6 +207,31 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   );
 }
 
+/** Run review S19: events watched on a runner (the "On the runner" group): they need that runner. */
+const RUNNER_KINDS = new Set(GROUPS.find(([g]) => g === "On the runner")?.[1] ?? []);
+
+/** Run review S21: the trigger's limits, as typed. */
+type Limits = { max: string; dedupe: string; field: string; batch: string; from: string; to: string; tz: string };
+const limitsOf = (t?: Trigger): Limits => ({ max: t?.max_running ? String(t.max_running) : "", dedupe: t?.dedupe_minutes ? String(t.dedupe_minutes) : "", field: t?.dedupe_field ?? "",
+  batch: t?.batch_seconds ? String(t.batch_seconds) : "", from: t?.active_from ?? "", to: t?.active_to ?? "", tz: t?.time_zone ?? "" });
+const limitsBody = (l: Limits) => ({ max_running: l.max ? Number(l.max) : 0, dedupe_minutes: l.dedupe ? Number(l.dedupe) : 0, dedupe_field: l.field.trim() || null,
+  batch_seconds: l.batch ? Number(l.batch) : 0, active_from: l.from || null, active_to: l.to || null, time_zone: l.tz.trim() || null });
+
+/** Run review S21: runs at once, duplicates, gathering events into one run, and the hours it starts runs in. */
+function LimitFields({ l, disabled, onChange }: { l: Limits; disabled?: boolean; onChange: (x: Partial<Limits>) => void }) {
+  return <div className="cc-grid4">
+    <Field label="Runs at once (empty: no limit)">{(id) => <TextInput id={id} type="number" min={0} max={100} value={l.max} disabled={disabled} onChange={(e) => onChange({ max: e.target.value })} />}</Field>
+    <Field label="Ignore the same event for (minutes)">{(id) => <TextInput id={id} type="number" min={0} max={10080} value={l.dedupe} disabled={disabled} onChange={(e) => onChange({ dedupe: e.target.value })} />}</Field>
+    <Field label="Same event means the same">{(id) => <TextInput id={id} value={l.field} disabled={disabled || !l.dedupe} placeholder="Whole event, or a field as payload.id" onChange={(e) => onChange({ field: e.target.value })} />}</Field>
+    <Field label="Gather events for one run (seconds)">{(id) => <TextInput id={id} type="number" min={0} max={3600} value={l.batch} disabled={disabled} onChange={(e) => onChange({ batch: e.target.value })} />}</Field>
+    <Field label="Starts runs from">{(id) => <TextInput id={id} type="time" value={l.from} disabled={disabled} onChange={(e) => onChange({ from: e.target.value })} />}</Field>
+    <Field label="Until">{(id) => <TextInput id={id} type="time" value={l.to} disabled={disabled} onChange={(e) => onChange({ to: e.target.value })} />}</Field>
+    <Field label="Time zone of the hours">{(id) => <TextInput id={id} value={l.tz} disabled={disabled || !l.from} placeholder="UTC" onChange={(e) => onChange({ tz: e.target.value })} />}</Field>
+  </div>;
+}
+const LIMITS_HINT = "Events held by the limits or the hours wait in Waiting to start and start when they may. Gathered events start one run; "
+  + "the agent gets them all in its input events (and their number in event_count).";
+
 /** Create trigger in sections: the event and its settings, then the agent, the runner and run-as. */
 function NewTrigger({ api, runners, event, agent, preset, onClose, onCreated }: { api: CrApi; runners: Runner[]; event?: string; agent?: string; preset?: Record<string, string>; onClose: () => void;
   onCreated: (t: string, hook?: { url: string; secret: string }) => void }) {
@@ -215,6 +240,10 @@ function NewTrigger({ api, runners, event, agent, preset, onClose, onCreated }: 
   const [name, setName] = useState("");
   const [bot, setBot] = useState(agent ?? "");
   const [device, setDevice] = useState(runners[0]?.id ?? "");
+  const [pool, setPool] = useState("");
+  const [pools, setPools] = useState<RunnerPool[]>([]);
+  const [runAs, setRunAs] = useState("");
+  const [limits, setLimits] = useState<Limits>(() => limitsOf());
   const [values, setValues] = useState<Record<string, string | boolean>>(preset ?? {});
   const [error, setError] = useState<string | null>(null);
   // DA-1: an Outlook trigger signs in with Microsoft; your own app or a token reference is advanced (or shown when the sign-in is not offered)
@@ -232,13 +261,15 @@ function NewTrigger({ api, runners, event, agent, preset, onClose, onCreated }: 
     if (kind !== "mail" || mailAccounts) return;
     api.mailAccounts().then((d) => { const usable = d.accounts.filter((a) => a.can_use); setMailAccounts(usable); setMailAccount((cur) => cur || usable[0]?.id || ""); }, () => setMailAccounts([]));
   }, [api, kind, mailAccounts]);
+  useEffect(() => { api.pools().then(setPools, (e) => reportMinor("the runner pools", e)); }, [api]);
   useEffect(() => { api.liveAgents().then((b) => { setAgents(b.map((x) => x.path)); setBot((o) => o || b[0]?.path || ""); }, (e) => reportMinor("the list of agents", e)); }, [api]);
   useEffect(() => { if (kind === "outlook" && msReady === null) api.triggerMsSignInReady().then(setMsReady, () => setMsReady(false)); }, [api, kind, msReady]);
   const hidden = ms || (msReady !== false && !advanced) ? ADVANCED_FIELDS[kind] ?? [] : [];
+  const onRunner = RUNNER_KINDS.has(kind);   // run review S19: events watched on a runner need that runner
   const fields = KINDS[kind].fields.filter((fd) => !hidden.includes(fd[0]));
   const val = (fd: F) => values[fd[0]] ?? (fd[4] === "check" ? !!fd[5] : fd[3] ?? "");
   const create = async () => {
-    const b: Record<string, unknown> = { name: name.trim() || "Trigger", bot_path: bot, device_id: device, kind };
+    const b: Record<string, unknown> = { name: name.trim() || "Trigger", bot_path: bot, device_id: device || null, pool_id: pool || null, kind, run_as: runAs.trim() || null, ...limitsBody(limits) };
     if (kind === "outlook" && ms) b.ms_signin = ms.id;
     if (kind === "mail") { b.mail_account = mailAccount; b.conditions = conditions; b.after_read = afterRead; if (mailFolder.trim()) b.folder = mailFolder.trim(); }
     for (const fd of fields) {
@@ -250,7 +281,7 @@ function NewTrigger({ api, runners, event, agent, preset, onClose, onCreated }: 
   };
   return (
     <Dialog open title="Create trigger" width={680} onClose={onClose} help={<HelpLinks k="dialog:trigger" label="Triggers" />} footer={<>
-      <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!bot || !device || (kind === "mail" && !mailAccount)} onClick={create}>Create trigger</Button></>}>
+      <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!bot || (!device && onRunner) || (kind === "mail" && !mailAccount)} onClick={create}>Create trigger</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       <h3 className="cc-log-title">Event</h3>
       <Field label="Event">{(id) => <select id={id} className="ui-input ui-select" value={kind} onChange={(e) => { setKind(e.target.value); setValues({}); setMs(null); }}>
@@ -286,9 +317,16 @@ function NewTrigger({ api, runners, event, agent, preset, onClose, onCreated }: 
       <div className="cc-grid2">
         <Field label="Name">{(id) => <TextInput id={id} value={name} placeholder="New invoices" onChange={(e) => setName(e.target.value)} />}</Field>
         <Field label="Agent (its live version)">{(id) => <Select id={id} value={bot} onChange={(e) => setBot(e.target.value)} options={agents.length ? agents.map((a) => ({ value: a, label: agentName(a) })) : [{ value: "", label: "No agent is live yet" }]} />}</Field>
-        <Field label="Runner (the agent runs here; runner events are watched here)">{(id) => <Select id={id} value={device} onChange={(e) => setDevice(e.target.value)}
-          options={runners.length ? runners.map((r) => ({ value: r.id, label: r.name + " (" + r.status + ")" })) : [{ value: "", label: "No runners" }]} />}</Field>
+        <Field label={onRunner ? "Runner (the event is watched here; the agent runs here)" : "Runner (the agent runs here)"}>{(id) => <Select id={id} value={device} onChange={(e) => setDevice(e.target.value)}
+          options={[...(onRunner ? [] : [{ value: "", label: pool ? "None: a runner of the pool" : "The run-as person's default runner" }]),
+            ...(runners.length ? runners.map((r) => ({ value: r.id, label: r.name + " (" + r.status + ")" })) : [{ value: "", label: "No runners" }])]} />}</Field>
+        <Field label={device ? "Pool when the runner is off or disabled" : "Runner pool"}>{(id) => <Select id={id} value={pool} onChange={(e) => setPool(e.target.value)}
+          options={[{ value: "", label: "None" }, ...pools.map((p) => ({ value: p.id, label: p.name }))]} />}</Field>
+        <Field label="Run as (empty: you, the owner)">{(id) => <TextInput id={id} value={runAs} placeholder="User name; needs that person's grant" onChange={(e) => setRunAs(e.target.value)} />}</Field>
       </div>
+      <h3 className="cc-log-title">Limits</h3>
+      <LimitFields l={limits} onChange={(x) => setLimits((o) => ({ ...o, ...x }))} />
+      <p className="st-muted">{LIMITS_HINT}</p>
       <p className="st-muted">Passwords and tokens are never typed here: give vault references such as mail/imap/password. The trigger's owner must be a consumer of that vault folder.</p>
     </Dialog>
   );
@@ -303,11 +341,19 @@ type EditTab = "details" | "history" | "waiting";
 function EditTrigger({ api, t, tab: firstTab, manage, where, onClose, onSaved }: { api: CrApi; t: Trigger; tab?: EditTab; manage: boolean; where: string; onClose: () => void;
   onSaved: (t: string) => void }) {
   const [tab, setTab] = useState<EditTab>(firstTab ?? "details");
-  const [v, setV] = useState({ name: t.name, owner: t.created_by ?? "", runAs: t.run_as ?? "" });
+  const [v, setV] = useState({ name: t.name, owner: t.created_by ?? "", runAs: t.run_as ?? "", device: t.device_id ?? "", pool: t.pool_id ?? "" });
+  const [limits, setLimits] = useState<Limits>(() => limitsOf(t));
+  const [pools, setPools] = useState<RunnerPool[]>([]);
+  const [runners, setRunners] = useState<Runner[]>([]);
+  const [secret, setSecret] = useState<{ secret: string; old_until?: string } | null>(null);
+  const [overlap, setOverlap] = useState("24");
+  useEffect(() => { if (!manage) return; api.pools().then(setPools, () => setPools([])); api.devices().then(setRunners, () => setRunners([])); }, [api, manage]);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const onRunner = t.evaluated_on === "runner";
   const save = () => {
-    const b: Record<string, unknown> = { name: v.name.trim(), run_as: v.runAs.trim() || null };
+    const b: Record<string, unknown> = { name: v.name.trim(), run_as: v.runAs.trim() || null, ...limitsBody(limits) };
+    if (v.device !== (t.device_id ?? "") || v.pool !== (t.pool_id ?? "")) { b.device_id = v.device || null; b.pool_id = v.pool || null; }
     if (v.owner.trim() && v.owner.trim() !== t.created_by) b.owner = v.owner.trim();
     api.updateTrigger(t.id, b).then(() => onSaved("Saved " + v.name.trim() + "."), (e) => setError(message(e)));
   };
@@ -342,13 +388,34 @@ function EditTrigger({ api, t, tab: firstTab, manage, where, onClose, onSaved }:
         <Field label="Name">{(id) => <TextInput id={id} value={v.name} disabled={!manage} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
         <Field label="Owner (it fires with the owner's permissions)">{(id) => <TextInput id={id} value={v.owner} disabled={!manage} onChange={(e) => setV({ ...v, owner: e.target.value })} />}</Field>
         <Field label="Run as (empty: the owner)">{(id) => <TextInput id={id} value={v.runAs} disabled={!manage} onChange={(e) => setV({ ...v, runAs: e.target.value })} />}</Field>
+        {manage && <Field label="Runner">{(id) => <Select id={id} value={v.device} onChange={(e) => setV({ ...v, device: e.target.value })}
+          options={[...(onRunner ? [] : [{ value: "", label: v.pool ? "None: a runner of the pool" : "The run-as person's default runner" }]),
+            ...runners.map((r) => ({ value: r.id, label: r.name + " (" + r.status + ")" })), ...(v.device && !runners.some((r) => r.id === v.device) ? [{ value: v.device, label: v.device }] : [])]} />}</Field>}
+        {manage && <Field label={v.device ? "Pool when the runner is off or disabled" : "Runner pool"}>{(id) => <Select id={id} value={v.pool} onChange={(e) => setV({ ...v, pool: e.target.value })}
+          options={[{ value: "", label: "None" }, ...pools.map((p) => ({ value: p.id, label: p.name })), ...(v.pool && !pools.some((p) => p.id === v.pool) ? [{ value: v.pool, label: v.pool }] : [])]} />}</Field>}
       </div>
+      <h3 className="cc-log-title">Limits</h3>
+      <LimitFields l={limits} disabled={!manage} onChange={(x) => setLimits((o) => ({ ...o, ...x }))} />
+      <p className="st-muted">{LIMITS_HINT}</p>
+      {t.kind === "webhook" && manage && <>
+        <h3 className="cc-log-title">Webhook secret</h3>
+        {secret ? <div role="status">
+            <p>The new secret, shown only now{secret.old_until ? "; the old secret works until " + when(secret.old_until) : "; the old secret no longer works"}.</p>
+            <code className="cc-key" aria-label="New webhook secret">{secret.secret}</code></div>
+          : <div className="cc-inline">
+            <Select aria-label="The old secret keeps working" value={overlap} onChange={(e) => setOverlap(e.target.value)}
+              options={[{ value: "0", label: "The old secret stops at once" }, { value: "1", label: "The old secret works 1 more hour" }, { value: "24", label: "The old secret works 24 more hours" }, { value: "168", label: "The old secret works 7 more days" }]} />
+            <Button kind="secondary" onClick={() => { if (confirm_("Replace the secret of " + t.name + "? Senders need the new secret" + (overlap === "0" ? " at once." : "."))) api.replaceTriggerSecret(t.id, Number(overlap)).then(setSecret, (e) => setError(message(e))); }}>Replace secret</Button>
+            {t.old_secret_until && <span className="st-muted">The previous secret works until {when(t.old_secret_until)}.</span>}
+          </div>}
+      </>}
       </>}
     </Dialog>
   );
 }
 
-const WAIT_STATUS: Record<string, string> = { retry: "Tries again", dead: "Set aside" };
+const WAIT_STATUS: Record<string, string> = { retry: "Tries again", dead: "Set aside", held: "Held by a limit or the hours", batch: "Gathered for one run", batching: "Starting" };
+const confirm_ = (text: string) => window.confirm(text);
 
 /**
  * Run review S15: the events the trigger saw whose agent could not start. Each is tried again after 1, 5, 15 and 60
@@ -389,6 +456,7 @@ export function Waiting({ api, id, manage }: { api: CrApi; id: string; manage: b
 
 const HISTORY_PAGE = 50;
 const RUN_STATUS: Record<string, string> = { queued: "Queued", running: "Running", success: "Completed", failed: "Failed", stopped: "Stopped", suspended: "Suspended" };
+const OUTCOME_NAME: Record<string, string> = { started: "Started", failed: "Failed", held: "Held", duplicate: "Duplicate, ignored" };
 const RUN_PILL: Record<string, string> = { queued: "pending", running: "active", success: "success", failed: "failed", stopped: "stopped", suspended: "pending" };
 function duration(ms?: number | null) {
   if (ms == null) return "";
@@ -412,7 +480,8 @@ function History({ api, id }: { api: CrApi; id: string }) {
     <div className="cc-list-tools cc-pane-tools">
       <div className="cc-list-filters" role="group" aria-label="History filters">
         <span className={"cc-chip" + (outcome ? " is-on" : "")}><Select aria-label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setOffset(0); }}
-          options={[{ value: "", label: "Outcome: Any" }, { value: "started", label: "Outcome: Started" }, { value: "failed", label: "Outcome: Failed" }]} /></span>
+          options={[{ value: "", label: "Outcome: Any" }, { value: "started", label: "Outcome: Started" }, { value: "failed", label: "Outcome: Failed" },
+            { value: "held", label: "Outcome: Held" }, { value: "duplicate", label: "Outcome: Duplicate" }]} /></span>
       </div>
       {data && <span className="cc-list-count">Started {data.started} · Failed {data.failed} {data.days ? "in the last " + data.days + " days" : "in all"}</span>}
     </div>
@@ -423,7 +492,7 @@ function History({ api, id }: { api: CrApi; id: string }) {
           <tbody>
             {data?.firings.map((r) => <tr key={r.id} className="is-static">
               <td>{when(r.fired)}</td>
-              <td><span className={"cc-pill is-" + (r.outcome === "started" ? "success" : "failed")}><span className="cc-pill-dot" />{r.outcome === "started" ? "Started" : "Failed"}</span></td>
+              <td><span className={"cc-pill is-" + (r.outcome === "started" ? "success" : r.outcome === "failed" ? "failed" : "pending")}><span className="cc-pill-dot" />{OUTCOME_NAME[r.outcome] ?? r.outcome}</span></td>
               <td>{r.run_id ? <a className="st-link ui-mono" href={"#/activity?run=" + encodeURIComponent(r.run_id)}>{r.run_id}</a> : <span className="cc-none">–</span>}</td>
               <td>{r.run_status ? <span className={"cc-pill is-" + (RUN_PILL[r.run_status] ?? "pending")}><span className="cc-pill-dot" />{RUN_STATUS[r.run_status] ?? r.run_status}</span>
                 : <span className="cc-none">{r.run_id ? "Removed" : "–"}</span>}</td>

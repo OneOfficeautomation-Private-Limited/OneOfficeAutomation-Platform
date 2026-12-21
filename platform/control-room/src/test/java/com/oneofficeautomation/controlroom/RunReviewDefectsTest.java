@@ -254,4 +254,32 @@ class RunReviewDefectsTest {
         assertEquals("CR.NO_RUNNER", code(() -> cr.startRun(admin.username(), admin.role(), "Ops/Backup.flow.json", null, pool, Map.of(), "manual", null, 0, null, null, null)));
         assertEquals("CR.BAD_INPUT", code(() -> cr.platform.poolOptions(admin, pool, Map.of("distribution", "random"))));
     }
+
+    @Test void calendarsMoveRunsToWorkingDaysAndKnowYearlyDates() {
+        cr.platform.saveCalendar(admin, "Closed", List.of("*-12-25", "2027-03-15"), List.of("SAT", "SUN"), true, null);
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.saveCalendar(admin, "Bad", List.of("*-13-01"), null, false, null)));
+        Map<String, Object> cal = db.one("SELECT dates, weekend FROM holiday_calendars WHERE name = 'Closed'");
+        assertFalse(Platform.workingDay(cal, java.time.LocalDate.parse("2031-12-25"), false), "yearly date");
+        assertFalse(Platform.workingDay(cal, java.time.LocalDate.parse("2027-03-13"), true), "a Saturday counts with weekends");
+        assertTrue(Platform.workingDay(cal, java.time.LocalDate.parse("2027-03-13"), false));
+        assertTrue(Platform.expandYearly(List.of("*-12-25")).contains(java.time.LocalDate.now(java.time.ZoneOffset.UTC).getYear() + "-12-25"));
+        // next working day: Monday 15 March 2027 is closed, the run moves to Tuesday at the same time
+        Map<String, Object> s = new HashMap<>(Map.of("id", "sch-x", "holiday_calendar", "Closed", "time_zone", "UTC", "calendar_action", "next"));
+        assertEquals(Instant.parse("2027-03-16T09:00:00Z"), cr.platform.movedToWorkingDay(s, Instant.parse("2027-03-15T09:00:00Z"), 1));
+        assertEquals(Instant.parse("2027-03-12T09:00:00Z"), cr.platform.movedToWorkingDay(s, Instant.parse("2027-03-15T09:00:00Z"), -1), "Friday before the weekend");
+        // skip_weekend: a schedule skips weekend days too; plain skip does not
+        assertTrue(cr.platform.isHoliday(Map.of("holiday_calendar", "Closed", "time_zone", "UTC", "calendar_action", "skip_weekend"), Instant.parse("2027-03-13T09:00:00Z")));
+        assertFalse(cr.platform.isHoliday(Map.of("holiday_calendar", "Closed", "time_zone", "UTC"), Instant.parse("2027-03-13T09:00:00Z")));
+        // a due run on a calendar day with "next" moves (recorded as a moved run) and does not start now
+        String sid = schedule(Map.of("holiday_calendar", "Closed", "calendar_action", "next"));
+        Instant today = ControlRoom.now();
+        cr.platform.saveCalendar(admin, "Closed", List.of(today.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()), List.of("SAT", "SUN"), true, null);
+        db.update("UPDATE schedules SET next_run = ? WHERE id = ?", today.minusSeconds(5), sid);
+        long before = db.query("SELECT id FROM runs WHERE source = ?", "schedule:" + sid).size();
+        cr.tickSchedules();
+        assertEquals(before, db.query("SELECT id FROM runs WHERE source = ?", "schedule:" + sid).size(), "not started on the closed day");
+        assertNotNull(db.one("SELECT id FROM schedule_run_changes WHERE schedule_id = ? AND change_kind = 'move'", sid));
+        assertTrue(String.valueOf(row(sid).get("last_skip_reason")).contains("moved to"));
+        assertEquals("CR.BAD_INPUT", code(() -> schedule(Map.of("calendar_action", "sometimes"))));
+    }
 }

@@ -276,7 +276,7 @@ function RuleDialog({ api, rule, choices, onClose, onSaved }: { api: CrApi; rule
       {error && <p className="st-alert" role="alert">{error}</p>}
       <Field label="Name">{(id) => <TextInput id={id} value={v.name} maxLength={120} placeholder="Invoice agents failing" onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
       <div className="cc-grid2">
-        <Field label="Watch for" hint={k.hint}>{(id) => <Select id={id} value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as AlertKind, scope: "" })}
+        <Field label="Watch for" hint={k.hint}>{(id) => <Select id={id} searchable={false} value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as AlertKind, scope: "" })}
           options={(Object.keys(KINDS) as AlertKind[]).map((x) => ({ value: x, label: KINDS[x].label }))} />}</Field>
         <Field label="In">{(id) => <Select id={id} value={v.scope} onChange={(e) => setV({ ...v, scope: e.target.value })}
           options={[{ value: "", label: SCOPE_ANY[k.scope] }, ...choices[k.scope]]} />}</Field>

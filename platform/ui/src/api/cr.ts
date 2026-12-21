@@ -203,6 +203,7 @@ export type Schedule = { id: string; name: string; bot_path: string; device_id?:
   last_skipped?: string | null; last_skip_reason?: string | null;
   /** Run review S8/S9/S11: first and last day, daily window, retry of a failed start, owner told, priority. */
   starts_on?: string | null; ends_on?: string | null; window_from?: string | null; window_to?: string | null; start_retry_minutes?: number | null; notify_failed?: boolean | null; priority?: number | null;
+  /** Run review S10: skip (default), skip_weekend, next or previous working day. */ calendar_action?: string | null;
   /** Its last run, and how that run ended (queued, running, success, failed or stopped). */
   last_run_id?: string | null; last_status?: string | null };
 /** A draft schedule's next times: UTC (time), in its time zone (local, with the offset), and whether a holiday skips it. */
@@ -220,9 +221,12 @@ export type Trigger = { id: string; name: string; kind: string; bot_path: string
   status?: string | null; evaluated_on?: "runner" | "server" | null; windows_only?: boolean; fire_count?: number; last_fired?: string | null; last_error?: string | null;
   folder?: string | null; pattern?: string | null; config?: Record<string, unknown> | null;
   /** Run review S15: events whose run could not start, waiting to try again, and those set aside after the last try. */
-  pending?: number; set_aside?: number };
+  pending?: number; set_aside?: number;
+  /** Run review S19/S21/S22: pool target, limits, events held for them, and until when the replaced webhook secret works. */
+  pool_id?: string | null; max_running?: number | null; dedupe_minutes?: number | null; dedupe_field?: string | null; batch_seconds?: number | null;
+  active_from?: string | null; active_to?: string | null; time_zone?: string | null; held?: number; old_secret_until?: string | null };
 /** Run review S15: a trigger event whose run could not start (its data is kept encrypted and never shown). */
-export type TriggerPendingEvent = { id: string; created: string; attempts: number; next_try?: string | null; last_error?: string | null; status: "retry" | "dead"; source?: string | null };
+export type TriggerPendingEvent = { id: string; created: string; attempts: number; next_try?: string | null; last_error?: string | null; status: "retry" | "dead" | "held" | "batch" | "batching"; source?: string | null };
 /** Run review X2: who may run agents as a person, and the schedules and triggers that run as them. */
 export type RunAsGrant = { principal: string; granted_by?: string | null; granted?: string | null };
 export type RunAsUse = { id: string; name: string; bot_path: string; created_by: string; type: "schedule" | "trigger"; allowed: boolean };
@@ -608,6 +612,8 @@ export class CrApi {
   async pauseTrigger(id: string, pause: boolean) { await this.call("POST", "triggers/" + encodeURIComponent(id) + (pause ? "/pause" : "/resume")); }
   /** Checks One CommandCenter trigger now instead of waiting for its interval. */
   pollTrigger(id: string) { return this.call<{ fired?: number; error?: string | null; busy?: boolean; kept?: number }>("POST", "triggers/" + encodeURIComponent(id) + "/poll"); }
+  /** Run review S22: a new webhook secret; the old one keeps working for the hours given. */
+  replaceTriggerSecret(id: string, overlapHours: number) { return this.call<{ secret: string; url: string; old_until?: string }>("POST", "triggers/" + encodeURIComponent(id) + "/secret", { overlap_hours: overlapHours }); }
   async triggerPending(id: string) { return (await this.call<{ events?: TriggerPendingEvent[] }>("GET", "triggers/" + encodeURIComponent(id) + "/pending")).events ?? []; }
   actOnTriggerPending(id: string, eventId: string, action: "retry" | "discard") {
     return this.call<{ ok: boolean; started?: boolean }>("POST", "triggers/" + encodeURIComponent(id) + "/pending/" + encodeURIComponent(eventId) + "/" + action);

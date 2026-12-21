@@ -3108,6 +3108,11 @@ public final class ControlRoom {
             db.update("UPDATE schedules SET start_retry_minutes = ? WHERE id = ?", m == null || m == 0 ? null : m, sid);
         }
         if (s.containsKey("notify_failed")) db.update("UPDATE schedules SET notify_failed = ? WHERE id = ?", Boolean.TRUE.equals(s.get("notify_failed")), sid);
+        if (s.containsKey("calendar_action")) {   // run review S10
+            String a = s.get("calendar_action") == null ? "skip" : String.valueOf(s.get("calendar_action"));
+            if (!CALENDAR_ACTIONS.contains(a)) throw new OoaException("CR.BAD_INPUT", "On a calendar day: skip, skip_weekend, next or previous");
+            db.update("UPDATE schedules SET calendar_action = ? WHERE id = ?", a.equals("skip") ? null : a, sid);
+        }
         if (s.containsKey("priority")) {
             Object v = s.get("priority");
             int p = v == null || String.valueOf(v).isBlank() ? 0 : v instanceof Number n ? n.intValue() : intOr(String.valueOf(v), -1);
@@ -3650,6 +3655,25 @@ public final class ControlRoom {
         return s.equals(allowed.get(0)) ? null : s;   // the default is kept as empty
     }
 
+    /** Run review S10: skip the calendar's dates; also its weekend days; or move the run to the next or previous working day. */
+    static final List<String> CALENDAR_ACTIONS = List.of("skip", "skip_weekend", "next", "previous");
+
+    /**
+     * Run review S10: a run due on a calendar day moves to the next or previous working day (same time of day), as a
+     * moved run of the schedule, so Upcoming runs shows it. Returns the time it moved to, or null.
+     */
+    Instant moveForCalendar(Map<String, Object> s, Instant at) {
+        String action = String.valueOf(s.get("calendar_action"));
+        if (at == null || !(action.equals("next") || action.equals("previous")) || !platform.isHoliday(s, at)) return null;
+        Instant to = platform.movedToWorkingDay(s, at, action.equals("next") ? 1 : -1);
+        if (to == null || !to.isAfter(now())) return null;
+        if (db.one("SELECT id FROM schedule_run_changes WHERE schedule_id = ? AND original_at = ?", s.get("id"), at) != null) return null;
+        db.update("INSERT INTO schedule_run_changes (id, schedule_id, original_at, change_kind, new_at, reason, created_by, created) VALUES (?,?,?,?,?,?,?,?)",
+                id("src"), s.get("id"), at, "move", to, "a day of the holiday calendar " + s.get("holiday_calendar"), "scheduler", now());
+        audit.record("scheduler", "schedule.move_holiday", "schedule", (String) s.get("id"), Map.of("from", at.toString(), "to", to.toString()), "ok", null);
+        return to;
+    }
+
     /** Tries a failed start again at most this many times (S8). */
     static final int START_RETRIES = 3;
 
@@ -3710,10 +3734,20 @@ public final class ControlRoom {
                     audit.record("scheduler", "schedule.fire", "schedule", (String) s.get("id"), "its timing cannot be read: " + e.getMessage(), "failed", null);
                 continue;
             }
+            // run review S10: a coming run on a calendar day moves to the previous working day while there is still time
+            if ("previous".equals(s.get("calendar_action"))) { Instant earlier = moveForCalendar(s, next); if (earlier != null && earlier.isBefore(next)) next = nextWithChanges(s, now()); }
             // run review S4: claiming the due time moves next_run only; last_run is when a run really started
             if (db.update("UPDATE schedules SET next_run = ? WHERE id = ? AND next_run = ?", next, s.get("id"), due) != 1) continue;
             String sid = (String) s.get("id");
             // run review S6: the holiday is judged by the due time (a late catch-up after midnight is still the day it was due)
+            if ("next".equals(s.get("calendar_action")) && platform.isHoliday(s, due)) {   // run review S10: to the next working day
+                Instant later = moveForCalendar(s, due);
+                if (later != null) {
+                    if (next == null || later.isBefore(next)) db.update("UPDATE schedules SET next_run = ? WHERE id = ?", later, sid);
+                    skipped(sid, due, "a day of " + s.get("holiday_calendar") + ": moved to " + later);
+                    continue;
+                }
+            }
             if (platform.isHoliday(s, due)) { skipped(sid, due, "a holiday in " + s.get("holiday_calendar")); audit.record("scheduler", "schedule.skip_holiday", "schedule", sid, s.get("holiday_calendar"), "ok", null); continue; }
             if ("skip".equals(s.get("missed_runs")) && due.isBefore(now().minus(MISSED_AFTER))) {
                 skipped(sid, due, "missed while One CommandCenter was not running");
@@ -3762,7 +3796,13 @@ public final class ControlRoom {
         if (config.get("ms_signin") instanceof String signIn) config.put("ms_account", microsoft.accountFor(by, signIn));
         content(String.valueOf(t.get("bot_path")), "production");
         folders.require(by, String.valueOf(t.get("bot_path")), "run", "set triggers for agents");
-        if (db.one("SELECT id FROM devices WHERE id = ?", t.get("device_id")) == null) throw notFound("Runner");
+        // run review S19: a runner, a pool (the runner, if given, is tried first), or the run-as person's default runner
+        String trgDevice = t.get("device_id") instanceof String dv && !dv.isBlank() ? dv : null;
+        String trgPool = t.get("pool_id") instanceof String pv && !pv.isBlank() ? pv : null;
+        if (trgDevice != null && db.one("SELECT id FROM devices WHERE id = ?", trgDevice) == null) throw notFound("Runner");
+        if (trgPool != null) { if (db.one("SELECT id FROM device_pools WHERE id = ?", trgPool) == null) throw notFound("Runner pool"); platform.requirePoolUse(by.username(), by.role(), trgPool); }
+        if (trgDevice == null && TriggerKinds.KINDS.get(kind).where() == TriggerKinds.Where.RUNNER)
+            throw new OoaException("CR.BAD_INPUT", "This trigger is checked on a runner: choose the runner", "Pick the runner that watches for the event.");
         String name = String.valueOf(t.getOrDefault("name", "Trigger"));
         if (name.isBlank() || name.length() > 200) throw new OoaException("CR.BAD_INPUT", "Trigger names have 1 to 200 characters");
         boolean folderKind = TriggerKinds.FOLDER_KINDS.contains(kind);
@@ -3770,14 +3810,15 @@ public final class ControlRoom {
         String tid = id("trg");
         String secret = kind.equals("webhook") ? Security.token(24) : null;
         db.update("INSERT INTO triggers (id, name, bot_path, device_id, kind, folder, pattern, secret_hash, enabled, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                tid, name, t.get("bot_path"), t.get("device_id"), kind, folderKind ? String.valueOf(t.get("folder")).trim() : null, folderKind ? pattern : null,
+                tid, name, t.get("bot_path"), trgDevice, kind, folderKind ? String.valueOf(t.get("folder")).trim() : null, folderKind ? pattern : null,
                 secret == null ? null : Security.sha256(secret), true, by.username());
         String runAs = t.get("run_as") instanceof String ra && !ra.isBlank() ? ra : null;
         if (runAs != null) {
             try { checkRunAs(runAs, false); runAsGrants.require(by.username(), by.role(), runAs); }
             catch (OoaException e) { db.update("DELETE FROM triggers WHERE id = ?", tid); throw e; }
         }
-        db.update("UPDATE triggers SET config = ?, fire_count = 0, run_as = ? WHERE id = ?", JsonLite.write(config), runAs, tid);
+        db.update("UPDATE triggers SET config = ?, fire_count = 0, run_as = ?, pool_id = ? WHERE id = ?", JsonLite.write(config), runAs, trgPool, tid);
+        try { triggerLimits(tid, t); } catch (OoaException e) { db.update("DELETE FROM triggers WHERE id = ?", tid); throw e; }
         if (mailAccount != null) {
             Map<String, Object> rule = new LinkedHashMap<>(Map.of("name", name, "target_kind", "trigger", "target", tid));
             if (t.get("conditions") != null) rule.put("conditions", t.get("conditions"));
@@ -3798,7 +3839,8 @@ public final class ControlRoom {
         List<Map<String, Object>> out = new ArrayList<>();
         List<Object> sp = new ArrayList<>();
         String scope = folders.scopeClause(by, "view", "bot_path", sp);   // run review X1/S18: only triggers of agents the person may see
-        for (Map<String, Object> t : db.query("SELECT id, name, bot_path, device_id, kind, folder, pattern, enabled, created_by, run_as, config, last_fired, fire_count, last_error FROM triggers"
+        for (Map<String, Object> t : db.query("SELECT id, name, bot_path, device_id, pool_id, kind, folder, pattern, enabled, created_by, run_as, config, last_fired, fire_count, last_error, "
+                + "max_running, dedupe_minutes, dedupe_field, batch_seconds, active_from, active_to, time_zone, old_secret_until FROM triggers"
                 + (scope == null ? "" : " WHERE " + scope) + " ORDER BY name", sp.toArray())) {
             Map<String, Object> m = new LinkedHashMap<>(t);
             m.put("config", TriggerKinds.publicConfig(TriggerPollers.config(t)));
@@ -3809,6 +3851,8 @@ public final class ControlRoom {
             m.put("status", !Boolean.TRUE.equals(t.get("enabled")) ? "paused" : t.get("last_error") != null ? "error" : "active");
             m.put("pending", count("SELECT COUNT(*) AS n FROM trigger_pending WHERE trigger_id = ? AND status = 'retry'", t.get("id")));
             m.put("set_aside", count("SELECT COUNT(*) AS n FROM trigger_pending WHERE trigger_id = ? AND status = 'dead'", t.get("id")));
+            m.put("held", count("SELECT COUNT(*) AS n FROM trigger_pending WHERE trigger_id = ? AND status IN ('held', 'batch')", t.get("id")));
+            if (t.get("old_secret_until") != null && !instant(t.get("old_secret_until")).isAfter(now())) m.remove("old_secret_until");
             out.add(m);
         }
         return out;
@@ -3866,6 +3910,16 @@ public final class ControlRoom {
         }
         if (newOwner != null) db.update("UPDATE triggers SET created_by = ? WHERE id = ?", newOwner, tid);
         if (changes.containsKey("run_as")) db.update("UPDATE triggers SET run_as = ? WHERE id = ?", newRunAs, tid);
+        if (changes.containsKey("pool_id") || changes.containsKey("device_id")) {   // run review S19
+            String dv = changes.containsKey("device_id") ? (changes.get("device_id") instanceof String d && !d.isBlank() ? d : null) : (String) row.get("device_id");
+            String pv = changes.containsKey("pool_id") ? (changes.get("pool_id") instanceof String p && !p.isBlank() ? p : null) : (String) row.get("pool_id");
+            if (dv != null && db.one("SELECT id FROM devices WHERE id = ?", dv) == null) throw notFound("Runner");
+            if (pv != null) { if (db.one("SELECT id FROM device_pools WHERE id = ?", pv) == null) throw notFound("Runner pool"); platform.requirePoolUse(by.username(), by.role(), pv); }
+            TriggerKinds.Kind k = TriggerKinds.KINDS.get(String.valueOf(row.get("kind")));
+            if (dv == null && k != null && k.where() == TriggerKinds.Where.RUNNER) throw new OoaException("CR.BAD_INPUT", "This trigger is checked on a runner: choose the runner");
+            db.update("UPDATE triggers SET device_id = ?, pool_id = ? WHERE id = ?", dv, pv, tid);
+        }
+        triggerLimits(tid, changes);   // run review S21
         audit.record(by.username(), "trigger.update", "trigger", tid, changes, "ok", ip);
     }
 
@@ -3900,16 +3954,151 @@ public final class ControlRoom {
     /** Starts the trigger's agent with the event values it declares as inputs, and records the firing (or why it failed). */
     @SuppressWarnings("unchecked")
     public Map<String, Object> fireTrigger(Map<String, Object> t, Map<String, Object> event, String source, String ip) {
+        return fireTrigger(t, event, source, ip, false);
+    }
+
+    /** Run review S21: the trigger's limits, checked before a run starts; null when the run may start now. */
+    Map<String, Object> triggerGate(Map<String, Object> t, Map<String, Object> event, String source, boolean fromBatch) {
+        String tid = (String) t.get("id");
+        // duplicates: the same value of the field (or the same event) within the minutes is ignored
+        if (t.get("dedupe_minutes") instanceof Number dm && dm.intValue() > 0) {
+            String key = dedupeKey(t, event);
+            if (db.one("SELECT id FROM trigger_firings WHERE trigger_id = ? AND dedupe_key = ? AND fired > ? AND outcome IN ('started', 'held')",
+                    tid, key, now().minus(Duration.ofMinutes(dm.intValue()))) != null) {
+                recordFiring(t, "duplicate", null, source, "the same event came within " + dm.intValue() + " minutes", key);
+                return Map.of("duplicate", true);
+            }
+        }
+        // active hours: outside them the event waits for the next start of the hours
+        Instant opens = triggerOpens(t, now());
+        if (opens != null) {
+            triggerPollers.hold(t, event, source, "outside the trigger's active hours", opens, "held");
+            recordFiring(t, "held", null, source, "held until " + opens, dedupeKeyOrNull(t, event));
+            return Map.of("held_until", opens.toString());
+        }
+        // batching: events within the seconds start one run, with every event in the input "events"
+        if (!fromBatch && t.get("batch_seconds") instanceof Number bs && bs.intValue() > 0) {
+            Map<String, Object> open = db.one("SELECT next_try FROM trigger_pending WHERE trigger_id = ? AND status = 'batch' ORDER BY next_try LIMIT 1", tid);
+            Instant due = open != null ? instant(open.get("next_try"))
+                : now().plusSeconds(bs.intValue());
+            triggerPollers.hold(t, event, source, "gathered for one run", due, "batch");
+            recordFiring(t, "held", null, source, "gathered into the run at " + due, dedupeKeyOrNull(t, event));
+            return Map.of("batched_until", due.toString());
+        }
+        // at most this many of its runs at once: the event waits a minute and tries again
+        if (t.get("max_running") instanceof Number mr && mr.intValue() > 0
+                && count("SELECT COUNT(*) AS n FROM trigger_firings f JOIN runs r ON r.id = f.run_id WHERE f.trigger_id = ? AND r.status IN ('queued', 'running')", tid) >= mr.intValue()) {
+            triggerPollers.hold(t, event, source, mr.intValue() + " of its runs are going", now().plus(Duration.ofMinutes(1)), "held");
+            recordFiring(t, "held", null, source, "waiting: " + mr.intValue() + " of its runs are going", dedupeKeyOrNull(t, event));
+            return Map.of("held_until", now().plus(Duration.ofMinutes(1)).toString());
+        }
+        return null;
+    }
+
+    private String dedupeKeyOrNull(Map<String, Object> t, Map<String, Object> event) {
+        return t.get("dedupe_minutes") instanceof Number dm && dm.intValue() > 0 ? dedupeKey(t, event) : null;
+    }
+
+    /** The hash of the event's dedupe field (or of the whole event): only the hash is kept. */
+    static String dedupeKey(Map<String, Object> t, Map<String, Object> event) {
+        Object f = t.get("dedupe_field");
+        Object v = f != null && !String.valueOf(f).isBlank() ? valueAt(event, String.valueOf(f)) : event;
+        return Security.sha256(JsonLite.write(v == null ? "" : v));
+    }
+
+    /** A value of the event by a dotted path (payload.order.id), or null. */
+    @SuppressWarnings("unchecked")
+    static Object valueAt(Object x, String path) {
+        for (String part : path.split("\\.")) { if (!(x instanceof Map<?, ?> m)) return null; x = ((Map<String, Object>) m).get(part); }
+        return x;
+    }
+
+    /** Run review S21: when the trigger's active hours next open, or null when they are open now (or not set). */
+    static Instant triggerOpens(Map<String, Object> t, Instant at) {
+        Object from = t.get("active_from"), to = t.get("active_to");
+        if (from == null || to == null || String.valueOf(from).isBlank() || String.valueOf(to).isBlank()) return null;
+        ZoneId zone;
+        try { zone = ZoneId.of(t.get("time_zone") == null || String.valueOf(t.get("time_zone")).isBlank() ? "UTC" : String.valueOf(t.get("time_zone"))); } catch (RuntimeException e) { zone = ZoneOffset.UTC; }
+        ZonedDateTime z = at.atZone(zone);
+        LocalTime f = LocalTime.parse(String.valueOf(from)), e = LocalTime.parse(String.valueOf(to)), now = z.toLocalTime();
+        boolean open = f.isBefore(e) ? !now.isBefore(f) && now.isBefore(e) : !now.isBefore(f) || now.isBefore(e);
+        if (open) return null;
+        ZonedDateTime next = z.with(f);
+        if (!next.isAfter(z)) next = next.plusDays(1);
+        return next.toInstant();
+    }
+
+    /** Run review S21/S19: saves the trigger's limits from the keys given; each is checked. */
+    void triggerLimits(String tid, Map<String, Object> b) {
+        if (b.containsKey("max_running")) db.update("UPDATE triggers SET max_running = ? WHERE id = ?", boundedInt(b.get("max_running"), 0, 100, "At most this many runs at once"), tid);
+        if (b.containsKey("dedupe_minutes")) db.update("UPDATE triggers SET dedupe_minutes = ? WHERE id = ?", boundedInt(b.get("dedupe_minutes"), 0, 10080, "Ignore the same event for (minutes)"), tid);
+        if (b.containsKey("dedupe_field")) {
+            String f = b.get("dedupe_field") instanceof String s && !s.isBlank() ? s.trim() : null;
+            if (f != null && !f.matches("^[A-Za-z0-9_.-]{1,120}$")) throw new OoaException("CR.BAD_INPUT", "The field is a name or a dotted path, as payload.id");
+            db.update("UPDATE triggers SET dedupe_field = ? WHERE id = ?", f, tid);
+        }
+        if (b.containsKey("batch_seconds")) db.update("UPDATE triggers SET batch_seconds = ? WHERE id = ?", boundedInt(b.get("batch_seconds"), 0, 3600, "Gather events for (seconds)"), tid);
+        if (b.containsKey("active_from") || b.containsKey("active_to")) {
+            String f = b.get("active_from") instanceof String s && !s.isBlank() ? s : null, e = b.get("active_to") instanceof String s2 && !s2.isBlank() ? s2 : null;
+            if ((f == null) != (e == null)) throw new OoaException("CR.BAD_INPUT", "Give both the start and the end of the active hours, or neither");
+            for (String x : new String[] {f, e}) if (x != null && !x.matches("^([01]\\d|2[0-3]):[0-5]\\d$")) throw new OoaException("CR.BAD_INPUT", "Active hours are HH:MM");
+            if (f != null && f.equals(e)) throw new OoaException("CR.BAD_INPUT", "The active hours start and end at different times");
+            db.update("UPDATE triggers SET active_from = ?, active_to = ? WHERE id = ?", f, e, tid);
+        }
+        if (b.containsKey("time_zone")) {
+            String z = b.get("time_zone") instanceof String s && !s.isBlank() ? s.trim() : null;
+            if (z != null) try { ZoneId.of(z); } catch (RuntimeException e) { throw new OoaException("CR.BAD_INPUT", "Unknown time zone: " + z); }
+            db.update("UPDATE triggers SET time_zone = ? WHERE id = ?", z, tid);
+        }
+    }
+
+    private static Integer boundedInt(Object v, int min, int max, String what) {
+        if (v == null || String.valueOf(v).isBlank()) return null;
+        int n;
+        try { n = v instanceof Number x ? x.intValue() : Integer.parseInt(String.valueOf(v).trim()); } catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", what + ": a whole number"); }
+        if (n < min || n > max) throw new OoaException("CR.BAD_INPUT", what + ": " + min + " to " + max);
+        return n == 0 ? null : n;
+    }
+
+    /** Run review S22: a new webhook secret; the old one keeps working for the hours given (0 to 168), so senders can change over. */
+    public Map<String, Object> replaceWebhookSecret(User by, String tid, int overlapHours, String ip) {
+        require(by, "triggers.manage", "manage triggers");
+        Map<String, Object> row = triggerFor(by, tid, "run", "change this agent's triggers");
+        if (!"webhook".equals(row.get("kind"))) throw new OoaException("CR.BAD_INPUT", "Only webhook triggers have a secret");
+        if (overlapHours < 0 || overlapHours > 168) throw new OoaException("CR.BAD_INPUT", "The old secret keeps working for 0 to 168 hours");
+        String secret = Security.token(24);
+        Map<String, Object> cur = db.one("SELECT secret_hash FROM triggers WHERE id = ?", tid);
+        db.update("UPDATE triggers SET secret_hash = ?, old_secret_hash = ?, old_secret_until = ? WHERE id = ?", Security.sha256(secret),
+                overlapHours == 0 ? null : cur.get("secret_hash"), overlapHours == 0 ? null : now().plus(Duration.ofHours(overlapHours)), tid);
+        audit.record(by.username(), "trigger.secret_replace", "trigger", tid, Map.of("old_works_hours", overlapHours), "ok", ip);
+        Map<String, Object> out = new LinkedHashMap<>(Map.of("secret", secret, "url", "/api/hooks/" + tid));
+        if (overlapHours > 0) out.put("old_until", now().plus(Duration.ofHours(overlapHours)).toString());
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> fireTrigger(Map<String, Object> t, Map<String, Object> event, String source, String ip, boolean fromBatch) {
+        Map<String, Object> gated = triggerGate(t, event, source, fromBatch);
+        if (gated != null) return gated;
         try {
             Map<String, Object> flow = (Map<String, Object>) content((String) t.get("bot_path"), "production").get("flow");
             Set<String> declared = declaredInputs(flow);
             Map<String, Object> in = new LinkedHashMap<>();
             event.forEach((k, v) -> { if (declared.contains(k)) in.put(k, v); });
             Map<String, Object> creator = db.one("SELECT role FROM users WHERE username = ? AND enabled = TRUE", t.get("created_by"));
-            Map<String, Object> r = startRun((String) t.get("created_by"), creator == null ? "viewer" : (String) creator.get("role"), (String) t.get("bot_path"), (String) t.get("device_id"), null,
-                    in, source, ip, 0, null, (String) t.get("run_as"), null);
+            String role = creator == null ? "viewer" : (String) creator.get("role");
+            String dv = (String) t.get("device_id"), pv = (String) t.get("pool_id");
+            Map<String, Object> r;
+            try {
+                r = startRun((String) t.get("created_by"), role, (String) t.get("bot_path"), dv, dv == null ? pv : null, in, source, ip, 0, null, (String) t.get("run_as"), null);
+            } catch (OoaException first) {
+                // run review S19: the runner is off or disabled: the pool takes the run instead
+                if (dv == null || pv == null || !Set.of("CR.RUNNER_OFFLINE", "CR.DEVICE_DISABLED", "CR.LICENSE_REQUIRED").contains(first.code())) throw first;
+                r = startRun((String) t.get("created_by"), role, (String) t.get("bot_path"), null, pv, in, source, ip, 0, null, (String) t.get("run_as"), null);
+                audit.record("trigger", "trigger.failover", "trigger", (String) t.get("id"), Map.of("runner", dv, "pool", pv, "why", first.code()), "ok", ip);
+            }
             db.update("UPDATE triggers SET last_fired = ?, fire_count = COALESCE(fire_count, 0) + 1, last_error = NULL WHERE id = ?", now(), t.get("id"));
-            recordFiring(t, "started", (String) r.get("run_id"), source, null);
+            recordFiring(t, "started", (String) r.get("run_id"), source, null, dedupeKeyOrNull(t, event));
             return r;
         } catch (OoaException e) {
             String msg = e.getMessage() == null ? e.code() : e.getMessage();
@@ -3921,9 +4110,11 @@ public final class ControlRoom {
     }
 
     /** One row of a trigger's history (Phase 3.9): when it fired and whether the run started; the event data is not kept. */
-    private void recordFiring(Map<String, Object> t, String outcome, String runId, String source, String detail) {
-        db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, run_id, source, detail) VALUES (?,?,?,?,?,?,?)", id("tfr"), t.get("id"), now(), outcome, runId,
-                source == null ? null : source.length() > 60 ? source.substring(0, 60) : source, detail == null ? null : detail.length() > 2000 ? detail.substring(0, 2000) : detail);
+    private void recordFiring(Map<String, Object> t, String outcome, String runId, String source, String detail) { recordFiring(t, outcome, runId, source, detail, null); }
+
+    private void recordFiring(Map<String, Object> t, String outcome, String runId, String source, String detail, String dedupeKey) {
+        db.update("INSERT INTO trigger_firings (id, trigger_id, fired, outcome, run_id, source, detail, dedupe_key) VALUES (?,?,?,?,?,?,?,?)", id("tfr"), t.get("id"), now(), outcome, runId,
+                source == null ? null : source.length() > 60 ? source.substring(0, 60) : source, detail == null ? null : detail.length() > 2000 ? detail.substring(0, 2000) : detail, dedupeKey);
     }
 
     /**
@@ -3935,8 +4126,8 @@ public final class ControlRoom {
         triggerFor(by, tid, "view", "see this trigger's history");
         int limit = Math.max(1, Math.min(200, intOr(q.get("limit"), 50))), offset = Math.max(0, intOr(q.get("offset"), 0));
         String outcome = q.get("outcome");
-        if (outcome != null && !outcome.isBlank() && !List.of("started", "failed").contains(outcome))
-            throw new OoaException("CR.BAD_INPUT", "Outcome is started or failed", "Leave it out for every firing.");
+        if (outcome != null && !outcome.isBlank() && !List.of("started", "failed", "held", "duplicate").contains(outcome))
+            throw new OoaException("CR.BAD_INPUT", "Outcome is started, failed, held or duplicate", "Leave it out for every firing.");
         boolean byOutcome = outcome != null && !outcome.isBlank();
         List<Object> args = new ArrayList<>(List.of(tid));
         if (byOutcome) args.add(outcome);
@@ -3990,7 +4181,9 @@ public final class ControlRoom {
             audit.record("webhook", "trigger.challenge", "trigger", tid, null, "ok", ip);
             return new com.oneofficeautomation.controlroom.runs.Webhooks.Reply(200, Map.of("challenge", challenge));
         }
-        boolean secretOk = secret != null && Security.constantEquals(Security.sha256(secret), (String) t.get("secret_hash"));
+        boolean secretOk = secret != null && (Security.constantEquals(Security.sha256(secret), (String) t.get("secret_hash"))
+                || t.get("old_secret_hash") != null && t.get("old_secret_until") != null && instant(t.get("old_secret_until")).isAfter(now())
+                    && Security.constantEquals(Security.sha256(secret), (String) t.get("old_secret_hash")));   // run review S22
         if (secret != null ? !secretOk : !com.oneofficeautomation.controlroom.runs.Webhooks.signed(cfg)) {
             audit.record("webhook", "trigger.fire", "trigger", tid, null, "denied", ip);
             throw new OoaException("CR.FORBIDDEN", "Unknown webhook or wrong secret", "Check the webhook's address and secret in Run > Triggers; copy them again if the secret was replaced.");

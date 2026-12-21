@@ -286,11 +286,14 @@ function BoundFields({ kind, b, onChange }: { kind: string; b: Bounds; onChange:
 }
 
 /** Run review S8/S11: trying a failed start again, telling the owner, and the priority of its runs. */
-type StartOpts = { retry: string; notify: boolean; prio: string };
-const startOptsOf = (s?: Schedule): StartOpts => ({ retry: s?.start_retry_minutes ? String(s.start_retry_minutes) : "", notify: !!s?.notify_failed, prio: s?.priority ? String(s.priority) : "" });
-const startOptsBody = (o: StartOpts) => ({ start_retry_minutes: o.retry ? Number(o.retry) : 0, notify_failed: o.notify, priority: o.prio ? Number(o.prio) : 0 });
-function StartFields({ o, disabled, onChange }: { o: StartOpts; disabled?: boolean; onChange: (o: Partial<StartOpts>) => void }) {
+type StartOpts = { retry: string; notify: boolean; prio: string; calAction: string };
+const startOptsOf = (s?: Schedule): StartOpts => ({ retry: s?.start_retry_minutes ? String(s.start_retry_minutes) : "", notify: !!s?.notify_failed, prio: s?.priority ? String(s.priority) : "", calAction: s?.calendar_action ?? "skip" });
+const startOptsBody = (o: StartOpts) => ({ start_retry_minutes: o.retry ? Number(o.retry) : 0, notify_failed: o.notify, priority: o.prio ? Number(o.prio) : 0, calendar_action: o.calAction || "skip" });
+function StartFields({ o, disabled, calendar, onChange }: { o: StartOpts; disabled?: boolean; calendar?: string; onChange: (o: Partial<StartOpts>) => void }) {
   return <div className="cc-grid2">
+    {calendar && <Field label={"On a day of " + calendar}>{(id) => <Select id={id} value={o.calAction} disabled={disabled} onChange={(e) => onChange({ calAction: e.target.value })}
+      options={[{ value: "skip", label: "Skip the run" }, { value: "skip_weekend", label: "Skip the run, also on its weekend days" },
+        { value: "next", label: "Move it to the next working day" }, { value: "previous", label: "Move it to the previous working day" }]} />}</Field>}
     <Field label="When a run cannot start, try again after (minutes)" hint="Up to 3 times; empty: do not">{(id) => <TextInput id={id} type="number" min={0} max={120} value={o.retry} disabled={disabled} placeholder="5" onChange={(e) => onChange({ retry: e.target.value })} />}</Field>
     <Field label="Priority of its runs" hint="Above 5 needs permission to manage runner pools">{(id) => <Select id={id} value={o.prio} disabled={disabled} onChange={(e) => onChange({ prio: e.target.value })}
       options={[{ value: "", label: "Normal (0)" }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: String(n), label: String(n) + (n > 5 ? " (high)" : "") }))]} />}</Field>
@@ -402,7 +405,7 @@ function NewSchedule({ api, from, defaultTz, runners, pools, onClose, onCreated 
       <NextRuns api={api} timing={timing} />
       <Overlaps api={api} timing={timing} bot={v.bot} device={v.where === "runner" ? v.device : ""} pool={v.where === "pool" ? v.pool : ""} />
       <RuleFields missed={v.missed} overlap={v.overlap} onMissed={(x) => setV((o) => ({ ...o, missed: x }))} onOverlap={(x) => setV((o) => ({ ...o, overlap: x }))} />
-      <StartFields o={opts} onChange={(x) => setOpts((o) => ({ ...o, ...x }))} />
+      <StartFields o={opts} calendar={v.cal} onChange={(x) => setOpts((o) => ({ ...o, ...x }))} />
       <AgentInputs label="Inputs of the agent" inputs={vars} value={inputs} onChange={setInputs} credentials={vault} onJsonError={setBad} browse={agentFilesBrowse(files)} />
     </Dialog>
   );
@@ -524,7 +527,7 @@ export function EditSchedule({ api, s, manage, runsOn, onClose, onCopy, onSaved 
         <Field label="Run as (empty: the owner)">{(id) => <TextInput id={id} value={v.runAs} disabled={!manage} onChange={(e) => setV({ ...v, runAs: e.target.value })} />}</Field>
       </div>
       <RuleFields missed={v.missed} overlap={v.overlap} onMissed={(x) => setV({ ...v, missed: x })} onOverlap={(x) => setV({ ...v, overlap: x })} />
-      <StartFields o={opts} disabled={!manage} onChange={(x) => setOpts((o) => ({ ...o, ...x }))} />
+      <StartFields o={opts} calendar={v.cal} disabled={!manage} onChange={(x) => setOpts((o) => ({ ...o, ...x }))} />
       <UpcomingRuns api={api} s={s} manage={manage} />
       <History api={api} id={s.id} />
     </Dialog>
@@ -664,7 +667,7 @@ function Calendars({ api, manage, onClose, onNotice }: { api: CrApi; manage: boo
       <table className="st-table" aria-label="Calendars">
         <thead><tr><th scope="col">Calendar</th><th scope="col">Dates</th><th scope="col">Weekend</th><th scope="col">Used by</th><th scope="col">Last modified</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
         <tbody>
-          {(cals ?? []).map((c) => <tr key={c.name}><td>{c.name}</td><td>{c.dates.length} dates{c.dates.length ? " (next " + (c.dates.find((d) => d >= today) ?? "none") + ")" : ""}</td>
+          {(cals ?? []).map((c) => <tr key={c.name}><td>{c.name}</td><td>{c.dates.length} dates{c.dates.length ? " (next " + (c.dates.filter((d) => !d.startsWith("*-")).find((d) => d >= today) ?? (c.dates.some((d) => d.startsWith("*-")) ? "yearly" : "none")) + ")" : ""}</td>
             <td>{weekendText(c.weekend)}</td>
             <td>{c.used_by ? c.used_by + (c.used_by === 1 ? " schedule" : " schedules") : "None"}</td>
             <td>{when(c.updated)}{c.updated_by ? " by " + c.updated_by : ""}</td>
@@ -676,8 +679,15 @@ function Calendars({ api, manage, onClose, onNotice }: { api: CrApi; manage: boo
       </table>
       {manage && <>
         <h3 className="cc-log-title">Add or change a calendar</h3>
-        <Field label="Name">{(id) => <TextInput id={id} value={name} placeholder="For example: Company holidays 2026" onChange={(e) => setName(e.target.value)} />}</Field>
-        <Field label="Dates (YYYY-MM-DD, one per line or separated by commas)">{(id) => <TextArea id={id} rows={4} value={dates} placeholder={"2026-01-26\n2026-08-15"} onChange={(e) => setDates(e.target.value)} />}</Field>
+        <Field label="Name">{(id) => <TextInput id={id} value={name} placeholder="For example: Office closed days" onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label="Dates (YYYY-MM-DD; *-MM-DD for the same day every year; one per line or separated by commas)">{(id) => <TextArea id={id} rows={4} value={dates} placeholder={"*-01-01\n2027-03-15"} onChange={(e) => setDates(e.target.value)} />}</Field>
+        <label className="cc-inline st-muted">Add dates from a file (calendar .ics, or .csv / .txt with one date per line):
+          <input type="file" accept=".ics,.csv,.txt,text/calendar,text/csv,text/plain" aria-label="Add dates from a file" onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) f.text().then((t) => { const found = datesFromFile(t); setDates((d) => [...new Set([...d.split(/[\s,;]+/).filter(Boolean), ...found])].sort().join("\n"));
+              onNotice(found.length ? "Added " + found.length + " dates from " + f.name + "; save the calendar to keep them." : "No dates found in " + f.name + "."); });
+            e.target.value = "";
+          }} /></label>
         <div className="cc-inline" role="group" aria-label="Weekend days">
           <span className="st-muted">Weekend (not working days):</span>
           {DAYS.map((d) => <label key={d} className="st-check-line"><input type="checkbox" checked={weekend.includes(d)}
@@ -688,6 +698,17 @@ function Calendars({ api, manage, onClose, onNotice }: { api: CrApi; manage: boo
       </>}
     </Dialog>
   );
+}
+
+/** Run review S10: the dates of a calendar file: DTSTART of each event (.ics), or any YYYY-MM-DD in the text (.csv, .txt). */
+export function datesFromFile(text: string): string[] {
+  const out = new Set<string>();
+  if (/BEGIN:VCALENDAR/i.test(text)) {
+    for (const m of text.matchAll(/^DTSTART[^:\r\n]*:(\d{4})(\d{2})(\d{2})/gim)) out.add(m[1] + "-" + m[2] + "-" + m[3]);
+  } else {
+    for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) out.add(m[1] + "-" + m[2] + "-" + m[3]);
+  }
+  return [...out].sort();
 }
 
 function OwnerDialog({ count, onClose, onSave }: { count: number; onClose: () => void; onSave: (owner: string) => Promise<void> }) {

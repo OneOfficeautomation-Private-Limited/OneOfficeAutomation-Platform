@@ -2526,7 +2526,9 @@ public final class Platform {
         cr.require(by, "schedules.manage", "manage holiday calendars");
         if (name == null || !name.matches("^[A-Za-z0-9 _.-]{1,80}$")) throw new OoaException("CR.BAD_INPUT", "Calendar names use letters, digits, spaces and . _ -");
         List<String> ds = new ArrayList<>(new TreeSet<>(csv(dates)));
-        for (String d : ds) try { LocalDate.parse(d); } catch (RuntimeException e) { throw new OoaException("CR.BAD_INPUT", "Not a date: " + d, "Use YYYY-MM-DD."); }
+        // run review S10: *-MM-DD is that day every year
+        for (String d : ds) try { LocalDate.parse(d.startsWith("*-") ? "2024" + d.substring(1) : d); }
+            catch (RuntimeException e) { throw new OoaException("CR.BAD_INPUT", "Not a date: " + d, "Use YYYY-MM-DD, or *-MM-DD for the same day every year."); }
         Map<String, Object> before = db.one("SELECT weekend FROM holiday_calendars WHERE name = ?", name);
         String wk = weekendGiven ? weekendValue(weekend)
             : before != null && before.get("weekend") != null ? String.valueOf(before.get("weekend")) : "SAT,SUN";
@@ -2551,7 +2553,7 @@ public final class Platform {
         if (c == null) return null;
         Map<String, Object> m = calendarRecord(c);
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("name", m.get("name")); out.put("dates", m.get("dates")); out.put("weekend", m.get("weekend"));
+        out.put("name", m.get("name")); out.put("dates", expandYearly(csv(c.get("dates")))); out.put("weekend", m.get("weekend"));
         return out;
     }
 
@@ -2572,10 +2574,52 @@ public final class Platform {
     boolean isHoliday(Map<String, Object> schedule, Instant when) {
         Object cal = schedule.get("holiday_calendar");
         if (cal == null) return false;
-        Map<String, Object> c = db.one("SELECT dates FROM holiday_calendars WHERE name = ?", cal);
+        Map<String, Object> c = db.one("SELECT dates, weekend FROM holiday_calendars WHERE name = ?", cal);
         if (c == null) return false;
-        String day = when.atZone(ZoneId.of(String.valueOf(schedule.getOrDefault("time_zone", "UTC")))).toLocalDate().toString();
-        return csv(c.get("dates")).contains(day);
+        LocalDate day = when.atZone(ZoneId.of(String.valueOf(schedule.getOrDefault("time_zone", "UTC")))).toLocalDate();
+        // run review S10: weekend days count when the schedule says so, or when it moves runs to working days
+        boolean weekends = !"skip".equals(String.valueOf(schedule.getOrDefault("calendar_action", "skip"))) && schedule.get("calendar_action") != null;
+        return !workingDay(c, day, weekends);
+    }
+
+    /** Run review S10: whether a day is a working day of the calendar (not one of its dates; with weekends, not a weekend day). */
+    static boolean workingDay(Map<String, Object> c, LocalDate day, boolean weekends) {
+        List<String> dates = csv(c.get("dates"));
+        if (dates.contains(day.toString()) || dates.contains("*-" + day.toString().substring(5))) return false;
+        if (weekends) {
+            String dow = day.getDayOfWeek().toString().substring(0, 3);
+            if (weekendDays(c.get("weekend") == null ? null : String.valueOf(c.get("weekend"))).contains(dow)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Run review S10: the working day a run on a calendar day moves to (+1: the next, -1: the previous), at the same time
+     * of day; null when the schedule does not move runs or no working day is found within 60 days.
+     */
+    Instant movedToWorkingDay(Map<String, Object> schedule, Instant when, int direction) {
+        Object cal = schedule.get("holiday_calendar");
+        Map<String, Object> c = cal == null ? null : db.one("SELECT dates, weekend FROM holiday_calendars WHERE name = ?", cal);
+        if (c == null) return null;
+        ZonedDateTime z = when.atZone(ZoneId.of(String.valueOf(schedule.getOrDefault("time_zone", "UTC"))));
+        for (int i = 1; i <= 60; i++) {
+            ZonedDateTime d = z.plusDays((long) direction * i);
+            if (workingDay(c, d.toLocalDate(), true)) return d.toInstant();
+        }
+        return null;
+    }
+
+    /** Yearly dates (*-MM-DD) written out for last year to five years ahead, for agents' working-day steps. */
+    static List<String> expandYearly(List<String> dates) {
+        TreeSet<String> out = new TreeSet<>();
+        int y = LocalDate.now(ZoneOffset.UTC).getYear();
+        for (String d : dates) {
+            if (!d.startsWith("*-")) { out.add(d); continue; }
+            for (int year = y - 1; year <= y + 5; year++) {
+                try { out.add(LocalDate.parse(year + d.substring(1)).toString()); } catch (RuntimeException feb29) { /* not a leap year */ }
+            }
+        }
+        return new ArrayList<>(out);
     }
 
     // ===================== toolkits =====================

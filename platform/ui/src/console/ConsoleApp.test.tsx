@@ -1655,7 +1655,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.change(within(pool).getByLabelText("Name"), { target: { value: "HR pool" } });
     fireEvent.change(within(pool).getByLabelText(/^Users/), { target: { value: "bot_runner" } });
     await act(async () => { fireEvent.click(within(pool).getByRole("button", { name: "Save" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "pools", body: { name: "HR pool", description: "", devices: ["d1"], owners: [], consumers: ["bot_runner"] } }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "pools", body: { name: "HR pool", description: "", devices: ["d1"], owners: [], consumers: ["bot_runner"], when_none: "wait", distribution: "least_busy" } }));
     fireEvent.click(screen.getByRole("tab", { name: /Runner pools/ }));
     const pools = await screen.findByRole("table", { name: "Runner pools list" });
     expect(within(pools).getByText((_, el) => el?.tagName === "TD" && el.textContent === "0 of 1 · 1 busy")).toBeTruthy();   // R16: Runner A is over its limits
@@ -2338,7 +2338,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.change(within(c).getByLabelText("Event"), { target: { value: "webhook" } });
     fireEvent.change(within(c).getByLabelText("Name"), { target: { value: "Orders hook" } });
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Create trigger" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "triggers", body: { name: "Orders hook", bot_path: "Finance/Invoice intake.flow.json", device_id: "d1", kind: "webhook" } }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "triggers", body: expect.objectContaining({ name: "Orders hook", bot_path: "Finance/Invoice intake.flow.json", device_id: "d1", kind: "webhook", pool_id: null, run_as: null, max_running: 0 }) }));
     const hook = await screen.findByRole("dialog", { name: "Webhook created" });
     expect(within(hook).getByText("whsec-1")).toBeTruthy();
   });

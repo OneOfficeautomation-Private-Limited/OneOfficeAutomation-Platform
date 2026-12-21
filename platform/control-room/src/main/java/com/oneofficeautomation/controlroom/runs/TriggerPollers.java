@@ -53,6 +53,7 @@ public final class TriggerPollers {
             pool.submit(() -> { try { pollNow(id); } catch (RuntimeException ignored) { } finally { busy.remove(id); } });
         }
         try { retryDue(); } catch (RuntimeException ignored) { /* the next tick tries again */ }
+        try { releaseDue(); } catch (RuntimeException ignored) { /* run review S21: the next tick tries again */ }
     }
 
     // ---------- run review S15: events whose run could not start ----------
@@ -71,6 +72,56 @@ public final class TriggerPollers {
                 pid, t.get("id"), ControlRoom.now(), cr.vault.encrypt(json, "trigger_pending:" + pid), 1, ControlRoom.now().plus(java.time.Duration.ofMinutes(RETRY_MINUTES[0])), clip(error), "retry",
                 source == null ? null : source.length() > 60 ? source.substring(0, 60) : source);
         return true;
+    }
+
+    /**
+     * Run review S21: keeps an event until a time: held (active hours, too many runs) or batch (gathered into one run).
+     * Held events start then as usual; a batch starts one run with every event of the trigger's batch.
+     */
+    public void hold(Map<String, Object> t, Map<String, Object> event, String source, String why, Instant until, String status) {
+        String json = JsonLite.write(event);
+        if (json.length() > MAX_EVENT) throw new OoaException("TRIGGER.EVENT_TOO_LARGE", "The event is too large to keep until the trigger may start a run");
+        String pid = ControlRoom.id("tpe");
+        cr.db.update("INSERT INTO trigger_pending (id, trigger_id, created, event, attempts, next_try, last_error, status, source) VALUES (?,?,?,?,?,?,?,?,?)",
+                pid, t.get("id"), ControlRoom.now(), cr.vault.encrypt(json, "trigger_pending:" + pid), 0, until, clip(why), status,
+                source == null ? null : source.length() > 60 ? source.substring(0, 60) : source);
+    }
+
+    /** Run review S21: starts the held events and gathered batches that are due. */
+    @SuppressWarnings("unchecked")
+    public int releaseDue() {
+        int started = 0;
+        Instant now = ControlRoom.now();
+        for (Map<String, Object> p : cr.db.query("SELECT id FROM trigger_pending WHERE status = 'held' AND next_try <= ? ORDER BY next_try LIMIT 50", now)) {
+            // claimed by moving it to the retry list: retry() starts it (or holds it again: a new row) and removes this one
+            if (cr.db.update("UPDATE trigger_pending SET status = 'retry', attempts = 0 WHERE id = ? AND status = 'held'", p.get("id")) == 1 && retry((String) p.get("id"))) started++;
+        }
+        for (Map<String, Object> g : cr.db.query("SELECT DISTINCT trigger_id FROM trigger_pending WHERE status = 'batch' AND next_try <= ?", now)) {
+            String tid = (String) g.get("trigger_id");
+            List<Map<String, Object>> rows = cr.db.query("SELECT id, event, source FROM trigger_pending WHERE trigger_id = ? AND status = 'batch' ORDER BY created LIMIT 1000", tid);
+            List<Object> events = new ArrayList<>();
+            List<Object> ids = new ArrayList<>();
+            for (Map<String, Object> r : rows) {
+                if (cr.db.update("UPDATE trigger_pending SET status = 'batching' WHERE id = ? AND status = 'batch'", r.get("id")) != 1) continue;
+                ids.add(r.get("id"));
+                try { events.add(JsonLite.parse(cr.vault.decrypt(String.valueOf(r.get("event")), "trigger_pending:" + r.get("id")))); } catch (RuntimeException unreadable) { /* skipped */ }
+            }
+            if (ids.isEmpty()) continue;
+            Map<String, Object> t = cr.db.one("SELECT * FROM triggers WHERE id = ?", tid);
+            Map<String, Object> event = new LinkedHashMap<>();
+            if (!events.isEmpty() && events.get(0) instanceof Map<?, ?> first) event.putAll((Map<String, Object>) first);   // the first event's values, as one event would give
+            event.put("events", events);
+            event.put("event_count", events.size());
+            try {
+                if (t != null) { cr.fireTrigger(t, event, "batch:" + tid, null, true); started++; }
+                for (Object id : ids) cr.db.update("DELETE FROM trigger_pending WHERE id = ?", id);
+            } catch (OoaException e) {
+                // the gathered run is kept as one event to try again, as any event whose run could not start
+                for (Object id : ids) cr.db.update("DELETE FROM trigger_pending WHERE id = ?", id);
+                if (t != null) keep(t, event, "batch:" + tid, e.getMessage());
+            }
+        }
+        return started;
     }
 
     /** Starts the kept events that are due (at most 50 a tick); each is claimed first, so two servers do not start it twice. */

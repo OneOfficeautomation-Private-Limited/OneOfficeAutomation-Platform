@@ -1007,6 +1007,24 @@ public final class Db implements AutoCloseable {
         "ALTER TABLE runs ALTER COLUMN device_id DROP NOT NULL",
         "CREATE INDEX runs_status ON runs (status, device_id)",
         "CREATE INDEX runs_pool_wait ON runs (pool_id, status)",
+        // run review S10: what a calendar day does to a schedule's run: skip (also on weekend days), or move to the next/previous working day
+        "ALTER TABLE schedules ADD COLUMN calendar_action VARCHAR(20)",
+        // run review S19: a trigger may send its runs to a pool (with its runner as the first choice), or to the run-as person's default runner
+        "ALTER TABLE triggers ADD COLUMN pool_id VARCHAR(40)",
+        "ALTER TABLE triggers ALTER COLUMN device_id DROP NOT NULL",
+        // run review S21: at most this many runs at once, duplicates ignored, events gathered into one run, hours it starts runs in
+        "ALTER TABLE triggers ADD COLUMN max_running INT",
+        "ALTER TABLE triggers ADD COLUMN dedupe_minutes INT",
+        "ALTER TABLE triggers ADD COLUMN dedupe_field VARCHAR(120)",
+        "ALTER TABLE triggers ADD COLUMN batch_seconds INT",
+        "ALTER TABLE triggers ADD COLUMN active_from VARCHAR(5)",
+        "ALTER TABLE triggers ADD COLUMN active_to VARCHAR(5)",
+        "ALTER TABLE triggers ADD COLUMN time_zone VARCHAR(60)",
+        "ALTER TABLE trigger_firings ADD COLUMN dedupe_key VARCHAR(64)",
+        "CREATE INDEX trigger_firings_dedupe ON trigger_firings (trigger_id, dedupe_key)",
+        // run review S22: the replaced webhook secret still works until this time
+        "ALTER TABLE triggers ADD COLUMN old_secret_hash VARCHAR(64)",
+        "ALTER TABLE triggers ADD COLUMN old_secret_until TIMESTAMP",
     };
 
     /** The schema version this release needs. */

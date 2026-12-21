@@ -1143,6 +1143,10 @@ public final class ControlRoomServer {
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("pending")) sendJson(ex, 200, Map.of("events", cr.triggerPending(u, seg[1])));   // run review S15
                 else if (m.equals("POST") && seg.length == 5 && seg[2].equals("pending")) sendJson(ex, 200, cr.actOnTriggerPending(u, seg[1], seg[3], seg[4], ip));
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("poll")) sendJson(ex, 200, cr.checkTriggerNow(u, seg[1]));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("secret")) {   // run review S22
+                    Object h = map(body(ex)).get("overlap_hours");
+                    sendJson(ex, 200, cr.replaceWebhookSecret(u, seg[1], h instanceof Number n ? n.intValue() : 24, ip));
+                }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.deleteTrigger(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
