@@ -540,6 +540,7 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, form, data, assignee, status, created, due) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 tid, wf.get("id"), sid, type, title, s.get("description"), form == null ? null : JsonLite.write(form), JsonLite.write(visible(data)),
                 assignee, "open", now(), due);
+        if (s.get("priority") instanceof Number pr) db.update("UPDATE human_tasks SET priority = ? WHERE id = ?", Math.max(0, Math.min(10, pr.intValue())), tid);   // run review Q20
         data.put("_task", tid);
         history(wf, h, sid, "task_created", Map.of("task_id", tid, "assignee", assignee));
         // Settings: the people the task is given to hear about it by e-mail, on their phone and in the Teams

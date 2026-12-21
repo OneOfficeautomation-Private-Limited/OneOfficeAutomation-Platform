@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, ItemModel, RunnerPool, WorkItem, WorkQueue } from "../api/cr";
+import type { CrApi, CrUser, ItemModel, RunnerPool, WorkItem, WorkItemEvent, WorkQueue } from "../api/cr";
 import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, principalLabel, Select, TextArea, TextInput, type HelpTopic, reportMinor, PageError,
   FilterSummary, GroupBy, Pager, addressQuery, chipsOf, groupChoice, groupedRows, pageRows, setAddressKeys, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
@@ -210,7 +210,9 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
   const [models, setModels] = useState<ItemModel[]>([]);
   const [v, setV] = useState({ name: x?.name ?? "", description: x?.description ?? "", model: x?.model_id ?? "", bot: x?.bot_path ?? "", pool: x?.pool_id ?? "",
     sla: x?.sla_minutes ? String(x.sla_minutes) : "", attempts: String(x?.max_attempts ?? 2),
-    wait: x?.retry_delay_seconds ? String(x.retry_delay_seconds) : "", longest: x?.retry_max_delay_seconds ? String(x.retry_max_delay_seconds) : "", dead: x?.dead_letter_queue ?? "" });
+    wait: x?.retry_delay_seconds ? String(x.retry_delay_seconds) : "", longest: x?.retry_max_delay_seconds ? String(x.retry_max_delay_seconds) : "", dead: x?.dead_letter_queue ?? "",
+    maxRunners: x?.max_runners ? String(x.max_runners) : "", share: x?.share_weight ? String(x.share_weight) : "", from: x?.window_from ?? "", to: x?.window_to ?? "", zone: x?.time_zone ?? "",
+    deadline: x?.deadline_minutes ? String(x.deadline_minutes) : "" });
   const [doubling, setDoubling] = useState(!!x?.retry_doubling);
   const [pauseDeferred, setPauseDeferred] = useState(!!x?.sla_pause_deferred);
   const [encrypt, setEncrypt] = useState(!!x?.encrypt_data);
@@ -219,7 +221,9 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   const submit = () => api.saveQueue(x?.id ?? null, { name: v.name.trim(), description: v.description, bot_path: v.bot || null, pool_id: v.pool || null,
     sla_minutes: v.sla ? Number(v.sla) : null, max_attempts: Number(v.attempts), model_id: v.model || null, encrypt_data: encrypt,
-    retry_delay_seconds: v.wait ? Number(v.wait) : 0, retry_doubling: doubling, retry_max_delay_seconds: v.longest ? Number(v.longest) : null, dead_letter_queue: v.dead || null, sla_pause_deferred: pauseDeferred }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
+    retry_delay_seconds: v.wait ? Number(v.wait) : 0, retry_doubling: doubling, retry_max_delay_seconds: v.longest ? Number(v.longest) : null, dead_letter_queue: v.dead || null, sla_pause_deferred: pauseDeferred,
+    max_runners: v.maxRunners ? Number(v.maxRunners) : null, share_weight: v.share ? Number(v.share) : null, window_from: v.from || null, window_to: v.to || null, time_zone: v.zone.trim() || null,
+    deadline_minutes: v.deadline ? Number(v.deadline) : null }).then(() => onSaved((x ? "Saved " : "Created ") + v.name.trim() + "."), (e) => setError(message(e)));
   return (
     <Dialog open title={x ? "Work queue " + x.name : "Create work queue"} width={620} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!v.name.trim()} onClick={submit}>{x ? "Save changes" : "Create work queue"}</Button></>}>
@@ -239,6 +243,16 @@ export function QueueForm({ api, queue: x, pools, queues = [], onClose, onSaved 
       <label className="cc-switch"><input type="checkbox" role="switch" aria-label="Pause the service-level clock while an item is deferred" checked={pauseDeferred} onChange={(e) => setPauseDeferred(e.target.checked)} />
         <span className="cc-switch-track" aria-hidden="true" />Pause the service-level clock while an item is deferred</label>
       <p className="cc-list-hint">The clock runs from added to done for every unfinished item, including those to validate{pauseDeferred ? "" : " and deferred"}.</p>
+      {/* run review Q10: how the queue shares the runners, the hours it works, and items with a deadline first */}
+      <h3 className="cc-log-title">Runners and hours</h3>
+      <div className="cc-grid2">
+        <Field label="Runners at most" hint="Empty: as many as the pool has free">{(id) => <TextInput id={id} type="number" min={1} max={1000} value={v.maxRunners} placeholder="No limit" onChange={set("maxRunners")} />}</Field>
+        <Field label="Share of the pool" hint="Queues on one pool take turns by share; 2 starts twice as many items as 1">{(id) => <TextInput id={id} type="number" min={1} max={100} value={v.share} placeholder="1" onChange={set("share")} />}</Field>
+        <Field label="Start items from" hint="Empty: any time">{(id) => <TextInput id={id} type="time" value={v.from} onChange={set("from")} />}</Field>
+        <Field label="Until">{(id) => <TextInput id={id} type="time" value={v.to} onChange={set("to")} />}</Field>
+        <Field label="Time zone of those hours" hint="For example Europe/Paris; empty: the server's">{(id) => <TextInput id={id} value={v.zone} placeholder="UTC" onChange={set("zone")} />}</Field>
+        <Field label="Items due within (minutes) go first" hint="Items added with a _deadline; empty: by priority only">{(id) => <TextInput id={id} type="number" min={1} value={v.deadline} placeholder="60" onChange={set("deadline")} />}</Field>
+      </div>
       <h3 className="cc-log-title">When an item fails</h3>
       <div className="cc-grid2">
         <Field label="Wait before trying again (seconds)" hint="Empty or 0: at once, as before">{(id) => <TextInput id={id} type="number" min={0} max={86400} value={v.wait} placeholder="0" onChange={set("wait")} />}</Field>
@@ -265,8 +279,15 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
   const [items, setItems] = useState<{ items: WorkItem[]; total: number } | null>(null);
   const [tab, setTab] = useState<"items" | "details" | "members">("items");
   // the items' filters, grouping and page, kept while the queue is open (the address keeps the queues list's own)
-  const filters = useListState({ page: "queues", keys: ["status", "q", "tag", "group", "page"], text: ["q", "tag"], active: false });
+  const filters = useListState({ page: "queues", keys: ["status", "q", "tag", "group", "page", "sort", "kind", "sla", "from", "to"], text: ["q", "tag"], active: false });
   const { status, q: search, tag } = filters.values;
+  // run review Q8: sort and the extra filters, run on the server; Q7: an action on every matching item, not only this page
+  const sort = filters.values.sort ?? "";
+  const extra = { sort, error_kind: filters.values.kind ?? "", sla: filters.values.sla ?? "", created_from: filters.values.from ?? "", created_to: filters.values.to ?? "" };
+  const extraKey = JSON.stringify(extra);
+  const filter = { status: status ?? "", q: (search ?? "").trim(), tag: (tag ?? "").trim(), error_kind: extra.error_kind, sla: extra.sla, created_from: extra.created_from, created_to: extra.created_to };
+  const [allMatching, setAllMatching] = useState(false);
+  const [history, setHistory] = useState<string | null>(null);
   const setStatus = (v: string) => filters.set({ status: v });
   const [size, setSize] = useRowsPerPage("queue-items", 50);
   const offset = (filters.page - 1) * size;
@@ -277,9 +298,10 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
   const [confirm, setConfirm] = useState(false);
   const [sub, setSub] = useState<null | "add" | "members" | "defer" | "delete" | "tags" | "change" | "purge" | { move: boolean } | { item: string } | { validate: WorkItem }>(null);
   const load = useCallback(async () => {
-    try { const [q, it] = await Promise.all([api.queue(id), api.queueItems(id, status, search.trim(), size, tag.trim(), offset)]); setX(q); setItems(it); setError(null); setSelected((s) => s.filter((k) => it.items.some((i) => i.id === k))); }
+    try { const [q, it] = await Promise.all([api.queue(id), api.queueItems(id, status, search.trim(), size, tag.trim(), offset, extra)]); setX(q); setItems(it); setError(null); setSelected((s) => s.filter((k) => it.items.some((i) => i.id === k))); }
     catch (e) { setError(message(e)); }
-  }, [api, id, status, search, tag, version, size, offset]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, id, status, search, tag, version, size, offset, extraKey]);
+  useEffect(() => { setAllMatching(false); }, [status, search, tag, extraKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   // a page past the end (items done or deleted meanwhile) goes to the last page there is
   useEffect(() => { if (items && items.total > 0 && offset >= items.total) filters.setPage(Math.ceil(items.total / size)); }, [items, offset, size]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
@@ -289,8 +311,16 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
   const bulk = (fn: () => Promise<{ changed?: number; skipped?: number }>, verb: string, asked: number, why: string) => fn().then((r) => {
     const n = r.changed ?? asked, left = r.skipped ?? asked - n;
     onNotice(verb + " " + n + (left ? " of " + asked : "") + " item" + (asked === 1 ? "" : "s") + (left ? "; " + left + " " + (left === 1 ? "was" : "were") + " " + why : "") + ".");
-    setSelected([]); setSub(null); load();
+    setSelected([]); setAllMatching(false); setSub(null); load();
   }, (e) => setError(message(e)));
+  /** Run review Q7: retry, defer or delete — the ticked items, or every item matching the filters. */
+  const many = (action: "retry" | "defer" | "delete", verb: string, why: string, until?: string) => allMatching
+    ? bulk(() => api.itemsActionMatching(id, action, filter, until), verb, items?.total ?? 0, why)
+    : bulk(() => api.itemsAction(id, action, selected, until), verb, selected.length, why);
+  const chosen = allMatching ? items?.total ?? 0 : selected.length;
+  const sortBy = (k: string) => filters.set({ sort: sort === k ? "-" + k : sort === "-" + k ? "" : k });
+  const sortHead = (k: string, label: string, cls?: string) => <th scope="col" className={cls} aria-sort={sort === k ? "ascending" : sort === "-" + k ? "descending" : "none"}>
+    <button type="button" className="cc-sort" onClick={() => sortBy(k)}>{label}{sort === k ? " ▲" : sort === "-" + k ? " ▼" : ""}</button></th>;
   const close = <CloseView onClick={onClose} to="the work queues" />;
   if (!x) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label="Work queue"><div className="cc-agent-head"><h1>Work queue</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
@@ -303,6 +333,7 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
     ...(manage ? [{ key: "delete", label: "Delete queue…", separatorBefore: true, onSelect: () => setConfirm(true) }] : [])];
   const itemMenu = (it: WorkItem) => [{ key: "open", label: it.status === "review" && work ? "Validate" : "Open", onSelect: () => open(it) },
     // run review Q4: the item's run, in Agent activity
+    { key: "history", label: "History", onSelect: () => setHistory(it.id) },
     ...(it.run_id ? [{ key: "run", label: "Open run", onSelect: () => { location.hash = "#/activity?run=" + encodeURIComponent(it.run_id!); } }] : []),
     // run review Q5: a dead-letter item goes back to the queue it came from
     ...(work && it.moved_from ? [{ key: "back", label: "Move back to " + queueName(it.moved_from), onSelect: () => { moveBack([it]); } }] : []),
@@ -360,6 +391,12 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
           <div className="cc-list-filters" role="group" aria-label="Filters">
             <span className="cc-list-search"><TextInput type="search" aria-label="Search items" placeholder="Search reference or data" value={search} onChange={(e) => filters.set({ q: e.target.value })} /></span>
             <span className="cc-list-search"><TextInput type="search" aria-label="Filter by tag" placeholder="Filter by tag" value={tag} onChange={(e) => filters.set({ tag: e.target.value })} /></span>
+            <Select aria-label="Exception" searchable={false} value={filters.values.kind ?? ""} onChange={(e) => filters.set({ kind: e.target.value })}
+              options={[{ value: "", label: "Exception: Any" }, ...Object.entries(KIND).map(([value, label]) => ({ value, label: "Exception: " + label }))]} />
+            {x.sla_minutes ? <Select aria-label="Service level" searchable={false} value={filters.values.sla ?? ""} onChange={(e) => filters.set({ sla: e.target.value })}
+              options={[{ value: "", label: "Service level: Any" }, { value: "at_risk", label: "Service level: At risk" }, { value: "overdue", label: "Service level: Past it" }]} /> : null}
+            <TextInput type="date" aria-label="Added from" title="Added from" value={filters.values.from ?? ""} onChange={(e) => filters.set({ from: e.target.value })} />
+            <TextInput type="date" aria-label="Added until" title="Added until" value={filters.values.to ?? ""} onChange={(e) => filters.set({ to: e.target.value })} />
           </div>
           <div className="cc-list-right" role="toolbar" aria-label="Work items tools">
             <GroupBy choices={ITEM_GROUPS} value={group?.key ?? ""} onChange={(g) => filters.set({ group: g })} />
@@ -369,9 +406,16 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
           </div>
         </div>
         {selected.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Item actions">
-          <strong>{selected.length} selected</strong>
-          {work && <>
-            <Button kind="secondary" onClick={() => bulk(() => api.itemsAction(x.id, "retry", selected), "Retrying", selected.length, "not failed, deferred or waiting")}>Retry</Button>
+          <strong>{allMatching ? "All " + chosen.toLocaleString() + " matching items selected" : selected.length + " selected"}</strong>
+          {!allMatching && items && items.total > items.items.length && items.items.every((i) => selected.includes(i.id)) &&
+            <button type="button" className="st-link" onClick={() => setAllMatching(true)}>Select all {items.total.toLocaleString()} that match</button>}
+          {work && allMatching && <>
+            <Button kind="secondary" onClick={() => many("retry", "Retrying", "not failed, deferred or waiting")}>Retry</Button>
+            <Button kind="secondary" onClick={() => setSub("defer")}>Defer</Button>
+            <Button kind="danger" onClick={() => setSub("delete")}>Delete</Button>
+          </>}
+          {work && !allMatching && <>
+            <Button kind="secondary" onClick={() => many("retry", "Retrying", "not failed, deferred or waiting")}>Retry</Button>
             <Button kind="secondary" onClick={() => setSub("defer")}>Defer</Button>
             <Button kind="secondary" onClick={() => unlock(selected)}>Unlock</Button>
             <Button kind="secondary" onClick={() => setSub("tags")}>Tags…</Button>
@@ -381,30 +425,31 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
             <Button kind="secondary" onClick={() => setSub({ move: true })}>Move to…</Button>
             <Button kind="danger" onClick={() => setSub("delete")}>Delete</Button>
           </>}
-          <Button kind="plain" onClick={() => setSelected([])}>Clear selection</Button>
+          <Button kind="plain" onClick={() => { setSelected([]); setAllMatching(false); }}>Clear selection</Button>
         </div>}
         <FilterSummary table="Work items" shown={items?.total ?? null} total={total} noun={["item", "items"]} onClear={() => filters.reset(["group"])}
           chips={chipsOf(filters, [{ key: "status", label: "Status", options: STATUS.map(([value, label]) => ({ value, label })) }, { key: "q", label: "Search", text: (v) => v }, { key: "tag", label: "Tag", text: (v) => v }])} />
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Work items">
             <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all items" checked={!!items?.items.length && items.items.every((i) => selected.includes(i.id))}
-              onChange={(e) => setSelected(e.target.checked ? (items?.items ?? []).map((i) => i.id) : [])} /></th>
-              <th scope="col">Reference</th><th scope="col">Data</th><th scope="col">Status</th><th scope="col" className="cc-num">Attempts</th><th scope="col" className="cc-num">Priority</th>
-              <th scope="col">Added</th><th scope="col">Result or error</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
+              onChange={(e) => { setAllMatching(false); setSelected(e.target.checked ? (items?.items ?? []).map((i) => i.id) : []); }} /></th>
+              {sortHead("reference", "Reference")}<th scope="col">Data</th>{sortHead("status", "Status")}{sortHead("attempts", "Attempts", "cc-num")}{sortHead("priority", "Priority", "cc-num")}
+              {sortHead("created", "Added")}{sortHead("updated", "Last updated")}<th scope="col">Result or error</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {groupedRows({ rows: items?.items ?? [], choice: group, folded, onFold: fold, span: 9, onPage: true, row: (it) => (
+              {groupedRows({ rows: items?.items ?? [], choice: group, folded, onFold: fold, span: 10, onPage: true, row: (it) => (
                 <tr key={it.id} className={selected.includes(it.id) ? "is-selected" : ""} onClick={rowClick(() => open(it))}>
                   <td className="cc-check"><input type="checkbox" aria-label={"Select " + (it.reference || it.id)} checked={selected.includes(it.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, it.id] : selected.filter((k) => k !== it.id))} /></td>
                   <td><strong>{it.reference || it.id}</strong>{(it.tags ?? []).map((t) => <span key={t} className="cc-tag">{t}</span>)}</td>
                   <td className="ui-mono cc-clip cc-queue-data" title={short(it.data)}>{short(it.data)}</td>
                   <td>{statusPill(it)}</td>
-                  <td className="cc-num">{it.attempts}</td><td className="cc-num">{it.priority}</td><td>{when(it.created)}</td>
+                  <td className="cc-num">{it.attempts}</td><td className="cc-num">{it.priority}</td><td>{when(it.created)}{it.deadline ? <span className="cc-none" title="Deadline"> · due {when(it.deadline)}</span> : null}</td>
+                  <td title={it.updated_by ? "By " + it.updated_by : undefined}>{it.updated ? when(it.updated) : <span className="cc-none">–</span>}{it.updated_by ? <span className="cc-none"> · {it.updated_by}</span> : null}</td>
                   <td className={it.error ? "cc-err cc-clip" : "cc-clip"} title={it.error ? short(it.error) : short(it.result)}>{it.error_kind && it.error ? <span className="cc-tag">{KIND[it.error_kind] ?? it.error_kind}</span> : null}{it.error ? short(it.error) : short(it.result) || <span className="cc-none">–</span>}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + (it.reference || it.id)} items={itemMenu(it)} /></td>
                 </tr>
               ) })}
-              {items && !items.items.length && <tr className="is-static"><td colSpan={9} className="cc-none">No items{status ? " " + statusName(status).toLowerCase() : ""}.</td></tr>}
-              {!items && <tr className="is-static"><td colSpan={9} className="cc-none" role="status">Loading…</td></tr>}
+              {items && !items.items.length && <tr className="is-static"><td colSpan={10} className="cc-none">No items{status ? " " + statusName(status).toLowerCase() : ""}.</td></tr>}
+              {!items && <tr className="is-static"><td colSpan={10} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
@@ -432,10 +477,11 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
 
       {sub === "add" && <AddItems api={api} queue={x} onClose={() => setSub(null)} onAdded={(n) => { onNotice("Added " + n + " item(s) to " + x.name + "."); setSub(null); load(); }} />}
       {sub === "members" && <Members api={api} queue={x} onClose={() => setSub(null)} onSaved={() => { onNotice("Saved the members of " + x.name + "."); setSub(null); load(); }} />}
-      {sub === "defer" && <DeferDialog count={selected.length} onClose={() => setSub(null)} onDefer={(until) => bulk(() => api.itemsAction(x.id, "defer", selected, until), "Deferred", selected.length, "in progress or done")} />}
+      {sub === "defer" && <DeferDialog count={chosen} onClose={() => setSub(null)} onDefer={(until) => many("defer", "Deferred", "in progress or done", until)} />}
       {sub === "delete" && <Dialog open title="Delete items" width={420} onClose={() => setSub(null)} footer={<>
-        <Button kind="plain" onClick={() => setSub(null)}>Cancel</Button><Button kind="danger" onClick={() => bulk(() => api.itemsAction(x.id, "delete", selected), "Deleted", selected.length, "in progress")}>Delete</Button></>}>
-        <p>Delete {selected.length} item(s)? Items being worked on are kept.</p></Dialog>}
+        <Button kind="plain" onClick={() => setSub(null)}>Cancel</Button><Button kind="danger" onClick={() => many("delete", "Deleted", "in progress")}>Delete</Button></>}>
+        <p>Delete {chosen.toLocaleString()} item(s){allMatching ? ", every item matching the filters" : ""}? Items being worked on are kept.</p></Dialog>}
+      {history && <ItemHistory api={api} queueId={x.id} itemId={history} name={(items?.items ?? []).find((i) => i.id === history)?.reference || history} onClose={() => setHistory(null)} />}
       {sub === "tags" && <TagsDialog count={selected.length} onClose={() => setSub(null)}
         onSave={(add, remove) => act(() => api.tagItems(x.id, selected, add, remove), "Changed the tags of " + selected.length + " item(s).")} />}
       {sub === "change" && <ChangeItemsDialog count={selected.length} fields={x.model?.fields}
@@ -669,7 +715,10 @@ function ItemDialog({ api, queue: x, itemId, canWork, queueName = (q) => q, onCl
         {!!it.tags?.length && <><dt>Tags</dt><dd>{it.tags.join(", ")}</dd></>}{it.error_kind && <><dt>Exception</dt><dd>{KIND[it.error_kind] ?? it.error_kind}</dd></>}
         {it.run_id && <><dt>Run</dt><dd><a className="st-link ui-mono" href={"#/activity?run=" + encodeURIComponent(it.run_id)}>{it.run_id}</a></dd></>}
         {it.device_id && <><dt>Runner</dt><dd className="ui-mono">{it.device_id}</dd></>}
-        {it.moved_from && <><dt>Came from</dt><dd>{queueName(it.moved_from)}</dd></>}</dl>
+        {it.moved_from && <><dt>Came from</dt><dd>{queueName(it.moved_from)}</dd></>}
+        {it.updated && <><dt>Last updated</dt><dd>{when(it.updated)}{it.updated_by ? " by " + it.updated_by : ""}</dd></>}
+        {it.deadline && <><dt>Deadline</dt><dd>{when(it.deadline)}</dd></>}</dl>
+      <ItemEvents api={api} queueId={x.id} itemId={it.id} />
       <div className="cc-grid2">
         <Field label="Reference">{(id) => <TextInput id={id} value={ref} disabled={locked} onChange={(e) => setRef(e.target.value)} />}</Field>
         <Field label="Priority">{(id) => <TextInput id={id} type="number" value={prio} disabled={locked} onChange={(e) => setPrio(e.target.value)} />}</Field>
@@ -783,4 +832,33 @@ function ImportQueue({ api, onClose, onDone }: { api: CrApi; onClose: () => void
       <Field label="Name here (empty: the name in the file)">{(id) => <TextInput id={id} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
     </Dialog>
   );
+}
+
+/** Run review Q9: an item's history, newest first: each attempt and each change people made. */
+function ItemEvents({ api, queueId, itemId, open = false }: { api: CrApi; queueId: string; itemId: string; open?: boolean }) {
+  const [events, setEvents] = useState<WorkItemEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(() => api.itemHistory(queueId, itemId).then(setEvents, (e) => setError(message(e))), [api, queueId, itemId]);
+  useEffect(() => { if (open) read(); }, [open, read]);
+  return <section aria-label="Item history">
+    <h3 className="cc-log-title">History {!events && !open && <button type="button" className="st-link" onClick={read}>Show</button>}</h3>
+    {error && <p className="st-alert" role="alert">{error}</p>}
+    {events && !events.length && <p className="cc-none">Nothing yet.</p>}
+    {events && events.length > 0 && <table className="cc-list-table" aria-label="History of the item">
+      <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Who or where</th><th scope="col">Detail</th></tr></thead>
+      <tbody>{events.map((e, i) => <tr key={i} className="is-static">
+        <td>{when(e.at)}</td>
+        <td>{e.kind === "attempt" ? <>Attempt: {e.run_id ? <a className="st-link" href={"#/activity?run=" + encodeURIComponent(e.run_id)}>run {e.run_id}</a> : "run"}</> : EVENT_NAME[e.action ?? ""] ?? e.action}</td>
+        <td>{e.kind === "attempt" ? e.runner ?? "" : e.actor ?? ""}</td>
+        <td className="cc-clip">{e.kind === "attempt" ? (e.status ?? "") + (e.error ? " · " + e.error : "") : e.detail ?? ""}</td>
+      </tr>)}</tbody>
+    </table>}
+  </section>;
+}
+const EVENT_NAME: Record<string, string> = { retried: "Retried", deferred: "Deferred", changed: "Changed", moved: "Moved", copied: "Copied", unlocked: "Unlocked", validated: "Validated", tagged: "Tags changed" };
+
+function ItemHistory({ api, queueId, itemId, name, onClose }: { api: CrApi; queueId: string; itemId: string; name: string; onClose: () => void }) {
+  return <Dialog open title={"History of " + name} width={720} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Close</Button>}>
+    <ItemEvents api={api} queueId={queueId} itemId={itemId} open />
+  </Dialog>;
 }

@@ -1025,6 +1025,31 @@ public final class Db implements AutoCloseable {
         // run review S22: the replaced webhook secret still works until this time
         "ALTER TABLE triggers ADD COLUMN old_secret_hash VARCHAR(64)",
         "ALTER TABLE triggers ADD COLUMN old_secret_until TIMESTAMP",
+        // run review Q9: who last changed an item, and what happened to each item (besides its runs)
+        "ALTER TABLE queue_items ADD COLUMN updated_by VARCHAR(80)",
+        "CREATE TABLE queue_item_events (id VARCHAR(40) PRIMARY KEY, item_id VARCHAR(40) NOT NULL, queue_id VARCHAR(40) NOT NULL, at TIMESTAMP NOT NULL, actor VARCHAR(120), "
+            + "action VARCHAR(40) NOT NULL, detail VARCHAR(2000))",
+        "CREATE INDEX queue_item_events_item ON queue_item_events (item_id, at)",
+        // run review Q10: per queue, at most this many runners, its share when queues wait for the same runners, hours it starts items in;
+        // per item, a deadline that raises it to the front when near
+        "ALTER TABLE queues ADD COLUMN max_runners INT",
+        "ALTER TABLE queues ADD COLUMN share_weight INT",
+        "ALTER TABLE queues ADD COLUMN window_from VARCHAR(5)",
+        "ALTER TABLE queues ADD COLUMN window_to VARCHAR(5)",
+        "ALTER TABLE queues ADD COLUMN time_zone VARCHAR(60)",
+        "ALTER TABLE queues ADD COLUMN deadline_minutes INT",
+        "ALTER TABLE queue_items ADD COLUMN deadline TIMESTAMP",
+        // run review Q18/Q20: a task's priority (from its workflow step), and whose task it was when a delegate sees it
+        "ALTER TABLE human_tasks ADD COLUMN priority INT",
+        "CREATE TABLE task_delegations (id VARCHAR(40) PRIMARY KEY, from_user VARCHAR(80) NOT NULL, to_target VARCHAR(300) NOT NULL, starts VARCHAR(10) NOT NULL, "
+            + "ends VARCHAR(10) NOT NULL, reason VARCHAR(500), created TIMESTAMP NOT NULL)",
+        "CREATE INDEX task_delegations_from ON task_delegations (from_user)",
+        // run review R26: runs waiting for a lock (the runner asks again while it waits)
+        "CREATE TABLE lock_waiters (lock_key VARCHAR(200) NOT NULL, run_id VARCHAR(40) NOT NULL, bot_path VARCHAR(400), device_name VARCHAR(120), since TIMESTAMP NOT NULL, "
+            + "last_seen TIMESTAMP NOT NULL, PRIMARY KEY (lock_key, run_id))",
+        // run review R28/R29: the lock catalogue: optional definitions (how many runs at once, default lease, wait limit) and the last holder
+        "CREATE TABLE lock_definitions (lock_key VARCHAR(200) PRIMARY KEY, name VARCHAR(200) NOT NULL, description VARCHAR(500), capacity INT, default_lease INT, wait_limit INT, "
+            + "defined BOOLEAN, last_run VARCHAR(40), last_bot VARCHAR(400), last_released TIMESTAMP, last_comment VARCHAR(1000), created_by VARCHAR(80), created TIMESTAMP)",
     };
 
     /** The schema version this release needs. */

@@ -1155,7 +1155,45 @@ public final class Platform {
         if (q.get("encrypt_data") instanceof Boolean enc) queueTools.setEncryption(by, qid, enc, ip);
         if (q.containsKey("retry_delay_seconds") || q.containsKey("dead_letter_queue")) saveRetryPolicy(qid, q);
         if (q.containsKey("sla_pause_deferred")) db.update("UPDATE queues SET sla_pause_deferred = ? WHERE id = ?", Boolean.TRUE.equals(q.get("sla_pause_deferred")), qid);
+        queueLimits(qid, q);   // run review Q10
         return Map.of("id", qid);
+    }
+
+    /** Run review Q10: at most N runners, its share, the hours it starts items in, and the minutes before an item's deadline it goes first. */
+    void queueLimits(String qid, Map<String, Object> q) {
+        if (q.containsKey("max_runners")) db.update("UPDATE queues SET max_runners = ? WHERE id = ?", smallInt(q.get("max_runners"), 0, 500, "At most this many runners"), qid);
+        if (q.containsKey("share_weight")) db.update("UPDATE queues SET share_weight = ? WHERE id = ?", smallInt(q.get("share_weight"), 0, 100, "Share"), qid);
+        if (q.containsKey("deadline_minutes")) db.update("UPDATE queues SET deadline_minutes = ? WHERE id = ?", smallInt(q.get("deadline_minutes"), 0, 10080, "Minutes before the deadline"), qid);
+        if (q.containsKey("window_from") || q.containsKey("window_to")) {
+            String f = q.get("window_from") instanceof String s && !s.isBlank() ? s : null, e = q.get("window_to") instanceof String s2 && !s2.isBlank() ? s2 : null;
+            if ((f == null) != (e == null)) throw new OoaException("CR.BAD_INPUT", "Give both the start and the end of the hours, or neither");
+            for (String x : new String[] {f, e}) if (x != null && !x.matches("^([01]\\d|2[0-3]):[0-5]\\d$")) throw new OoaException("CR.BAD_INPUT", "Hours are HH:MM");
+            if (f != null && f.equals(e)) throw new OoaException("CR.BAD_INPUT", "The hours start and end at different times");
+            db.update("UPDATE queues SET window_from = ?, window_to = ? WHERE id = ?", f, e, qid);
+        }
+        if (q.containsKey("time_zone")) {
+            String z = q.get("time_zone") instanceof String s && !s.isBlank() ? s.trim() : null;
+            if (z != null) try { ZoneId.of(z); } catch (RuntimeException ex) { throw new OoaException("CR.BAD_INPUT", "Unknown time zone: " + z); }
+            db.update("UPDATE queues SET time_zone = ? WHERE id = ?", z, qid);
+        }
+    }
+
+    private static Integer smallInt(Object v, int min, int max, String what) {
+        if (v == null || String.valueOf(v).isBlank()) return null;
+        int n;
+        try { n = v instanceof Number x ? x.intValue() : Integer.parseInt(String.valueOf(v).trim()); } catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", what + ": a whole number"); }
+        if (n < min || n > max) throw new OoaException("CR.BAD_INPUT", what + ": " + min + " to " + max);
+        return n == 0 ? null : n;
+    }
+
+    /** Run review Q10: whether the queue's hours are open now (true when it has none). */
+    static boolean queueOpen(Map<String, Object> q, Instant at) {
+        Object from = q.get("window_from"), to = q.get("window_to");
+        if (from == null || to == null) return true;
+        ZoneId zone;
+        try { zone = ZoneId.of(q.get("time_zone") == null ? "UTC" : String.valueOf(q.get("time_zone"))); } catch (RuntimeException e) { zone = ZoneOffset.UTC; }
+        java.time.LocalTime f = java.time.LocalTime.parse(String.valueOf(from)), e = java.time.LocalTime.parse(String.valueOf(to)), now = at.atZone(zone).toLocalTime();
+        return f.isBefore(e) ? !now.isBefore(f) && now.isBefore(e) : !now.isBefore(f) || now.isBefore(e);
     }
 
     static String blankToNull(String s) { return s == null || s.isBlank() ? null : s; }
@@ -1210,11 +1248,13 @@ public final class Platform {
                 Map<String, Object> item = new LinkedHashMap<>((Map<String, Object>) m);
                 Object ref = item.remove("_reference");
                 Object pr = item.remove("_priority");
+                Instant deadline = deadlineOf(item.remove("_deadline"));   // run review Q10
                 List<String> tags = QueueTools.tags(item.remove("_tags"));
                 String ifExists = QueueTools.ifExists(item.remove("_if_exists"));
                 if (fields != null) item = checkItem(fields, item, "Item " + row);
                 Map<String, Object> r = queueTools.addOne(qid, encrypt, item, ref == null ? null : String.valueOf(ref), pr instanceof Number n ? n.intValue() : null, tags, ifExists);
                 ids.add((String) r.get("id"));
+                if (deadline != null && !"skipped".equals(r.get("outcome"))) db.update("UPDATE queue_items SET deadline = ? WHERE id = ?", deadline, r.get("id"));
                 outcomes.add(r.get("outcome"));
                 refs.add(ref == null ? null : String.valueOf(ref));
             }
@@ -1237,20 +1277,142 @@ public final class Platform {
 
     /** A page of items, newest first; tag (comma-separated): only items with every one of these tags (G31). */
     public Map<String, Object> items(User by, String qid, String status, String q, String tag, int limit, int offset) {
+        Map<String, String> f = new HashMap<>();
+        if (status != null) f.put("status", status);
+        if (q != null) f.put("q", q);
+        if (tag != null) f.put("tag", tag);
+        return items(by, qid, f, limit, offset);
+    }
+
+    /** Run review Q8: the columns a list of items sorts by (newest first when none is given). */
+    static final Map<String, String> ITEM_SORT = Map.ofEntries(Map.entry("created", "created"), Map.entry("priority", "priority"), Map.entry("status", "status"),
+            Map.entry("attempts", "attempts"), Map.entry("reference", "reference"), Map.entry("updated", "updated"), Map.entry("finished", "finished"), Map.entry("deadline", "deadline"));
+
+    /**
+     * Run review Q8: the WHERE of a list of items from its filters: status, q (reference and, on a plain queue, data),
+     * tag, error_kind, created_from / created_to (YYYY-MM-DD), sla (overdue | at_risk, from the queue's target time),
+     * and f.<field>=value (a data field equal to the value; not on an encrypted queue).
+     */
+    String itemsWhere(String qid, Map<String, String> f, List<Object> p) {
+        p.add(qid);
+        StringBuilder where = new StringBuilder(" WHERE queue_id = ?");
+        String status = f.get("status"), q = f.get("q");
+        if (status != null && !status.isBlank()) { where.append(" AND status = ?"); p.add(status); }
+        boolean encrypted = queueTools.encrypted(qid);
+        if (q != null && !q.isBlank()) {
+            String like = "%" + q.toLowerCase(Locale.ROOT) + "%";
+            if (encrypted) { where.append(" AND LOWER(COALESCE(reference, '')) LIKE ?"); p.add(like); }
+            else { where.append(" AND (LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(data) LIKE ?)"); p.add(like); p.add(like); }
+        }
+        where.append(QueueTools.tagFilter("tags", QueueTools.tags(f.get("tag")), p));
+        if (f.get("error_kind") instanceof String ek && !ek.isBlank()) { where.append(" AND error_kind = ?"); p.add(ek); }
+        if (f.get("created_from") instanceof String cf && !cf.isBlank()) { where.append(" AND created >= ?"); p.add(ControlRoom.instant(cf, false)); }
+        if (f.get("created_to") instanceof String ct && !ct.isBlank()) { where.append(" AND created <= ?"); p.add(ControlRoom.instant(ct, true)); }
+        if (f.get("sla") instanceof String sla && !sla.isBlank()) {
+            Map<String, Object> qu = db.one("SELECT sla_minutes, sla_pause_deferred FROM queues WHERE id = ?", qid);
+            if (qu == null || !(qu.get("sla_minutes") instanceof Number mins)) where.append(" AND 1 = 0");   // no target time: nothing is late
+            else {
+                where.append(" AND status IN (" + slaStatuses(qu.get("sla_pause_deferred")) + ") AND created < ?");
+                Instant due = now().minus(Duration.ofMinutes(mins.longValue()));
+                if (sla.equals("overdue")) p.add(due);
+                else if (sla.equals("at_risk")) { p.add(now().minus(Duration.ofMinutes(mins.longValue() * 3 / 4))); where.append(" AND created >= ?"); p.add(due); }
+                else throw new OoaException("CR.BAD_INPUT", "sla is overdue or at_risk");
+            }
+        }
+        for (var e : f.entrySet()) {
+            if (!e.getKey().startsWith("f.") || e.getValue() == null || e.getValue().isBlank()) continue;
+            String field = e.getKey().substring(2);
+            if (!FIELD.matcher(field).matches()) throw new OoaException("CR.BAD_INPUT", "Not a field name: " + field);
+            if (encrypted) throw new OoaException("CR.BAD_INPUT", "This queue keeps its item data encrypted, so items cannot be filtered by a field", "Filter by reference, status, tag or dates.");
+            // the stored JSON: "field":"value" for text, "field":value for numbers and true/false
+            String v = e.getValue().trim();
+            where.append(" AND (data LIKE ? OR data LIKE ?)");
+            p.add("%\"" + field + "\":" + JsonLite.write(v) + "%");
+            p.add("%\"" + field + "\":" + v.replaceAll("[^0-9A-Za-z.\\-]", "") + "%");
+        }
+        return where.toString();
+    }
+
+    /** Run review Q8: a page of items, filtered (see itemsWhere) and sorted by a column (sort=priority or -priority). */
+    public Map<String, Object> items(User by, String qid, Map<String, String> f, int limit, int offset) {
         cr.require(by, "queues.view", "view work queues");
         requireQueue(by, qid, "view", "view this work queue");
-        List<Object> p = new ArrayList<>(List.of(qid));
-        String where = " WHERE queue_id = ?";
-        if (status != null && !status.isBlank()) { where += " AND status = ?"; p.add(status); }
-        if (q != null && !q.isBlank()) { where += " AND (LOWER(COALESCE(reference, '')) LIKE ? OR LOWER(data) LIKE ?)"; String like = "%" + q.toLowerCase(Locale.ROOT) + "%"; p.add(like); p.add(like); }
-        where += QueueTools.tagFilter("tags", QueueTools.tags(tag), p);
+        List<Object> p = new ArrayList<>();
+        String where = itemsWhere(qid, f, p);
         long total = cr.count("SELECT COUNT(*) AS n FROM queue_items" + where, p.toArray());
         List<Object> page = new ArrayList<>(p);
         page.add(Math.max(1, Math.min(500, limit)));
         page.add(Math.max(0, offset));
-        List<Map<String, Object>> rows = db.query("SELECT * FROM queue_items" +
-                where + " ORDER BY created DESC, id DESC LIMIT ? OFFSET ?", page.toArray());   // id: items added together share a time; pages must not overlap
+        String sort = f.getOrDefault("sort", "");
+        boolean desc = sort.startsWith("-");
+        String col = ITEM_SORT.get(desc ? sort.substring(1) : sort);
+        String order = col == null ? "created DESC, id DESC"
+            : "CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END, " + col + (desc ? " DESC" : " ASC") + ", id DESC";   // empty values last; id keeps pages apart
+        List<Map<String, Object>> rows = db.query("SELECT * FROM queue_items" + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", page.toArray());
         return Map.of("items", rows.stream().map(queueTools::view).toList(), "total", total);
+    }
+
+    /** Run review Q7: the ids of every item matching the filters (at most EXPORT_MAX), for an action on all of them. */
+    public List<Object> matchingIds(User by, String qid, Map<String, String> f) {
+        cr.require(by, "queues.view", "view work queues");
+        requireQueue(by, qid, "view", "view this work queue");
+        List<Object> p = new ArrayList<>();
+        String where = itemsWhere(qid, f, p);
+        List<Object> ids = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id FROM queue_items" + where + " ORDER BY created LIMIT " + (EXPORT_MAX + 1), p.toArray())) ids.add(r.get("id"));
+        if (ids.size() > EXPORT_MAX) throw new OoaException("CR.TOO_LARGE", "More than " + EXPORT_MAX + " items match", "Narrow the filter and run the action again.");
+        return ids;
+    }
+
+    /**
+     * Run review Q7: an action (retry, defer, delete) on every item that matches the filters, in parts of 1,000, with
+     * one audit record naming the filter. Returns {changed, skipped, matched}.
+     */
+    public Map<String, Object> updateMatching(User by, String qid, Map<String, String> f, String action, Instant until, String ip) {
+        cr.require(by, "queues.work", "change work items");
+        List<Object> ids = matchingIds(by, qid, f);
+        int changed = 0, skipped = 0;
+        for (int i = 0; i < ids.size(); i += 1000) {
+            Map<String, Object> r = updateItems(by, qid, ids.subList(i, Math.min(ids.size(), i + 1000)), action, until, null, false);
+            changed += ((Number) r.get("changed")).intValue(); skipped += ((Number) r.get("skipped")).intValue();
+        }
+        Map<String, Object> detail = new LinkedHashMap<>(Map.of("matched", ids.size(), "changed", changed, "filter", new TreeMap<>(f)));
+        cr.audit.record(by.username(), "queue.items_" + action + "_matching", "queue", qid, detail, "ok", ip);
+        return Map.of("changed", changed, "skipped", skipped, "matched", ids.size());
+    }
+
+    /** Run review Q9: one line of an item's history. */
+    void itemEvent(String itemId, String qid, String actor, String action, String detail) {
+        db.update("INSERT INTO queue_item_events (id, item_id, queue_id, at, actor, action, detail) VALUES (?,?,?,?,?,?,?)", id("qie"), itemId, qid, now(), actor, action,
+                detail == null ? null : detail.length() > 1900 ? detail.substring(0, 1900) : detail);
+    }
+
+    /**
+     * Run review Q9: an item's history, newest first: each attempt (its run, runner, how it ended and the error code)
+     * and each change people made (retried, deferred, changed, moved), with who and when.
+     */
+    public List<Map<String, Object>> itemHistory(User by, String qid, String itemId) {
+        cr.require(by, "queues.view", "view work queues");
+        requireQueue(by, qid, "view", "view this work queue");
+        if (db.one("SELECT id FROM queue_items WHERE id = ? AND queue_id = ?", itemId, qid) == null) throw notFound("Work item");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT r.id, r.status, r.created, r.started, r.finished, r.error, r.device_id, d.name AS device_name FROM runs r LEFT JOIN devices d ON d.id = r.device_id "
+                + "WHERE r.queue_item_id = ? ORDER BY r.created DESC LIMIT 200", itemId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("at", r.get("started") != null ? r.get("started") : r.get("created"));
+            m.put("kind", "attempt");
+            m.put("run_id", r.get("id")); m.put("status", r.get("status")); m.put("finished", r.get("finished"));
+            m.put("runner", r.get("device_name") != null ? r.get("device_name") : r.get("device_id"));
+            if (r.get("error") != null) try { Object e = JsonLite.parse(String.valueOf(r.get("error"))); if (e instanceof Map<?, ?> em) m.put("error", em.get("code")); } catch (RuntimeException ignored) { /* not JSON */ }
+            out.add(m);
+        }
+        for (Map<String, Object> e : db.query("SELECT at, actor, action, detail FROM queue_item_events WHERE item_id = ? ORDER BY at DESC LIMIT 500", itemId)) {
+            Map<String, Object> m = new LinkedHashMap<>(e);
+            m.put("kind", "change");
+            out.add(m);
+        }
+        out.sort((a, b) -> String.valueOf(b.get("at")).compareTo(String.valueOf(a.get("at"))));
+        return out;
     }
 
     public Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, String ip) { return updateItems(by, qid, ids, action, null, ip); }
@@ -1259,7 +1421,9 @@ public final class Platform {
      * Puts failed or deferred items back to new (attempts reset) or marks items deferred. A deferred item with a time
      * (until) is picked up again by itself once that time has passed; without one it waits until someone retries it.
      */
-    public Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, Instant until, String ip) {
+    public Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, Instant until, String ip) { return updateItems(by, qid, ids, action, until, ip, true); }
+
+    Map<String, Object> updateItems(User by, String qid, List<Object> ids, String action, Instant until, String ip, boolean audited) {
         cr.require(by, "queues.work", "change work items");
         int asked = ids == null ? 0 : ids.size();
         // run review Q1: what changed, and how many were left as they were (in progress, or done)
@@ -1268,12 +1432,15 @@ public final class Platform {
         String to = switch (action) { case "retry" -> "new"; case "defer" -> "deferred"; default -> throw new OoaException("CR.BAD_INPUT", "Use retry, defer or delete"); };
         Instant deferUntil = to.equals("deferred") ? until : null;
         int n = 0;
-        for (Object o : ids == null ? List.of() : ids)
-            n += db.update("UPDATE queue_items SET status = ?, attempts = CASE WHEN ? = 'new' THEN 0 ELSE attempts END, defer_until = ?, updated = ? WHERE id = ? AND queue_id = ? AND status IN ('failed', 'deferred', 'new', 'retry')",
-                    to, to, deferUntil, now(), String.valueOf(o), qid);
+        for (Object o : ids == null ? List.of() : ids) {
+            int one = db.update("UPDATE queue_items SET status = ?, attempts = CASE WHEN ? = 'new' THEN 0 ELSE attempts END, defer_until = ?, updated = ?, updated_by = ? WHERE id = ? AND queue_id = ? AND status IN ('failed', 'deferred', 'new', 'retry')",
+                    to, to, deferUntil, now(), by.username(), String.valueOf(o), qid);
+            if (one == 1) itemEvent(String.valueOf(o), qid, by.username(), action.equals("retry") ? "retried" : "deferred", deferUntil == null ? null : "until " + deferUntil);   // run review Q9
+            n += one;
+        }
         Map<String, Object> detail = new LinkedHashMap<>(Map.of("count", n));
         if (deferUntil != null) detail.put("until", deferUntil.toString());
-        cr.audit.record(by.username(), "queue.items_" + action, "queue", qid, detail, "ok", ip);
+        if (audited) cr.audit.record(by.username(), "queue.items_" + action, "queue", qid, detail, "ok", ip);
         return Map.of("changed", n, "skipped", asked - n);
     }
 
@@ -1504,6 +1671,8 @@ public final class Platform {
         }
         if (changes.containsKey("reference")) db.update("UPDATE queue_items SET reference = ?, updated = ? WHERE id = ?", changes.get("reference") == null ? null : String.valueOf(changes.get("reference")), now(), itemId);
         if (priority != null) db.update("UPDATE queue_items SET priority = ?, updated = ? WHERE id = ?", priority, now(), itemId);
+        db.update("UPDATE queue_items SET updated_by = ? WHERE id = ?", by.username(), itemId);
+        itemEvent(itemId, qid, by.username(), "changed", String.join(", ", changes.keySet()));   // run review Q9: names only, never values
         cr.audit.record(by.username(), "queue.item_update", "work_item", itemId, Map.of("queue", qid, "fields", new ArrayList<>(changes.keySet())), "ok", ip);
     }
 
@@ -1526,7 +1695,7 @@ public final class Platform {
     public static final int MAX_CHANGE_ITEMS = 1000;
 
     /** Keys that are not data: they name the reference, priority, tags and duplicate rule when items are added. */
-    static final Set<String> ITEM_KEYS = Set.of("_reference", "_priority", "_tags", "_if_exists");
+    static final Set<String> ITEM_KEYS = Set.of("_reference", "_priority", "_tags", "_if_exists", "_deadline");
 
     /**
      * Changes the priority and some data fields of several items at once (Phase 3.11), as updateItem does for one:
@@ -1588,6 +1757,8 @@ public final class Platform {
                         : db.update("UPDATE queue_items SET data = ?, priority = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", sealed, priority, now(), iid);
                 if (done == 0) { n[1]++; continue; }
                 n[0]++;
+                db.update("UPDATE queue_items SET updated_by = ? WHERE id = ?", by.username(), iid);
+                itemEvent(iid, qid, by.username(), "changed", (priority != null ? "priority " + priority : "") + (set.isEmpty() ? "" : (priority != null ? "; " : "") + String.join(", ", set.keySet())));
                 if (priority != null) priorityWas.merge(String.valueOf(((Number) i.get("priority")).intValue()), 1, Integer::sum);
             }
             return null;
@@ -1740,7 +1911,7 @@ public final class Platform {
         Map<String, Object> def = new LinkedHashMap<>();
         def.put("format", "ooa.queue"); def.put("format_version", 1); def.put("exported_at", now().toString()); def.put("exported_by", by.username());
         Map<String, Object> settings = new LinkedHashMap<>();
-        for (String k : List.of("name", "description", "bot_path", "sla_minutes", "max_attempts", "retry_delay_seconds", "retry_doubling", "retry_max_delay_seconds", "sla_pause_deferred")) settings.put(k, q.get(k));
+        for (String k : List.of("name", "description", "bot_path", "sla_minutes", "max_attempts", "retry_delay_seconds", "retry_doubling", "retry_max_delay_seconds", "sla_pause_deferred", "max_runners", "share_weight", "window_from", "window_to", "time_zone", "deadline_minutes")) settings.put(k, q.get(k));
         // the dead-letter queue by its name (ids differ between Command Centers)
         Map<String, Object> dead = q.get("dead_letter_queue") == null ? null : db.one("SELECT name FROM queues WHERE id = ?", q.get("dead_letter_queue"));
         settings.put("dead_letter_queue_name", dead == null ? null : dead.get("name"));
@@ -2015,22 +2186,56 @@ public final class Platform {
     /** How long a queue waits after its agent could not start (run review Q3). */
     static final Duration DISPATCH_HOLD = Duration.ofMinutes(2);
 
+    /** A deadline given with an item (_deadline): an ISO time, or a date (the end of that day, UTC). */
+    static Instant deadlineOf(Object v) {
+        if (v == null || String.valueOf(v).isBlank()) return null;
+        String s = String.valueOf(v).trim();
+        try { return s.length() == 10 ? ControlRoom.instant(s, true) : Instant.parse(s); }
+        catch (RuntimeException e) { throw new OoaException("CR.BAD_INPUT", "_deadline is a time (2027-01-31T17:00:00Z) or a date (2027-01-31)"); }
+    }
+
     public synchronized int dispatch() {
         int started = 0;
+        // run review Q10: queues that may start items now (processing, not held, within their hours, under their runner limit),
+        // in rounds: each round a queue starts at most its share (default 1), so queues waiting for the same runners take turns
+        List<Map<String, Object>> open = new ArrayList<>();
         for (Map<String, Object> q : db.query("SELECT * FROM queues WHERE processing = TRUE")) {
             // run review Q3: a queue whose agent could not start waits a while before trying again
             if (q.get("dispatch_held_until") != null && Instant.parse(String.valueOf(q.get("dispatch_held_until"))).isAfter(now())) continue;
-            String range = null; // the runner version the queue's agent needs, read once per queue
-            boolean rangeRead = false;
-            for (int guard = 0; guard < 50; guard++) {
-                // new and retry items, and deferred items whose time has come
+            if (!queueOpen(q, now())) continue;
+            open.add(q);
+        }
+        Map<Object, String> ranges = new HashMap<>();
+        Set<Object> done = new HashSet<>();
+        for (int round = 0; round < 50 && done.size() < open.size(); round++) {
+            for (Map<String, Object> q : open) {
+                if (done.contains(q.get("id"))) continue;
+                int share = q.get("share_weight") instanceof Number w && w.intValue() > 0 ? w.intValue() : 1;
+                for (int k = 0; k < share; k++) {
+                    int r = startNext(q, ranges);
+                    if (r <= 0) { done.add(q.get("id")); break; }
+                    started += r;
+                }
+            }
+        }
+        return started;
+    }
+
+    /** Starts the queue's next item on an idle runner: 1 when one started; 0 when there is no item, runner or room; -1 when the queue was held. */
+    private int startNext(Map<String, Object> q, Map<Object, String> ranges) {
+            if (q.get("max_runners") instanceof Number mx && mx.intValue() > 0
+                    && cr.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status = 'in_progress'", q.get("id")) >= mx.intValue()) return 0;
+            for (int guard = 0; guard < 5; guard++) {
+                // new and retry items, and deferred items whose time has come; an item whose deadline is near goes first (Q10)
                 Instant t = now();
+                Instant soon = q.get("deadline_minutes") instanceof Number dm ? t.plus(Duration.ofMinutes(dm.longValue())) : t.plus(Duration.ofHours(1));
                 Map<String, Object> next = db.one("SELECT id, data, status FROM queue_items WHERE queue_id = ? AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?)) "
-                        + "ORDER BY priority DESC, created LIMIT 1", q.get("id"), t);
-                if (next == null) break;
-                if (!rangeRead) { range = runtimeRangeOf((String) q.get("bot_path")); rangeRead = true; }
+                        + "ORDER BY CASE WHEN deadline IS NOT NULL AND deadline <= ? THEN 0 ELSE 1 END, priority DESC, CASE WHEN deadline IS NULL THEN 1 ELSE 0 END, deadline, created LIMIT 1", q.get("id"), t, soon);
+                if (next == null) return 0;
+                if (!ranges.containsKey(q.get("id"))) ranges.put(q.get("id"), runtimeRangeOf((String) q.get("bot_path")));
+                String range = ranges.get(q.get("id"));
                 String device = pickIdle((String) q.get("pool_id"), range);
-                if (device == null) break;
+                if (device == null) return 0;
                 if (db.update("UPDATE queue_items SET status = 'in_progress', attempts = attempts + 1, device_id = ?, defer_until = NULL, updated = ? WHERE id = ? "
                         + "AND (status = 'new' OR (status = 'retry' AND defer_until IS NULL) OR (status IN ('retry', 'deferred') AND defer_until <= ?))", device, now(), next.get("id"), t) != 1) continue;
                 try {
@@ -2045,7 +2250,7 @@ public final class Platform {
                     db.update("UPDATE queue_items SET run_id = ? WHERE id = ?", run.get("run_id"), next.get("id"));
                     cr.events.emit("queue.item_started", QueueTools.item((String) next.get("id"), (String) q.get("id"), null, "in_progress", (String) run.get("run_id")));
                     if (q.get("dispatch_error") != null) { db.update("UPDATE queues SET dispatch_error = NULL, dispatch_held_until = NULL WHERE id = ?", q.get("id")); q.put("dispatch_error", null); }
-                    started++;
+                    return 1;
                 } catch (OoaException e) {
                     // run review Q3: the run never started, so the item did not fail: it goes back as it was, without using a
                     // try, and the queue holds its dispatch for a while (the queue's page says why) instead of failing item after item
@@ -2056,11 +2261,10 @@ public final class Platform {
                     db.update("UPDATE queues SET dispatch_error = ?, dispatch_held_until = ? WHERE id = ?", msg.length() > 1900 ? msg.substring(0, 1900) : msg,
                             now().plus(DISPATCH_HOLD), q.get("id"));
                     cr.audit.record("scheduler", "queue.dispatch", "queue", (String) q.get("id"), Map.of("error", msg, "item", next.get("id")), "failed", null);
-                    break;
+                    return -1;
                 }
             }
-        }
-        return started;
+            return 0;
     }
 
     /** The requires.runtime range of an agent's live version, or null. */

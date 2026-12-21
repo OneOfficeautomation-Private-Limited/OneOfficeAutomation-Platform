@@ -1245,3 +1245,7 @@ html[data-density="roomy"] .cc-app, html[data-density="roomy"] .ui-dialog { --ui
 .cc-list-table th .cc-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; white-space: nowrap; }
 .cc-list-table th .cc-sort:hover { text-decoration: underline; }
 .cc-list-table th .cc-sort:focus-visible { outline: 2px solid var(--focus, #2563eb); outline-offset: 2px; }
+
+/* run review Q21: a task's timeline, one line per step */
+.cc-timeline { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.cc-timeline li { margin: 0; }

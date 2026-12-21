@@ -185,6 +185,8 @@ export type TaskFormField = { id: string; type: string; label?: string; text?: s
 export type HumanTask = { id: string; title: string; description?: string | null; kind: "form" | "approval" | "notification"; status: string; assignee?: string;
   claimed_by?: string | null; completed_by?: string | null; created?: string; due?: string | null; completed?: string | null; overdue?: boolean; can_act?: boolean; outcome?: string | null;
   /** Run review Q16/Q17: the comment given when it was done, or why it was cancelled. */ task_comment?: string | null;
+  /** Run review Q18/Q20: priority from its workflow step, less than a quarter of its time left, and whose task it is when seen as a delegate. */
+  priority?: number | null; at_risk?: boolean; delegated_from?: string | null;
   form?: { fields?: TaskFormField[]; submitLabel?: string } | null; data?: Record<string, unknown>; result?: Record<string, unknown> | null; workflow_run_id?: string; stage?: string | null; stages?: { id: string; name: string }[];
   /** Where it comes from: its workflow's name and the request's reference. */
   workflow?: string | null; reference?: string | null;
@@ -245,11 +247,25 @@ export type WorkQueue = { id: string; name: string; description?: string | null;
   /** Retry policy (29 Nov 2026): wait before trying a failed item again, doubled each time up to the longest wait; dead-letter queue for items failing for good. */
   retry_delay_seconds?: number | null; retry_doubling?: boolean | null; retry_max_delay_seconds?: number | null; dead_letter_queue?: string | null;
   /** Run review Q2: the service-level clock pauses while an item is deferred. */
-  sla_pause_deferred?: boolean | null };
+  sla_pause_deferred?: boolean | null;
+  /** Run review Q10: at most this many runners, its share, the hours it starts items in, and the minutes before an item's deadline it goes first. */
+  max_runners?: number | null; share_weight?: number | null; window_from?: string | null; window_to?: string | null; time_zone?: string | null; deadline_minutes?: number | null };
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
   data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null;
   /** Run review Q4/Q5: the runner that worked it, and the queue a dead-letter item came from. */
-  device_id?: string | null; moved_from?: string | null };
+  device_id?: string | null; moved_from?: string | null;
+  /** Run review Q9/Q10: who last changed it, when, and its deadline. */
+  updated?: string | null; updated_by?: string | null; deadline?: string | null };
+/** Run review Q9: a line of an item's history: an attempt (its run) or a change someone made. */
+export type WorkItemEvent = { at: string; kind: "attempt" | "change"; run_id?: string; status?: string; runner?: string | null; error?: string | null; finished?: string | null;
+  actor?: string | null; action?: string; detail?: string | null };
+/** Run review Q18: tasks that also go to someone else while their person is away. */
+export type TaskDelegation = { id: string; from_user: string; to_target: string; starts: string; ends: string; reason?: string | null };
+/** Run review Q21: one step of a task's timeline. */
+export type TaskEvent = { at: string; action: string; actor?: string | null; detail?: Record<string, unknown> };
+/** Run review R28/R29: a lock of the catalogue, held or free, with its definition and last holder. */
+export type LockEntry = { name: string; description?: string | null; defined: boolean; capacity: number; default_lease?: number | null; wait_limit?: number | null;
+  held: number; waiting: number; last_run?: string | null; last_bot?: string | null; last_released?: string | null; last_comment?: string | null };
 /** GET /api/help-links (Phase 3.10): the help addresses, "off" for a hidden Help item, the schema, and the installation id for administrators. */
 /** What feedback can be about (G3): key and label, as the server offers them. */
 export type FeedbackKinds = Record<string, string>;
@@ -281,7 +297,9 @@ export type RunWait = { id: string; run_id: string; bot_path: string; version?: 
   ref?: string | null; status: "waiting" | "resumed" | "timed_out" | "cancelled"; resume_at?: string | null; timeout_at?: string | null; created?: string;
   created_by?: string | null; run_as?: string | null; resumed_run_id?: string | null; finished?: string | null; device_name?: string | null; suspended?: string | null };
 export type EnvironmentLock = { name: string; run_id: string; device_id?: string | null; device_name?: string | null; bot_path?: string | null; held_by?: string | null;
-  acquired: string; expires: string; comment?: string | null; run_status?: string | null; expired?: boolean };
+  acquired: string; expires: string; comment?: string | null; run_status?: string | null; expired?: boolean;
+  /** Run review R26/R27/R29: runs waiting for it, whether it was likely left behind, and its place in a counted lock. */
+  waiting?: number; waiters?: { run_id: string; bot_path?: string | null; device_name?: string | null; since: string }[]; orphaned?: boolean; place?: number };
 export type SavedConnection = { name: string; package: string; description?: string | null; values?: Record<string, unknown>; credentials?: Record<string, string>; updated?: string; updated_by?: string };
 /** A toolkit that takes a connection, and the inputs one holds (credential: a vault reference). */
 /** Mail accounts (MA-3): a vendor from the catalogue (server, regions, how it signs in). */
@@ -574,7 +592,20 @@ export class CrApi {
   /** The feature modules running (docs/architecture/13-modules.md), each with its own version and database steps. */
   async modules() { return (await this.call<{ modules?: ModuleInfo[] }>("GET", "modules")).modules ?? []; }
   /** Human tasks from workflows: status open (open and claimed) or completed; all: everyone's (users.manage). */
-  async tasks(status: "open" | "completed", all = false) { return (await this.call<{ tasks?: HumanTask[] }>("GET", "tasks?status=" + status + (all ? "&all=true" : ""))).tasks ?? []; }
+  async tasks(status: "open" | "completed", all = false, q = "", sort = "") {
+    return (await this.call<{ tasks?: HumanTask[] }>("GET", "tasks?status=" + status + (all ? "&all=true" : "") + (q ? "&q=" + encodeURIComponent(q) : "") + (sort ? "&sort=" + encodeURIComponent(sort) : ""))).tasks ?? [];
+  }
+  /** Run review Q19: claim, release, approve, reject or done for several tasks; a result for each. */
+  async tasksBulk(ids: string[], action: "claim" | "release" | "approve" | "reject" | "done", comment?: string) {
+    return (await this.call<{ results: { id: string; ok: boolean; error?: string }[] }>("POST", "tasks/bulk", { ids, action, ...(comment ? { comment } : {}) })).results;
+  }
+  /** Run review Q18: gives a task to another person or role, with a reason. */
+  async forwardTask(id: string, to: string, reason: string) { await this.call("POST", "tasks/" + encodeURIComponent(id) + "/forward", { to, reason }); }
+  async delegations() { return (await this.call<{ delegations?: TaskDelegation[] }>("GET", "tasks/delegations")).delegations ?? []; }
+  delegate(b: { to: string; starts: string; ends: string; reason?: string }) { return this.call<{ id: string }>("POST", "tasks/delegations", b); }
+  async endDelegation(id: string) { await this.call("DELETE", "tasks/delegations/" + encodeURIComponent(id)); }
+  /** Run review Q21. */
+  async taskTimeline(id: string) { return (await this.call<{ events?: TaskEvent[] }>("GET", "tasks/" + encodeURIComponent(id) + "/timeline")).events ?? []; }
   async claimTask(id: string, release = false) { await this.call("POST", "tasks/" + encodeURIComponent(id) + (release ? "/release" : "/claim")); }
   async completeTask(id: string, outcome: string, answers: Record<string, unknown>, comment: string) { await this.call("POST", "tasks/" + encodeURIComponent(id) + "/complete", { outcome, answers, comment }); }
   // ---- Schedules and holiday calendars ----
@@ -635,7 +666,17 @@ export class CrApi {
   async deleteQueue(id: string) { await this.call("DELETE", "queues/" + encodeURIComponent(id)); }
   async setProcessing(id: string, on: boolean) { await this.call("POST", "queues/" + encodeURIComponent(id) + (on ? "/start" : "/stop")); }
   async setQueueMembers(id: string, members: { principal: string; role: string }[]) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/members", { members }); }
-  queueItems(id: string, status: string, q: string, limit = 200, tag = "", offset = 0) { return this.call<{ items: WorkItem[]; total: number }>("GET", "queues/" + encodeURIComponent(id) + "/items?" + new URLSearchParams({ status, q, limit: String(limit), ...(tag ? { tag } : {}), ...(offset ? { offset: String(offset) } : {}) })); }
+  /** extra (run review Q8): sort, error_kind, sla, created_from, created_to and f.<field> filters. */
+  queueItems(id: string, status: string, q: string, limit = 200, tag = "", offset = 0, extra: Record<string, string> = {}) {
+    const more = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== ""));
+    return this.call<{ items: WorkItem[]; total: number }>("GET", "queues/" + encodeURIComponent(id) + "/items?" + new URLSearchParams({ status, q, limit: String(limit), ...(tag ? { tag } : {}), ...(offset ? { offset: String(offset) } : {}), ...more }));
+  }
+  /** Run review Q7: an action on every item matching the filter. */
+  itemsActionMatching(id: string, action: "retry" | "defer" | "delete", filter: Record<string, string>, until?: string) {
+    return this.call<{ changed: number; skipped: number; matched: number }>("POST", "queues/" + encodeURIComponent(id) + "/items/matching/" + action, { filter, ...(until ? { until } : {}) });
+  }
+  /** Run review Q9. */
+  async itemHistory(id: string, itemId: string) { return (await this.call<{ events?: WorkItemEvent[] }>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId) + "/history")).events ?? []; }
   queueItem(id: string, itemId: string) { return this.call<WorkItem>("GET", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId)); }
   async updateQueueItem(id: string, itemId: string, b: { data: unknown; reference: string | null; priority: number }) { await this.call("PUT", "queues/" + encodeURIComponent(id) + "/items/" + encodeURIComponent(itemId), b); }
   /** retry, defer (until a time, or until someone presses Retry) or delete several items. */
@@ -732,6 +773,11 @@ export class CrApi {
   async cancelRunWait(id: string) { await this.call("POST", "run-waits/" + encodeURIComponent(id) + "/cancel", {}); }
   async environmentLocks() { return (await this.call<{ locks?: EnvironmentLock[] }>("GET", "environment-locks")).locks ?? []; }
   async releaseEnvironmentLock(name: string) { await this.call("DELETE", "environment-locks?" + new URLSearchParams({ name })); }
+  /** Run review R28/R29: the lock catalogue, definitions, and giving back several locks with a reason. */
+  async lockCatalogue(f: { q?: string; state?: string } = {}) { return (await this.call<{ locks?: LockEntry[] }>("GET", "environment-locks/catalogue?" + new URLSearchParams(f as Record<string, string>))).locks ?? []; }
+  async defineLock(b: { name: string; description?: string; capacity?: number | null; default_lease?: number | null; wait_limit?: number | null }) { await this.call("PUT", "environment-locks/definitions", b); }
+  async undefineLock(name: string) { await this.call("DELETE", "environment-locks/definitions?" + new URLSearchParams({ name })); }
+  releaseLocks(names: string[], reason: string) { return this.call<{ released: number }>("POST", "environment-locks/release", { names, reason }); }
   // ---- Agent ToolKits: packages of actions; usage, switching off, versions, signed custom toolkits ----
   async toolkits() { return (await this.call<{ toolkits?: Toolkit[] }>("GET", "toolkits")).toolkits ?? []; }
   async setToolkitEnabled(id: string, enabled: boolean) { await this.call("PATCH", "toolkits/" + encodeURIComponent(id), { enabled }); }
