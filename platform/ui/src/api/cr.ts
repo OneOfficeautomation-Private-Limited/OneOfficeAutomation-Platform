@@ -92,6 +92,7 @@ export type Run = { id: string; bot_path: string; version?: number; device_id?: 
   requested_by?: string; run_as?: string | null; run_mode?: string; source?: string; created?: string; started?: string | null; finished?: string | null;
   duration_ms?: number | null; error?: string | null; pause_requested?: boolean; cancel_requested?: boolean; steps?: number | null;
   /** Run review R10/X7: read with one run. */ source_link?: RunSource;
+  /** Run review R19: the pool it was sent to (a run with no runner yet waits for one of it). */ pool_id?: string | null;
   progress?: { total: number; finished: number; action?: string; step_id?: string }; inputs?: string | Record<string, unknown> | null; outputs?: string | Record<string, unknown> | null;
   /** Phase 3.7: the runner's type (serverless for serverless runs), steps found by a fallback locator, and what a suspended run waits for. */
   device_type?: string | null; healed_steps?: number | null; waiting_for?: { kind: RunWait["kind"]; ref?: string | null } | null };
@@ -137,6 +138,8 @@ export type Runner = { id: string; name: string; hostname?: string; os?: string;
   status: "online" | "offline" | "disabled"; last_seen?: string | null; registered?: string; registered_by?: string; log_level?: string;
   device_type?: string; session_state?: string | null; after_run?: string; lifespan?: string; up_to_date?: boolean; update_requested?: boolean | string | null;
   version_status?: string; default_users?: string[]; running?: number; toolkits?: string | null;
+  /** Run review R17: runs waiting for it (and since when), and the last 24 hours' results. */
+  queued?: number; oldest_queued?: string | null; succeeded_24h?: number; failed_24h?: number;
   nickname?: string | null; description?: string | null; maintenance?: "drain" | "stop" | null; maintenance_since?: string | null; maintenance_by?: string | null;
   cpu_pct?: number | null; mem_pct?: number | null; cpu_max?: number | null; mem_max?: number | null; cpu_limit?: number; mem_limit?: number; over_limit?: string };
 /** Logs or a screen picture a runner sent when asked: waiting while asked and not answered, unanswered after 2 minutes. */
@@ -336,7 +339,8 @@ export type TemplateProcessResult = { name: string; folder?: string; status: "cr
 /** Runners that share work: a run sent to a pool goes to its least busy online runner. */
 export type RunnerPool = { id: string; name: string; description?: string | null; devices: string[]; created_by?: string; created?: string;
   owners?: string[]; consumers?: string[]; can_manage?: boolean;
-  /** Run review R15: the schedules, API tasks and work queues that send work to it. */ used_by?: string[] };
+  /** Run review R15: the schedules, API tasks and work queues that send work to it. */ used_by?: string[];
+  /** Run review R19: when no runner is free, and how work is shared. */ when_none?: "wait" | "fail" | null; distribution?: "least_busy" | "in_order" | null };
 
 /**
  * What went wrong when a request got no usable answer (improvement list 12 Nov 2026, item 11): the server not answering,
@@ -832,7 +836,7 @@ export class CrApi {
   }
   uploadCatalogue(text: string) { return this.call<{ templates: number }>("POST", "templates/catalogue", { text }); }
   async pools() { return (await this.call<{ pools?: RunnerPool[] }>("GET", "pools")).pools ?? []; }
-  savePool(id: string | null, b: { name: string; description: string; devices: string[]; owners?: string[]; consumers?: string[] }) {
+  savePool(id: string | null, b: { name: string; description: string; devices: string[]; owners?: string[]; consumers?: string[]; when_none?: "wait" | "fail"; distribution?: "least_busy" | "in_order" }) {
     return this.call<{ id: string }>(id ? "PUT" : "POST", "pools" + (id ? "/" + encodeURIComponent(id) : ""), b);
   }
   async deletePool(id: string) { await this.call("DELETE", "pools/" + encodeURIComponent(id)); }

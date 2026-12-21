@@ -346,6 +346,9 @@ function RunnerDetails({ api, runner: d, pools, manage, onClose, onChanged }:
           <TextInput aria-label="Runner name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
           <Button kind="plain" disabled={!name.trim() || name === d.name} onClick={() => run(() => api.patchDevice(d.id, { name: name.trim() }), "Renamed to " + name.trim() + ".")}>Rename</Button></span> : d.name}</dd>
         <dt>Status</dt><dd className={"cc-status is-" + stateOf(d)}>{STATUS[stateOf(d)]}{d.status !== "disabled" && d.last_seen ? " · last seen " + ago(d.last_seen) : ""}</dd>
+        <dt>Runs</dt><dd>{d.running ?? 0} running · {d.queued ?? 0} waiting{d.oldest_queued ? " (oldest since " + ago(d.oldest_queued) + ")" : ""}
+          {" · last 24 h: "}{d.succeeded_24h ?? 0} completed, <span className={d.failed_24h ? "cc-risk" : undefined}>{d.failed_24h ?? 0} failed</span>
+          {" · "}<a className="st-link" href={"#/activity?tab=completed&device=" + encodeURIComponent(d.id)} onClick={onClose}>Runs on this runner</a></dd>
         <dt>Computer</dt><dd>{d.hostname ?? ""}</dd>
         <dt>Platform</dt><dd>{d.os ?? ""}</dd>
         <dt>Runner pools</dt><dd>{poolsOf(d, pools) || "None"}</dd>
@@ -453,9 +456,11 @@ function PoolDialog({ api, pool, members: initial, runners, chooseOwners, onClos
   const [members, setMembers] = useState<string[]>(pool?.devices ?? initial ?? []);
   const [owners, setOwners] = useState((pool?.owners ?? []).join(", "));
   const [consumers, setConsumers] = useState((pool?.consumers ?? []).join(", "));
+  const [whenNone, setWhenNone] = useState<"wait" | "fail">(pool?.when_none === "fail" ? "fail" : "wait");
+  const [share, setShare] = useState<"least_busy" | "in_order">(pool?.distribution === "in_order" ? "in_order" : "least_busy");
   const list = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
   const [error, setError] = useState<string | null>(null);
-  const save = () => api.savePool(pool?.id ?? null, { name: name.trim(), description, devices: members, ...(chooseOwners ? { owners: list(owners) } : {}), consumers: list(consumers) }).then(() => onSaved("Saved runner pool " + name.trim() + "."), (e) => setError(message(e)));
+  const save = () => api.savePool(pool?.id ?? null, { name: name.trim(), description, devices: members, ...(chooseOwners ? { owners: list(owners) } : {}), consumers: list(consumers), when_none: whenNone, distribution: share }).then(() => onSaved("Saved runner pool " + name.trim() + "."), (e) => setError(message(e)));
   const used = pool?.used_by ?? [];
   const remove = () => confirm("Delete the runner pool " + pool!.name + "? Its " + pool!.devices.length + " runner(s) stay; only the pool goes.") && api.deletePool(pool!.id).then(() => onSaved("Deleted runner pool " + pool!.name + "."), (e) => setError(message(e)));
   return (
@@ -472,6 +477,12 @@ function PoolDialog({ api, pool, members: initial, runners, chooseOwners, onClos
         <TextInput id={id} value={owners} placeholder="asha, ravi" onChange={(e) => setOwners(e.target.value)} />}</Field>}
       <Field label="Users (roles, separated by commas): who may send runs to the pool; empty: anyone who may start runs">{(id) =>
         <TextInput id={id} value={consumers} placeholder="bot_runner, Finance runners" onChange={(e) => setConsumers(e.target.value)} />}</Field>
+      <div className="cc-grid2">
+        <Field label="When no runner is free">{(id) => <Select id={id} value={whenNone} onChange={(e) => setWhenNone(e.target.value as "wait" | "fail")}
+          options={[{ value: "wait", label: "The run waits for the first free runner" }, { value: "fail", label: "The start fails at once" }]} />}</Field>
+        <Field label="Share the work">{(id) => <Select id={id} value={share} onChange={(e) => setShare(e.target.value as "least_busy" | "in_order")}
+          options={[{ value: "least_busy", label: "Least busy runner first" }, { value: "in_order", label: "First free runner in the order below" }]} />}</Field>
+      </div>
       <div className="cc-cols" role="group" aria-label="Runners in the pool">
         {runners.map((d) => <label key={d.id} className="st-check-line"><input type="checkbox" checked={members.includes(d.id)}
           onChange={(e) => setMembers(e.target.checked ? [...members, d.id] : members.filter((x) => x !== d.id))} /> {d.name} <span className="st-muted">({STATUS[d.status]})</span></label>)}

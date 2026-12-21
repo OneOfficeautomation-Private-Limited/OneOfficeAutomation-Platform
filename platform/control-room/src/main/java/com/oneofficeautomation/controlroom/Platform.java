@@ -817,8 +817,28 @@ public final class Platform {
      * The least busy online runner of a pool that takes work; with a runtime range (the agent's requires.runtime), only
      * runners whose version meets it.
      */
+    /** Run review R19: when no runner is free (wait or fail) and how work is shared (least_busy or in_order); only keys given change. */
+    public void poolOptions(User by, String poolId, Map<String, Object> b) {
+        if (poolId == null) return;
+        if (b.get("when_none") instanceof String w) {
+            if (!Set.of("wait", "fail").contains(w)) throw new OoaException("CR.BAD_INPUT", "When no runner is free: wait or fail");
+            db.update("UPDATE device_pools SET when_none = ? WHERE id = ?", w, poolId);
+        }
+        if (b.get("distribution") instanceof String d) {
+            if (!Set.of("least_busy", "in_order").contains(d)) throw new OoaException("CR.BAD_INPUT", "Share work: least_busy or in_order");
+            db.update("UPDATE device_pools SET distribution = ? WHERE id = ?", d, poolId);
+        }
+    }
+
+    /** Run review R19: whether a run waits on the pool when no runner of it is free (the default) rather than failing. */
+    public boolean poolWaits(String poolId) {
+        Map<String, Object> p = db.one("SELECT when_none FROM device_pools WHERE id = ?", poolId);
+        return p != null && !"fail".equals(p.get("when_none"));
+    }
+
     public String pickDevice(String poolId, String runtimeRange) {
-        Map<String, Object> p = db.one("SELECT devices FROM device_pools WHERE id = ?", poolId);
+        Map<String, Object> p = db.one("SELECT devices, distribution FROM device_pools WHERE id = ?", poolId);
+        boolean inOrder = p != null && "in_order".equals(p.get("distribution"));   // R19: the first free runner in the pool's order
         if (p == null) throw notFound("Runner pool");
         String best = null;
         long bestLoad = Long.MAX_VALUE;
@@ -829,6 +849,7 @@ public final class Platform {
             if (cr.runnerCare.whyNoWork(dev) != null) continue;   // in maintenance, or above its CPU or memory limit
             if (!ControlRoom.runtimeMet(dev.get("agent_version"), runtimeRange)) continue;   // too old (or new) for the agent
             long load = cr.count("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status IN ('queued', 'running')", d);
+            if (inOrder && load == 0) return d;
             if (load < bestLoad) { best = d; bestLoad = load; }
         }
         return best;

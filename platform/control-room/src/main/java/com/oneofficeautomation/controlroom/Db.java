@@ -999,6 +999,14 @@ public final class Db implements AutoCloseable {
         "ALTER TABLE schedules ADD COLUMN start_retries INT",
         "ALTER TABLE schedules ADD COLUMN notify_failed BOOLEAN",
         "ALTER TABLE schedules ADD COLUMN priority INT",
+        // run review R19: what a pool does when no runner is free (wait: the run waits on the pool; fail) and how it shares work
+        "ALTER TABLE device_pools ADD COLUMN when_none VARCHAR(10)",
+        "ALTER TABLE device_pools ADD COLUMN distribution VARCHAR(20)",
+        // a run sent to a pool with no free runner waits with no runner yet (SQL Server alters no column an index uses)
+        "DROP INDEX runs_status ON runs",
+        "ALTER TABLE runs ALTER COLUMN device_id DROP NOT NULL",
+        "CREATE INDEX runs_status ON runs (status, device_id)",
+        "CREATE INDEX runs_pool_wait ON runs (pool_id, status)",
     };
 
     /** The schema version this release needs. */
@@ -1092,6 +1100,9 @@ public final class Db implements AutoCloseable {
      * index); H2 and PostgreSQL get it without the WHERE, since their unique indexes let any number of NULLs in.
      */
     static String ddl(String ddl, boolean sqlServer) {
+        // DROP INDEX name ON table: SQL Server names the table, H2 and PostgreSQL do not
+        java.util.regex.Matcher drop = java.util.regex.Pattern.compile("DROP INDEX (\\w+) ON (\\w+)").matcher(ddl);
+        if (drop.matches()) return sqlServer ? ddl : "DROP INDEX " + drop.group(1);
         if (!sqlServer) { java.util.regex.Matcher u = UNIQUE_NOT_NULL.matcher(ddl); return u.matches() ? u.group(1) : ddl; }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("ALTER TABLE (\\w+) ALTER COLUMN (\\w+) DROP NOT NULL").matcher(ddl);
         if (m.matches()) return SqlServerDialect.ddl("ALTER TABLE " + m.group(1) + " ALTER COLUMN " + m.group(2) + " " + columnType(m.group(1), m.group(2)) + " NULL");

@@ -1474,6 +1474,13 @@ public final class ControlRoom {
         List<Map<String, Object>> out = new ArrayList<>();
         Map<String, List<String>> defaults = new HashMap<>();
         for (Map<String, Object> u : db.query("SELECT username, device_id FROM user_devices ORDER BY username")) defaults.computeIfAbsent((String) u.get("device_id"), k -> new ArrayList<>()).add((String) u.get("username"));
+        // run review R17: per runner, the runs waiting (and the oldest one) and the last 24 hours' results, read in two queries
+        Map<String, Map<String, Object>> waiting = new HashMap<>(), day = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT device_id, COUNT(*) AS n, MIN(created) AS oldest FROM runs WHERE status = 'queued' AND device_id IS NOT NULL GROUP BY device_id"))
+            waiting.put((String) r.get("device_id"), r);
+        for (Map<String, Object> r : db.query("SELECT device_id, SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS bad "
+                + "FROM runs WHERE finished > ? AND device_id IS NOT NULL GROUP BY device_id", now().minus(Duration.ofHours(24))))
+            day.put((String) r.get("device_id"), r);
         for (Map<String, Object> d : db.query("SELECT id, name, hostname, os, agent_version, enabled, last_seen, registered, registered_by, log_level, device_type, session_state, after_run, build, "
                 + "update_requested, lifespan, toolkits, nickname, description, maintenance, maintenance_since, maintenance_by, cpu_pct, mem_pct, cpu_max, mem_max FROM devices ORDER BY name")) {
             Map<String, Object> m = new LinkedHashMap<>(d);
@@ -1491,6 +1498,11 @@ public final class ControlRoom {
             m.put("status", !Boolean.TRUE.equals(d.get("enabled")) ? "disabled" : online ? "online" : "offline");
             m.put("version_status", versionStatus(d.get("agent_version")));
             m.put("running", ((Number) db.one("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status = 'running'", d.get("id")).get("n")).intValue());
+            Map<String, Object> w = waiting.get(d.get("id")), dd = day.get(d.get("id"));
+            m.put("queued", w == null ? 0 : ((Number) w.get("n")).intValue());
+            if (w != null && w.get("oldest") != null) m.put("oldest_queued", String.valueOf(w.get("oldest")));
+            m.put("succeeded_24h", dd == null || dd.get("ok") == null ? 0 : ((Number) dd.get("ok")).intValue());
+            m.put("failed_24h", dd == null || dd.get("bad") == null ? 0 : ((Number) dd.get("bad")).intValue());
             out.add(m);
         }
         return out;
@@ -1706,10 +1718,13 @@ public final class ControlRoom {
             deviceId = platform.pickDevice(poolId, runtimeRange((Map<String, Object>) content(path, "production").get("flow")));
             if (deviceId == null) {
                 if (modules != null) modules.noRunner(poolId);   // demand for an auto-scaling pool (G52, runner-management)
-                throw new OoaException("CR.NO_RUNNER", "No runner of the pool is online", "Start a runner of the pool, or pick another pool.", true, null);
+                // run review R19: unless the pool says fail, the run waits on the pool and the first free runner of it takes it
+                if (!platform.poolWaits(poolId))
+                    throw new OoaException("CR.NO_RUNNER", "No runner of the pool is online", "Start a runner of the pool, or pick another pool.", true, null);
             }
         }
-        if (deviceId == null || deviceId.isBlank()) throw new OoaException("CR.BAD_INPUT", "Choose a runner or a runner pool");
+        boolean onPool = (deviceId == null || deviceId.isBlank()) && poolId != null && !poolId.isBlank();
+        if ((deviceId == null || deviceId.isBlank()) && !onPool) throw new OoaException("CR.BAD_INPUT", "Choose a runner or a runner pool");
         boolean serverlessRun = ServerlessRuns.DEVICE.equals(deviceId);
         if (serverlessRun && (source == null || !source.startsWith("api_task:")))
             throw new OoaException("CR.BAD_INPUT", "Only serverless Agent APIs run on " + ServerlessRuns.NAME, "Choose a runner.");
@@ -1720,14 +1735,14 @@ public final class ControlRoom {
         if (serverlessRun) serverless.check(flow);
         if (runMode.equals("headless") && flow.get("requires") instanceof Map<?, ?> req && req.get("capabilities") instanceof List<?> caps && caps.contains("desktop"))
             throw new OoaException("CR.BAD_INPUT", "This agent needs a desktop, so it cannot run headless", "Run it unattended or attended.");
-        Map<String, Object> dev = db.one("SELECT enabled, last_seen, name FROM devices WHERE id = ?", deviceId);
+        Map<String, Object> dev = onPool ? Map.of("enabled", true, "last_seen", now().toString(), "name", "pool") : db.one("SELECT enabled, last_seen, name FROM devices WHERE id = ?", deviceId);
         if (dev == null) throw notFound("Runner " + deviceId);
         if (!Boolean.TRUE.equals(dev.get("enabled"))) throw new OoaException("CR.DEVICE_DISABLED", "That runner is disabled", "Enable the runner in Run > Runners, or choose another runner.");
         // Settings: a run for a runner that is offline is refused, rather than waiting for it
         if (!serverlessRun && platform.intSetting("runs_refuse_offline_runner") == 1
                 && (dev.get("last_seen") == null || Instant.parse(dev.get("last_seen").toString()).isBefore(now().minus(Duration.ofMinutes(2)))))
             throw new OoaException("CR.RUNNER_OFFLINE", "The runner " + dev.get("name") + " is offline, so the run was not started", "Start the runner, or choose another runner or a pool.", true, null);
-        licensing.requireRunnable(deviceId, runAs != null && !runAs.isBlank() ? runAs : requestedBy, source);
+        if (!onPool) licensing.requireRunnable(deviceId, runAs != null && !runAs.isBlank() ? runAs : requestedBy, source);   // a pool run is checked when a runner takes it
         Map<String, Object> clean = new LinkedHashMap<>();
         Map<String, Map<String, Object>> declared = new HashMap<>();
         for (Object v : (List<Object>) flow.getOrDefault("variables", List.of())) {
@@ -1750,13 +1765,15 @@ public final class ControlRoom {
                 runId, path, c.get("version"), deviceId, "queued", JsonLite.write(clean), requestedBy, source, now(), false, false, priority,
                 callbackUrl == null || callbackUrl.isBlank() ? null : callbackUrl, asUser, runMode.equals("unattended") && asUser == null ? null : runMode, queueItemId, runWindow);
         if (poolId != null && !poolId.isBlank()) db.update("UPDATE runs SET pool_id = ? WHERE id = ?", poolId, runId);   // run review R3: Run again uses the pool
-        Map<String, Object> details = new LinkedHashMap<>(Map.of("bot", path, "version", c.get("version"), "device", deviceId, "source", source, "mode", runMode));
+        Map<String, Object> details = new LinkedHashMap<>(Map.of("bot", path, "version", c.get("version"), "source", source, "mode", runMode));
+        if (deviceId != null) details.put("device", deviceId); else details.put("waiting_for_pool", poolId);
         if (asUser != null) details.put("run_as", asUser);
         audit.record(requestedBy, "run.start", "run", runId, details, "ok", ip);
-        Map<String, Object> out = new LinkedHashMap<>(Map.of("run_id", runId, "version", c.get("version"), "device_id", deviceId));
+        Map<String, Object> out = new LinkedHashMap<>(Map.of("run_id", runId, "version", c.get("version")));
+        if (deviceId != null) out.put("device_id", deviceId); else out.put("waiting_for_pool", poolId);
         if (asUser != null) out.put("run_as", asUser);
         if (serverlessRun) serverless.kick();
-        else wake(deviceId, false);
+        else if (deviceId != null) wake(deviceId, false);
         return out;
     }
 
@@ -2000,12 +2017,37 @@ public final class ControlRoom {
             "Update the runner (Runners > Update), or send the run to a runner that has them.", false, Map.of("missing", new ArrayList<>(missing)));
     }
 
+    /**
+     * Run review R19: a free runner (nothing queued or running) takes the oldest, most urgent run waiting on one of its
+     * pools, if its version meets the agent's. One at a time, so the work stays spread over the pool's runners.
+     */
+    @SuppressWarnings("unchecked")
+    void bindPoolRun(String did, Object version) {
+        if (count("SELECT COUNT(*) AS n FROM runs WHERE device_id = ? AND status IN ('queued', 'running')", did) > 0) return;
+        List<String> pools = new ArrayList<>();
+        for (Map<String, Object> p : db.query("SELECT id, devices FROM device_pools")) if (csvList(p.get("devices")).contains(did)) pools.add((String) p.get("id"));
+        if (pools.isEmpty()) return;
+        List<Object> args = new ArrayList<>(pools);
+        for (Map<String, Object> r : db.query("SELECT id, bot_path, version FROM runs WHERE status = 'queued' AND device_id IS NULL AND pool_id IN ("
+                + String.join(",", Collections.nCopies(pools.size(), "?")) + ") ORDER BY COALESCE(priority, 0) DESC, created LIMIT 10", args.toArray())) {
+            try {
+                Map<String, Object> flow = (Map<String, Object>) content((String) r.get("bot_path"), r.get("version")).get("flow");
+                if (!runtimeMet(version, runtimeRange(flow))) continue;
+            } catch (RuntimeException unreadable) { continue; }
+            if (db.update("UPDATE runs SET device_id = ? WHERE id = ? AND device_id IS NULL AND status = 'queued'", did, r.get("id")) == 1) {
+                audit.record("scheduler", "run.bind", "run", (String) r.get("id"), Map.of("device", did), "ok", null);
+                return;
+            }
+        }
+    }
+
     public Map<String, Object> claimNext(Map<String, Object> d) {
         String did = (String) d.get("id");
         // a runner newer than this One CommandCenter gets no work until One CommandCenter is updated
         Map<String, Object> ver = db.one("SELECT agent_version FROM devices WHERE id = ?", did);
         if (ver != null && !"ok".equals(versionStatus(ver.get("agent_version")))) return null;
         if (!runnerCare.takesWork(did)) return null;   // in maintenance, or above its CPU or memory limit
+        bindPoolRun(did, ver == null ? null : ver.get("agent_version"));   // run review R19
         for (Map<String, Object> r : db.query("SELECT id FROM runs WHERE device_id = ? AND status = 'queued' ORDER BY COALESCE(priority, 0) DESC, created LIMIT 5", did)) {
             if (db.update("UPDATE runs SET status = 'running', started = ? WHERE id = ? AND status = 'queued'", now(), r.get("id")) != 1) continue;
             Map<String, Object> run = db.one("SELECT * FROM runs WHERE id = ?", r.get("id"));
@@ -2516,7 +2558,7 @@ public final class ControlRoom {
         String scope = folders.scopeClause(by, "view", "r.bot_path", sp);   // run review X1: only runs of folders the person may see
         String where = ("active".equals(filter) ? "WHERE r.status IN ('queued', 'running')" : "history".equals(filter) ? "WHERE r.status IN ('success', 'failed', 'stopped')"
                 : "suspended".equals(filter) ? "WHERE r.status = 'suspended'" : "WHERE 1 = 1") + " AND " + NOT_RESUMED + (scope == null ? "" : " AND " + scope);
-        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
+        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, r.pool_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
                 "r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id " + where + " ORDER BY r.created DESC LIMIT " + Math.max(1, Math.min(500, limit)), sp.toArray());
     }
 
@@ -2684,7 +2726,7 @@ public final class ControlRoom {
         int limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100))), offset = Math.max(0, intOr(q.get("offset"), 0));
         long total = count("SELECT COUNT(*) AS n FROM runs r" + (kinds.isEmpty() ? "" : " LEFT JOIN devices d ON d.id = r.device_id") + w, p.toArray());
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
+        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, r.pool_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
                 "r.duration_ms, r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id" + w +
                 " ORDER BY " + runOrder(q.get("sort"), filter) + " LIMIT " + limit + " OFFSET " + offset, p.toArray())) {
             Map<String, Object> m = new LinkedHashMap<>(r);

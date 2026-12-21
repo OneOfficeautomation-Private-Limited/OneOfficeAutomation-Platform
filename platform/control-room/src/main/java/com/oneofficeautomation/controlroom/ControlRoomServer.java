@@ -814,8 +814,8 @@ public final class ControlRoomServer {
             case "pools" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("pools", cr.platform.pools(u)));
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.platform.pools(u).stream().filter(p0 -> seg[1].equals(p0.get("id"))).findFirst().orElseThrow(() -> ControlRoom.notFound("Runner pool")));
-                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.savePool(u, null, (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip)); }
-                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.savePool(u, seg[1], (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip)); }
+                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); Map<String, Object> saved = cr.platform.savePool(u, null, (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip); cr.platform.poolOptions(u, (String) saved.get("id"), b); sendJson(ex, 200, saved); }
+                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); Map<String, Object> saved = cr.platform.savePool(u, seg[1], (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip); cr.platform.poolOptions(u, (String) saved.get("id"), b); sendJson(ex, 200, saved); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deletePool(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 // a pool's auto-scaling (the runner-management module's route pool-scaling/{pool})
                 else if (seg.length == 3 && seg[2].equals("scaling") && cr.modules.userRoutes.get("pool-scaling") instanceof ModuleContext.UserRoute ps) ps.handle(ex, u, m, seg[1], ip);

@@ -230,4 +230,28 @@ class RunReviewDefectsTest {
         assertNull(row(retry).get("start_retries"), "after the last try");
         assertNotNull(db.one("SELECT id FROM human_tasks WHERE assignee = 'user:owner8' AND kind = 'notification'"), "the owner is told");
     }
+
+    @Test void aPoolWithNoFreeRunnerQueuesTheRunAndARunnerTakesIt() {
+        String quiet = (String) cr.registerDevice((String) cr.createRegistrationKey(admin, 1, null).get("key"), "PC-W", "pc-w", "Windows 11", "0.2.0", null).get("device_id");
+        db.update("UPDATE devices SET last_seen = NULL WHERE id = ?", quiet);   // offline: no runner of the pool is free
+        String pool = (String) cr.platform.savePool(admin, null, "waiting pool", "", List.of(quiet), null).get("id");
+        Map<String, Object> started = cr.startRun(admin.username(), admin.role(), "Ops/Backup.flow.json", null, pool, Map.of(), "manual", null, 0, null, null, null);
+        String rid = (String) started.get("run_id");
+        assertEquals(pool, started.get("waiting_for_pool"));
+        assertNull(db.one("SELECT device_id FROM runs WHERE id = ?", rid).get("device_id"), "waits on the pool");
+        assertTrue(cr.runsPage(admin, Map.of("filter", "progress")).toString().contains(pool));
+        // the runner comes back and polls: it takes the run
+        cr.bindPoolRun(quiet, "0.2.0");
+        assertEquals(quiet, db.one("SELECT device_id FROM runs WHERE id = ?", rid).get("device_id"));
+        // R17: the runner shows its waiting run
+        Map<String, Object> listed = cr.devices(admin).stream().filter(d -> quiet.equals(d.get("id"))).findFirst().orElseThrow();
+        assertEquals(1, listed.get("queued"));
+        assertNotNull(listed.get("oldest_queued"));
+        assertEquals(0, listed.get("failed_24h"));
+        // a pool set to fail refuses at once
+        cr.platform.poolOptions(admin, pool, Map.of("when_none", "fail"));
+        db.update("UPDATE runs SET status = 'stopped' WHERE id = ?", rid);
+        assertEquals("CR.NO_RUNNER", code(() -> cr.startRun(admin.username(), admin.role(), "Ops/Backup.flow.json", null, pool, Map.of(), "manual", null, 0, null, null, null)));
+        assertEquals("CR.BAD_INPUT", code(() -> cr.platform.poolOptions(admin, pool, Map.of("distribution", "random"))));
+    }
 }
