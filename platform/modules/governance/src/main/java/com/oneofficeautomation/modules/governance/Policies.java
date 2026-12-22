@@ -1,5 +1,6 @@
 package com.oneofficeautomation.modules.governance;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
@@ -70,7 +71,7 @@ public final class Policies {
                         if (db.one("SELECT policy_id FROM policy_folders WHERE kind = ? AND folder = ?", p.get("kind"), String.valueOf(f)) == null)
                             db.update("INSERT INTO policy_folders (kind, folder, policy_id) VALUES (?,?,?)", p.get("kind"), String.valueOf(f), pid);
                     db.update("INSERT INTO policy_versions (policy_id, version, name, kind, description, rules, folders, saved, saved_by, note) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                            pid, 1, p.get("name"), p.get("kind"), p.get("description"), p.get("rules"), p.get("folders"), p.get("updated"), p.get("updated_by"), "as it was before versions were kept");
+                            pid, 1, p.get("name"), p.get("kind"), p.get("description"), p.get("rules"), p.get("folders"), Times.of(p.get("updated")), p.get("updated_by"), "as it was before versions were kept");
                     return null;
                 });
             } catch (RuntimeException e) { /* another server filled it at the same time */ }

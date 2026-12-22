@@ -1,5 +1,6 @@
 package com.oneofficeautomation.controlroom.vault;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.ControlRoom;
 import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.controlroom.Vault;
@@ -59,10 +60,10 @@ public final class CredentialTrash {
             db.update("INSERT INTO credential_trash (id, locker, name, deleted, deleted_by, reason, meta) VALUES (?,?,?,?,?,?,?)", tid, folder, name, now(), by.username(), reason, JsonLite.write(m));
             for (Map<String, Object> c : db.query("SELECT attribute, ciphertext, updated, updated_by FROM credentials WHERE locker = ? AND name = ?", folder, name))
                 db.update("INSERT INTO credential_trash_values (id, trash_id, locker, name, attribute, username, ciphertext, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?)",
-                        id("ctv"), tid, folder, name, c.get("attribute"), null, c.get("ciphertext"), c.get("updated"), c.get("updated_by"));
+                        id("ctv"), tid, folder, name, c.get("attribute"), null, c.get("ciphertext"), Times.of(c.get("updated")), c.get("updated_by"));
             for (Map<String, Object> c : db.query("SELECT attribute, username, ciphertext, updated FROM credential_user_values WHERE locker = ? AND name = ?", folder, name))
                 db.update("INSERT INTO credential_trash_values (id, trash_id, locker, name, attribute, username, ciphertext, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?)",
-                        id("ctv"), tid, folder, name, c.get("attribute"), c.get("username"), c.get("ciphertext"), c.get("updated"), c.get("username"));
+                        id("ctv"), tid, folder, name, c.get("attribute"), c.get("username"), c.get("ciphertext"), Times.of(c.get("updated")), c.get("username"));
             db.update("DELETE FROM credentials WHERE locker = ? AND name = ?", folder, name);
             db.update("DELETE FROM credential_user_values WHERE locker = ? AND name = ?", folder, name);
             db.update("DELETE FROM credential_meta WHERE locker = ? AND name = ?", folder, name);
@@ -140,9 +141,9 @@ public final class CredentialTrash {
             for (Map<String, Object> v : db.query("SELECT * FROM credential_trash_values WHERE trash_id = ?", id)) {
                 if (v.get("username") == null)
                     db.update("INSERT INTO credentials (locker, name, attribute, ciphertext, updated, updated_by) VALUES (?,?,?,?,?,?)", folder, name, v.get("attribute"), v.get("ciphertext"),
-                            v.get("updated") == null ? now() : v.get("updated"), v.get("updated_by"));
+                            instant(v.get("updated")), v.get("updated_by"));
                 else db.update("INSERT INTO credential_user_values (locker, name, attribute, username, ciphertext, updated) VALUES (?,?,?,?,?,?)", folder, name, v.get("attribute"), v.get("username"),
-                            v.get("ciphertext"), v.get("updated") == null ? now() : v.get("updated"));
+                            v.get("ciphertext"), instant(v.get("updated")));
                 k++;
             }
             db.update("DELETE FROM credential_trash_values WHERE trash_id = ?", id);

@@ -246,7 +246,7 @@ class RunReviewBatch4Test {
         assertEquals(2, ((List<?>) first.get("history")).size());
         assertEquals(Boolean.TRUE, first.get("more"));
         assertFalse(((List<Map<String, Object>>) rest.get("history")).isEmpty());
-        assertNotEquals(((List<Map<String, Object>>) first.get("history")).get(0).get("at"), ((List<Map<String, Object>>) rest.get("history")).get(0).get("at"));
+        assertTrue(((List<Map<String, Object>>) first.get("history")).stream().noneMatch(((List<?>) rest.get("history"))::contains), "a page never repeats a row of the one before");
     }
 
     @SuppressWarnings("unchecked")

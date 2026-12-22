@@ -1,5 +1,6 @@
 package com.oneofficeautomation.controlroom;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.sdk.OoaException;
 
@@ -136,7 +137,7 @@ public final class UpcomingRuns {
                 if (rows.size() >= CAP) { cut = true; break; }
             }
         }
-        Comparator<Map<String, Object>> byTime = Comparator.comparing(r -> String.valueOf(r.get("at")));
+        Comparator<Map<String, Object>> byTime = Times.by("at");
         rows.sort(String.valueOf(q.get("sort")).startsWith("-") ? byTime.reversed() : byTime);
         missed.sort(byTime);
         int offset = Math.max(0, intOr(q.get("offset"), 0)), limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100)));

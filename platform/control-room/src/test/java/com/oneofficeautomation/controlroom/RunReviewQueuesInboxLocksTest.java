@@ -158,6 +158,9 @@ class RunReviewQueuesInboxLocksTest {
         assertEquals(false, res.get(1).get("ok"));
         assertEquals("Fine", db.one("SELECT task_comment FROM human_tasks WHERE id = ?", t2).get("task_comment"));
         assertEquals(true, cr.tasks.bulk(ben, List.of(note), "done", null, null).get(0).get("ok"));
+        // every sort, both ways, on every database
+        for (String sort : TaskInbox.TASK_SORT.keySet()) for (String way : List.of("", "-"))
+            for (String st : List.of("open", "completed")) assertNotNull(cr.tasks.tasks(ben, st, false, 10, 0, null, way + sort));
         // Q21: the timeline: made, forwarded, completed
         List<String> steps = cr.tasks.timeline(ben, t2).stream().map(e -> String.valueOf(e.get("action"))).toList();
         assertEquals(List.of("task.create", "task.forward", "task.complete"), steps);
