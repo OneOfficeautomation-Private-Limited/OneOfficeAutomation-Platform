@@ -77,13 +77,13 @@ No answer or audit record read in the test held a stored secret.
 
 | # | Severity | What | State |
 |---|---|---|---|
-| N-1 | High | A refused credential save still deletes the stored password, with no audit record | Open |
-| N-2 | High | Someone without the key's vault folder can send a stored model key to another port, or over http | Open |
-| N-3 | Medium | Used by (shared values, entities) names agents in folders the person cannot see | Open |
-| N-4 | Medium | Names that differ only in upper or lower case are taken as separate people, teams, vault folders and connections | Open |
-| N-5 | Medium | Raw database text on a duplicate name (same as R-7) | Open |
-| N-6 | Medium | A role with only the reset right cannot unlock even a Viewer: the intended rule is the owner's decision | Open |
-| N-7 | Medium | A data store search of only punctuation, or of a field name, finds every record | Open |
-| N-8 | Medium | A wrong value for enabled switches the account off | Open |
-| N-9 | Medium | People import reports and audits a refused duplicate line as created | Open |
-| N-10..N-21 | Low | Personal values removed without a count, import previews, CSV blank lines, missing folders accepted, wrong value types answer 500, messages and layout | Open |
+| N-1 | High | A refused credential save still deletes the stored password, with no audit record | Fixed (#128) |
+| N-2 | High | Someone without the key's vault folder can send a stored model key to another port, or over http | Fixed (#128) |
+| N-3 | Medium | Used by (shared values, entities) names agents in folders the person cannot see | Fixed (#128) |
+| N-4 | Medium | Names that differ only in upper or lower case are taken as separate people, teams, vault folders and connections | Fixed (#128) |
+| N-5 | Medium | Raw database text on a duplicate name (same as R-7) | Fixed (#128) |
+| N-6 | Medium | A role with only the reset right cannot unlock even a Viewer: the intended rule is the owner's decision | For the owner to decide |
+| N-7 | Medium | A data store search of only punctuation, or of a field name, finds every record | Fixed (#128) |
+| N-8 | Medium | A wrong value for enabled switches the account off | Fixed (#128) |
+| N-9 | Medium | People import reports and audits a refused duplicate line as created | Fixed (#128) |
+| N-10..N-21 | Low | Personal values removed without a count, import previews, CSV blank lines, missing folders accepted, wrong value types answer 500, messages and layout | Fixed (#128) |
