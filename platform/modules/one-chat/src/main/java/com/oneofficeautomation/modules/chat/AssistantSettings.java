@@ -83,7 +83,8 @@ public final class AssistantSettings {
         ctx.defineSetting("chat_memory", "chat", (v, saas) -> {
             if (!MEMORY.contains(v)) throw new OoaException("CR.BAD_INPUT", "One Chat's memory is chat, off or across");
         });
-        ctx.defineSetting("chat_keep_hours", 8, (v, saas) -> range(v, 1, 2160, "Keep chats for is from 1 to 2160 hours (90 days)"));
+        // run review C7: the retention policy, from an hour to a year (8760 hours)
+        ctx.defineSetting("chat_keep_hours", 8, (v, saas) -> range(v, 1, 8760, "Keep chats for is from 1 to 8760 hours (365 days)"));
         ctx.defineSetting("chat_timeout_seconds", 90, (v, saas) -> range(v, 10, 300, "One Chat waits from 10 to 300 seconds for an answer"));
         ctx.defineSetting("studio_timeout_seconds", 300, (v, saas) -> range(v, 30, 600, "Studio's assistant waits from 30 to 600 seconds for an answer"));
         ctx.defineSetting("chat_mask_pii", 1, (v, saas) -> range(v, 0, 1, "Setting 'chat_mask_pii' must be 0 or 1"));

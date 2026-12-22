@@ -7,7 +7,7 @@ Version: `LowCodeModule.VERSION`.
 | --- | --- |
 | Entry point (everything the module adds) | `LowCodeModule.java` |
 | What it serves | /api/apps, /api/data, /api/agent/data, /api/embed (embed key), the page /embed/{link} |
-| Its classes | Apps.java, AppEmbeds.java, DataStore.java |
+| Its classes | Apps.java, AppEmbeds.java, DataStore.java, AppSubmissions.java (My submissions, request ids, My apps query, retention: run review M3-M10) |
 | Screens | `platform/ui/src/modules/low-code` |
 
 It reaches the kernel only through `com.oneofficeautomation.controlroom.module.ModuleContext`; `ArchitectureTest` and

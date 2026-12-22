@@ -147,13 +147,14 @@ describe("Create app choices (A17)", () => {
 
 describe("Run > My apps", () => {
   it("lists the live apps shared with the person and opens one", async () => {
-    const { api, calls } = fake((_m, url) => url === "/api/apps?mine=1" ? { apps: [{ ...orders, definition: undefined }, { id: "app_d", name: "Unfinished", status: "draft" }] }
+    // run review M9: the server query lists only live apps shared with the person
+    const { api, calls } = fake((_m, url) => url === "/api/apps/mine?limit=50" ? { apps: [{ ...orders, definition: undefined }], total: 1, counts: { all: 1, favourites: 0, recent: 0 }, folders: [] }
       : url === "/api/apps/app_9" ? orders : undefined);
     render(<HelpProvider><MyApps api={api} /></HelpProvider>);
     fireEvent.click(await screen.findByText("Orders"));
     expect(screen.queryByText("Unfinished")).toBeNull();
     await screen.findByLabelText("Customer *");
     expect(screen.getByRole("button", { name: "← My apps" })).toBeTruthy();
-    expect(calls[0].url).toBe("/api/apps?mine=1");
+    expect(calls[0].url).toBe("/api/apps/mine?limit=50");
   });
 });

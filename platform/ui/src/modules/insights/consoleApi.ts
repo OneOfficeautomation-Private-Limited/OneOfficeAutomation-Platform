@@ -71,6 +71,15 @@ export type DashWidget = { title?: string; type?: "number" | "bars" | "line" | "
 /** Notify me (29 Nov 2026): one of a person's own notices, about an agent's runs or one run. */
 export type MyNotice = { id: string; name: string; kind: "run_failed" | "run_succeeded" | "run_ended"; scope: string; created?: string };
 
+/** Run review U1: one run coming up (a schedule's run, or the time a workflow's Wait step goes on), with its mark. */
+export type UpcomingRun = { source: "schedule" | "workflow"; at: string; bot_path: string; schedule_id?: string; schedule?: string; kind?: string;
+  where?: string; where_name?: string; priority?: number | null; run_as?: string | null; time_zone?: string;
+  mark?: "skipped" | "moved" | "holiday" | "missed" | null; reason?: string | null; by?: string | null; change_id?: string; moved_from?: string; moves_to?: string;
+  may_change?: boolean; can_change_one?: boolean; workflow_run_id?: string; stage?: string | null };
+/** GET schedules/upcoming: a page of runs, how many in all (more: cut at the server's cap), counts by mark, missed schedules, the places to filter by. */
+export type UpcomingPage = { items: UpcomingRun[]; total: number; more: boolean; counts: Record<string, number>; missed: UpcomingRun[];
+  places: { value: string; label: string }[]; can_manage: boolean; from: string; to: string };
+
 declare module "../../api/cr" {
   interface CrApi {
     /** Be told (in the bell, or one's own task inbox when its list is off) when the agent's runs fail, succeed or either, or when one run ends. */
@@ -141,6 +150,8 @@ declare module "../../api/cr" {
     operationsCsv(report: string, params: Record<string, string>): Promise<string>;
     /** Operations figures for a period (days, or from and to) and filters (bot, device, user, source): only agents the caller may see. */
     operations(params: Record<string, string>): Promise<Operations>;
+    /** Run review U1-U7: every run schedules (and, asked for, workflow waits) will start in a range, paged; missed times apart. */
+    upcomingRuns(params: Record<string, string>): Promise<UpcomingPage>;
   }
 }
 
@@ -185,3 +196,5 @@ CrApi.prototype.operationsCsv = async function (report: string, params: Record<s
 /** Operations figures for a period (days, or from and to) and filters (bot, device, user, source): only agents the caller may see. */
 
 CrApi.prototype.operations = function (params: Record<string, string>) { return this.request<Operations>("GET", "analytics?" + new URLSearchParams(params).toString()); };
+
+CrApi.prototype.upcomingRuns = function (params: Record<string, string>) { return this.request<UpcomingPage>("GET", "schedules/upcoming?" + new URLSearchParams(params).toString()); };

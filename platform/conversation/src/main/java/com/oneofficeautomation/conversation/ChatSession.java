@@ -35,13 +35,28 @@ public final class ChatSession {
     /** A run waiting for the person's yes; bound to the agent and the exact inputs shown. */
     record Pending(String id, ChatBot bot, Map<String, Object> inputs, String inputHash, Instant expires, String engine) {}
 
+    /** The kind of the marker that stands for messages no longer kept. */
+    public static final String TRIMMED = "trimmed";
+
+    /** The marker put where older messages were dropped (run review C5). */
+    public static Map<String, Object> trimmedMarker() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("role", "assistant");
+        m.put("kind", TRIMMED);
+        m.put("text", "Earlier messages of this chat are no longer kept.");
+        return m;
+    }
+
     /** The chat as plain JSON values, for the host to store. */
     Map<String, Object> toMap() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", id);
         m.put("username", username);
         List<Map<String, Object>> kept = new ArrayList<>();
+        // run review C5: the chat rolls; the oldest messages go, and a marker says so where they were
+        if (history.size() > KEEP_MESSAGES || history.stream().anyMatch(h -> TRIMMED.equals(h.get("kind")))) kept.add(trimmedMarker());
         for (Map<String, Object> h : history.subList(Math.max(0, history.size() - KEEP_MESSAGES), history.size())) {
+            if (TRIMMED.equals(h.get("kind"))) continue;
             Map<String, Object> c = new LinkedHashMap<>(h);
             if (c.get("text") instanceof String t && t.length() > KEEP_CHARS) c.put("text", t.substring(0, KEEP_CHARS) + "...");
             kept.add(c);

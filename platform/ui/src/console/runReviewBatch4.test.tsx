@@ -66,7 +66,7 @@ describe("schedules, batch 4", () => {
     { ...s, id: "s3", name: "New one", last_run_id: null, last_run: null },
   ] as Schedule[];
   const pageApi = (extra: Record<string, unknown> = {}) => ({
-    schedules: async () => list, devices: async () => [{ id: "d1", name: "Alpha", status: "online" }], pools: async () => [{ id: "p1", name: "Night pool", devices: ["d1"] }],
+    schedules: async () => list, schedulesPage: async () => ({ schedules: list }), devices: async () => [{ id: "d1", name: "Alpha", status: "online" }], pools: async () => [{ id: "p1", name: "Night pool", devices: ["d1"] }],
     calendars: async () => [{ name: "Year end", dates: [] }], ...extra,
   } as unknown as CrApi);
 
@@ -125,7 +125,7 @@ describe("triggers, batch 4", () => {
       config: { url: "https://api.example.com/orders", interval_seconds: 60, items_path: "$.items[*]", auth_ref: "api/orders/token", fire_existing: false } },
     { id: "t2", name: "New invoices", kind: "file", bot_path: "Finance/Invoice.flow.json", device_id: "d1", enabled: true, evaluated_on: "runner", folder: "C:\\in", pattern: "*.pdf" },
   ] as Trigger[];
-  const fake = (extra: Record<string, unknown> = {}) => ({ triggers: async () => triggers, devices: async () => [{ id: "d1", name: "PC-1", status: "online" }], pools: async () => [], ...extra } as unknown as CrApi);
+  const fake = (extra: Record<string, unknown> = {}) => ({ triggers: async () => triggers, triggersPage: async () => ({ triggers }), devices: async () => [{ id: "d1", name: "PC-1", status: "online" }], pools: async () => [], ...extra } as unknown as CrApi);
 
   it("shows settings by their form names and changes only the ones edited", async () => {
     const updateTrigger = vi.fn(async () => undefined);

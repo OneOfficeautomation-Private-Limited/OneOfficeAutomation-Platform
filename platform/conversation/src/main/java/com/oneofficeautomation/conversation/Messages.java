@@ -173,5 +173,21 @@ public final class Messages {
         put("group_admin_change", "Administration: changes", "Verwaltung: Änderungen", "Administration : modifications", "Administración: cambios", "管理: 変更");
         put("remembered", "I'll remember that: {}", "Ich merke mir: {}", "Je retiens : {}", "Lo recordaré: {}", "覚えました: {}");
         put("group_admin_high", "Administration: high impact", "Verwaltung: weitreichend", "Administration : fort impact", "Administración: alto impacto", "管理: 影響大");
+        // run review C3: a yes binds to the card it answers
+        put("card_stale", "That card is no longer the question waiting for your answer, so I did nothing. Answer the latest card, or ask again.",
+                "Diese Karte ist nicht mehr die offene Frage, daher habe ich nichts getan. Beantworten Sie die neueste Karte oder fragen Sie erneut.",
+                "Cette carte n'est plus la question en attente, je n'ai donc rien fait. Répondez à la dernière carte ou redemandez.",
+                "Esa tarjeta ya no es la pregunta pendiente, así que no hice nada. Responda a la última tarjeta o vuelva a pedirlo.",
+                "そのカードは現在の確認ではないため、何もしていません。最新のカードに答えるか、もう一度依頼してください。");
+        put("card_ended", "That question has ended, so I did nothing. Ask again and I'll prepare it afresh.",
+                "Diese Frage ist beendet, daher habe ich nichts getan. Fragen Sie erneut, dann bereite ich sie neu vor.",
+                "Cette question est terminée, je n'ai donc rien fait. Redemandez et je la préparerai à nouveau.",
+                "Esa pregunta terminó, así que no hice nada. Vuelva a pedirlo y la prepararé de nuevo.",
+                "その確認は終了しているため、何もしていません。もう一度依頼してください。");
+        put("confirm_use_card", "Something else happened since I asked about {}, so a typed yes is not enough. Use the buttons on its card, or ask again.",
+                "Seit meiner Frage zu {} ist etwas anderes passiert, ein getipptes Ja reicht daher nicht. Nutzen Sie die Schaltflächen der Karte oder fragen Sie erneut.",
+                "Autre chose s'est produit depuis ma question sur {}, un oui tapé ne suffit donc pas. Utilisez les boutons de sa carte ou redemandez.",
+                "Pasó algo más desde que pregunté por {}, así que un sí escrito no basta. Use los botones de su tarjeta o vuelva a pedirlo.",
+                "{} について確認した後に別の操作があったため、入力された「はい」では実行しません。カードのボタンを使うか、もう一度依頼してください。");
     }
 }

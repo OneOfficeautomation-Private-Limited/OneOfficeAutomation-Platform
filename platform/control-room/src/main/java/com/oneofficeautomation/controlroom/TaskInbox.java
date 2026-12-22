@@ -156,11 +156,12 @@ public final class TaskInbox {
         String col = TASK_SORT.get(desc ? s.substring(1) : s);
         String order = col != null ? col + (desc ? " DESC" : "") + ", created, id"
                 : st.equals("open") ? "COALESCE(due, created), created, id" : "COALESCE(completed, created) DESC, id";
+        String where = mineSql + " ORDER BY " + order + page(n, from);   // placeholders, a sort from TASK_SORT and numbers only
         List<Map<String, Object>> rows = st.equals("open")
-                ? db.query("SELECT * FROM human_tasks WHERE status IN ('open', 'claimed')" + mineSql + " ORDER BY " + order + page(n, from), args.toArray())
+                ? db.query("SELECT * FROM human_tasks WHERE status IN ('open', 'claimed')" + where, args.toArray())
                 : st.equals("completed")   // run review Q17: Done holds cancelled tasks too, with who or what cancelled them
-                ? db.query("SELECT * FROM human_tasks WHERE status IN (?, 'cancelled')" + mineSql + " ORDER BY " + order + page(n, from), args.toArray())
-                : db.query("SELECT * FROM human_tasks WHERE status = ?" + mineSql + " ORDER BY " + order + page(n, from), args.toArray());
+                ? db.query("SELECT * FROM human_tasks WHERE status IN (?, 'cancelled')" + where, args.toArray())
+                : db.query("SELECT * FROM human_tasks WHERE status = ?" + where, args.toArray());
         List<String> stand = standingInFor(u);
         Map<String, Map<String, String>> folders = cr.folders.entries();
         Map<Object, Map<String, Object>> runs = new HashMap<>();   // each task's workflow, read once per run
@@ -195,8 +196,8 @@ public final class TaskInbox {
         long n = 0;
         Map<String, Map<String, String>> folders = cr.folders.entries();
         List<Object> params = new ArrayList<>();
-        String mine = mineClause(u, params);
-        for (Map<String, Object> t : db.query("SELECT kind, data, assignee, claimed_by, status FROM human_tasks WHERE status IN ('open', 'claimed') AND " + mine, params.toArray()))
+        String where = mineClause(u, params);
+        for (Map<String, Object> t : db.query("SELECT kind, data, assignee, claimed_by, status FROM human_tasks WHERE status IN ('open', 'claimed') AND " + where, params.toArray()))
             if (("claimed".equals(t.get("status")) ? u.username().equals(t.get("claimed_by")) : assignedTo((String) t.get("assignee"), u)) && reviewVisible(u, t, folders)) n++;
         return n;
     }

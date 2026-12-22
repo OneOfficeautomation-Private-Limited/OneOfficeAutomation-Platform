@@ -122,6 +122,8 @@ function TimeZoneField({ value, disabled, onChange }: { value: string; disabled?
   return <Field label="Time zone">{(id) => <Select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} options={timeZones(value)} />}</Field>;
 }
 
+/** Run review X5b: the columns, with the server's sort key where the list can be sorted by it. */
+const COLS: [string, string][] = [["Status", "status"], ["Schedule", "name"], ["Agent", "agent"], ["Runner", ""], ["Repeats", ""], ["Next run", "next"], ["Last run", "last"], ["Owner", "owner"]];
 const SCHEDULE_GROUPS: GroupChoice<Schedule>[] = [
   { key: "status", label: "Status", value: (s) => s.enabled ? "Enabled" : "Disabled" },
   { key: "agent", label: "Agent", value: (s) => agentName(s.bot_path) },
@@ -129,11 +131,13 @@ const SCHEDULE_GROUPS: GroupChoice<Schedule>[] = [
 
 export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [list, setList] = useState<Schedule[] | null>(null);
+  // run review X5b: what the server says about the whole list (null: an older server sent every schedule, filtered here)
+  const [srv, setSrv] = useState<null | { total: number; all: number; enabled: number; facets: { agents: string[]; places: string[]; owners: string[] } }>(null);
   const [runners, setRunners] = useState<Runner[]>([]);
   const [pools, setPools] = useState<RunnerPool[]>([]);
   const [error, setError] = useState<string | null>(null);
   // the list in the address (Phase 3.1): #/schedules?q=…&state=on&agent=<path>&group=agent&page=2
-  const filters = useListState({ page: "schedules", keys: ["q", "state", "agent", "where", "owner", "last", "group", "page", "open"], text: ["q"] });
+  const filters = useListState({ page: "schedules", keys: ["q", "state", "agent", "where", "owner", "last", "group", "sort", "page", "open", "view"], text: ["q"] });
   const f = filters.values;
   const setF = (patch: Record<string, string>) => filters.set(patch);
   const [size, setSize] = useRowsPerPage("schedules", 50);
@@ -145,58 +149,74 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   // run review X7: #/schedules?open=<id> (a run's "Came from" link) opens that schedule once the list is read
   useEffect(() => {
     if (!f.open || !list) return;
-    const s = list.find((x) => x.id === f.open);
-    if (s) setDialog({ kind: "edit", s }); else setError("That schedule is not in the list: it was deleted, or you may not see its folder.");
+    const id = f.open;
     setF({ open: "" });
+    const s = list.find((x) => x.id === id);
+    const gone = () => setError("That schedule is not in the list: it was deleted, or you may not see its folder.");
+    if (s) setDialog({ kind: "edit", s });
+    else if (srv) api.schedules().then((all) => { const x = all.find((y) => y.id === id); if (x) setDialog({ kind: "edit", s: x }); else gone(); }, (e) => setError(message(e)));
+    else gone();
   }, [f.open, list]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Upcoming runs links #/schedules?view=timeline: the Timeline opens once
+  useEffect(() => { if (f.view === "timeline") { setDialog({ kind: "timeline" }); setF({ view: "" }); } }, [f.view]);   // eslint-disable-line react-hooks/exhaustive-deps
   const can = (p: string) => user.permissions.includes(p);
   const manage = can("schedules.manage");
 
+  // run review X5b: search, filters, sort and the page go to the server
+  const params = { q: (f.q ?? "").trim(), state: f.state ?? "", agent: f.agent ?? "", where: f.where ?? "", owner: f.owner ?? "", last: f.last ?? "",
+    group: f.group ?? "", sort: f.sort ?? "", offset: String((filters.page - 1) * size), limit: String(size) };
+  const paramKey = JSON.stringify(params);
   const load = useCallback(async () => {
     try {
-      const [s, d, p] = await Promise.all([api.schedules(), can("devices.view") ? api.devices().catch(() => []) : Promise.resolve([]), can("devices.view") ? api.pools().catch(() => []) : Promise.resolve([])]);
+      const [r, d, p] = await Promise.all([api.schedulesPage(JSON.parse(paramKey)), can("devices.view") ? api.devices().catch(() => []) : Promise.resolve([]), can("devices.view") ? api.pools().catch(() => []) : Promise.resolve([])]);
+      const s = r.schedules ?? [];
       setList(s); setRunners(d); setPools(p); setError(null); setSelected((x) => x.filter((id) => s.some((y) => y.id === id)));
+      setSrv(typeof r.total === "number" ? { total: r.total, all: r.all ?? r.total, enabled: r.enabled ?? 0, facets: r.facets ?? { agents: [], places: [], owners: [] } } : null);
     } catch (e) { setError(message(e)); }
-  }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, [load]);
+  }, [api, paramKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!params.q) { load(); return; } const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const runsOn = useCallback((s: Schedule) => s.pool_id ? "Pool " + (pools.find((p) => p.id === s.pool_id)?.name ?? s.pool_id)
     : s.device_id ? runners.find((r) => r.id === s.device_id)?.name ?? s.device_id : "Default runner of " + s.run_as, [pools, runners]);
   const shown = useMemo(() => {
+    if (srv) return list ?? [];
     const text = (f.q ?? "").trim().toLowerCase();
     return (list ?? []).filter((s) => (!text || (s.name + " " + s.bot_path + " " + (s.created_by ?? "") + " " + (s.run_as ?? "")).toLowerCase().includes(text))
       && choiceHas(f.state, s.enabled ? "on" : "off") && choiceHas(f.agent, s.bot_path) && choiceHas(f.where, whereKey(s)) && choiceHas(f.owner, s.created_by ?? "")
       && choiceHas(f.last, lastKey(s)));
-  }, [list, f.q, f.state, f.agent, f.where, f.owner, f.last]);
-  const page = pageRows(shown, filters.page, size);
+  }, [list, srv, f.q, f.state, f.agent, f.where, f.owner, f.last]);
+  const page = srv ? shown : pageRows(shown, filters.page, size);
+  const matching = srv ? srv.total : shown.length;
   const chosen = (list ?? []).filter((s) => selected.includes(s.id));
   const each = async (what: string, fn: (s: Schedule) => Promise<unknown>) => {
     let done = 0, failed: string | null = null;
     for (const s of chosen) { try { await fn(s); done++; } catch (e) { failed ??= s.name + ": " + message(e); } }
     onNotice(what + " " + done + " schedule" + (done === 1 ? "" : "s") + "."); setError(failed); setSelected([]); load();
   };
-  const exportCsv = () => {
+  const exportCsv = async () => {
+    const rows = srv ? await api.schedulesPage({ ...params, offset: "0", limit: "1000" }).then((r) => r.schedules ?? [], (e) => { setError(message(e)); return [] as Schedule[]; }) : shown;
     const text = [["Schedule", "Agent", "Runs on", "Repeats", "Holiday calendar", "Owner", "Run as", "Next run", "Last run", "Enabled"],
-      ...shown.map((s) => [s.name, s.bot_path, runsOn(s), repeats(s), s.holiday_calendar ?? "", s.created_by ?? "", s.run_as ?? "", when(s.next_run), when(s.last_run), s.enabled ? "yes" : "no"])]
+      ...rows.map((s) => [s.name, s.bot_path, runsOn(s), repeats(s), s.holiday_calendar ?? "", s.created_by ?? "", s.run_as ?? "", when(s.next_run), when(s.last_run), s.enabled ? "yes" : "no"])]
       .map((l) => l.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
     a.download = "schedules.csv";
     document.body.appendChild(a); a.click(); a.remove();
-    onNotice("Exported " + shown.length + " schedule" + (shown.length === 1 ? "" : "s") + ".");
+    onNotice("Exported " + rows.length + " schedule" + (rows.length === 1 ? "" : "s") + ".");
   };
-  const agents = [...new Set((list ?? []).map((s) => s.bot_path))].sort();
+  const agents = srv ? srv.facets.agents : [...new Set((list ?? []).map((s) => s.bot_path))].sort();
   // run review S13: filters by where it runs, owner and how its last run ended
   const placeName = (k: string) => k.startsWith("pool:") ? "Pool " + (pools.find((p) => p.id === k.slice(5))?.name ?? k.slice(5))
     : k.startsWith("runner:") ? runners.find((r) => r.id === k.slice(7))?.name ?? k.slice(7) : "A person's default runner";
-  const places = [...new Set((list ?? []).map(whereKey))].sort().map((k) => ({ value: k, label: placeName(k) }));
-  const owners = [...new Set((list ?? []).map((s) => s.created_by ?? "").filter(Boolean))].sort();
+  const places = (srv ? srv.facets.places : [...new Set((list ?? []).map(whereKey))].sort()).map((k) => ({ value: k, label: placeName(k) }));
+  const owners = srv ? srv.facets.owners : [...new Set((list ?? []).map((s) => s.created_by ?? "").filter(Boolean))].sort();
 
   const STATES = [{ value: "on", label: "Enabled" }, { value: "off", label: "Disabled" }];
   const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "state", label: "Status", options: STATES },
     { key: "agent", label: "Agent", text: (v) => choicesOf(v).map(agentName).join(", ") }, { key: "where", label: "Runs on", text: (v) => choicesOf(v).map(placeName).join(", ") },
     { key: "owner", label: "Owner", text: (v) => choicesOf(v).join(", ") }, { key: "last", label: "Last run", options: LAST_RUN }]);
-  const enabled = (list ?? []).filter((s) => s.enabled).length;
+  const enabled = srv ? srv.enabled : (list ?? []).filter((s) => s.enabled).length;
+  const allCount = srv ? srv.all : list?.length ?? 0;
   const setState = (s: Schedule, on: boolean) => api.bulkSchedules([s.id], on ? "enable" : "disable")
     .then(() => { onNotice((on ? "Enabled " : "Disabled ") + s.name + "."); load(); }, (e) => setError(message(e)));
   const rowMenu = (s: Schedule) => [
@@ -216,7 +236,7 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
       <header className="cc-list-head">
         <PageTitle id="cc-sched-title" name="Schedules" />
         <HelpButton topic={HELP} /><PageIntro k="page:schedules" />
-        {list && <span className="cc-list-count">{list.length} schedule{list.length === 1 ? "" : "s"} · {enabled} enabled</span>}
+        {list && <span className="cc-list-count">{allCount} schedule{allCount === 1 ? "" : "s"} · {enabled} enabled</span>}
         <span className="ov-fill" />
         <Button kind="secondary" onClick={() => setDialog({ kind: "calendars" })}>Holiday calendars</Button>
         {manage && <Button kind="primary" onClick={() => setDialog({ kind: "new" })}>Create schedule</Button>}
@@ -239,7 +259,7 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
         </div>
       </div>
       <div className="cc-list-panel">
-        <FilterSummary table="Schedules list" shown={shown.length} total={list?.length ?? null} noun={["schedule", "schedules"]} chips={chips} onClear={() => filters.reset(["group"])} />
+        <FilterSummary table="Schedules list" shown={matching} total={list ? allCount : null} noun={["schedule", "schedules"]} chips={chips} onClear={() => filters.reset(["group"])} />
         {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Schedule actions">
           <strong>{chosen.length} selected</strong>
           {manage && <>
@@ -258,8 +278,11 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
           <table className="cc-list-table" aria-label="Schedules list">
             <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((s) => selected.includes(s.id))}
               onChange={(e) => setSelected(e.target.checked ? page.map((s) => s.id) : [])} /></th>
-              <th scope="col">Status</th><th scope="col">Schedule</th><th scope="col">Agent</th><th scope="col">Runner</th><th scope="col">Repeats</th>
-              <th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Owner</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
+              {COLS.map(([label, k]) => { if (!k || !srv) return <th key={label} scope="col">{label}</th>;
+                const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
+                return <th key={label} scope="col" aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+                  <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + label.toLowerCase()}
+                    onClick={() => setF({ sort: on && !desc ? "-" + k : on ? "" : k, page: "" })}>{label}</button></th>; })}<th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
               {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 10, row: (s) => (
                 <tr key={s.id} className={selected.includes(s.id) ? "is-selected" : ""} onClick={rowClick(() => setDialog({ kind: "edit", s }))}>
@@ -276,12 +299,12 @@ export function Schedules({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + s.name} items={rowMenu(s)} /></td>
                 </tr>
               ) })}
-              {list && !shown.length && <tr className="is-static"><td colSpan={10} className="cc-none">{list.length ? "No schedules match." : "No schedules yet. Press Create schedule to run an agent at set times: every day, every week, every N minutes or on a calendar."}</td></tr>}
+              {list && !shown.length && <tr className="is-static"><td colSpan={10} className="cc-none">{allCount ? "No schedules match." : "No schedules yet. Press Create schedule to run an agent at set times: every day, every week, every N minutes or on a calendar."}</td></tr>}
               {!list && !error && <tr className="is-static"><td colSpan={10} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
+        {list && <Pager total={matching} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
       </div>
 
       {dialog?.kind === "new" && <NewSchedule api={api} from={dialog.from} defaultTz={user.default_time_zone} runners={runners} pools={pools} onClose={() => setDialog(null)} onCreated={(t) => { onNotice(t); setDialog(null); load(); }} />}

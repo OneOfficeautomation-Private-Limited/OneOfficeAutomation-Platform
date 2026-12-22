@@ -123,3 +123,8 @@
 .wfe-body:has(> .ui-panel-strip-right) { grid-template-columns: 220px minmax(0, 1fr) 40px; }
 .wfe-body:has(> .ui-panel-strip-left):has(> .ui-panel-strip-right) { grid-template-columns: 40px minmax(0, 1fr) 40px; }
 .wfe-palette > .ui-panel-bar, .wfe-props > .ui-panel-bar { margin: -10px -12px 8px; }
+
+/* Run review part 2 (W9): the question asked before acting on selected workflow runs (a reason, or who gets the tasks) */
+.cc-wf-ask { flex-wrap: wrap; }
+.cc-wf-ask .ui-input { min-width: 220px; max-width: 360px; }
+.cc-wf-ask-to { min-width: 240px; }

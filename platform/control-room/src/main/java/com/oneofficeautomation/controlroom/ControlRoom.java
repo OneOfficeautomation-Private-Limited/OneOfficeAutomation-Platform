@@ -770,18 +770,42 @@ public final class ControlRoom {
      * names them go. Refused while they own schedules, triggers, Agent APIs, vault folders or running queues, so nothing
      * stops working unseen. The audit trail keeps their name.
      */
+    /**
+     * What runs as this person or depends on them: schedules and triggers they own or that run as them, Agent APIs
+     * whose calls run as them, work queues processed as them, vault folders they alone own, and live apps whose buttons
+     * use their rights (run review part 2, A7 and M7). Deleting is refused while the list is not empty; disabling is
+     * allowed, but the Users page shows the list first, because each of these stops working.
+     */
+    List<String> ownedBy(String name) {
+        List<String> owned = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT name FROM schedules WHERE created_by = ? OR run_as = ?", name, name)) owned.add("schedule " + r.get("name"));
+        for (Map<String, Object> r : db.query("SELECT name FROM triggers WHERE created_by = ? OR run_as = ?", name, name)) owned.add("trigger " + r.get("name"));
+        for (Map<String, Object> r : db.query("SELECT name FROM api_tasks WHERE created_by = ?", name)) owned.add("Agent API " + r.get("name"));
+        for (Map<String, Object> r : db.query("SELECT name FROM queues WHERE processing = TRUE AND run_as = ?", name)) owned.add("work queue " + r.get("name"));
+        for (Map<String, Object> l : db.query("SELECT name, owners FROM lockers")) if (csv(l.get("owners")).equals(List.of(name))) owned.add("vault folder " + l.get("name") + " (only owner)");
+        try {   // apps: their named owner, or the publisher when none is named (the owner column comes with the apps module)
+            for (Map<String, Object> r : db.query("SELECT name FROM apps WHERE owner = ? OR (owner IS NULL AND published_by = ?)", name, name)) owned.add("app " + r.get("name"));
+        } catch (RuntimeException noAppsModule) {
+            for (Map<String, Object> r : db.query("SELECT name FROM apps WHERE published_by = ?", name)) owned.add("app " + r.get("name"));
+        }
+        return owned;
+    }
+
+    /** Run review part 2 (A7, M7): what stops working if this person is disabled, for the Users page to show first. */
+    public Map<String, Object> userOwns(User by, String idOrName) {
+        require(by, "users.manage", "manage users");
+        Map<String, Object> u = db.one("SELECT username FROM users WHERE id = ? OR username = ?", idOrName, idOrName);
+        if (u == null) throw notFound("User");
+        return Map.of("owns", ownedBy((String) u.get("username")));
+    }
+
     public void deleteUser(User by, String idOrName, String ip) {
         require(by, "users.manage", "manage users");
         Map<String, Object> u = db.one("SELECT id, username FROM users WHERE id = ? OR username = ?", idOrName, idOrName);
         if (u == null) throw notFound("User");
         String name = (String) u.get("username");
         if (name.equals(by.username())) throw new OoaException("CR.BAD_INPUT", "You cannot delete yourself");
-        List<String> owned = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT name FROM schedules WHERE created_by = ? OR run_as = ?", name, name)) owned.add("schedule " + r.get("name"));
-        for (Map<String, Object> r : db.query("SELECT name FROM triggers WHERE created_by = ? OR run_as = ?", name, name)) owned.add("trigger " + r.get("name"));
-        for (Map<String, Object> r : db.query("SELECT name FROM api_tasks WHERE created_by = ?", name)) owned.add("API task " + r.get("name"));
-        for (Map<String, Object> r : db.query("SELECT name FROM queues WHERE processing = TRUE AND run_as = ?", name)) owned.add("work queue " + r.get("name"));
-        for (Map<String, Object> l : db.query("SELECT name, owners FROM lockers")) if (csv(l.get("owners")).equals(List.of(name))) owned.add("vault folder " + l.get("name") + " (only owner)");
+        List<String> owned = ownedBy(name);
         if (!owned.isEmpty()) throw new OoaException("CR.IN_USE", name + " still owns " + String.join(", ", owned), "Hand those to someone else first, or disable the user instead.", false, Map.of("owns", owned));
         String p = "user:" + name;
         db.tx(() -> {
@@ -2282,6 +2306,7 @@ public final class ControlRoom {
             }
             // Phase 3.7: steps a fallback locator found (self-healing), counted once, as the events above are stored once
             if (healed > 0) db.update("UPDATE runs SET healed_steps = COALESCE(healed_steps, 0) + ? WHERE id = ?", healed, runId);
+            keepProgress(runId, fresh);
             return null;
         });
         // run log streaming (G38): the new entries as one run.log event, when a subscription takes them
@@ -2637,7 +2662,7 @@ public final class ControlRoom {
         String scope = folders.scopeClause(by, "view", "r.bot_path", sp);   // run review X1: only runs of folders the person may see
         String where = ("active".equals(filter) ? "WHERE r.status IN ('queued', 'running')" : "history".equals(filter) ? "WHERE r.status IN ('success', 'failed', 'stopped')"
                 : "suspended".equals(filter) ? "WHERE r.status = 'suspended'" : "WHERE 1 = 1") + " AND " + NOT_RESUMED + (scope == null ? "" : " AND " + scope);
-        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, r.pool_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
+        return db.query("SELECT r.id, r.bot_path, r.version, r.device_id, r.pool_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.on_behalf_of, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, r.duration_ms, " +
                 "r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id " + where + " ORDER BY r.created DESC LIMIT " + Math.max(1, Math.min(500, limit)), sp.toArray());
     }
 
@@ -2693,8 +2718,8 @@ public final class ControlRoom {
         List<Object> p = new ArrayList<>();
         String w = runsWhere(by, f, p);
         boolean kinds = !listParam(q.get("kind")).isEmpty();
-        List<Map<String, Object>> rows = db.query("SELECT r.id, r.bot_path, r.finished, r.error FROM runs r" + (kinds ? " LEFT JOIN devices d ON d.id = r.device_id" : "") + w
-                + " ORDER BY r.finished DESC, r.id DESC LIMIT 5001", p.toArray());
+        String where = (kinds ? " LEFT JOIN devices d ON d.id = r.device_id" : "") + w + " ORDER BY r.finished DESC, r.id DESC LIMIT 5001";
+        List<Map<String, Object>> rows = db.query("SELECT r.id, r.bot_path, r.finished, r.error FROM runs r" + where, p.toArray());
         boolean more = rows.size() > 5000;
         if (more) rows = rows.subList(0, 5000);
         Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
@@ -2805,27 +2830,44 @@ public final class ControlRoom {
      * for a person, the last 24 hours by result, completed in 90 days, suspended runs and the next scheduled run. Counted
      * with grouped queries over the runs the person may see, and kept for RUN_SUMMARY_KEPT.
      */
+    /**
+     * Run review R7b: a short token that changes when a run the person may see is added, starts, ends, moves a step or
+     * starts or stops waiting for a person. An open Agent activity page asks for it every few seconds (one small
+     * query) and reads its list again only when it changed, instead of reading the whole list on a fixed timer.
+     */
+    public Map<String, Object> runChanges(User by) {
+        require(by, "runs.view", "view runs");
+        List<Object> p = new ArrayList<>();
+        p.add(now().minus(Duration.ofDays(1)));
+        String scope = folders.scopeClause(by, "view", "bot_path", p);
+        Map<String, Object> r = db.one("SELECT COUNT(*) AS n, MAX(created) AS c, MAX(started) AS s, MAX(finished) AS f, SUM(COALESCE(progress_done, 0)) AS d, "
+                + "SUM(COALESCE(progress_seq, 0)) AS q FROM runs WHERE (status IN ('queued', 'running') OR finished > ?)" + (scope == null ? "" : " AND " + scope), p.toArray());
+        long waits = count("SELECT COUNT(*) AS n FROM run_waits WHERE status = 'waiting'");
+        String token = Integer.toHexString((r.get("n") + "|" + r.get("c") + "|" + r.get("s") + "|" + r.get("f") + "|" + r.get("d") + "|" + r.get("q") + "|" + waits).hashCode());
+        return Map.of("token", token);
+    }
+
     public Map<String, Object> runSummary(User by) {
         require(by, "runs.view", "view runs");
         var kept = runSummaries.get(by.username());
         if (kept != null && kept.getKey().isAfter(now())) return kept.getValue();
         List<Object> p = new ArrayList<>();
         String scope = folders.scopeClause(by, "view", "r.bot_path", p);
-        String w = " WHERE " + NOT_RESUMED + (scope == null ? "" : " AND " + scope);
+        String where = " WHERE " + NOT_RESUMED + (scope == null ? "" : " AND " + scope);
         Map<String, Object> out = new LinkedHashMap<>(Map.of("running", 0L, "queued", 0L, "failed", 0L, "succeeded", 0L, "ended", 0L));
-        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('queued', 'running') GROUP BY r.status", p.toArray()))
+        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + where + " AND r.status IN ('queued', 'running') GROUP BY r.status", p.toArray()))
             out.put((String) r.get("status"), ((Number) r.get("n")).longValue());
         List<Object> day = new ArrayList<>(p); day.add(now().minus(Duration.ofDays(1)));
         long ended = 0;
-        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ? GROUP BY r.status", day.toArray())) {
+        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + where + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ? GROUP BY r.status", day.toArray())) {
             long n = ((Number) r.get("n")).longValue();
             ended += n;
             if ("success".equals(r.get("status"))) out.put("succeeded", n); else if ("failed".equals(r.get("status"))) out.put("failed", n);
         }
         out.put("ended", ended);
         List<Object> ninety = new ArrayList<>(p); ninety.add(now().minus(Duration.ofDays(90)));
-        out.put("completed", count("SELECT COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ?", ninety.toArray()));
-        out.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r" + w + " AND " + WAITING_PERSON, p.toArray()));
+        out.put("completed", count("SELECT COUNT(*) AS n FROM runs r" + where + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ?", ninety.toArray()));
+        out.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r" + where + " AND " + WAITING_PERSON, p.toArray()));
         List<Object> wp = new ArrayList<>();
         String wscope = folders.scopeClause(by, "view", "w.bot_path", wp);
         out.put("suspended", count("SELECT COUNT(*) AS n FROM run_waits w WHERE w.status = 'waiting' AND w.step_id IS NOT NULL" + (wscope == null ? "" : " AND " + wscope), wp.toArray()));
@@ -2849,7 +2891,7 @@ public final class ControlRoom {
         int limit = Math.max(1, Math.min(500, intOr(q.get("limit"), 100))), offset = Math.max(0, intOr(q.get("offset"), 0));
         long total = count("SELECT COUNT(*) AS n FROM runs r" + (kinds.isEmpty() ? "" : " LEFT JOIN devices d ON d.id = r.device_id") + w, p.toArray());
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, r.pool_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
+        for (Map<String, Object> r : db.query("SELECT r.id, r.bot_path, r.version, r.device_id, r.pool_id, d.name AS device_name, d.device_type, r.status, r.requested_by, r.on_behalf_of, r.run_as, r.run_mode, r.source, r.created, r.started, r.finished, " +
                 "r.duration_ms, r.error, r.pause_requested, r.cancel_requested, r.steps, r.healed_steps FROM runs r LEFT JOIN devices d ON d.id = r.device_id" + w +
                 " ORDER BY " + runOrder(q.get("sort"), filter) + " LIMIT " + limit + " OFFSET " + offset, p.toArray())) {
             Map<String, Object> m = new LinkedHashMap<>(r);
@@ -2916,11 +2958,64 @@ public final class ControlRoom {
     }
 
     /**
+     * Run review R7b: the step progress of a running run kept on the run as its events arrive, so the run list reads
+     * one row instead of every event: the steps of the top-level run (from run.started), the steps finished, and the
+     * step started last (by event number, so a batch sent again or out of order does not move it back).
+     */
+    @SuppressWarnings("unchecked")
+    void keepProgress(String runId, List<Object> fresh) {
+        if (fresh.isEmpty()) return;
+        Map<String, Object> now = db.one("SELECT progress_done FROM runs WHERE id = ?", runId);
+        if (now == null) return;
+        if (now.get("progress_done") == null) {   // the first batch kept (or a run started before the upgrade): count every event once
+            Map<String, Object> p = progressFromEvents(runId);
+            long last = fresh.stream().mapToLong(o -> ((Map<?, ?>) o).get("seq") instanceof Number n ? n.longValue() : -1).max().orElse(-1);
+            db.update("UPDATE runs SET progress_total = ?, progress_done = ?, progress_step = ?, progress_action = ?, progress_seq = ? WHERE id = ?",
+                    p.get("total"), p.get("finished"), clip((String) p.get("step_id")), clip((String) p.get("action")), last, runId);
+            return;
+        }
+        Integer total = null;
+        int done = 0;
+        long stepSeq = -1;
+        String step = null, action = null;
+        for (Object o : fresh) {
+            Map<String, Object> e = (Map<String, Object>) o;
+            if (e.get("runId") != null && !runId.equals(e.get("runId"))) continue;
+            Map<String, Object> d = e.get("data") instanceof Map ? (Map<String, Object>) e.get("data") : Map.of();
+            String type = String.valueOf(e.get("type"));
+            long seq = e.get("seq") instanceof Number n ? n.longValue() : -1;
+            if (type.equals("run.started") && d.get("totalSteps") instanceof Number n && (!(d.get("depth") instanceof Number dp) || dp.intValue() == 0)) total = n.intValue();
+            else if (type.equals("step.started") && seq > stepSeq) { stepSeq = seq; step = (String) e.get("stepId"); action = String.valueOf(d.get("action")); }
+            else if (type.equals("step.finished")) done++;
+        }
+        if (total != null) db.update("UPDATE runs SET progress_total = ? WHERE id = ? AND (progress_total IS NULL OR progress_total = 0)", total, runId);
+        if (done > 0 || total != null) db.update("UPDATE runs SET progress_done = COALESCE(progress_done, 0) + ? WHERE id = ?", done, runId);
+        if (step != null) db.update("UPDATE runs SET progress_step = ?, progress_action = ?, progress_seq = ? WHERE id = ? AND (progress_seq IS NULL OR progress_seq < ?)",
+                clip(step), clip(action), stepSeq, runId, stepSeq);
+    }
+
+    Map<String, Object> progress(String runId) {
+        // run review R7b: kept on the run when its events came in after the upgrade; older runs are worked out from the events
+        Map<String, Object> kept = db.one("SELECT progress_total, progress_done, progress_step, progress_action FROM runs WHERE id = ?", runId);
+        if (kept != null && kept.get("progress_done") != null) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("total", kept.get("progress_total") == null ? 0 : ((Number) kept.get("progress_total")).intValue());
+            m.put("finished", ((Number) kept.get("progress_done")).intValue());
+            m.put("step_id", kept.get("progress_step"));
+            m.put("action", kept.get("progress_action"));
+            return m;
+        }
+        return progressFromEvents(runId);
+    }
+
+    private static String clip(String v) { return v == null || v.length() <= 200 ? v : v.substring(0, 200); }
+
+    /**
      * Steps finished, total steps (top-level bot) and the step running now, from the run's live events. Only the agent's
      * own steps count: child agents and AI agent tool runs (events with another run id, Phase 4 G-b) are its steps' work.
      */
     @SuppressWarnings("unchecked")
-    Map<String, Object> progress(String runId) {
+    Map<String, Object> progressFromEvents(String runId) {
         int total = 0, finished = 0;
         String stepId = null, action = null;
         for (Map<String, Object> row : db.query("SELECT event FROM run_events WHERE run_id = ? ORDER BY seq", runId)) {
@@ -3414,12 +3509,75 @@ public final class ControlRoom {
         List<Map<String, Object>> out = new ArrayList<>();
         List<Object> sp = new ArrayList<>();
         String scope = folders.scopeClause(by, "view", "bot_path", sp);   // run review X1/S2: only schedules of agents the person may see
+        // run review X5b: the last run of every schedule in one query (it was one query per schedule)
+        Map<String, Map<String, Object>> lastOf = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT r.source, r.id, r.status FROM runs r JOIN (SELECT source, MAX(created) AS c FROM runs WHERE source LIKE 'schedule:%' GROUP BY source) x "
+                + "ON r.source = x.source AND r.created = x.c")) lastOf.putIfAbsent(String.valueOf(r.get("source")), r);
         for (Map<String, Object> s : scheduleRows(db.query("SELECT * FROM schedules" + (scope == null ? "" : " WHERE " + scope) + " ORDER BY name", sp.toArray()))) {
             Map<String, Object> m = new LinkedHashMap<>(s);
-            Map<String, Object> last = db.one("SELECT id, status FROM runs WHERE source = ? ORDER BY created DESC LIMIT 1", "schedule:" + s.get("id"));
+            Map<String, Object> last = lastOf.get("schedule:" + s.get("id"));
             if (last != null) { m.put("last_run_id", last.get("id")); m.put("last_status", last.get("status")); }
             out.add(m);
         }
+        return out;
+    }
+
+    static String scheduleWhere(Map<String, Object> s) {
+        return s.get("pool_id") != null ? "pool:" + s.get("pool_id") : s.get("device_id") != null ? "runner:" + s.get("device_id") : "default";
+    }
+
+    static String scheduleLast(Map<String, Object> s) {
+        if (s.get("last_run_id") == null && s.get("last_run") == null) return "never";
+        String st = String.valueOf(s.get("last_status"));
+        return Set.of("failed", "success", "stopped").contains(st) ? st : "other";
+    }
+
+    private static final Map<String, java.util.function.Function<Map<String, Object>, Comparable<?>>> SCHEDULE_SORT = Map.of(
+            "name", s -> String.valueOf(s.get("name")).toLowerCase(Locale.ROOT),
+            "agent", s -> String.valueOf(s.get("bot_path")).toLowerCase(Locale.ROOT),
+            "status", s -> Boolean.TRUE.equals(s.get("enabled")) ? 0 : 1,
+            "next", s -> s.get("next_run") == null || !Boolean.TRUE.equals(s.get("enabled")) ? "~" : String.valueOf(s.get("next_run")),
+            "last", s -> s.get("last_run") == null ? "" : String.valueOf(s.get("last_run")),
+            "owner", s -> String.valueOf(s.getOrDefault("created_by", "")).toLowerCase(Locale.ROOT));
+
+    /**
+     * Run review X5b: the Schedules list searched, filtered, sorted and paged on the server. Filters: q (name, agent,
+     * owner, run as), state (on/off), agent, where (pool:id, runner:id, default), owner, last (failed, success, stopped,
+     * never), all comma lists; sort is a SCHEDULE_SORT key ("-" first for newest/last first), group (status or agent)
+     * sorts by the group first so a page keeps its groups together. Returns the page, the total that match, all and
+     * enabled counts, and the filter choices of every schedule the person may see.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Map<String, Object> schedulesPage(User by, Map<String, String> q) {
+        List<Map<String, Object>> all = schedules(by);
+        String text = q.getOrDefault("q", "").strip().toLowerCase(Locale.ROOT);
+        Set<String> state = new HashSet<>(csv(q.get("state"))), agent = new HashSet<>(csv(q.get("agent"))), where = new HashSet<>(csv(q.get("where"))),
+                owner = new HashSet<>(csv(q.get("owner"))), last = new HashSet<>(csv(q.get("last")));
+        List<Map<String, Object>> f = new ArrayList<>();
+        for (Map<String, Object> s : all) {
+            if (!text.isEmpty() && !(s.get("name") + " " + s.get("bot_path") + " " + s.getOrDefault("created_by", "") + " " + s.getOrDefault("run_as", "")).toLowerCase(Locale.ROOT).contains(text)) continue;
+            if (!state.isEmpty() && !state.contains(Boolean.TRUE.equals(s.get("enabled")) ? "on" : "off")) continue;
+            if (!agent.isEmpty() && !agent.contains(String.valueOf(s.get("bot_path")))) continue;
+            if (!where.isEmpty() && !where.contains(scheduleWhere(s))) continue;
+            if (!owner.isEmpty() && !owner.contains(String.valueOf(s.getOrDefault("created_by", "")))) continue;
+            if (!last.isEmpty() && !last.contains(scheduleLast(s))) continue;
+            f.add(s);
+        }
+        String sort = q.getOrDefault("sort", "");
+        boolean desc = sort.startsWith("-");
+        var key = SCHEDULE_SORT.getOrDefault(desc ? sort.substring(1) : sort, SCHEDULE_SORT.get("name"));
+        Comparator<Map<String, Object>> c = Comparator.comparing(s -> (Comparable) key.apply(s));
+        c = (desc ? c.reversed() : c).thenComparing(s -> String.valueOf(s.get("name")).toLowerCase(Locale.ROOT));
+        var groupKey = "status".equals(q.get("group")) ? SCHEDULE_SORT.get("status") : "agent".equals(q.get("group")) ? SCHEDULE_SORT.get("agent") : null;
+        if (groupKey != null) c = Comparator.comparing((Map<String, Object> s) -> (Comparable) groupKey.apply(s)).thenComparing(c);
+        f.sort(c);
+        Map<String, Object> out = new LinkedHashMap<>(page("schedules", f, q));
+        out.put("all", all.size());
+        out.put("enabled", all.stream().filter(s -> Boolean.TRUE.equals(s.get("enabled"))).count());
+        out.put("facets", Map.of(
+                "agents", all.stream().map(s -> String.valueOf(s.get("bot_path"))).distinct().sorted().toList(),
+                "places", all.stream().map(ControlRoom::scheduleWhere).distinct().sorted().toList(),
+                "owners", all.stream().map(s -> String.valueOf(s.getOrDefault("created_by", ""))).filter(o -> !o.isBlank() && !"null".equals(o)).distinct().sorted().toList()));
         return out;
     }
 
@@ -3436,7 +3594,7 @@ public final class ControlRoom {
         scheduleFor(by, sid, "view", "see this agent's schedules");
         int n = Math.max(1, Math.min(200, limit <= 0 ? 50 : limit)), from = Math.max(0, Math.min(10_000, offset)), want = from + n + 1;
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT " + want, "schedule:" + sid)) {
+        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT " + Math.min(want, 10_201), "schedule:" + sid)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("at", r.get("created")); m.put("what", "run"); m.put("run_id", r.get("id")); m.put("status", r.get("status"));
             m.put("duration_ms", r.get("duration_ms")); m.put("error", r.get("error"));
@@ -4081,6 +4239,10 @@ public final class ControlRoom {
         List<Map<String, Object>> out = new ArrayList<>();
         List<Object> sp = new ArrayList<>();
         String scope = folders.scopeClause(by, "view", "bot_path", sp);   // run review X1/S18: only triggers of agents the person may see
+        // run review X5b: the waiting events of every trigger in one query (it was three queries per trigger)
+        Map<String, Map<String, Long>> pendingOf = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT trigger_id, status, COUNT(*) AS n FROM trigger_pending GROUP BY trigger_id, status"))
+            pendingOf.computeIfAbsent(String.valueOf(r.get("trigger_id")), k -> new HashMap<>()).put(String.valueOf(r.get("status")), ((Number) r.get("n")).longValue());
         for (Map<String, Object> t : db.query("SELECT id, name, bot_path, device_id, pool_id, kind, folder, pattern, enabled, created_by, run_as, config, last_fired, fire_count, last_error, "
                 + "max_running, dedupe_minutes, dedupe_field, batch_seconds, active_from, active_to, time_zone, old_secret_until FROM triggers"
                 + (scope == null ? "" : " WHERE " + scope) + " ORDER BY name", sp.toArray())) {
@@ -4091,12 +4253,61 @@ public final class ControlRoom {
             m.put("evaluated_on", k == null ? "unknown" : k.where().name().toLowerCase(Locale.ROOT));
             m.put("windows_only", k != null && k.windowsOnly());
             m.put("status", !Boolean.TRUE.equals(t.get("enabled")) ? "paused" : t.get("last_error") != null ? "error" : "active");
-            m.put("pending", count("SELECT COUNT(*) AS n FROM trigger_pending WHERE trigger_id = ? AND status = 'retry'", t.get("id")));
-            m.put("set_aside", count("SELECT COUNT(*) AS n FROM trigger_pending WHERE trigger_id = ? AND status = 'dead'", t.get("id")));
-            m.put("held", count("SELECT COUNT(*) AS n FROM trigger_pending WHERE trigger_id = ? AND status IN ('held', 'batch')", t.get("id")));
+            Map<String, Long> pc = pendingOf.getOrDefault((String) t.get("id"), Map.of());
+            m.put("pending", pc.getOrDefault("retry", 0L));
+            m.put("set_aside", pc.getOrDefault("dead", 0L));
+            m.put("held", pc.getOrDefault("held", 0L) + pc.getOrDefault("batch", 0L));
             if (t.get("old_secret_until") != null && !instant(t.get("old_secret_until")).isAfter(now())) m.remove("old_secret_until");
             out.add(m);
         }
+        return out;
+    }
+
+    static String triggerHealth(Map<String, Object> t) {
+        return "error".equals(t.get("status")) || t.get("last_error") != null ? "error" : Boolean.TRUE.equals(t.get("enabled")) ? "listening" : "paused";
+    }
+
+    private static final Map<String, java.util.function.Function<Map<String, Object>, Comparable<?>>> TRIGGER_SORT = Map.of(
+            "name", t -> String.valueOf(t.get("name")).toLowerCase(Locale.ROOT),
+            "agent", t -> String.valueOf(t.get("bot_path")).toLowerCase(Locale.ROOT),
+            "kind", t -> String.valueOf(t.get("kind")),
+            "health", ControlRoom::triggerHealth,
+            "fired", t -> t.get("last_fired") == null ? "" : String.valueOf(t.get("last_fired")),
+            "count", t -> ((Number) t.getOrDefault("fire_count", 0)).longValue(),
+            "owner", t -> String.valueOf(t.getOrDefault("created_by", "")).toLowerCase(Locale.ROOT));
+
+    /**
+     * Run review X5b: the Triggers list searched (name, agent, event, settings), filtered (where: server or runner;
+     * health: listening, paused, error; kind), sorted and paged on the server; group (kind, agent, health) sorts by the
+     * group first. Returns the page, the total that match, the counts of all, listening and error, and the events used.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Map<String, Object> triggersPage(User by, Map<String, String> q) {
+        List<Map<String, Object>> all = triggers(by);
+        String text = q.getOrDefault("q", "").strip().toLowerCase(Locale.ROOT), where = q.getOrDefault("where", "");
+        Set<String> health = new HashSet<>(csv(q.get("health"))), kind = new HashSet<>(csv(q.get("kind")));
+        List<Map<String, Object>> f = new ArrayList<>();
+        for (Map<String, Object> t : all) {
+            if (!text.isEmpty() && !(t.get("name") + " " + t.get("bot_path") + " " + t.get("kind") + " " + String.valueOf(t.get("kind")).replace('_', ' ') + " "
+                    + t.getOrDefault("folder", "") + " " + t.getOrDefault("pattern", "") + " " + t.getOrDefault("config", "")).toLowerCase(Locale.ROOT).contains(text)) continue;
+            if (!where.isBlank() && !where.equals(t.get("evaluated_on"))) continue;
+            if (!health.isEmpty() && !health.contains(triggerHealth(t))) continue;
+            if (!kind.isEmpty() && !kind.contains(String.valueOf(t.get("kind")))) continue;
+            f.add(t);
+        }
+        String sort = q.getOrDefault("sort", "");
+        boolean desc = sort.startsWith("-");
+        var key = TRIGGER_SORT.getOrDefault(desc ? sort.substring(1) : sort, TRIGGER_SORT.get("name"));
+        Comparator<Map<String, Object>> c = Comparator.comparing(t -> (Comparable) key.apply(t));
+        c = (desc ? c.reversed() : c).thenComparing(t -> String.valueOf(t.get("name")).toLowerCase(Locale.ROOT));
+        var groupKey = TRIGGER_SORT.get(q.getOrDefault("group", ""));
+        if (groupKey != null && Set.of("kind", "agent", "health").contains(q.get("group"))) c = Comparator.comparing((Map<String, Object> t) -> (Comparable) groupKey.apply(t)).thenComparing(c);
+        f.sort(c);
+        Map<String, Object> out = new LinkedHashMap<>(page("triggers", f, q));
+        out.put("all", all.size());
+        out.put("listening", all.stream().filter(t -> "listening".equals(triggerHealth(t))).count());
+        out.put("errors", all.stream().filter(t -> "error".equals(triggerHealth(t))).count());
+        out.put("kinds", all.stream().map(t -> String.valueOf(t.get("kind"))).distinct().sorted().toList());
         return out;
     }
 

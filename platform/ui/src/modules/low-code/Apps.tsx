@@ -1,5 +1,5 @@
 import "./consoleApi";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CrFailure, type CrApi, type CrUser, type FlowVariable } from "../../api/cr";
 import type { AppComponent, AppCondition, AppDefinition, AppInfo, AppPage, AppRegistryEntry, AppSettings, AppVersion, DataEntity } from "./consoleApi";
 import { StartChoice, type AppStart } from "./AppStart";
@@ -9,7 +9,7 @@ import { problem, required as isRequired, shown, startValues, usedBy } from "./a
 import { AccessFields, AppFolders, AppUsage, EmbedLinks, ImportApp, exportApp, inFolder } from "./AppAdmin";
 import { AppRecords, EntityPicker, RecordsEditor, columnTitle, entityFields, shownValue, useEntities, type RowPress } from "./AppRecords";
 export { columnTitle } from "./AppRecords";
-import { AgentInputs, Button, Dialog, Field, HelpButton, Select, TextArea, TextInput, type HelpTopic, PageError, vaultRefsFrom,
+import { AgentInputs, Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, Select, TextArea, TextInput, type HelpTopic, PageError, vaultRefsFrom,
   FilterSummary, Pager, addressQuery, chipsOf, pageRows, setAddressKeys, useListState, useRowsPerPage } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
@@ -32,8 +32,8 @@ const HELP: HelpTopic = { title: "Apps", about: "Simple apps made of pages, fiel
     { name: "Field types", text: "Text, long text, number, date, yes/no, choice and several choices (each may allow other answers), e-mail address, phone number, amount of money (with its currency), "
       + "a choice from a data store entity, a person, a file upload, a hidden value, a read-only value and a calculated value (a formula such as {quantity} * {price})." },
     { name: "Buttons", text: "Run an agent (its inputs from the fields, written as {field}; the app waits and shows the agent's outputs), add a data store record, add a work item to a queue, or open another page." },
-    { name: "Rights", text: "An app acts with the rights of the person who last published it, checked every time it is used; saving checks they may run its agents, change its entities and work its queues. "
-      + "Its users need only to be in its audience." },
+    { name: "Rights", text: "An app acts with the rights of its owner (Owner…), or of the person who last published it when it has none, checked every time a button is pressed; saving checks they may run its agents, change its entities and work its queues. "
+      + "Its users need only to be in its audience. Making apps does not open other people's apps: only those shared with you or that you may change." },
     { name: "Audience", text: "Everyone signed in, or only the roles you tick. App makers (Make apps) see every app." },
     { name: "Audit", text: "Every button press is in the audit trail as app:<name> for the person who pressed it; runs started from an app have the source app:<id>." },
   ] };
@@ -82,6 +82,7 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
   const [copying, setCopying] = useState<AppInfo | null>(null);
   const [embeds, setEmbeds] = useState<AppInfo | null>(null);
   const [usage, setUsage] = useState<AppInfo | null>(null);
+  const [owning, setOwning] = useState<AppInfo | null>(null);
   const [importing, setImporting] = useState(false);
   // the address changed by hand, by Back or by a link (#/apps, #/apps?app=x): show what it names
   useEffect(() => {
@@ -156,7 +157,9 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
             <tbody>
               {pageRows(shown, filters.page, size).map((a) => (
                 <tr key={a.id} onClick={rowClick(() => openApp(a.id))}>
-                  <td><strong>{a.name}</strong>{a.folder ? <span className="cc-none"> · {a.folder}</span> : null}</td>
+                  <td><strong>{a.name}</strong>{a.folder ? <span className="cc-none"> · {a.folder}</span> : null}
+                    {a.acts_as_active === false && <span className="cc-tag" title={"Its buttons use the rights of " + a.acts_as + ", who is switched off. Name a new owner."}>
+                      not working: {a.owner ? "owner" : "publisher"} {a.acts_as} is switched off</span>}</td>
                   <td className="cc-clip cc-fill" title={a.description ?? undefined}>{a.description ?? ""}</td>
                   <td><span className={"cc-pill is-" + (a.status === "draft" ? "disabled" : "active")}><span className="cc-pill-dot" />{a.status === "draft" ? "Draft" : "Live"}</span>
                     {a.status !== "draft" && a.has_draft && <span className="cc-tag">changes not published</span>}</td>
@@ -169,6 +172,7 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
                     ...(a.can_edit !== false ? [{ key: "edit", label: "Edit", onSelect: () => { edit(a.id); } }] : []),
                     ...(a.can_edit !== false && (a.has_draft || a.status === "draft") ? [{ key: "preview", label: "Preview the draft", onSelect: () => openApp(a.id, true) }] : []),
                     ...(a.can_edit !== false ? [{ key: "versions", label: "Versions…", onSelect: () => setVersions(a) }] : []),
+                    ...(a.can_edit !== false ? [{ key: "owner", label: "Owner…", onSelect: () => setOwning(a) }] : []),
                     { key: "copy", label: "Copy…", onSelect: () => setCopying(a) },
                     { key: "embed", label: "Embed links…", onSelect: () => setEmbeds(a) },
                     { key: "usage", label: "Usage…", onSelect: () => setUsage(a) },
@@ -187,11 +191,38 @@ export function Apps({ api, user, onNotice }: { api: CrApi; user: CrUser; onNoti
       </div></div>
       {embeds && <EmbedLinks api={api} app={embeds} onClose={() => setEmbeds(null)} onNotice={onNotice} />}
       {usage && <AppUsage api={api} app={usage} onClose={() => setUsage(null)} />}
+      {owning && <AppOwner api={api} app={owning} user={user} onClose={() => setOwning(null)} onDone={(t) => { onNotice(t); setOwning(null); load(); }} />}
       {choosing && <StartChoice api={api} onClose={() => setChoosing(false)} onChosen={(x) => { setChoosing(false); setStart(x); setEditing("new"); }} />}
       {importing && <ImportApp api={api} onClose={() => setImporting(false)} onDone={(made) => { setImporting(false); onNotice("Imported " + made.name + " as a draft. Check it, then publish."); load(); setEditing(made); }} />}
       {copying && <CopyApp api={api} app={copying} onClose={() => setCopying(null)} onDone={(made) => { setCopying(null); onNotice("Made the draft " + made.name + ". Change it, then publish."); load(); setEditing(made); }} />}
       {versions && <AppVersions api={api} app={versions} onClose={() => setVersions(null)} onRestored={(t) => { onNotice(t); setVersions(null); load(); }} />}
     </section>
+  );
+}
+
+/**
+ * Run review M7: the app's owner, whose rights its buttons use instead of the last publisher's, so the app keeps
+ * working when its publisher leaves. A maker names themselves; an administrator may name anyone.
+ */
+function AppOwner({ api, app, user, onClose, onDone }: { api: CrApi; app: AppInfo; user: CrUser; onClose: () => void; onDone: (t: string) => void }) {
+  const [owner, setOwner] = useState(app.owner ?? "");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = (o: string) => { setBusy(true); api.setAppOwner(app.id, o, reason).then(() => onDone(o ? "The app " + app.name + " now uses the rights of " + o + "." : "The app " + app.name + " uses its publisher's rights again."),
+    (e) => { setBusy(false); setError(message(e)); }); };
+  return (
+    <Dialog open title={"Owner of " + app.name} width={520} onClose={onClose}
+      footer={<><Button kind="plain" onClick={onClose}>Cancel</Button>
+        {app.owner && <Button kind="secondary" disabled={busy} onClick={() => save("")}>Use the publisher</Button>}
+        <Button kind="primary" disabled={busy || !owner.trim() || owner.trim() === app.owner} onClick={() => save(owner.trim())}>{busy ? "Saving…" : "Save"}</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <p>Its buttons use the rights of <strong>{app.acts_as || app.published_by}</strong>{app.owner ? " (the owner)" : " (who published it last)"}
+        {app.acts_as_active === false ? ", who is switched off: the app does not work until you name an active owner." : "."}</p>
+      <Field label="Owner" hint="An active person who may do everything the app's buttons do. You may name yourself; an administrator may name anyone.">
+        {(id) => <PrincipalPicker id={id} label="Owner" single kinds={["user"]} bareUsers source={() => principalDirectory(api)} value={owner} onChange={setOwner} />}</Field>
+      <Field label="Reason (optional)">{(id) => <TextInput id={id} value={reason} maxLength={500} placeholder={"Such as: " + (user.display_name || user.username) + " takes over the app"} onChange={(e) => setReason(e.target.value)} />}</Field>
+    </Dialog>
   );
 }
 
@@ -214,9 +245,27 @@ function CopyApp({ api, app, onClose, onDone }: { api: CrApi; app: AppInfo; onCl
 
 type Fields = Record<string, string | boolean | string[]>;
 
+/** Run review M5: where a half-filled form of an app is kept in this browser tab (sessionStorage), per app. */
+export const draftKey = (appId: string) => "ooa.app-draft." + appId;
+function readDraft(appId: string): Fields | null {
+  try { const t = sessionStorage.getItem(draftKey(appId)); const v = t ? JSON.parse(t) : null; return v && typeof v === "object" && !Array.isArray(v) ? v as Fields : null; } catch { return null; }
+}
+function writeDraft(appId: string, f: Fields | null) {
+  try { if (f) sessionStorage.setItem(draftKey(appId), JSON.stringify(f)); else sessionStorage.removeItem(draftKey(appId)); } catch { /* storage off (a framed page): nothing kept */ }
+}
+/** Run review M6: a press's request id: the server refuses the same id again, so a retry does not act twice. */
+const newRequestId = () => { try { if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID(); } catch { /* older browser */ }
+  return "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); };
+/** How long a page follows a run (900 checks, 2 seconds apart: 30 minutes) before it says where the result will be. */
+export const FOLLOW_CHECKS = 900;
+
 /** Using an app: its pages, fields and buttons; runs started by a button are followed until they finish. */
-export function AppView({ api, appId, onBack, backLabel, initial, initialPage, onPage, draft }: { api: AppApi; appId: string; onBack?: () => void; backLabel?: string;
+export function AppView({ api, appId, onBack, backLabel, initial, initialPage, onPage, draft, onSubmissions, onLoaded, keepDraft, followChecks = FOLLOW_CHECKS }: { api: AppApi; appId: string; onBack?: () => void; backLabel?: string;
   initial?: Record<string, string>;
+  /** Run review M3/M4: opens the person's submissions of this app (My apps); M5: keep a half-filled form in this tab; told the app once loaded. */
+  onSubmissions?: () => void; keepDraft?: boolean; onLoaded?: (app: AppInfo) => void;
+  /** How many times a run is checked (2 seconds apart) before the page stops following it. */
+  followChecks?: number;
   /** A2: the page to open first (from the address), and where to report the page shown. */
   initialPage?: string; onPage?: (page: string) => void;
   /** A6: preview the unpublished draft (its makers only); buttons really run. */
@@ -236,9 +285,33 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
   const [serverBad, setServerBad] = useState<{ field: string; text: string; value: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api.app(appId, draft).then((a) => { const pages = a.definition?.pages ?? []; setApp(a);
-    setFields(startValues(pages.flatMap((p) => p.components), initial));   // A9: each field's default, then the link's values
+  // M5: the values the form starts with; the form is "changed" when its values differ from them
+  const startRef = useRef<string>("");
+  const [restored, setRestored] = useState(false);
+  const [stillRunning, setStillRunning] = useState(false);
+  const keepKey = draft ? appId + ":draft" : appId;
+  useEffect(() => { api.app(appId, draft).then((a) => { const pages = a.definition?.pages ?? []; setApp(a); onLoaded?.(a);
+    const start = startValues(pages.flatMap((p) => p.components), initial);   // A9: each field's default, then the link's values
+    startRef.current = JSON.stringify(start);
+    const names = new Set(pages.flatMap((p) => p.components).filter((c) => c.kind === "input" && c.name).map((c) => c.name!));
+    const kept = keepDraft ? readDraft(keepKey) : null;
+    const back = kept ? Object.fromEntries(Object.entries(kept).filter(([k]) => names.has(k))) : {};
+    if (Object.keys(back).length && JSON.stringify({ ...start, ...back }) !== startRef.current) { setFields({ ...start, ...back }); setRestored(true); }
+    else setFields(start);
     setPageState(pages.some((p) => p.id === initialPage) ? initialPage! : pages[0]?.id ?? ""); }, (e) => setError(message(e))); }, [api, appId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = !!app && JSON.stringify(fields) !== startRef.current;
+  // M5: kept as the person types; gone once the form is back to how it opened (after a button worked, say)
+  useEffect(() => { if (keepDraft && app) writeDraft(keepKey, changed ? fields : null); }, [keepDraft, app, changed, fields, keepKey]);
+  // M5: closing the tab loses this tab's draft: the browser asks first
+  useEffect(() => {
+    if (!keepDraft || !changed) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [keepDraft, changed]);
+  const clearDraft = () => { const start = JSON.parse(startRef.current || "{}") as Fields; setFields(start); setRestored(false); setResets((n) => n + 1); setTried(false); writeDraft(keepKey, null); };
+  // M6: the request id of the press being sent; kept for a retry of the same press after a network failure
+  const pending = useRef<{ key: string; id: string } | null>(null);
   const current = app?.definition?.pages.find((p) => p.id === page);
   // A25: the app's own look and language; numbers and dates follow the language (A19)
   const settings = app?.definition?.settings ?? {};
@@ -250,7 +323,8 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
   const names = labels;
   /** Follows a run to its end; true when it succeeded. */
   const follow = async (runId: string, success: string) => {
-    for (let i = 0; i < 900; i++) {
+    setStillRunning(false);
+    for (let i = 0; i < followChecks; i++) {
       const s = await api.appRun(appId, runId);
       if (!["queued", "running", "paused", "suspended"].includes(s.status)) {
         if (s.status === "success") { setResult({ text: success, outputs: s.outputs }); return true; }
@@ -260,6 +334,9 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
       setResult({ text: s.status === "queued" ? "Waiting for a runner…" : "Working…" });
       await new Promise((r) => setTimeout(r, 2000));
     }
+    // M4: the run goes on; its end is in My submissions (and the bell), not lost
+    setResult({ text: "Still running. Its result will be in My submissions; you will get a notice when it ends." });
+    setStillRunning(true);
     return false;
   };
   /** A5: after a button worked, its page's fields are cleared (unless the button keeps them), so a second press does not add the same again. */
@@ -284,19 +361,24 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
       const wrong = (current?.components ?? []).filter((x) => problem(x, fields, used.has(x.name ?? "")));
       if (wrong.length) { setTried(true); setResult({ text: "Check " + wrong.map((x) => x.label || x.name).join(", ") + ".", error: true }); return; }
     }
-    await run(c, () => api.appAct(appId, c.id, fields, draft));
+    await run(c, (rid) => api.appAct(appId, c.id, fields, draft, rid), c.id);
   };
   /** A11: a row button of a list, on one record; the page's fields it uses are checked first. */
   const pressRow: RowPress = async (list, b, recordId) => {
     const used = usedBy(b);
     const wrong = (current?.components ?? []).filter((x) => problem(x, fields, used.has(x.name ?? "")));
     if (wrong.length) { setTried(true); setResult({ text: "Check " + wrong.map((x) => x.label || x.name).join(", ") + ".", error: true }); return; }
-    await run({ ...b, after: b.after ?? "keep" }, () => api.appActRow(appId, list.id, b.id, recordId, fields, draft));
+    await run({ ...b, after: b.after ?? "keep" }, (rid) => api.appActRow(appId, list.id, b.id, recordId, fields, draft, rid), list.id + "/" + b.id + "/" + recordId);
   };
-  const run = async (c: AppComponent, call: () => ReturnType<AppApi["appAct"]>) => {
+  const run = async (c: AppComponent, call: (requestId: string) => ReturnType<AppApi["appAct"]>, what: string) => {
     setBusy(true); setError(null);
+    // M6: the same press (same button, same values) sent again after a network failure keeps its request id
+    const key = what + ":" + JSON.stringify(fields);
+    if (pending.current?.key !== key) pending.current = { key, id: newRequestId() };
     try {
-      const r = await call();
+      const r = await call(pending.current.id);
+      pending.current = null;
+      setRestored(false);
       if (r.page) { setPage(r.page); setResult(null); return; }
       if (r.link) {   // A10: opened in a new tab; the result keeps the link for when the browser blocks it
         window.open(r.link, "_blank", "noopener,noreferrer");
@@ -309,6 +391,9 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
       // A25: after a button worked, the page the app maker chose (its message shows there, in its Result part)
       if (ok && settings.after_submit && settings.after_submit !== page && app?.definition?.pages.some((p) => p.id === settings.after_submit)) setPage(settings.after_submit);
     } catch (e) {
+      // the server answered (a refusal frees the id on the server): a new press gets a new id; no answer, or a proxy's
+      // error, may mean it did act, so the retry keeps the id and is refused rather than done twice
+      if (e instanceof CrFailure && e.status > 0 && e.status < 500) pending.current = null;
       const field = e instanceof CrFailure && typeof e.error.details?.field === "string" ? e.error.details.field : null;
       setServerBad(field ? { field, text: e instanceof CrFailure ? e.error.message : message(e), value: fields[field] } : null);
       setResult({ text: message(e), error: true });
@@ -330,12 +415,15 @@ export function AppView({ api, appId, onBack, backLabel, initial, initialPage, o
         {onBack && <Button kind="plain" onClick={onBack}>{backLabel ?? "← Apps"}</Button>}
         {settings.logo && <img className="cc-app-logo" src={settings.logo} alt="" referrerPolicy="no-referrer" />}
         <h1 id="cc-app-title">{app?.name ?? "App"}</h1>
+        {onSubmissions && <Button kind="plain" onClick={onSubmissions}>My submissions</Button>}
         {app && app.definition && app.definition.pages.length > 1 && <span className="cc-inline" role="tablist" aria-label="Pages">
           {app.definition.pages.map((p) => <Button key={p.id} kind={p.id === page ? "secondary" : "plain"} role="tab" aria-selected={p.id === page} onClick={() => setPage(p.id)}>{p.title || p.id}</Button>)}</span>}
       </header>
       {draft && <p className="cc-list-bulk" role="status"><strong>Preview of the draft.</strong>&nbsp;People using the app still see
         {app?.version ? " version " + app.version : " nothing until it is published"}. Buttons here really run: records, work items and agent runs are real.</p>}
       {error && <p className="st-alert" role="alert">{error}</p>}
+      {restored && <p className="cc-list-bulk" role="status">Your entries from before are back.&nbsp;<Button kind="plain" onClick={clearDraft}>Clear the form</Button></p>}
+      {stillRunning && onSubmissions && <p className="cc-list-bulk" role="status">Still running.&nbsp;<Button kind="plain" onClick={onSubmissions}>See My submissions</Button></p>}
       {current && <div className={"cc-list-panel cc-app-page" + (cols ? " cc-app-cols2" : "")} role="form" aria-label={current.title || app?.name}>
         {current.components.filter((c) => c.kind !== "input" || shown(c, fields)).map((c) => {
           const part = <AppPart key={c.kind === "input" ? c.id + ":" + resets : c.id} api={api} appId={appId} c={c}

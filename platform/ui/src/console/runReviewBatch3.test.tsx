@@ -40,7 +40,7 @@ describe("run review batch 3", () => {
       max_running: 2, dedupe_minutes: null, held: 1 };
     const updateTrigger = vi.fn(async () => {});
     const replaceTriggerSecret = vi.fn(async () => ({ secret: "whsec-new", url: "/api/hooks/t2", old_until: "2026-12-22T10:00:00Z" }));
-    const api = { triggers: async () => [hook], devices: async () => [{ id: "d1", name: "PC-1", status: "online" }], pools: async () => [{ id: "p1", name: "Sales pool" }],
+    const api = { triggers: async () => [hook], triggersPage: async () => ({ triggers: [hook] }), devices: async () => [{ id: "d1", name: "PC-1", status: "online" }], pools: async () => [{ id: "p1", name: "Sales pool" }],
       updateTrigger, replaceTriggerSecret } as unknown as CrApi;
     const user = { username: "asha", role: "admin", permissions: ["triggers.view", "triggers.manage"] } as unknown as CrUser;
     location.hash = "#/triggers?open=t2";
