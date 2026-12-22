@@ -334,6 +334,31 @@ class AiBlocksUpgradesTest {
         assertTrue(((List<?>) own.get("connections")).size() >= 1);
     }
 
+    /** The overview counts only folders the person may see, and never adds amounts in different currencies. */
+    @Test @SuppressWarnings("unchecked")
+    void theOverviewKeepsToThePersonsFoldersAndEachCurrency() {
+        cr.platform.saveRole(admin, "ai_reader", "Reads AI use", List.of("skills.view", "audit.view"), null);
+        RepositoryLifecycleTest.person(cr, admin, "olga", "ai_reader");
+        ControlRoom.User olga = real("olga");
+        String in = "INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, input_tokens, output_tokens, cost, currency) VALUES (?,?,?,?,?,?,?,?,?)";
+        db.update(in, "ov1", "r1", "OvFin/Pay.flow.json", "jane", ModuleContextNow.now(), 10, 5, new java.math.BigDecimal("1.25"), "EUR");
+        db.update(in, "ov2", "r2", "OvOps/Move.flow.json", "jane", ModuleContextNow.now(), 10, 5, new java.math.BigDecimal("2.00"), "USD");
+        db.update(in, "ov3", "r3", "OvOps/Move.flow.json", "jane", ModuleContextNow.now(), 10, 5, new java.math.BigDecimal("0.50"), "EUR");
+        cr.folders.setPermissions(admin, "OvFin", List.of(Map.of("principal", "user:admin", "access", "manage")), null);
+        try {
+            List<Map<String, Object>> folders = (List<Map<String, Object>>) cr.modules.service(AiOverview.class).overview(olga).get("by_folder");
+            assertTrue(folders.stream().noneMatch(f -> f.get("folder").equals("OvFin")), folders.toString());
+            Map<String, Object> ops = folders.stream().filter(f -> f.get("folder").equals("OvOps")).findFirst().orElseThrow();
+            assertEquals(2L, ops.get("calls"));
+            assertEquals(30L, ops.get("tokens"));
+            Map<String, java.math.BigDecimal> cost = (Map<String, java.math.BigDecimal>) ops.get("cost");
+            assertEquals(java.util.Set.of("EUR", "USD"), cost.keySet());
+            assertEquals(0.5, cost.get("EUR").doubleValue());
+            List<Map<String, Object>> all = (List<Map<String, Object>>) cr.modules.service(AiOverview.class).overview(admin).get("by_folder");
+            assertTrue(all.stream().anyMatch(f -> f.get("folder").equals("OvFin")), "administrators see every folder");
+        } finally { cr.folders.setPermissions(admin, "OvFin", List.of(), null); db.update("DELETE FROM ai_calls WHERE id IN ('ov1', 'ov2', 'ov3')"); }
+    }
+
     @SuppressWarnings("unchecked")
     void provide(Class<?> type, Object service) throws Exception {
         java.lang.reflect.Field f = Modules.class.getDeclaredField("services");

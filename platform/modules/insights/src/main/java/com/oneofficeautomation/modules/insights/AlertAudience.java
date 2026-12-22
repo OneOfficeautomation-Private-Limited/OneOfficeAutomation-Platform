@@ -88,8 +88,8 @@ public final class AlertAudience {
         if (recipient.startsWith("role:")) {
             String role = recipient.substring(5);
             if (role.equals("*") || !ctx.roleExists(role)) return false;
-            // the role alone: no person of that name exists, so only the role's own permissions and folder entries count
-            return visible(new User("role:" + role, "\u0000role:" + role, role, role, false), a);
+            // the role alone: no person of that name exists (user names have no colon; PostgreSQL refuses a zero character), so only the role's own permissions and folder entries count
+            return visible(new User("role:" + role, "role:" + role, role, role, false), a);
         }
         return false;
     }

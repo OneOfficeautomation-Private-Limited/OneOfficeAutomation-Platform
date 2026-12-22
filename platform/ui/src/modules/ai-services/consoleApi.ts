@@ -59,8 +59,8 @@ export type GuardrailRules = { blocked_topics: string[]; blocked_words: string[]
 export type Guardrails = { id: string; name: string; description: string; used_by?: string[]; rules?: GuardrailRules; owner?: string; updated?: string; updated_by?: string };
 /** B17, B34, B35, B40: the overview strip. */
 export type AiOverviewData = { connections: { name: string; used_tokens: number; budget_tokens: number; percent: number | null; warn: boolean; yours: boolean }[];
-  connections_ready: number; skills: number; knowledge_bases: number; month: { from: string; calls: number; tokens: number; cost: number };
-  by_person: { person: string; calls: number; tokens: number; cost: number }[]; by_folder: { folder: string; calls: number; tokens: number; cost: number }[];
+  connections_ready: number; skills: number; knowledge_bases: number; month: { from: string; calls: number; tokens: number; cost: Record<string, number> };
+  by_person: { person: string; calls: number; tokens: number; cost: Record<string, number> }[]; by_folder: { folder: string; calls: number; tokens: number; cost: Record<string, number> }[];
   everyone: boolean; data_rules: { ai_calls_kept_days: number; skills_masking: number }; may_manage: boolean };
 /** B36: a skill drafted by the assistant. */
 export type SkillDraft = { draft: { display_name: string; description: string; definition: SkillDefinition }; tests: SkillTest[]; notes: string; connection: string };
