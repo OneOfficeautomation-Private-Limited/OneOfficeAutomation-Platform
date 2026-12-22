@@ -35,3 +35,55 @@ batches, check the four pull requests. No merges.
 | G14 | Build > AI overview | Adds costs in different currencies; the audit reader sees use of agents in folders they may not open | Fixed, in test |
 | G15 | #129 PostgreSQL | Alerts to a role, for an agent in a folder with limits, reach nobody (a zero character in a name) | Fixed, in test |
 | G16 | GitHub checks | The PostgreSQL and SQL Server jobs run only the main server's tests, never the add-on modules' (that is how G15 stayed hidden) | For the owner: add the modules to those jobs (longer checks) |
+
+### Run pages (tester report, 01:25), batch R
+| # | Severity | What | State |
+|---|---|---|---|
+| R-1 | High | Owner of a schedule, trigger or Agent API can be set to someone the person may not run as: work then runs with that person's rights | Open |
+| R-2 | High | Stopping a queued run leaves its work item and workflow waiting | Open |
+| R-3 | High | A refused create or edit (schedule, trigger, queue, pool) is still saved, a schedule even goes live | Open |
+| R-4 | High | Schedules > Timeline always fails in the console | Open |
+| R-5 | Medium | Start run takes any priority from anyone | Open |
+| R-6 | Medium | Wrong input answers 500 in nine places | Open |
+| R-7 | Medium | Raw database text shown (duplicate name, text too long) | Open |
+| R-8 | Medium | Refused start or stop of a hidden agent leaves no audit record | Open |
+| R-9 | Medium | Workflow run panel: Cancel run is off the screen at 1366 px | Open |
+| R-10..R-18 | Low | Bad values accepted, search wildcards, "null" texts, tasks for nobody, raw codes, small layout faults | Open |
+
+### Monitor pages (tester report, 01:30), batch M
+The figures themselves were worked out by hand from the runs and matched.
+
+| # | Severity | What | State |
+|---|---|---|---|
+| M-1 | Blocker | Alert rules page goes blank once anyone uses Notify me for a success or a run's end | Open |
+| M-2 | High | A rule manager limited to some folders can change, switch off, test or delete rules hidden from them, by id | Open |
+| M-3 | High | After a folder rename or move, alert rules, Notify me and dashboard widgets keep the old path (they stop working, silently) | Open |
+| M-4 | High | After a rename or move, an AI agent disappears from Monitor > AI agents until the hourly refill | Open |
+| M-5 | High | AI overview adds currencies together and shows hidden folders (same as G14) | Open |
+| M-6 | High | Run history CSV answers 500 when a run has no runner | Open |
+| M-7 | Medium | Money saved is hidden when agents have their own cost but Settings has none | Open |
+| M-8 | Medium | Cleared messages wrong around a snooze | Open |
+| M-9 | Medium | Bell notices keep the old folder after a rename, so they stay readable after access is removed | Open |
+| M-10 | Medium | Dashboard KPI widget counts an empty value as 1 | Open |
+| M-11 | Medium | AI governance: figures in several currencies overlap at 1366 px | Open |
+| M-12 | Medium | Alert rules: a second save silently overwrites the first | Open |
+| M-13 | Medium | A rule's Test shows in the bell of everyone who sees Monitor | Open |
+| M-14 | Medium | Agent activity counts stopped runs in its success rate, Status does not | Open |
+| M-15 | Medium | Personal Notify me notices count in everyone's open alerts | Open |
+| M-16..M-24 | Low | Blank lines in the Alerts CSV, week labels a day early, filters lost between Operations tabs, wrong input accepted, wording, missing history entry | Open |
+
+### Manage pages (tester report, 01:40), batch N
+No answer or audit record read in the test held a stored secret.
+
+| # | Severity | What | State |
+|---|---|---|---|
+| N-1 | High | A refused credential save still deletes the stored password, with no audit record | Open |
+| N-2 | High | Someone without the key's vault folder can send a stored model key to another port, or over http | Open |
+| N-3 | Medium | Used by (shared values, entities) names agents in folders the person cannot see | Open |
+| N-4 | Medium | Names that differ only in upper or lower case are taken as separate people, teams, vault folders and connections | Open |
+| N-5 | Medium | Raw database text on a duplicate name (same as R-7) | Open |
+| N-6 | Medium | A role with only the reset right cannot unlock even a Viewer: the intended rule is the owner's decision | Open |
+| N-7 | Medium | A data store search of only punctuation, or of a field name, finds every record | Open |
+| N-8 | Medium | A wrong value for enabled switches the account off | Open |
+| N-9 | Medium | People import reports and audits a refused duplicate line as created | Open |
+| N-10..N-21 | Low | Personal values removed without a count, import previews, CSV blank lines, missing folders accepted, wrong value types answer 500, messages and layout | Open |
