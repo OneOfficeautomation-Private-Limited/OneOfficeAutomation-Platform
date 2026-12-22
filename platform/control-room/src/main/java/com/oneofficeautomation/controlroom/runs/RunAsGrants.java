@@ -67,7 +67,8 @@ public final class RunAsGrants {
         mayManage(by, runAs);
         List<Map<String, Object>> out = new ArrayList<>();
         for (String table : List.of("schedules", "triggers"))
-            for (Map<String, Object> r : cr.db.query("SELECT id, name, bot_path, created_by FROM " + table + " WHERE run_as = ? ORDER BY name", runAs)) {
+            for (Map<String, Object> r : cr.db.query(table.equals("schedules") ? "SELECT id, name, bot_path, created_by FROM schedules WHERE run_as = ? ORDER BY name"
+                    : "SELECT id, name, bot_path, created_by FROM triggers WHERE run_as = ? ORDER BY name", runAs)) {
                 Map<String, Object> m = new LinkedHashMap<>(r);
                 m.put("type", table.equals("schedules") ? "schedule" : "trigger");
                 Map<String, Object> owner = cr.db.one("SELECT role FROM users WHERE username = ? AND enabled = TRUE", r.get("created_by"));

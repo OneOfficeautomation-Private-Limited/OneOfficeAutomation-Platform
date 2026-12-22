@@ -1198,8 +1198,9 @@ public final class Platform {
             if (f != null && f.equals(e)) throw new OoaException("CR.BAD_INPUT", "The hours start and end at different times");
             db.update("UPDATE queues SET window_from = ?, window_to = ? WHERE id = ?", f, e, qid);
         }
-        for (String k : List.of("exception_reasons", "defer_reasons"))
-            if (q.containsKey(k)) db.update("UPDATE queues SET " + k + " = ? WHERE id = ?", reasonList(q.get(k)), qid);   // run review Q13
+        // run review Q13
+        if (q.containsKey("exception_reasons")) db.update("UPDATE queues SET exception_reasons = ? WHERE id = ?", reasonList(q.get("exception_reasons")), qid);
+        if (q.containsKey("defer_reasons")) db.update("UPDATE queues SET defer_reasons = ? WHERE id = ?", reasonList(q.get("defer_reasons")), qid);
         if (q.containsKey("time_zone")) {
             String z = q.get("time_zone") instanceof String s && !s.isBlank() ? s.trim() : null;
             if (z != null) try { ZoneId.of(z); } catch (RuntimeException ex) { throw new OoaException("CR.BAD_INPUT", "Unknown time zone: " + z); }

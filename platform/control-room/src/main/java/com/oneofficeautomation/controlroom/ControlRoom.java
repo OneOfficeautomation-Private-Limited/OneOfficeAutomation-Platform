@@ -2693,8 +2693,8 @@ public final class ControlRoom {
         List<Object> p = new ArrayList<>();
         String w = runsWhere(by, f, p);
         boolean kinds = !listParam(q.get("kind")).isEmpty();
-        List<Map<String, Object>> rows = db.query("SELECT r.id, r.bot_path, r.finished, r.error FROM runs r" + (kinds ? " LEFT JOIN devices d ON d.id = r.device_id" : "") + w
-                + " ORDER BY r.finished DESC, r.id DESC LIMIT 5001", p.toArray());
+        String where = (kinds ? " LEFT JOIN devices d ON d.id = r.device_id" : "") + w + " ORDER BY r.finished DESC, r.id DESC LIMIT 5001";
+        List<Map<String, Object>> rows = db.query("SELECT r.id, r.bot_path, r.finished, r.error FROM runs r" + where, p.toArray());
         boolean more = rows.size() > 5000;
         if (more) rows = rows.subList(0, 5000);
         Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
@@ -2811,21 +2811,21 @@ public final class ControlRoom {
         if (kept != null && kept.getKey().isAfter(now())) return kept.getValue();
         List<Object> p = new ArrayList<>();
         String scope = folders.scopeClause(by, "view", "r.bot_path", p);
-        String w = " WHERE " + NOT_RESUMED + (scope == null ? "" : " AND " + scope);
+        String where = " WHERE " + NOT_RESUMED + (scope == null ? "" : " AND " + scope);
         Map<String, Object> out = new LinkedHashMap<>(Map.of("running", 0L, "queued", 0L, "failed", 0L, "succeeded", 0L, "ended", 0L));
-        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('queued', 'running') GROUP BY r.status", p.toArray()))
+        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + where + " AND r.status IN ('queued', 'running') GROUP BY r.status", p.toArray()))
             out.put((String) r.get("status"), ((Number) r.get("n")).longValue());
         List<Object> day = new ArrayList<>(p); day.add(now().minus(Duration.ofDays(1)));
         long ended = 0;
-        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ? GROUP BY r.status", day.toArray())) {
+        for (Map<String, Object> r : db.query("SELECT r.status, COUNT(*) AS n FROM runs r" + where + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ? GROUP BY r.status", day.toArray())) {
             long n = ((Number) r.get("n")).longValue();
             ended += n;
             if ("success".equals(r.get("status"))) out.put("succeeded", n); else if ("failed".equals(r.get("status"))) out.put("failed", n);
         }
         out.put("ended", ended);
         List<Object> ninety = new ArrayList<>(p); ninety.add(now().minus(Duration.ofDays(90)));
-        out.put("completed", count("SELECT COUNT(*) AS n FROM runs r" + w + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ?", ninety.toArray()));
-        out.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r" + w + " AND " + WAITING_PERSON, p.toArray()));
+        out.put("completed", count("SELECT COUNT(*) AS n FROM runs r" + where + " AND r.status IN ('success', 'failed', 'stopped') AND r.finished >= ?", ninety.toArray()));
+        out.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r" + where + " AND " + WAITING_PERSON, p.toArray()));
         List<Object> wp = new ArrayList<>();
         String wscope = folders.scopeClause(by, "view", "w.bot_path", wp);
         out.put("suspended", count("SELECT COUNT(*) AS n FROM run_waits w WHERE w.status = 'waiting' AND w.step_id IS NOT NULL" + (wscope == null ? "" : " AND " + wscope), wp.toArray()));
@@ -3436,7 +3436,7 @@ public final class ControlRoom {
         scheduleFor(by, sid, "view", "see this agent's schedules");
         int n = Math.max(1, Math.min(200, limit <= 0 ? 50 : limit)), from = Math.max(0, Math.min(10_000, offset)), want = from + n + 1;
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT " + want, "schedule:" + sid)) {
+        for (Map<String, Object> r : db.query("SELECT id, status, created, started, finished, duration_ms, error FROM runs WHERE source = ? ORDER BY created DESC LIMIT " + Math.min(want, 10_201), "schedule:" + sid)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("at", r.get("created")); m.put("what", "run"); m.put("run_id", r.get("id")); m.put("status", r.get("status"));
             m.put("duration_ms", r.get("duration_ms")); m.put("error", r.get("error"));
