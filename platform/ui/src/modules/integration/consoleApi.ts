@@ -14,7 +14,11 @@ export type AgentApiBulk = { changed: number; results: { id: string; name?: stri
 
 /** An outside tool (Phase 4.9): an MCP server or an A2A agent that AI agents in its folder may use. */
 export type OutsideTool = { id: string; name: string; kind: "mcp" | "a2a"; url: string; token_ref?: string | null; folder: string; tools: string[];
-  approval_tools: string[]; description?: string | null; enabled: boolean; created_by?: string; created?: string; updated_by?: string | null; updated?: string | null; can_manage: boolean };
+  approval_tools: string[]; description?: string | null; enabled: boolean; created_by?: string; created?: string; updated_by?: string | null; updated?: string | null; can_manage: boolean;
+  /** Manage review CN10/CN3: the last test and its result, when a run last used it, and whether a new address waits for a good test. */
+  last_used?: string | null; last_test?: string | null; last_test_ok?: boolean | null; last_test_message?: string | null; needs_test?: boolean };
+/** Manage review CN9: one page of outside tools searched, filtered and sorted on the server. */
+export type OutsideToolsPage = { tools: OutsideTool[]; total?: number; all?: number; can_manage: boolean };
 /** What Test connection found: an MCP server's name and tools, or an A2A agent's card; or why it failed. */
 export type OutsideToolTest = { ok: boolean; ms?: number; server?: { name?: string; version?: string }; tools?: string[];
   agent?: { name?: string; version?: string; description?: string }; skills?: string[]; code?: string; message?: string; fix?: string };
@@ -46,6 +50,9 @@ declare module "../../api/cr" {
     setOutsideToolEnabled(id: string, enabled: boolean): Promise<void>;
     deleteOutsideTool(id: string): Promise<void>;
     testOutsideTool(id: string): Promise<OutsideToolTest>;
+    outsideToolsPage(p: Record<string, string>): Promise<OutsideToolsPage>;
+    testOutsideToolDraft(b: Record<string, unknown>): Promise<OutsideToolTest>;
+    outsideToolUsedBy(id: string): Promise<string[]>;
   }
 }
 
@@ -74,3 +81,9 @@ CrApi.prototype.saveOutsideTool = function (id: string | null, b: Record<string,
 CrApi.prototype.setOutsideToolEnabled = async function (id: string, enabled: boolean) { await this.request("PATCH", "outside-tools/" + encodeURIComponent(id), { enabled }); };
 CrApi.prototype.deleteOutsideTool = async function (id: string) { await this.request("DELETE", "outside-tools/" + encodeURIComponent(id)); };
 CrApi.prototype.testOutsideTool = function (id: string) { return this.request<OutsideToolTest>("POST", "outside-tools/" + encodeURIComponent(id) + "/test"); };
+CrApi.prototype.outsideToolsPage = function (p: Record<string, string>) {
+  const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+  return this.request<OutsideToolsPage>("GET", "outside-tools?" + new URLSearchParams(q));
+};
+CrApi.prototype.testOutsideToolDraft = function (b: Record<string, unknown>) { return this.request<OutsideToolTest>("POST", "outside-tools/test", b); };
+CrApi.prototype.outsideToolUsedBy = async function (id: string) { return (await this.request<{ used_by?: string[] }>("GET", "outside-tools/" + encodeURIComponent(id) + "/used-by")).used_by ?? []; };

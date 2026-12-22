@@ -42,9 +42,16 @@ export type AppSubmission = { run_id: string; app_id: string; app_name: string; 
   outputs?: Record<string, unknown>; error?: string; can_open?: boolean };
 /** A6: a published version of an app. */
 export type AppVersion = { version: number; name: string; comment?: string | null; published: string; published_by: string; live?: boolean; definition?: AppDefinition };
-export type DataEntity = { id: string; name: string; folder: string; description?: string | null; fields: DataField[]; records: number; updated?: string; updated_by?: string | null };
+export type DataEntity = { id: string; name: string; folder: string; description?: string | null; fields: DataField[]; records: number; updated?: string; updated_by?: string | null;
+  /** Manage review SD1: what the person may do with it by its folder (absent from older servers: the permissions alone). */
+  can_edit?: boolean; can_manage?: boolean };
+/** Manage review SD8: one page of records from the server: search, sort (created, updated, id or a field; - first for descending) and paging. */
+export type DataRecordsQuery = { q?: string; sort?: string; limit?: number; offset?: number };
+/** Manage review SD5: a kept version of a record. */
+export type DataRecordVersion = { id: string; action: "create" | "update" | "delete" | "restore" | "earlier" | string; value: Record<string, unknown> | null; changed?: string | null; changed_by?: string | null };
+export type DataImportResult = { results: { row: number; ok: boolean; id?: string; error?: string }[]; created: number };
 export type DataRecord = { id: string; data: Record<string, unknown>; created?: string; created_by?: string | null; updated?: string; updated_by?: string | null };
-export type DataBucket = { id: string; name: string; folder: string; description?: string | null; max_mb: number; files: number; bytes: number };
+export type DataBucket = { id: string; name: string; folder: string; description?: string | null; max_mb: number; files: number; bytes: number; can_edit?: boolean; can_manage?: boolean };
 export type BucketFile = { path: string; bytes: number; modified: string };
 export type AppPage = { id: string; title: string; components: AppComponent[];
   /** A21: how wide the page is, and one or two columns of parts. */
@@ -165,10 +172,17 @@ declare module "../../api/cr" {
       fields: DataField[];
     }): Promise<DataEntity>;
     deleteDataEntity(id: string): Promise<void>;
-    dataRecords(entity: string, q?: string): Promise<{
+    dataRecords(entity: string, q?: string | DataRecordsQuery): Promise<{
       records: DataRecord[];
       total: number;
     }>;
+    /** Manage review SD4: the agents that name an entity or bucket, for the delete prompt. */
+    dataUsedBy(kind: "entities" | "buckets", id: string): Promise<{ agents: string[]; hidden?: number; records?: number }>;
+    dataRecordsCsvUrl(entity: string, q?: DataRecordsQuery): string;
+    importDataRecords(entity: string, rows: Record<string, string>[], dryRun: boolean): Promise<DataImportResult>;
+    deleteDataRecords(entity: string, ids: string[]): Promise<{ deleted: number; missing: string[] }>;
+    dataRecordHistory(entity: string, id: string): Promise<DataRecordVersion[]>;
+    restoreDataRecord(entity: string, id: string, version: string): Promise<DataRecord>;
     saveDataRecord(entity: string, id: string | null, data: Record<string, unknown>): Promise<DataRecord>;
     deleteDataRecord(entity: string, id: string): Promise<void>;
     dataBuckets(): Promise<DataBucket[]>;
@@ -267,7 +281,24 @@ CrApi.prototype.dataEntities = async function () { return (await this.request<{ 
 CrApi.prototype.saveDataEntity = function (id: string | null, body: { name: string; folder: string; description?: string; fields: DataField[] }) {
   return this.request<DataEntity>(id ? "PUT" : "POST", "data/entities" + (id ? "/" + encodeURIComponent(id) : ""), body); };
 CrApi.prototype.deleteDataEntity = async function (id: string) { await this.request("DELETE", "data/entities/" + encodeURIComponent(id)); };
-CrApi.prototype.dataRecords = function (entity: string, q = "") { return this.request<{ records: DataRecord[]; total: number }>("GET", "data/entities/" + encodeURIComponent(entity) + "/records" + (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : "")); };
+const recordsQuery = (q: string | DataRecordsQuery = "") => {
+  const o: DataRecordsQuery = typeof q === "string" ? { q } : q;
+  const p = new URLSearchParams();
+  if (o.q?.trim()) p.set("q", o.q.trim());
+  if (o.sort) { const desc = o.sort.startsWith("-"), k = o.sort.replace(/^-/, ""); if (["created", "updated", "id"].includes(k)) p.set("sort", o.sort); else { p.set("sort", k); if (desc) p.set("desc", "true"); } }
+  if (o.limit != null) p.set("limit", String(o.limit));
+  if (o.offset != null) p.set("offset", String(o.offset));
+  const s = p.toString();
+  return s ? "?" + s : "";
+};
+const recordsOf = (entity: string) => "data/entities/" + encodeURIComponent(entity) + "/records";
+CrApi.prototype.dataRecords = function (entity: string, q: string | DataRecordsQuery = "") { return this.request<{ records: DataRecord[]; total: number }>("GET", recordsOf(entity) + recordsQuery(q)); };
+CrApi.prototype.dataUsedBy = function (kind: "entities" | "buckets", id: string) { return this.request<{ agents: string[]; hidden?: number; records?: number }>("GET", "data/" + kind + "/" + encodeURIComponent(id) + "/used-by"); };
+CrApi.prototype.dataRecordsCsvUrl = function (entity: string, q: DataRecordsQuery = {}) { return this.base + "data/entities/" + encodeURIComponent(entity) + "/records.csv" + recordsQuery({ q: q.q, sort: q.sort }); };
+CrApi.prototype.importDataRecords = function (entity: string, rows: Record<string, string>[], dryRun: boolean) { return this.request<DataImportResult>("POST", recordsOf(entity) + "/import", { rows, dry_run: dryRun }); };
+CrApi.prototype.deleteDataRecords = function (entity: string, ids: string[]) { return this.request<{ deleted: number; missing: string[] }>("POST", recordsOf(entity) + "/delete", { ids }); };
+CrApi.prototype.dataRecordHistory = async function (entity: string, id: string) { return (await this.request<{ versions?: DataRecordVersion[] }>("GET", recordsOf(entity) + "/" + encodeURIComponent(id) + "/history")).versions ?? []; };
+CrApi.prototype.restoreDataRecord = function (entity: string, id: string, version: string) { return this.request<DataRecord>("POST", recordsOf(entity) + "/" + encodeURIComponent(id) + "/restore", { version }); };
 CrApi.prototype.saveDataRecord = function (entity: string, id: string | null, data: Record<string, unknown>) {
   return this.request<DataRecord>(id ? "PUT" : "POST", "data/entities/" + encodeURIComponent(entity) + "/records" + (id ? "/" + encodeURIComponent(id) : ""), { data }); };
 CrApi.prototype.deleteDataRecord = async function (entity: string, id: string) { await this.request("DELETE", "data/entities/" + encodeURIComponent(entity) + "/records/" + encodeURIComponent(id)); };

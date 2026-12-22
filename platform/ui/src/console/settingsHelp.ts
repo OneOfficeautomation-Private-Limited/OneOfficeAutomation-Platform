@@ -191,6 +191,9 @@ export const SETTING_HELP: Record<string, string> = {
   // Data retention and backups
   run_log_retention_days: "Step-by-step logs of runs are removed after this many days, as they take the most room. The runs themselves stay. 0 keeps them always.",
   run_retention_days: "Finished runs are removed from Agent activity after this many days. Queued and running runs are never removed. 0 keeps them always.",
+  vault_expiry_notice_days: "The owner of a credential, and its vault folder's owners, get one e-mail this many days before its expiry date and one when it has expired. 0 sends none.",
+  vault_refuse_expired: "On: a run that asks for an expired credential is refused (VAULT.EXPIRED) until a new value and date are stored. Off: it is still given, and the vault marks it.",
+  vault_trash_days: "A deleted credential, with its values, can be restored from the Deleted tab of Credential vault for this many days; then it is removed for good.",
   audit_retention_days: "Audit trail entries older than this are archived, then removed. Most rules ask for at least 90 days, which is the least allowed; 0 keeps them always.",
   ai_enabled: "On at first. Switched off, every AI step (generative AI, AI agents, document and knowledge AI) fails with AI.DISABLED, whatever its connection.",
   ai_log_content: "Off at first: AI governance keeps which model was asked, by which agent, the tokens and the time, and a hash of the prompt, never the text. On: the prompt and the answer are kept too (with personal data masked as the provider saw it), shown in the run's AI calls to people who may read the audit trail, and removed with the call records.",

@@ -22,13 +22,13 @@ export function RunAsGrants({ api, username }: { api: CrApi; username: string })
   return <div className="cc-agent-tab" aria-label="Run as">
     {error && <p className="st-alert" role="alert">{error}</p>}
     <p className="cc-list-hint">Runs that run as {username} use {username}'s vault access and default runner. Only the people, teams and roles here may start them;
-      administrators always may.</p>
+      administrators and roles with "Start runs as anyone" always may.</p>
     <h3 className="cc-log-title">Who may run agents as {username}</h3>
     <table className="st-table" aria-label="Who may run as this person"><tbody>
       {grants?.map((g) => <tr key={g.principal}><td>{principalLabel(g.principal)}</td>
         <td className="st-muted">{g.granted_by ? "by " + g.granted_by : ""}{g.granted ? ", " + when(g.granted) : ""}</td>
         <td><Button kind="plain" onClick={() => { if (confirm("Stop " + principalLabel(g.principal) + " running agents as " + username + "? Their schedules and triggers that run as " + username + " stop starting runs.")) act(() => api.revokeRunAs(username, g.principal)); }}>Remove</Button></td></tr>)}
-      {grants && !grants.length && <tr><td className="st-muted">Nobody else: only {username} and administrators.</td></tr>}
+      {grants && !grants.length && <tr><td className="st-muted">Nobody else: only {username}, administrators and roles with "Start runs as anyone".</td></tr>}
       {!grants && !error && <tr><td className="st-muted" role="status">Loading…</td></tr>}
     </tbody></table>
     <span className="cc-inline">

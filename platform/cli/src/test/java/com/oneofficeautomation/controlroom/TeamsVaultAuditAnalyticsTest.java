@@ -130,8 +130,8 @@ class TeamsVaultAuditAnalyticsTest {
         assertEquals("CR.VAULT_KEY", code(() -> cr.vaultAdmin.rekey(brought)), "the key in use is refused as the new key");
         // a folder with credentials is not deleted; whole-credential delete, then the folder
         assertEquals("CR.CONFLICT", code(() -> cr.vaultAdmin.deleteLocker(admin, "fin", null)));
-        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.deleteCredential(jane, "fin", "erp", null)));
-        cr.vaultAdmin.deleteCredential(bob, "fin", "erp", null);
+        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.deleteCredential(jane, "fin", "erp", "test", true, null)));
+        cr.vaultAdmin.deleteCredential(bob, "fin", "erp", "no longer used", true, null);
         assertEquals(0L, cr.count("SELECT COUNT(*) AS n FROM credential_user_values"));
         cr.vaultAdmin.deleteLocker(admin, "fin", null);
         assertTrue(cr.lockers(admin).isEmpty());

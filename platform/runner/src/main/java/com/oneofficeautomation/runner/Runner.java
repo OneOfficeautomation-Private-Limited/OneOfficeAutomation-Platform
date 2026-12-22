@@ -526,6 +526,20 @@ public final class Runner {
             // K8: a connection saved under an input's former name still fills the renamed input
             if (conn.get("values") instanceof Map<?, ?> vals)
                 for (var e : spec.currentArgs((Map<String, Object>) vals).entrySet()) if (spec.input(e.getKey()).isPresent() && empty.test(e.getKey())) out.put(e.getKey(), e.getValue());
+            // manage review CN5: a header whose value comes from the vault ("headers.Name"), added unless the step sends that header itself
+            if (conn.get("credentials") instanceof Map<?, ?> creds && spec.input("headers").isPresent())
+                for (var e : ((Map<String, Object>) creds).entrySet()) {
+                    if (!e.getKey().startsWith("headers.")) continue;
+                    String header = e.getKey().substring(8);
+                    Map<String, Object> hs = out.get("headers") instanceof Map<?, ?> h ? new LinkedHashMap<>((Map<String, Object>) h) : new LinkedHashMap<>();
+                    if (hs.keySet().stream().anyMatch(k -> k.equalsIgnoreCase(header))) continue;
+                    CredentialVault vault = (CredentialVault) services.get("vault");
+                    if (vault == null) throw new OoaException("VAULT.UNAVAILABLE", "No vault configured for the headers of connection '" + name + "'", "Run the agent from One CommandCenter (which holds the vault), or set up the Private workspace's vault in Settings.");
+                    SecureString s = vault.getSecret(String.valueOf(e.getValue()), principal);
+                    secrets.add(s.reveal()); secureValues.add(s);
+                    hs.put(header, s);
+                    out.put("headers", hs);
+                }
             if (conn.get("credentials") instanceof Map<?, ?> creds)
                 for (var e : spec.currentArgs((Map<String, Object>) creds).entrySet()) {
                     if (spec.input(e.getKey()).isEmpty() || !empty.test(e.getKey())) continue;

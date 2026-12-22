@@ -90,6 +90,7 @@ What a module adds, in `start`:
 | Task inbox stages | `taskStage(stage, rules)` | asks it before such a task is completed and tells it the decision (One Chat's R3 approvals) |
 | Objects for others | `provide(type, object)` | finds it with `Modules.service(type)` (tests, and other modules through a kernel interface) |
 | Check-in rules | `checkinListener(listener)` | asks it before a version is stored (it may refuse) and tells it afterwards (governance's code analysis) |
+| Folder moves | `onFolderRenamed(listener)` | tells it inside the transaction of every repository folder rename or move, so what it keeps by folder moves along; a listener that fails undoes the move (governance's folder policies) |
 | Approval before production | `productionGate(gate)` | turns "make live" into a request the gate keeps (one module) |
 | AI guardrails per run | `guardrails(source)` | puts the run's folder guardrails in its job (governance's policies) |
 | Repository changes | `onRepositoryChanged(listener)` | tells it after every check-in, move or delete (integration's Git sync) |

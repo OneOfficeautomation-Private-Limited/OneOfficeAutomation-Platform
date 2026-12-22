@@ -177,15 +177,17 @@ class CommunityEditionGapsTest {
         cr.vaultAdmin.saveCredential(admin, "portal", "login", Map.of("user_attributes", List.of("password"), "attributes_info", Map.of(
                 "username", Map.of("description", "Service account name", "masked", false),
                 "password", Map.of("description", "Your own portal password", "password_only", true))), null);
+        // manage review V1: clearing Masked removed the stored user name; it is typed again
+        cr.setCredential(admin, "portal", "login", "username", "svc-portal", null);
         Map<String, Object> c = cr.vaultAdmin.credential(admin, "portal", "login");
         Map<String, Object> pw = ((List<Map<String, Object>>) c.get("attributes")).stream().filter(a -> a.get("attribute").equals("password")).findFirst().orElseThrow();
         assertEquals("Your own portal password", pw.get("description"));
         assertEquals(true, pw.get("password_only"));
         assertEquals(true, pw.get("masked"));
-        assertEquals("svc-portal", cr.vaultAdmin.unmaskedValue(admin, "portal", "login", "username", null).get("value"));
-        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.unmaskedValue(bob, "portal", "login", "username", null)));
+        assertEquals("svc-portal", cr.vaultAdmin.unmaskedValue(admin, "portal", "login", "username", "Admin-Passw0rd-2026", null).get("value"));
+        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.unmaskedValue(bob, "portal", "login", "username", "x", null)));
         cr.setCredential(admin, "portal", "login", "token", "t0ken", null);
-        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.unmaskedValue(admin, "portal", "login", "token", null)), "masked by default");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.vaultAdmin.unmaskedValue(admin, "portal", "login", "token", "Admin-Passw0rd-2026", null)), "masked by default");
 
         // bob consumes the folder and has not filled in his password yet
         List<Map<String, Object>> req = cr.vaultAdmin.requests(bob);
@@ -233,8 +235,9 @@ class CommunityEditionGapsTest {
         cr.startRun("jane", "bot_creator", "Sales/Report.flow.json", device, Map.of(), "manual", null);
         assertEquals("D:/Reports", ((Map<String, Object>) claim().get("global_values")).get("report_folder"));
         finishAll();
-        // turning it off removes people's own values
-        cr.setGlobal(admin, "report_folder", "D:/Reports", false, null);
+        // turning it off removes people's own values, once that is confirmed
+        assertEquals("CR.CONFIRM", code(() -> cr.setGlobal(admin, "report_folder", "D:/Reports", false, null)));
+        cr.sharedData.setGlobal(admin, "report_folder", "D:/Reports", false, null, null, true, "upsert", null);
         assertEquals(0, cr.count("SELECT COUNT(*) AS n FROM user_global_values"));
 
         // gap round 2: values per team (user group), and types the server checks
@@ -263,7 +266,9 @@ class CommunityEditionGapsTest {
         assertEquals(new java.math.BigDecimal("75"), cr.globals(admin).stream().filter(x -> x.get("name").equals("batch_size")).findFirst().orElseThrow().get("value"));
         assertEquals("CR.BAD_INPUT", code(() -> cr.setTeamGlobal(admin, "batch_size", sales, "lots", null)));
         assertEquals("CR.BAD_INPUT", code(() -> cr.setGlobal(admin, "x", 1, null, "colour", null)));
-        cr.setGlobal(admin, "report_folder", 7, null, "number", null);
+        // manage review SD3: the drop is counted and confirmed first
+        assertEquals("CR.CONFIRM", code(() -> cr.setGlobal(admin, "report_folder", 7, null, "number", null)));
+        cr.sharedData.setGlobal(admin, "report_folder", 7, null, "number", null, true, "upsert", null);
         assertEquals(0, cr.count("SELECT COUNT(*) AS n FROM team_global_values WHERE name = 'report_folder'"), "the text team value no longer fits a number");
         assertEquals(0, cr.count("SELECT COUNT(*) AS n FROM user_global_values WHERE name = 'report_folder'"));
         cr.setGlobal(admin, "cutoff", "2026-12-31", null, "date", null);
@@ -279,6 +284,9 @@ class CommunityEditionGapsTest {
     void savedConnectionsGoWithEveryJob() {
         Map<String, Object> body = json("{\"package\":\"ooa.servicenow\",\"description\":\"Production\",\"values\":{\"instance_url\":\"https://acme.service-now.com\",\"user\":\"bot\"},"
                 + "\"credentials\":{\"password\":\"it/servicenow-bot/password\"}}");
+        assertEquals("VAULT.DENIED", code(() -> cr.saveConnection(admin, "ServiceNow prod", body, null)), "a secret of a vault folder the saver does not use");
+        cr.createLocker(admin, "it", "IT", "user:admin", null);
+        cr.createLocker(admin, "apps", "Apps", "user:admin", null);
         cr.saveConnection(admin, "ServiceNow prod", body, null);
         assertEquals("CR.FORBIDDEN", code(() -> cr.saveConnection(bob, "Other", body, null)), "viewers may not change connections");
         assertEquals("CR.BAD_INPUT", code(() -> cr.saveConnection(admin, "bad/name", body, null)));

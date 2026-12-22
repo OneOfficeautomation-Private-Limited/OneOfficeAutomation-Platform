@@ -68,9 +68,11 @@ public final class TriggerPollers {
         if (json.length() > MAX_EVENT) return false;
         String pid = ControlRoom.id("tpe");
         // the event (an email, a record) is kept encrypted, bound to this row, and only until it starts or is set aside
-        cr.db.update("INSERT INTO trigger_pending (id, trigger_id, created, event, attempts, next_try, last_error, status, source) VALUES (?,?,?,?,?,?,?,?,?)",
-                pid, t.get("id"), ControlRoom.now(), cr.vault.encrypt(json, "trigger_pending:" + pid), 1, ControlRoom.now().plus(java.time.Duration.ofMinutes(RETRY_MINUTES[0])), clip(error), "retry",
-                source == null ? null : source.length() > 60 ? source.substring(0, 60) : source);
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            cr.db.update("INSERT INTO trigger_pending (id, trigger_id, created, event, attempts, next_try, last_error, status, source) VALUES (?,?,?,?,?,?,?,?,?)",
+                    pid, t.get("id"), ControlRoom.now(), cr.vault.encrypt(json, "trigger_pending:" + pid), 1, ControlRoom.now().plus(java.time.Duration.ofMinutes(RETRY_MINUTES[0])), clip(error), "retry",
+                    source == null ? null : source.length() > 60 ? source.substring(0, 60) : source);
+        }
         return true;
     }
 
@@ -83,9 +85,11 @@ public final class TriggerPollers {
         if (json.length() > MAX_EVENT) throw new OoaException("TRIGGER.EVENT_TOO_LARGE", "The event is too large to keep until the trigger may start a run",
                 "Send a smaller event, or raise the trigger's runs-at-once limit so it starts a run at once instead of keeping the event.");
         String pid = ControlRoom.id("tpe");
-        cr.db.update("INSERT INTO trigger_pending (id, trigger_id, created, event, attempts, next_try, last_error, status, source) VALUES (?,?,?,?,?,?,?,?,?)",
-                pid, t.get("id"), ControlRoom.now(), cr.vault.encrypt(json, "trigger_pending:" + pid), 0, until, clip(why), status,
-                source == null ? null : source.length() > 60 ? source.substring(0, 60) : source);
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            cr.db.update("INSERT INTO trigger_pending (id, trigger_id, created, event, attempts, next_try, last_error, status, source) VALUES (?,?,?,?,?,?,?,?,?)",
+                    pid, t.get("id"), ControlRoom.now(), cr.vault.encrypt(json, "trigger_pending:" + pid), 0, until, clip(why), status,
+                    source == null ? null : source.length() > 60 ? source.substring(0, 60) : source);
+        }
     }
 
     /** Run review S21: starts the held events and gathered batches that are due. */

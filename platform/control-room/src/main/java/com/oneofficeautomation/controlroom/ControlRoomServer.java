@@ -718,6 +718,13 @@ public final class ControlRoomServer {
                 else if (m.equals("PUT") && route.equals("license/assignments")) {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.licensing.assign(u, (String) b.get("license_type"), (String) b.get("principal"), !Boolean.FALSE.equals(b.get("assigned")), ip));
+                }
+                // manage review PL6: the Allocation list paged on the server, and seats given or taken back for many people
+                else if (m.equals("GET") && route.equals("license/allocation")) sendJson(ex, 200, new LicenseAllocation(cr).page(u, q));
+                else if (m.equals("POST") && route.equals("license/allocation/bulk")) {
+                    Map<String, Object> b = map(body(ex));
+                    List<String> names = b.get("principals") instanceof List<?> pl ? pl.stream().map(String::valueOf).toList() : List.of();
+                    sendJson(ex, 200, new LicenseAllocation(cr).bulk(u, (String) b.get("license_type"), names, !Boolean.FALSE.equals(b.get("assigned")), ip));
                 } else notFound(ex);
             }
             case "catalog" -> sendJson(ex, 200, Map.of("actions", cr.actionNames()));
@@ -743,8 +750,14 @@ public final class ControlRoomServer {
             // model aliases of the AI gateway (4.0): the names services ask for, mapped to Model connections and fallbacks
             case "ai" -> {
                 // with this month's use per alias and the default connection (Model names, 1 Dec 2026)
-                if (m.equals("GET") && route.equals("ai/v1/aliases")) sendJson(ex, 200, Map.of("aliases", cr.aiGateway.aliasesWithUsage(), "default", cr.aiGateway.defaults()));
-                else if (m.equals("GET") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.defaults());
+                // manage review CN2: seeing model names needs connections.view
+                if (m.equals("GET") && route.equals("ai/v1/aliases")) { cr.connectionRules.requireView(u); sendJson(ex, 200, Map.of("aliases", cr.aiGateway.aliasesWithUsage(), "default", cr.aiGateway.defaults())); }
+                else if (m.equals("GET") && route.equals("ai/v1/default")) { cr.connectionRules.requireView(u); sendJson(ex, 200, cr.aiGateway.defaults()); }
+                // manage review CN7: where a deleted model name's callers would go, and keeping a model name as unavailable instead
+                else if (m.equals("GET") && seg.length == 5 && route.startsWith("ai/v1/aliases/") && seg[4].equals("after-delete")) sendJson(ex, 200, cr.connectionRules.afterDelete(u, seg[3]));
+                else if (m.equals("PUT") && seg.length == 5 && route.startsWith("ai/v1/aliases/") && seg[4].equals("unavailable")) {
+                    cr.connectionRules.setUnavailable(u, seg[3], !Boolean.FALSE.equals(map(body(ex)).get("unavailable")), ip); sendJson(ex, 200, Map.of("ok", true));
+                }
                 else if (m.equals("PUT") && route.equals("ai/v1/default")) sendJson(ex, 200, cr.aiGateway.saveDefault(u, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) sendJson(ex, 200, cr.aiGateway.saveAlias(u, seg[3], map(body(ex)), ip));
                 else if (m.equals("DELETE") && seg.length == 4 && route.startsWith("ai/v1/aliases/")) { cr.aiGateway.deleteAlias(u, seg[3], ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -820,14 +833,21 @@ public final class ControlRoomServer {
                 if (m.equals("POST") && route.equals("settings/siem-test")) { cr.require(u, "settings.manage", "test the SIEM connection"); sendJson(ex, 200, cr.syslog.testHttps(u.username())); return; }
                 if (m.equals("POST") && route.equals("settings/syslog-test")) { cr.require(u, "settings.manage", "test the syslog connection"); sendJson(ex, 200, cr.syslog.test(u.username())); }
                 else if (m.equals("POST") && route.equals("settings/mail-test")) sendJson(ex, 200, cr.mailer.test(u, (String) map(body(ex)).get("to"), ip));
-                else if (m.equals("GET")) sendJson(ex, 200, cr.platform.settings());
-                else if (m.equals("PUT")) sendJson(ex, 200, cr.platform.updateSettings(u, map(body(ex)), ip));
+                else if (m.equals("GET") && route.equals("settings/history")) sendJson(ex, 200, cr.platform.settingsAdmin.history(u, q.get("name")));
+                else if (m.equals("GET") && route.equals("settings/export")) sendJson(ex, 200, cr.platform.settingsAdmin.export(u));
+                else if (m.equals("POST") && route.equals("settings/import")) sendJson(ex, 200, cr.platform.settingsAdmin.importSettings(u, map(body(ex)), ip));
+                else if (m.equals("POST") && route.equals("settings/reset")) sendJson(ex, 200, cr.platform.settingsAdmin.reset(u, map(body(ex)), ip));
+                // manage review PL1: the settings (allow-lists, proxies, sign-in and log targets) are for those who manage them
+                else if (m.equals("GET")) { cr.require(u, "settings.manage", "see the settings"); sendJson(ex, 200, cr.platform.settings()); }
+                else if (m.equals("PUT")) sendJson(ex, 200, cr.platform.updateSettingsGuarded(u, map(body(ex)), ip));
                 else notFound(ex);
             }
             case "roles" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("roles", cr.platform.roles(u), "permissions", Rbac.all()));
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.platform.roles(u).stream().filter(r -> seg[1].equals(r.get("name"))).findFirst().orElseThrow(() -> ControlRoom.notFound("Role " + seg[1])));
-                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); cr.platform.saveRole(u, seg[1], (String) b.get("description"), b.get("permissions"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                // manage review P7: create refuses a name in use; an edit carries the version it started from
+                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); cr.platform.createRole(u, (String) b.get("name"), (String) b.get("description"), b.get("permissions"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); cr.platform.saveRole(u, seg[1], (String) b.get("description"), b.get("permissions"), (String) b.get("version"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteRole(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
@@ -852,7 +872,9 @@ public final class ControlRoomServer {
                 else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.teams.save(u, null, (String) b.get("name"), (String) b.get("description"), ip)); }
                 else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.teams.save(u, seg[1], (String) b.get("name"), (String) b.get("description"), ip)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.teams.delete(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
-                else if (m.equals("PUT") && seg.length == 3 && seg[2].equals("members")) { cr.teams.setMembers(u, seg[1], (List<Object>) map(body(ex)).get("members"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                // manage review P8: a whole list carries the version it was read at (a stale one is refused); PATCH sends only adds and removes
+                else if (m.equals("PUT") && seg.length == 3 && seg[2].equals("members")) { Map<String, Object> b = map(body(ex)); cr.teams.setMembers(u, seg[1], (List<Object>) b.get("members"), (String) b.get("version"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("PATCH") && seg.length == 3 && seg[2].equals("members")) { Map<String, Object> b = map(body(ex)); cr.teams.changeMembers(u, seg[1], (List<Object>) b.get("add"), ControlRoom.csvList(b.get("remove")), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
             case "vault" -> {
@@ -861,9 +883,17 @@ public final class ControlRoomServer {
                 else if (m.equals("POST") && route.equals("vault/rotate")) sendJson(ex, 200, cr.vaultAdmin.rotate(u, ip));
                 else if (m.equals("GET") && route.equals("vault/credential")) sendJson(ex, 200, cr.vaultAdmin.credential(u, locker, name));
                 else if (m.equals("GET") && route.equals("vault/requests")) sendJson(ex, 200, Map.of("requests", cr.vaultAdmin.requests(u)));
-                else if (m.equals("GET") && route.equals("vault/value")) sendJson(ex, 200, cr.vaultAdmin.unmaskedValue(u, locker, name, q.get("attribute"), ip));
-                else if (m.equals("PUT") && route.equals("vault/credential")) { cr.vaultAdmin.saveCredential(u, locker, name, map(body(ex)), ip); sendJson(ex, 200, Map.of("ok", true)); }
-                else if (m.equals("DELETE") && route.equals("vault/credential")) { cr.vaultAdmin.deleteCredential(u, locker, name, ip); sendJson(ex, 200, Map.of("ok", true)); }
+                // manage review V1: the password is typed again, so it travels in the body (never the address)
+                else if (m.equals("POST") && route.equals("vault/value")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.vaultAdmin.unmaskedValue(u, (String) b.get("locker"), (String) b.get("name"), (String) b.get("attribute"), (String) b.get("password"), ip)); }
+                else if (m.equals("PUT") && route.equals("vault/credential")) { List<String> cleared = cr.vaultAdmin.saveCredential(u, locker, name, map(body(ex)), ip); sendJson(ex, 200, Map.of("ok", true, "values_cleared", cleared)); }
+                // manage review V6: a reason, where used, restorable; V7: the list as a server page
+                else if (m.equals("DELETE") && route.equals("vault/credential")) sendJson(ex, 200, cr.vaultAdmin.deleteCredential(u, locker, name, q.get("reason"), "1".equals(q.get("in_use_ok")), ip));
+                else if (m.equals("POST") && route.equals("vault/credentials/delete")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.vaultAdmin.trash.deleteMany(u, (List<Object>) b.get("items"), b.get("reason"), Boolean.TRUE.equals(b.get("in_use_ok")), ip)); }
+                else if (m.equals("GET") && route.equals("vault/credentials")) sendJson(ex, 200, cr.vaultAdmin.list.page(u, q));
+                else if (m.equals("GET") && route.equals("vault/where-used")) sendJson(ex, 200, Map.of("used_in", cr.vaultAdmin.whereUsed(u, locker, name)));
+                else if (m.equals("GET") && route.equals("vault/trash")) sendJson(ex, 200, Map.of("deleted", cr.vaultAdmin.trash.list(u), "days", cr.vaultAdmin.trash.days()));
+                else if (m.equals("POST") && route.equals("vault/trash/restore")) { cr.vaultAdmin.trash.restore(u, (String) map(body(ex)).get("id"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("DELETE") && route.equals("vault/trash")) { cr.vaultAdmin.trash.purge(u, q.get("id"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PUT") && route.equals("vault/my-value")) { Map<String, Object> b = map(body(ex)); cr.vaultAdmin.setMyValue(u, (String) b.get("locker"), (String) b.get("name"), (String) b.get("attribute"), (String) b.get("value"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && route.equals("vault/my-value")) { cr.vaultAdmin.deleteMyValue(u, locker, name, q.get("attribute"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
@@ -905,7 +935,11 @@ public final class ControlRoomServer {
                     Map<String, Object> b = map(body(ex));
                     List<String> processes = b.get("processes") instanceof List<?> pl ? pl.stream().map(String::valueOf).toList() : List.of();   // Document Automation processes
                     sendJson(ex, 200, cr.templates.share(u, (String) b.get("path"), (String) b.get("name"), (String) b.get("description"), (String) b.get("category"), processes, ip));
-                } else if (m.equals("POST") && route.equals("templates/catalogue")) sendJson(ex, 200, cr.templates.upload(u, (String) map(body(ex)).get("text"), ip));
+                } else if (m.equals("POST") && route.equals("templates/catalogue")) {
+                    Map<String, Object> b = map(body(ex));
+                    sendJson(ex, 200, cr.templates.upload(u, (String) b.get("text"), Boolean.TRUE.equals(b.get("older")), ip));
+                }
+                else if (m.equals("DELETE") && route.equals("templates/catalogue")) sendJson(ex, 200, cr.templates.removeUpload(u, ip));
                 else if (m.equals("PUT") && route.equals("templates/folders")) {
                     Map<String, Object> b = map(body(ex));
                     List<String> fs = new ArrayList<>();
@@ -975,7 +1009,9 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "connections" -> {
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("connections", cr.platform.modelConnections(u)));
+                if (m.equals("GET") && seg.length == 1 && q.get("offset") != null) sendJson(ex, 200, ControlRoom.page("connections", ConnectionRules.filtered(cr.platform.modelConnections(u), q), q));   // CN9
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("connections", cr.platform.modelConnections(u)));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("used-by")) sendJson(ex, 200, cr.connectionRules.usedBy(u, seg[1]));   // CN6
                 else if (m.equals("POST") && route.equals("connections/test")) sendJson(ex, 200, cr.platform.testModelConnection(u, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = new LinkedHashMap<>(map(body(ex))); b.put("name", seg[1]); cr.platform.saveModelConnection(u, b, ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteModelConnection(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -1006,10 +1042,12 @@ public final class ControlRoomServer {
                     // the request body is the signed jar itself
                     sendJson(ex, 200, cr.customToolkits.upload(u, ex.getRequestBody().readNBytes(CustomToolkits.MAX_BYTES + 1), ip));
                 }
-                else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("custom")) { cr.customToolkits.delete(u, seg[2], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("custom")) sendJson(ex, 200, cr.customToolkits.delete(u, seg[2], "1".equals(q.get("confirm")) || "true".equals(q.get("confirm")), ip));
+                else if (m.equals("POST") && seg.length == 4 && seg[1].equals("custom") && seg[3].equals("default")) sendJson(ex, 200, cr.customToolkits.setDefault(u, seg[2], ip));
+                else if (m.equals("POST") && route.equals("toolkits/custom/delete-unused")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, Map.of("results", cr.customToolkits.deleteUnused(u, b.get("ids") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of(), ip))); }
                 else if (m.equals("GET") && route.equals("toolkits/store")) sendJson(ex, 200, cr.storeToolkits.list(u));
                 else if (m.equals("GET") && route.equals("toolkits/publishers")) sendJson(ex, 200, Map.of("publishers", cr.customToolkits.publishers(u)));
-                else if (m.equals("POST") && route.equals("toolkits/publishers")) { Map<String, Object> b = map(body(ex)); cr.customToolkits.addPublisher(u, (String) b.get("publisher"), (String) b.get("public_key"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("POST") && route.equals("toolkits/publishers")) { Map<String, Object> b = map(body(ex)); cr.customToolkits.addPublisher(u, (String) b.get("publisher"), (String) b.get("public_key"), Boolean.TRUE.equals(b.get("replace")), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("publishers")) { cr.customToolkits.removePublisher(u, URLDecoder.decode(seg[2], StandardCharsets.UTF_8), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("used-by")) sendJson(ex, 200, Map.of("agents", cr.platform.toolkitUsers(u, seg[1])));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("versions")) sendJson(ex, 200, cr.platform.toolkitVersions(u, seg[1]));
@@ -1024,9 +1062,13 @@ public final class ControlRoomServer {
                 else if (m.equals("DELETE") && seg.length == 2) { cr.deleteUser(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.createUser(u, (String) b.get("username"), (String) b.get("display_name"), (String) b.get("role"), ip)); }
                 else if (m.equals("PATCH") && seg.length == 2) { cr.updateUser(u, seg[1], map(body(ex)), ip); sendJson(ex, 200, Map.of("ok", true)); }
-                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("reset-password")) sendJson(ex, 200, cr.resetPassword(u, seg[1], ip));
+                // manage review P10: CSV import (apply false: a preview with each line's errors) and one change for several people, with a reason
+                else if (m.equals("POST") && route.equals("users/import")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.people.importUsers(u, (String) b.get("csv"), Boolean.TRUE.equals(b.get("apply")), Boolean.TRUE.equals(b.get("mail")), ip)); }
+                else if (m.equals("POST") && route.equals("users/bulk")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.people.bulk(u, (String) b.get("action"), ControlRoom.csvList(b.get("ids")), (String) b.get("value"), (String) b.get("reason"), ip)); }
+                // manage review P2: resets carry a reason
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("reset-password")) sendJson(ex, 200, cr.resetPassword(u, seg[1], (String) map(body(ex)).get("reason"), ip));
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("unlock")) { cr.unlockUser(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
-                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("reset-mfa")) { cr.mfa.reset(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("reset-mfa")) { cr.mfa.reset(u, seg[1], (String) map(body(ex)).get("reason"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PUT") && seg.length == 3 && seg[2].equals("default-device")) { cr.setDefaultDevice(u, seg[1], (String) map(body(ex)).get("device_id"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
@@ -1219,9 +1261,24 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "globals" -> {
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("globals", cr.globals(u)));
-                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); cr.setGlobal(u, seg[1], b.get("value"), b.get("changeable") instanceof Boolean c ? c : null,
-                        b.get("type") instanceof String t && !t.isBlank() ? t : null, ip); sendJson(ex, 200, Map.of("ok", true)); }
+                // manage review SD2-SD5, SD9: a paged list, create apart from change, history and restore, where used, team values on demand, CSV
+                if (m.equals("GET") && seg.length == 1 && q.get("offset") != null) sendJson(ex, 200, cr.sharedData.globalsPage(u, q));
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("globals", cr.globals(u)));
+                else if (m.equals("GET") && route.equals("globals/export")) sendText(ex, 200, "text/csv; charset=utf-8", cr.sharedData.globalsCsv(u), "shared-values.csv");
+                else if (m.equals("POST") && route.equals("globals/import")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.sharedData.importGlobals(u, (String) b.get("csv"), Boolean.TRUE.equals(b.get("apply")), ip)); }
+                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex));
+                    SharedData.requireValue(b);
+                    cr.sharedData.setGlobal(u, b.get("name") == null ? null : String.valueOf(b.get("name")).strip(), b.get("value"), b.get("changeable") instanceof Boolean c ? c : null,
+                        b.get("type") instanceof String t && !t.isBlank() ? t : null, b.get("description") instanceof String d ? d : null, Boolean.TRUE.equals(b.get("confirm_drop")), "create", ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("used-by")) sendJson(ex, 200, cr.sharedData.globalUsedBy(u, seg[1]));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("teams")) sendJson(ex, 200, Map.of("team_values", cr.sharedData.teamValues(u, seg[1])));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("history")) sendJson(ex, 200, Map.of("versions", cr.sharedData.history(u, "global", seg[1])));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("restore")) { Map<String, Object> b = map(body(ex));
+                    cr.sharedData.restore(u, "global", seg[1], String.valueOf(b.get("version")), Boolean.TRUE.equals(b.get("confirm_drop")), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex));
+                    SharedData.requireValue(b);
+                    cr.sharedData.setGlobal(u, seg[1], b.get("value"), b.get("changeable") instanceof Boolean c ? c : null, b.get("type") instanceof String t && !t.isBlank() ? t : null,
+                        b.get("description") instanceof String d ? d : null, Boolean.TRUE.equals(b.get("confirm_drop")), "existing".equals(b.get("mode")) ? "update" : "upsert", ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PUT") && seg.length == 4 && seg[2].equals("teams")) { cr.setTeamGlobal(u, seg[1], seg[3], map(body(ex)).get("value"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 4 && seg[2].equals("teams")) { cr.deleteTeamGlobal(u, seg[1], seg[3], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PUT") && seg.length == 3 && seg[2].equals("mine")) { cr.setMyGlobal(u, seg[1], map(body(ex)).get("value"), ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -1274,7 +1331,15 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "saved-connections" -> {
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("connections", cr.connections(u)));
+                // manage review CN9, CN10, SD4, SD5: a paged list, a test before or after saving, where used, history and restore
+                if (m.equals("GET") && seg.length == 1 && q.get("offset") != null) sendJson(ex, 200, cr.sharedData.connectionsPage(u, q));
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("connections", cr.connections(u)));
+                else if (m.equals("POST") && route.equals("saved-connections/test")) sendJson(ex, 200, cr.sharedData.testConnection(u, null, map(body(ex)), ip));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("test")) sendJson(ex, 200, cr.sharedData.testConnection(u, seg[1], null, ip));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("used-by")) sendJson(ex, 200, cr.sharedData.connectionUsedBy(u, seg[1]));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("history")) sendJson(ex, 200, Map.of("versions", cr.sharedData.history(u, "connection", seg[1])));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("restore")) {
+                    cr.sharedData.restore(u, "connection", seg[1], String.valueOf(map(body(ex)).get("version")), false, ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PUT") && seg.length == 2) { cr.saveConnection(u, seg[1], map(body(ex)), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.deleteConnection(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
@@ -1305,6 +1370,12 @@ public final class ControlRoomServer {
                 else if (m.equals("PATCH") && seg.length == 2) { cr.events.setEnabled(u, seg[1], Boolean.TRUE.equals(map(body(ex)).get("enabled")), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.events.delete(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("test")) sendJson(ex, 200, cr.events.test(u, seg[1], ip));
+                // manage review PL8: the deliveries kept for a subscription, sending again, and resuming a paused one
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("deliveries")) sendJson(ex, 200, cr.events.deliveries(u, seg[1], q));
+                else if (m.equals("GET") && seg.length == 4 && seg[2].equals("deliveries")) sendJson(ex, 200, cr.events.delivery(u, seg[1], seg[3]));
+                else if (m.equals("POST") && seg.length == 5 && seg[2].equals("deliveries") && seg[4].equals("redeliver")) sendJson(ex, 200, cr.events.redeliver(u, seg[1], seg[3], ip));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("redeliver-failed")) sendJson(ex, 200, cr.events.redeliverFailed(u, seg[1], ip));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("resume")) { cr.events.resume(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
             case "metrics-token" -> {   // the bearer token for GET /metrics (G38), shown once
@@ -1324,8 +1395,14 @@ public final class ControlRoomServer {
             }
             case "audit" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.auditSearch(u, q));
-                else if (m.equals("GET") && route.equals("audit/export")) sendText(ex, 200, "text/csv; charset=utf-8", cr.auditCsv(u, q, ip), "audit-trail.csv");
-                else if (m.equals("GET") && route.equals("audit/verify")) { cr.require(u, "audit.view", "view the audit trail"); sendJson(ex, 200, cr.audit.verify()); }
+                else if (m.equals("GET") && route.equals("audit/export")) sendAuditCsv(ex, u, q, ip);
+                // manage review AU4: the quick check (from the last checkpoint) needs audit.view; the whole history (full=1) audit.export
+                else if (m.equals("GET") && route.equals("audit/verify")) {
+                    boolean full = "1".equals(q.get("full"));
+                    cr.require(u, full ? "audit.export" : "audit.view", full ? "check the whole audit history" : "view the audit trail");
+                    sendJson(ex, 200, cr.audit.verify(!full));
+                }
+                else if (m.equals("GET") && route.equals("audit/actors")) sendJson(ex, 200, Map.of("actors", AuditExport.actors(cr, u, q.get("q"), ControlRoom.intOr(q.get("limit"), 200))));
                 else notFound(ex);
             }
             default -> {
@@ -1360,7 +1437,7 @@ public final class ControlRoomServer {
         out.put("support_url", cr.platform.helpAddress("help_support_url"));
         out.put("feedback_url", cr.platform.helpAddress("help_feedback_url"));
         out.put("schema", cr.db.schemaVersion());
-        if (u != null && (Licensing.isAdmin(cr, u) || cr.can(u, "users.manage"))) out.put("install_id", cr.licensing.installId());
+        if (u != null && Licensing.isAdmin(cr, u)) out.put("install_id", cr.licensing.installId());   // manage review P11: a settings matter, no longer with managing users
         Path file = cr.dataDir == null ? null : cr.dataDir.resolve("config").resolve("help-links.json");
         Object links = Map.of();
         if (file != null && Files.isRegularFile(file)) {
@@ -1405,6 +1482,24 @@ public final class ControlRoomServer {
         ex.getResponseHeaders().set("Content-Type", type);
         ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         writeBody(ex, status, b);
+    }
+
+    /**
+     * Manage review AU3: the audit trail as CSV, streamed as it is read. The headers say how many records match and
+     * whether the export was cut (X-Ooa-Matching, X-Ooa-Records, X-Ooa-Cut), as they go before the rows.
+     */
+    private void sendAuditCsv(HttpExchange ex, ControlRoom.User u, Map<String, String> q, String ip) throws IOException {
+        AuditExport.Plan plan = AuditExport.plan(cr, u, q);
+        securityHeaders(ex);
+        var h = ex.getResponseHeaders();
+        h.set("Content-Type", "text/csv; charset=utf-8");
+        h.set("Content-Disposition", "attachment; filename=\"audit-trail.csv\"");
+        h.set("X-Ooa-Matching", String.valueOf(plan.matching()));
+        h.set("X-Ooa-Records", String.valueOf(plan.records()));
+        if (plan.cut()) h.set("X-Ooa-Cut", String.valueOf(plan.max()));
+        if ("HEAD".equalsIgnoreCase(ex.getRequestMethod())) { ex.sendResponseHeaders(200, -1); ex.close(); return; }
+        ex.sendResponseHeaders(200, 0);
+        try (var w = new java.io.BufferedWriter(new java.io.OutputStreamWriter(ex.getResponseBody(), StandardCharsets.UTF_8))) { AuditExport.write(cr, u, q, plan, w, ip); }
     }
 
     /** A file download; always sent as an attachment so the browser never shows it inside the console. */

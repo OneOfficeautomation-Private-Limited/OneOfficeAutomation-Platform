@@ -1,9 +1,11 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
-import type { BucketFile, DataBucket, DataEntity, DataField, DataRecord } from "./consoleApi";
-import { Button, Dialog, Field, HelpButton, Select, TabPanel, Tabs, TextInput, type HelpTopic, PageError } from "../../components";
+import type { BucketFile, DataBucket, DataEntity, DataField, DataImportResult, DataRecord, DataRecordVersion } from "./consoleApi";
+import { Button, Dialog, Field, HelpButton, Pager, Select, TabPanel, Tabs, TextInput, parseCsv, useListState, useRowsPerPage, type HelpTopic, PageError } from "../../components";
+import type { ListState } from "../../components/useListState";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
+import { hiddenAgents } from "../../console/VersionHistory";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
@@ -19,7 +21,10 @@ const HELP: HelpTopic = { title: "Data store", about: "Business records and file
     { name: "Entities", text: "Tables of records, such as suppliers or cases. An administrator defines the fields: text, number, yes/no, date (yyyy-MM-dd) "
       + "or a choice from a list, each required or not and unique or not. Agents use Create, Update, Get, Query and Delete record." },
     { name: "Storage buckets", text: "Named file areas. Agents upload, download, list and delete files while they run; repository files, by contrast, are read-only to runs." },
-    { name: "Folder", text: "An entity or bucket with a folder is only for agents in that folder or below it. Empty: every agent may use it." },
+    { name: "Folder", text: "An entity or bucket with a folder is only for agents in that folder or below it. Empty: every agent may use it. "
+      + "People need View on the folder to see it, Edit to change its records and files, and Manage to change or delete it." },
+    { name: "Records", text: "Search, sort by a column and page through the records; the address keeps them. Export CSV gives the records that match; "
+      + "Import CSV checks every row first and shows its errors. History shows each record's last 50 changes; Restore puts one back, also after a delete." },
     { name: "Who may do what", text: "See the data store; Change data store records and files; Define data store entities and buckets (administrators). "
       + "Changes made here are written to the audit trail." },
   ] };
@@ -29,7 +34,9 @@ const size = (b: number) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFix
 const show = (v: unknown) => v === true ? "Yes" : v === false ? "No" : v == null ? "" : String(v);
 
 export function DataStore({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
-  const [tab, setTab] = useState("entities");
+  // manage review SD8: the tab, the open entity, its search, sort and page live in the address (#/data?tab=entities&entity=ent_1&q=acme)
+  const list = useListState({ page: "data", keys: ["tab", "entity", "q", "sort", "page"], text: ["q"], defaults: { tab: "entities" } });
+  const tab = list.values.tab || "entities";
   const can = { edit: user.permissions.includes("data.edit"), manage: user.permissions.includes("data.manage") };
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-data-title">
@@ -38,8 +45,8 @@ export function DataStore({ api, user, onNotice }: { api: CrApi; user: CrUser; o
         <HelpButton topic={HELP} /><PageIntro k="page:data" />
         <span className="ov-fill" />
       </header><PageTabs />
-      <Tabs label="Data store" value={tab} onChange={setTab} tabs={[{ value: "entities", label: "Entities" }, { value: "buckets", label: "Storage buckets" }]}>
-        <TabPanel value="entities"><Entities api={api} can={can} onNotice={onNotice} /></TabPanel>
+      <Tabs label="Data store" value={tab} onChange={(t) => list.set({ tab: t, entity: "", q: "", sort: "" })} tabs={[{ value: "entities", label: "Entities" }, { value: "buckets", label: "Storage buckets" }]}>
+        <TabPanel value="entities"><Entities api={api} can={can} list={list} onNotice={onNotice} /></TabPanel>
         <TabPanel value="buckets"><Buckets api={api} can={can} onNotice={onNotice} /></TabPanel>
       </Tabs>
     </section>
@@ -48,20 +55,34 @@ export function DataStore({ api, user, onNotice }: { api: CrApi; user: CrUser; o
 
 type Can = { edit: boolean; manage: boolean };
 
-function Entities({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: string) => void }) {
+/** What the person may do with an entity or bucket: their permissions, narrowed by its folder when the server says (SD1). */
+const canFor = (can: Can, x: { can_edit?: boolean; can_manage?: boolean }): Can => ({ edit: x.can_edit ?? can.edit, manage: x.can_manage ?? can.manage });
+
+/** The agents that use an entity or bucket, asked before it is deleted (manage review SD4). */
+function UsedBy({ api, kind, id }: { api: CrApi; kind: "entities" | "buckets"; id: string }) {
+  const [agents, setAgents] = useState<string[] | null>(null);
+  const [hidden, setHidden] = useState(0);
+  useEffect(() => { api.dataUsedBy(kind, id).then((r) => { setHidden(r.hidden ?? 0); setAgents(r.agents); }, () => setAgents([])); }, [api, kind, id]);
+  if (agents === null) return <span className="cc-none" role="status"> Checking where it is used…</span>;
+  if (!agents.length && !hidden) return <span className="cc-none"> No agent names it.</span>;
+  return <span> Used by {agents.length + hidden} agent{agents.length + hidden === 1 ? "" : "s"}: <span className="ui-mono">{agents.slice(0, 5).join(", ")}{agents.length > 5 ? " and " + (agents.length - 5) + " more" : ""}</span>{hiddenAgents(hidden, agents.length > 0)}. Change them first.</span>;
+}
+
+function Entities({ api, can, list: addr, onNotice }: { api: CrApi; can: Can; list: ListState; onNotice: (t: string) => void }) {
   const [list, setList] = useState<DataEntity[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<DataEntity | "new" | null>(null);
   const [deleting, setDeleting] = useState<DataEntity | null>(null);
-  const [open, setOpen] = useState<DataEntity | null>(null);
   const load = useCallback(async () => { try { setList(await api.dataEntities()); setError(null); } catch (e) { setError(message(e)); } }, [api]);
   useEffect(() => { load(); }, [load]);
-  if (open) return <Records api={api} entity={open} can={can} onBack={() => { setOpen(null); load(); }} onNotice={onNotice} />;
+  const open = addr.values.entity ? (list ?? []).find((e) => e.id === addr.values.entity) : undefined;
+  if (open) return <Records api={api} entity={open} can={canFor(can, open)} list={addr} onBack={() => { addr.set({ entity: "", q: "", sort: "" }); load(); }} onNotice={onNotice} />;
   const remove = (e: DataEntity) => api.deleteDataEntity(e.id).then(() => { onNotice("Deleted the entity " + e.name + " and its records."); setDeleting(null); load(); },
     (x) => { setDeleting(null); setError(message(x)); });
   return (
     <>
       {error && <PageError text={error} />}
+      {list && addr.values.entity && !open && <p className="st-alert" role="alert">That entity is not in the list: it was deleted, or you may not see its folder.</p>}
       <div className="cc-list-tools">
         <div className="cc-list-filters">{list && <span className="cc-list-count">{list.length} entit{list.length === 1 ? "y" : "ies"}</span>}</div>
         <div className="cc-list-right" role="toolbar" aria-label="Entity tools">
@@ -69,7 +90,7 @@ function Entities({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: 
           <RefreshButton onClick={load} /></div>
       </div>
       <div className="cc-list-panel">
-        {deleting && <div className="cc-list-bulk" role="alert"><span>Delete the entity {deleting.name} and its {deleting.records} records? Agents that use it will fail.</span>
+        {deleting && <div className="cc-list-bulk" role="alert"><span>Delete the entity {deleting.name} and its {deleting.records} records?<UsedBy api={api} kind="entities" id={deleting.id} /></span>
           <Button kind="danger" onClick={() => remove(deleting)}>Delete</Button><Button kind="plain" onClick={() => setDeleting(null)}>Cancel</Button></div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Entities list">
@@ -77,15 +98,15 @@ function Entities({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: 
               {can.manage && <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>}</tr></thead>
             <tbody>
               {(list ?? []).map((e) => (
-                <tr key={e.id} onClick={rowClick(() => setOpen(e))}>
+                <tr key={e.id} onClick={rowClick(() => addr.set({ entity: e.id, q: "", sort: "" }))}>
                   <td title={e.description ?? undefined}>{e.name}</td>
                   <td>{e.folder || "Every folder"}</td>
                   <td className="cc-clip" title={e.fields.map((f) => f.name).join(", ")}>{e.fields.map((f) => f.name).join(", ")}</td>
                   <td>{e.records.toLocaleString()}</td>
                   <td>{when(e.updated)}</td>
-                  {can.manage && <td className="cc-list-menu"><RowMenu label={"Actions for " + e.name} items={[
+                  {can.manage && <td className="cc-list-menu">{canFor(can, e).manage && <RowMenu label={"Actions for " + e.name} items={[
                     { key: "edit", label: "Edit fields", onSelect: () => setEditing(e) },
-                    { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(e) }]} /></td>}
+                    { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(e) }]} />}</td>}
                 </tr>
               ))}
               {list && !list.length && <tr className="is-static"><td colSpan={6} className="cc-none">No entities yet.{can.manage ? " Make one with New entity." : ""}</td></tr>}
@@ -143,58 +164,201 @@ function EntityDialog({ api, entity, onClose, onSaved }: { api: CrApi; entity: D
   );
 }
 
-function Records({ api, entity, can, onBack, onNotice }: { api: CrApi; entity: DataEntity; can: Can; onBack: () => void; onNotice: (t: string) => void }) {
+/** A value that follows another after it has stopped changing for a while (the records search asks the server 300 ms after typing stops). */
+function useSettled<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
+
+const SYSTEM_COLS: [string, string][] = [["Id", "id"], ["Last modified", "updated"]];
+
+/**
+ * An entity's records (manage review SD8): searched, sorted and paged on the server, with the state in the address,
+ * CSV export and import (checked first, with an error per row), bulk delete, and each record's history with restore (SD5).
+ */
+function Records({ api, entity, can, list, onBack, onNotice }: { api: CrApi; entity: DataEntity; can: Can; list: ListState; onBack: () => void; onNotice: (t: string) => void }) {
   const [data, setData] = useState<{ records: DataRecord[]; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
   const [editing, setEditing] = useState<DataRecord | "new" | null>(null);
-  const [deleting, setDeleting] = useState<DataRecord | null>(null);
-  const load = useCallback(async () => { try { setData(await api.dataRecords(entity.id, q)); setError(null); } catch (e) { setError(message(e)); } }, [api, entity.id, q]);
+  const [deleting, setDeleting] = useState<DataRecord[] | null>(null);
+  const [history, setHistory] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [undo, setUndo] = useState<{ id: string; version: string } | null>(null);
+  const [importing, setImporting] = useState<{ file: string; rows: Record<string, string>[] } | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [size, setSize] = useRowsPerPage("data-records", 50);
+  const f = list.values;
+  const q = useSettled((f.q ?? "").trim());
+  const sort = f.sort ?? "";
+  const params = JSON.stringify({ q, sort, limit: size, offset: (list.page - 1) * size });
+  const load = useCallback(async () => {
+    try { const d = await api.dataRecords(entity.id, JSON.parse(params)); setData(d); setSelected((x) => x.filter((id) => d.records.some((r) => r.id === id))); setError(null); }
+    catch (e) { setError(message(e)); }
+  }, [api, entity.id, params]);
   useEffect(() => { load(); }, [load]);
-  const remove = (r: DataRecord) => api.deleteDataRecord(entity.id, r.id).then(() => { onNotice("Deleted the record " + r.id + "."); setDeleting(null); load(); },
-    (e) => { setDeleting(null); setError(message(e)); });
-  const cols = entity.fields.length + 2 + (can.edit ? 1 : 0);
+  const page = data?.records ?? [];
+  const remove = async (rows: DataRecord[]) => {
+    try {
+      if (rows.length === 1) {
+        await api.deleteDataRecord(entity.id, rows[0].id);
+        const v = (await api.dataRecordHistory(entity.id, rows[0].id).catch(() => []))[0];
+        setUndo(v && v.action === "delete" ? { id: rows[0].id, version: v.id } : null);
+        onNotice("Deleted the record " + rows[0].id + ".");
+      } else {
+        const r = await api.deleteDataRecords(entity.id, rows.map((x) => x.id));
+        setUndo(null);
+        onNotice("Deleted " + r.deleted + " record" + (r.deleted === 1 ? "" : "s") + (r.missing.length ? "; " + r.missing.length + " were already gone" : "") + ".");
+      }
+      setDeleting(null); setSelected([]); load();
+    } catch (e) { setDeleting(null); setError(message(e)); }
+  };
+  const restore = (u: { id: string; version: string }) => api.restoreDataRecord(entity.id, u.id, u.version)
+    .then(() => { onNotice("The record " + u.id + " is back."); setUndo(null); load(); }, (e) => setError(message(e)));
+  const read = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const t = parseCsv(await file.text());
+      const rows = t.rows.filter((r) => r.some((c) => c.trim())).map((r) => Object.fromEntries(t.columns.map((c, i) => [c.trim(), r[i] ?? ""]).filter(([c]) => c && !["id", "created", "updated"].includes(c))));
+      if (!rows.length) { setError("The file has no rows under its header row."); return; }
+      setImporting({ file: file.name, rows });
+    } catch (e) { setError(message(e)); }
+  };
+  const header = (label: string, key: string) => {
+    const on = sort.replace(/^-/, "") === key, desc = on && sort.startsWith("-");
+    return <th key={key} scope="col" aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+      <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + label}
+        onClick={() => list.set({ sort: on && !desc ? "-" + key : on ? "" : key, page: "" })}>{label}</button></th>;
+  };
+  const cols = entity.fields.length + 3 + (can.edit ? 1 : 0);
   return (
     <>
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <Button kind="plain" onClick={onBack}>← Entities</Button>
           <strong>{entity.name}</strong>
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search records" placeholder="Search records" value={q} onChange={(e) => setQ(e.target.value)} /></span>
-          {data && <span className="cc-list-count">{data.total.toLocaleString()} records</span>}
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search records" placeholder="Search records" value={f.q ?? ""} onChange={(e) => list.set({ q: e.target.value })} /></span>
+          {data && <span className="cc-list-count">{data.total.toLocaleString()} record{data.total === 1 ? "" : "s"}</span>}
         </div>
         <div className="cc-list-right" role="toolbar" aria-label="Record tools">
           {can.edit && <Button kind="primary" onClick={() => setEditing("new")}>Add record</Button>}
+          {can.edit && <><input ref={picker} type="file" accept=".csv,text/csv" hidden aria-label="CSV file to import" onChange={(e) => { read(e.target.files?.[0]); e.target.value = ""; }} />
+            <Button kind="secondary" onClick={() => picker.current?.click()}>Import CSV</Button></>}
+          <a className="ui-btn ui-btn-secondary" href={api.dataRecordsCsvUrl(entity.id, { q, sort })} download>Export CSV</a>
           <RefreshButton onClick={load} /></div>
       </div>
       {error && <p className="st-alert" role="alert">{error}</p>}
       <div className="cc-list-panel">
-        {deleting && <div className="cc-list-bulk" role="alert"><span>Delete the record {deleting.id}?</span>
+        {undo && <div className="cc-list-bulk" role="status"><span>Deleted the record {undo.id}.</span><Button kind="secondary" onClick={() => restore(undo)}>Undo</Button>
+          <Button kind="plain" onClick={() => setUndo(null)}>Close</Button></div>}
+        {!deleting && selected.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Selected records"><span>{selected.length} selected</span>
+          <Button kind="danger" onClick={() => setDeleting(page.filter((r) => selected.includes(r.id)))}>Delete…</Button>
+          <Button kind="plain" onClick={() => setSelected([])}>Clear selection</Button></div>}
+        {deleting && <div className="cc-list-bulk" role="alert"><span>{deleting.length === 1 ? "Delete the record " + deleting[0].id + "?" : "Delete " + deleting.length + " records?"} Each can be put back from its history.</span>
           <Button kind="danger" onClick={() => remove(deleting)}>Delete</Button><Button kind="plain" onClick={() => setDeleting(null)}>Cancel</Button></div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label={entity.name + " records"}>
-            <thead><tr><th scope="col">Id</th>{entity.fields.map((f) => <th key={f.name} scope="col">{f.name}</th>)}<th scope="col">Last modified</th>
-              {can.edit && <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th>}</tr></thead>
+            <thead><tr>
+              {can.edit && <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((r) => selected.includes(r.id))}
+                onChange={(e) => setSelected(e.target.checked ? page.map((r) => r.id) : [])} /></th>}
+              {header(SYSTEM_COLS[0][0], SYSTEM_COLS[0][1])}
+              {entity.fields.map((x) => header(x.name, x.name))}
+              {header(SYSTEM_COLS[1][0], SYSTEM_COLS[1][1])}
+              <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
-              {(data?.records ?? []).map((r) => (
-                <tr key={r.id} onClick={rowClick(() => can.edit && setEditing(r))} className={can.edit ? undefined : "is-static"}>
+              {page.map((r) => (
+                <tr key={r.id} onClick={rowClick(() => can.edit && setEditing(r))} className={(selected.includes(r.id) ? "is-selected " : "") + (can.edit ? "" : "is-static")}>
+                  {can.edit && <td className="cc-check"><input type="checkbox" aria-label={"Select " + r.id} checked={selected.includes(r.id)}
+                    onChange={(e) => setSelected(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))} /></td>}
                   <td className="cc-mono">{r.id}</td>
-                  {entity.fields.map((f) => <td key={f.name} className="cc-clip">{show(r.data[f.name])}</td>)}
+                  {entity.fields.map((x) => <td key={x.name} className="cc-clip">{show(r.data[x.name])}</td>)}
                   <td title={r.updated_by ?? undefined}>{when(r.updated)}</td>
-                  {can.edit && <td className="cc-list-menu"><RowMenu label={"Actions for record " + r.id} items={[
-                    { key: "edit", label: "Edit", onSelect: () => setEditing(r) },
-                    { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(r) }]} /></td>}
+                  <td className="cc-list-menu"><RowMenu label={"Actions for record " + r.id} items={[
+                    ...(can.edit ? [{ key: "edit", label: "Edit", onSelect: () => setEditing(r) }] : []),
+                    { key: "history", label: "History", onSelect: () => setHistory(r.id) },
+                    ...(can.edit ? [{ key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting([r]) }] : [])]} /></td>
                 </tr>
               ))}
-              {data && !data.records.length && <tr className="is-static"><td colSpan={cols} className="cc-none">{q ? "No records match." : "No records yet."}</td></tr>}
+              {data && !page.length && <tr className="is-static"><td colSpan={cols} className="cc-none">{q ? "No records match." : "No records yet."}</td></tr>}
+              {!data && !error && <tr className="is-static"><td colSpan={cols} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {data && data.total > data.records.length && <div className="cc-list-pager"><span>The first {data.records.length} of {data.total.toLocaleString()}; search to find others.</span></div>}
+        {data && <Pager total={data.total} page={list.page} size={size} onPage={list.setPage} onSize={setSize} />}
       </div>
       {editing && <RecordDialog api={api} entity={entity} record={editing === "new" ? null : editing} onClose={() => setEditing(null)}
         onSaved={(t) => { onNotice(t); setEditing(null); load(); }} />}
+      {history && <HistoryDialog api={api} entity={entity} id={history} canEdit={can.edit} onClose={() => setHistory(null)} onRestored={(t) => { onNotice(t); setHistory(null); load(); }} />}
+      {importing && <ImportDialog api={api} entity={entity} file={importing.file} rows={importing.rows} onClose={() => setImporting(null)} onDone={(t) => { onNotice(t); setImporting(null); load(); }} />}
     </>
+  );
+}
+
+const ACTION_LABEL: Record<string, string> = { create: "Added", update: "Changed", delete: "Deleted", restore: "Put back", earlier: "Before versions were kept" };
+
+/** A record's kept versions, newest first, each with its values; Restore puts one back (manage review SD5). */
+function HistoryDialog({ api, entity, id, canEdit, onClose, onRestored }: { api: CrApi; entity: DataEntity; id: string; canEdit: boolean; onClose: () => void; onRestored: (t: string) => void }) {
+  const [versions, setVersions] = useState<DataRecordVersion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.dataRecordHistory(entity.id, id).then(setVersions, (e) => setError(message(e))); }, [api, entity.id, id]);
+  const restore = (v: DataRecordVersion) => api.restoreDataRecord(entity.id, id, v.id).then(() => onRestored("Put back the version of " + when(v.changed) + " of record " + id + "."), (e) => setError(message(e)));
+  return (
+    <Dialog open title={"History of record " + id} width={760} onClose={onClose} footer={<Button kind="plain" onClick={onClose}>Close</Button>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <p className="cc-list-hint">The last 50 changes are kept. Restore puts a version's values back; a deleted record comes back with the same id.</p>
+      <div className="cc-list-scroll">
+        <table className="cc-list-table" aria-label="Versions">
+          <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">By</th><th scope="col">Values</th><th scope="col"><span className="st-sr">Restore</span></th></tr></thead>
+          <tbody>
+            {(versions ?? []).map((v, i) => (
+              <tr key={v.id} className="is-static">
+                <td>{when(v.changed)}</td><td>{ACTION_LABEL[v.action] ?? v.action}</td><td>{v.changed_by ?? <span className="cc-none">–</span>}</td>
+                <td className="cc-clip" title={JSON.stringify(v.value)}>{entity.fields.map((x) => v.value && v.value[x.name] != null ? x.name + ": " + show(v.value[x.name]) : null).filter(Boolean).join("; ")}</td>
+                <td>{canEdit && (i > 0 || v.action === "delete") && <Button kind="plain" aria-label={"Restore the version of " + when(v.changed)} onClick={() => restore(v)}>Restore</Button>}</td>
+              </tr>
+            ))}
+            {versions && !versions.length && <tr className="is-static"><td colSpan={5} className="cc-none">No changes kept yet.</td></tr>}
+            {!versions && !error && <tr className="is-static"><td colSpan={5} className="cc-none" role="status">Loading…</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </Dialog>
+  );
+}
+
+/** CSV rows checked on the server first (nothing added), shown with an error per row; then the rows that pass are added. */
+function ImportDialog({ api, entity, file, rows, onClose, onDone }: { api: CrApi; entity: DataEntity; file: string; rows: Record<string, string>[]; onClose: () => void; onDone: (t: string) => void }) {
+  const [check, setCheck] = useState<DataImportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.importDataRecords(entity.id, rows, true).then(setCheck, (e) => setError(message(e))); }, [api, entity.id, rows]);
+  const good = check ? check.results.filter((r) => r.ok).length : 0;
+  const bad = check ? check.results.filter((r) => !r.ok) : [];
+  const columns = Object.keys(rows[0] ?? {});
+  const unknown = columns.filter((c) => !entity.fields.some((x) => x.name.toLowerCase() === c.toLowerCase()));
+  const add = () => { setBusy(true); api.importDataRecords(entity.id, rows, false).then((r) => {
+    const failed = r.results.filter((x) => !x.ok).length;
+    onDone("Added " + r.created + " record" + (r.created === 1 ? "" : "s") + " from " + file + (failed ? "; " + failed + " row" + (failed === 1 ? "" : "s") + " had errors and were left out" : "") + ".");
+  }, (e) => { setBusy(false); setError(message(e)); }); };
+  return (
+    <Dialog open title={"Import " + file + " into " + entity.name} width={820} onClose={onClose} footer={<>
+      <span className="st-bar-fill" /><Button kind="plain" onClick={onClose}>Cancel</Button>
+      <Button kind="primary" disabled={!check || !good || busy} onClick={add}>{"Add " + good + " record" + (good === 1 ? "" : "s")}</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      <p className="cc-list-hint">{rows.length} row{rows.length === 1 ? "" : "s"}. {check ? good + " can be added, " + bad.length + " ha" + (bad.length === 1 ? "s" : "ve") + " errors." : "Checking…"}
+        {unknown.length > 0 && " Columns the entity does not have: " + unknown.join(", ") + "."}</p>
+      <div className="cc-list-scroll">
+        <table className="cc-list-table" aria-label="Rows to import">
+          <thead><tr><th scope="col">Row</th>{columns.map((c) => <th key={c} scope="col">{c}</th>)}<th scope="col">Check</th></tr></thead>
+          <tbody>
+            {rows.slice(0, 50).map((r, i) => { const res = check?.results[i];
+              return <tr key={i} className="is-static"><td>{i + 1}</td>{columns.map((c) => <td key={c} className="cc-clip">{r[c]}</td>)}
+                <td className={res && !res.ok ? "cc-bad" : undefined}>{!res ? "" : res.ok ? "OK" : res.error}</td></tr>; })}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 50 && <p className="cc-none">The first 50 rows are shown.{bad.filter((b) => b.row > 50).length ? " Errors further down: " + bad.filter((b) => b.row > 50).slice(0, 10).map((b) => "row " + b.row + ": " + b.error).join("; ") : ""}</p>}
+    </Dialog>
   );
 }
 
@@ -233,7 +397,7 @@ function Buckets({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: s
   const [open, setOpen] = useState<DataBucket | null>(null);
   const load = useCallback(async () => { try { setList(await api.dataBuckets()); setError(null); } catch (e) { setError(message(e)); } }, [api]);
   useEffect(() => { load(); }, [load]);
-  if (open) return <BucketFiles api={api} bucket={open} can={can} onBack={() => { setOpen(null); load(); }} onNotice={onNotice} />;
+  if (open) return <BucketFiles api={api} bucket={open} can={canFor(can, open)} onBack={() => { setOpen(null); load(); }} onNotice={onNotice} />;
   const remove = (b: DataBucket) => api.deleteDataBucket(b.id).then(() => { onNotice("Deleted the bucket " + b.name + " and its files."); setDeleting(null); load(); },
     (x) => { setDeleting(null); setError(message(x)); });
   return (
@@ -246,7 +410,7 @@ function Buckets({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: s
           <RefreshButton onClick={load} /></div>
       </div>
       <div className="cc-list-panel">
-        {deleting && <div className="cc-list-bulk" role="alert"><span>Delete the bucket {deleting.name} and its {deleting.files} files?</span>
+        {deleting && <div className="cc-list-bulk" role="alert"><span>Delete the bucket {deleting.name} and its {deleting.files} files?<UsedBy api={api} kind="buckets" id={deleting.id} /></span>
           <Button kind="danger" onClick={() => remove(deleting)}>Delete</Button><Button kind="plain" onClick={() => setDeleting(null)}>Cancel</Button></div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Storage buckets list">
@@ -260,9 +424,9 @@ function Buckets({ api, can, onNotice }: { api: CrApi; can: Can; onNotice: (t: s
                   <td>{b.files}</td>
                   <td>{size(b.bytes)}</td>
                   <td>{b.max_mb} MB</td>
-                  {can.manage && <td className="cc-list-menu"><RowMenu label={"Actions for " + b.name} items={[
+                  {can.manage && <td className="cc-list-menu">{canFor(can, b).manage && <RowMenu label={"Actions for " + b.name} items={[
                     { key: "edit", label: "Edit", onSelect: () => setEditing(b) },
-                    { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(b) }]} /></td>}
+                    { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(b) }]} />}</td>}
                 </tr>
               ))}
               {list && !list.length && <tr className="is-static"><td colSpan={6} className="cc-none">No buckets yet.{can.manage ? " Make one with New bucket." : ""}</td></tr>}

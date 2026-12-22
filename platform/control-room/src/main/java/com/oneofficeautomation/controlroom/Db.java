@@ -134,6 +134,9 @@ public final class Db implements AutoCloseable {
 
     public interface Work<T> { T run() throws SQLException; }
 
+    /** Whether this thread is inside a transaction (a nested tx() joins it rather than starting its own). */
+    public boolean inTransaction() { return txConn.get() != null; }
+
     /** Runs work in one transaction; nested calls join it. Any exception rolls everything back. */
     public <T> T tx(Work<T> work) {
         if (txConn.get() != null) { try { return work.run(); } catch (SQLException e) { throw dbError(e); } }
@@ -1127,6 +1130,76 @@ public final class Db implements AutoCloseable {
         // run review C6: One Chat's own permission (chat.use); custom roles that could run or see runs keep chatting
         "UPDATE roles SET permissions = CONCAT(permissions, ',chat.use') WHERE (CONCAT(',', permissions, ',') LIKE '%,runs.start,%' OR CONCAT(',', permissions, ',') LIKE '%,runs.view,%') "
             + "AND CONCAT(',', permissions, ',') NOT LIKE '%,chat.use,%'",
+        // manage review AU2: one row every audit writer locks first, so two server nodes never take the same sequence number
+        // (the row is made by the first entry written, so a new database stays empty for a backup restore)
+        "CREATE TABLE audit_lock (id INT PRIMARY KEY, last_seq BIGINT NOT NULL)",
+        // manage review AU4: the Who filter asks the server for the people in the trail; exporting is its own permission
+        "CREATE INDEX audit_actor ON audit (actor)",
+        "UPDATE roles SET permissions = CONCAT(permissions, ',audit.export') WHERE CONCAT(',', permissions, ',') LIKE '%,audit.view,%' "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,audit.export,%'",
+        // manage review CN2: seeing model connections and model names is its own permission; custom roles that could manage them see them
+        "UPDATE roles SET permissions = CONCAT(permissions, ',connections.view') WHERE CONCAT(',', permissions, ',') LIKE '%,connections.manage,%' "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,connections.view,%'",
+        // manage review SD5: earlier values of shared values, app connections and data store records (the last 50 per item)
+        "CREATE TABLE item_versions (id VARCHAR(40) PRIMARY KEY, kind VARCHAR(40) NOT NULL, item_key VARCHAR(300) NOT NULL, action VARCHAR(20) NOT NULL, "
+            + "json_value VARCHAR(200000) NOT NULL, changed TIMESTAMP NOT NULL, changed_by VARCHAR(80))",
+        "CREATE INDEX item_versions_item ON item_versions (kind, item_key, changed)",
+        // manage review SD9: a shared value's description
+        "ALTER TABLE global_values ADD COLUMN description VARCHAR(500)",
+        // manage review CN10: an app connection's last test and when a run last used it
+        "ALTER TABLE connections ADD COLUMN last_used TIMESTAMP",
+        "ALTER TABLE connections ADD COLUMN last_test TIMESTAMP",
+        "ALTER TABLE connections ADD COLUMN last_test_ok BOOLEAN",
+        "ALTER TABLE connections ADD COLUMN last_test_message VARCHAR(500)",
+        // manage review CN7: a model name kept as unavailable (its callers get an error) instead of going to the default connection
+        "ALTER TABLE ai_model_aliases ADD COLUMN unavailable BOOLEAN",
+        // manage review P11/P5: custom roles that could manage users keep each part of it, and running agents as anyone
+        "UPDATE roles SET permissions = CONCAT(permissions, ',users.create,users.edit,users.delete,users.reset,roles.manage,runs.run_as_anyone') "
+            + "WHERE CONCAT(',', permissions, ',') LIKE '%,users.manage,%' AND CONCAT(',', permissions, ',') NOT LIKE '%,users.create,%'",
+        // manage review PL8: event deliveries kept in the database (sent once by the node that claims them, tried again,
+        // redelivered on request), each attempt's answer, and a subscription paused after failing too often
+        "CREATE TABLE event_outbox (id VARCHAR(40) PRIMARY KEY, event_id VARCHAR(40) NOT NULL, sub_id VARCHAR(40) NOT NULL, event_type VARCHAR(60) NOT NULL, "
+            + "event_time VARCHAR(40) NOT NULL, data VARCHAR(100000), status VARCHAR(12) NOT NULL, attempts INT NOT NULL, round_tries INT NOT NULL, next_try TIMESTAMP, "
+            + "claimed_by VARCHAR(80), claimed_until TIMESTAMP, last_status VARCHAR(20), last_error VARCHAR(1000), created TIMESTAMP NOT NULL, delivered_at TIMESTAMP)",
+        "CREATE INDEX event_outbox_due ON event_outbox (status, next_try)",
+        "CREATE INDEX event_outbox_sub ON event_outbox (sub_id, status, created)",
+        "CREATE TABLE event_delivery_attempts (id VARCHAR(40) PRIMARY KEY, delivery_id VARCHAR(40) NOT NULL, at TIMESTAMP NOT NULL, status VARCHAR(20), "
+            + "error VARCHAR(1000), duration_ms INT, node VARCHAR(80))",
+        "CREATE INDEX event_delivery_attempts_delivery ON event_delivery_attempts (delivery_id, at)",
+        "ALTER TABLE event_subscriptions ADD COLUMN paused_at TIMESTAMP",
+        "ALTER TABLE event_subscriptions ADD COLUMN paused_reason VARCHAR(500)",
+        // manage review PL9: where each template was installed, with the exact paths of its agents (was installed.json on one node)
+        "CREATE TABLE template_installs (id VARCHAR(40) PRIMARY KEY, template_key VARCHAR(200) NOT NULL, folder VARCHAR(1000) NOT NULL, version VARCHAR(40), "
+            + "paths VARCHAR(100000), installed TIMESTAMP, installed_by VARCHAR(80))",
+        "CREATE INDEX template_installs_key ON template_installs (template_key)",
+        // manage review K2/K5/K6: each toolkit version keeps the key it was checked with and its signature format (1: re-sign
+        // recommended), and the default version stays until an administrator promotes another
+        "ALTER TABLE custom_toolkits ADD COLUMN public_key VARCHAR(200)",
+        "ALTER TABLE custom_toolkits ADD COLUMN sig_format INT",
+        "ALTER TABLE custom_toolkits ADD COLUMN is_default BOOLEAN",
+        "UPDATE custom_toolkits SET public_key = (SELECT p.public_key FROM toolkit_publishers p WHERE p.publisher = custom_toolkits.publisher), sig_format = 1",
+        // manage review K8: which toolkits (and required ranges) each agent version uses, kept per version so lists need not read every agent
+        "CREATE TABLE toolkit_usage (path VARCHAR(400) NOT NULL, version INT NOT NULL, sha256 VARCHAR(64) NOT NULL, toolkit_id VARCHAR(120) NOT NULL, "
+            + "range_text VARCHAR(100), PRIMARY KEY (path, version, toolkit_id))",
+        "CREATE INDEX toolkit_usage_toolkit ON toolkit_usage (toolkit_id)",
+        // manage review PL5: one row seat changes lock first, so two requests cannot pass a seat limit together (an empty
+        // table at upgrade, so a new database stays empty for a restore)
+        "CREATE TABLE license_lock (id INT PRIMARY KEY, changed TIMESTAMP)",   // its one row is made on the first seat change
+        // manage review PL4: seats still held under the names of people deleted earlier are free (a new person of that name starts with none)
+        "DELETE FROM license_assignments WHERE principal_type = 'user' AND principal NOT IN (SELECT username FROM users)",
+        // manage review V8: a credential can be turned off; which expiry reminder was sent (soon:DATE or expired:DATE)
+        "ALTER TABLE credential_meta ADD COLUMN disabled BOOLEAN",
+        "ALTER TABLE credential_meta ADD COLUMN expiry_notified VARCHAR(30)",
+        // manage review V6: deleted credentials kept restorable (values stay encrypted as they were, bound to the same name)
+        "CREATE TABLE credential_trash (id VARCHAR(40) PRIMARY KEY, locker VARCHAR(80) NOT NULL, name VARCHAR(80) NOT NULL, deleted TIMESTAMP NOT NULL, "
+            + "deleted_by VARCHAR(80), reason VARCHAR(1000) NOT NULL, meta VARCHAR(20000))",
+        "CREATE INDEX credential_trash_deleted ON credential_trash (deleted)",
+        "CREATE TABLE credential_trash_values (id VARCHAR(40) PRIMARY KEY, trash_id VARCHAR(40) NOT NULL, locker VARCHAR(80) NOT NULL, name VARCHAR(80) NOT NULL, "
+            + "attribute VARCHAR(80) NOT NULL, username VARCHAR(80), ciphertext VARCHAR(20000) NOT NULL, updated TIMESTAMP, updated_by VARCHAR(80))",
+        "CREATE INDEX credential_trash_values_trash ON credential_trash_values (trash_id)",
+        // manage review V7: every credential has a details row, so the paged list reads one table
+        "INSERT INTO credential_meta (locker, name, created) SELECT DISTINCT c.locker, c.name, CURRENT_TIMESTAMP FROM credentials c "
+            + "WHERE NOT EXISTS (SELECT 1 FROM credential_meta m WHERE m.locker = c.locker AND m.name = c.name)",
     };
 
     /** The schema version this release needs. */

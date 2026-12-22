@@ -138,7 +138,9 @@ class RepoCommandTest {
             Map<String, Object> got = json(ooa("repo", "get", "Finance/Invoice intake.flow.json", "--version", "2", "--json"));
             assertTrue(JsonLite.write(got.get("flow")).contains("v2"));
 
-            // analyze: a folder's rules that forbid core/log as an error give exit 1; the default rules pass
+            // analyze: a folder's rules that forbid core/log as an error give exit 1; the default rules pass (a policy names folders that exist)
+            HTTP.send(HttpRequest.newBuilder(URI.create(base + "/api/repo/folders")).header("Authorization", "Bearer " + allKey).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JsonLite.write(Map.of("path", "Strict")))).build(), HttpResponse.BodyHandlers.ofString());
             HttpResponse<String> policy = HTTP.send(HttpRequest.newBuilder(URI.create(base + "/api/policies")).header("Authorization", "Bearer " + allKey).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JsonLite.write(Map.of("name", "No logging", "kind", "code", "folders", List.of("Strict"), "rules", Map.of("rules",
                     Map.of("forbidden_actions", Map.of("enabled", true, "severity", "error", "params", Map.of("actions", List.of("core/log"))))))))).build(), HttpResponse.BodyHandlers.ofString());

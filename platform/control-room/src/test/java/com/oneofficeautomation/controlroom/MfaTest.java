@@ -99,9 +99,9 @@ class MfaTest {
         assertEquals("CR.MFA_EXPIRED", assertThrows(OoaException.class, () -> cr.loginMfa(t, "111111", null)).code(), "the fifth wrong code ends the challenge");
         assertEquals(1, ((Number) db.one("SELECT failed FROM users WHERE username = 'erin'").get("failed")).intValue(), "and counts as a failed sign-in");
         // the administrator resets it (a lost phone); local recovery clears it too
-        cr.mfa.reset(admin, "erin", null);
+        cr.mfa.reset(admin, "erin", "Lost phone", null);
         assertNotNull(cr.login("erin", "Erin-Passw0rd-2026", null).get("token"));
-        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> cr.mfa.reset(person("fred"), "erin", null)).code());
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> cr.mfa.reset(person("fred"), "erin", "Lost phone", null)).code());
         String s2 = ((String) cr.mfa.setup(erin, null).get("secret")).replace(" ", "");
         cr.mfa.enable(erin, code(s2), null);
         cr.recoverUser("erin");

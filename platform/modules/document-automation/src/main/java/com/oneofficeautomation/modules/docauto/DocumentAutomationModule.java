@@ -47,6 +47,8 @@ public final class DocumentAutomationModule implements CommandCenterModule {
     }
 
     public void start(ModuleContext ctx) {
+        // manage review V3: the service token in config/ooa-docflow.properties is encrypted again when the master key rotates
+        com.oneofficeautomation.controlroom.vault.VaultRotationHooks.register("document-automation", DocFlowConfig.ROTATION);
         // its permissions (administrators have them all; the built-in roles named here too)
         ctx.permission("docs.view", "viewer", "bot_runner", "bot_creator");
         ctx.permission("docs.review", "bot_runner", "bot_creator");

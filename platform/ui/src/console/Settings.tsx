@@ -7,6 +7,7 @@ import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
 import { modulePart } from "../modules/pages";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { GuardDialog, HistoryDialog, ImportDialog, exportSettings, exposuresOf, type Guarded } from "./SettingsTools";
 
 /** Document Automation's "Folders processes may use" (its module part), under that section when the module is installed. */
 const AllowedFolders = modulePart<{ onNotice: (t: string) => void; onError: (e: string) => void }>("allowed-folders");
@@ -127,6 +128,10 @@ const SECTIONS: Section[] = [
       { key: "signin_notice_accept", label: "People accept the notice to sign in", hint: "They tick it before any sign-in button works.", kind: "check" }] },
     { title: "API keys", settings: [
       { key: "api_key_max_days", label: "Longest an API key may last", hint: "0 = up to 730 days, or no end.", unit: "days", kind: "number", min: 0, max: 730 }] },
+    { title: "Credential vault", settings: [
+      { key: "vault_expiry_notice_days", label: "Remind owners before a credential expires", hint: "0 = no reminders. Once a day, by e-mail, and again when it has expired.", unit: "days", kind: "number", min: 0, max: 365 },
+      { key: "vault_refuse_expired", label: "Refuse expired credentials to runs", hint: "Off: an expired credential is still given to runs (and marked).", kind: "check" },
+      { key: "vault_trash_days", label: "Deleted credentials can be restored for", hint: "1 to 365. Afterwards they are removed for good.", unit: "days", kind: "number", min: 1, max: 365 }] },
     { title: "Two-step sign-in", settings: [
       { key: "mfa_required", label: "Two-step sign-in", hint: "A code from an authenticator app as well as the password.", kind: "select",
         options: [["0", "Optional (each person decides)"], ["1", "Required for administrators"], ["2", "Required for everyone with a password"], ["3", "Required for the roles chosen below"]] },
@@ -306,7 +311,11 @@ const SECTIONS: Section[] = [
       { key: "siem_https_auth", label: "Collector sign-in", kind: "select", options: [["bearer", "Bearer token"], ["splunk", "Splunk HTTP Event Collector"]] }] },
     { title: "Event subscriptions", settings: [
       { key: "events_allow_http", label: "Allow plain http:// receivers", hint: "Test systems only; events then travel unencrypted.", kind: "check" },
-      { key: "events_allow_private", label: "Allow receivers in private networks", hint: "10.x, 192.168.x, this computer and similar.", kind: "check" }] },
+      { key: "events_internal_allow", label: "Receivers allowed in your network", hint: "Host names, *.domain, addresses or ranges such as 10.20.0.0/16, separated by commas. "
+        + "Events may go to these private addresses only.", kind: "text", placeholder: "siem.corp.example.com, 10.20.0.0/16" },
+      { key: "events_allow_private", label: "Allow every private address", hint: "10.x, 192.168.x, this computer and similar. Prefer the list above.", kind: "check" },
+      { key: "events_pause_after_failures", label: "Pause a subscription after", hint: "Deliveries failed in a row; an alert is raised. 0 = never.", unit: "failures", kind: "number", min: 0, max: 1000 },
+      { key: "events_delivery_log_days", label: "Keep delivered and failed events for", hint: "1 to 90.", unit: "days", kind: "number", min: 1, max: 90 }] },
   ] },
   { id: "data", title: "Data retention and backups", mark: "D", colour: "#0f766e", about: "How long history is kept (removed once an hour; queued and running runs never), and the backups of everything.", groups: [
     { title: "Keep history", settings: [
@@ -317,6 +326,7 @@ const SECTIONS: Section[] = [
       { key: "ai_feedback_retention_days", label: "Keep feedback on AI answers for", hint: "365 at first; 0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "ai_enabled", label: "AI in agents", hint: "Off: every AI step fails with AI.DISABLED.", kind: "check" },
       { key: "ai_log_content", label: "Keep AI prompts and answers", hint: "Off: only the model, tokens and time are kept. On: also the prompt and answer, masked.", kind: "check" },
+      { key: "ai_model_hosts", label: "Model hosts", hint: "Hosts model connections may send keys and prompts to, separated by commas (*.example.com covers its sub-hosts). Empty: any.", kind: "text", placeholder: "api.openai.com, *.openai.azure.com" },
       { key: "notification_retention_days", label: "Keep notifications for", hint: "1 to 3650.", unit: "days", kind: "number", min: 1, max: 3650 },
       { key: "work_item_retention_days", label: "Keep finished work-queue items for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "runner_usage_retention_days", label: "Keep runners' CPU and memory history for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
@@ -382,6 +392,10 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [choices, setChoices] = useState<Choices>({ connections: [], skills: [], mailSenders: [], roles: Object.entries(ROLE_NAMES) });
+  // manage review PL2/PL3: a guarded change to confirm, a setting's history open, the import dialog
+  const [guard, setGuard] = useState<Guarded | null>(null);
+  const [historyOf, setHistoryOf] = useState<Setting | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     try { const s = await api.settings(); const m = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, str(v)])); setSaved(m); setForm(m); setError(null); }
@@ -419,8 +433,14 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
   const save = async (s: Section) => {
     const changes: Record<string, string | number> = {};
     for (const x of changedIn(s)) changes[x.key] = x.kind === "number" || x.kind === "check" || (x.kind === "select" && (x.key === "mfa_required" || x.key === "run_window_size")) ? Number(form[x.key] || 0) : form[x.key].trim();
-    try { await api.saveSettings(changes); onNotice("Saved " + Object.keys(changes).length + " setting" + (Object.keys(changes).length === 1 ? "" : "s") + " in " + s.title + "."); await load(); }
-    catch (e) { setError(message(e)); }
+    const done = async () => { onNotice("Saved " + Object.keys(changes).length + " setting" + (Object.keys(changes).length === 1 ? "" : "s") + " in " + s.title + "."); await load(); };
+    try { await api.saveSettings(changes); await done(); }
+    catch (e) {
+      // PL2: a change that weakens protection is confirmed with what it exposes and the person's password
+      const exp = exposuresOf(e);
+      if (exp) setGuard({ exposures: exp, run: async (c) => { await api.saveSettings(changes, c); await done(); } });
+      else setError(message(e));
+    }
   };
   const undo = (s: Section) => saved && setForm({ ...form, ...Object.fromEntries(settingsOf(s).map((x) => [x.key, saved[x.key]])) });
 
@@ -469,6 +489,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
         <div className="cc-set-text">
           {x.kind === "roles" || x.kind === "multi" || x.kind === "seg" ? <span className="cc-set-name">{marked(x.label, text)}</span> : <label htmlFor={id} className="cc-set-name">{marked(x.label, text)}</label>}
           {x.hint && <div id={hintId} className="cc-set-hint">{x.hint}</div>}
+          <button type="button" className="cc-link cc-set-hist" onClick={() => setHistoryOf(x)}>History<span className="st-sr"> of {x.label}</span></button>
         </div>
         <div className="cc-set-ctl">{control}{x.unit && <span className="cc-set-unit">{x.unit}</span>}{changed && <span className="cc-set-was">was {shown(x, saved![x.key] ?? "")}</span>}</div>
       </div>
@@ -491,10 +512,16 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
       <header className="cc-list-head">
         <PageTitle id="cc-settings-title" name="Settings" />
         <HelpButton topic={PAGE_HELP} /><PageIntro k="page:settings" />
-        <span className="cc-list-count">For everyone · each section saves on its own · every change goes to the Audit trail</span>
+        <span className="cc-list-count">Each section saves on its own</span>
         <span className="ov-fill" />
         <span className="cc-list-search"><TextInput type="search" aria-label="Search settings" placeholder="Find a setting" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+        <Button kind="secondary" onClick={() => exportSettings(api).catch((e) => setError(message(e)))}>Export settings</Button>
+        <Button kind="secondary" onClick={() => setImporting(true)}>Import settings…</Button>
       </header><PageTabs />
+      {guard && <GuardDialog g={guard} onClose={() => setGuard(null)} />}
+      {historyOf && <HistoryDialog api={api} name={historyOf.key} label={historyOf.label} show={(v) => shown(historyOf, v === null || v === undefined ? "" : String(v)) || "(empty)"}
+        onClose={() => setHistoryOf(null)} onChanged={(t) => { onNotice(t); load(); }} onGuard={setGuard} />}
+      {importing && <ImportDialog api={api} onClose={() => setImporting(false)} onDone={(t) => { onNotice(t); setImporting(false); load(); }} onGuard={setGuard} />}
       {error && <PageError text={error} />}
       {!saved && !error && <p className="cc-none" role="status">Loading…</p>}
       {saved && (text ? <div className="cc-set cc-set-full">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrPerson, CrUser, LicenseInfo, LicenseUsage, Runner } from "../api/cr";
-import { Button, HelpButton, TextArea, TextInput, type HelpTopic, PageError } from "../components";
+import type { CrApi, CrUser, LicenseInfo, LicenseUsage, Runner, SeatPerson } from "../api/cr";
+import { Button, HelpButton, Pager, Select, TextArea, TextInput, type HelpTopic, PageError, useListState, useRowsPerPage } from "../components";
 import { RefreshButton } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
@@ -14,6 +14,9 @@ import { csvCell } from "../components/csv";
  * row, seats in a panel beside the licence's facts, compact tables.
  * Review round 2 (1 Nov 2026): what each licence type allows on hover (so Seats fits beside the licence at 1366 px),
  * taking a seat back asks first, and installing over an installed licence asks first.
+ * Manage review PL6 (22 Dec 2026): Allocation's people are searched, filtered, sorted and paged by the server (it read at
+ * most 1000 people and left out disabled holders); disabled people and seats under names no longer here show with a tag,
+ * and seats are given or taken back for the people ticked, each reported.
  */
 type Tab = "overview" | "allocation" | "usage";
 const TYPES: [string, string, "user" | "device", string][] = [
@@ -45,6 +48,10 @@ const HELP: HelpTopic = { title: "Licenses", about: "The licence of this One Com
       + "Giving a seat is one click; taking one back asks first. It needs the Manage users and roles permission." },
     { name: "Usage", text: "Seats in use each day over the last 90 days, and each holder's last activity, so idle seats can be taken back." },
     { name: "Search people and runners", text: "On Allocation: finds a person by user name or display name, or a runner by name or computer name." },
+    { name: "Seat and Status filters", text: "On Allocation: show people with a seat of one type, with any seat or with none, and enabled, disabled or "
+      + "no longer here (a seat still held under a user name that was deleted or renamed). Disabled holders still take a seat." },
+    { name: "Give seat / Take back", text: "On Allocation: tick people, choose the licence type and press Give seat or Take back…; each person's result "
+      + "is listed. Giving stops at the seats left." },
     { name: "No seats left", text: "When every seat of a type is in use, the empty tick boxes are greyed out. Take back an idle seat or extend the licence." },
     { name: "Install id", text: "The id of this One CommandCenter. Send it with a licence request; a licence issued for it works only here." },
   ] };
@@ -78,7 +85,7 @@ export function Licenses({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const [lic, setLic] = useState<LicenseInfo | null>(null);
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [usage, setUsage] = useState<LicenseUsage | null>(null);
-  const [people, setPeople] = useState<CrPerson[]>([]);
+  const [rev, setRev] = useState(0);   // the people list reads again after each change
   const [runners, setRunners] = useState<Runner[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [takeBack, setTakeBack] = useState<{ type: string; principal: string; name: string } | null>(null);   // asked first
@@ -87,11 +94,10 @@ export function Licenses({ api, user, onNotice }: { api: CrApi; user: CrUser; on
 
   const load = useCallback(async () => {
     try {
-      const [l, a, u, p, d] = await Promise.all([api.license(), api.licenseAssignments(), api.licenseUsage(90).catch(() => null),
-        canAssign ? api.users().catch(() => []) : Promise.resolve([]), api.devices().catch(() => [])]);
-      setLic(l); setHeld(new Set(a.map((x) => x.principal_type + "|" + x.principal + "|" + x.license_type))); setUsage(u); setPeople(p.filter((x) => x.enabled)); setRunners(d); setError(null);
+      const [l, a, u, d] = await Promise.all([api.license(), api.licenseAssignments(), api.licenseUsage(90).catch(() => null), api.devices().catch(() => [])]);
+      setLic(l); setHeld(new Set(a.map((x) => x.principal_type + "|" + x.principal + "|" + x.license_type))); setUsage(u); setRunners(d); setError(null); setRev((n) => n + 1);
     } catch (e) { setError(message(e)); }
-  }, [api, canAssign]);
+  }, [api]);
   useEffect(() => { load(); }, [load]);
 
   const assign = (type: string, principal: string, on: boolean) => api.assignSeat(type, principal, on)
@@ -174,7 +180,8 @@ export function Licenses({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         </div>
       </>}
 
-      {lic && tab === "allocation" && <Allocation people={people} runners={runners} held={held} seats={seats} canAssign={canAssign} onAssign={change} />}
+      {lic && tab === "allocation" && <Allocation api={api} rev={rev} runners={runners} held={held} seats={seats} canAssign={canAssign} onAssign={change}
+        onBulk={(t) => { onNotice(t); load(); }} onError={setError} />}
 
       {lic && tab === "usage" && (usage ? <Usage usage={usage} canAssign={canAssign} onTakeBack={(type, principal, name) => change(type, principal, false, name)} onNotice={onNotice} />
         : <p className="st-muted">Usage is not available.</p>)}
@@ -203,39 +210,96 @@ function InstallLicense({ api, current, onInstalled }: { api: CrApi; current: Li
   );
 }
 
-/** Seats to people (Developer, Citizen Developer, Attended Runner) and to runners (Unattended Runner). */
-function Allocation({ people, runners, held, seats, canAssign, onAssign }: { people: CrPerson[]; runners: Runner[]; held: Set<string>;
-  seats: Record<string, { total: number; used: number }>; canAssign: boolean; onAssign: (type: string, principal: string, on: boolean, name?: string) => void }) {
-  const [q, setQ] = useState("");
-  const text = q.trim().toLowerCase();
-  const ps = people.filter((p) => !text || (p.username + " " + (p.display_name ?? "")).toLowerCase().includes(text));
+const PERSON_TYPES = TYPES.filter(([, , k]) => k === "user");
+const STATE_TAG: Record<string, string> = { disabled: "disabled", missing: "no longer here" };
+
+/**
+ * Seats to people (Developer, Citizen Developer, Attended Runner) and to runners (Unattended Runner). People are paged by
+ * the server (filters in the address: #/licenses?q=&seat=&state=&sort=&page=); runners are few and listed whole.
+ */
+function Allocation({ api, rev, runners, held, seats, canAssign, onAssign, onBulk, onError }: { api: CrApi; rev: number; runners: Runner[]; held: Set<string>;
+  seats: Record<string, { total: number; used: number }>; canAssign: boolean; onAssign: (type: string, principal: string, on: boolean, name?: string) => void;
+  onBulk: (notice: string) => void; onError: (e: string | null) => void }) {
+  const filters = useListState({ page: "licenses", keys: ["q", "seat", "state", "sort", "page"], text: ["q"] });
+  const f = filters.values;
+  const [size, setSize] = useRowsPerPage("license-people", 50);
+  const [rows, setRows] = useState<SeatPerson[] | null>(null);
+  const [counts, setCounts] = useState<{ total: number; all: number; disabled: number; missing: number }>({ total: 0, all: 0, disabled: 0, missing: 0 });
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkType, setBulkType] = useState(PERSON_TYPES[0][0]);
+  const [askBulk, setAskBulk] = useState(false);   // taking seats back from many asks first
+  const [results, setResults] = useState<{ principal: string; status: string; error?: string }[] | null>(null);
+  const params = { q: (f.q ?? "").trim(), seat: f.seat ?? "", state: f.state ?? "", sort: f.sort ?? "", offset: String((filters.page - 1) * size), limit: String(size) };
+  const paramKey = JSON.stringify(params);
+  const read = useCallback(() => api.seatPeoplePage(JSON.parse(paramKey)).then((r) => {
+    const p = r.people ?? [];
+    setRows(p); setSelected((x) => x.filter((n) => p.some((y) => y.username === n)));
+    setCounts({ total: r.total ?? p.length, all: r.all ?? p.length, disabled: r.disabled_holders ?? 0, missing: r.missing_holders ?? 0 });
+  }, (e) => { setRows([]); onError(message(e)); }), [api, paramKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!params.q) { read(); return; } const t = setTimeout(read, 250); return () => clearTimeout(t); }, [read, rev]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const text = (f.q ?? "").trim().toLowerCase();
   const rs = runners.filter((r) => !text || (r.name + " " + (r.hostname ?? "")).toLowerCase().includes(text));
   const full = (t: string) => !!seats[t] && seats[t].total >= 0 && seats[t].used >= seats[t].total;
-  const box = (type: string, kind: "user" | "device", principal: string, label: string) => {
-    const on = held.has(kind + "|" + principal + "|" + type);
-    return <input type="checkbox" aria-label={typeName(type) + " seat for " + label} checked={on} disabled={!canAssign || (!on && full(type))}
+  const box = (type: string, kind: "user" | "device", principal: string, label: string, on: boolean) =>
+    <input type="checkbox" aria-label={typeName(type) + " seat for " + label} checked={on} disabled={!canAssign || (!on && (full(type) || kind === "user" && rows?.find((p) => p.username === principal)?.state === "missing"))}
       title={!on && full(type) ? "No seats left" : undefined} onChange={(e) => onAssign(type, principal, e.target.checked, label)} />;
-  };
   const runnerTypes = TYPES.filter(([t, , k]) => k === "device" && (t === "unattended_runner" || (seats[t]?.total ?? 0) > 0 || (seats[t]?.used ?? 0) > 0));
+  const bulk = (on: boolean) => { setAskBulk(false); api.seatsBulk(bulkType, selected, on).then((r) => {
+    setResults(r.failed ? r.results.filter((x) => x.status === "failed") : null); setSelected([]);
+    onBulk((on ? "Gave " : "Took back ") + r.changed + " " + typeName(bulkType) + " seat" + (r.changed === 1 ? "" : "s") + (r.failed ? "; " + r.failed + " could not be changed" : "") + ".");
+  }, (e) => onError(message(e))); };
+  const sortHead = (label: string, k: string) => { const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
+    return <th key={k} scope="col" aria-sort={on ? (desc ? "descending" : "ascending") : "none"}><button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined}
+      title={"Sort by " + label.toLowerCase()} onClick={() => filters.set({ sort: on && !desc ? "-" + k : on ? "" : k })}>{label}</button></th>; };
+  const page = rows ?? [];
   return (
     <>
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput type="search" aria-label="Search people and runners" placeholder="Search people and runners" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+          <span className="cc-list-search"><TextInput type="search" aria-label="Search people and runners" placeholder="Search people and runners" value={f.q ?? ""} onChange={(e) => filters.set({ q: e.target.value })} /></span>
+          <span className="cc-chip"><Select aria-label="Seat" value={f.seat ?? ""} onChange={(e) => filters.set({ seat: e.target.value })}
+            options={[{ value: "", label: "Any or no seat" }, { value: "any", label: "Holds a seat" }, { value: "none", label: "Holds no seat" }, ...PERSON_TYPES.map(([t, l]) => ({ value: t, label: "Holds " + l }))]} /></span>
+          <span className="cc-chip"><Select aria-label="Status" value={f.state ?? ""} onChange={(e) => filters.set({ state: e.target.value })}
+            options={[{ value: "", label: "Every status" }, { value: "enabled", label: "Enabled" }, { value: "disabled", label: "Disabled" }, { value: "missing", label: "No longer here" }]} /></span>
+          {(f.q || f.seat || f.state) && <Button kind="plain" onClick={() => filters.reset(["sort"])}>Clear filters</Button>}
         </div>
       </div>
       <section className="ov-panel" aria-labelledby="cc-lic-people">
-        <div className="ov-ph"><h2 id="cc-lic-people">People</h2><span className="ov-cnt">{ps.length}</span></div>
+        <div className="ov-ph"><h2 id="cc-lic-people">People</h2><span className="ov-cnt">{counts.total}</span>
+          {(counts.disabled > 0 || counts.missing > 0) && <span className="cc-none">{[counts.disabled ? counts.disabled + " disabled " + (counts.disabled === 1 ? "person holds" : "people hold") + " seats" : "",
+            counts.missing ? counts.missing + " seat holder" + (counts.missing === 1 ? " is" : "s are") + " no longer here" : ""].filter(Boolean).join(" · ")}</span>}</div>
+        {canAssign && selected.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Seats for the people selected">
+          <span>{selected.length} selected</span>
+          <Select aria-label="Licence type for the people selected" value={bulkType} onChange={(e) => setBulkType(e.target.value)} options={PERSON_TYPES.map(([t, l]) => ({ value: t, label: l }))} />
+          {askBulk ? <><span>Take back the {typeName(bulkType)} seat from {selected.length} {selected.length === 1 ? "person" : "people"}? {LOSES[bulkType]}.</span>
+            <Button kind="danger" onClick={() => bulk(false)}>Take back</Button><Button kind="plain" onClick={() => setAskBulk(false)}>Cancel</Button></>
+            : <><Button kind="secondary" onClick={() => bulk(true)}>Give seat</Button><Button kind="secondary" onClick={() => setAskBulk(true)}>Take back…</Button>
+              <Button kind="plain" onClick={() => setSelected([])}>Clear selection</Button></>}
+        </div>}
+        {results && <div className="cc-list-bulk" role="status"><span>Not changed: {results.map((x) => x.principal + (x.error ? " (" + x.error + ")" : "")).join(" · ")}</span>
+          <Button kind="plain" onClick={() => setResults(null)}>Close</Button></div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="People seats">
-            <thead><tr><th scope="col">Person</th>{TYPES.filter(([, , k]) => k === "user").map(([t, l]) => <th key={t} scope="col">{l}{seats[t] && seats[t].total >= 0 ? " (" + seats[t].used + "/" + seats[t].total + ")" : ""}</th>)}</tr></thead>
+            <thead><tr>{canAssign && <th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((p) => selected.includes(p.username))}
+              onChange={(e) => setSelected(e.target.checked ? page.map((p) => p.username) : [])} /></th>}
+              {sortHead("Person", "name")}
+              {PERSON_TYPES.map(([t, l]) => <th key={t} scope="col">{l}{seats[t] && seats[t].total >= 0 ? " (" + seats[t].used + "/" + seats[t].total + ")" : ""}</th>)}
+              {sortHead("Seats held", "seats")}</tr></thead>
             <tbody>
-              {ps.map((p) => <tr key={p.username} className="is-static"><td><strong>{p.display_name || p.username}</strong>{p.display_name && p.display_name !== p.username && <span className="cc-none"> ({p.username})</span>}</td>
-                {TYPES.filter(([, , k]) => k === "user").map(([t]) => <td key={t}>{box(t, "user", p.username, p.username)}</td>)}</tr>)}
-              {!ps.length && <tr className="is-static"><td colSpan={4} className="cc-none">{people.length ? "No people match." : "Only people who manage users see this list."}</td></tr>}
+              {page.map((p) => <tr key={p.username} className={"is-static" + (selected.includes(p.username) ? " is-selected" : "")}>
+                {canAssign && <td className="cc-check"><input type="checkbox" aria-label={"Select " + p.name} checked={selected.includes(p.username)}
+                  onChange={(e) => setSelected(e.target.checked ? [...selected, p.username] : selected.filter((x) => x !== p.username))} /></td>}
+                <td><strong>{p.name}</strong>{p.name !== p.username && <span className="cc-none"> ({p.username})</span>}
+                  {STATE_TAG[p.state] && <span className={"cc-pill is-" + (p.state === "missing" ? "failed" : "disabled") + " cc-pill-inline"}>{STATE_TAG[p.state]}</span>}</td>
+                {PERSON_TYPES.map(([t]) => <td key={t}>{box(t, "user", p.username, p.username, p.seats.includes(t))}</td>)}
+                <td>{p.seats.length}</td></tr>)}
+              {rows && !page.length && <tr className="is-static"><td colSpan={PERSON_TYPES.length + 3} className="cc-none">{counts.all ? "No people match." : "No people yet."}</td></tr>}
+              {!rows && <tr className="is-static"><td colSpan={PERSON_TYPES.length + 3} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
+        {rows && <Pager total={counts.total} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
       </section>
       <section className="ov-panel" aria-labelledby="cc-lic-runners">
         <div className="ov-ph"><h2 id="cc-lic-runners">Runner machines</h2><span className="ov-cnt">{rs.length}</span></div>
@@ -244,7 +308,7 @@ function Allocation({ people, runners, held, seats, canAssign, onAssign }: { peo
             <thead><tr><th scope="col">Runner</th><th scope="col">Status</th>
               {runnerTypes.map(([t, name]) => <th key={t} scope="col">{name}{seats[t] && seats[t].total >= 0 ? " (" + seats[t].used + "/" + seats[t].total + ")" : ""}</th>)}</tr></thead>
             <tbody>
-              {rs.map((r) => <tr key={r.id} className="is-static"><td><strong>{r.name}</strong></td><td>{r.status}</td>{runnerTypes.map(([t]) => <td key={t}>{box(t, "device", r.id, r.name)}</td>)}</tr>)}
+              {rs.map((r) => <tr key={r.id} className="is-static"><td><strong>{r.name}</strong></td><td>{r.status}</td>{runnerTypes.map(([t]) => <td key={t}>{box(t, "device", r.id, r.name, held.has("device|" + r.id + "|" + t))}</td>)}</tr>)}
               {!rs.length && <tr className="is-static"><td colSpan={2 + runnerTypes.length} className="cc-none">No runners.</td></tr>}
             </tbody>
           </table>

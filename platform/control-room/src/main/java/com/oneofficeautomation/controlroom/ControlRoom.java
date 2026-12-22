@@ -104,10 +104,16 @@ public final class ControlRoom {
     public final EnvironmentLocks locks;
     /** The AI gateway (/api/ai/v1, ADR-002, 4.0): model calls from other services, through Model connections and aliases. */
     public final AiGateway aiGateway;
+    /** Manage review (CN1, CN2, CN6, CN7): the rules of model connections and model names. */
+    public final ConnectionRules connectionRules;
+    /** Manage review (CN4, CN5, CN10, SD2-SD5, SD7, SD9): app connections and shared values. */
+    public final SharedData sharedData;
     /** Long-running agents (G36): suspended runs, what they wait for, callback URLs. */
     public final RunWaits runWaits;
     /** Run review X2: who may start runs as another person. */
     public final com.oneofficeautomation.controlroom.runs.RunAsGrants runAsGrants = new com.oneofficeautomation.controlroom.runs.RunAsGrants(this);
+    /** Manage review, People (22 Dec 2026): who may act on whom, the last administrator, the Users list, import and bulk changes. */
+    public final People people = new People(this);
     /** Auto-scaling runner pools (G52). */
     /** Event subscriptions (gap G38): events posted to receivers as they happen. */
     public final EventSubscriptions events;
@@ -186,6 +192,8 @@ public final class ControlRoom {
         this.myAccount = new MyAccount(this);
         this.locks = new EnvironmentLocks(this);
         this.aiGateway = new AiGateway(this);
+        this.connectionRules = new ConnectionRules(this);
+        this.sharedData = new SharedData(this);
         this.runWaits = new RunWaits(this);
         this.events = new EventSubscriptions(this);
         this.metrics = new Metrics(this);
@@ -288,7 +296,9 @@ public final class ControlRoom {
     public boolean allowed(String role, String permission) {
         if (roleSwitchedOff(role)) return false;
         Set<String> custom = customRoles.get(role);
-        return custom != null ? custom.contains(permission) : Rbac.allowed(role, permission);
+        if (custom != null ? custom.contains(permission) : Rbac.allowed(role, permission)) return true;
+        // manage review P11: "Manage users" still gives each of the permissions it was split into
+        return People.PARTS.contains(permission) && (custom != null ? custom.contains(People.UMBRELLA) : Rbac.allowed(role, People.UMBRELLA));
     }
 
     /** Every permission any of the person's roles grants. */
@@ -300,7 +310,7 @@ public final class ControlRoom {
 
     public List<String> permissionsOf(String role) {
         Set<String> custom = customRoles.get(role);
-        return custom != null ? new ArrayList<>(new TreeSet<>(custom)) : Rbac.permissions(role);
+        return custom != null ? new ArrayList<>(People.expand(custom)) : Rbac.permissions(role);
     }
 
     public boolean roleExists(String role) { return Rbac.ROLES.contains(role) || customRoles.containsKey(role); }
@@ -425,9 +435,18 @@ public final class ControlRoom {
         }
         if (!Boolean.TRUE.equals(r.get("enabled"))) { audit.record((String) r.get("username"), "auth.login", "user", (String) r.get("username"), Map.of("via", "ldap", "why", "disabled"), "failed", ip);
             throw new OoaException("CR.USER_DISABLED", "This account is disabled", "Contact your One CommandCenter administrator."); }
-        if (!role.equals(r.get("role"))) audit.record((String) r.get("username"), "user.role", "user", (String) r.get("username"), Map.of("from", String.valueOf(r.get("role")), "to", role, "via", "ldap groups"), "ok", ip);
-        db.update("UPDATE users SET directory = 'ldap', external_id = ?, role = ?, display_name = ?, email = ?, first_name = ?, last_name = ?, must_change = FALSE WHERE id = ?",
-                p.dn(), role, display, p.email(), p.firstName(), p.lastName(), r.get("id"));
+        Map<String, Object> known0 = r;
+        String role0 = role;
+        db.tx(() -> {   // manage review P3: the directory's groups never take the role from the last enabled administrator
+            String give = role0;
+            if ("admin".equals(known0.get("role")) && !role0.equals("admin") && people.lastAdmin((String) known0.get("id"))) {
+                give = "admin";
+                audit.record((String) known0.get("username"), "user.role", "user", (String) known0.get("username"), Map.of("to", role0, "via", "ldap groups", "why", "kept: the last enabled administrator"), "refused", ip);
+            } else if (!role0.equals(known0.get("role"))) audit.record((String) known0.get("username"), "user.role", "user", (String) known0.get("username"), Map.of("from", String.valueOf(known0.get("role")), "to", role0, "via", "ldap groups"), "ok", ip);
+            db.update("UPDATE users SET directory = 'ldap', external_id = ?, role = ?, display_name = ?, email = ?, first_name = ?, last_name = ?, must_change = FALSE WHERE id = ?",
+                    p.dn(), give, display, p.email(), p.firstName(), p.lastName(), known0.get("id"));
+            return null;
+        });
         return passwordAccepted(db.one("SELECT * FROM users WHERE id = ?", r.get("id")), code, ip, Map.of("via", "ldap"));
     }
 
@@ -581,8 +600,16 @@ public final class ControlRoom {
         if (!Boolean.TRUE.equals(r.get("enabled"))) { audit.record((String) r.get("username"), "auth.sso", "user", (String) r.get("username"), "disabled", "failed", ip); throw new OoaException("CR.USER_DISABLED", "This account is disabled", "Contact your administrator."); }
         // the identity provider's groups decide the role (when the mapping gives one)
         if (mapped != null && !mapped.equals(r.get("role"))) {
-            db.update("UPDATE users SET role = ? WHERE id = ?", mapped, r.get("id"));
-            audit.record((String) r.get("username"), "user.role", "user", (String) r.get("username"), Map.of("from", String.valueOf(r.get("role")), "to", mapped, "via", "sso groups"), "ok", ip);
+            Map<String, Object> was = r;
+            db.tx(() -> {   // manage review P3: never the last enabled administrator's role
+                if ("admin".equals(was.get("role")) && people.lastAdmin((String) was.get("id"))) {
+                    audit.record((String) was.get("username"), "user.role", "user", (String) was.get("username"), Map.of("to", mapped, "via", "sso groups", "why", "kept: the last enabled administrator"), "refused", ip);
+                    return null;
+                }
+                db.update("UPDATE users SET role = ? WHERE id = ?", mapped, was.get("id"));
+                audit.record((String) was.get("username"), "user.role", "user", (String) was.get("username"), Map.of("from", String.valueOf(was.get("role")), "to", mapped, "via", "sso groups"), "ok", ip);
+                return null;
+            });
         }
         // A person signing in through the identity provider never needs the local first-time password change.
         db.update("UPDATE users SET must_change = FALSE WHERE id = ?", r.get("id"));
@@ -748,16 +775,21 @@ public final class ControlRoom {
     }
 
     public List<Map<String, Object>> users(User by) {
-        require(by, "users.manage", "manage users");
+        people.requireListPeople(by);
         return db.query("SELECT id, username, display_name, first_name, last_name, description, email, role, enabled, must_change, last_login, created, locked_until, mfa_enabled FROM users ORDER BY username");
     }
 
-    /** One user with their teams and default runner (by id or user name). */
+    /** One user with their teams and default runner (by id or user name); manage review P6/P1: where the account comes from, and whether the caller may act on them. */
     public Map<String, Object> userDetail(User by, String idOrName) {
-        require(by, "users.manage", "manage users");
-        Map<String, Object> u = db.one("SELECT id, username, display_name, first_name, last_name, description, email, role, enabled, must_change, last_login, created, locked_until, mfa_enabled FROM users WHERE id = ? OR username = ?", idOrName, idOrName);
+        people.requireListPeople(by);
+        Map<String, Object> u = db.one("SELECT id, username, display_name, first_name, last_name, description, email, role, enabled, must_change, last_login, created, locked_until, mfa_enabled, directory, sso_subject FROM users WHERE id = ? OR username = ?", idOrName, idOrName);
         if (u == null) throw notFound("User");
         Map<String, Object> m = new LinkedHashMap<>(u);
+        m.remove("sso_subject");
+        m.put("source", People.source(u));
+        boolean mayAct = true;
+        try { people.requireMayActOn(by, u, "change them"); } catch (OoaException e) { mayAct = false; }
+        m.put("may_act", mayAct);
         m.put("roles", rolesOf((String) u.get("username"), (String) u.get("role")));
         m.put("further_roles", extraRoles.getOrDefault((String) u.get("username"), List.of()));
         m.put("teams", teams.teamsOf((String) u.get("username")));
@@ -794,22 +826,27 @@ public final class ControlRoom {
 
     /** Run review part 2 (A7, M7): what stops working if this person is disabled, for the Users page to show first. */
     public Map<String, Object> userOwns(User by, String idOrName) {
-        require(by, "users.manage", "manage users");
+        people.requireListPeople(by);
         Map<String, Object> u = db.one("SELECT username FROM users WHERE id = ? OR username = ?", idOrName, idOrName);
         if (u == null) throw notFound("User");
         return Map.of("owns", ownedBy((String) u.get("username")));
     }
 
     public void deleteUser(User by, String idOrName, String ip) {
-        require(by, "users.manage", "manage users");
-        Map<String, Object> u = db.one("SELECT id, username FROM users WHERE id = ? OR username = ?", idOrName, idOrName);
+        require(by, People.DELETE, "delete users");
+        Map<String, Object> u = db.one("SELECT id, username, role FROM users WHERE id = ? OR username = ?", idOrName, idOrName);
         if (u == null) throw notFound("User");
         String name = (String) u.get("username");
-        if (name.equals(by.username())) throw new OoaException("CR.BAD_INPUT", "You cannot delete yourself");
+        if (name.equals(by.username())) throw new OoaException("CR.BAD_INPUT", "You cannot delete yourself", "Ask another administrator to delete your account.");
+        people.requireMayActOn(by, u, "delete them");   // manage review P1
         List<String> owned = ownedBy(name);
         if (!owned.isEmpty()) throw new OoaException("CR.IN_USE", name + " still owns " + String.join(", ", owned), "Hand those to someone else first, or disable the user instead.", false, Map.of("owns", owned));
         String p = "user:" + name;
         db.tx(() -> {
+            people.keepAnAdmin((String) u.get("id"));   // manage review P3: never the last enabled administrator
+            // manage review P4: who may run as them, and whom they may run as, go with them (a new account of the same name gets none of it)
+            db.update("DELETE FROM run_as_grants WHERE run_as = ? OR principal = ?", name, p);
+            db.update("DELETE FROM license_assignments WHERE principal_type = 'user' AND principal = ?", name);
             db.update("DELETE FROM sessions WHERE user_id = ?", u.get("id"));
             db.update("DELETE FROM api_keys WHERE user_id = ?", u.get("id"));
             db.update("DELETE FROM user_devices WHERE username = ?", name);
@@ -832,26 +869,27 @@ public final class ControlRoom {
         audit.record(by.username(), "user.delete", "user", name, null, "ok", ip);
     }
 
-    /** Users filtered by text, role and enabled, with paging and the total. */
-    public Map<String, Object> usersPage(User by, Map<String, String> q) {
-        List<Map<String, Object>> all = new ArrayList<>();
-        for (Map<String, Object> u : users(by)) { Map<String, Object> m = new LinkedHashMap<>(u); m.put("roles", rolesOf((String) u.get("username"), (String) u.get("role"))); all.add(m); }
-        String text = q.getOrDefault("q", "").toLowerCase(Locale.ROOT);
-        List<Map<String, Object>> f = all.stream().filter(u -> (text.isEmpty() || (u.get("username") + " " + u.get("display_name") + " " + u.get("first_name") + " " + u.get("last_name")).toLowerCase(Locale.ROOT).contains(text))
-                && (q.get("role") == null || q.get("role").isBlank() || ((List<?>) u.get("roles")).contains(q.get("role")))
-                && (q.get("enabled") == null || q.get("enabled").isBlank() || String.valueOf(u.get("enabled")).equals(q.get("enabled")))).toList();
-        return page("users", f, q);
-    }
+    /** Users searched, filtered, sorted and paged on the server, with the total (manage review P9: People.usersPage). */
+    public Map<String, Object> usersPage(User by, Map<String, String> q) { return people.usersPage(by, q); }
 
     static Map<String, Object> page(String key, List<Map<String, Object>> rows, Map<String, String> q) {
         int offset = Math.max(0, intOr(q.get("offset"), 0)), limit = Math.max(1, Math.min(1000, intOr(q.get("limit"), 1000)));
         return Map.of(key, rows.subList(Math.min(offset, rows.size()), Math.min(rows.size(), offset + limit)), "total", rows.size());
     }
 
+    /** Refuses a new name that is taken, in any case ("Finance" and "finance" would be read as one). The query finds LOWER(name). */
+    void nameFree(String sql, String what, String name) {
+        Map<String, Object> taken = db.one(sql, name.toLowerCase(Locale.ROOT));
+        if (taken != null) throw new OoaException("CR.CONFLICT", "A " + what + " called '" + taken.values().iterator().next() + "' already exists", "Choose another name, or open the one that has it.");
+    }
+
     public Map<String, Object> createUser(User by, String username, String display, String role, String ip) {
-        require(by, "users.manage", "manage users");
+        require(by, People.CREATE, "create users");
         if (username == null || !username.matches("^[A-Za-z0-9_.@-]{3,80}$")) throw new OoaException("CR.BAD_INPUT", "User names use 3-80 letters, digits, . _ @ -");
+        if (role == null || role.isBlank()) throw new OoaException("CR.BAD_INPUT", "The user needs a role", "Give a built-in role, such as viewer, or one of your own roles.");
         requireAssignable(role);
+        people.requireMayAssign(by, role);   // manage review P1: admin only by administrators; other roles within your own permissions
+        nameFree("SELECT username FROM users WHERE LOWER(username) = ?", "user", username);
         String temp = Security.token(12);
         db.update("INSERT INTO users (id, username, display_name, password_hash, role, enabled, must_change, failed, created) VALUES (?,?,?,?,?,?,?,?,?)",
                 id("usr"), username, display == null || display.isBlank() ? username : display, Security.hashPassword(temp.toCharArray()), role, true, true, 0, now());
@@ -859,25 +897,34 @@ public final class ControlRoom {
         return Map.of("username", username, "temporary_password", temp);
     }
 
-    private long enabledAdmins() { return ((Number) db.one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND enabled = TRUE").get("n")).longValue(); }
-
     public void updateUser(User by, String userId, Map<String, Object> changes, String ip) {
-        require(by, "users.manage", "manage users");
+        require(by, People.EDIT, "change users");
         Map<String, Object> r = db.one("SELECT * FROM users WHERE id = ?", userId);
         if (r == null) throw notFound("User");
         boolean self = userId.equals(by.id());
+        if (changes.containsKey("enabled") && !(changes.get("enabled") instanceof Boolean))
+            throw new OoaException("CR.BAD_INPUT", "Whether the account is enabled is true or false", "Send enabled as true or false.");
+        people.requireMayActOn(by, r, "change them");   // manage review P1
+        boolean roleChange = changes.containsKey("role") && !String.valueOf(changes.get("role")).equals(r.get("role"));
+        boolean enabledChange = changes.containsKey("enabled") && Boolean.TRUE.equals(changes.get("enabled")) != Boolean.TRUE.equals(r.get("enabled"));
+        people.requireConsoleOwns(r, roleChange, enabledChange);   // manage review P6: the directory owns these for the people it provides
         db.tx(() -> {
             if (changes.containsKey("role")) {
                 String role = String.valueOf(changes.get("role"));
                 requireAssignable(role);
-                if (self && !role.equals("admin")) throw new OoaException("CR.BAD_INPUT", "You cannot remove your own administrator role");
-                if ("admin".equals(r.get("role")) && !role.equals("admin") && enabledAdmins() <= 1) throw new OoaException("CR.BAD_INPUT", "At least one enabled administrator is required");
+                if (self && !role.equals("admin") && "admin".equals(r.get("role"))) throw new OoaException("CR.BAD_INPUT", "You cannot remove your own administrator role", "Ask another administrator to change it.");
+                if (roleChange) {
+                    people.requireNotOwnRoles(by, (String) r.get("username"));
+                    people.requireMayAssign(by, role);
+                    if ("admin".equals(r.get("role"))) people.requireMayAssign(by, "admin");   // taking the administrator role away
+                    if (!role.equals("admin")) people.keepAnAdmin(userId);
+                }
                 db.update("UPDATE users SET role = ? WHERE id = ?", role, userId);
             }
             if (changes.containsKey("enabled")) {
                 boolean en = Boolean.TRUE.equals(changes.get("enabled"));
-                if (self && !en) throw new OoaException("CR.BAD_INPUT", "You cannot disable your own account");
-                if (!en && "admin".equals(r.get("role")) && enabledAdmins() <= 1) throw new OoaException("CR.BAD_INPUT", "At least one enabled administrator is required");
+                if (self && !en) throw new OoaException("CR.BAD_INPUT", "You cannot disable your own account", "Ask another administrator to disable it.");
+                if (!en) people.keepAnAdmin(userId);   // manage review P3: checked with every administrator's row locked
                 db.update("UPDATE users SET enabled = ? WHERE id = ?", en, userId);
                 if (!en) db.update("DELETE FROM sessions WHERE user_id = ?", userId);
             }
@@ -902,12 +949,16 @@ public final class ControlRoom {
             }
             if (changes.containsKey("further_roles")) {
                 // roles beyond the main one; administrator stays a main role, so admin counts stay exact
-                List<String> extra = new ArrayList<>();
+                List<String> extra = new ArrayList<>(), had = extraRoles.getOrDefault((String) r.get("username"), List.of());
                 for (String x : csv(changes.get("further_roles"))) {
                     requireAssignable(x);
-                    if (x.equals("admin")) throw new OoaException("CR.BAD_INPUT", "Administrator can only be a main role");
+                    if (x.equals("admin")) throw new OoaException("CR.BAD_INPUT", "Administrator can only be a main role", "Make it their main role instead.");
                     if (!extra.contains(x)) extra.add(x);
                 }
+                // manage review P1: not your own; only roles within your own permissions, given or taken away
+                if (!new HashSet<>(extra).equals(new HashSet<>(had))) people.requireNotOwnRoles(by, (String) r.get("username"));
+                for (String x : extra) if (!had.contains(x)) people.requireMayAssign(by, x);
+                for (String x : had) if (!extra.contains(x)) people.requireMayAssign(by, x);
                 db.update("DELETE FROM user_roles WHERE username = ?", r.get("username"));
                 for (String x : extra) db.update("INSERT INTO user_roles (username, role) VALUES (?,?)", r.get("username"), x);
             }
@@ -918,24 +969,10 @@ public final class ControlRoom {
     }
 
     /** Unlocks an account locked after failed sign-ins ; the password stays as it is. */
-    public void unlockUser(User by, String userId, String ip) {
-        require(by, "users.manage", "manage users");
-        Map<String, Object> r = db.one("SELECT username FROM users WHERE id = ?", userId);
-        if (r == null) throw notFound("User");
-        db.update("UPDATE users SET failed = 0, locked_until = NULL WHERE id = ?", userId);
-        audit.record(by.username(), "user.unlock", "user", (String) r.get("username"), null, "ok", ip);
-    }
+    public void unlockUser(User by, String userId, String ip) { people.unlock(by, userId, ip); }
 
-    public Map<String, Object> resetPassword(User by, String userId, String ip) {
-        require(by, "users.manage", "manage users");
-        Map<String, Object> r = db.one("SELECT username FROM users WHERE id = ?", userId);
-        if (r == null) throw notFound("User");
-        String temp = Security.token(12);
-        db.update("UPDATE users SET password_hash = ?, must_change = TRUE, failed = 0, locked_until = NULL WHERE id = ?", Security.hashPassword(temp.toCharArray()), userId);
-        db.update("DELETE FROM sessions WHERE user_id = ?", userId);
-        audit.record(by.username(), "user.reset_password", "user", (String) r.get("username"), null, "ok", ip);
-        return Map.of("temporary_password", temp);
-    }
+    /** Manage review P2: a reason is required, the person is told by e-mail, and someone with more rights than you needs an administrator. */
+    public Map<String, Object> resetPassword(User by, String userId, String reason, String ip) { return people.resetPassword(by, userId, reason, ip); }
 
     // ===================== repository =====================
 
@@ -1935,7 +1972,7 @@ public final class ControlRoom {
 
     /** Sets (or with null clears) the runner a user's runs go to by default. */
     public void setDefaultDevice(User by, String userId, String deviceId, String ip) {
-        require(by, "users.manage", "manage users");
+        require(by, People.EDIT, "change users");
         Map<String, Object> u = db.one("SELECT username FROM users WHERE id = ? OR username = ?", userId, userId);
         if (u == null) throw notFound("User");
         String name = (String) u.get("username");
@@ -2221,6 +2258,7 @@ public final class ControlRoom {
             job.put("mode", run.get("run_mode") == null ? "unattended" : run.get("run_mode"));
             job.put("model_connections", platform.connectionsForJob(rolesOf(String.valueOf(principal), role)));
             Map<String, Object> saved = new LinkedHashMap<>(mailAccounts.forJob());   // mail accounts, as the Email toolkit's connections (MA-4)
+            sharedData.markUsed(main, bundle);   // manage review CN10: when a run last used each app connection
         saved.putAll(connectionsForJob());                                     // a saved connection of the same name wins
             if (!saved.isEmpty()) job.put("connections", saved);
             if (!files.isEmpty()) job.put("files", files);
@@ -3193,6 +3231,7 @@ public final class ControlRoom {
         try { locks.sweep(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
         try { events.checkRunners(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
         try { audit.checkpointIfDue(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
+        try { vaultAdmin.care.tickIfDue(); } catch (RuntimeException ignored) { /* manage review V6/V8: retried at the next tick */ }
         try { backups.tickIfDue(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
         try { licensing.mailIfDue(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
     }
@@ -4826,6 +4865,7 @@ public final class ControlRoom {
         if (name == null || !NAME.matcher(name).matches()) throw new OoaException("CR.BAD_INPUT", com.oneofficeautomation.sdk.VaultNames.RULE, com.oneofficeautomation.sdk.VaultNames.fix());
         List<String> cons = csv(consumers);
         for (String c : cons) teams.checkPrincipal(c);
+        nameFree("SELECT name FROM lockers WHERE LOWER(name) = ?", "vault folder", name);
         db.update("INSERT INTO lockers (name, description, owners, consumers, created_by) VALUES (?,?,?,?,?)", name, description, by.username(), String.join(",", cons), by.username());
         audit.record(by.username(), "locker.create", "locker", name, Map.of("consumers", cons), "ok", ip);
     }
@@ -4886,6 +4926,7 @@ public final class ControlRoom {
             });
         }
         audit.record(by.username(), "credential.set", "credential", ref, null, "ok", ip);
+        if (!db.afterSave(() -> vaultAdmin.care.valueChanged(by, locker, name, attribute))) vaultAdmin.care.valueChanged(by, locker, name, attribute);   // manage review V8: the owner is told when someone else changes it
     }
 
     public void deleteCredential(User by, String locker, String name, String attribute, String ip) {
@@ -4909,6 +4950,7 @@ public final class ControlRoom {
             audit.record(by.username(), "credential.read", "credential", ref, Map.of("purpose", purpose), "denied", null);
             throw new OoaException("VAULT.DENIED", "You may not use vault folder '" + p[0] + "'", "Ask the vault folder owner to add you as a consumer.");
         }
+        vaultAdmin.care.checkUsable(p[0], p[1], by.username(), ref, Map.of("purpose", purpose));   // manage review V8
         String v;
         if (l.get("external") != null) v = readExternal(l, p[1], p[2]);
         else if (vaultAdmin.userProvided(p[0], p[1], p[2])) {
@@ -4940,6 +4982,7 @@ public final class ControlRoom {
             audit.record(actor, "credential.read", "credential", ref, Map.of("run", runId), "denied", null);
             throw new OoaException("VAULT.DENIED", "'" + r.get("requested_by") + "' may not use vault folder '" + p[0] + "'", "Ask the vault folder owner to add the user or role as a consumer.");
         }
+        vaultAdmin.care.checkUsable(p[0], p[1], actor, ref, Map.of("run", runId));   // manage review V8: turned off, or expired when Settings refuses those
         if (l.get("external") != null) {
             // Linked to an external vault: same permission check and audit, value read live from the external vault.
             try {
@@ -4971,6 +5014,7 @@ public final class ControlRoom {
     @SuppressWarnings("unchecked")
     String readExternal(Map<String, Object> locker, String name, String attribute) {
         Map<String, Object> cfg = (Map<String, Object>) JsonLite.parse((String) locker.get("external"));
+        ExternalVaults.checkAllowed(cfg, String.valueOf(locker.get("name")), name);   // manage review V5: only the names or prefixes the folder allows
         String secret = locker.get("external_secret") == null ? null : vault.decrypt((String) locker.get("external_secret"), "external:" + locker.get("name"));
         return externalVaults.read(cfg, secret, name, attribute);
     }
@@ -4986,11 +5030,24 @@ public final class ControlRoom {
             return;
         }
         Map<String, Object> clean = ExternalVaults.validate(cfg);
+        @SuppressWarnings("unchecked") Map<String, Object> before = l.get("external") == null ? null : (Map<String, Object>) JsonLite.parse((String) l.get("external"));
+        boolean keep = secret == null || secret.isEmpty();
+        // manage review V4: the stored secret is never sent to a new place: a changed provider, address or sign-in name needs it typed again
+        List<String> moved = ExternalVaults.whereChanged(before, clean);
+        if (keep && l.get("external_secret") != null && !moved.isEmpty())
+            throw new OoaException("CR.BAD_INPUT", "Type the sign-in secret again: " + String.join(", ", moved) + " changed",
+                    "The stored secret is only kept for the same provider, address and sign-in name, so it is never sent to another server.");
         synchronized (vault) {
-            String ct = secret == null || secret.isEmpty() ? (String) l.get("external_secret") : vault.encrypt(secret, "external:" + locker);
+            String ct = keep ? (String) l.get("external_secret") : vault.encrypt(secret, "external:" + locker);
             db.update("UPDATE lockers SET external = ?, external_secret = ? WHERE name = ?", JsonLite.write(clean), ct, locker);
         }
-        audit.record(by.username(), "locker.link_external", "locker", locker, Map.of("provider", clean.get("provider")), "ok", ip);
+        Map<String, Object> det = new LinkedHashMap<>();
+        det.put("provider", clean.get("provider"));
+        if (before != null && !moved.isEmpty()) det.put("was", ExternalVaults.place(before));
+        det.put("now", ExternalVaults.place(clean));
+        det.put("secret", keep ? "kept" : "new");
+        if (clean.get("allowed") != null) det.put("allowed", clean.get("allowed"));
+        audit.record(by.username(), "locker.link_external", "locker", locker, det, "ok", ip);
     }
 
     /** Checks that a credential can be read from the linked external vault, without returning the value. */
@@ -5026,6 +5083,7 @@ public final class ControlRoom {
             m.put("changeable", Boolean.TRUE.equals(g.get("changeable")));
             if (Boolean.TRUE.equals(g.get("changeable")) && mine.containsKey((String) g.get("name"))) m.put("my_value", mine.get((String) g.get("name")));
             m.put("team_values", teams.getOrDefault((String) g.get("name"), List.of()));
+            if (m.get("description") == null) m.put("description", null);
             out.add(m);
         }
         return out;
@@ -5095,16 +5153,7 @@ public final class ControlRoom {
     /** Saved connections: a connector's address and other settings plus vault references for its secrets (never the secrets). */
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> connections(User by) {
-        require(by, "globals.view", "view saved connections");
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> c : db.query("SELECT * FROM connections ORDER BY name")) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("name", c.get("name")); m.put("package", c.get("package")); m.put("description", c.get("description"));
-            m.put("values", JsonLite.parse((String) c.get("json_values"))); m.put("credentials", JsonLite.parse((String) c.get("json_credentials")));
-            m.put("updated", c.get("updated")); m.put("updated_by", c.get("updated_by"));
-            out.add(m);
-        }
-        return out;
+        return sharedData.connections(by);   // manage review CN5: header values only for those who may change connections
     }
 
     /**
@@ -5185,37 +5234,11 @@ public final class ControlRoom {
     /** Creates or replaces a saved connection. Credentials are vault references (locker/credential/attribute). */
     @SuppressWarnings("unchecked")
     public void saveConnection(User by, String name, Map<String, Object> body, String ip) {
-        require(by, "globals.manage", "manage saved connections");
-        if (name == null || !name.matches("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$"))
-            throw new OoaException("CR.BAD_INPUT", "Connection names use letters, digits, spaces, _ . and - (up to 80)", "Example: ServiceNow production.");
-        String pkg = body.get("package") instanceof String s ? s.strip() : "";
-        if (!pkg.matches("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$")) throw new OoaException("CR.BAD_INPUT", "Choose the toolkit the connection is for", "Example: ooa.servicenow.");
-        Map<String, Object> values = body.get("values") instanceof Map<?, ?> v ? (Map<String, Object>) v : Map.of();
-        Map<String, Object> creds = body.get("credentials") instanceof Map<?, ?> v ? (Map<String, Object>) v : Map.of();
-        for (var e : values.entrySet()) {
-            // R2 (batch 8): a web connection's headers are name to text
-            if (e.getKey().equals("headers") && e.getValue() instanceof Map<?, ?> h && h.values().stream().allMatch(x -> x instanceof String || x instanceof Number || x instanceof Boolean)) continue;
-            if (e.getValue() instanceof Map || e.getValue() instanceof List) throw new OoaException("CR.BAD_INPUT", "Setting '" + e.getKey() + "' must be text, a number or true/false");
-        }
-        for (var e : creds.entrySet())
-            if (!(e.getValue() instanceof String ref) || !ref.matches("^[^/]{1,120}/[^/]{1,120}/[^/]{1,120}$"))
-                throw new OoaException("CR.BAD_INPUT", "Credential '" + e.getKey() + "' must be a vault reference folder/credential/attribute", "Pick it from Credential vault.");
-        String desc = body.get("description") instanceof String d ? d.strip() : null;
-        String jv = JsonLite.write(values), jc = JsonLite.write(creds);
-        db.tx(() -> {
-            if (db.update("UPDATE connections SET package = ?, description = ?, json_values = ?, json_credentials = ?, updated = ?, updated_by = ? WHERE name = ?",
-                    pkg, desc, jv, jc, now(), by.username(), name) == 0)
-                db.update("INSERT INTO connections (name, package, description, json_values, json_credentials, updated, updated_by) VALUES (?,?,?,?,?,?,?)",
-                        name, pkg, desc, jv, jc, now(), by.username());
-            return null;
-        });
-        audit.record(by.username(), "connection.save", "connection", name, Map.of("package", pkg), "ok", ip);
+        sharedData.saveConnection(by, name, body, ip);   // manage review CN4, CN5, SD5
     }
 
     public void deleteConnection(User by, String name, String ip) {
-        require(by, "globals.manage", "manage saved connections");
-        if (db.update("DELETE FROM connections WHERE name = ?", name) == 0) throw new OoaException("CR.NOT_FOUND", "No saved connection '" + name + "'", "Check the connection's name in Manage > Shared data > Saved connections.");
-        audit.record(by.username(), "connection.delete", "connection", name, null, "ok", ip);
+        sharedData.deleteConnection(by, name, ip);   // manage review SD4, SD5
     }
 
     /** What a job carries: every connection by name (vault references only; the runner fetches secrets as the run's user). */
@@ -5241,47 +5264,11 @@ public final class ControlRoom {
      * team and personal values; changing it removes team and personal values that no longer fit.
      */
     public void setGlobal(User by, String name, Object value, Boolean changeable, String type, String ip) {
-        require(by, "globals.manage", "manage shared values");
-        if (name == null || !name.matches("^[A-Za-z_][A-Za-z0-9_]{0,79}$")) throw new OoaException("CR.BAD_INPUT", "Shared value names use letters, digits and _ (not starting with a digit)");
-        if (type != null && !GLOBAL_TYPES.contains(type)) throw new OoaException("CR.BAD_INPUT", "The type is one of " + GLOBAL_TYPES);
-        Map<String, Object> existing = db.one("SELECT value_type FROM global_values WHERE name = ?", name);
-        String effective = type != null ? type : existing == null || existing.get("value_type") == null ? "any" : (String) existing.get("value_type");
-        String json = JsonLite.write(typedGlobal(name, effective, value));
-        db.tx(() -> {
-            if (db.update("UPDATE global_values SET json_value = ?, updated = ?, updated_by = ? WHERE name = ?", json, now(), by.username(), name) == 0)
-                db.update("INSERT INTO global_values (name, json_value, updated, updated_by) VALUES (?,?,?,?)", name, json, now(), by.username());
-            if (type != null) {
-                db.update("UPDATE global_values SET value_type = ? WHERE name = ?", type, name);
-                // personal and team values that no longer fit the type are dropped (constant statements, one pair per table)
-                for (String[] sql : new String[][]{
-                        {"SELECT json_value FROM user_global_values WHERE name = ?", "DELETE FROM user_global_values WHERE name = ? AND json_value = ?"},
-                        {"SELECT json_value FROM team_global_values WHERE name = ?", "DELETE FROM team_global_values WHERE name = ? AND json_value = ?"}})
-                    for (Map<String, Object> v : db.query(sql[0], name)) {
-                        try { typedGlobal(name, type, JsonLite.parse((String) v.get("json_value"))); }
-                        catch (OoaException misfit) { db.update(sql[1], name, v.get("json_value")); }
-                    }
-            }
-            if (changeable != null) {
-                db.update("UPDATE global_values SET changeable = ? WHERE name = ?", changeable, name);
-                if (!changeable) db.update("DELETE FROM user_global_values WHERE name = ?", name);
-            }
-            return null;
-        });
-        Map<String, Object> details = new LinkedHashMap<>();
-        if (changeable != null) details.put("changeable", changeable);
-        if (type != null) details.put("type", type);
-        audit.record(by.username(), "global.set", "global", name, details.isEmpty() ? null : details, "ok", ip);
+        sharedData.setGlobal(by, name, value, changeable, type, null, false, "upsert", ip);   // manage review SD2-SD5, SD7, SD9
     }
 
     public void deleteGlobal(User by, String name, String ip) {
-        require(by, "globals.manage", "manage shared values");
-        db.tx(() -> {
-            db.update("DELETE FROM user_global_values WHERE name = ?", name);
-            db.update("DELETE FROM team_global_values WHERE name = ?", name);
-            db.update("DELETE FROM global_values WHERE name = ?", name);
-            return null;
-        });
-        audit.record(by.username(), "global.delete", "global", name, null, "ok", ip);
+        sharedData.deleteGlobal(by, name, ip);   // manage review SD4, SD5
     }
 
     /** A person's own value of a changeable shared value; their runs use it. */
@@ -5338,8 +5325,11 @@ public final class ControlRoom {
         if ("hide".equals(f.get("checkpoints"))) { where.add("action <> ?"); p.add("audit.checkpoint"); }
         if (f.get("from") != null && !f.get("from").isBlank()) { where.add("ts >= ?"); p.add(instant(f.get("from"), false)); }
         if (f.get("to") != null && !f.get("to").isBlank()) { where.add("ts <= ?"); p.add(instant(f.get("to"), true)); }
+        // manage review AU3: an export pages by sequence number below a fixed top (records written meanwhile never shift it)
+        for (String[] k : new String[][] {{"top_seq", "seq <= ?"}, {"before_seq", "seq < ?"}, {"after_seq", "seq > ?"}})
+            if (f.get(k[0]) != null && f.get(k[0]).trim().matches("\\d{1,18}")) { where.add(k[1]); p.add(Long.parseLong(f.get(k[0]).trim())); }
         String w = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
-        long total = count("SELECT COUNT(*) AS n FROM audit" + w, p.toArray());
+        long total = "no".equals(f.get("total")) ? -1 : count("SELECT COUNT(*) AS n FROM audit" + w, p.toArray());
         String order = "oldest".equals(f.get("sort")) ? "ASC" : "DESC";
         List<Object> page = new ArrayList<>(p);
         page.add(Math.max(1, Math.min(1000, intOr(f.get("limit"), 100))));
@@ -5349,24 +5339,10 @@ public final class ControlRoom {
         return Map.of("records", rows, "total", total);
     }
 
-    /** The search as CSV (up to 50,000 records), for compliance exports. Exporting is itself recorded. */
-    @SuppressWarnings("unchecked")
+    /** The search as CSV (up to AuditExport.MAX records, from a fixed top), for compliance exports. Exporting is itself recorded. */
     public String auditCsv(User by, Map<String, String> f, String ip) {
-        Map<String, String> all = new HashMap<>(f);
-        StringBuilder sb = new StringBuilder(Platform.Csv.row(List.of("seq", "time", "actor", "action", "object_type", "object_id", "result", "ip", "details")));
-        int got = 0;
-        for (int off = 0; off < 50000; off += 1000) {
-            all.put("limit", "1000"); all.put("offset", String.valueOf(off));
-            List<Map<String, Object>> rows = (List<Map<String, Object>>) auditSearch(by, all).get("records");
-            for (Map<String, Object> r : rows) {
-                List<String> cells = new ArrayList<>();
-                for (String k : List.of("seq", "ts", "actor", "action", "object_type", "object_id", "result", "ip", "details")) cells.add(r.get(k) == null ? "" : String.valueOf(r.get(k)));
-                sb.append(Platform.Csv.row(cells));
-            }
-            got += rows.size();
-            if (rows.size() < 1000) break;
-        }
-        audit.record(by.username(), "audit.export", "audit", null, Map.of("records", got, "filters", f), "ok", ip);
+        StringBuilder sb = new StringBuilder();
+        try { AuditExport.write(this, by, f, AuditExport.plan(this, by, f), sb, ip); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
         return sb.toString();
     }
 

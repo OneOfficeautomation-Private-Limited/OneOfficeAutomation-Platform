@@ -75,6 +75,8 @@ public final class Templates {
     private volatile long cachedAt;
     private volatile String cachedFrom = "";
     private volatile OoaException cachedProblem;
+    /** When the catalogue in use was made (its signed created time; "" when unknown). */
+    private volatile String cachedCreated = "";
 
     public Templates(ControlRoom cr) { this(cr, () -> License.publicKey(License.VENDOR_PUBLIC_KEY)); }
     public Templates(ControlRoom cr, Supplier<PublicKey> key) { this.cr = cr; this.key = key; }
@@ -113,11 +115,14 @@ public final class Templates {
     }
 
     /** Makes a signed feed (the vendor's tool, ooa release templates). */
-    public static String makeFeed(String catalog, List<Map<String, Object>> templates, PrivateKey key) {
+    public static String makeFeed(String catalog, List<Map<String, Object>> templates, PrivateKey key) { return makeFeed(catalog, templates, key, Instant.now()); }
+
+    /** As above, made at a given time (the created time decides which of two catalogues is newer). */
+    public static String makeFeed(String catalog, List<Map<String, Object>> templates, PrivateKey key, Instant created) {
         for (Map<String, Object> t : templates) check(t);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("catalog", catalog);
-        body.put("created", Instant.now().toString());
+        body.put("created", created.toString());
         body.put("templates", templates);
         byte[] payload = JsonLite.write(body).getBytes(StandardCharsets.UTF_8);
         try {
@@ -135,6 +140,12 @@ public final class Templates {
     /** The templates of a signed feed; a feed that is not signed with the key is refused whole. */
     @SuppressWarnings("unchecked")
     public static List<Map<String, Object>> readFeed(String text, PublicKey key) {
+        return (List<Map<String, Object>>) readFeedBody(text, key).get("templates");
+    }
+
+    /** A signed feed's body: catalog, created (when the vendor made it) and its checked templates. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> readFeedBody(String text, PublicKey key) {
         Map<String, Object> m;
         try { m = (Map<String, Object>) JsonLite.parse(text.trim()); } catch (RuntimeException e) { throw notAFeed(); }
         if (!FORMAT.equals(m.get("format")) || !(m.get("payload") instanceof String p) || !(m.get("signature") instanceof String s)) throw notAFeed();
@@ -154,7 +165,11 @@ public final class Templates {
             check(t);
             out.add(t);
         }
-        return out;
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("catalog", body.get("catalog"));
+        r.put("created", body.get("created") instanceof String c ? c : "");
+        r.put("templates", out);
+        return r;
     }
 
     private static OoaException notAFeed() { return new OoaException("TEMPLATES.BAD_FEED", "This is not a ONEOFFICEAUTOMATION template catalogue", "Use a catalogue made by ONEOFFICEAUTOMATION, or ask its publisher for a correct one."); }
@@ -178,13 +193,15 @@ public final class Templates {
         if (from.equals(cachedFrom) && cachedProblem != null && age < RETRY_MS) throw cachedProblem;
         if (from.equals(cachedFrom) && cachedProblem == null && age < 3_600_000) return cached;
         List<Map<String, Object>> got;
+        String created = "";
         try {
-            if (Files.exists(uploaded)) got = readFeed(Files.readString(uploaded), key.get());
+            if (Files.exists(uploaded)) { Map<String, Object> b = readFeedBody(Files.readString(uploaded), key.get()); got = feedTemplates(b); created = (String) b.get("created"); }
             else if (url.equalsIgnoreCase("off")) got = List.of();
             else {
                 String text = fetch(url);
                 // the store answers 404 until its first catalogue is signed: no templates yet, not a fault here
-                got = text == null ? List.of() : readFeed(text, key.get());
+                if (text == null) got = List.of();
+                else { Map<String, Object> b = readFeedBody(text, key.get()); got = feedTemplates(b); created = (String) b.get("created"); }
             }
         } catch (IOException | OoaException e) {
             OoaException problem = e instanceof OoaException oe ? oe : from.equals(DEFAULT_URL)
@@ -195,8 +212,51 @@ public final class Templates {
             cachedProblem = problem; cachedAt = System.currentTimeMillis(); cachedFrom = from;
             throw problem;
         }
-        cached = got; cachedProblem = null; cachedAt = System.currentTimeMillis(); cachedFrom = from;
+        cached = got; cachedCreated = created; cachedProblem = null; cachedAt = System.currentTimeMillis(); cachedFrom = from;
         return got;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> feedTemplates(Map<String, Object> body) { return (List<Map<String, Object>>) body.get("templates"); }
+
+    private Path uploadedFile() { return cr.dataDir.resolve("templates").resolve("catalogue.json"); }
+    private Path metaFile() { return cr.dataDir.resolve("templates").resolve("catalogue-meta.json"); }
+
+    /** What is noted about uploaded catalogues: uploaded, uploaded_by, created (of the file in use) and newest_seen. */
+    @SuppressWarnings("unchecked")
+    private synchronized Map<String, Object> meta() {
+        try { if (Files.exists(metaFile()) && JsonLite.parse(Files.readString(metaFile())) instanceof Map<?, ?> m) return new LinkedHashMap<>((Map<String, Object>) m); }
+        catch (IOException | RuntimeException e) { /* a damaged file: nothing noted */ }
+        return new LinkedHashMap<>();
+    }
+
+    private synchronized void saveMeta(Map<String, Object> m) {
+        try { Files.createDirectories(metaFile().getParent()); Files.writeString(metaFile(), JsonLite.write(m)); }
+        catch (IOException e) { throw new OoaException("TEMPLATES.SAVE", "Cannot save the catalogue: " + e.getMessage(), "Check that the server's data folder has space and that the service account may write there."); }
+    }
+
+    /**
+     * Manage review PL10: where the templates come from (uploaded: a catalogue file uploaded here, used until it is
+     * removed; online: the catalogue address; off), when the catalogue in use was made, and for an uploaded file when
+     * and by whom it was uploaded.
+     */
+    public Map<String, Object> catalogue() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        String url = String.valueOf(cr.platform.setting("template_catalog_url")).trim();
+        if (url.isEmpty()) url = DEFAULT_URL;
+        Map<String, Object> meta = meta();
+        if (Files.exists(uploadedFile())) {
+            m.put("source", "uploaded");
+            m.put("uploaded", meta.get("uploaded"));
+            m.put("uploaded_by", meta.get("uploaded_by"));
+            m.put("created", meta.getOrDefault("created", cachedCreated));
+        } else if (url.equalsIgnoreCase("off")) m.put("source", "off");
+        else {
+            m.put("source", "online");
+            m.put("url", url);
+            if (cachedProblem == null && !cachedCreated.isEmpty()) m.put("created", cachedCreated);
+        }
+        return m;
     }
 
     /** Why a download failed, in plain words: a certificate the server does not accept, a name it cannot find, or the error itself. */
@@ -237,17 +297,35 @@ public final class Templates {
         Map<String, Object> layout = folders();
         Map<String, String> placed = (Map<String, String>) layout.get("placed");
         List<String> folders = (List<String>) layout.get("folders");
-        Map<String, Map<String, Object>> installed = installed();
+        Map<String, List<Map<String, Object>>> installs = installs();
+        Set<String> present = new HashSet<>();
+        for (Map<String, Object> b : cr.db.query("SELECT path FROM bots WHERE deleted_at IS NULL")) present.add(String.valueOf(b.get("path")));
         for (Map<String, Object> t : out) {   // a template whose folder has gone sits at the top, under All templates
             String f = placed.getOrDefault(t.get("source") + ":" + t.get("id"), String.valueOf(t.get("category")));
             t.put("folder", folders.contains(f) ? f : "");
-            Map<String, Object> was = installed.get(t.get("source") + ":" + t.get("id"));
-            if (was != null) {
-                t.put("installed_version", was.get("version"));
-                t.put("installed_folder", was.get("folder"));
-                t.put("update_available", ControlRoom.compareVersions(String.valueOf(t.get("version")), String.valueOf(was.get("version"))) > 0);
+            // manage review PL9: installed where the install record says, at the exact paths it put the agents (still there)
+            List<Map<String, Object>> where = new ArrayList<>();
+            Map<String, Object> latest = null;
+            for (Map<String, Object> rec : installs.getOrDefault(t.get("source") + ":" + t.get("id"), List.of())) {
+                List<String> paths = new ArrayList<>();
+                for (String p : pathsOf(rec, (List<Object>) t.get("agents")))
+                    if (present.contains(p) && !"none".equals(cr.folders.access(by.username(), by.role(), p))) paths.add(p);
+                if (paths.isEmpty()) continue;
+                Map<String, Object> w = new LinkedHashMap<>();
+                w.put("folder", rec.get("folder")); w.put("version", rec.get("version")); w.put("installed", rec.get("installed")); w.put("by", rec.get("installed_by"));
+                w.put("paths", paths);
+                where.add(w);
+                if (latest == null || String.valueOf(rec.get("installed")).compareTo(String.valueOf(latest.get("installed"))) > 0) latest = rec;
+            }
+            t.put("installed", !where.isEmpty());
+            t.put("installed_in", where);
+            if (latest != null) {
+                t.put("installed_version", latest.get("version"));
+                t.put("installed_folder", latest.get("folder"));
+                t.put("update_available", ControlRoom.compareVersions(String.valueOf(t.get("version")), String.valueOf(latest.get("version"))) > 0);
             }
         }
+        m.put("catalogue", catalogue());
         m.put("categories", folders);
         m.put("can_arrange", cr.can(by, "settings.manage"));
         m.put("can_share", s != null && cr.can(by, "lifecycle.export"));
@@ -300,7 +378,9 @@ public final class Templates {
      */
     public Map<String, Object> update(User by, String source, String id, String ip) {
         cr.require(by, "lifecycle.import", "update templates");
-        Map<String, Object> was = installed().get(source + ":" + id);
+        Map<String, Object> was = null;
+        for (Map<String, Object> rec : installs().getOrDefault(source + ":" + id, List.of()))
+            if (was == null || String.valueOf(rec.get("installed")).compareTo(String.valueOf(was.get("installed"))) > 0) was = rec;
         if (was == null) throw new OoaException("TEMPLATES.NOT_INSTALLED", "Template '" + id + "' was not installed from the catalogue here", "Install it first.");
         return put(by, source, id, String.valueOf(was.get("folder")), "overwrite", "template.update", ip);
     }
@@ -326,7 +406,11 @@ public final class Templates {
         List<Map<String, Object>> processes = new ArrayList<>();
         if (Boolean.TRUE.equals(r.get("ok")) && cr.modules != null) for (ModuleContext.TemplatePart part : cr.modules.templateParts) processes.addAll(part.install(by, bundle, target));
         boolean processesOk = processes.stream().noneMatch(p -> "failed".equals(p.get("status")));
-        if (Boolean.TRUE.equals(r.get("ok"))) remember(source + ":" + id, version, target, by);
+        if (Boolean.TRUE.equals(r.get("ok"))) {
+            List<String> paths = new ArrayList<>();
+            if (r.get("results") instanceof List<?> rl) for (Object o : rl) if (o instanceof Map<?, ?> rm && !"failed".equals(rm.get("status"))) paths.add(String.valueOf(rm.get("path")));
+            remember(source + ":" + id, version, target, paths, by);
+        }
         cr.audit.record(by.username(), action, "template", source + ":" + id, Map.of("folder", target, "version", version, "ok", r.get("ok"), "processes", processes.size()),
                 Boolean.TRUE.equals(r.get("ok")) && processesOk ? "ok" : "failed", ip);
         r.put("folder", target);
@@ -366,29 +450,62 @@ public final class Templates {
 
     // ------------------------------------------------------------ what is installed
 
-    /** The templates installed from a catalogue here: "source:id" -> {version, folder, installed, by}. Kept in installed.json. */
+    /**
+     * Manage review PL9: the install record, one row per template and folder it was installed into (template_installs),
+     * with the exact paths the install put its agents at. Records kept in installed.json by earlier releases move into
+     * the table once (their paths are the folder and the template's agent paths, as installing makes them).
+     * Returns "source:id" -> its installs.
+     */
     @SuppressWarnings("unchecked")
-    synchronized Map<String, Map<String, Object>> installed() {
-        Path f = cr.dataDir.resolve("templates").resolve("installed.json");
-        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
-        try {
-            if (Files.exists(f) && JsonLite.parse(Files.readString(f)) instanceof Map<?, ?> m)
-                m.forEach((k, v) -> { if (v instanceof Map<?, ?> vm) out.put(String.valueOf(k), (Map<String, Object>) vm); });
-        } catch (IOException | RuntimeException e) { /* a damaged file: nothing remembered, updates show again after the next install */ }
+    synchronized Map<String, List<Map<String, Object>>> installs() {
+        migrateLegacy();
+        Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
+        for (Map<String, Object> r : cr.db.query("SELECT template_key, folder, version, paths, installed, installed_by FROM template_installs ORDER BY installed")) {
+            Map<String, Object> m = new LinkedHashMap<>(r);
+            m.put("installed", r.get("installed") == null ? "" : String.valueOf(r.get("installed")));
+            Object p = r.get("paths") == null ? null : JsonLite.parse(String.valueOf(r.get("paths")));
+            m.put("paths", p instanceof List<?> l ? l : null);
+            out.computeIfAbsent(String.valueOf(r.get("template_key")), k -> new ArrayList<>()).add(m);
+        }
         return out;
     }
 
-    private synchronized void remember(String key, String version, String folder, User by) {
-        Map<String, Map<String, Object>> all = installed();
-        Map<String, Object> e = new LinkedHashMap<>();
-        e.put("version", version);
-        e.put("folder", folder);
-        e.put("installed", Instant.now().toString());
-        e.put("by", by.username());
-        all.put(key, e);
+    /** The paths a record's install put agents at; an older record without them: the folder and the template's agent paths. */
+    @SuppressWarnings("unchecked")
+    static List<String> pathsOf(Map<String, Object> rec, List<Object> agents) {
+        if (rec.get("paths") instanceof List<?> l) return l.stream().map(String::valueOf).toList();
+        String folder = String.valueOf(rec.getOrDefault("folder", ""));
+        String prefix = folder.isBlank() ? "" : Folders.normalize(folder) + "/";
+        List<String> out = new ArrayList<>();
+        for (Object a : agents == null ? List.of() : agents) out.add(prefix + a);
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void migrateLegacy() {
         Path f = cr.dataDir.resolve("templates").resolve("installed.json");
-        try { Files.createDirectories(f.getParent()); Files.writeString(f, JsonLite.write(all)); }
-        catch (IOException ex) { throw new OoaException("CR.IO", "Cannot note the installed template: " + ex.getMessage(), "Check that the server's data folder has space and that the service account may write there."); }
+        if (!Files.exists(f)) return;
+        try {
+            if (JsonLite.parse(Files.readString(f)) instanceof Map<?, ?> m)
+                for (Map.Entry<?, ?> e : m.entrySet()) if (e.getValue() instanceof Map<?, ?> v) {
+                    String key = String.valueOf(e.getKey()), folder = String.valueOf(v.get("folder"));
+                    if (cr.db.one("SELECT id FROM template_installs WHERE template_key = ? AND folder = ?", key, folder) != null) continue;
+                    Instant at;
+                    try { at = Instant.parse(String.valueOf(v.get("installed"))); } catch (RuntimeException x) { at = Instant.now(); }
+                    cr.db.update("INSERT INTO template_installs (id, template_key, folder, version, paths, installed, installed_by) VALUES (?,?,?,?,?,?,?)",
+                        ControlRoom.id("tpi"), key, folder, String.valueOf(v.get("version")), null, at, v.get("by") == null ? null : String.valueOf(v.get("by")));
+                }
+            Files.move(f, f.resolveSibling("installed.json.moved"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException e) { /* a damaged file: nothing to move; it is tried again next time */ }
+    }
+
+    private synchronized void remember(String key, String version, String folder, List<String> paths, User by) {
+        cr.db.tx(() -> {
+            cr.db.update("DELETE FROM template_installs WHERE template_key = ? AND folder = ?", key, folder);
+            cr.db.update("INSERT INTO template_installs (id, template_key, folder, version, paths, installed, installed_by) VALUES (?,?,?,?,?,?,?)",
+                ControlRoom.id("tpi"), key, folder, version, JsonLite.write(paths), Instant.now(), by.username());
+            return null;
+        });
     }
 
     // ------------------------------------------------------------ template folders
@@ -438,15 +555,51 @@ public final class Templates {
     }
 
     /** Uploads a signed catalogue file (administrators; for One CommandCenter without internet access). */
-    public Map<String, Object> upload(User by, String text, String ip) {
+    public Map<String, Object> upload(User by, String text, String ip) { return upload(by, text, false, ip); }
+
+    /**
+     * As above. Manage review PL10: a catalogue made before the one in use (or before the newest one uploaded here) is
+     * refused unless older is true, so a signed but out-of-date file cannot quietly roll the templates back.
+     */
+    public synchronized Map<String, Object> upload(User by, String text, boolean older, String ip) {
         cr.require(by, "settings.manage", "upload a template catalogue");
         if (text == null || text.length() > MAX_FEED_BYTES) throw new OoaException("CR.BAD_INPUT", "Upload the catalogue file (templates.json, at most 20 MB)");
-        List<Map<String, Object>> got = readFeed(text, key.get());
-        Path f = cr.dataDir.resolve("templates").resolve("catalogue.json");
+        Map<String, Object> body = readFeedBody(text, key.get());
+        List<Map<String, Object>> got = feedTemplates(body);
+        String created = String.valueOf(body.get("created"));
+        Map<String, Object> meta = meta();
+        String inUse = Files.exists(uploadedFile()) ? String.valueOf(meta.getOrDefault("created", "")) : cachedFrom.equals(uploadedFile().toString()) ? "" : cachedCreated;
+        String newest = String.valueOf(meta.getOrDefault("newest_seen", ""));
+        String compare = inUse.compareTo(newest) > 0 ? inUse : newest;
+        if (!older && !compare.isEmpty() && (created.isEmpty() || created.compareTo(compare) < 0))
+            throw new OoaException("TEMPLATES.OLDER", "This catalogue was made " + (created.isEmpty() ? "at an unknown time" : "on " + created.substring(0, Math.min(10, created.length())))
+                + ", before the one already used here (" + compare.substring(0, Math.min(10, compare.length())) + ")",
+                "Download the newest catalogue from the store, or confirm to go back to this older one.");
+        Path f = uploadedFile();
         try { Files.createDirectories(f.getParent()); Files.writeString(f, text); }
         catch (IOException e) { throw new OoaException("TEMPLATES.SAVE", "Cannot save the catalogue: " + e.getMessage(), "Check that the server's data folder has space and that the service account may write there."); }
+        meta.put("uploaded", Instant.now().toString());
+        meta.put("uploaded_by", by.username());
+        meta.put("created", created);
+        if (created.compareTo(newest) > 0) meta.put("newest_seen", created);
+        saveMeta(meta);
         cachedFrom = "";
-        cr.audit.record(by.username(), "template.catalogue_upload", "templates", null, Map.of("templates", got.size()), "ok", ip);
-        return Map.of("templates", got.size());
+        cr.audit.record(by.username(), "template.catalogue_upload", "templates", null, Map.of("templates", got.size(), "created", created, "older", older), "ok", ip);
+        return Map.of("templates", got.size(), "created", created);
+    }
+
+    /** Manage review PL10: removes the uploaded catalogue file, so the catalogue address (Settings) is used again. */
+    public synchronized Map<String, Object> removeUpload(User by, String ip) {
+        cr.require(by, "settings.manage", "remove the uploaded template catalogue");
+        Path f = uploadedFile();
+        if (!Files.exists(f)) throw new OoaException("CR.NOT_FOUND", "No catalogue file is uploaded here", "Nothing to remove: the templates already come from the catalogue address in Settings.");
+        try { Files.delete(f); }
+        catch (IOException e) { throw new OoaException("TEMPLATES.SAVE", "Cannot remove the catalogue file: " + e.getMessage(), "Check that the service account may change the server's data folder."); }
+        Map<String, Object> meta = meta();
+        meta.remove("uploaded"); meta.remove("uploaded_by"); meta.remove("created");
+        saveMeta(meta);
+        cachedFrom = "";
+        cr.audit.record(by.username(), "template.catalogue_remove", "templates", null, null, "ok", ip);
+        return catalogue();
     }
 }

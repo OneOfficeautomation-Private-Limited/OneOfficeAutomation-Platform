@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { AgentTemplate, CrApi, CrUser, TemplateProcessResult } from "../api/cr";
-import { Button, ChoiceFilter, Dialog, Field, HelpButton, Menu, Select, choiceText, choicesOf, choiceHas, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError } from "../components";
+import { CrFailure, type AgentTemplate, type CrApi, type CrUser, type TemplateCatalogue, type TemplateProcessResult } from "../api/cr";
+import { Button, ChoiceFilter, Dialog, Field, HelpButton, Menu, Select, choiceText, choicesOf, choiceHas, SidePanel, TextInput, usePersistent, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { FolderIcon } from "./Repository";
 import { PageIntro } from "../shell/PageIntro";
@@ -16,6 +16,9 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * table on the right (installed or not, and where), and a template's own page when you open one. Administrators make,
  * rename and delete folders (nested, as in Automation) and move templates between them; the catalogue's categories are
  * the first folders.
+ * Manage review PL9/PL10 (22 Dec 2026): whether and where a template is installed comes from the server's install record
+ * (the exact paths its install made, still there), not from agent file names anywhere in the repository; the catalogue's
+ * source and date show, an uploaded catalogue file can be removed, and an older catalogue is uploaded only when confirmed.
  */
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -36,7 +39,8 @@ const HELP: HelpTopic = { title: "Templates",
   items: [
     { name: "Folders", text: "Pick a folder to list its templates; All templates shows every one. The catalogue's categories are the first folders." },
     { name: "Status", text: "Show only templates already installed in Agents, or only those not installed yet." },
-    { name: "Installed in", text: "The folders in Agents that already hold this template's agents." },
+    { name: "Installed in", text: "The folders this template was installed into here whose agents are still there (from the install record, not "
+      + "from agent names)." },
     { name: "Install…", text: "Puts the template's agents into a folder of Agents as new agents you can change. Agents already there are kept as they "
       + "are. Needs permission to import." },
     { name: "Open in Agents", text: "For an installed template: shows its agents on the Agents page." },
@@ -52,7 +56,10 @@ const HELP: HelpTopic = { title: "Templates",
     { name: "Create", text: "New folder makes a folder here, inside the chosen one; the folder's ⋯ menu renames, moves or deletes it when it is empty. For "
       + "administrators." },
     { name: "Upload a catalogue file", text: "In Manage: for a One CommandCenter without internet access, download the signed templates.json from "
-      + "the store (store.oneofficeautomation.com/catalogue/templates.json) on another computer and upload it here. Needs permission to change settings." },
+      + "the store (store.oneofficeautomation.com/catalogue/templates.json) on another computer and upload it here. A catalogue older than the one in use "
+      + "is uploaded only when you confirm. Needs permission to change settings." },
+    { name: "Remove the uploaded catalogue file", text: "In Manage: while a catalogue file is uploaded it is used instead of the online catalogue. "
+      + "Remove it to use the catalogue address in Settings again. The source and date of the catalogue in use show under the folders." },
   ] };
 
 const HELP_TEMPLATE: HelpTopic = { title: "Agent template",
@@ -79,15 +86,14 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [open, setOpen] = useState<AgentTemplate | null>(null);
   const [state, setState] = useState("");
-  const [repo, setRepo] = useState<string[]>([]);
+  const [askRemove, setAskRemove] = useState(false);   // removing the uploaded catalogue file asks first
   const can = (p: string) => user.permissions.includes(p);
   const load = useCallback(async () => {
     try { setData(await api.templates()); setError(null); } catch (e) { setError(message(e)); }
-    if (can("repo.view")) api.repo().then((a) => setRepo(a.map((x) => x.path)), (e) => reportMinor("the agents in the repository", e));
-  }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api]);
   useEffect(() => { load(); }, [load]);
-  /** Where a template's agents are in the repository already (by the agents' file names): its folders, or none. */
-  const installedIn = useCallback((t: AgentTemplate) => [...new Set(repo.filter((p) => t.agents.some((a) => p === a || p.endsWith("/" + a.split("/").pop()))).map((p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "(top)"))], [repo]);
+  /** The folders the server's install record says hold this template's agents (still there): none when not installed. */
+  const installedIn = useCallback((t: AgentTemplate) => [...new Set((t.installed_in ?? []).map((w) => w.folder || "(top)"))], []);
   const shown = useMemo(() => (data?.templates ?? []).filter((t) => under(t.folder ?? t.category, cat)
     && (!q.trim() || (t.name + " " + (t.description ?? "") + " " + t.publisher).toLowerCase().includes(q.trim().toLowerCase()))
     && (choiceHas(state, installedIn(t).length > 0 ? "installed" : "not") || (choicesOf(state).includes("update") && !!t.update_available))), [data, q, cat, state, installedIn]);
@@ -95,6 +101,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const folders = data?.categories ?? [];
   const folderOfT = (t: AgentTemplate) => t.folder ?? t.category;
   const installed = all.filter((t) => installedIn(t).length).length;
+  const cat0 = data?.catalogue;
   const arrangeable = !!data?.can_arrange;
   /** Saves the folders and where every template sits; moves[key] puts a template in another folder. */
   const arrange = (next: string[], moves: Record<string, string>, notice: string, then?: () => void) => {
@@ -131,9 +138,11 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
   const folderMenu = arrangeable && cat ? [{ key: "sub", label: "New subfolder", onSelect: () => setDialog({ kind: "folder", parent: cat }) },
     { key: "rename", label: "Rename or move folder", onSelect: () => setDialog({ kind: "rename" }) },
     ...(total(cat) === 0 ? [{ key: "delete", label: "Delete folder…", separatorBefore: true, onSelect: () => setConfirmDelete(true) }] : [])] : [];
-  const manage = [...(can("settings.manage") ? [{ key: "catalogue", label: "Upload a catalogue file", onSelect: () => setDialog({ kind: "catalogue" }) }] : [])];
-  
-  const openIn = (t: AgentTemplate) => "#/automation?q=" + encodeURIComponent(agentName(t.agents[0] ?? t.name));
+  const manage = [...(can("settings.manage") ? [{ key: "catalogue", label: "Upload a catalogue file", onSelect: () => setDialog({ kind: "catalogue" }) }] : []),
+    ...(can("settings.manage") && cat0?.source === "uploaded" ? [{ key: "remove", label: "Remove the uploaded catalogue file…", onSelect: () => setAskRemove(true) }] : [])];
+  const removeFile = () => api.removeCatalogueFile().then(() => { setAskRemove(false); onNotice("Removed the uploaded catalogue file: the online catalogue is used again."); load(); }, (e) => setError(message(e)));
+
+  const openIn = (t: AgentTemplate) => "#/automation?q=" + encodeURIComponent(agentName(t.installed_in?.[0]?.paths[0] ?? t.agents[0] ?? t.name));
   const rowMenu = (t: AgentTemplate) => [
     { key: "open", label: "Open", onSelect: () => setOpen(t) },
     ...(arrangeable ? [{ key: "move", label: "Move to folder…", onSelect: () => setDialog({ kind: "move", t }) }] : []),
@@ -171,7 +180,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
             <h3 className="cc-au-sec">What is inside</h3>
             <table className="cc-list-table" aria-label="Agents in this template">
               <thead><tr><th scope="col">Agent</th><th scope="col">In Agents</th></tr></thead>
-              <tbody>{open.agents.map((a) => { const at = repo.filter((p) => p === a || p.endsWith("/" + a.split("/").pop()));
+              <tbody>{open.agents.map((a) => { const at = (open.installed_in ?? []).flatMap((w) => w.paths.filter((p) => p === a || p.endsWith("/" + a)));
                 return <tr key={a} className="is-static"><td><span className="cc-aico" aria-hidden="true">A</span><strong>{agentName(a)}</strong></td>
                   <td>{at.length ? at.map((p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "(top)").join(", ") : <span className="cc-none">Not installed</span>}</td></tr>; })}</tbody>
             </table>
@@ -192,13 +201,15 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
       <header className="cc-list-head">
         <PageTitle id="cc-tpl-title" name="Templates" />
         <HelpButton topic={HELP} /><PageIntro k="page:templates" />
-        {data && <span className="cc-list-count">{all.length} template{all.length === 1 ? "" : "s"}{repo.length ? " · " + installed + " installed" : ""} · {folders.length} folder{folders.length === 1 ? "" : "s"}</span>}
+        {data && <span className="cc-list-count">{all.length} template{all.length === 1 ? "" : "s"} · {installed} installed · {folders.length} folder{folders.length === 1 ? "" : "s"}</span>}
         <span className="ov-fill" />
         {manage.length > 0 && <Menu label="Manage" align="end" items={manage} trigger={<button type="button" className="ui-btn ui-btn-secondary" aria-label="Manage">Manage ▾</button>} />}
         {create.length > 0 && <Menu label="Create" align="end" items={create} trigger={<button type="button" className="ui-btn ui-btn-primary" aria-label="Create">Create ▾</button>} />}
       </header><PageTabs />
       {error && <PageError text={error} />}
       {data?.problem && <p className="st-alert">{data.problem}</p>}
+      {askRemove && <div className="cc-list-bulk" role="alert"><span>Remove the uploaded catalogue file? The templates then come from the catalogue address in Settings{cat0?.url ? " (" + cat0.url + ")" : ""}; without internet access the list is empty until a file is uploaded again. Installed agents stay.</span>
+        <Button kind="danger" onClick={removeFile}>Remove</Button><Button kind="plain" onClick={() => setAskRemove(false)}>Cancel</Button></div>}
       <div className="cc-explorer-body">
         {/* fix list 27 Nov, item 4: the folder pane folds to a strip, as Studio's (remembered) */}
         <SidePanel as="nav" title="Folders" side="left" collapsed={foldersHidden} onToggle={() => setFoldersHidden(!foldersHidden)} className="cc-tree-pane" actions={<button type="button" className="cc-link" onClick={() => setOpened(folders.filter((f) => kids(f).length))}>Open all</button>}>
@@ -208,6 +219,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
               <ul>{kids("").map((f) => node(f, 1))}</ul></li>
           </ul>
           <p className="cc-pane-foot">From the store's template catalogue{data?.can_share ? " and templates shared in your region" : ""}.{arrangeable ? " Arrange them in your own folders: Create > New folder, and a template's Move to folder." : ""}</p>
+          {cat0 && <p className="cc-pane-foot" aria-label="Catalogue source">{catalogueText(cat0)}</p>}
         </SidePanel>
         <div className="cc-files-pane">
           <div className="cc-pane-head">
@@ -352,16 +364,29 @@ function MoveTemplate({ t, at, folders, onClose, onMove }: { t: AgentTemplate; a
   );
 }
 
+/** The catalogue in use, in words: an uploaded file (made when, uploaded when and by whom), the online catalogue, or off. */
+export const catalogueText = (c: TemplateCatalogue) => {
+  const day = (t?: string) => t ? t.slice(0, 10) : "";
+  if (c.source === "uploaded") return "Catalogue: uploaded file" + (c.created ? " made " + day(c.created) : "") + (c.uploaded ? ", uploaded " + day(c.uploaded) + (c.uploaded_by ? " by " + c.uploaded_by : "") : "")
+    + ". It is used instead of the online catalogue until it is removed (Manage).";
+  if (c.source === "off") return "Catalogue: off in Settings.";
+  return "Catalogue: online" + (c.created ? ", made " + day(c.created) : "") + ".";
+};
+
 function Catalogue({ api, onClose, onDone }: { api: CrApi; onClose: () => void; onDone: (m: string) => void }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [older, setOlder] = useState(false);   // the server said it is older than the one in use: confirm to go back
+  const upload = (goBack: boolean) => api.uploadCatalogue(text!, goBack).then((r) => onDone(r.templates + " templates available."),
+    (e) => { setError(message(e)); setOlder(e instanceof CrFailure && e.code === "TEMPLATES.OLDER"); });
   return (
     <Dialog open title="Upload a template catalogue" width={540} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!text} onClick={() => api.uploadCatalogue(text!).then((r) => onDone(r.templates + " templates available."), (e) => setError(message(e)))}>Upload</Button></>}>
+      {older ? <Button kind="danger" onClick={() => upload(true)}>Upload the older catalogue</Button>
+        : <Button kind="primary" disabled={!text} onClick={() => upload(false)}>Upload</Button>}</>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       <p className="st-muted">For One CommandCenter without internet access: on a computer with internet access, download templates.json from the store (store.oneofficeautomation.com/catalogue/templates.json) and upload it here. It must carry ONEOFFICEAUTOMATION's signature.</p>
-      <input type="file" accept=".json,application/json" aria-label="Catalogue file" onChange={async (e) => { const f = e.target.files?.[0]; setText(f ? await f.text() : null); }} />
+      <input type="file" accept=".json,application/json" aria-label="Catalogue file" onChange={async (e) => { const f = e.target.files?.[0]; setText(f ? await f.text() : null); setOlder(false); setError(null); }} />
     </Dialog>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CredentialExpiry, CrApi, CrUser, VaultCredential, VaultFolder, VaultRequest, VaultStatus } from "../api/cr";
-import { Button, ChoiceFilter, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory, Select, choiceText, choicesOf, choiceHas, TextInput, type HelpTopic, PageError } from "../components";
+import type { CredentialExpiry, CrApi, CrUser, DeletedCredential, VaultCredential, VaultCredentialPage, VaultCredentialRow, VaultFolder, VaultRequest, VaultStatus, VaultUse } from "../api/cr";
+import { Button, ChoiceFilter, Dialog, Field, FilterSummary, HelpButton, Pager, PrincipalPicker, principalDirectory, Select, choiceText, choicesOf, choiceHas, chipsOf, pageRows,
+  TextInput, type HelpTopic, PageError, useListState, useRowsPerPage } from "../components";
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
@@ -19,7 +20,7 @@ import { csvCell } from "../components/csv";
  * Gap G30 (4 Nov 2026): a credential's expiry date, set in its Details, shown in the list with expired and expiring
  * soon (14 days or fewer) marked; agents check it with ooa.vault and may save new values when Settings allows.
  */
-type Tab = "credentials" | "folders" | "requests";
+type Tab = "credentials" | "folders" | "requests" | "deleted";
 const EXT: Record<string, string> = { hashicorp: "HashiCorp Vault", azure_keyvault: "Azure Key Vault", aws_secrets_manager: "AWS Secrets Manager", cyberark_ccp: "CyberArk Central Credential Provider",
   delinea: "Delinea Secret Server", beyondtrust: "BeyondTrust Password Safe", arcon: "ARCON PAM" };
 const EXT_FIELDS: Record<string, [string, string, string][]> = {
@@ -36,23 +37,27 @@ const EXT_SECRET: Record<string, string> = { hashicorp: "Token", azure_keyvault:
   arcon: "Password (or {\"client_secret\": \"...\", \"password\": \"...\"})" };
 const PLACE: Record<string, string> = { owner: "Owner", manager: "Manager", participant: "Participant", consumer: "Consumer" };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const list = (v?: string | string[] | null) => (Array.isArray(v) ? v : String(v ?? "").split(",")).map((x) => x.trim()).filter(Boolean);
+const list_ = (v?: string | string[] | null) => (Array.isArray(v) ? v : String(v ?? "").split(",")).map((x) => x.trim()).filter(Boolean);
 
-/** One row of the Credentials tab: a credential in a folder, its attributes and whether the caller's own values are set. */
-type CredRow = { folder: VaultFolder; name: string; attributes: string[]; userAttrs: string[]; mine: string[]; owner: string; updated?: string; updatedBy?: string; exp: CredentialExpiry };
-function rowsOf(folders: VaultFolder[]): CredRow[] {
-  const out: CredRow[] = [];
+/**
+ * Manage review V7: the Credentials tab is a server page (search, filters, sort and the page in the address, as
+ * Schedules). An older server without the page call gets the rows built from the folder list, filtered here.
+ */
+function rowsOf(folders: VaultFolder[]): VaultCredentialRow[] {
+  const out: VaultCredentialRow[] = [];
   for (const f of folders) {
     const info = Object.fromEntries((f.credential_info ?? []).map((c) => [c.name, c]));
     const names = new Set([...f.credentials.map((c) => c.name), ...Object.keys(info)]);
     for (const n of names) {
       const cs = f.credentials.filter((c) => c.name === n);
       const last = [...cs].sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
-      out.push({ folder: f, name: n, attributes: cs.map((c) => c.attribute), userAttrs: info[n]?.user_attributes ?? [], mine: info[n]?.my_values ?? [],
-        owner: info[n]?.owner ?? "", updated: last?.updated, updatedBy: last?.updated_by, exp: info[n] ?? {} });
+      const ua = info[n]?.user_attributes ?? [], mine = info[n]?.my_values ?? [];
+      out.push({ ...(info[n] ?? {}), locker: f.name, name: n, attributes: cs.map((c) => c.attribute), user_attributes: ua, my_values: mine, owner: info[n]?.owner ?? "",
+        updated: last?.updated, my_role: f.my_role, external: f.external?.provider ?? null, can_change: writer(f) || (f.my_role === "participant" && info[n]?.owner === undefined),
+        needs_mine: ua.some((a) => !mine.includes(a)) });
     }
   }
-  return out.sort((a, b) => (a.folder.name + "/" + a.name).localeCompare(b.folder.name + "/" + b.name));
+  return out.sort((a, b) => (a.locker + "/" + a.name).localeCompare(b.locker + "/" + b.name));
 }
 const writer = (f: VaultFolder) => f.my_role === "owner" || f.my_role === "manager";
 const needsCare = (e: CredentialExpiry) => !!e.expires && (!!e.expired || !!e.expiring_soon);
@@ -83,8 +88,11 @@ const HELP: HelpTopic = { title: "Credential vault",
       + "the credential's page." },
     { name: "Vault key", text: "Where the master key comes from, its fingerprint, and rotating it, which encrypts every stored value again. For those who "
       + "manage the vault." },
-    { name: "Delete…", text: "Deletes credentials with all their values, everyone's own values too, after you confirm. Allowed in folders you manage, or "
-      + "for credentials you own." },
+    { name: "Delete…", text: "Asks why, shows where the credentials are used, then deletes them with all their values. They can be restored from Deleted "
+      + "for the days Settings keeps them. Allowed in folders you manage, or for credentials you own." },
+    { name: "Deleted", text: "Credentials deleted in folders you manage (or by you), with who deleted them and why. Restore puts one back with its values "
+      + "while its name is free; after the days Settings keeps them they are removed for good." },
+    { name: "Turned off", text: "A credential turned off in its Details is never given to a run; the run fails with VAULT.DISABLED." },
     { name: "Expires", text: "When the credential stops working, for example a password that must be changed every 90 days. Expired ones and those "
       + "expiring within 14 days are marked; Expired or expiring shows only those. Set it in the credential's Details." },
     { name: "Export CSV", text: "Saves the credentials shown as a CSV file: names and attributes only, never values." },
@@ -95,8 +103,8 @@ const HELP_CREDENTIAL: HelpTopic = { title: "Credential",
     + "folder/credential/attribute.",
   items: [
     { name: "Attributes", text: "Each attribute with its value. Type a new value and press Change to replace it; the old value is never shown." },
-    { name: "Masked", text: "On by default: the value is never shown. Clear it for values that are not secret, such as a user name, so owners and managers "
-      + "can look them up with Show; each look is recorded." },
+    { name: "Masked", text: "On by default: the value is never shown. Clear it only for values that are not secret, such as a user name: a stored value is "
+      + "removed when Masked is cleared, so type it again. Owners and managers then look it up with Show after typing their own password; each look is recorded." },
     { name: "Password fields only", text: "Agents may type this value into password fields only, so it cannot end up in ordinary text." },
     { name: "Details", text: "The description, the owner, the expiry date, and which attributes each person fills in for themselves, separated by commas. "
       + "Only folder owners and managers change the owner." },
@@ -105,8 +113,9 @@ const HELP_CREDENTIAL: HelpTopic = { title: "Credential",
     { name: "Your values", text: "Your own value of each such attribute. A run reads it from whoever the run runs as, or whoever started it. Clear mine "
       + "removes yours." },
     { name: "Save details", text: "Keeps what you changed in descriptions, Masked, Password fields only and Details." },
-    { name: "Delete…", text: "In the ⋯ menu: deletes the credential with all its values, everyone's own values too. Agents that use it fail until it is "
-      + "made again." },
+    { name: "Where used", text: "The agents, triggers, mail accounts, model connections and outside tools that name this credential." },
+    { name: "Delete…", text: "In the ⋯ menu: asks why, then deletes the credential with all its values. Agents that use it fail until it is restored "
+      + "(Deleted tab) or made again." },
   ] };
 
 const HELP_FOLDER: HelpTopic = { title: "Vault folder",
@@ -118,52 +127,68 @@ const HELP_FOLDER: HelpTopic = { title: "Vault folder",
     { name: "Save members", text: "Keeps the member lists you changed. Only those who manage the folder can change them." },
     { name: "Company vault", text: "Reads the folder's values live from HashiCorp Vault, Azure Key Vault, AWS Secrets Manager or CyberArk. "
       + "Agents still ask this folder, so members and the Audit trail work as before." },
-    { name: "Link, Test reading and Unlink…", text: "Fill in the provider's address and secret, then Link. Test reading checks one secret can be read "
-      + "without showing it. Unlink makes agents use values kept here again." },
+    { name: "Link, Test reading and Unlink…", text: "Fill in the provider's address and secret, then Link. When the provider, address or sign-in name "
+      + "changes, type the secret again: it is never sent to a new place. Test reading checks one secret can be read without showing it. Unlink makes agents "
+      + "use values kept here again." },
+    { name: "Allowed secret names", text: "The names this folder may read from the company vault, one per line; a prefix ends in * (finance/*). Empty: any "
+      + "name the service account can read." },
     { name: "Delete folder…", text: "In the ⋯ menu once the folder is empty: deletes it with its members and company vault link." },
   ] };
 
 export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
-  const [tab, setTab] = useState<Tab>("credentials");
+  // the list in the address (manage review V7): #/credentials?tab=deleted&q=…&folder=…&mine=1&expiry=1&off=1&sort=-expires&page=2
+  const filters = useListState({ page: "credentials", keys: ["tab", "q", "folder", "mine", "expiry", "off", "sort", "page"], text: ["q"] });
+  const f = filters.values;
+  const setF = (patch: Record<string, string>) => filters.set(patch);
+  const tab = (["credentials", "folders", "requests", "deleted"].includes(f.tab) ? f.tab : "credentials") as Tab;
+  const [size, setSize] = useRowsPerPage("credentials", 50);
   const [folders, setFolders] = useState<VaultFolder[] | null>(null);
   const [requests, setRequests] = useState<VaultRequest[]>([]);
+  const [list, setList] = useState<VaultCredentialRow[] | null>(null);
+  const [srv, setSrv] = useState<null | Omit<VaultCredentialPage, "credentials">>(null);
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<null | { kind: "create-credential" | "create-folder" | "key" }>(null);
   // a credential's or a vault folder's own page, in place of the list
   const [page, setPage] = useState<null | { kind: "credential"; folder: string; name: string } | { kind: "folder"; folder: string }>(null);
-  const [asking, setAsking] = useState(false);   // deleting the ticked credentials, asked first
+  const [asking, setAsking] = useState<VaultCredentialRow[] | null>(null);   // deleting these, asked first (reason, where used)
   const can = (p: string) => user.permissions.includes(p);
 
+  const params = { q: (f.q ?? "").trim(), folder: f.folder ?? "", mine: f.mine ?? "", expiry: f.expiry ?? "", off: f.off ?? "", sort: f.sort ?? "",
+    offset: String((filters.page - 1) * size), limit: String(size) };
+  const paramKey = JSON.stringify(params);
   const load = useCallback(async () => {
-    try { const [fs, rq] = await Promise.all([api.vaultFolders(), api.vaultRequests().catch(() => [])]); setFolders(fs); setRequests(rq); setError(null); }
-    catch (e) { setError(message(e)); }
-  }, [api]);
-  useEffect(() => { load(); }, [load]);
+    try {
+      const [fs, rq, pg] = await Promise.all([api.vaultFolders(), api.vaultRequests().catch(() => []),
+        api.credentialsPage ? api.credentialsPage(JSON.parse(paramKey)).catch(() => null) : Promise.resolve(null)]);
+      setFolders(fs); setRequests(rq); setError(null);
+      if (pg && typeof pg.total === "number") { setList(pg.credentials); setSrv({ total: pg.total, all: pg.all, counts: pg.counts, facets: pg.facets }); }
+      else { setList(rowsOf(fs)); setSrv(null); }
+    } catch (e) { setError(message(e)); }
+  }, [api, paramKey]);
+  useEffect(() => { if (!params.q) { load(); return; } const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rows = useMemo(() => rowsOf(folders ?? []), [folders]);
-  const key = (r: CredRow) => r.folder.name + "/" + r.name;
+  const key = (r: VaultCredentialRow) => r.locker + "/" + r.name;
   const shown = useMemo(() => {
+    if (srv) return list ?? [];
     const text = (f.q ?? "").trim().toLowerCase();
-    return rows.filter((r) => (!text || (key(r) + " " + r.attributes.join(" ") + " " + r.userAttrs.join(" ") + " " + r.owner).toLowerCase().includes(text))
-      && choiceHas(f.folder, r.folder.name) && (!f.mine || r.userAttrs.some((a) => !r.mine.includes(a))) && (!f.expiry || needsCare(r.exp)));
-  }, [rows, f]);
-  const chosen = rows.filter((r) => selected.includes(key(r)));
-  const canDelete = (r: CredRow) => writer(r.folder) || (r.folder.my_role === "participant" && r.owner === user.username);
-  const removeChosen = async () => {
-    let done = 0, failed: string | null = null;
-    for (const r of chosen) { try { await api.deleteCredential(r.folder.name, r.name); done++; } catch (e) { failed ??= key(r) + ": " + message(e); } }
-    onNotice("Deleted " + done + " credential" + (done === 1 ? "" : "s") + "."); setError(failed); setSelected([]); load();
-  };
-  const exportCsv = () => {
-    const text = [["Credential", "Vault folder", "Attributes", "Each person's own", "Owner", "Expires", "Updated"],
-      ...shown.map((r) => [r.name, r.folder.name, r.attributes.join(" "), r.userAttrs.join(" "), r.owner, r.exp.expires ?? "", when(r.updated)])].map((l) => l.map(csvCell).join(",")).join("\n");
+    return (list ?? []).filter((r) => (!text || (key(r) + " " + r.attributes.join(" ") + " " + r.user_attributes.join(" ") + " " + (r.owner ?? "")).toLowerCase().includes(text))
+      && choiceHas(f.folder, r.locker) && (!f.mine || !!r.needs_mine) && (!f.expiry || needsCare(r)) && (!f.off || !!r.disabled));
+  }, [list, srv, f.q, f.folder, f.mine, f.expiry, f.off]);
+  const rows = srv ? shown : pageRows(shown, filters.page, size);
+  const matching = srv ? srv.total : shown.length;
+  const chosen = (list ?? []).filter((r) => selected.includes(key(r)));
+  const canDelete = (r: VaultCredentialRow) => r.can_change;
+  const exportCsv = async () => {
+    const all = srv ? await api.credentialsPage({ ...params, offset: "0", limit: "500" }).then((r) => r.credentials, (e) => { setError(message(e)); return [] as VaultCredentialRow[]; }) : shown;
+    const text = [["Credential", "Vault folder", "Attributes", "Each person's own", "Owner", "Expires", "Turned off", "Updated"],
+      ...all.map((r) => [r.name, r.locker, r.attributes.join(" "), r.user_attributes.join(" "), r.owner ?? "", r.expires ?? "", r.disabled ? "yes" : "", when(r.updated ?? undefined)])]
+      .map((l) => l.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
     a.download = "credentials.csv";
     document.body.appendChild(a); a.click(); a.remove();
-    onNotice("Exported " + shown.length + " credential" + (shown.length === 1 ? "" : "s") + " (names only, never values).");
+    onNotice("Exported " + all.length + " credential" + (all.length === 1 ? "" : "s") + " (names only, never values).");
   };
   const canCreateCredential = (folders ?? []).some((x) => writer(x) || x.my_role === "participant");
   const folderOf = (n: string) => (folders ?? []).find((x) => x.name === n);
@@ -176,80 +201,89 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
           onChanged={(t, close) => { onNotice(t); if (close) setPage(null); load(); }} />}
     </section>
   );
-  const filtered = Object.values(f).some(Boolean);
-  const missing = rows.filter((r) => r.userAttrs.some((a) => !r.mine.includes(a))).length;
-  const expired = rows.filter((r) => r.exp.expired).length, soon = rows.filter((r) => !r.exp.expired && r.exp.expiring_soon).length;
+  const allCount = srv ? srv.all : (list ?? []).length;
+  const counts = srv ? srv.counts : { missing: (list ?? []).filter((r) => r.needs_mine).length, expired: (list ?? []).filter((r) => r.expired).length,
+    soon: (list ?? []).filter((r) => !r.expired && r.expiring_soon).length, disabled: (list ?? []).filter((r) => r.disabled).length };
+  const folderNames = srv ? srv.facets.folders : (folders ?? []).map((x) => x.name);
+  const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "folder", label: "Folder" },
+    { key: "mine", label: "Needs my own value", text: () => "yes" }, { key: "expiry", label: "Expired or expiring", text: () => "yes" }, { key: "off", label: "Turned off", text: () => "yes" }]);
+  const COLS: [string, string | null][] = [["Credential", "name"], ["Vault folder", "folder"], ["Attributes", null], ["Each person's own", null], ["Owner", "owner"], ["Expires", "expires"], ["Last modified", "updated"]];
 
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-vault-title">
       <header className="cc-list-head">
         <PageTitle id="cc-vault-title" name="Credential vault" />
         <HelpButton topic={HELP} /><PageIntro k="page:credentials" />
-        {folders && <span className="cc-list-count">{rows.length} credential{rows.length === 1 ? "" : "s"} · {folders.length} vault folder{folders.length === 1 ? "" : "s"}{missing ? " · " + missing + " need your own value" : ""}{expired ? " · " + expired + " expired" : ""}{soon ? " · " + soon + " expiring soon" : ""}</span>}
+        {list && <span className="cc-list-count">{allCount} credential{allCount === 1 ? "" : "s"} · {(folders ?? []).length} vault folder{(folders ?? []).length === 1 ? "" : "s"}{counts.missing ? " · " + counts.missing + " need your own value" : ""}{counts.expired ? " · " + counts.expired + " expired" : ""}{counts.soon ? " · " + counts.soon + " expiring soon" : ""}{counts.disabled ? " · " + counts.disabled + " turned off" : ""}</span>}
         <span className="ov-fill" />
         {can("lockers.manage") && <Button kind="secondary" onClick={() => setDialog({ kind: "key" })}>Vault key</Button>}
         {tab === "folders" && (can("lockers.manage") || can("lockers.own")) && <Button kind="primary" onClick={() => setDialog({ kind: "create-folder" })}>Create vault folder</Button>}
         {tab === "credentials" && canCreateCredential && <Button kind="primary" onClick={() => setDialog({ kind: "create-credential" })}>Create credential</Button>}
       </header><PageTabs />
       <div className="ov-tabs cc-list-tabs" role="tablist" aria-label="Credential vault">
-        {([["credentials", "Credentials", rows.length], ["folders", "Vault folders", folders?.length ?? 0], ["requests", "My requests", requests.length]] as const).map(([t, l, n]) =>
-          <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { setTab(t); setSelected([]); }}>{l}{folders && <span className="ov-cnt">{n}</span>}</button>)}
+        {([["credentials", "Credentials", allCount], ["folders", "Vault folders", folders?.length ?? 0], ["requests", "My requests", requests.length], ["deleted", "Deleted", null]] as const).map(([t, l, n]) =>
+          <button key={t} type="button" role="tab" className="ov-tab" aria-selected={tab === t} onClick={() => { setF({ tab: t === "credentials" ? "" : t }); setSelected([]); }}>{l}{folders && n !== null && <span className="ov-cnt">{n}</span>}</button>)}
       </div>
       {error && <PageError text={error} />}
 
       {tab === "credentials" && <>
         <div className="cc-list-tools">
           <div className="cc-list-filters" role="group" aria-label="Filters">
-            <span className="cc-list-search"><TextInput type="search" aria-label="Search credentials" placeholder="Search credentials, attributes, owners" value={f.q ?? ""} onChange={(e) => setF({ ...f, q: e.target.value })} /></span>
-            <ChoiceFilter label="Folder" value={choicesOf(f.folder)} onChange={(v) => setF({ ...f, folder: choiceText(v) })} options={(folders ?? []).map((x) => ({ value: x.name, label: x.name }))} />
-            <label className={"cc-chip-check" + (f.mine ? " is-on" : "")}><input type="checkbox" checked={!!f.mine} onChange={(e) => setF({ ...f, mine: e.target.checked ? "1" : "" })} /> Needs my own value</label>
-            <label className={"cc-chip-check" + (f.expiry ? " is-on" : "")}><input type="checkbox" checked={!!f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.checked ? "1" : "" })} /> Expired or expiring</label>
-            {filtered && <Button kind="plain" onClick={() => setF({})}>Clear filters</Button>}
+            <span className="cc-list-search"><TextInput type="search" aria-label="Search credentials" placeholder="Search credentials, owners, descriptions" value={f.q ?? ""} onChange={(e) => setF({ q: e.target.value })} /></span>
+            <ChoiceFilter label="Folder" value={choicesOf(f.folder)} onChange={(v) => setF({ folder: choiceText(v) })} options={folderNames.map((x) => ({ value: x, label: x }))} />
+            <label className={"cc-chip-check" + (f.mine ? " is-on" : "")}><input type="checkbox" checked={!!f.mine} onChange={(e) => setF({ mine: e.target.checked ? "1" : "" })} /> Needs my own value</label>
+            <label className={"cc-chip-check" + (f.expiry ? " is-on" : "")}><input type="checkbox" checked={!!f.expiry} onChange={(e) => setF({ expiry: e.target.checked ? "1" : "" })} /> Expired or expiring</label>
+            <label className={"cc-chip-check" + (f.off ? " is-on" : "")}><input type="checkbox" checked={!!f.off} onChange={(e) => setF({ off: e.target.checked ? "1" : "" })} /> Turned off</label>
           </div>
           <div className="cc-list-right" role="toolbar" aria-label="Credentials list tools">
             <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
             <RefreshButton onClick={load} />
           </div>
         </div>
+        <FilterSummary table="Credentials list" shown={matching} total={list ? allCount : null} noun={["credential", "credentials"]} chips={chips} onClear={() => filters.reset(["tab"])} />
         <div className="cc-list-panel">
-          {asking && chosen.length > 0 && <AskBar text={"Delete " + chosen.map(key).join(", ") + " with all their values, everyone's own values too? Agents that use them fail until they are made again."}
-            yes="Delete" onYes={() => { setAsking(false); removeChosen(); }} onNo={() => setAsking(false)} />}
+          {asking && asking.length > 0 && <DeleteCredentials api={api} rows={asking} onClose={() => setAsking(null)}
+            onDone={(t) => { setAsking(null); setSelected([]); onNotice(t); load(); }} />}
           {chosen.length > 0 && !asking && <div className="cc-list-bulk" role="toolbar" aria-label="Credential actions">
             <strong>{chosen.length} selected</strong>
-            <Button kind="danger" disabled={!chosen.every(canDelete)} onClick={() => setAsking(true)}>Delete</Button>
+            <Button kind="danger" disabled={!chosen.every(canDelete)} onClick={() => setAsking(chosen)}>Delete…</Button>
             {!chosen.every(canDelete) && <span>You may delete only credentials in folders you manage, or your own.</span>}
             <Button kind="plain" onClick={() => setSelected([])}>Clear selection</Button>
           </div>}
           <div className="cc-list-scroll">
             <table className="cc-list-table" aria-label="Credentials list">
-              <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((r) => selected.includes(key(r)))}
-                onChange={(e) => setSelected(e.target.checked ? shown.map(key) : [])} /></th><th scope="col">Credential</th><th scope="col">Vault folder</th>
-                <th scope="col">Attributes</th><th scope="col">Each person's own</th><th scope="col">Owner</th><th scope="col">Expires</th><th scope="col">Last modified</th>
+              <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={rows.length > 0 && rows.every((r) => selected.includes(key(r)))}
+                onChange={(e) => setSelected(e.target.checked ? rows.map(key) : [])} /></th>
+                {COLS.map(([label, k]) => { if (!k || !srv) return <th key={label} scope="col">{label}</th>;
+                  const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
+                  return <th key={label} scope="col" aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+                    <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + label.toLowerCase()}
+                      onClick={() => setF({ sort: on && !desc ? "-" + k : on ? "" : k, page: "" })}>{label}</button></th>; })}
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
               <tbody>
-                {shown.map((r) => (
-                  <tr key={key(r)} className={selected.includes(key(r)) ? "is-selected" : ""} onClick={rowClick(() => setPage({ kind: "credential", folder: r.folder.name, name: r.name }))}>
+                {rows.map((r) => (
+                  <tr key={key(r)} className={selected.includes(key(r)) ? "is-selected" : ""} onClick={rowClick(() => setPage({ kind: "credential", folder: r.locker, name: r.name }))}>
                     <td className="cc-check"><input type="checkbox" aria-label={"Select " + key(r)} checked={selected.includes(key(r))}
                       onChange={(e) => setSelected(e.target.checked ? [...selected, key(r)] : selected.filter((x) => x !== key(r)))} /></td>
-                    <td><strong>{r.name}</strong></td>
-                    <td>{r.folder.name}{r.folder.external && <span className="cc-tag" title="Values are read live from the company vault">{EXT[r.folder.external.provider] ?? r.folder.external.provider}</span>}</td>
+                    <td><strong>{r.name}</strong>{r.disabled && <span className="cc-tag" title="Never given to a run until it is turned on again">Turned off</span>}</td>
+                    <td>{r.locker}{r.external && <span className="cc-tag" title="Values are read live from the company vault">{EXT[r.external] ?? r.external}</span>}</td>
                     <td>{r.attributes.length ? r.attributes.map((a) => <span key={a} className="cc-role">{a}</span>) : <span className="cc-none">–</span>}</td>
-                    <td>{r.userAttrs.length ? r.userAttrs.map((a) => <span key={a} className={"cc-own " + (r.mine.includes(a) ? "is-set" : "is-missing")}>{a + (r.mine.includes(a) ? " (yours set)" : " (yours missing)")}</span>)
+                    <td>{r.user_attributes.length ? r.user_attributes.map((a) => <span key={a} className={"cc-own " + (r.my_values.includes(a) ? "is-set" : "is-missing")}>{a + (r.my_values.includes(a) ? " (yours set)" : " (yours missing)")}</span>)
                       : <span className="cc-none">–</span>}</td>
                     <td>{r.owner || <span className="cc-none">–</span>}</td>
-                    <td><Expiry e={r.exp} /></td>
-                    <td>{r.updated ? when(r.updated) + (r.updatedBy ? " by " + r.updatedBy : "") : <span className="cc-none">–</span>}</td>
+                    <td><Expiry e={r} /></td>
+                    <td>{r.updated ? when(r.updated) : <span className="cc-none">–</span>}</td>
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + key(r)} items={[
-                      { key: "open", label: "Open", onSelect: () => setPage({ kind: "credential", folder: r.folder.name, name: r.name }) },
-                      { key: "delete", label: "Delete…", disabled: !canDelete(r), separatorBefore: true, onSelect: () => { setSelected([key(r)]); setAsking(true); } }]} /></td>
+                      { key: "open", label: "Open", onSelect: () => setPage({ kind: "credential", folder: r.locker, name: r.name }) },
+                      { key: "delete", label: "Delete…", disabled: !canDelete(r), separatorBefore: true, onSelect: () => setAsking([r]) }]} /></td>
                   </tr>
                 ))}
-                {folders && !shown.length && <tr className="is-static"><td colSpan={9} className="cc-none">{rows.length ? "No credentials match." : "No credentials you can see yet. Press Create credential to keep a password, key or token safely; agents read it from here, never from their steps."}</td></tr>}
-                {!folders && !error && <tr className="is-static"><td colSpan={9} className="cc-none" role="status">Loading…</td></tr>}
+                {list && !rows.length && <tr className="is-static"><td colSpan={9} className="cc-none">{allCount ? "No credentials match." : "No credentials you can see yet. Press Create credential to keep a password, key or token safely; agents read it from here, never from their steps."}</td></tr>}
+                {!list && !error && <tr className="is-static"><td colSpan={9} className="cc-none" role="status">Loading…</td></tr>}
               </tbody>
             </table>
           </div>
-          {folders && <div className="cc-list-pager"><span>{shown.length} of {rows.length}{filtered ? " matching" : ""}</span></div>}
+          {list && <Pager total={matching} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} />}
         </div>
       </>}
 
@@ -264,13 +298,13 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
                 {(folders ?? []).map((x) => (
                   <tr key={x.name} onClick={rowClick(() => setPage({ kind: "folder", folder: x.name }))}>
                     <td><strong>{x.name}</strong></td><td>{x.description || <span className="cc-none">–</span>}</td>
-                    <td><span className="cc-role">{PLACE[x.my_role]}</span></td><td>{list(x.owners).join(", ")}</td>
-                    <td>{list(x.consumers).length ? list(x.consumers).map((c) => <code key={c} className="cc-code">{c}</code>) : <span className="cc-none">None</span>}</td>
+                    <td><span className="cc-role">{PLACE[x.my_role]}</span></td><td>{list_(x.owners).join(", ")}</td>
+                    <td>{list_(x.consumers).length ? list_(x.consumers).map((c) => <code key={c} className="cc-code">{c}</code>) : <span className="cc-none">None</span>}</td>
                     <td>{new Set(x.credentials.map((c) => c.name)).size}</td>
                     <td>{x.external ? EXT[x.external.provider] ?? x.external.provider : <span className="cc-none">Not linked</span>}</td>
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + x.name} items={[
                       { key: "open", label: "Open", onSelect: () => setPage({ kind: "folder", folder: x.name }) },
-                      { key: "show", label: "Show its credentials", onSelect: () => { setF({ folder: x.name }); setTab("credentials"); } }]} /></td>
+                      { key: "show", label: "Show its credentials", onSelect: () => { filters.reset(); setF({ folder: x.name }); } }]} /></td>
                   </tr>
                 ))}
                 {folders && !folders.length && <tr className="is-static"><td colSpan={8} className="cc-none">No vault folders you own or use yet.</td></tr>}
@@ -282,12 +316,106 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
       )}
 
       {tab === "requests" && <Requests api={api} requests={requests} onSaved={(t) => { onNotice(t); load(); }} />}
+      {tab === "deleted" && <Deleted api={api} onChanged={(t) => { onNotice(t); load(); }} />}
 
       {dialog?.kind === "create-credential" && <CreateCredential api={api} folders={(folders ?? []).filter((x) => writer(x) || x.my_role === "participant")}
         onClose={() => setDialog(null)} onCreated={(t) => { onNotice(t); setDialog(null); load(); }} />}
-      {dialog?.kind === "create-folder" && <CreateFolder api={api} onClose={() => setDialog(null)} onCreated={(t) => { onNotice(t); setDialog(null); setTab("folders"); load(); }} />}
+      {dialog?.kind === "create-folder" && <CreateFolder api={api} onClose={() => setDialog(null)} onCreated={(t) => { onNotice(t); setDialog(null); setF({ tab: "folders" }); load(); }} />}
       {dialog?.kind === "key" && <VaultKey api={api} onClose={() => setDialog(null)} onNotice={onNotice} />}
     </section>
+  );
+}
+
+const KIND: Record<string, string> = { agent: "Agent", trigger: "Trigger", mail_account: "Mail account", model_connection: "Model connection", setting: "Setting", outside_tool: "Outside tool" };
+
+/** Where on the thing the credential is named, in words. */
+const FIELD: Record<string, string> = { steps: "Its steps", settings: "Its settings", secret_ref: "Password or secret", key_ref: "Key", token_ref: "Token", git_token_ref: "Git token" };
+const fieldWords = (f: string) => FIELD[f] ?? (f.charAt(0).toUpperCase() + f.slice(1)).replace(/_/g, " ");
+
+/** Where credentials are used: each use with what it is. */
+function UsesList({ uses }: { uses: VaultUse[] }) {
+  if (!uses.length) return <p className="cc-none">Not used by any agent, trigger, mail account, model connection or outside tool.</p>;
+  return <table className="cc-list-table" aria-label="Where used"><thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Field</th></tr></thead>
+    <tbody>{uses.map((u) => <tr key={u.kind + ":" + u.id} className="is-static"><td>{KIND[u.kind] ?? u.kind}</td><td>{u.name}</td><td>{fieldWords(u.field)}</td></tr>)}</tbody></table>;
+}
+
+/**
+ * Manage review V6: deleting credentials asks why and shows where each is used first; one server call deletes them all
+ * (in use ones only after "Delete anyway"), and they can be restored from Deleted.
+ */
+function DeleteCredentials({ api, rows, onClose, onDone }: { api: CrApi; rows: VaultCredentialRow[]; onClose: () => void; onDone: (t: string) => void }) {
+  const [uses, setUses] = useState<Record<string, VaultUse[]> | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const k = (r: { locker: string; name: string }) => r.locker + "/" + r.name;
+  useEffect(() => {
+    Promise.all(rows.map((r) => api.credentialUses(r.locker, r.name).then((u) => [k(r), u] as const, () => [k(r), [] as VaultUse[]] as const)))
+      .then((all) => setUses(Object.fromEntries(all)));
+  }, [api, rows]);
+  const inUse = uses ? rows.filter((r) => (uses[k(r)] ?? []).length > 0) : [];
+  const go = async () => {
+    setBusy(true);
+    try {
+      const r = await api.deleteCredentials(rows.map((x) => ({ locker: x.locker, name: x.name })), reason.trim(), inUse.length > 0);
+      if (r.failed.length) setError(r.failed.map((x) => x.locker + "/" + x.name + ": " + x.message).join("; "));
+      else onDone("Deleted " + r.deleted.length + " credential" + (r.deleted.length === 1 ? "" : "s") + ". Restore from Deleted if needed.");
+      if (r.failed.length && r.deleted.length) onDone("Deleted " + r.deleted.length + "; " + r.failed.length + " could not be deleted.");
+    } catch (e) { setError(message(e)); }
+    setBusy(false);
+  };
+  return (
+    <Dialog open title={rows.length === 1 ? "Delete " + k(rows[0]) : "Delete " + rows.length + " credentials"} width={620} onClose={onClose} footer={<>
+      <Button kind="plain" onClick={onClose}>Cancel</Button>
+      <Button kind="danger" disabled={!reason.trim() || !uses || busy} onClick={go}>{inUse.length ? "Delete anyway" : "Delete"}</Button></>}>
+      {error && <PageError text={error} />}
+      <p>Deletes {rows.length === 1 ? "the credential" : "the credentials"} with all values, everyone's own values too. Agents that use them fail until they are restored from Deleted or made again.</p>
+      <Field label="Why (kept in the audit trail)">{(id) => <TextInput id={id} value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="replaced by the new service account" />}</Field>
+      {!uses ? <p className="cc-none" role="status">Looking for where they are used…</p>
+        : inUse.length ? <><p className="st-alert" role="alert">{inUse.length === 1 ? k(inUse[0]) + " is" : inUse.length + " credentials are"} still used:</p>
+          {inUse.map((r) => <div key={k(r)}><strong>{k(r)}</strong><UsesList uses={uses[k(r)] ?? []} /></div>)}</>
+        : <p className="st-muted">Not used by any agent, trigger, mail account, model connection or outside tool.</p>}
+    </Dialog>
+  );
+}
+
+/** Manage review V6: credentials deleted in folders the person manages (or by them), restorable for the days Settings keeps them. */
+function Deleted({ api, onChanged }: { api: CrApi; onChanged: (t: string) => void }) {
+  const [rows, setRows] = useState<DeletedCredential[] | null>(null);
+  const [days, setDays] = useState(30);
+  const [error, setError] = useState<string | null>(null);
+  const [purging, setPurging] = useState<DeletedCredential | null>(null);
+  const read = useCallback(() => api.deletedCredentials().then((r) => { setRows(r.deleted); setDays(r.days); setError(null); }, (e) => setError(message(e))), [api]);
+  useEffect(() => { read(); }, [read]);
+  const act = (fn: () => Promise<unknown>, done: string) => fn().then(() => { onChanged(done); read(); }, (e) => setError(message(e)));
+  return (
+    <>
+      <p className="cc-list-hint">Deleted credentials keep their values for {days} days; Restore puts one back while its name is free.</p>
+      {error && <PageError text={error} />}
+      {purging && <AskBar text={"Remove " + purging.locker + "/" + purging.name + " for good now? It cannot be restored afterwards."} yes="Remove for good"
+        onYes={() => { const p = purging; setPurging(null); act(() => api.purgeDeletedCredential(p.id), "Removed " + p.locker + "/" + p.name + " for good."); }} onNo={() => setPurging(null)} />}
+      <div className="cc-list-panel">
+        <div className="cc-list-scroll">
+          <table className="cc-list-table" aria-label="Deleted credentials list">
+            <thead><tr><th scope="col">Credential</th><th scope="col">Deleted</th><th scope="col">By</th><th scope="col">Why</th><th scope="col">Values</th><th scope="col">Removed for good</th>
+              <th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
+            <tbody>
+              {(rows ?? []).map((d) => (
+                <tr key={d.id} className="is-static">
+                  <td><strong>{d.locker}/{d.name}</strong></td><td>{when(d.deleted)}</td><td>{d.deleted_by ?? ""}</td><td className="cc-clip">{d.reason}</td><td>{d.values}</td><td>{when(d.purge_after)}</td>
+                  <td><span className="cc-inline">
+                    <Button kind="secondary" disabled={d.name_taken} title={d.name_taken ? "A credential with this name exists again" : undefined}
+                      onClick={() => act(() => api.restoreCredential(d.id), "Restored " + d.locker + "/" + d.name + " with its values.")}>Restore</Button>
+                    <Button kind="plain" onClick={() => setPurging(d)}>Remove for good…</Button></span></td>
+                </tr>
+              ))}
+              {rows && !rows.length && <tr className="is-static"><td colSpan={7} className="cc-none">No deleted credentials you can restore.</td></tr>}
+              {!rows && !error && <tr className="is-static"><td colSpan={7} className="cc-none" role="status">Loading…</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -398,9 +526,12 @@ function AskBar({ text, yes, onYes, onNo }: { text: string; yes: string; onYes: 
 /** A credential's own page: its attributes (values, masked, password fields only), its details, and the caller's own values. */
 function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi; folder: VaultFolder; name: string; onClose: () => void; onChanged: (t: string) => void }) {
   const [c, setC] = useState<VaultCredential | null>(null);
-  const [tab, setTab] = useState<"attributes" | "details" | "mine">("attributes");
+  const [tab, setTab] = useState<"attributes" | "details" | "mine" | "uses">("attributes");
   const [info, setInfo] = useState<Record<string, { description: string; masked: boolean; password_only: boolean }>>({});
-  const [meta, setMeta] = useState({ description: "", owner: "", own: "", expires: "" });
+  const [meta, setMeta] = useState({ description: "", owner: "", own: "", expires: "", disabled: false });
+  // manage review V1: Show asks for the person's own password first
+  const [reveal, setReveal] = useState<null | { attribute: string; password: string }>(null);
+  const [uses, setUses] = useState<VaultUse[] | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -409,20 +540,33 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
   const read = useCallback(() => api.credential(folder.name, name).then((x) => {
     setC(x);
     setInfo(Object.fromEntries(x.attributes.filter((a) => !a.user_provided).map((a) => [a.attribute, { description: a.description ?? "", masked: a.masked !== false, password_only: !!a.password_only }])));
-    setMeta({ description: x.description ?? "", owner: x.owner ?? "", own: x.attributes.filter((a) => a.user_provided).map((a) => a.attribute).join(", "), expires: x.expires ?? "" });
+    setMeta({ description: x.description ?? "", owner: x.owner ?? "", own: x.attributes.filter((a) => a.user_provided).map((a) => a.attribute).join(", "), expires: x.expires ?? "", disabled: !!x.disabled });
   }, (e) => setError(message(e))), [api, folder.name, name]);
   useEffect(() => { read(); }, [read]);
+  useEffect(() => { if (tab === "uses" && uses === null) api.credentialUses(folder.name, name).then(setUses, (e) => setError(message(e))); }, [tab, uses, api, folder.name, name]);
   const run = async (fn: () => Promise<unknown>, done: string) => { try { await fn(); setError(null); onChanged(done); await read(); } catch (e) { setError(message(e)); } };
   const close = <CloseView onClick={onClose} to="the vault" />;
   if (!c) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Credential " + ref}><div className="cc-agent-head"><h1>{ref}</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
   const ownerEditable = writer(folder);
   const own = c.attributes.filter((a) => a.user_provided);
-  const save = () => run(() => api.saveCredentialDetails(folder.name, name, { description: meta.description, user_attributes: list(meta.own), attributes_info: info,
-    ...(c.can_change && meta.expires !== (c.expires ?? "") ? { expires: meta.expires } : {}),
-    ...(ownerEditable && meta.owner.trim() && meta.owner.trim() !== c.owner ? { owner: meta.owner.trim() } : {}) }), "Saved the details of " + ref + ".");
-  const remove = async () => { setAsking(false); try { await api.deleteCredential(folder.name, name); onChanged("Deleted " + ref + "."); onClose(); } catch (e) { setError(message(e)); } };
-  const tabs: ["attributes" | "details" | "mine", string][] = [["attributes", "Attributes (" + c.attributes.length + ")"], ["details", "Details"], ...(own.length ? [["mine", "Your values"] as ["mine", string]] : [])];
+  // manage review V1: a stored value whose Masked is cleared is removed, unless it is typed again here
+  const stored = (a: string) => !!c.attributes.find((x) => x.attribute === a && !x.user_provided && x.updated);
+  const unmasking = Object.entries(info).filter(([a, i]) => !i.masked && c.attributes.find((x) => x.attribute === a)?.masked !== false && stored(a)).map(([a]) => a);
+  const save = () => run(async () => {
+    const cleared = await api.saveCredentialDetails(folder.name, name, { description: meta.description, user_attributes: list_(meta.own), attributes_info: info,
+      ...(c.can_change && meta.disabled !== !!c.disabled ? { disabled: meta.disabled } : {}),
+      ...(c.can_change && meta.expires !== (c.expires ?? "") ? { expires: meta.expires } : {}),
+      ...(unmasking.some((a) => values["again:" + a]) ? { values_now: Object.fromEntries(unmasking.filter((a) => values["again:" + a]).map((a) => [a, values["again:" + a]])) } : {}),
+      ...(ownerEditable && meta.owner.trim() && meta.owner.trim() !== c.owner ? { owner: meta.owner.trim() } : {}) });
+    setValues(Object.fromEntries(Object.entries(values).filter(([k]) => !k.startsWith("again:"))));
+    if (cleared?.length) setError("Masked was cleared, so the stored value of " + cleared.join(", ") + " was removed. Type it again to keep one.");
+  }, "Saved the details of " + ref + ".");
+  const show = (attribute: string, password: string) => api.credentialValue(folder.name, name, attribute, password)
+    .then((v) => { setShown({ ...shown, [attribute]: v.value }); setReveal(null); setError(null); }, (e) => setError(message(e)));
+  const row: VaultCredentialRow = { locker: folder.name, name, attributes: [], user_attributes: [], my_values: [], my_role: folder.my_role, can_change: c.can_change };
+  const tabs: ["attributes" | "details" | "mine" | "uses", string][] = [["attributes", "Attributes (" + c.attributes.length + ")"], ["details", "Details"],
+    ...(own.length ? [["mine", "Your values"] as ["mine", string]] : []), ["uses", "Where used"]];
   return (
     <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Credential " + ref}>
       <div className="cc-agent-head">
@@ -431,6 +575,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
         <HelpButton topic={HELP_CREDENTIAL} />
         {folder.external && <span className="cc-tag" title="Values are read live from the company vault">{EXT[folder.external.provider] ?? folder.external.provider}</span>}
         <span className="cc-none">{c.owner ? "Owner " + c.owner : "No owner"}{own.length ? " · " + own.length + " each person's own" : ""}</span>
+        {c.disabled && <span className="cc-tag" title="Never given to a run until it is turned on again">Turned off</span>}
         {c.expires && <span>Expires: <Expiry e={c} /></span>}
         <span className="ov-fill" />
         {(c.can_change || ownerEditable) && <Button kind="primary" onClick={save}>Save details</Button>}
@@ -438,7 +583,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
         {close}
       </div>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {asking && <AskBar text={"Delete " + ref + " with all its values, everyone's own values too? Agents that use it fail until it is made again."} yes="Delete" onYes={remove} onNo={() => setAsking(false)} />}
+      {asking && <DeleteCredentials api={api} rows={[row]} onClose={() => setAsking(false)} onDone={(t) => { setAsking(false); onChanged(t); onClose(); }} />}
       <div className="ov-tabs cc-list-tabs cc-agent-tabs" role="tablist" aria-label="About this credential">
         {tabs.map(([k, l]) => <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
@@ -458,8 +603,15 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
                           onChange={(e) => setValues({ ...values, [a.attribute]: e.target.value })} />}
                         {c.can_change && values[a.attribute] && <Button kind="secondary" onClick={() => run(() => api.setCredentialValue(folder.name, name, a.attribute, values[a.attribute]).then(() => setValues({ ...values, [a.attribute]: "" })), "Changed " + ref + "/" + a.attribute + ".")}>Change</Button>}
                         {!c.can_change && "Encrypted"}
-                        {i && !i.masked && ownerEditable && (shown[a.attribute] !== undefined ? <code>{shown[a.attribute]}</code>
-                          : <Button kind="plain" onClick={() => api.credentialValue(folder.name, name, a.attribute).then((v) => setShown({ ...shown, [a.attribute]: v.value }), (e) => setError(message(e)))}>Show</Button>)}
+                        {i && !i.masked && a.masked === false && ownerEditable && (shown[a.attribute] !== undefined ? <code>{shown[a.attribute]}</code>
+                          : reveal?.attribute === a.attribute ? <>
+                            <TextInput type="password" autoComplete="current-password" aria-label="Your password, to show the value" placeholder="your password" value={reveal.password}
+                              onChange={(e) => setReveal({ attribute: a.attribute, password: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && reveal.password) show(a.attribute, reveal.password); }} />
+                            <Button kind="secondary" disabled={!reveal.password} onClick={() => show(a.attribute, reveal.password)}>Show value</Button>
+                            <Button kind="plain" onClick={() => setReveal(null)}>Cancel</Button></>
+                          : <Button kind="plain" onClick={() => setReveal({ attribute: a.attribute, password: "" })}>Show</Button>)}
+                        {c.can_change && unmasking.includes(a.attribute) && <TextInput type="password" autoComplete="new-password" aria-label={"Type " + a.attribute + " again"}
+                          placeholder="type it again to keep it" value={values["again:" + a.attribute] ?? ""} onChange={(e) => setValues({ ...values, ["again:" + a.attribute]: e.target.value })} />}
                       </span>}</td>
                     <td>{i ? <TextInput aria-label={"Description of " + a.attribute} value={i.description} disabled={!c.can_change} onChange={(e) => setInfo({ ...info, [a.attribute]: { ...i, description: e.target.value } })} /> : ""}</td>
                     <td>{i && <input type="checkbox" aria-label={"Masked: " + a.attribute} checked={i.masked} disabled={!c.can_change} onChange={(e) => setInfo({ ...info, [a.attribute]: { ...i, masked: e.target.checked } })} />}</td>
@@ -471,7 +623,8 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
             </tbody>
           </table>
         </div>
-        <p className="cc-list-hint cc-qi-foot">Masked values are never shown (the default). Clear Masked for values that are not secret, such as a user name, so owners and managers can look them up; each look is audited. Password fields only: agents may type the value into password fields only.</p>
+        {unmasking.length > 0 && <p className="st-alert" role="alert">Clearing Masked removes the stored value of {unmasking.join(", ")} when you save, so a secret can never be read this way. Type the value again beside it to keep one.</p>}
+        <p className="cc-list-hint cc-qi-foot">Masked values are never shown (the default). Clear Masked only for values that are not secret, such as a user name; owners and managers then look them up with Show after typing their own password, and each look is audited. Password fields only: agents may type the value into password fields only.</p>
       </>}
       {tab === "details" && <div className="cc-agent-tab">
         <div className="cc-grid2">
@@ -479,6 +632,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
           <Field label="Owner">{(id) => <TextInput id={id} value={meta.owner} disabled={!ownerEditable} onChange={(e) => setMeta({ ...meta, owner: e.target.value })} />}</Field>
           <Field label="Expires on (empty: does not expire)">{(id) => <TextInput id={id} type="date" value={meta.expires} disabled={!c.can_change} onChange={(e) => setMeta({ ...meta, expires: e.target.value })} />}</Field>
         </div>
+        <label className="cc-chip-check"><input type="checkbox" checked={meta.disabled} disabled={!c.can_change} onChange={(e) => setMeta({ ...meta, disabled: e.target.checked })} /> Turned off: never given to a run</label>
         <Field label="Each person's own attributes (separated by commas)">{(id) => <TextInput id={id} value={meta.own} disabled={!c.can_change} placeholder="password" onChange={(e) => setMeta({ ...meta, own: e.target.value })} />}</Field>
         <p className="cc-list-hint">Agents name it as {ref}/attribute. Changes here are kept when you choose Save details.</p>
       </div>}
@@ -494,6 +648,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
         ))}
         <p className="st-muted">A run reads a person's own attribute from whoever it runs as (the run-as user, or whoever started it).</p>
       </div>}
+      {tab === "uses" && <div className="cc-agent-tab">{uses ? <UsesList uses={uses} /> : <p className="cc-none" role="status">Loading…</p>}</div>}
     </div>
   );
 }
@@ -502,11 +657,15 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
 function FolderPage({ api, folder: l, onClose, onOpen, onChanged }: { api: CrApi; folder: VaultFolder; onClose: () => void; onOpen: (name: string) => void; onChanged: (t: string, close: boolean) => void }) {
   const [tab, setTab] = useState<"credentials" | "members" | "external">("credentials");
   const who = useCallback(() => principalDirectory(api), [api]);
-  const [m, setM] = useState({ owners: list(l.owners).join(", "), managers: l.managers.join(", "), participants: l.participants.join(", "), consumers: list(l.consumers).join(", ") });
+  const [m, setM] = useState({ owners: list_(l.owners).join(", "), managers: l.managers.join(", "), participants: l.participants.join(", "), consumers: list_(l.consumers).join(", ") });
   const e0 = l.external ?? { provider: "hashicorp" };
   const [provider, setProvider] = useState(e0.provider);
-  const [ext, setExt] = useState<Record<string, string>>(Object.fromEntries(Object.entries(e0).filter(([k, v]) => k !== "provider" && typeof v === "string")) as Record<string, string>);
+  const [ext, setExt] = useState<Record<string, string>>(Object.fromEntries(Object.entries(e0).filter(([k, v]) => k !== "provider" && k !== "allowed" && typeof v === "string")) as Record<string, string>);
   const [secret, setSecret] = useState("");
+  const [allowed, setAllowed] = useState((e0.allowed ?? []).join("\n"));
+  // manage review V4: a new provider, address or sign-in name needs the secret typed again
+  const PLACE_KEYS = ["url", "token_url", "endpoint", "region", "tenant_id", "client_id", "access_key_id", "app_id", "username", "namespace"];
+  const placeChanged = !!l.external && (provider !== l.external.provider || PLACE_KEYS.some((k) => (ext[k] ?? "").trim() !== String(l.external?.[k] ?? "")));
   const [test, setTest] = useState({ credential: "", attribute: "password", result: "" });
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<null | "delete" | "unlink">(null);
@@ -556,10 +715,14 @@ function FolderPage({ api, folder: l, onClose, onOpen, onChanged }: { api: CrApi
         <Field label="Provider">{(id) => <Select id={id} value={provider} onChange={(e) => setProvider(e.target.value)} options={Object.entries(EXT).map(([value, label]) => ({ value, label }))} />}</Field>
         <div className="cc-grid2">
           {EXT_FIELDS[provider].map(([k, label, ph]) => <Field key={k} label={label}>{(id) => <TextInput id={id} value={ext[k] ?? ""} placeholder={ph} onChange={(e) => setExt({ ...ext, [k]: e.target.value })} />}</Field>)}
-          <Field label={EXT_SECRET[provider]}>{(id) => <TextInput id={id} type="password" autoComplete="new-password" value={secret} placeholder={l.external ? "(unchanged)" : ""} onChange={(e) => setSecret(e.target.value)} />}</Field>
+          <Field label={EXT_SECRET[provider]} hint={placeChanged ? "Where it signs in changed: type the secret again." : undefined}>{(id) => <TextInput id={id} type="password" autoComplete="new-password" value={secret}
+            placeholder={l.external && !placeChanged ? "(unchanged)" : ""} aria-invalid={placeChanged && !secret} onChange={(e) => setSecret(e.target.value)} />}</Field>
         </div>
+        <Field label="Allowed secret names (one per line; a prefix ends in *)" hint={allowed.trim() ? undefined : "Empty: any secret the service account can read. Name the ones this folder needs."}>{(id) =>
+          <textarea id={id} className="st-input" rows={3} value={allowed} placeholder={"finance/*\nerp-service"} onChange={(e) => setAllowed(e.target.value)} />}</Field>
         <span className="cc-inline">
-          <Button kind="secondary" onClick={() => run(() => api.linkExternalVault(l.name, { provider, ...Object.fromEntries(EXT_FIELDS[provider].filter(([k]) => ext[k]?.trim()).map(([k]) => [k, ext[k].trim()])), ...(secret ? { secret } : {}) })
+          <Button kind="secondary" disabled={placeChanged && !secret} onClick={() => run(() => api.linkExternalVault(l.name, { provider, ...Object.fromEntries(EXT_FIELDS[provider].filter(([k]) => ext[k]?.trim()).map(([k]) => [k, ext[k].trim()])),
+            allowed: allowed.split("\n").map((x) => x.trim()).filter(Boolean), ...(secret ? { secret } : {}) })
             .then(() => setSecret("")), "Linked " + l.name + " to " + EXT[provider] + ".")}>{l.external ? "Save link" : "Link"}</Button>
           {l.external && <Button kind="plain" onClick={() => setAsking("unlink")}>Unlink…</Button>}
         </span>

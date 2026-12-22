@@ -24,8 +24,11 @@ public final class GovernanceModule implements CommandCenterModule {
     public String name() { return "Governance"; }
     public String version() { return VERSION; }
 
-    /** Its own tables: version 1 (Phase 4.13) the AI agent step index. */
-    public List<List<String>> schema() { return List.of(AiAgents.schema()); }
+    /**
+     * Its own tables: version 1 (Phase 4.13) the AI agent step index; version 2 (Manage review PO3) the policy folder
+     * and name rows and policy versions.
+     */
+    public List<List<String>> schema() { return List.of(AiAgents.schema(), Policies.schema()); }
 
     public void start(ModuleContext ctx) {
         // its permissions (administrators have them all; the built-in roles named here too)
@@ -36,6 +39,10 @@ public final class GovernanceModule implements CommandCenterModule {
         ProductionApproval approvals = new ProductionApproval(ctx);
         ctx.provide(CodeAnalysis.class, analysis);
         ctx.provide(Policies.class, policies);
+        // policies saved before their folder rows existed get them (and a first version)
+        policies.fillIndex();
+        // a renamed or moved folder keeps its policies (Manage review PO1)
+        ctx.onFolderRenamed(policies::folderRenamed);
         ctx.provide(ProductionApproval.class, approvals);
         AiAgents aiAgents = new AiAgents(ctx);
         ctx.provide(AiAgents.class, aiAgents);
@@ -59,13 +66,16 @@ public final class GovernanceModule implements CommandCenterModule {
         // each run gets its folder's AI guardrails
         ctx.guardrails(policies::guardrailsFor);
 
-        // Manage > Policies: /api/policies
+        // Manage > Policies: /api/policies, /{id}, /{id}/stopped, /{id}/versions, /{id}/versions/{n}/restore
         ctx.route("policies", (ex, u, m, route, ip) -> {
             String[] seg = route.isEmpty() ? new String[0] : route.split("/");
             Object out;
             if (m.equals("GET") && seg.length == 0) out = Map.of("policies", policies.list(u));
             else if (m.equals("GET") && seg.length == 1) out = policies.get(u, seg[0]);
             else if (m.equals("GET") && seg.length == 2 && seg[1].equals("stopped")) out = policies.stopped(u, seg[0], ctx.query(ex));
+            else if (m.equals("GET") && seg.length == 2 && seg[1].equals("versions")) out = Map.of("versions", policies.versions(u, seg[0]));
+            else if (m.equals("POST") && seg.length == 4 && seg[1].equals("versions") && seg[3].equals("restore") && seg[2].matches("[0-9]{1,9}"))
+                out = policies.restore(u, seg[0], Integer.parseInt(seg[2]), ip);
             else if (m.equals("POST") && seg.length == 0) out = policies.save(u, null, ctx.jsonBody(ex), ip);
             else if (m.equals("PUT") && seg.length == 1) out = policies.save(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("DELETE") && seg.length == 1) { policies.delete(u, seg[0], ip); out = Map.of("ok", true); }

@@ -56,7 +56,8 @@ class StudioControlRoomTest {
             assertEquals(true, call(sa, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "alice", "password", "alice-Passw0rd-99"), null).get("connected"));
             assertEquals(true, call(sb, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "bob", "password", "bob-Passw0rd-99"), null).get("connected"));
 
-            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at
+            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at (a folder that exists)
+            call(crUrl, "POST", "/api/repo/folders", Map.of("path", "Strict"), admin);
             call(crUrl, "POST", "/api/policies", Map.of("name", "Strict bots", "kind", "code", "folders", List.of("Strict"), "rules", Map.of("rules",
                     Map.of("forbidden_actions", Map.of("enabled", true, "severity", "error", "params", Map.of("actions", List.of("core/log")))))), admin);
             Map<String, Object> logFlow = Map.of("kind", "TaskBot", "id", "chk", "name", "Check", "steps", List.of(Map.of("id", "s1", "action", "core/log", "args", Map.of("message", "hi"))));
@@ -268,6 +269,7 @@ class StudioControlRoomTest {
             String t0 = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
             call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), t0);
             String admin = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", "Admin-Passw0rd-2026"), null).get("token");
+            assertEquals(200, call(crUrl, "POST", "/api/repo/folders", Map.of("path", "Service"), admin).get("_status"));
             Map<String, Object> saved = call(crUrl, "POST", "/api/outside-tools", Map.of("name", "tickets", "kind", "mcp", "url", "https://tickets.example.com/mcp",
                     "folder", "Service", "tools", List.of("find_ticket"), "description", "The service desk"), admin);
             assertEquals(200, saved.get("_status"), String.valueOf(saved));

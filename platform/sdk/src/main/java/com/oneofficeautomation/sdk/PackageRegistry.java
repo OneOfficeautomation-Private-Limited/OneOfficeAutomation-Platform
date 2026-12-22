@@ -40,7 +40,19 @@ public final class PackageRegistry {
 
     public void trust(PackageSigning.PublisherKey key) { trusted.put(key.publisher(), key.publicKey()); }
 
-    public LoadedPackage install(Class<?> cls, PackageSigning.Signature sig) {
+    public LoadedPackage install(Class<?> cls, PackageSigning.Signature sig) { return install(cls, sig, true); }
+
+    /**
+     * Installs a toolkit read from a jar (K1/K2): a format 2 jar's digest was checked over the whole jar when it was loaded,
+     * so only the signature is checked here against the trusted key; a format 1 jar is checked as a class. The toolkit's code
+     * first runs here, after every check.
+     */
+    public LoadedPackage installJar(ToolkitJar.Loaded l) {
+        try { return install(l.cls(), l.signature(), !(l.format() == ToolkitJar.FORMAT && l.jarChecked())); }
+        catch (RuntimeException | LinkageError e) { l.discard(); throw e; }
+    }
+
+    private LoadedPackage install(Class<?> cls, PackageSigning.Signature sig, boolean checkClassDigest) {
         PackageIntrospector.PackageInfo info = PackageIntrospector.inspect(cls);
         String pid = info.meta().id(), ver = info.meta().version();
         if (sig == null) throw new OoaException("PKG.UNSIGNED", "Package " + pid + "@" + ver + " is unsigned",
@@ -50,13 +62,13 @@ public final class PackageRegistry {
                     "Ask a tenant admin to approve the publisher.");
         PublicKey key = trusted.get(sig.publisher());
         if (key == null) throw new OoaException("PKG.UNTRUSTED", "No trusted key for publisher '" + sig.publisher() + "'", "Trust the publisher's key in Administration > Settings > Toolkits, or use a toolkit signed by a trusted publisher.");
-        if (!PackageSigning.digest(cls).equals(sig.digest()))
+        if (checkClassDigest && !PackageSigning.digest(cls).equals(sig.digest()))
             throw new OoaException("PKG.TAMPERED", "Package " + pid + "@" + ver + " was modified after signing", "Install the toolkit again from its publisher.");
         if (!PackageSigning.verify(sig.digest(), sig.signature(), key))
             throw new OoaException("PKG.BAD_SIGNATURE", "Signature check failed for " + pid + "@" + ver, "Install the toolkit again from its publisher.");
         Object instance;
         try { instance = cls.getDeclaredConstructor().newInstance(); }
-        catch (ReflectiveOperationException e) { throw new OoaException("PKG.ERROR", "Cannot instantiate " + cls.getName() + ": " + e, "Fix the toolkit's code as the message says (this is for toolkit developers), then build it again."); }
+        catch (ReflectiveOperationException | LinkageError e) { throw new OoaException("PKG.ERROR", "Cannot instantiate " + cls.getName() + ": " + e, "Fix the toolkit's code as the message says (this is for toolkit developers), then build it again."); }
         LoadedPackage lp = new LoadedPackage(cls, instance, info, PackageIntrospector.manifest(cls), sig);
         packages.computeIfAbsent(pid, k -> new ConcurrentHashMap<>()).put(ver, lp);
         defaults.merge(pid, ver, (old, nw) -> compare(nw, old) > 0 ? nw : old);
@@ -80,6 +92,20 @@ public final class PackageRegistry {
         if (!packages.getOrDefault(pid, Map.of()).containsKey(version))
             throw new OoaException("PKG.NOT_FOUND", pid + "@" + version + " is not installed", "Install that toolkit version on the runner (Manage > Toolkits), or update the agent to the installed one.");
         defaults.put(pid, version);
+    }
+
+    /** The default version of a toolkit (the one agents with no range get), or null when none is installed. */
+    public String defaultVersion(String pid) { return defaults.get(pid); }
+
+    /**
+     * The version a range resolves to among the given versions with the given default, as resolve does (null: none fits).
+     * Used to see which agents a version serves before it is deleted (K4) and whether a range is met by any version (K7).
+     */
+    public static String resolveAmong(Collection<String> versions, String def, String range) {
+        if (versions.isEmpty()) return null;
+        if (def != null && versions.contains(def) && (range == null || satisfies(def, range))) return def;
+        if (range == null) return versions.stream().max(PackageRegistry::compare).orElse(null);
+        return versions.stream().filter(v -> satisfies(v, range)).max(PackageRegistry::compare).orElse(null);
     }
 
     public LoadedPackage resolve(String pid, String range) {
@@ -112,7 +138,7 @@ public final class PackageRegistry {
         return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))};
     }
 
-    static int compare(String a, String b) { return Arrays.compare(parse(a), parse(b)); }
+    public static int compare(String a, String b) { return Arrays.compare(parse(a), parse(b)); }
 
     public static boolean satisfies(String version, String range) {
         String r = range.trim();

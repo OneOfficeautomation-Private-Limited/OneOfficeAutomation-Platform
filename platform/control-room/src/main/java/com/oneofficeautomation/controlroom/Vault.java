@@ -46,6 +46,35 @@ public final class Vault {
     /** Switches to another vault's key (after every value was re-encrypted with it). */
     public synchronized void adopt(Vault next) { this.key = next.key; }
 
+    /**
+     * Manage review V3: encrypt-and-store takes this lock shared ({@link #sealing}); a key rotation takes it alone
+     * ({@link #exclusive}), so no value encrypted with the old key is stored after the rotation re-encrypted the table.
+     * Writers that hold the vault's monitor (synchronized (vault)) are kept out too: the rotation holds both.
+     */
+    private final java.util.concurrent.locks.ReentrantReadWriteLock sealLock = new java.util.concurrent.locks.ReentrantReadWriteLock();
+
+    /** Encrypts and stores (the work) while no key rotation runs. */
+    public <T> T sealing(java.util.function.Supplier<T> work) {
+        sealLock.readLock().lock();
+        try { return work.get(); } finally { sealLock.readLock().unlock(); }
+    }
+
+    public void sealing(Runnable work) { sealing(() -> { work.run(); return null; }); }
+
+    /** The shared lock as a try-with-resources block, for an encrypt and a store a few statements apart. */
+    public interface Held extends AutoCloseable { @Override void close(); }
+
+    public Held hold() {
+        sealLock.readLock().lock();
+        return () -> sealLock.readLock().unlock();
+    }
+
+    /** Runs the work (a key rotation) with no encrypt-and-store in progress: the lock first, then the vault's monitor. */
+    public <T> T exclusive(java.util.function.Supplier<T> work) {
+        sealLock.writeLock().lock();
+        try { synchronized (this) { return work.get(); } } finally { sealLock.writeLock().unlock(); }
+    }
+
     public Vault(Path dataDir) {
         String env = System.getenv("OOA_MASTER_KEY"), external = KeySources.env.apply("OOA_MASTER_KEY_SOURCE");
         byte[] raw;

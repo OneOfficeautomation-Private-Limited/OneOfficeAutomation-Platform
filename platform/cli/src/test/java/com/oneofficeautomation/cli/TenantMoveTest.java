@@ -263,7 +263,8 @@ class TenantMoveTest {
         assertEquals(List.of(), unknown, "a new encrypted value: add it to TenantMove.SECRETS and VaultAdmin.reencryptAll, then to this list");
         Set<String> tables = new HashSet<>();
         for (TenantMove.Secret s : TenantMove.SECRETS) tables.add(s.table());
-        assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins", "trigger_pending"), tables);
+        assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins", "trigger_pending",
+            "credential_trash_values"), tables);   // manage review V6: deleted credentials kept restorable
     }
 
     /** Phase 3.9: a trigger's history is run history, so it moves only with --with-history. */

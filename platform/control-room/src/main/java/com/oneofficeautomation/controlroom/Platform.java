@@ -29,7 +29,10 @@ public final class Platform {
     /** Work queue upgrades (G31): tags, unlock, delete by filter, copy and move, unique references, encrypted data, agents' commands. */
     public final QueueTools queueTools;
 
-    Platform(ControlRoom cr, PackageRegistry registry) { this.cr = cr; this.db = cr.db; this.registry = registry; this.queueTools = new QueueTools(cr, this); }
+    Platform(ControlRoom cr, PackageRegistry registry) { this.cr = cr; this.db = cr.db; this.registry = registry; this.queueTools = new QueueTools(cr, this); this.settingsAdmin = new SettingsAdmin(cr, this); }
+
+    /** Guarded settings, history, reset, export and import (Manage review PL2, PL3). */
+    public final SettingsAdmin settingsAdmin;
 
     // ===================== settings =====================
 
@@ -130,6 +133,9 @@ public final class Platform {
         DEFAULTS.put("git_auto_push", 0);
         DEFAULTS.put("temporary_runner_hours", 8);
         DEFAULTS.put("audit_retention_days", 0);
+        DEFAULTS.put("vault_trash_days", 30);           // manage review V6: deleted credentials can be restored this long
+        DEFAULTS.put("vault_expiry_notice_days", 14);   // manage review V8: owners are told this many days before a credential expires; 0: never
+        DEFAULTS.put("vault_refuse_expired", 0);        // manage review V8: runs are refused expired credentials
         DEFAULTS.put("backup_hours", 0);
         DEFAULTS.put("repo_files_folder", "");
         DEFAULTS.put("password_history", 0);
@@ -145,6 +151,7 @@ public final class Platform {
         DEFAULTS.put("ai_gateway_max_mb", 20);
         DEFAULTS.put("ai_model_retire_warn_days", 60);
         DEFAULTS.put("ai_default_connection", "");   // the gateway's default connection (Model names); empty: the first by name
+        DEFAULTS.put("ai_model_hosts", "");   // manage review CN1: hosts model connections may use (comma list, *.example.com); empty: any
         DEFAULTS.put("work_item_retention_days", 0);
         DEFAULTS.put("runner_usage_retention_days", 90);   // runners' CPU and memory history (29 Nov 2026); 0 = always
         DEFAULTS.put("trigger_history_retention_days", 90);   // each trigger's firings (Phase 3.9); 0 = always
@@ -247,6 +254,11 @@ public final class Platform {
         // event subscriptions (gap G38): receivers at plain http:// addresses, and at private or local addresses
         DEFAULTS.put("events_allow_http", 0);
         DEFAULTS.put("events_allow_private", 0);
+        // manage review PL7/PL8: receivers inside your own network allowed one by one (host names, *.domain, addresses or ranges);
+        // a subscription pauses after this many deliveries fail in a row (0: never); delivered and failed deliveries are kept this long
+        DEFAULTS.put("events_internal_allow", "");
+        DEFAULTS.put("events_pause_after_failures", 20);
+        DEFAULTS.put("events_delivery_log_days", 7);
         // trace export to an OpenTelemetry collector (Phase 4.11): off; set on Manage > Event subscriptions (events.manage)
         DEFAULTS.put("otlp_enabled", 0);
         DEFAULTS.put("otlp_url", "");
@@ -283,6 +295,9 @@ public final class Platform {
         Map.entry("git_auto_push", new long[] { 0, 1 }),
         Map.entry("temporary_runner_hours", new long[] { 1, 720 }),
         Map.entry("audit_retention_days", new long[] { 0, 36500 }),
+        Map.entry("vault_trash_days", new long[] { 1, 365 }),
+        Map.entry("vault_expiry_notice_days", new long[] { 0, 365 }),
+        Map.entry("vault_refuse_expired", new long[] { 0, 1 }),
         Map.entry("backup_hours", new long[] { 0, 168 }),
         Map.entry("password_history", new long[] { 0, 24 }),
         Map.entry("password_max_days", new long[] { 0, 3650 }),
@@ -326,6 +341,8 @@ public final class Platform {
         Map.entry("agents_write_credentials", new long[] { 0, 1 }),
         Map.entry("events_allow_http", new long[] { 0, 1 }),
         Map.entry("events_allow_private", new long[] { 0, 1 }),
+        Map.entry("events_pause_after_failures", new long[] { 0, 1000 }),
+        Map.entry("events_delivery_log_days", new long[] { 1, 90 }),
         Map.entry("otlp_enabled", new long[] { 0, 1 }),
         Map.entry("notify_run_failed", new long[] { 0, 1 }),
         Map.entry("notify_task_assigned", new long[] { 0, 1 }),
@@ -433,8 +450,18 @@ public final class Platform {
     }
 
     /** Checks every change first (known name, whole number in its range, address format), then saves them all in one transaction. */
-    public Map<String, Object> updateSettings(User by, Map<String, Object> changes, String ip) {
+    public Map<String, Object> updateSettings(User by, Map<String, Object> changes, String ip) { return updateSettings(by, changes, ip, false); }
+
+    /**
+     * As updateSettings, for a person's request (the console, the API, reset and import): a change that weakens protection
+     * needs its confirmation and the person's password (Manage review PL2, SettingsAdmin).
+     */
+    public Map<String, Object> updateSettingsGuarded(User by, Map<String, Object> changes, String ip) { return updateSettings(by, changes, ip, true); }
+
+    private Map<String, Object> updateSettings(User by, Map<String, Object> changes, String ip, boolean guarded) {
         cr.require(by, "settings.manage", "change settings");
+        changes = new LinkedHashMap<>(changes);
+        Object confirm = changes.remove("_confirm");   // PL2: the confirmation of a guarded change ({"password": ...})
         Map<String, Object> clean = new LinkedHashMap<>();
         for (var e : changes.entrySet()) {
             String k = e.getKey();
@@ -532,6 +559,7 @@ public final class Platform {
                 if (k.equals("help_video_open") && !HELP_VIDEO_OPEN.contains(s)) throw new OoaException("CR.BAD_INPUT", "Where a video opens is one of " + HELP_VIDEO_OPEN);
                 if (k.equals("environment_colour") && !ENVIRONMENT_COLOURS.contains(s)) throw new OoaException("CR.BAD_INPUT", "The environment colour is one of " + ENVIRONMENT_COLOURS);
                 if (k.equals("trusted_proxies")) IpAllowList.parse(s);
+                if (k.equals("events_internal_allow")) EventSubscriptions.InternalAllow.parse(s);   // PL7
                 if (k.equals("ip_allow_list")) {
                     IpAllowList l = IpAllowList.parse(s);
                     // never lock out the person saving the list (this computer is always allowed)
@@ -558,7 +586,9 @@ public final class Platform {
             }
             clean.put(k, v);
         }
+        List<String> exposed = guarded ? settingsAdmin.guard(by, clean, confirm, ip) : List.of();   // PL2: a weakening change needs confirming
         write(by, clean, ip);
+        settingsAdmin.told(by, clean, exposed, ip);
         if (clean.containsKey("outbound_proxy") || clean.containsKey("outbound_proxy_bypass")) applyOutboundProxy();
         return settings();
     }
@@ -589,7 +619,7 @@ public final class Platform {
     // ===================== custom roles =====================
 
     public List<Map<String, Object>> roles(User by) {
-        cr.require(by, "users.manage", "manage roles");
+        cr.people.requireRolesView(by);   // manage review P11: roles.manage, or giving roles to people (the pickers)
         List<Map<String, Object>> out = new ArrayList<>();
         // who holds each role, as main role or further role
         Map<String, Set<String>> holders = new HashMap<>();
@@ -605,6 +635,7 @@ public final class Platform {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("name", r.get("name")); m.put("builtin", false); m.put("permissions", csv(r.get("permissions")));
             m.put("description", r.get("description")); m.put("created_by", r.get("created_by")); m.put("created", r.get("created"));
+            m.put("version", roleVersion(r));   // manage review P7: an edit sends it back
             m.put("members", new ArrayList<>(holders.getOrDefault((String) r.get("name"), Set.of())));
             m.put("users", holders.getOrDefault((String) r.get("name"), Set.of()).size());
             out.add(m);
@@ -612,21 +643,67 @@ public final class Platform {
         return out;
     }
 
-    public void saveRole(User by, String name, String description, Object permissions, String ip) {
-        cr.require(by, "users.manage", "manage roles");
+    /** Manage review P7: a custom role's version, from what it holds; an edit sends back the one it started from. */
+    static String roleVersion(Map<String, Object> row) {
+        return Security.sha256(row.get("description") + "\n" + String.join(",", new TreeSet<>(csv(row.get("permissions"))))).substring(0, 16);
+    }
+
+    /** Checks a role's name and permissions, for creating or changing it. */
+    private List<String> roleInput(User by, String name, Object permissions) {
+        cr.require(by, People.ROLES, "manage roles");
         if (name == null || !name.matches("^[a-z][a-z0-9_]{2,39}$")) throw new OoaException("CR.BAD_INPUT", "Role names use 3-40 lower-case letters, digits and _");
         if (Rbac.ROLES.contains(name)) throw new OoaException("CR.BAD_INPUT", "Built-in roles cannot be changed", "Create a new role instead.");
         List<String> perms = csv(permissions);
         for (String p : perms) if (!Rbac.all().contains(p)) throw new OoaException("CR.BAD_INPUT", "Unknown permission '" + p + "'");
+        cr.people.requireMayShapeRole(by, name, perms);   // manage review P1
+        return perms;
+    }
+
+    /** Manage review P7: a new role; a name in use (built-in or custom) is refused rather than overwritten. */
+    public void createRole(User by, String name, String description, Object permissions, String ip) {
+        List<String> perms = roleInput(by, name, permissions);
+        if (db.one("SELECT name FROM roles WHERE name = ?", name) != null)
+            throw new OoaException("CR.CONFLICT", "There is a role named " + name + " already", "Choose another name, or open that role to change it.");
+        db.update("INSERT INTO roles (name, description, permissions, created_by, created) VALUES (?,?,?,?,?)", name, description, String.join(",", perms), by.username(), now());
+        cr.loadRoles();
+        cr.audit.record(by.username(), "role.create", "role", name, Map.of("permissions", perms), "ok", ip);
+    }
+
+    /** Saves a role, making it when there is none (older callers); see the version-checked one. */
+    public void saveRole(User by, String name, String description, Object permissions, String ip) { saveRole(by, name, description, permissions, null, ip); }
+
+    /**
+     * Changes a custom role (or makes it, when there is none and no version is given). Manage review P7: with a version
+     * (from the roles list), a role changed by someone else since is refused, so neither edit is lost; P1: a role with
+     * permissions you do not have, before or after, is for administrators.
+     */
+    public void saveRole(User by, String name, String description, Object permissions, String version, String ip) {
+        List<String> perms = roleInput(by, name, permissions);
         String joined = String.join(",", perms);
-        if (db.update("UPDATE roles SET description = ?, permissions = ? WHERE name = ?", description, joined, name) == 0)
-            db.update("INSERT INTO roles (name, description, permissions, created_by, created) VALUES (?,?,?,?,?)", name, description, joined, by.username(), now());
+        db.tx(() -> {
+            Map<String, Object> had = db.one("SELECT description, permissions FROM roles WHERE name = ?", name);
+            if (had == null) {
+                if (version != null && !version.isBlank()) throw new OoaException("CR.CONFLICT", "The role " + name + " was deleted while you were changing it", "Reload the roles, and create it again if it is still needed.");
+                db.update("INSERT INTO roles (name, description, permissions, created_by, created) VALUES (?,?,?,?,?)", name, description, joined, by.username(), now());
+                return null;
+            }
+            if (version != null && !version.isBlank() && !version.equals(roleVersion(had)))
+                throw new OoaException("CR.CONFLICT", "Someone else changed the role " + name + " while you were changing it", "Reload the role, then make your change again.");
+            cr.people.requireMayShapeRole(by, name, csv(had.get("permissions")));   // what it gives now, too
+            db.update("UPDATE roles SET description = ?, permissions = ? WHERE name = ?", description, joined, name);
+            return null;
+        });
         cr.loadRoles();
         cr.audit.record(by.username(), "role.save", "role", name, Map.of("permissions", perms), "ok", ip);
     }
 
     public void deleteRole(User by, String name, String ip) {
-        cr.require(by, "users.manage", "manage roles");
+        cr.require(by, People.ROLES, "manage roles");
+        Map<String, Object> had = db.one("SELECT permissions FROM roles WHERE name = ?", name);
+        if (had != null) cr.people.requireMayShapeRole(by, name, csv(had.get("permissions")));
+        // manage review P4: a rule that names the role would give its access to a new role of the same name
+        List<String> used = cr.people.ruleUses("role:" + name);
+        if (!used.isEmpty()) throw new OoaException("CR.IN_USE", "The role is still named in " + String.join(", ", used), "Remove it there first.", false, Map.of("used_by", used));
         long users = ((Number) db.one("SELECT COUNT(*) AS n FROM users WHERE role = ?", name).get("n")).longValue()
             + ((Number) db.one("SELECT COUNT(*) AS n FROM user_roles WHERE role = ?", name).get("n")).longValue();
         if (users > 0) throw new OoaException("CR.CONFLICT", users + " user(s) still have the role '" + name + "'", "Give them another role first.");
@@ -1746,7 +1823,8 @@ public final class Platform {
             Map<String, Object> data = new LinkedHashMap<>((Map<String, Object>) d);
             List<Map<String, Object>> fields = modelFields((String) i.get("model_id"));
             if (fields != null) data = checkItem(fields, data, "The item");
-            db.update("UPDATE queue_items SET data = ?, updated = ? WHERE id = ?", queueTools.seal(queueTools.encrypted(qid), itemId, JsonLite.write(data)), now(), itemId);
+            String json = JsonLite.write(data);
+            cr.vault.sealing(() -> db.update("UPDATE queue_items SET data = ?, updated = ? WHERE id = ?", queueTools.seal(queueTools.encrypted(qid), itemId, json), now(), itemId));
         }
         // a reference added as unique stays unique when it is changed (G31)
         if (changes.containsKey("reference") && i.get("unique_ref") != null) {
@@ -1816,39 +1894,41 @@ public final class Platform {
         boolean encrypt = queueTools.encrypted(qid);
         Map<String, Integer> priorityWas = new TreeMap<>(Comparator.comparingInt(Integer::parseInt));   // the priorities before, lowest first
         int[] n = new int[2];   // changed, skipped
-        db.tx(() -> {
-            List<Object> params = new ArrayList<>(List.of(qid));
-            params.addAll(wanted);
-            String where = "queue_id = ? AND id IN (" + String.join(",", Collections.nCopies(wanted.size(), "?")) + ") ORDER BY created";   // placeholders only
-            // the data is read only when data fields change; a priority change does not need it
-            List<Map<String, Object>> rows = set.isEmpty()
-                    ? db.query("SELECT id, reference, status, priority FROM queue_items WHERE " + where, params.toArray())
-                    : db.query("SELECT id, reference, status, priority, data FROM queue_items WHERE " + where, params.toArray());
-            for (Map<String, Object> i : rows) {
-                String iid = (String) i.get("id");
-                if ("in_progress".equals(i.get("status"))) { n[1]++; continue; }
-                String sealed = null;
-                if (!set.isEmpty()) {
-                    Object parsed = JsonLite.parse(queueTools.open(iid, i.get("data")));
-                    Map<String, Object> data = parsed instanceof Map<?, ?> pm ? new LinkedHashMap<>((Map<String, Object>) pm) : new LinkedHashMap<>();
-                    for (var e : set.entrySet()) { if (e.getValue() == null) data.remove(e.getKey()); else data.put(e.getKey(), e.getValue()); }
-                    if (fields != null) data = checkItem(fields, data, "Item " + (i.get("reference") == null ? iid : i.get("reference")));
-                    sealed = queueTools.seal(encrypt, iid, JsonLite.write(data));
+        try (Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            db.tx(() -> {
+                List<Object> params = new ArrayList<>(List.of(qid));
+                params.addAll(wanted);
+                String where = "queue_id = ? AND id IN (" + String.join(",", Collections.nCopies(wanted.size(), "?")) + ") ORDER BY created";   // placeholders only
+                // the data is read only when data fields change; a priority change does not need it
+                List<Map<String, Object>> rows = set.isEmpty()
+                        ? db.query("SELECT id, reference, status, priority FROM queue_items WHERE " + where, params.toArray())
+                        : db.query("SELECT id, reference, status, priority, data FROM queue_items WHERE " + where, params.toArray());
+                for (Map<String, Object> i : rows) {
+                    String iid = (String) i.get("id");
+                    if ("in_progress".equals(i.get("status"))) { n[1]++; continue; }
+                    String sealed = null;
+                    if (!set.isEmpty()) {
+                        Object parsed = JsonLite.parse(queueTools.open(iid, i.get("data")));
+                        Map<String, Object> data = parsed instanceof Map<?, ?> pm ? new LinkedHashMap<>((Map<String, Object>) pm) : new LinkedHashMap<>();
+                        for (var e : set.entrySet()) { if (e.getValue() == null) data.remove(e.getKey()); else data.put(e.getKey(), e.getValue()); }
+                        if (fields != null) data = checkItem(fields, data, "Item " + (i.get("reference") == null ? iid : i.get("reference")));
+                        sealed = queueTools.seal(encrypt, iid, JsonLite.write(data));
+                    }
+                    // the status is checked again here: a runner may have taken the item since it was read
+                    int done = sealed == null
+                            ? db.update("UPDATE queue_items SET priority = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", priority, now(), iid)
+                            : priority == null
+                            ? db.update("UPDATE queue_items SET data = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", sealed, now(), iid)
+                            : db.update("UPDATE queue_items SET data = ?, priority = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", sealed, priority, now(), iid);
+                    if (done == 0) { n[1]++; continue; }
+                    n[0]++;
+                    db.update("UPDATE queue_items SET updated_by = ? WHERE id = ?", by.username(), iid);
+                    itemEvent(iid, qid, by.username(), "changed", (priority != null ? "priority " + priority : "") + (set.isEmpty() ? "" : (priority != null ? "; " : "") + String.join(", ", set.keySet())));
+                    if (priority != null) priorityWas.merge(String.valueOf(((Number) i.get("priority")).intValue()), 1, Integer::sum);
                 }
-                // the status is checked again here: a runner may have taken the item since it was read
-                int done = sealed == null
-                        ? db.update("UPDATE queue_items SET priority = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", priority, now(), iid)
-                        : priority == null
-                        ? db.update("UPDATE queue_items SET data = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", sealed, now(), iid)
-                        : db.update("UPDATE queue_items SET data = ?, priority = ?, updated = ? WHERE id = ? AND status <> 'in_progress'", sealed, priority, now(), iid);
-                if (done == 0) { n[1]++; continue; }
-                n[0]++;
-                db.update("UPDATE queue_items SET updated_by = ? WHERE id = ?", by.username(), iid);
-                itemEvent(iid, qid, by.username(), "changed", (priority != null ? "priority " + priority : "") + (set.isEmpty() ? "" : (priority != null ? "; " : "") + String.join(", ", set.keySet())));
-                if (priority != null) priorityWas.merge(String.valueOf(((Number) i.get("priority")).intValue()), 1, Integer::sum);
-            }
-            return null;
-        });
+                return null;
+            });
+        }
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("count", n[0]);
         if (n[1] > 0) detail.put("skipped", n[1]);
@@ -2087,30 +2167,45 @@ public final class Platform {
 
     // ----- toolkit versions -----
 
-    /** Which agents use a toolkit, at which required version range, and whether the installed version satisfies it. */
-    @SuppressWarnings("unchecked")
+    /**
+     * Which agents use a toolkit, at which required version range, and the version each resolves to. Manage review: only
+     * agents in folders the caller may see are listed, with a count of the others (K3); a range is met when any installed
+     * version meets it, not only the default (K7); the uses come from the kept usage table (K8).
+     */
     public Map<String, Object> toolkitVersions(User by, String pid) {
         cr.require(by, "repo.view", "view toolkits");
-        Map<String, Object> man = registry.allManifests().stream().filter(m -> pid.equals(m.get("id"))).findFirst().orElseThrow(() -> notFound("Toolkit " + pid));
-        String installed = String.valueOf(man.get("version"));
-        List<Object> agents = new ArrayList<>();
+        if (registry.allManifests().stream().noneMatch(m -> pid.equals(m.get("id")))) throw notFound("Toolkit " + pid);
+        String installed = registry.defaultVersion(pid);
+        List<String> versions = registry.versions(pid);
+        com.oneofficeautomation.controlroom.repository.ToolkitUsage usage = new com.oneofficeautomation.controlroom.repository.ToolkitUsage(cr);
+        List<com.oneofficeautomation.controlroom.repository.ToolkitUsage.Use> uses = usage.of(pid);
+        Set<String> all = new TreeSet<>();
+        for (var u : uses) all.add(u.path());
+        Set<String> visible = usage.visible(by, all);
+        Map<String, Map<String, Object>> rows = new TreeMap<>();
         Map<String, Integer> byRange = new TreeMap<>();
-        for (Map<String, Object> b : cr.repoList(by, null)) {
-            String path = (String) b.get("path");
-            if (!path.endsWith(".flow.json")) continue;
-            Map<String, Object> flow = (Map<String, Object>) cr.content(path, "latest").get("flow");
-            Map<String, Object> req = flow.get("requires") instanceof Map<?, ?> r && r.get("packages") instanceof Map<?, ?> pk ? (Map<String, Object>) pk : Map.of();
-            boolean uses = com.oneofficeautomation.runner.Steps.walkFlow(flow).stream()
-                    .anyMatch(st -> String.valueOf(st.get("action")).startsWith(pid + "/"));
-            Object range = req.get(pid);
-            if (!uses && range == null) continue;
+        for (var u : uses) {
+            if (!visible.contains(u.path())) continue;
+            if (u.kind().equals("production") && rows.containsKey(u.path())) {   // the live version is listed with the latest when it differs
+                Map<String, Object> a = rows.get(u.path());
+                if (!Objects.equals(a.get("required"), u.range())) a.put("live_required", u.range());
+                a.put("live_version", u.version());
+                continue;
+            }
             Map<String, Object> a = new LinkedHashMap<>();
-            a.put("path", path); a.put("version", b.get("latest_version")); a.put("required", range);
-            a.put("satisfied", range == null || com.oneofficeautomation.sdk.PackageRegistry.satisfies(installed, String.valueOf(range)));
-            agents.add(a);
-            byRange.merge(range == null ? "(any)" : String.valueOf(range), 1, Integer::sum);
+            String resolves;
+            try { resolves = com.oneofficeautomation.sdk.PackageRegistry.resolveAmong(versions, installed, u.range()); } catch (OoaException e) { resolves = null; }
+            a.put("path", u.path()); a.put("version", u.version()); a.put("required", u.range());
+            a.put("satisfied", resolves != null);
+            a.put("resolves_to", resolves);
+            a.put("default_fits", u.range() == null || installed == null || com.oneofficeautomation.sdk.PackageRegistry.satisfies(installed, u.range()));
+            rows.put(u.path(), a);
+            byRange.merge(u.range() == null ? "(any)" : u.range(), 1, Integer::sum);
         }
-        return Map.of("toolkit", pid, "installed", installed, "agents", agents, "by_range", byRange);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("toolkit", pid); out.put("installed", installed == null ? "" : installed); out.put("versions", versions);
+        out.put("agents", new ArrayList<>(rows.values())); out.put("by_range", byRange); out.put("hidden", all.size() - visible.size());
+        return out;
     }
 
     /**
@@ -2123,8 +2218,11 @@ public final class Platform {
         cr.require(by, "repo.checkin", "update agents");
         Map<String, Object> v = toolkitVersions(by, pid);
         if (range == null || range.isBlank()) throw new OoaException("CR.BAD_INPUT", "Give the version range, e.g. ^2.0.0");
-        if (!com.oneofficeautomation.sdk.PackageRegistry.satisfies(String.valueOf(v.get("installed")), range))
-            throw new OoaException("CR.BAD_INPUT", "The installed version " + v.get("installed") + " does not satisfy " + range, "Agents would not run; choose a range the installed version satisfies.");
+        try { com.oneofficeautomation.sdk.PackageRegistry.satisfies("0.0.0", range); }
+        catch (OoaException e) { throw new OoaException("CR.BAD_INPUT", "'" + range + "' is not a version range", "Write a version with three numbers, such as 2.1.0, or with ^, ~ or >= before it, such as ^2.0.0."); }
+        @SuppressWarnings("unchecked") List<String> have = (List<String>) v.get("versions");
+        if (have.stream().noneMatch(x -> com.oneofficeautomation.sdk.PackageRegistry.satisfies(x, range)))
+            throw new OoaException("CR.BAD_INPUT", "No installed version (" + String.join(", ", have) + ") satisfies " + range, "Agents would not run; choose a range an installed version satisfies.");
         Set<String> filter = only == null ? null : new HashSet<>(csv(only));
         List<Object> results = new ArrayList<>();
         for (Object o : (List<Object>) v.get("agents")) {
@@ -2491,7 +2589,7 @@ public final class Platform {
         data.put("validated_fields", checked);
         data.put("validated", true);
         data.put("validated_by", by.username());
-        db.update("UPDATE queue_items SET status = 'new', data = ?, updated = ?, finished = NULL WHERE id = ?", queueTools.seal(queueTools.encrypted(qid), itemId, JsonLite.write(data)), now(), itemId);
+        cr.vault.sealing(() -> db.update("UPDATE queue_items SET status = 'new', data = ?, updated = ?, finished = NULL WHERE id = ?", queueTools.seal(queueTools.encrypted(qid), itemId, JsonLite.write(data)), now(), itemId));
         cr.audit.record(by.username(), "queue.item_validate", "work_item", itemId, Map.of("queue", qid, "changed", changed), "ok", ip);
         return Map.of("status", "new", "changed", changed);
     }
@@ -2502,11 +2600,13 @@ public final class Platform {
             "aws_bedrock", "google_vertex");
 
     public List<Map<String, Object>> modelConnections(User by) {
+        cr.connectionRules.requireView(by);   // manage review CN2
         List<Map<String, Object>> out = new ArrayList<>();
         List<Map<String, Object>> rows = db.query("SELECT name, provider, model, base_url, key_ref, description, allowed_roles, model_type, monthly_tokens, calls_per_minute, calls_per_run, pii_analyzer_url, content_check, "
                 + "region, data_region, fallback, price_in_per_1k, price_out_per_1k, currency, retires_on, updated, updated_by FROM model_connections ORDER BY name");
         // 4.8: the connections that name each one as their fallback (deleting it is refused while there are any)
         Map<String, List<String>> fallbackOf = new HashMap<>();
+        Map<String, Long> used = tokensThisMonthByConnection();   // manage review CN9: one grouped query, not one per row
         for (Map<String, Object> c : rows) if (c.get("fallback") instanceof String f && !f.isBlank()) fallbackOf.computeIfAbsent(f, k -> new ArrayList<>()).add((String) c.get("name"));
         for (Map<String, Object> c : rows) {
             Map<String, Object> m = new LinkedHashMap<>(c);
@@ -2517,8 +2617,8 @@ public final class Platform {
             m.put("allowed_roles", csv(c.get("allowed_roles")));
             if (m.get("model_type") == null) m.put("model_type", "standard");
             for (String k : List.of("monthly_tokens", "calls_per_minute", "calls_per_run")) if (m.get(k) == null) m.put(k, 0);
-            m.put("tokens_this_month", tokensThisMonth((String) c.get("name")));
-            out.add(m);
+            m.put("tokens_this_month", used.getOrDefault((String) c.get("name"), 0L));
+            out.add(cr.connectionRules.forViewer(by, m));
         }
         return out;
     }
@@ -2565,8 +2665,12 @@ public final class Platform {
             throw new OoaException("CR.BAD_INPUT", "The data region uses letters, digits, spaces and . _ ( ) / , ' & - (up to 60)", "For example European Union, India or On premises.");
         String fallback = c.get("fallback") == null ? null : blankToNull(String.valueOf(c.get("fallback")).strip());
         checkFallbacks(name, fallback, roles);
+        ConnectionRules.checkWebAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")));
+        if (db.query("SELECT name FROM model_connections WHERE LOWER(name) = ?", name.toLowerCase(Locale.ROOT)).stream().noneMatch(o -> name.equals(o.get("name"))))
+            cr.nameFree("SELECT name FROM model_connections WHERE LOWER(name) = ?", "model connection", name);
         checkModelAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")), "The model");
         checkModelAddress(analyzer, "The personal-data analyzer");
+        Map<String, Object> keyDetails = cr.connectionRules.checkSave(by, name, c);   // manage review CN1
         if (db.update("UPDATE model_connections SET provider = ?, model = ?, base_url = ?, key_ref = ?, description = ?, allowed_roles = ?, model_type = ?, monthly_tokens = ?, calls_per_minute = ?, calls_per_run = ?, pii_analyzer_url = ?, content_check = ?, "
                         + "region = ?, data_region = ?, fallback = ?, price_in_per_1k = ?, price_out_per_1k = ?, currency = ?, retires_on = ?, updated = ?, updated_by = ? WHERE name = ?",
                 provider, c.get("model"), c.get("base_url"), blankToNull(keyRef), c.get("description"), rolesCsv, type, monthly, perMinute, perRun, analyzer, check,
@@ -2578,6 +2682,7 @@ public final class Platform {
         Map<String, Object> details = new LinkedHashMap<>(Map.of("provider", provider, "allowed_roles", roles));
         if (fallback != null) details.put("fallback", fallback);
         if (dataRegion != null) details.put("data_region", dataRegion);
+        details.putAll(keyDetails);
         cr.audit.record(by.username(), "connection.save", "connection", name, details, "ok", ip);
     }
 
@@ -2633,7 +2738,9 @@ public final class Platform {
      * installs are not checked.
      */
     public void checkModelAddress(String url, String what) {
-        if (cr.tenant == null || url == null || url.isBlank()) return;
+        if (url == null || url.isBlank()) return;
+        cr.connectionRules.checkAllowedHost(url, what);   // manage review CN1: the optional list of model hosts, on premises too
+        if (cr.tenant == null) return;
         if (allowedInternalModelHosts().contains(NetGuard.hostOf(url))) return;
         NetGuard.check(cr, url, what);
     }
@@ -2677,6 +2784,7 @@ public final class Platform {
         for (Map<String, Object> r : db.query("SELECT name FROM model_connections WHERE fallback = ? ORDER BY name", name)) users.add((String) r.get("name"));
         if (!users.isEmpty()) throw new OoaException("CR.CONFLICT", "The model connection '" + name + "' is the fallback of " + String.join(", ", users),
                 "Choose another fallback for " + (users.size() == 1 ? "it" : "them") + " first.");
+        cr.connectionRules.checkDelete(by, name);   // manage review CN6: model names, the default and agents too
         if (db.update("DELETE FROM model_connections WHERE name = ?", name) == 0) throw notFound("Model connection");
         cr.audit.record(by.username(), "connection.delete", "connection", name, null, "ok", ip);
     }
@@ -2701,6 +2809,15 @@ public final class Platform {
     }
 
     /** Input and output tokens used through a connection since the start of this month (UTC). */
+    /** Manage review CN9: this month's tokens of every connection at once. */
+    Map<String, Long> tokensThisMonthByConnection() {
+        Instant month = java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        Map<String, Long> out = new HashMap<>();
+        for (Map<String, Object> r : db.query("SELECT connection, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS n FROM ai_calls WHERE ts >= ? GROUP BY connection", month))
+            if (r.get("connection") != null && r.get("n") instanceof Number n) out.put((String) r.get("connection"), n.longValue());
+        return out;
+    }
+
     long tokensThisMonth(String connection) {
         Instant month = java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
         Map<String, Object> r = db.one("SELECT SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS n FROM ai_calls WHERE connection = ? AND ts >= ?", connection, month);
@@ -2919,15 +3036,9 @@ public final class Platform {
         cr.require(by, "repo.view", "view toolkits");
         Map<String, Boolean> enabled = new HashMap<>();
         for (Map<String, Object> r : db.query("SELECT id, enabled FROM toolkit_settings")) enabled.put((String) r.get("id"), Boolean.TRUE.equals(r.get("enabled")));
-        Map<String, Integer> used = new HashMap<>();
-        for (Map<String, Object> b : db.query("SELECT path, production_version, latest_version FROM bots")) {
-            Map<String, Object> flow;
-            try { flow = (Map<String, Object>) cr.content((String) b.get("path"), "latest").get("flow"); } catch (OoaException e) { continue; }
-            Set<String> pkgs = new HashSet<>();
-            for (Map<String, Object> s : com.oneofficeautomation.runner.Steps.walkFlow(flow))
-                pkgs.add(String.valueOf(s.get("action")).split("/")[0]);
-            for (String p : pkgs) used.merge(p, 1, Integer::sum);
-        }
+        // K8: counted from the kept usage table (latest and live versions), not by reading every agent on every load
+        com.oneofficeautomation.controlroom.repository.ToolkitUsage usage = new com.oneofficeautomation.controlroom.repository.ToolkitUsage(cr);
+        Map<String, Integer> used = usage.agentCounts(usage.all());
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> m : registry.allManifests()) {
             String pid = (String) m.get("id");
@@ -2947,17 +3058,13 @@ public final class Platform {
         return out;
     }
 
-    @SuppressWarnings("unchecked")
+    /** The agents that use a toolkit (latest or live version), only those in folders the caller may see (K3). */
     public List<String> toolkitUsers(User by, String pid) {
         cr.require(by, "repo.view", "view toolkits");
-        List<String> out = new ArrayList<>();
-        for (Map<String, Object> b : db.query("SELECT path FROM bots ORDER BY path")) {
-            Map<String, Object> flow;
-            try { flow = (Map<String, Object>) cr.content((String) b.get("path"), "latest").get("flow"); } catch (OoaException e) { continue; }
-            for (Map<String, Object> s : com.oneofficeautomation.runner.Steps.walkFlow(flow))
-                if (String.valueOf(s.get("action")).startsWith(pid + "/")) { out.add((String) b.get("path")); break; }
-        }
-        return out;
+        com.oneofficeautomation.controlroom.repository.ToolkitUsage usage = new com.oneofficeautomation.controlroom.repository.ToolkitUsage(cr);
+        Set<String> paths = new TreeSet<>();
+        for (var u : usage.of(pid)) paths.add(u.path());
+        return new ArrayList<>(usage.visible(by, paths));
     }
 
     public void setToolkitEnabled(User by, String pid, boolean on, String ip) {

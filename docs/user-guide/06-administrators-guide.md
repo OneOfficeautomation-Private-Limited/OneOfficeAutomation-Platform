@@ -488,12 +488,19 @@ ooa toolkit inspect --jar billing.jar
 
 1. **Trusted publishers**: enter the **Publisher** and paste the contents of its `.pub` file as **Public key**, then
    **Trust publisher**.
-2. **Upload toolkit**: choose the signed jar (10 MB at most). It is refused when unsigned, signed by an untrusted or
-   different key, using a product toolkit's id or another publisher's id, or reusing a version number with other
-   contents.
-3. **Your toolkit versions** lists uploaded versions with their SHA-256; **Delete…** removes one unless it is the
-   only one and agents use it. **Stop trusting…** in **Trusted publishers** removes a publisher once none of its
-   versions are left.
+   Trusting a different key for a publisher already trusted asks first and shows both key fingerprints; versions
+   already installed keep the key they were checked with.
+2. **Upload toolkit**: choose the signed jar (10 MB at most). The signature covers every file in the jar and is checked
+   before any of the toolkit's code is loaded. The jar is refused when unsigned, changed after signing, signed by an
+   untrusted or different key, signed in the old format (sign it again with this release's `ooa toolkit sign`), using a
+   product toolkit's id or another publisher's id, or reusing a version number with other contents. A new version does
+   not become the default: agents that ask for no version keep the default until you set another.
+3. **Your toolkit versions** lists uploaded versions with the default, how many agents use each, re-sign recommended
+   (signed in the old format, installed before 22 Dec 2026) and their SHA-256. **Set as default** promotes a version.
+   **Delete…** is refused while an agent's latest or live version needs the version and no other installed version meets
+   its range; when agents would move to another version, they are named and you confirm. **Unused only** and **Delete
+   unused** clean up versions no agent uses (the default and the newest are kept). **Stop trusting…** in **Trusted
+   publishers** removes a publisher once none of its versions are left.
 
 ### Toolkits from the store
 
@@ -687,6 +694,16 @@ own:
 
 The **i** after the page title, after each section and after each group opens help on every setting. The buttons that
 test something (**Send a test e-mail** and the like) use the saved settings, so save first.
+
+Only people with `settings.manage` can read the settings. A change that weakens protection (two-step sign-in off or
+for fewer roles, account lockout off, the address allow-list cleared, syslog or SIEM forwarding cleared, webhooks to
+private or plain-http addresses allowed) asks you to confirm: the dialog says what the change exposes and asks for your
+password (with single sign-on, a sign-in in the last 15 minutes). The other administrators are told in the bell and,
+when mail is set up, by e-mail; the audit trail records `settings.guarded_change`.
+
+**History** under each setting lists its earlier values from the audit trail (when, who, was, became), with **Put back**
+and **Reset to default**. **Export settings** saves the settings to a file and **Import settings…** applies such a file
+from another environment: it lists the changes first, and never imports this install's own address and folders.
 
 | Section | Group | What you set |
 | --- | --- | --- |

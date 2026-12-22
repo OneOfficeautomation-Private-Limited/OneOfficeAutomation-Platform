@@ -46,11 +46,12 @@ export const KERNEL_SECTIONS: MenuSection[] = [
     { id: "queues", label: "Work queues", perm: "queues.view" }, { id: "inbox", label: "Task inbox" },
     { id: "devices", label: "Runner machines", perm: "devices.view" }, { id: "locks", label: "Environment locks", perm: "locks.view" }] },
   { id: "manage", label: "Manage", color: "#475569", icon: "gear", pages: [
-    { id: "users", label: "Users", perm: "users.manage" }, { id: "roles", label: "Roles", perm: "users.manage" },
+    // manage review P11: users.manage is split; it still gives every part, so its holders see both pages
+    { id: "users", label: "Users", perm: "users.create|users.edit|users.delete|users.reset|users.manage" }, { id: "roles", label: "Roles", perm: "roles.manage|users.manage" },
     { id: "teams", label: "Teams", perm: "teams.manage|team_lead" },
     { id: "credentials", label: "Credential vault" }, { id: "audit", label: "Audit trail", perm: "audit.view" },
-    { id: "savedconn", label: "App connections", perm: "globals.view" }, { id: "connections", label: "Model connections", perm: "connections.manage" },
-    { id: "aliases", label: "Model names", perm: "connections.manage" },
+    { id: "savedconn", label: "App connections", perm: "globals.view" }, { id: "connections", label: "Model connections", perm: "connections.view|connections.manage" },
+    { id: "aliases", label: "Model names", perm: "connections.view|connections.manage" },
     { id: "globals", label: "Shared Global values", perm: "globals.view" },
     { id: "toolkits", label: "Agent ToolKits", perm: "toolkits.manage" },
     { id: "settings", label: "Settings", perm: "settings.manage" }, { id: "licenses", label: "Licenses", perm: "users.manage|settings.manage" },

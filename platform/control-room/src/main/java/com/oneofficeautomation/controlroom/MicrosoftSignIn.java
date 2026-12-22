@@ -122,9 +122,11 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
         String id = "ms" + hex(12);
         Instant now = Instant.now();
         long expiresIn = number(a.json().get("expires_in"), 900), interval = Math.max(1, number(a.json().get("interval"), 5));
-        cr.db.update("INSERT INTO ms_signins (id, status, started_by, client_id, secret, poll_every, next_poll, expires, created, updated, audience, scopes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                id, "pending", u.username(), app, cr.vault.encrypt(String.valueOf(a.json().get("device_code")), bound(id)),
-                (int) interval, now.plusSeconds(interval), now.plusSeconds(expiresIn), now, now, audience, scope);
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            cr.db.update("INSERT INTO ms_signins (id, status, started_by, client_id, secret, poll_every, next_poll, expires, created, updated, audience, scopes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    id, "pending", u.username(), app, cr.vault.encrypt(String.valueOf(a.json().get("device_code")), bound(id)),
+                    (int) interval, now.plusSeconds(interval), now.plusSeconds(expiresIn), now, now, audience, scope);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", id);
         out.put("userCode", a.json().get("user_code"));
@@ -165,8 +167,10 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
         String account = String.valueOf(claims.getOrDefault("preferred_username", claims.getOrDefault("email", claims.getOrDefault("name", "Microsoft account"))));
         String tenant = String.valueOf(claims.getOrDefault("tid", "organizations"));
         Instant now = Instant.now();
-        cr.db.update("UPDATE ms_signins SET status = 'signed_in', account = ?, tenant = ?, secret = ?, last_error = NULL, updated = ? WHERE id = ?",
-                cut(account, 320), cut(tenant, 80), cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, id);
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            cr.db.update("UPDATE ms_signins SET status = 'signed_in', account = ?, tenant = ?, secret = ?, last_error = NULL, updated = ? WHERE id = ?",
+                    cut(account, 320), cut(tenant, 80), cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, id);
+        }
         if (a.json().get("access_token") != null) tokens.put(id, new Token(String.valueOf(a.json().get("access_token")), now.plusSeconds(number(a.json().get("expires_in"), 3600))));
         return Map.of("status", "signed_in", "account", account);
     }
@@ -203,7 +207,11 @@ public final class MicrosoftSignIn implements com.oneofficeautomation.controlroo
             throw new IOException("Microsoft sign-in for " + account + " failed: " + a.description());
         }
         Object refresh = a.json().get("refresh_token");
-        if (refresh != null) cr.db.update("UPDATE ms_signins SET secret = ?, last_used = ?, updated = ? WHERE id = ?", cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, now, id);
+        if (refresh != null) {
+            try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+                cr.db.update("UPDATE ms_signins SET secret = ?, last_used = ?, updated = ? WHERE id = ?", cr.vault.encrypt(String.valueOf(refresh), bound(id)), now, now, id);
+            }
+        }
         else cr.db.update("UPDATE ms_signins SET last_used = ? WHERE id = ?", now, id);
         Token fresh = new Token(String.valueOf(a.json().get("access_token")), now.plusSeconds(number(a.json().get("expires_in"), 3600)));
         tokens.put(id, fresh);
