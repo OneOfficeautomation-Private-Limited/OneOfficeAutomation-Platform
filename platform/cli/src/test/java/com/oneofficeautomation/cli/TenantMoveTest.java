@@ -246,7 +246,9 @@ class TenantMoveTest {
             // the region's catalog and configuration files: not tenant data
             "Tenants.java", "DbConfig.java", "TlsConfig.java", "docauto/DocFlowConfig.java",
             // One Chat's person-token signing key: made again when it cannot be read, so it needs no move or rotation
-            "chat/PersonTokens.java");
+            "chat/PersonTokens.java",
+            // run review S20: trigger events waiting to start (TenantMove.SECRETS, VaultAdmin.reencryptAll)
+            "runs/TriggerPollers.java");
         List<String> unknown = new ArrayList<>();
         for (String dir : List.of("control-room/src/main/java", "modules")) {
             try (var w = Files.walk(root.resolve(dir))) {
@@ -261,7 +263,7 @@ class TenantMoveTest {
         assertEquals(List.of(), unknown, "a new encrypted value: add it to TenantMove.SECRETS and VaultAdmin.reencryptAll, then to this list");
         Set<String> tables = new HashSet<>();
         for (TenantMove.Secret s : TenantMove.SECRETS) tables.add(s.table());
-        assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins"), tables);
+        assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins", "trigger_pending"), tables);
     }
 
     /** Phase 3.9: a trigger's history is run history, so it moves only with --with-history. */

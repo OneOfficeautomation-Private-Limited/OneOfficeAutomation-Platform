@@ -1,5 +1,6 @@
 package com.oneofficeautomation.controlroom;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.auth.Sso;
 import com.oneofficeautomation.controlroom.auth.Directory;
 import com.oneofficeautomation.controlroom.auth.Mfa;
@@ -3349,7 +3350,7 @@ public final class ControlRoom {
             int dropped = db.update("DELETE FROM schedule_run_changes WHERE schedule_id = ?", sid);
             db.update("UPDATE schedules SET kind = ?, every_minutes = ?, at_time = ?, days = ?, time_zone = ?, timing_rule = ?, next_run = ?, starts_on = ?, ends_on = ?, window_from = ?, window_to = ?, start_retries = NULL WHERE id = ?",
                     t.get("kind"), t.get("every_minutes"), t.get("at_time"), t.get("days"), t.get("time_zone"), t.get("rule"),
-                    Boolean.TRUE.equals(before.get("enabled")) ? next : before.get("next_run"), t.get("starts_on"), t.get("ends_on"), t.get("window_from"), t.get("window_to"), sid);
+                    Boolean.TRUE.equals(before.get("enabled")) ? next : Times.of(before.get("next_run")), t.get("starts_on"), t.get("ends_on"), t.get("window_from"), t.get("window_to"), sid);
             Map<String, Object> was = new LinkedHashMap<>();
             for (String k : List.of("kind", "every_minutes", "at_time", "days", "time_zone", "rule")) if (before.get(k) != null) was.put(k, before.get(k));
             Map<String, Object> timingWhat = new LinkedHashMap<>();
@@ -3463,7 +3464,7 @@ public final class ControlRoom {
             if (!"scheduler".equals(a.get("actor"))) m.put("by", a.get("actor"));
             rows.add(m);
         }
-        rows.sort((x, y) -> String.valueOf(y.get("at")).compareTo(String.valueOf(x.get("at"))));
+        rows.sort(Times.newest("at"));
         List<Map<String, Object>> page = rows.size() > from ? rows.subList(from, Math.min(rows.size(), from + n)) : List.of();
         return Map.of("history", page, "more", rows.size() > from + n);
     }
@@ -3495,7 +3496,7 @@ public final class ControlRoom {
                 if (runs.size() >= 2000) return Map.of("runs", runs, "cut", true);
             }
         }
-        runs.sort(Comparator.comparing(r -> String.valueOf(r.get("at"))));
+        runs.sort(Times.by("at"));
         return Map.of("runs", runs, "cut", false);
     }
 
@@ -3627,7 +3628,7 @@ public final class ControlRoom {
             changeDetails(r, c);
             out.add(r);
         }
-        out.sort(Comparator.comparing(r -> String.valueOf(r.get("time"))));
+        out.sort(Times.by("time"));
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("can_change", !"every".equals(s.get("kind")));
         m.put("time_zone", zone.getId());
