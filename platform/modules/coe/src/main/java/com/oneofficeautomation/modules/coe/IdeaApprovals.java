@@ -68,7 +68,8 @@ public final class IdeaApprovals {
     /** Takes back an open request (the idea was moved elsewhere or deleted). */
     public void cancel(String taskId) {
         if (taskId == null) return;
-        ctx.db().update("UPDATE human_tasks SET status = 'cancelled', completed = ? WHERE id = ? AND status IN ('open', 'claimed')", now(), taskId);
+        ctx.db().update("UPDATE human_tasks SET status = 'cancelled', outcome = 'cancelled', completed = ?, completed_by = 'ideas', task_comment = ? WHERE id = ? AND status IN ('open', 'claimed')",
+                now(), "the idea was moved elsewhere or deleted", taskId);
     }
 
     private static String cut(String s, int max) { return s.length() > max ? s.substring(0, max) : s; }

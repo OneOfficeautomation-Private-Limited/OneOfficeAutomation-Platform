@@ -540,6 +540,10 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, form, data, assignee, status, created, due) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 tid, wf.get("id"), sid, type, title, s.get("description"), form == null ? null : JsonLite.write(form), JsonLite.write(visible(data)),
                 assignee, "open", now(), due);
+        if (s.get("priority") instanceof Number pr) db.update("UPDATE human_tasks SET priority = ? WHERE id = ?", Math.max(0, Math.min(10, pr.intValue())), tid);   // run review Q20
+        // run review Q22/Q24: the step may forbid acting for others, and may turn off taking a shared task on open
+        if (Boolean.FALSE.equals(s.get("others_may_act"))) db.update("UPDATE human_tasks SET others_may_act = 0 WHERE id = ?", tid);
+        if (Boolean.FALSE.equals(s.get("take_on_open"))) db.update("UPDATE human_tasks SET take_on_open = 0 WHERE id = ?", tid);
         data.put("_task", tid);
         history(wf, h, sid, "task_created", Map.of("task_id", tid, "assignee", assignee));
         // Settings: the people the task is given to hear about it by e-mail, on their phone and in the Teams
@@ -594,7 +598,7 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         Object kids = data.remove("_children");
         db.update("UPDATE workflow_runs SET status = ?, stage = NULL, data = ?, history = ?, updated = ?, finished = ?, error = ?, wake_at = NULL WHERE id = ?",
                 status, JsonLite.write(data), JsonLite.write(h), now(), now(), error == null ? null : JsonLite.write(error), id);
-        db.update("UPDATE human_tasks SET status = 'cancelled' WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", id);
+        cancelTasks(id, "the workflow ended " + status);
         if (!status.equals("completed") && kids instanceof List<?> l) for (Object k : l) stopChild(String.valueOf(k), "the workflow it belongs to ended " + status);
         ctx.audit("workflow", "workflow." + status, "workflow", id, error, status.equals("completed") ? "ok" : "failed", null);
         Map<String, Object> wf = db.one("SELECT parent_id FROM workflow_runs WHERE id = ?", id);
@@ -615,8 +619,14 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         Object kids = data.remove("_children");
         db.update("UPDATE workflow_runs SET status = 'cancelled', stage = NULL, data = ?, history = ?, updated = ?, finished = ?, error = ?, wake_at = NULL WHERE id = ?",
                 JsonLite.write(data), JsonLite.write(h), now(), now(), JsonLite.write(Map.of("code", "WF.CANCELLED", "message", "Cancelled: " + why)), id);
-        db.update("UPDATE human_tasks SET status = 'cancelled' WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", id);
+        cancelTasks(id, "the workflow was cancelled: " + why);
         if (kids instanceof List<?> l) for (Object k : l) stopChild(String.valueOf(k), why);
+    }
+
+    /** Run review Q17: a workflow's open tasks are cancelled with when and why, so they show under Done in the inbox. */
+    private void cancelTasks(String wfId, String why) {
+        db.update("UPDATE human_tasks SET status = 'cancelled', outcome = 'cancelled', completed = ?, completed_by = 'workflow', task_comment = ? "
+                + "WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", now(), why.length() > 500 ? why.substring(0, 500) : why, wfId);
     }
 
     /** A branch or sub-workflow of this run ended: join when they all have (or fail at once, as the step says). */
@@ -855,7 +865,7 @@ public final class Workflows implements ModuleContext.WorkflowTasks {
         if (reason == null || reason.isBlank()) throw new OoaException("CR.BAD_INPUT", "Say why the step is skipped");
         Map<String, Object> data = (Map<String, Object>) JsonLite.parse((String) wf.get("data"));
         if (data.get("_run") instanceof String rid) db.update("UPDATE runs SET cancel_requested = TRUE WHERE id = ? AND status IN ('queued', 'running')", rid);
-        db.update("UPDATE human_tasks SET status = 'cancelled' WHERE workflow_run_id = ? AND status IN ('open', 'claimed') AND kind <> 'notification'", wfId);
+        cancelTasks(wfId, "the step was skipped: " + reason);
         if (data.get("_children") instanceof List<?> kids) for (Object k : kids) stopChild(String.valueOf(k), "the step was skipped");
         String stage = String.valueOf(wf.get("stage"));
         db.update("UPDATE workflow_runs SET status = 'waiting' WHERE id = ?", wfId);

@@ -493,6 +493,13 @@ public final class VaultAdmin {
                     db.update("UPDATE ms_signins SET secret = ? WHERE id = ?", next.encrypt(cr.vault.decrypt(v, bound), bound), s.get("id"));
                     k++;
                 }
+            // trigger events waiting to start a run (run review S20: kept encrypted until they start or are set aside)
+            for (Map<String, Object> s : db.query("SELECT id, event FROM trigger_pending WHERE event IS NOT NULL")) {
+                if (!(s.get("event") instanceof String v) || v.isEmpty()) continue;
+                String bound = "trigger_pending:" + s.get("id");
+                db.update("UPDATE trigger_pending SET event = ? WHERE id = ?", next.encrypt(cr.vault.decrypt(v, bound), bound), s.get("id"));
+                k++;
+            }
             return k;
         });
         // passwords in the configuration files (database, HTTPS certificate): each file is kept as .before-rotate first

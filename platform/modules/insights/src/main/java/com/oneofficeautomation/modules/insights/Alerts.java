@@ -38,7 +38,9 @@ import static com.oneofficeautomation.controlroom.module.ModuleContext.*;
  */
 public final class Alerts {
     public static final List<String> KINDS = List.of("run_failed", "failure_rate", "run_long", "runner_offline", "queue_overdue", "ai_budget", "agent_raised",
-            "schedule_missed", "run_succeeded", "run_ended");
+            "schedule_missed", "run_succeeded", "run_ended",
+            // run review X6 (21 Dec 2026): starts that wait, runner health, events and items that could not start
+            "run_waiting", "runner_old_version", "pool_no_runner", "trigger_events_kept", "queue_held");
     /** Kinds that raise an alert per event (cleared by acknowledging); the others follow a state. */
     public static final Set<String> EVENTS = Set.of("run_failed", "agent_raised", "schedule_missed", "run_succeeded", "run_ended");
     /**
@@ -97,12 +99,15 @@ public final class Alerts {
             case "failure_rate" -> number(b.get("threshold"), 50, 1, 100, "The failure rate is 1 to 100%");
             case "queue_overdue" -> number(b.get("threshold"), 1, 1, 1_000_000, "Overdue items are 1 or more");
             case "ai_budget" -> number(b.get("threshold"), 80, 1, 100, "The share of the budget is 1 to 100%");
+            case "trigger_events_kept" -> number(b.get("threshold"), 1, 1, 1_000_000, "Events waiting are 1 or more");
             default -> null;
         };
         Integer window = switch (kind) {
             case "failure_rate" -> (int) (double) number(b.get("window_minutes"), 60, 5, 10_080, "The period is 5 minutes to 7 days");
             case "run_long" -> (int) (double) number(b.get("window_minutes"), 60, 1, 10_080, "Running longer than 1 minute to 7 days");
             case "runner_offline" -> (int) (double) number(b.get("window_minutes"), 5, 1, 1_440, "Silent for 1 minute to 1 day");
+            case "run_waiting" -> (int) (double) number(b.get("window_minutes"), 15, 1, 10_080, "Waiting longer than 1 minute to 7 days");
+            case "pool_no_runner" -> (int) (double) number(b.get("window_minutes"), 5, 1, 1_440, "No free runner for 1 minute to 1 day");
             default -> null;
         };
         List<String> to = new ArrayList<>();
@@ -148,7 +153,11 @@ public final class Alerts {
             case "queue_overdue" -> { if (db.one("SELECT id FROM queues WHERE id = ?", scope) == null) throw notFound("Work queue"); }
             case "ai_budget" -> { if (db.one("SELECT name FROM model_connections WHERE name = ?", scope) == null) throw notFound("Model connection"); }
             case "schedule_missed" -> { if (db.one("SELECT id FROM schedules WHERE id = ?", scope) == null) throw notFound("Schedule"); }
-            case "run_succeeded" -> ctx.requirePathAccess(by.username(), by.role(), scope, "view", "watch this agent");
+            case "run_succeeded", "run_waiting" -> ctx.requirePathAccess(by.username(), by.role(), scope, "view", "watch this agent");
+            case "runner_old_version" -> { if (db.one("SELECT id FROM devices WHERE id = ?", scope) == null) throw notFound("Runner"); }
+            case "pool_no_runner" -> { if (db.one("SELECT id FROM device_pools WHERE id = ?", scope) == null) throw notFound("Runner pool"); }
+            case "trigger_events_kept" -> { if (db.one("SELECT id FROM triggers WHERE id = ?", scope) == null) throw notFound("Trigger"); }
+            case "queue_held" -> { if (db.one("SELECT id FROM queues WHERE id = ?", scope) == null) throw notFound("Work queue"); }
             case "run_ended" -> {
                 Map<String, Object> run = db.one("SELECT bot_path FROM runs WHERE id = ?", scope);
                 if (run == null) throw notFound("Run");
@@ -212,18 +221,29 @@ public final class Alerts {
             wanted.add(new String[] {"run_ended", run.strip(), name((String) r.get("bot_path")) + " (this run) ends"});
         } else if (b.get("agent") instanceof String agent && !agent.isBlank()) {
             String on = String.valueOf(b.getOrDefault("on", "failure"));
-            if (!Set.of("failure", "success", "either").contains(on)) throw new OoaException("CR.BAD_INPUT", "on is failure, success or either");
+            // run review R11: also when a run takes too long or waits too long to start (window: minutes)
+            if (!Set.of("failure", "success", "either", "long", "waiting").contains(on)) throw new OoaException("CR.BAD_INPUT", "on is failure, success, either, long or waiting");
             ctx.requirePathAccess(by.username(), by.role(), agent.strip(), "view", "be told about this agent");
-            if (!on.equals("success")) wanted.add(new String[] {"run_failed", agent.strip(), name(agent.strip()) + " fails"});
-            if (!on.equals("failure")) wanted.add(new String[] {"run_succeeded", agent.strip(), name(agent.strip()) + " succeeds"});
+            if (on.equals("long") || on.equals("waiting")) {
+                int minutes = (int) (double) number(b.get("window_minutes"), on.equals("long") ? 60 : 15, 1, 10_080, "1 minute to 7 days");
+                wanted.add(new String[] {on.equals("long") ? "run_long" : "run_waiting", agent.strip(), name(agent.strip()) + (on.equals("long") ? " runs longer than " : " waits to start longer than ") + minutes(minutes), String.valueOf(minutes)});
+            } else {
+                if (!on.equals("success")) wanted.add(new String[] {"run_failed", agent.strip(), name(agent.strip()) + " fails"});
+                if (!on.equals("failure")) wanted.add(new String[] {"run_succeeded", agent.strip(), name(agent.strip()) + " succeeds"});
+            }
         } else throw new OoaException("CR.BAD_INPUT", "Give the agent (and on: failure, success or either) or the run to be told about");
         List<String> ids = new ArrayList<>();
         for (String[] w : wanted) {
+            Integer window = w.length > 3 ? Integer.valueOf(w[3]) : null;
             Map<String, Object> have = db.one("SELECT id FROM alert_rules WHERE kind = ? AND scope = ? AND notify_to = ? AND created_by = ?", w[0], w[1], to, by.username());
-            if (have != null) { ids.add((String) have.get("id")); continue; }
+            if (have != null) {
+                if (window != null) db.update("UPDATE alert_rules SET window_minutes = ?, name = ? WHERE id = ?", window, MINE + w[2], have.get("id"));
+                ids.add((String) have.get("id"));
+                continue;
+            }
             String id = id("alrule");
             db.update("INSERT INTO alert_rules (id, name, kind, scope, threshold, window_minutes, notify_to, webhook_url, severity, enabled, created_by, created, updated, updated_by, last_checked) "
-                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, MINE + w[2], w[0], w[1], null, null, to, null, "warning", true, by.username(), now(), now(), by.username(), now());
+                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, MINE + w[2], w[0], w[1], null, window, to, null, "warning", true, by.username(), now(), now(), by.username(), now());
             ctx.audit(by.username(), "alert.notify_me", "alert_rule", id, Map.of("kind", w[0], "scope", w[1]), "ok", ip);
             ids.add(id);
         }
@@ -320,6 +340,18 @@ public final class Alerts {
         }
     }
 
+    /** Compares dotted versions number by number (2.10 is after 2.9); text parts compare as text. */
+    static int compareVersions(String a, String b) {
+        String[] x = a.split("[.-]"), y = b.split("[.-]");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            String p = i < x.length ? x[i] : "0", q = i < y.length ? y[i] : "0";
+            int c;
+            try { c = Long.compare(Long.parseLong(p), Long.parseLong(q)); } catch (NumberFormatException e) { c = p.compareTo(q); }
+            if (c != 0) return c;
+        }
+        return 0;
+    }
+
     /** One condition found: the subject it is about, what to say, where it leads and the agent it concerns (for who may see it). */
     record Hit(String subject, String label, String message, String link, String bot) {}
 
@@ -405,8 +437,8 @@ public final class Alerts {
                 }
             }
             case "queue_overdue" -> {
-                for (Map<String, Object> qu : db.query("SELECT id, name, sla_minutes FROM queues WHERE sla_minutes > 0" + (scope == null ? "" : " AND id = ?"), scope == null ? new Object[0] : new Object[] {scope})) {
-                    long overdue = ctx.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN ('new', 'in_progress', 'retry') AND created < ?",
+                for (Map<String, Object> qu : db.query("SELECT id, name, sla_minutes, sla_pause_deferred FROM queues WHERE sla_minutes > 0" + (scope == null ? "" : " AND id = ?"), scope == null ? new Object[0] : new Object[] {scope})) {
+                    long overdue = ctx.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN (" + ModuleContext.queueSlaStatuses(qu.get("sla_pause_deferred")) + ") AND created < ?",
                             qu.get("id"), now.minus(Duration.ofMinutes(((Number) qu.get("sla_minutes")).intValue())));
                     if (overdue >= Math.max(1, threshold))
                         hits.add(new Hit((String) qu.get("id"), (String) qu.get("name"), overdue + " item" + (overdue == 1 ? " is" : "s are") + " overdue in the work queue " + qu.get("name")
@@ -422,6 +454,54 @@ public final class Alerts {
                         hits.add(new Hit(c.get("name") + "@" + month, (String) c.get("name"), "The model connection " + c.get("name") + " has used " + pct + "% of its monthly budget ("
                                 + used + " of " + budget + " tokens)", "#/connections", null));
                 }
+            }
+            case "run_waiting" -> {   // run review X6/R19: a run queued longer than the window (no free runner, a lock, a runner offline)
+                for (Map<String, Object> r : db.query("SELECT id, bot_path, created FROM runs WHERE status = 'queued' AND created < ?" + (scope == null ? "" : " AND bot_path = ?") + " ORDER BY created LIMIT 1000",
+                        scope == null ? new Object[] {now.minus(Duration.ofMinutes(window))} : new Object[] {now.minus(Duration.ofMinutes(window)), scope}))
+                    hits.add(new Hit((String) r.get("id"), name((String) r.get("bot_path")), "A run of " + name((String) r.get("bot_path")) + " has waited to start for "
+                            + minutes((int) Duration.between(Instant.parse(String.valueOf(r.get("created"))), now).toMinutes()) + " (more than " + minutes(window) + ")",
+                            "#/activity?run=" + r.get("id"), (String) r.get("bot_path")));
+            }
+            case "runner_old_version" -> {   // run review R18: runners behind the newest version any runner reports
+                List<Map<String, Object>> all = db.query("SELECT id, name, nickname, agent_version FROM devices WHERE enabled = ? AND agent_version IS NOT NULL", true);
+                String newest = null;
+                for (Map<String, Object> d : all) if (newest == null || compareVersions(String.valueOf(d.get("agent_version")), newest) > 0) newest = String.valueOf(d.get("agent_version"));
+                for (Map<String, Object> d : all) {
+                    if (scope != null && !scope.equals(d.get("id"))) continue;
+                    String v = String.valueOf(d.get("agent_version"));
+                    if (newest == null || compareVersions(v, newest) >= 0) continue;
+                    String who = d.get("nickname") != null ? (String) d.get("nickname") : (String) d.get("name");
+                    hits.add(new Hit(d.get("id") + "@" + newest, who, "Runner " + who + " runs version " + v + "; others run " + newest, "#/devices", null));
+                }
+            }
+            case "pool_no_runner" -> {   // run review R18: a pool whose runners are all offline, in maintenance or switched off
+                Instant cut = now.minus(Duration.ofMinutes(window));
+                for (Map<String, Object> p : db.query("SELECT id, name, devices FROM device_pools" + (scope == null ? "" : " WHERE id = ?"), scope == null ? new Object[0] : new Object[] {scope})) {
+                    List<String> ids = csv(p.get("devices"));
+                    if (ids.isEmpty()) continue;
+                    boolean free = false;
+                    for (String id : ids) {
+                        Map<String, Object> d = db.one("SELECT enabled, maintenance, last_seen FROM devices WHERE id = ?", id);
+                        if (d != null && Boolean.TRUE.equals(d.get("enabled")) && d.get("maintenance") == null && d.get("last_seen") != null
+                                && Instant.parse(String.valueOf(d.get("last_seen"))).isAfter(cut)) { free = true; break; }
+                    }
+                    if (!free) hits.add(new Hit((String) p.get("id"), (String) p.get("name"), "No runner of the pool " + p.get("name") + " is available: they are offline, in maintenance or switched off",
+                            "#/devices?tab=pools", null));
+                }
+            }
+            case "trigger_events_kept" -> {   // run review S15/X6: events whose run could not start, waiting to be tried again or given up
+                for (Map<String, Object> t : db.query("SELECT t.id, t.name, t.bot_path, COUNT(p.id) AS n, SUM(CASE WHEN p.status = 'dead' THEN 1 ELSE 0 END) AS dead FROM triggers t JOIN trigger_pending p ON p.trigger_id = t.id"
+                        + (scope == null ? "" : " WHERE t.id = ?") + " GROUP BY t.id, t.name, t.bot_path", scope == null ? new Object[0] : new Object[] {scope})) {
+                    long n = ((Number) t.get("n")).longValue(), dead = t.get("dead") == null ? 0 : ((Number) t.get("dead")).longValue();
+                    if (n < Math.max(1, threshold)) continue;
+                    hits.add(new Hit((String) t.get("id"), (String) t.get("name"), n + " event" + (n == 1 ? "" : "s") + " of the trigger " + t.get("name") + " could not start a run"
+                            + (dead > 0 ? " (" + dead + " given up)" : " and will be tried again"), "#/triggers?open=" + t.get("id"), (String) t.get("bot_path")));
+                }
+            }
+            case "queue_held" -> {   // run review Q3/X6: a queue whose agent could not start; its items are kept and it waits before trying again
+                for (Map<String, Object> qu : db.query("SELECT id, name, dispatch_error FROM queues WHERE dispatch_error IS NOT NULL" + (scope == null ? "" : " AND id = ?"), scope == null ? new Object[0] : new Object[] {scope}))
+                    hits.add(new Hit((String) qu.get("id"), (String) qu.get("name"), "The work queue " + qu.get("name") + " could not start its agent: " + qu.get("dispatch_error"),
+                            "#/queues?queue=" + qu.get("id"), null));
             }
             default -> { }
         }

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CrApi } from "../api/cr";
 import { ConsoleApp } from "./ConsoleApp";
 import { initials } from "./TopBar";
@@ -9,7 +9,7 @@ import { groupOf, MENU_SECTIONS } from "../shell/menu";
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const admin = { id: "1", username: "admin", display_name: "Asha Admin", role: "admin", roles: ["Administrator"], leads_team: false,
-  permissions: ["repo.view", "runs.view", "devices.view", "schedules.view", "triggers.view", "queues.view", "globals.view", "toolkits.manage", "apitasks.manage",
+  permissions: ["repo.view", "runs.view", "devices.view", "locks.view", "schedules.view", "triggers.view", "queues.view", "globals.view", "toolkits.manage", "apitasks.manage",
     "analytics.view", "users.manage", "teams.manage", "audit.view", "settings.manage", "connections.manage", "skills.view", "insights.design", "insights.admin"] };
 const viewer = { id: "2", username: "vic", display_name: "Vic Viewer", role: "viewer", permissions: ["repo.view", "runs.view", "devices.view"] };
 const dashboard = { running: 2, queued: 1, success_24h: 40, failed_24h: 3, success_rate_24h: 93, avg_duration_ms_24h: 4200, devices_online: 1, devices_total: 2,
@@ -222,13 +222,14 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route.startsWith("apikeys/") && init.method === "DELETE") return ok({});
     if (/^repo\/(permissions|recover|delete|move|copy|labels|undo-checkout|folders|folders\/rename)$/.test(route) || /^repo\/production-requests\/q\d\/\w+$/.test(route)) return ok({ ok: true, path: "Finance", agents: 0 });
     if (route === "devices" && init.method === "PATCH") return ok({ updated: (body.ids as string[]).length, changes: 1 });
-    if (route === "devices") return ok({ devices: [
+    if (route === "devices") return ok(runnersPage(url, [
       { id: "d1", name: "Runner A", hostname: "PC-A", os: "Windows 11", enabled: true, status: "online", device_type: "single_user", lifespan: "persistent", log_level: "info",
         default_users: ["admin"], running: 1, agent_version: "1.4.0", up_to_date: true, last_seen: new Date().toISOString(), registered: "2026-10-01T08:00:00Z", registered_by: "admin",
         cpu_pct: 93, mem_pct: 40, cpu_limit: 80, mem_limit: 0, over_limit: "CPU use 93% is above its limit of 80%" },
       { id: "d2", name: "Runner B", hostname: "VDI-7", os: "Windows Server 2022", enabled: true, status: "offline", device_type: "multi_user", lifespan: "temporary", log_level: "debug",
-        default_users: [], running: 0, agent_version: "1.3.0", up_to_date: false, registered: "2026-10-02T08:00:00Z" }] });
+        default_users: [], running: 0, agent_version: "1.3.0", up_to_date: false, registered: "2026-10-02T08:00:00Z" }]));
     if (/^devices\/d\d$/.test(route)) return ok({ ok: true });
+    if (route === "devices/enabled") return ok({ changed: (body.ids as string[]).length, results: (body.ids as string[]).map((id) => ({ id, ok: true })) });
     if (route === "devices/maintenance") return ok({ updated: (body.ids as string[]).length, runs_stopped: body.mode === "stop" ? 1 : 0 });
     if (/^devices\/d\d\/logs$/.test(route) && init.method === "POST") { logsAsked = true; return ok({ requested: true }); }
     if (/^devices\/d\d\/(logs|screen)$/.test(route)) return ok(logsAsked && route.endsWith("logs") ? { taken: "2026-10-30T09:00:00Z", requested_by: "admin", content: "== Runner log ==\nstarted" } : {});
@@ -481,6 +482,21 @@ async function go(name: string) {
   const tabs = screen.queryByRole("navigation", { name: group.label });
   const tab = tabs && within(tabs).queryByRole("button", { name });
   if (tab && tab.getAttribute("aria-current") !== "page") fireEvent.click(tab);
+}
+
+/** Run review R22: the runners list as the server answers it: searched in a field, filtered by state and pool, sorted, with the count per state. */
+function runnersPage(url: string, all: Record<string, unknown>[]) {
+  const p = new URLSearchParams(url.split("?")[1] ?? "");
+  const state = (d: Record<string, unknown>) => d.status === "disabled" ? "disabled" : d.maintenance ? "maintenance" : d.status === "offline" ? "offline" : d.over_limit ? "busy" : "online";
+  const counts: Record<string, number> = {};
+  for (const d of all) counts[state(d)] = (counts[state(d)] ?? 0) + 1;
+  const st = (p.get("status") ?? "").split(",").filter(Boolean), pools = (p.get("pool") ?? "").split(",").filter(Boolean);
+  const q = (p.get("q") ?? "").toLowerCase(), field = p.get("searchIn") ?? "name";
+  const poolNames: Record<string, string> = { d1: "Finance pool" };
+  const hay = (d: Record<string, unknown>) => String(field === "os" ? d.os : field === "nickname" ? d.nickname ?? "" : field === "users" ? (d.default_users as string[]).join(" ")
+    : field === "type" ? String(d.device_type).replace("_", " ") : field === "lifespan" ? d.lifespan : field === "pools" ? poolNames[String(d.id)] ?? "" : d.name + " " + d.hostname).toLowerCase();
+  const f = all.filter((d) => (!st.length || st.includes(state(d))) && (!pools.length || (pools.includes("p1") && d.id === "d1")) && (!q || hay(d).includes(q)));
+  return { devices: f, total: f.length, counts, all: all.length };
 }
 
 describe("rebuilt One CommandCenter console", () => {
@@ -749,7 +765,10 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(live).getByText("Waiting for the runner")).toBeTruthy();
     expect(screen.getByRole("tab", { name: /In progress/ }).textContent).toContain("2");
     fireEvent.click(within(live).getByLabelText("Select the run of Onboard"));
+    const askedStop = vi.spyOn(window, "confirm").mockReturnValue(true);   // run review R9: Stop asks first, naming the runs
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop" })); });
+    expect(askedStop.mock.calls[0][0]).toContain("Onboard");
+    askedStop.mockRestore();
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "runs/r2/stop" }));
     expect(await screen.findByText("Stop asked for 1 run (after the current step).")).toBeTruthy();
 
@@ -849,7 +868,10 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Turn off" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "schedules/bulk", body: { ids: ["s1"], action: "disable" } }));
     fireEvent.click(within(list).getByLabelText("Select the schedule Nightly invoices"));
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(true);   // run review S7: Run now asks first
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Run now" })); });
+    expect(asked).toHaveBeenCalled();
+    asked.mockRestore();
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "schedules/s1/run" }));
     expect(await screen.findByRole("dialog", { name: "Run of Invoice intake" })).toBeTruthy();   // the run it started opens
     location.hash = "";
@@ -1033,7 +1055,7 @@ describe("rebuilt One CommandCenter console", () => {
     // runs going now
     s = await open("#/activity?tab=progress&status=running");
     const progress = await screen.findByRole("table", { name: "Runs in progress" });
-    await waitFor(() => expect(s.calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress") && c.route.includes("limit=200") && c.route.includes("status=running"))).toBe(true));
+    await waitFor(() => expect(s.calls.some((c) => c.route.startsWith("runs?") && c.route.includes("filter=progress") && c.route.includes("offset=0") && c.route.includes("status=running"))).toBe(true));
     expect(await within(progress).findAllByText(/Invoice intake/)).not.toHaveLength(0);
     expect(within(progress).queryAllByText(/Onboard/)).toHaveLength(0);   // queued, not running
     expect(summary()).toContain("Status: Running");
@@ -1590,7 +1612,7 @@ describe("rebuilt One CommandCenter console", () => {
     const list = await screen.findByRole("table", { name: "Runners list" });
     expect(await within(list).findByText("Runner B")).toBeTruthy();
     expect(within(list).getByText("Finance pool")).toBeTruthy();
-    expect(screen.getByText(/1 of 2 online/)).toBeTruthy();
+    expect(screen.getByText(/of 2 available \(.*offline/)).toBeTruthy();   // run review R16: counted by the state each row shows
     expect(within(list).getByRole("button", { name: "Actions for Runner B" })).toBeTruthy();   // the list pattern: a menu per row
     // the first columns are what an operator watches; the rest wait in Columns, and the version says when an update is out
     expect(within(list).queryByRole("columnheader", { name: "Platform" })).toBeNull();
@@ -1624,8 +1646,9 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await screen.findByText("Maintenance on 1 runner; stopping 1 run.")).toBeTruthy();
     fireEvent.click(await within(list).findByLabelText("Select Runner B"));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Disable" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "devices/d2", body: { enabled: false } }));
-    expect(await screen.findByText("Disabled 1 runner.")).toBeTruthy();
+    // run review R23: one call for all the selected runners, a result for each
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "devices/enabled", body: { ids: ["d2"], enabled: false } }));
+    expect(await screen.findByText("Disabled 1 of 1 runner.")).toBeTruthy();
     // a runner's details by topic
     fireEvent.click(within(list).getByText("Runner B"));
     const details = await screen.findByRole("dialog", { name: "Runner Runner B" });
@@ -1647,12 +1670,16 @@ describe("rebuilt One CommandCenter console", () => {
     const pool = await screen.findByRole("dialog", { name: "New runner pool" });
     expect((within(pool).getByLabelText(/Runner A/) as HTMLInputElement).checked).toBe(true);
     fireEvent.change(within(pool).getByLabelText("Name"), { target: { value: "HR pool" } });
-    fireEvent.change(within(pool).getByLabelText(/^Users/), { target: { value: "bot_runner" } });
+    // run review R20: the users are picked from the roles
+    const usersBox = within(pool).getByRole("combobox", { name: /^Users/ });
+    fireEvent.focus(usersBox);
+    fireEvent.change(usersBox, { target: { value: "bot_run" } });
+    fireEvent.mouseDown(await within(pool).findByRole("option", { name: /^Role: bot_runner/ }));
     await act(async () => { fireEvent.click(within(pool).getByRole("button", { name: "Save" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "pools", body: { name: "HR pool", description: "", devices: ["d1"], owners: [], consumers: ["bot_runner"] } }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "pools", body: { name: "HR pool", description: "", devices: ["d1"], owners: [], consumers: ["bot_runner"], when_none: "wait", distribution: "least_busy" } }));
     fireEvent.click(screen.getByRole("tab", { name: /Runner pools/ }));
     const pools = await screen.findByRole("table", { name: "Runner pools list" });
-    expect(within(pools).getByText("1 of 1")).toBeTruthy();
+    expect(within(pools).getByText((_, el) => el?.tagName === "TD" && el.textContent === "0 of 1 · 1 busy")).toBeTruthy();   // R16: Runner A is over its limits
     expect(within(pools).getByText("1 runner").getAttribute("title")).toBe("Runner A");   // counted, named on hover
     fireEvent.keyDown(within(pools).getByRole("button", { name: "Actions for Finance pool" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Show its runners" }));
@@ -2332,7 +2359,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.change(within(c).getByLabelText("Event"), { target: { value: "webhook" } });
     fireEvent.change(within(c).getByLabelText("Name"), { target: { value: "Orders hook" } });
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Create trigger" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "triggers", body: { name: "Orders hook", bot_path: "Finance/Invoice intake.flow.json", device_id: "d1", kind: "webhook" } }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "triggers", body: expect.objectContaining({ name: "Orders hook", bot_path: "Finance/Invoice intake.flow.json", device_id: "d1", kind: "webhook", pool_id: null, run_as: null, max_running: 0 }) }));
     const hook = await screen.findByRole("dialog", { name: "Webhook created" });
     expect(within(hook).getByText("whsec-1")).toBeTruthy();
   });

@@ -230,11 +230,11 @@ describe("Apps", () => {
       const box = await screen.findByLabelText("Customer") as HTMLInputElement;
       await screen.findByRole("table", { name: "Invoices" });
       const fetched = (id: string) => calls.filter((c) => c.url.startsWith("/api/apps/app_1/records/" + id)).length;
-      expect([fetched("list"), fetched("other")]).toEqual([1, 1]);
+      await waitFor(() => expect([fetched("list"), fetched("other")]).toEqual([1, 1]));
       fireEvent.change(box, { target: { value: "ACME" } });
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
       expect(await screen.findByText("Saved.")).toBeTruthy();
-      expect([fetched("list"), fetched("other")]).toEqual([2, 1]);
+      await waitFor(() => expect([fetched("list"), fetched("other")]).toEqual([2, 1]));
       expect((screen.getByLabelText("Customer") as HTMLInputElement).value).toBe("");   // drawn afresh after the clear (A8)
       fireEvent.click(screen.getByRole("tab", { name: "Second" }));
       expect(location.hash).toBe("#/apps?app=app_1&app_page=two");

@@ -33,7 +33,7 @@ const person = (permissions: string[]) => ({ id: "1", username: "a", display_nam
 describe("Environment locks page", () => {
   it("is in the Run menu, beside Runner machines, for people who see runners", () => {
     const manage = MENU_SECTIONS.find((s) => s.id === "run")!;
-    expect(manage.pages).toContainEqual({ id: "locks", label: "Environment locks", perm: "devices.view" });
+    expect(manage.pages).toContainEqual({ id: "locks", label: "Environment locks", perm: "locks.view" });
   });
 
   it("lists the locks held, with the lease marked when it has passed, and no Release without the permission", async () => {
@@ -41,11 +41,11 @@ describe("Environment locks page", () => {
     render(<HelpProvider><EnvironmentLocks api={api} user={person(["devices.view"])} onNotice={() => {}} /></HelpProvider>);
     const table = await screen.findByRole("table", { name: "Environment locks list" });
     expect(await within(table).findByText("SAP login")).toBeTruthy();
-    expect(within(table).getByText("SAP login").getAttribute("title")).toBe("month end");
+    expect(within(table).getByText("month end").getAttribute("title")).toBe("month end");   // run review R30: the comment is a column
     expect(within(table).getByText("Run r1 for ann")).toBeTruthy();
     expect(within(table).getByText("Runner B")).toBeTruthy();
     expect(within(table).getByText(/\(passed\)/)).toBeTruthy();
-    expect(screen.getByText("2 held")).toBeTruthy();
+    expect(screen.getByText(/^2 held · read /)).toBeTruthy();
     expect(within(table).queryByRole("button", { name: /Release/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Search locks"), { target: { value: "inbox" } });
     expect(within(table).queryByText("SAP login")).toBeNull();
@@ -62,8 +62,10 @@ describe("Environment locks page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     fireEvent.click(within(table).getByRole("button", { name: "Release Shared/Inbox" }));
+    expect((screen.getByRole("button", { name: "Release" }) as HTMLButtonElement).disabled).toBe(true);   // run review R30: a reason first
+    fireEvent.change(screen.getByLabelText("Why the lock is released"), { target: { value: "Run stuck" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Release" })); });
-    expect(calls).toContainEqual({ method: "DELETE", url: "/api/environment-locks?name=Shared%2FInbox" });
+    expect(calls).toContainEqual({ method: "DELETE", url: "/api/environment-locks?name=Shared%2FInbox&reason=Run+stuck" });
     expect(notice).toBe("Released the lock Shared/Inbox.");
     expect(await within(table).findByText("SAP login")).toBeTruthy();
     expect(within(table).queryByText("Shared/Inbox")).toBeNull();

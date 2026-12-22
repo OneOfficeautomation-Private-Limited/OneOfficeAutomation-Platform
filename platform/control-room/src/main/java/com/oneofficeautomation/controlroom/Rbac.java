@@ -15,18 +15,20 @@ public final class Rbac {
     public static final List<String> ROLES = List.of("admin", "bot_creator", "bot_runner", "viewer");
 
     private static final Map<String, Set<String>> PERMS = Map.of(
-            "viewer", Set.of("repo.view", "runs.view", "devices.view", "schedules.view", "triggers.view", "globals.view", "queues.view"),
+            // run review R31: locks.view (Environment locks) goes with devices.view in every built-in role
+            "viewer", Set.of("repo.view", "runs.view", "devices.view", "locks.view", "schedules.view", "triggers.view", "globals.view", "queues.view"),
             // devices.choose_own and devices.register_own (13 Nov 2026 round 3, item 9 B): for bot_runner and bot_creator,
             // a person picks their own default runner and connects their own computer as a runner (My devices)
-            "bot_runner", Set.of("repo.view", "runs.view", "runs.start", "runs.stop", "devices.view", "schedules.view", "triggers.view", "globals.view",
+            "bot_runner", Set.of("repo.view", "runs.view", "runs.start", "runs.stop", "devices.view", "locks.view", "schedules.view", "triggers.view", "globals.view",
                     "queues.view", "queues.work", "devices.choose_own", "devices.register_own"),
-            "bot_creator", Set.of("repo.view", "repo.checkin", "repo.delete", "runs.view", "runs.start", "runs.stop", "devices.view", "schedules.view", "schedules.manage",
+            "bot_creator", Set.of("repo.view", "repo.checkin", "repo.delete", "runs.view", "runs.start", "runs.stop", "devices.view", "locks.view", "schedules.view", "schedules.manage",
                     "triggers.view", "triggers.manage", "globals.view", "lockers.own", "queues.view", "queues.work", "queues.manage", "devices.choose_own", "devices.register_own"),
             "admin", Set.of("*"));
 
     /** The kernel's permissions only administrators have unless a custom role grants them. */
     public static final List<String> ADMIN_ONLY = List.of("repo.production", "repo.permissions", "lifecycle.export", "lifecycle.import", "queues.all", "teams.manage", "users.manage", "devices.manage",
-            "lockers.manage", "globals.manage", "audit.view", "pools.manage", "locks.manage", "settings.manage", "events.manage", "metrics.view", "connections.manage", "toolkits.manage");
+            "lockers.manage", "globals.manage", "audit.view", "pools.manage", "locks.manage", "settings.manage", "events.manage", "metrics.view", "connections.manage", "toolkits.manage",
+            "tasks.act_for");   // run review Q22: act on someone else's task (with a reason; recorded as on their behalf)
 
     /** A feature module's permission: the module that registered it and the built-in roles (besides admin) that have it. */
     record Grant(String module, Set<String> roles) {}

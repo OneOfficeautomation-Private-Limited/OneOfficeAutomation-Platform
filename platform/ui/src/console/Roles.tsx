@@ -5,6 +5,7 @@ import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { roleName } from "./roleNames";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
 
 /**
  * Manage > Roles (reviewed 31 Oct 2026): the roles with their kind, permissions and holders; create, copy, delete
@@ -37,6 +38,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "devices.choose_own": { area: "Runner machines", kind: "change", label: "Choose own default runner" },
   "devices.register_own": { area: "Runner machines", kind: "change", label: "Connect own computer as a runner" },
   "pools.manage": { area: "Runner machines", kind: "admin", label: "Manage runner pools" },
+  "locks.view": { area: "Runner machines", kind: "see", label: "See environment locks" },
   "locks.manage": { area: "Runner machines", kind: "admin", label: "Release environment locks" },
   "ideas.view": { area: "Automation ideas", kind: "see", label: "See automation ideas" },
   "ideas.suggest": { area: "Automation ideas", kind: "change", label: "Suggest automation ideas" },
@@ -75,6 +77,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "toolkits.manage": { area: "Administration", kind: "admin", label: "Manage agent toolkits" },
   "teams.manage": { area: "Administration", kind: "admin", label: "Manage teams" },
   "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles" },
+  "tasks.act_for": { area: "Administration", kind: "admin", label: "Act on other people's tasks (with a reason)" },
   "audit.view": { area: "Administration", kind: "admin", label: "See the audit trail" },
   "settings.manage": { area: "Administration", kind: "admin", label: "Change settings" },
 };
@@ -111,7 +114,6 @@ const COLS: Col[] = [
   { key: "users", label: "Users", cell: (r) => String(r.users ?? 0) },
   { key: "created", label: "Created", cell: (r) => r.builtin ? "" : when(r.created) + (r.created_by ? " by " + r.created_by : "") },
 ];
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const LOCK = <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>;
 

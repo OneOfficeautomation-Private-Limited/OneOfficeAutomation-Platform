@@ -483,6 +483,9 @@ public interface ModuleContext {
     /** One CSV line (with its line break), quoted and protected against spreadsheet formulas, as the kernel's exports write it. */
     static String csvRow(List<String> cells) { return com.oneofficeautomation.controlroom.ControlRoom.csvLine(cells); }
 
+    /** Run review Q2: the SQL list of statuses a queue's service-level clock runs in (its sla_pause_deferred value given). */
+    static String queueSlaStatuses(Object pauseDeferred) { return com.oneofficeautomation.controlroom.Platform.slaStatuses(pauseDeferred); }
+
     /** Checks a mail address (CR.BAD_INPUT when it is not one); returns it trimmed. */
     static String mailAddress(String address) { return com.oneofficeautomation.controlroom.ControlRoom.mailAddressChecked(address); }
 

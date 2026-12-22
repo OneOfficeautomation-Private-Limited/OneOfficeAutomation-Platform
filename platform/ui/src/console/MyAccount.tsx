@@ -8,6 +8,7 @@ import { OpenStudioHint, OpenStudioLink } from "./OpenStudio";
 import { modulePart } from "../modules/pages";
 import { NotificationPreferences } from "./NotificationPreferences";
 import { PreferencesTab } from "./MyPreferences";
+import { RunAsGrants } from "./RunAsGrants";
 
 /**
  * My account (13 Nov 2026 round 3, item 9, stage A), from the user menu: My profile (who you are here, your roles,
@@ -168,6 +169,7 @@ export function MyAccountDialog({ api, onClose, onApiKeys, onPassword, onTwoStep
               <tbody>{devices.runners.map((r) => <tr key={r.id}><td>{r.name}{r.local ? " (your local runner)" : ""}</td><td>{r.login ? loginWords(r.login) : "Not checked"}</td>
                 <td><Button kind="plain" onClick={() => ask(r.id, false)}>Check</Button><Button kind="plain" onClick={() => ask(r.id, true)}>Use for automatic sign-in</Button></td></tr>)}</tbody>
             </table>}
+            {profile && typeof api.runAs === "function" && <RunAsGrants api={api} username={profile.username} />}
           </>}
         </TabPanel>
         {AssistantPrefs && <TabPanel value="assistants"><AssistantPrefs api={api} onNotice={setNotice} onError={fail} /></TabPanel>}

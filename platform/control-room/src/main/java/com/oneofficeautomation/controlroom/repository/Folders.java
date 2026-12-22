@@ -83,6 +83,39 @@ public final class Folders {
     /** Whether the person may at least see the agent at this path. */
     public boolean mayView(User u, String path) { return atLeast(access(u.username(), u.role(), path), "view"); }
 
+    /**
+     * Run review X1: an SQL condition that keeps only rows whose agent path (the column) the person may reach at this
+     * level, for lists of runs, schedules and triggers; null when nothing is hidden from them (no folder has its own
+     * permissions, or they may set folder permissions). The nearest folder with permissions decides, as in
+     * accessToFolder: a path is hidden when it is under a folder the person may not reach, unless a deeper folder with
+     * its own permissions is in between. Parameters are added to params.
+     */
+    public String scopeClause(User u, String level, String column, List<Object> params) {
+        Map<String, Map<String, String>> all = entries();
+        all.values().removeIf(Map::isEmpty);
+        if (all.isEmpty()) return null;
+        List<String> principals = cr.teams.principalsOf(u.username(), u.role());
+        List<String> denied = new ArrayList<>();
+        for (String f : all.keySet()) if (!atLeast(accessToFolder(principals, u.role(), f, all), level)) denied.add(f);
+        if (denied.isEmpty()) return null;
+        List<String> any = new ArrayList<>();
+        for (String f : denied) {
+            List<String> parts = new ArrayList<>();
+            if (!f.isEmpty()) { parts.add(column + " LIKE ? ESCAPE '!'"); params.add(likePrefix(f)); }
+            List<String> deeper = new ArrayList<>();
+            for (String g : all.keySet())
+                if (!g.equals(f) && (f.isEmpty() || g.startsWith(f + "/"))) { deeper.add(column + " LIKE ? ESCAPE '!'"); params.add(likePrefix(g)); }
+            if (!deeper.isEmpty()) parts.add("NOT (" + String.join(" OR ", deeper) + ")");
+            any.add(parts.isEmpty() ? "1 = 1" : "(" + String.join(" AND ", parts) + ")");
+        }
+        return "NOT (" + String.join(" OR ", any) + ")";
+    }
+
+    /** "Finance/AP" -> "Finance/AP/%" with the LIKE wildcards in the name escaped (escape character !). */
+    static String likePrefix(String folder) {
+        return folder.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + "/%";
+    }
+
     /** Every folder (made explicitly or holding agents), with the caller's access, agent count and whether it has its own permissions. */
     public List<Map<String, Object>> list(User by) {
         cr.require(by, "repo.view", "view the agent repository");

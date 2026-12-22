@@ -4,6 +4,7 @@ import { Button, Field, HelpButton, Select, TextInput, type HelpTopic, reportMin
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
 
 /**
  * Manage > Teams: groups with team-based access (reviewed 31 Oct 2026): a team is named team:NAME in agent
@@ -14,7 +15,6 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * Review round 2 (1 Nov 2026): a team opens as its own page (Members, each opening in Users; Details), deleting asks
  * first in a bar, and each team stays on one line (description and where it is used in full on hover).
  */
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const leads = (t: CrTeam) => t.members.filter((m) => m.team_role === "lead").map((m) => m.username);
 

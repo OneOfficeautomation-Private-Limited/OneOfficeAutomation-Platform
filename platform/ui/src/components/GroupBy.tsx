@@ -9,7 +9,7 @@ import { groupRows, type GroupChoice } from "./groupRows";
  */
 export function GroupBy<T>({ choices, value, onChange }: { choices: readonly GroupChoice<T>[]; value: string; onChange: (key: string) => void }) {
   return (
-    <span className={"cc-chip" + (value ? " is-on" : "")}>
+    <span className={"cc-chip cc-groupby" + (value ? " is-on" : "")}>
       <Select aria-label="Group by" value={value} onChange={(e) => onChange(e.target.value)}
         options={[{ value: "", label: "Group by: None" }, ...choices.map((c) => ({ value: c.key, label: "Group by: " + c.label }))]} />
     </span>

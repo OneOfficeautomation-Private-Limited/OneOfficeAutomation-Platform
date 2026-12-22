@@ -45,3 +45,11 @@ export const rowClick = (open: () => void) => (e: { target: EventTarget; current
   const t = e.target as HTMLElement;
   if ((e.currentTarget as Node).contains(t) && !t.closest("input, button, a, select")) open();
 };
+
+/** Run review X4: the items a bulk action could not change, as one sentence ("" when all changed). */
+export function bulkProblems(results?: { name?: string; id: string; ok: boolean; error?: string }[]): string {
+  const bad = (results ?? []).filter((r) => !r.ok);
+  if (!bad.length) return "";
+  const shown = bad.slice(0, 3).map((r) => (r.name ?? r.id) + (r.error ? " (" + r.error + ")" : "")).join("; ");
+  return " " + bad.length + " could not change: " + shown + (bad.length > 3 ? "; and " + (bad.length - 3) + " more." : ".");
+}

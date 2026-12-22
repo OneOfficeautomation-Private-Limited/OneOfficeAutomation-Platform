@@ -7,6 +7,8 @@ import { ROLE_NAMES, roleName } from "./roleNames";
 import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
+import { RunAsGrants } from "./RunAsGrants";
 
 /**
  * Manage > Users (reviewed 31 Oct 2026): search in a chosen field, status and role filters, a column chooser;
@@ -51,7 +53,6 @@ const USER_GROUPS: GroupChoice<CrPerson>[] = [
   { key: "role", label: "Role", value: (u) => roleName(u.role) },
   { key: "status", label: "Status", value: (u) => STATUS[stateOf(u)] },
 ];
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 const HELP: HelpTopic = { title: "Users",
@@ -336,7 +337,7 @@ function UserPage({ api, id, self, roles, runners, onClose, onChanged, onPasswor
     onPassword: (username: string, password: string) => void }) {
   type Detail = Awaited<ReturnType<CrApi["userDetail"]>>;
   const [u, setU] = useState<Detail | null>(null);
-  const [tab, setTab] = useState<"details" | "security">("details");
+  const [tab, setTab] = useState<"details" | "security" | "runas">("details");
   const [form, setForm] = useState({ display_name: "", first_name: "", last_name: "", email: "", description: "", role: "", further: [] as string[], runner: "" });
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -391,9 +392,10 @@ function UserPage({ api, id, self, roles, runners, onClose, onChanged, onPasswor
         <Button kind="danger" onClick={() => run(() => api.deleteUser(u.id), "Deleted " + u.username + ".").then(onClose)}>Delete</Button>
         <Button kind="plain" onClick={() => setConfirmDelete(false)}>Cancel</Button></div>}
       <div className="ov-tabs cc-list-tabs cc-agent-tabs" role="tablist" aria-label="About this person">
-        {([["details", "Details"], ["security", "Sign-in and security"]] as const).map(([k, l]) =>
+        {([["details", "Details"], ["security", "Sign-in and security"], ["runas", "Run as"]] as const).map(([k, l]) =>
           <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
+      {tab === "runas" && <RunAsGrants api={api} username={u.username} />}
       {tab === "details" && <div className="cc-agent-tab cc-user-form">
         <h3 className="cc-log-title">General details</h3>
         <div className="cc-grid2">

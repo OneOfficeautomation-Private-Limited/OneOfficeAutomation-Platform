@@ -4,6 +4,7 @@ import { Button, HelpButton, TextArea, TextInput, type HelpTopic, PageError } fr
 import { RefreshButton } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { csvCell } from "../components/csv";
 
 /**
  * Manage > Licenses (reviewed 31 Oct 2026): tabs Overview (the licence, its state and expiry, seats used of purchased with
@@ -34,7 +35,6 @@ const STATE: Record<string, [string, string]> = { unlicensed: ["No licence insta
 const typeName = (t: string) => TYPES.find(([k]) => k === t)?.[1] ?? t;
 const when = (t?: string | null) => t ? new Date(t).toLocaleDateString() : "";
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const csvCell = (v: string) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 
 const HELP: HelpTopic = { title: "Licenses", about: "The licence of this One CommandCenter and who holds which seat. "
   + "Its state and end date show beside the title.",

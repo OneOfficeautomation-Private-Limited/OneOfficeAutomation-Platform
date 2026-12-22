@@ -234,7 +234,7 @@ public final class QueueTools {
     @SuppressWarnings("unchecked")
     public int deleteMatching(User by, String actor, String qid, Map<String, Object> b, String ip) {
         cr.require(by, "queues.work", "delete work items");
-        p.requireQueue(by, qid, "add", "delete work items in this queue");
+        p.requireQueue(by, qid, "delete", "delete work items in this queue");   // run review Q11
         boolean force = Boolean.TRUE.equals(b.get("force"));
         List<String> st = statuses((String) b.get("status"));
         List<String> allowed = force ? st : st.stream().filter(s -> s.equals("success") || s.equals("failed")).toList();
@@ -365,8 +365,10 @@ public final class QueueTools {
                 String kind = "business".equals(r.get("kind")) ? "business" : "system";
                 boolean again = kind.equals("system") && ((Number) i.get("attempts")).intValue() < ((Number) qrow.get("max_attempts")).intValue();
                 String error = JsonLite.write(Map.of("code", kind.equals("business") ? "QUEUE.BUSINESS_EXCEPTION" : "QUEUE.SYSTEM_EXCEPTION", "message", String.valueOf(r.getOrDefault("error", ""))));
-                db.update("UPDATE queue_items SET status = ?, error = ?, error_kind = ?, updated = ?, finished = ? WHERE id = ?",
-                        again ? "retry" : "failed", error, kind, now(), again ? null : now(), itemId);
+                // run review Q13: the agent may give a reason (one of the queue's exception reasons, or its own words)
+                String why = r.get("reason") instanceof String rs && !rs.isBlank() ? rs.strip().substring(0, Math.min(200, rs.strip().length())) : null;
+                db.update("UPDATE queue_items SET status = ?, error = ?, error_kind = ?, updated = ?, finished = ?, reason = ? WHERE id = ?",
+                        again ? "retry" : "failed", error, kind, now(), again ? null : now(), why, itemId);
                 p.afterFailure(itemId, qid, ((Number) i.get("attempts")).intValue(), again ? "retry" : "failed");   // the queue's wait, or its dead-letter queue
                 Map<String, Object> ev = item(itemId, qid, null, again ? "retry" : "failed");
                 ev.put("error_kind", kind);

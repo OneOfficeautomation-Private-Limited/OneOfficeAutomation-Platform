@@ -228,9 +228,26 @@ public final class ControlRoomServer {
             // a server the request reached out to (a mail server, a web address) failed before any answer: still an answer,
             // never a dropped connection. Once the answer had started, the client itself went away: nothing to say.
             if (ex.getResponseCode() == -1) internalError(ex, e);
+        } catch (ClassCastException | NumberFormatException e) {
+            if (!badValue(ex, e)) internalError(ex, e);
         } catch (RuntimeException | Error e) {
             internalError(ex, e);
         } finally { ex.close(); }
+    }
+
+    /**
+     * A value of the wrong kind in a request (a number where text belongs, text where a list belongs) fails where the
+     * routes read the request, so it is the caller's to correct. The same failure further in is ours: false.
+     */
+    private boolean badValue(HttpExchange ex, RuntimeException e) throws IOException {
+        for (StackTraceElement f : e.getStackTrace()) {
+            if (f.getClassName().startsWith("java.") || f.getClassName().startsWith("jdk.")) continue;
+            if (!f.getClassName().startsWith(ControlRoomServer.class.getName()) || ex.getResponseCode() != -1) return false;
+            sendJson(ex, 400, Map.of("error", Map.of("code", "CR.BAD_INPUT", "message", "A value in the request is of the wrong kind, such as text where a number or a list belongs",
+                    "suggestedFix", "Check the values sent against the API reference, then try again.")));
+            return true;
+        }
+        return false;
     }
 
     /** Any failure still gets an answer, so a client never sees a dropped connection. */
@@ -705,7 +722,16 @@ public final class ControlRoomServer {
             }
             case "catalog" -> sendJson(ex, 200, Map.of("actions", cr.actionNames()));
             case "tasks" -> {
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("tasks", cr.tasks.tasks(u, q.get("status"), "true".equals(q.get("all")))));
+                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("tasks", cr.tasks.tasks(u, q.get("status"), "true".equals(q.get("all")), ControlRoom.intOr(q.get("limit"), 500), ControlRoom.intOr(q.get("offset"), 0),
+                        q.get("q"), q.get("sort"))));
+                // run review Q18/Q19/Q21: several at once, delegations, forward or reassign, and a task's timeline
+                else if (m.equals("POST") && seg.length == 2 && seg[1].equals("bulk")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, Map.of("results", cr.tasks.bulk(u, (List<Object>) b.get("ids"), String.valueOf(b.get("action")), (String) b.get("comment"), ip))); }
+                else if (m.equals("GET") && seg.length == 2 && seg[1].equals("delegations")) sendJson(ex, 200, Map.of("delegations", cr.tasks.delegations(u, "true".equals(q.get("all")))));
+                else if (m.equals("POST") && seg.length == 2 && seg[1].equals("delegations")) sendJson(ex, 200, cr.tasks.delegate(u, map(body(ex)), ip));
+                else if (m.equals("DELETE") && seg.length == 3 && seg[1].equals("delegations")) { cr.tasks.endDelegation(u, seg[2], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("forward")) { Map<String, Object> b = map(body(ex)); cr.tasks.reassign(u, seg[1], (String) b.get("to"), (String) b.get("reason"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("timeline")) sendJson(ex, 200, Map.of("events", cr.tasks.timeline(u, seg[1])));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("look")) sendJson(ex, 200, Map.of("others", cr.tasks.look(u, seg[1])));   // run review Q24
                 else if (m.equals("POST") && seg.length == 3 && (seg[2].equals("claim") || seg[2].equals("release"))) { cr.tasks.claim(u, seg[1], seg[2].equals("release"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("complete")) {
                     Map<String, Object> b = map(body(ex));
@@ -814,8 +840,8 @@ public final class ControlRoomServer {
             case "pools" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("pools", cr.platform.pools(u)));
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.platform.pools(u).stream().filter(p0 -> seg[1].equals(p0.get("id"))).findFirst().orElseThrow(() -> ControlRoom.notFound("Runner pool")));
-                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.savePool(u, null, (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip)); }
-                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.platform.savePool(u, seg[1], (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip)); }
+                else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.platform.savePool(u, null, map(body(ex)), ip));
+                else if (m.equals("PUT") && seg.length == 2) sendJson(ex, 200, cr.platform.savePool(u, seg[1], map(body(ex)), ip));
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deletePool(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 // a pool's auto-scaling (the runner-management module's route pool-scaling/{pool})
                 else if (seg.length == 3 && seg[2].equals("scaling") && cr.modules.userRoutes.get("pool-scaling") instanceof ModuleContext.UserRoute ps) ps.handle(ex, u, m, seg[1], ip);
@@ -895,7 +921,12 @@ public final class ControlRoomServer {
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.platform.queue(u, seg[1]));
                 else if (m.equals("PUT") && seg.length == 3 && seg[2].equals("members")) { cr.platform.setQueueMembers(u, seg[1], (List<Object>) map(body(ex)).get("members"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("GET") && seg.length == 4 && seg[2].equals("items") && seg[3].equals("export"))
-                    sendText(ex, 200, "text/csv; charset=utf-8", cr.platform.exportCsv(u, seg[1], q.get("status")), "work-items.csv");
+                {
+                    Map<String, Object> out = cr.platform.exportCsv(u, seg[1], q.get("status"), q.get("q"), q.get("tag"), ip);
+                    ex.getResponseHeaders().set("X-Rows", String.valueOf(out.get("rows")));
+                    if (Boolean.TRUE.equals(out.get("cut"))) ex.getResponseHeaders().set("X-Cut", String.valueOf(Platform.EXPORT_MAX));   // run review Q6
+                    sendText(ex, 200, "text/csv; charset=utf-8", (String) out.get("csv"), "work-items.csv");
+                }
                 else if (m.equals("GET") && seg.length == 4 && seg[2].equals("items")) sendJson(ex, 200, cr.platform.item(u, seg[1], seg[3]));
                 else if (m.equals("PUT") && seg.length == 4 && seg[2].equals("items")) { cr.platform.updateItem(u, seg[1], seg[3], map(body(ex)), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items") && seg[3].equals("csv")) sendJson(ex, 200, cr.platform.importCsv(u, seg[1], (String) map(body(ex)).get("csv"), ip));
@@ -906,8 +937,15 @@ public final class ControlRoomServer {
                 else if (m.equals("PUT") && seg.length == 2) sendJson(ex, 200, cr.platform.saveQueue(u, seg[1], map(body(ex)), ip));
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteQueue(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 3 && (seg[2].equals("start") || seg[2].equals("stop"))) { cr.platform.setProcessing(u, seg[1], seg[2].equals("start"), ip); sendJson(ex, 200, Map.of("ok", true)); }
-                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("items"))
-                    sendJson(ex, 200, cr.platform.items(u, seg[1], q.get("status"), q.get("q"), q.get("tag"), ControlRoom.intOr(q.get("limit"), 100), ControlRoom.intOr(q.get("offset"), 0)));
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("items"))   // run review Q8: filters and sort from the address
+                    sendJson(ex, 200, cr.platform.items(u, seg[1], q, ControlRoom.intOr(q.get("limit"), 100), ControlRoom.intOr(q.get("offset"), 0)));
+                else if (m.equals("GET") && seg.length == 5 && seg[2].equals("items") && seg[4].equals("history")) sendJson(ex, 200, Map.of("events", cr.platform.itemHistory(u, seg[1], seg[3])));   // Q9
+                else if (m.equals("POST") && seg.length == 5 && seg[2].equals("items") && seg[3].equals("matching")) {   // run review Q7: every item matching the filter
+                    Map<String, Object> b = map(body(ex));
+                    Map<String, String> f = new HashMap<>();
+                    if (b.get("filter") instanceof Map<?, ?> fm) fm.forEach((k, v) -> { if (v != null) f.put(String.valueOf(k), String.valueOf(v)); });
+                    sendJson(ex, 200, cr.platform.updateMatching(u, seg[1], f, seg[4], ControlRoom.instantOr(b.get("until")), (String) b.get("reason"), ip));
+                }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("items")) sendJson(ex, 200, cr.platform.addItems(u, seg[1], (List<Object>) map(body(ex)).get("items"), ip));
                 // G31: tags, unlock, delete by filter, copy and move
                 else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items") && seg[3].equals("tag")) {
@@ -929,8 +967,9 @@ public final class ControlRoomServer {
                 }
                 else if (m.equals("POST") && seg.length == 4 && seg[2].equals("items")) {
                     Map<String, Object> b = map(body(ex));
-                    cr.platform.updateItems(u, seg[1], (List<Object>) b.get("ids"), seg[3], ControlRoom.instantOr(b.get("until")), ip);
-                    sendJson(ex, 200, Map.of("ok", true));
+                    Map<String, Object> r = new LinkedHashMap<>(cr.platform.updateItems(u, seg[1], (List<Object>) b.get("ids"), seg[3], ControlRoom.instantOr(b.get("until")), ip, true, (String) b.get("reason")));
+                    r.put("ok", true);
+                    sendJson(ex, 200, r);
                 }
                 else if (m.equals("POST") && seg.length == 5 && seg[2].equals("items") && seg[4].equals("validate")) sendJson(ex, 200, cr.platform.validateItem(u, seg[1], seg[3], map(body(ex)), ip));
                 else notFound(ex);
@@ -940,6 +979,14 @@ public final class ControlRoomServer {
                 else if (m.equals("POST") && route.equals("connections/test")) sendJson(ex, 200, cr.platform.testModelConnection(u, map(body(ex)), ip));
                 else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = new LinkedHashMap<>(map(body(ex))); b.put("name", seg[1]); cr.platform.saveModelConnection(u, b, ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deleteModelConnection(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else notFound(ex);
+            }
+            case "run-as" -> {   // run review X2: who may run agents as this person
+                if (seg.length != 2) { notFound(ex); return; }
+                String who = URLDecoder.decode(seg[1], StandardCharsets.UTF_8);
+                if (m.equals("GET")) sendJson(ex, 200, Map.of("grants", cr.runAsGrants.list(u, who), "used_by", cr.runAsGrants.usedBy(u, who)));
+                else if (m.equals("POST")) { cr.runAsGrants.grant(u, who, (String) map(body(ex)).get("principal"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("DELETE")) { cr.runAsGrants.revoke(u, who, q.get("principal"), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
             case "calendars" -> {
@@ -1041,6 +1088,7 @@ public final class ControlRoomServer {
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.deviceDetail(u, seg[1]));
                 else if (m.equals("DELETE") && seg.length == 2) { cr.deleteDevice(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PATCH") && seg.length == 1) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.updateDevices(u, ControlRoom.csv(b.get("ids")), b, ip)); }
+                else if (m.equals("POST") && route.equals("devices/enabled")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.setDevicesEnabled(u, ControlRoom.csv(b.get("ids")), Boolean.TRUE.equals(b.get("enabled")), ip)); }   // run review R23
                 else if (m.equals("POST") && route.equals("devices/maintenance")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.runnerCare.setMaintenance(u, ControlRoom.csv(b.get("ids")), (String) b.get("mode"), ip)); }
                 else if (m.equals("POST") && seg.length == 3 && (seg[2].equals("logs") || seg[2].equals("screen"))) sendJson(ex, 200, cr.runnerCare.request(u, seg[1], seg[2], ip));
                 else if (m.equals("GET") && seg.length == 3 && (seg[2].equals("logs") || seg[2].equals("screen"))) sendJson(ex, 200, cr.runnerCare.file(u, seg[1], seg[2]));
@@ -1059,6 +1107,8 @@ public final class ControlRoomServer {
             }
             case "runs" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.runsPage(u, q));
+                else if (m.equals("GET") && seg.length == 2 && seg[1].equals("summary")) sendJson(ex, 200, cr.runSummary(u));   // run review R7
+                else if (m.equals("GET") && seg.length == 2 && seg[1].equals("failures")) sendJson(ex, 200, cr.runFailures(u, q));   // run review R10
                 else if (m.equals("POST") && route.equals("runs/purge")) sendJson(ex, 200, cr.platform.purgeNow(u, map(body(ex)), ip));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("ai-calls")) sendJson(ex, 200, Map.of("calls", cr.platform.aiCallsOfRun(u, seg[1])));
                 // Phase 4.12: "Why did this fail?", answered by the One Chat module (its route run-explain, with the run id)
@@ -1074,7 +1124,7 @@ public final class ControlRoomServer {
                     if (b.get("run_as_users") instanceof List || b.get("device_ids") instanceof List) { sendJson(ex, 200, cr.deploy(u, b, ip)); return; }
                     sendJson(ex, 200, cr.startRun(u.username(), u.role(), (String) b.get("bot_path"), (String) b.get("device_id"), (String) b.get("pool_id"),
                             (Map<String, Object>) b.getOrDefault("inputs", Map.of()), b.get("source") instanceof String src && src.equals("api") ? "api" : "manual", ip,
-                            b.get("priority") instanceof Number pr ? pr.intValue() : 0, (String) b.get("callback_url"), (String) b.get("run_as"), (String) b.get("mode"), b.get("run_window")));
+                            cr.runPriority(u, b.get("priority")), (String) b.get("callback_url"), (String) b.get("run_as"), (String) b.get("mode"), b.get("run_window")));
                 } else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.run(u, seg[1], Long.parseLong(q.getOrDefault("after", "0"))));
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("rerun")) sendJson(ex, 200, cr.rerun(u, seg[1], ip));
                 else if (m.equals("POST") && seg.length == 3) { cr.control(u, seg[1], seg[2], ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -1083,14 +1133,20 @@ public final class ControlRoomServer {
             case "schedules" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("schedules", cr.schedules(u)));
                 else if (m.equals("POST") && route.equals("schedules/bulk")) sendJson(ex, 200, cr.bulkSchedules(u, map(body(ex)), ip));
+                else if (m.equals("GET") && route.equals("schedules/timeline")) {   // run review S14
+                    Map<String, String> tq = query(ex);
+                    int d = 1;
+                    try { if (tq.get("days") != null) d = Integer.parseInt(tq.get("days").trim()); } catch (NumberFormatException ignored) { /* one day */ }
+                    sendJson(ex, 200, cr.scheduleTimeline(u, ControlRoom.instant(tq.get("from"), false), d));
+                }
                 else if (m.equals("POST") && route.equals("schedules/preview")) sendJson(ex, 200, cr.previewSchedule(u, map(body(ex))));
                 // 29 Nov 2026: overlaps with other schedules on the same runner or pool, and a schedule's history
                 else if (m.equals("POST") && route.equals("schedules/conflicts")) sendJson(ex, 200, cr.scheduleConflicts(u, map(body(ex))));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("history")) {
-                    String lim = query(ex).get("limit");
-                    int n = 50;
-                    try { if (lim != null) n = Integer.parseInt(lim.trim()); } catch (NumberFormatException ignored) { /* the default */ }
-                    sendJson(ex, 200, cr.scheduleHistory(u, seg[1], n));
+                    String lim = query(ex).get("limit"), off = query(ex).get("offset");
+                    int n = 50, o = 0;
+                    try { if (lim != null) n = Integer.parseInt(lim.trim()); if (off != null) o = Integer.parseInt(off.trim()); } catch (NumberFormatException ignored) { /* the default */ }
+                    sendJson(ex, 200, cr.scheduleHistory(u, seg[1], n, o));   // run review S14: paged
                 }
                 // one run skipped or moved (29 Nov 2026): the next runs as they will happen, a change, and undoing it
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("upcoming")) {
@@ -1119,13 +1175,20 @@ public final class ControlRoomServer {
                     else notFound(ex);
                 }
                 else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("triggers", cr.triggers(u)));
+                else if (m.equals("POST") && route.equals("triggers/bulk")) sendJson(ex, 200, cr.bulkTriggers(u, map(body(ex)), ip));   // run review S24
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.trigger(u, seg[1]));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("history")) sendJson(ex, 200, cr.triggerHistory(u, seg[1], query(ex)));   // Phase 3.9
                 else if (m.equals("PUT") && seg.length == 2) { cr.updateTrigger(u, seg[1], map(body(ex)), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.createTrigger(u, map(body(ex)), ip));
                 else if (m.equals("PATCH") && seg.length == 2) { cr.setTriggerEnabled(u, seg[1], Boolean.TRUE.equals(map(body(ex)).get("enabled")), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("POST") && seg.length == 3 && (seg[2].equals("pause") || seg[2].equals("resume"))) { cr.setTriggerEnabled(u, seg[1], seg[2].equals("resume"), ip); sendJson(ex, 200, Map.of("ok", true)); }
-                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("poll")) { cr.require(u, "triggers.manage", "manage triggers"); sendJson(ex, 200, cr.triggerPollers.pollNow(seg[1])); }
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("pending")) sendJson(ex, 200, Map.of("events", cr.triggerPending(u, seg[1])));   // run review S15
+                else if (m.equals("POST") && seg.length == 5 && seg[2].equals("pending")) sendJson(ex, 200, cr.actOnTriggerPending(u, seg[1], seg[3], seg[4], ip));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("poll")) sendJson(ex, 200, cr.checkTriggerNow(u, seg[1]));
+                else if (m.equals("POST") && seg.length == 3 && seg[2].equals("secret")) {   // run review S22
+                    Object h = map(body(ex)).get("overlap_hours");
+                    sendJson(ex, 200, cr.replaceWebhookSecret(u, seg[1], h instanceof Number n ? n.intValue() : 24, ip));
+                }
                 else if (m.equals("DELETE") && seg.length == 2) { cr.deleteTrigger(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else notFound(ex);
             }
@@ -1208,7 +1271,13 @@ public final class ControlRoomServer {
                 else notFound(ex);
             }
             case "run-waits" -> {   // Activity > Suspended (G36): suspended runs, resume now, cancel
-                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("waits", cr.runWaits.list(u, q.get("status"), q.get("limit") != null && q.get("limit").matches("\\d{1,3}") ? Integer.parseInt(q.get("limit")) : 200)));
+                // run review R13: paged and filtered when the page asks (offset), the plain list otherwise
+                if (m.equals("GET") && seg.length == 1 && q.get("offset") != null) sendJson(ex, 200, cr.runWaits.page(u, q));
+                else if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("waits", cr.runWaits.list(u, q.get("status"), q.get("limit") != null && q.get("limit").matches("\\d{1,3}") ? Integer.parseInt(q.get("limit")) : 200)));
+                else if (m.equals("POST") && route.equals("run-waits/bulk")) {
+                    Map<String, Object> b = map(body(ex));
+                    sendJson(ex, 200, cr.runWaits.bulk(u, ControlRoom.csv(b.get("ids")), String.valueOf(b.get("action")), b.get("result") instanceof Map<?, ?> r ? (Map<String, Object>) r : null, ip));
+                }
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("resume")) {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.runWaits.resumeNow(u, seg[1], b.get("result") instanceof Map<?, ?> r ? (Map<String, Object>) r : null, ip));
@@ -1236,7 +1305,12 @@ public final class ControlRoomServer {
             }
             case "environment-locks" -> {   // Run > Environment locks; the name is a query parameter, as it may hold a slash
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("locks", cr.locks.list(u)));
-                else if (m.equals("DELETE") && seg.length == 1) sendJson(ex, 200, cr.locks.adminRelease(u, q.get("name"), ip));
+                else if (m.equals("DELETE") && seg.length == 1) sendJson(ex, 200, cr.locks.adminRelease(u, q.get("name"), q.get("reason"), ip));   // run review R30: with a reason
+                // run review R28/R29: the catalogue, definitions and releasing several locks with a reason
+                else if (m.equals("GET") && seg.length == 2 && seg[1].equals("catalogue")) sendJson(ex, 200, Map.of("locks", cr.locks.catalogue(u, q)));
+                else if (m.equals("PUT") && seg.length == 2 && seg[1].equals("definitions")) sendJson(ex, 200, cr.locks.define(u, map(body(ex)), ip));
+                else if (m.equals("DELETE") && seg.length == 2 && seg[1].equals("definitions")) { cr.locks.undefine(u, q.get("name"), ip); sendJson(ex, 200, Map.of("ok", true)); }
+                else if (m.equals("POST") && seg.length == 2 && seg[1].equals("release")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.locks.adminReleaseMany(u, (List<Object>) b.get("names"), (String) b.get("reason"), ip)); }
                 else notFound(ex);
             }
             case "audit" -> {

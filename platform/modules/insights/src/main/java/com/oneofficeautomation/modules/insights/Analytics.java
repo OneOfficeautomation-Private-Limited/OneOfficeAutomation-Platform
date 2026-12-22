@@ -484,7 +484,7 @@ public final class Analytics {
         ZoneId zone = zone(q.get("tz"));
         double hours = Math.max(1.0 / 60, Duration.between(from, to).toMinutes() / 60.0);
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> qu : db.query("SELECT id, name, sla_minutes, processing, bot_path, pool_id FROM queues ORDER BY name")) {
+        for (Map<String, Object> qu : db.query("SELECT id, name, sla_minutes, processing, bot_path, pool_id, sla_pause_deferred FROM queues ORDER BY name")) {
             String id = (String) qu.get("id");
             if (!ctx.queueAllows(by, id, "view")) continue;
             int sla = qu.get("sla_minutes") instanceof Number n ? n.intValue() : 0;
@@ -496,8 +496,9 @@ public final class Analytics {
             Map<String, Object> oldest = db.one("SELECT MIN(created) AS t FROM queue_items WHERE queue_id = ? AND status IN ('new', 'retry')", id);
             m.put("oldest_waiting", oldest == null || oldest.get("t") == null ? null : String.valueOf(oldest.get("t")));
             if (sla > 0) {
-                m.put("overdue", ctx.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN ('new', 'in_progress', 'retry') AND created < ?", id, now.minus(Duration.ofMinutes(sla))));
-                m.put("at_risk", ctx.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN ('new', 'in_progress', 'retry') AND created >= ? AND created < ?",
+                String open = ModuleContext.queueSlaStatuses(qu.get("sla_pause_deferred"));   // run review Q2
+                m.put("overdue", ctx.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN (" + open + ") AND created < ?", id, now.minus(Duration.ofMinutes(sla))));
+                m.put("at_risk", ctx.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND status IN (" + open + ") AND created >= ? AND created < ?",
                         id, now.minus(Duration.ofMinutes(sla)), now.minus(Duration.ofSeconds(sla * 45L))));
             }
             m.put("added", ctx.count("SELECT COUNT(*) AS n FROM queue_items WHERE queue_id = ? AND created >= ? AND created < ?", id, from, to));

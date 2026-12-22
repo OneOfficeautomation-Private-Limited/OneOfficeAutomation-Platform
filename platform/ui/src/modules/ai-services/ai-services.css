@@ -6,7 +6,7 @@
 .cc-try-passages { max-height: 280px; }
 .cc-try-text { white-space: normal; overflow-wrap: anywhere; min-width: 320px; }
 /* Upgrade review 20 Dec 2026: the skill page's tables, sections and notes */
-.cc-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+/* .cc-grid3 (three fields in a row) is shared: console.css */
 .cc-ai-edit td { padding: 2px 4px; vertical-align: top; }
 .cc-ai-edit .ui-input, .cc-ai-edit select, .cc-ai-edit textarea { width: 100%; min-width: 80px; }
 .cc-ai-rows { margin-bottom: 8px; }
@@ -29,7 +29,6 @@
 .cc-ai-def dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-text); }
 .cc-ai-found tr.is-weak td { color: var(--ui-text-2); }
 .cc-ai-info { margin: 6px 0; padding: 6px 10px; border-radius: 4px; background: var(--ui-ai-bg); color: var(--ui-ai-text); }
-@media (max-width: 1100px) { .cc-grid3 { grid-template-columns: 1fr 1fr; } }
 /* B23: numbered sources in an answer; B15: a document's passages */
 .cc-ai-answer .cc-try-answer { white-space: pre-wrap; }
 .cc-ai-cite { border: 0; background: none; padding: 0 1px; color: var(--ui-accent-text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }

@@ -157,9 +157,44 @@ public final class Db implements AutoCloseable {
         }
     }
 
+    /** Records to write once the change is saved (see {@link #saveAll}); null outside it. */
+    private final ThreadLocal<List<Runnable>> afterSave = new ThreadLocal<>();
+
+    /**
+     * Saves everything the work writes, or nothing when any of it is refused, so a refused form never leaves half of
+     * itself behind. Audit records of the work are written after the commit: the audit has a lock of its own, which must
+     * not wait for a transaction that is still open.
+     */
+    public <T> T saveAll(Work<T> work) {
+        if (afterSave.get() != null) { try { return work.run(); } catch (SQLException e) { throw dbError(e); } }
+        List<Runnable> later = new ArrayList<>();
+        T r;
+        afterSave.set(later);
+        try { r = tx(work); } finally { afterSave.remove(); }
+        for (Runnable l : later) l.run();
+        return r;
+    }
+
+    /** Keeps this for after the commit when a saveAll is going on (true); false: do it now. */
+    boolean afterSave(Runnable r) {
+        List<Runnable> later = afterSave.get();
+        return later != null && later.add(r);
+    }
+
     private static OoaException dbError(SQLException e) {
         String state = e.getSQLState() == null ? "" : e.getSQLState();
-        if (state.startsWith("23")) return new OoaException("CR.CONFLICT", "The change conflicts with existing data: " + e.getMessage().split("\n")[0], "Refresh and try again.");
+        int no = e.getErrorCode();   // SQL Server tells these apart by its error number only
+        String detail = e.getMessage() == null ? "" : e.getMessage().split("\n")[0];
+        // the person gets plain words; the database's own text (its tables, constraints and SQL) goes to the server log
+        if (state.startsWith("23")) {
+            System.err.println("Database refused a change: " + detail);
+            return new OoaException("CR.CONFLICT", state.equals("23505") || no == 2627 || no == 2601 ? "Something with the same name or id already exists" : "The change conflicts with existing data",
+                    "Refresh and try again, or use another name.");
+        }
+        if (state.equals("22001") || no == 2628 || no == 8152) {
+            System.err.println("Database refused a change: " + detail);
+            return new OoaException("CR.BAD_INPUT", "Some of the text is too long to save", "Shorten the name, description or other long text, then save again.");
+        }
         return new OoaException("CR.DB_ERROR", "Database error: " + e.getMessage().split("\n")[0], "Check that the database is running and reachable; the server log has the full error.");
     }
 
@@ -961,9 +996,118 @@ public final class Db implements AutoCloseable {
         "CREATE INDEX ai_feedback_path ON ai_feedback (bot_path, ts)",
     };
 
+    /**
+     * Version 58 (run review, 21 Dec 2026): who may run agents as another person (run_as_grants; the owners of today's
+     * schedules and triggers that run as someone keep that right); trigger events whose run could not start, kept to
+     * try again and then set aside (trigger_pending), and a claim so one trigger is checked once at a time
+     * (polling_until); a queue whose agent could not start holds its dispatch for a while and says why.
+     */
+    private static final String[] SCHEMA_V58 = {
+        // run review R7: the run list's Started by filter and the per-schedule lookups read these
+        "CREATE INDEX runs_requested_by ON runs (requested_by, created)",
+        "CREATE INDEX runs_source ON runs (source, status)",
+        // run review S12: overlap takes wait_one and stop_previous (13 characters; it was VARCHAR(10))
+        "ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)",
+        "CREATE TABLE run_as_grants (run_as VARCHAR(80) NOT NULL, principal VARCHAR(200) NOT NULL, granted_by VARCHAR(80), granted TIMESTAMP, PRIMARY KEY (run_as, principal))",
+        "INSERT INTO run_as_grants (run_as, principal, granted_by, granted) SELECT DISTINCT run_as, CONCAT('user:', created_by), 'upgrade', CURRENT_TIMESTAMP FROM schedules "
+            + "WHERE run_as IS NOT NULL AND created_by IS NOT NULL AND run_as <> created_by",
+        "INSERT INTO run_as_grants (run_as, principal, granted_by, granted) SELECT DISTINCT t.run_as, CONCAT('user:', t.created_by), 'upgrade', CURRENT_TIMESTAMP FROM triggers t "
+            + "WHERE t.run_as IS NOT NULL AND t.created_by IS NOT NULL AND t.run_as <> t.created_by "
+            + "AND NOT EXISTS (SELECT 1 FROM run_as_grants g WHERE g.run_as = t.run_as AND g.principal = CONCAT('user:', t.created_by))",
+        "CREATE TABLE trigger_pending (id VARCHAR(40) PRIMARY KEY, trigger_id VARCHAR(40) NOT NULL, created TIMESTAMP NOT NULL, event VARCHAR(100000), "
+            + "attempts INT NOT NULL, next_try TIMESTAMP, last_error VARCHAR(2000), status VARCHAR(10) NOT NULL, source VARCHAR(60))",
+        "CREATE INDEX trigger_pending_due ON trigger_pending (status, next_try)",
+        "CREATE INDEX trigger_pending_trigger ON trigger_pending (trigger_id, created)",
+        "ALTER TABLE triggers ADD COLUMN polling_until TIMESTAMP",
+        "ALTER TABLE queues ADD COLUMN dispatch_error VARCHAR(2000)",
+        "ALTER TABLE queues ADD COLUMN dispatch_held_until TIMESTAMP",
+        // run review R3: the pool a run was started on, so Run again uses the pool rather than the runner it got
+        "ALTER TABLE runs ADD COLUMN pool_id VARCHAR(40)",
+        // run review S4: a schedule's latest time without a run, and why (holiday, missed, overlap, could not start)
+        "ALTER TABLE schedules ADD COLUMN last_skipped TIMESTAMP",
+        "ALTER TABLE schedules ADD COLUMN last_skip_reason VARCHAR(300)",
+        // run review Q2: a queue may pause its service-level clock while an item is deferred
+        "ALTER TABLE queues ADD COLUMN sla_pause_deferred BOOLEAN",
+        // run review Q16/Q17: the comment given when a task was completed, or why it was cancelled
+        "ALTER TABLE human_tasks ADD COLUMN task_comment VARCHAR(2000)",
+        // run review S8/S9/S11: a schedule's first and last day, daily window, retry of a failed start, owner told, priority
+        "ALTER TABLE schedules ADD COLUMN starts_on VARCHAR(10)",
+        "ALTER TABLE schedules ADD COLUMN ends_on VARCHAR(10)",
+        "ALTER TABLE schedules ADD COLUMN window_from VARCHAR(5)",
+        "ALTER TABLE schedules ADD COLUMN window_to VARCHAR(5)",
+        "ALTER TABLE schedules ADD COLUMN start_retry_minutes INT",
+        "ALTER TABLE schedules ADD COLUMN start_retries INT",
+        "ALTER TABLE schedules ADD COLUMN notify_failed BOOLEAN",
+        "ALTER TABLE schedules ADD COLUMN priority INT",
+        // run review R19: what a pool does when no runner is free (wait: the run waits on the pool; fail) and how it shares work
+        "ALTER TABLE device_pools ADD COLUMN when_none VARCHAR(10)",
+        "ALTER TABLE device_pools ADD COLUMN distribution VARCHAR(20)",
+        // a run sent to a pool with no free runner waits with no runner yet (SQL Server alters no column an index uses)
+        "DROP INDEX runs_status ON runs",
+        "ALTER TABLE runs ALTER COLUMN device_id DROP NOT NULL",
+        "CREATE INDEX runs_status ON runs (status, device_id)",
+        "CREATE INDEX runs_pool_wait ON runs (pool_id, status)",
+        // run review S10: what a calendar day does to a schedule's run: skip (also on weekend days), or move to the next/previous working day
+        "ALTER TABLE schedules ADD COLUMN calendar_action VARCHAR(20)",
+        // run review S19: a trigger may send its runs to a pool (with its runner as the first choice), or to the run-as person's default runner
+        "ALTER TABLE triggers ADD COLUMN pool_id VARCHAR(40)",
+        "ALTER TABLE triggers ALTER COLUMN device_id DROP NOT NULL",
+        // run review S21: at most this many runs at once, duplicates ignored, events gathered into one run, hours it starts runs in
+        "ALTER TABLE triggers ADD COLUMN max_running INT",
+        "ALTER TABLE triggers ADD COLUMN dedupe_minutes INT",
+        "ALTER TABLE triggers ADD COLUMN dedupe_field VARCHAR(120)",
+        "ALTER TABLE triggers ADD COLUMN batch_seconds INT",
+        "ALTER TABLE triggers ADD COLUMN active_from VARCHAR(5)",
+        "ALTER TABLE triggers ADD COLUMN active_to VARCHAR(5)",
+        "ALTER TABLE triggers ADD COLUMN time_zone VARCHAR(60)",
+        "ALTER TABLE trigger_firings ADD COLUMN dedupe_key VARCHAR(64)",
+        "CREATE INDEX trigger_firings_dedupe ON trigger_firings (trigger_id, dedupe_key)",
+        // run review S22: the replaced webhook secret still works until this time
+        "ALTER TABLE triggers ADD COLUMN old_secret_hash VARCHAR(64)",
+        "ALTER TABLE triggers ADD COLUMN old_secret_until TIMESTAMP",
+        // run review Q9: who last changed an item, and what happened to each item (besides its runs)
+        "ALTER TABLE queue_items ADD COLUMN updated_by VARCHAR(80)",
+        "CREATE TABLE queue_item_events (id VARCHAR(40) PRIMARY KEY, item_id VARCHAR(40) NOT NULL, queue_id VARCHAR(40) NOT NULL, at TIMESTAMP NOT NULL, actor VARCHAR(120), "
+            + "action VARCHAR(40) NOT NULL, detail VARCHAR(2000))",
+        "CREATE INDEX queue_item_events_item ON queue_item_events (item_id, at)",
+        // run review Q10: per queue, at most this many runners, its share when queues wait for the same runners, hours it starts items in;
+        // per item, a deadline that raises it to the front when near
+        "ALTER TABLE queues ADD COLUMN max_runners INT",
+        "ALTER TABLE queues ADD COLUMN share_weight INT",
+        "ALTER TABLE queues ADD COLUMN window_from VARCHAR(5)",
+        "ALTER TABLE queues ADD COLUMN window_to VARCHAR(5)",
+        "ALTER TABLE queues ADD COLUMN time_zone VARCHAR(60)",
+        "ALTER TABLE queues ADD COLUMN deadline_minutes INT",
+        "ALTER TABLE queue_items ADD COLUMN deadline TIMESTAMP",
+        // run review Q18/Q20: a task's priority (from its workflow step), and whose task it was when a delegate sees it
+        "ALTER TABLE human_tasks ADD COLUMN priority INT",
+        // run review Q22/Q24: a step may forbid acting on someone else's task, and may turn off taking a shared task when it is opened
+        // run review Q12: items are found by their reference without reading the whole queue
+        "CREATE INDEX queue_items_ref ON queue_items (queue_id, reference)",
+        // run review Q13: each queue's list of exception and defer reasons; the reason an item failed or was deferred for
+        "ALTER TABLE queues ADD COLUMN exception_reasons VARCHAR(2000)",
+        "ALTER TABLE queues ADD COLUMN defer_reasons VARCHAR(2000)",
+        "ALTER TABLE queue_items ADD COLUMN reason VARCHAR(200)",
+        // run review S12: how late a due time may be before it counts as missed (minutes; empty: 15)
+        "ALTER TABLE schedules ADD COLUMN missed_grace_minutes INT",
+        "ALTER TABLE human_tasks ADD COLUMN others_may_act INT",
+        "ALTER TABLE human_tasks ADD COLUMN take_on_open INT",
+        // run review R31: custom roles that could see runners keep seeing environment locks, now its own permission
+        "UPDATE roles SET permissions = CONCAT(permissions, ',locks.view') WHERE CONCAT(',', permissions, ',') LIKE '%,devices.view,%' AND CONCAT(',', permissions, ',') NOT LIKE '%,locks.view,%'",
+        "CREATE TABLE task_delegations (id VARCHAR(40) PRIMARY KEY, from_user VARCHAR(80) NOT NULL, to_target VARCHAR(300) NOT NULL, starts VARCHAR(10) NOT NULL, "
+            + "ends VARCHAR(10) NOT NULL, reason VARCHAR(500), created TIMESTAMP NOT NULL)",
+        "CREATE INDEX task_delegations_from ON task_delegations (from_user)",
+        // run review R26: runs waiting for a lock (the runner asks again while it waits)
+        "CREATE TABLE lock_waiters (lock_key VARCHAR(200) NOT NULL, run_id VARCHAR(40) NOT NULL, bot_path VARCHAR(400), device_name VARCHAR(120), since TIMESTAMP NOT NULL, "
+            + "last_seen TIMESTAMP NOT NULL, PRIMARY KEY (lock_key, run_id))",
+        // run review R28/R29: the lock catalogue: optional definitions (how many runs at once, default lease, wait limit) and the last holder
+        "CREATE TABLE lock_definitions (lock_key VARCHAR(200) PRIMARY KEY, name VARCHAR(200) NOT NULL, description VARCHAR(500), capacity INT, default_lease INT, wait_limit INT, "
+            + "defined BOOLEAN, last_run VARCHAR(40), last_bot VARCHAR(400), last_released TIMESTAMP, last_comment VARCHAR(1000), created_by VARCHAR(80), created TIMESTAMP)",
+    };
+
     /** The schema version this release needs. */
-    public static final int LATEST = 57;
-    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57 };
+    public static final int LATEST = 58;
+    private static final String[][] SCHEMA = { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19, SCHEMA_V20, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, SCHEMA_V28, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, SCHEMA_V32, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, SCHEMA_V38, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, SCHEMA_V44, SCHEMA_V45, SCHEMA_V46, SCHEMA_V47, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, SCHEMA_V51, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58 };
 
     /** A feature module's schema version recorded in module_schema (0 when it has none yet). */
     public int moduleVersion(String module) {
@@ -1052,9 +1196,15 @@ public final class Db implements AutoCloseable {
      * index); H2 and PostgreSQL get it without the WHERE, since their unique indexes let any number of NULLs in.
      */
     static String ddl(String ddl, boolean sqlServer) {
+        // DROP INDEX name ON table: SQL Server names the table, H2 and PostgreSQL do not
+        java.util.regex.Matcher drop = java.util.regex.Pattern.compile("DROP INDEX (\\w+) ON (\\w+)").matcher(ddl);
+        if (drop.matches()) return sqlServer ? ddl : "DROP INDEX " + drop.group(1);
         if (!sqlServer) { java.util.regex.Matcher u = UNIQUE_NOT_NULL.matcher(ddl); return u.matches() ? u.group(1) : ddl; }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("ALTER TABLE (\\w+) ALTER COLUMN (\\w+) DROP NOT NULL").matcher(ddl);
         if (m.matches()) return SqlServerDialect.ddl("ALTER TABLE " + m.group(1) + " ALTER COLUMN " + m.group(2) + " " + columnType(m.group(1), m.group(2)) + " NULL");
+        // a wider column: SQL Server names the type (and that it may be NULL) after the column
+        java.util.regex.Matcher wider = java.util.regex.Pattern.compile("ALTER TABLE (\\w+) ALTER COLUMN (\\w+) SET DATA TYPE (.+)").matcher(ddl);
+        if (wider.matches()) return SqlServerDialect.ddl("ALTER TABLE " + wider.group(1) + " ALTER COLUMN " + wider.group(2) + " " + wider.group(3) + " NULL");
         return SqlServerDialect.ddl(ddl);
     }
 
