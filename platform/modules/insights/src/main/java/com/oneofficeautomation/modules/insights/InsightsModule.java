@@ -1,5 +1,6 @@
 package com.oneofficeautomation.modules.insights;
 
+import com.oneofficeautomation.sdk.OoaException;
 import com.oneofficeautomation.controlroom.module.CommandCenterModule;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
 
@@ -48,6 +49,9 @@ public final class InsightsModule implements CommandCenterModule {
         ctx.provide(Analytics.class, analytics);
         ctx.provide(Dashboards.class, dashboards);
         ctx.provide(Alerts.class, alerts);
+        // a moved agent or folder: the rules, Notify me notices and widgets that name it follow
+        ctx.onPathMoved(alerts::pathMoved);
+        ctx.onPathMoved(dashboards::pathMoved);
 
         // a successful run's outputs feed the KPIs; alert rules and mailed dashboards on the clock (every 15 s, the leader)
         ctx.onRunEnded((run, status, result) -> {
@@ -94,7 +98,8 @@ public final class InsightsModule implements CommandCenterModule {
             }
             else if (m.equals("POST") && route.equals("acknowledge")) {
                 Map<String, Object> b = ctx.jsonBody(ex);
-                out = alerts.actions().acknowledge(u, (List<?>) b.getOrDefault("ids", List.of()), b.get("comment"), ip);
+                if (!(b.get("ids") instanceof List<?> ids)) throw new OoaException("CR.BAD_INPUT", "ids is the list of alerts to acknowledge", "Send the alerts' ids as a list.");
+                out = alerts.actions().acknowledge(u, ids, b.get("comment"), ip);
             }
             // AL4: undo, who is on it, comments, history
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("undo")) out = alerts.actions().undo(u, seg[0], ip);
@@ -114,7 +119,10 @@ public final class InsightsModule implements CommandCenterModule {
             if (m.equals("GET") && seg.length == 0) out = Map.of("rules", alerts.rules(u));
             else if (m.equals("POST") && seg.length == 0) out = alerts.saveRule(u, null, ctx.jsonBody(ex), ip);
             else if (m.equals("PUT") && seg.length == 1) out = alerts.saveRule(u, seg[0], ctx.jsonBody(ex), ip);
-            else if (m.equals("PATCH") && seg.length == 1) { alerts.setEnabled(u, seg[0], Boolean.TRUE.equals(ctx.jsonBody(ex).get("enabled")), ip); out = Map.of("ok", true); }
+            else if (m.equals("PATCH") && seg.length == 1) {
+                if (!(ctx.jsonBody(ex).get("enabled") instanceof Boolean on)) throw new OoaException("CR.BAD_INPUT", "enabled is true or false", "Say whether the rule is on.");
+                alerts.setEnabled(u, seg[0], on, ip); out = Map.of("ok", true);
+            }
             else if (m.equals("DELETE") && seg.length == 1) { alerts.deleteRule(u, seg[0], ip); out = Map.of("ok", true); }
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("test")) out = alerts.test(u, seg[0], ip);
             else if (m.equals("POST") && route.equals("preview")) out = alerts.preview(u, ctx.jsonBody(ex));   // AL11: what a rule matches now

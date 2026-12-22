@@ -1032,8 +1032,8 @@ public final class Analytics {
         StringBuilder sb = new StringBuilder();
         if (report.equals("run_history")) {
             sb.append(ModuleContext.csvRow(List.of("run_id", "agent", "runner", "status", "created", "duration_ms", "source", "started_by", "error_code")));
-            for (Run r : runs(by, q)) sb.append(ModuleContext.csvRow(Arrays.asList(r.id(), botName(r.bot()), r.deviceName() == null ? r.device() : r.deviceName(), r.status(), r.created(),
-                    r.ms() == null ? "" : String.valueOf(r.ms()), r.source(), r.user(), r.errorCode() == null ? "" : r.errorCode())));
+            for (Run r : runs(by, q)) sb.append(ModuleContext.csvRow(Arrays.asList(r.id(), botName(r.bot()), r.deviceName() != null ? r.deviceName() : r.device() == null ? "" : r.device(), r.status(), r.created(),
+                    r.ms() == null ? "" : String.valueOf(r.ms()), r.source() == null ? "" : r.source(), r.user() == null ? "" : r.user(), r.errorCode() == null ? "" : r.errorCode())));
             return sb.toString();
         }
         if (report.equals("runners")) {   // the Runners tab's table (29 Nov 2026): each runner's work, load and CPU and memory in the period

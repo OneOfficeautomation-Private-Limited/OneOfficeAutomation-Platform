@@ -163,8 +163,12 @@ public final class Dashboards {
             String s = String.valueOf(o).trim();
             if (s.isEmpty()) continue;
             if (!s.equals("*") && !s.matches("(role|team|user):[A-Za-z0-9_.@-]{1,80}")) throw new OoaException("CR.BAD_INPUT", "Share with role:NAME, team:NAME, user:NAME or * (everyone)");
-            shared.add(s);
+            if (!shared.contains(s)) shared.add(s);
         }
+        // people and roles added now must exist (one removed since stays until someone takes it off)
+        List<String> had = before == null ? List.of() : csv(before.get("shared_with"));
+        for (String s : shared) if (!had.contains(s) && !ctx.principalExists(s))
+            throw new OoaException("CR.BAD_INPUT", "There is no " + s, "Choose people, roles and teams from the list.");
         String json = JsonLite.write(ws);
         if (id == null || id.isBlank()) {
             id = id("dash");
@@ -206,6 +210,21 @@ public final class Dashboards {
 
     static boolean sameTime(String a, Object b) {
         try { return toInstant(a).equals(toInstant(b)); } catch (RuntimeException e) { return false; }
+    }
+
+    /** An agent or folder moved: the widgets that name it follow (deleted dashboards too: they can be restored). */
+    @SuppressWarnings("unchecked")
+    void pathMoved(String from, String to) {
+        for (Map<String, Object> d : db.query("SELECT id, widgets FROM dashboards")) {
+            List<Object> ws;
+            try { ws = (List<Object>) JsonLite.parse(String.valueOf(d.get("widgets"))); } catch (RuntimeException e) { continue; }
+            boolean changed = false;
+            for (Object o : ws) if (o instanceof Map<?, ?> w && w.get("bot") instanceof String bot) {
+                String moved = ModuleContext.movedPath(bot, from, to);
+                if (moved != null) { ((Map<String, Object>) w).put("bot", moved); changed = true; }
+            }
+            if (changed) db.update("UPDATE dashboards SET widgets = ? WHERE id = ?", JsonLite.write(ws), d.get("id"));
+        }
     }
 
     /** Days a deleted dashboard is kept before it and its e-mail schedules go for good. */
@@ -299,7 +318,7 @@ public final class Dashboards {
         List<String> to = new ArrayList<>();
         for (String r : String.valueOf(b.getOrDefault("recipients", "")).split("[,;\\s]+")) {
             if (r.isBlank()) continue;
-            if (r.startsWith("user:") || r.startsWith("role:")) { if (!r.matches("(user|role):[A-Za-z0-9_.@-]{1,80}") || r.equals("role:*")) throw new OoaException("CR.BAD_INPUT", "Not a person or role: " + r); }
+            if (r.startsWith("user:") || r.startsWith("role:")) { if (!r.matches("(user|role):[A-Za-z0-9_.@-]{1,80}") || r.equals("role:*") || !ctx.principalExists(r)) throw new OoaException("CR.BAD_INPUT", "Not a person or role: " + r, "Choose people and roles from the list."); }
             else {
                 ModuleContext.mailAddress(r);
                 // BU1: an address that is no person's gets the figures as the setter sees them, so only to the allowed domains
@@ -539,7 +558,7 @@ public final class Dashboards {
                     if (!(o instanceof Map<?, ?> m) || !m.containsKey(out) || m.get(out) == null) continue;
                     Object val = m.get(out);
                     BigDecimal num = val instanceof Number n ? new BigDecimal(String.valueOf(n)) : null;
-                    if (num == null && !agg.equals("count") && !group.equals("value")) continue;
+                    if (num == null && !group.equals("value") && (!agg.equals("count") || Values.text(val) == null || Values.text(val).isBlank())) continue;   // an empty value is no value
                     rows.add(new Object[]{ key(group, toInstant(r.get("created")), zone, bot, Values.text(val)), num == null ? BigDecimal.ONE : num });
                 }
         } else {
@@ -557,7 +576,7 @@ public final class Dashboards {
                 if (!byRun.isEmpty()) { v = new HashMap<>(v0); v.put("text_value", byRun.getOrDefault(v0.get("run_id"), "(none)")); }
                 if (!ctx.mayView(by, (String) v.get("bot_path"))) continue;
                 BigDecimal num = v.get("num") == null ? null : new BigDecimal(String.valueOf(v.get("num")));
-                if (num == null && !agg.equals("count") && !group.equals("value")) continue;
+                if (num == null && !group.equals("value") && (!agg.equals("count") || v0.get("text_value") == null || String.valueOf(v0.get("text_value")).isBlank())) continue;
                 rows.add(new Object[]{ key(group, toInstant(v.get("ts")), zone, v.get("bot_path"), v.get("text_value")), num == null ? BigDecimal.ONE : num });
             }
             if (group.equals("value")) agg = agg.equals("count") ? "count" : agg;

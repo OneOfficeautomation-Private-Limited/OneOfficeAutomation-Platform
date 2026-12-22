@@ -46,6 +46,7 @@ public final class GovernanceModule implements CommandCenterModule {
         ctx.provide(ProductionApproval.class, approvals);
         AiAgents aiAgents = new AiAgents(ctx);
         ctx.provide(AiAgents.class, aiAgents);
+        ctx.onPathMoved(aiAgents::pathMoved);   // a moved agent stays in Monitor > AI agents
 
         // check-in: the folder's rules may block it; the new version's report is stored against today's policy
         ctx.checkinListener(new ModuleContext.CheckinListener() {

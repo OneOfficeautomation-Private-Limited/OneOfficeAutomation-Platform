@@ -1039,8 +1039,7 @@ public final class Platform {
     /** Minutes of manual work one successful run of the agent saves; null falls back to the default in Settings. */
     public void setMinutesSaved(User by, String path, Object minutes, String ip) {
         cr.require(by, "repo.production", "set the value of agents");
-        Integer m = minutes instanceof Number n ? n.intValue() : null;
-        if (m != null && (m < 0 || m > 100000)) throw new OoaException("CR.BAD_INPUT", "Minutes saved must be between 0 and 100000");
+        Integer m = savingsNumber(minutes, "Minutes saved", 100000);
         Map<String, Object> was = db.one("SELECT minutes_saved FROM bots WHERE path = ?", path);   // monitor review BU2
         if (was == null) throw notFound("Agent");
         cr.folders.require(by, path, "edit", "set the value of this agent");

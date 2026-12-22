@@ -168,7 +168,7 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
     ...(runners ? [{ kind: "runner" as Kind, label: "Runners", value: online + " / " + live.length, meta: attention.length ? attention.length + " need attention" : "all fine", href: "#/devices", bad: attention.length > 0 }] : []),
     ...(queues ? [{ kind: "queue" as Kind, label: "Queue items", value: String(queues.reduce((n, q) => n + waiting(q), 0)), meta: overdue + " overdue", href: "#/operations?tab=queues", bad: overdue > 0 }] : []),
     ...(ai ? [{ kind: "ai" as Kind, label: "AI tokens", value: short(tokens), meta: budget ? Math.round(100 * tokens / budget) + "% of budget" : "this month", href: "#/connections", bad: budget > 0 && tokens >= 0.8 * budget }] : []),
-    ...(d?.hours_saved_30d != null ? [{ kind: "hours" as Kind, label: "Hours saved", value: String(Math.round(d.hours_saved_30d)), meta: "last 30 days", href: "#/business?tab=value" }] : []),
+    ...(d?.hours_saved_30d != null ? [{ kind: "hours" as Kind, label: "Hours saved", value: d.hours_saved_30d.toLocaleString(undefined, { maximumFractionDigits: 1 }), meta: "last 30 days", href: "#/business?tab=value" }] : []),
   ];
   const next = (schedules ?? []).filter((s) => s.enabled && s.next_run).sort((x, y) => x.next_run!.localeCompare(y.next_run!)).slice(0, 5);
   /** The runner a run ran on: its name, or "Removed runner" once it is gone (its id on hover). */

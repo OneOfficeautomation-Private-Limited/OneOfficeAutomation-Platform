@@ -980,7 +980,7 @@ describe("rebuilt One CommandCenter console", () => {
     const list = await screen.findByRole("table", { name: "Alerts list" });
     const alert = await within(list).findByRole("link", { name: "Invoice intake failed: EXCEL.NOT_FOUND No such file" });
     expect(alert.getAttribute("href")).toBe("#/activity?run=r3");
-    expect(within(list).getByText("Inbox: role:admin · Not e-mailed: ops@example.com")).toBeTruthy();
+    expect(within(list).getByText("Inbox: role admin · Not e-mailed: ops@example.com")).toBeTruthy();
     // one line per alert, severity as a pill; search and severity filter the list
     expect(alert.closest("td")!.getAttribute("title")).toBe("Invoice intake failed: EXCEL.NOT_FOUND No such file");
     expect(list.querySelector(".cc-pill")).toBeTruthy();
@@ -1007,7 +1007,7 @@ describe("rebuilt One CommandCenter console", () => {
       await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: item })); });
     };
     await menu("Any failure", "Send a test");
-    expect(await screen.findByText(/^Test sent\. Inbox: role:admin · Not e-mailed: ops@example\.com E-mail is not set up/)).toBeTruthy();
+    expect(await screen.findByText(/^Test sent\. Inbox: role admin · Not e-mailed: ops@example\.com E-mail is not set up/)).toBeTruthy();
     await menu("Any failure", "Turn off");
     expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "alert-rules/ar1", body: { enabled: false } }));
 

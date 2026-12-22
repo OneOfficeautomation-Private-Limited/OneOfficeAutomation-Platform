@@ -88,6 +88,7 @@ public final class NotificationsModule implements CommandCenterModule {
         Notifications notifications = new Notifications(ctx);
         ctx.provide(Notifications.class, notifications);
         ctx.onEvent(notifications::heard);
+        ctx.onPathMoved(notifications::pathMoved);   // a notice is shown by the access its agent has now
 
         // the heard events are written on this node (each event is heard once, on the node where it happened)
         WORKER.scheduleWithFixedDelay(notifications::drain, 1, 1, TimeUnit.SECONDS);

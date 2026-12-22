@@ -56,6 +56,18 @@ public final class AiAgents {
         ctx.db().update("INSERT INTO ai_agent_versions (path, version, ai_steps, indexed) VALUES (?,?,?,?)", path, version, steps.size(), Instant.now());
     }
 
+    /** An agent or folder moved: what was read of its versions goes with it (what an earlier agent left at the new path goes). */
+    void pathMoved(String from, String to) {
+        for (Map<String, Object> r : ctx.db().query("SELECT DISTINCT path FROM ai_agent_versions WHERE path = ? OR SUBSTRING(path, 1, ?) = ?", from, from.length() + 1, from + "/")) {
+            String old = (String) r.get("path"), now = ModuleContext.movedPath(old, from, to);
+            if (now == null) continue;
+            ctx.db().update("DELETE FROM ai_agent_steps WHERE path = ?", now);
+            ctx.db().update("DELETE FROM ai_agent_versions WHERE path = ?", now);
+            ctx.db().update("UPDATE ai_agent_steps SET path = ? WHERE path = ?", now, old);
+            ctx.db().update("UPDATE ai_agent_versions SET path = ? WHERE path = ?", now, old);
+        }
+    }
+
     /** Looks at every live agent version not looked at yet; answers how many it indexed. */
     @SuppressWarnings("unchecked")
     public int fillLive() {

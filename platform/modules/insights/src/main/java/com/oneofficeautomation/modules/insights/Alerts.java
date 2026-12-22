@@ -70,7 +70,7 @@ public final class Alerts {
     static final String TEAMS = "teams:[A-Za-z0-9_.\\- ]{1,80}/[A-Za-z0-9_.\\- ]{1,120}/[A-Za-z0-9_.\\- ]{1,80}";
     /** A webhook kept as a vault reference, like a Teams address: vault:FOLDER/CREDENTIAL/ATTRIBUTE. */
     static final String VAULT_REF = "vault:[A-Za-z0-9_.\\- ]{1,80}/[A-Za-z0-9_.\\- ]{1,120}/[A-Za-z0-9_.\\- ]{1,80}";
-    public static final Set<String> AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised", "run_succeeded");
+    public static final Set<String> AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised", "run_succeeded", "run_waiting");
     /** AL1: kinds about agents; a rule of these for any agent that sends outside needs its maker to see every folder. */
     static final Set<String> ANY_AGENT_KINDS = Set.of("run_failed", "failure_rate", "run_long", "agent_raised", "run_succeeded", "run_waiting", "schedule_missed", "trigger_events_kept");
     /** Alerts one run may raise: an agent stuck in a loop cannot flood people. */
@@ -116,7 +116,7 @@ public final class Alerts {
         String where = " WHERE " + String.join(" AND ", vc);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : db.query("SELECT * FROM alert_rules ORDER BY name")) {
-            if (AGENT_KINDS.contains(r.get("kind")) && r.get("scope") != null && !ctx.mayView(by, (String) r.get("scope"))) continue;
+            if (hidden(by, r)) continue;
             boolean hook = secrets.migrate(new LinkedHashMap<>(r));
             Map<String, Object> m = new LinkedHashMap<>(r);
             m.remove("webhook_url"); m.remove("webhook_vault");
@@ -131,6 +131,49 @@ public final class Alerts {
             out.add(m);
         }
         return out;
+    }
+
+    /** Whether a rule is about an agent (or a run of one) this person may not see. */
+    private boolean hidden(User by, Map<String, Object> r) {
+        if (!(r.get("scope") instanceof String scope)) return false;
+        if (AGENT_KINDS.contains(r.get("kind"))) return !ctx.mayView(by, scope);
+        if (!"run_ended".equals(r.get("kind"))) return false;
+        Map<String, Object> run = db.one("SELECT bot_path FROM runs WHERE id = ?", scope);
+        return run != null && !ctx.mayView(by, (String) run.get("bot_path"));
+    }
+
+    /** The rule, when it exists and this person may see it; else not found (so its existence is not told). */
+    private Map<String, Object> visibleRule(User by, String id) {
+        Map<String, Object> r = db.one("SELECT * FROM alert_rules WHERE id = ?", id);
+        if (r == null || hidden(by, r)) throw notFound("Alert rule");
+        return r;
+    }
+
+    /** An agent or folder moved: rules and Notify me notices about it follow, and its open failure-rate alerts stay the same alerts. */
+    void pathMoved(String from, String to) {
+        for (Map<String, Object> r : db.query("SELECT id, kind, name, scope FROM alert_rules WHERE scope IS NOT NULL")) {
+            if (!AGENT_KINDS.contains(r.get("kind"))) continue;
+            String old = (String) r.get("scope"), moved = ModuleContext.movedPath(old, from, to), name = (String) r.get("name");
+            if (moved == null) continue;
+            if (name.startsWith(MINE + name(old))) name = MINE + name(moved) + name.substring((MINE + name(old)).length());
+            db.update("UPDATE alert_rules SET scope = ?, name = ? WHERE id = ?", moved, name.length() > 120 ? name.substring(0, 120) : name, r.get("id"));
+        }
+        for (Map<String, Object> a : db.query("SELECT id, rule_id, subject FROM alerts WHERE kind = 'failure_rate' AND open_key IS NOT NULL")) {
+            String moved = ModuleContext.movedPath((String) a.get("subject"), from, to);
+            if (moved != null) db.update("UPDATE alerts SET subject = ?, open_key = ? WHERE id = ?", moved, openKey(a.get("rule_id"), moved), a.get("id"));
+        }
+    }
+
+    private static String openKey(Object ruleId, String subject) {
+        String key = ruleId + "|" + subject;
+        return key.length() > 450 ? ruleId + "|#" + sha256(subject) : key;
+    }
+
+    /** People and roles named now must exist (one removed since the last save stays until someone takes it off). */
+    private void known(List<String> to, Object before) {
+        List<String> had = csv(before);
+        for (String s : to) if ((s.startsWith("user:") || s.startsWith("role:")) && !had.contains(s) && !ctx.principalExists(s))
+            throw new OoaException("CR.BAD_INPUT", "There is no " + (s.startsWith("user:") ? "person " : "role ") + s.substring(5), "Choose people and roles from the list.");
     }
 
     /** Checks a list of recipients (people, roles, addresses, Teams in the vault) and returns it. */
@@ -165,6 +208,11 @@ public final class Alerts {
         ctx.require(by, "alerts.manage", "manage alert rules");
         String name = String.valueOf(b.getOrDefault("name", "")).trim();
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Alert rule names have 1 to 120 characters");
+        Map<String, Object> before = id == null || id.isBlank() ? null : visibleRule(by, id);
+        if (name.startsWith(MINE) && (before == null || !String.valueOf(before.get("name")).startsWith(MINE)))
+            throw new OoaException("CR.BAD_INPUT", "Names starting with \"" + MINE.strip() + "\" are kept for people's own notices", "Choose another name.");
+        if (before != null && b.get("updated") instanceof String seen && !seen.isBlank() && !Dashboards.sameTime(seen, before.get("updated")))
+            throw new OoaException("ALERT.RULE_CHANGED", "Someone changed this alert rule after you opened it", "Close it, open the rule again and make your changes there.");
         String kind = String.valueOf(b.get("kind"));
         if (!KINDS.contains(kind)) throw new OoaException("CR.BAD_INPUT", "Alert kinds: " + KINDS);
         String scope = b.get("scope") instanceof String s && !s.isBlank() ? s.trim() : null;
@@ -175,6 +223,8 @@ public final class Alerts {
                 ? (int) (double) number(b.get("min_runs"), MIN_RUNS, 1, 100_000, "Count from 1 to 100,000 finished runs") : null;
         List<String> to = recipients(by, b.get("notify_to"), "Send to");
         List<String> escalateTo = recipients(by, b.get("escalate_to"), "Escalate to");
+        known(to, before == null ? null : before.get("notify_to"));
+        known(escalateTo, before == null ? null : before.get("escalate_to"));
         Integer escalate = b.get("escalate_minutes") != null && !String.valueOf(b.get("escalate_minutes")).isBlank()
                 ? (int) (double) number(b.get("escalate_minutes"), 30, 1, 10_080, "Escalate after 1 minute to 7 days") : null;
         if (escalate != null && escalateTo.isEmpty()) throw new OoaException("CR.BAD_INPUT", "Say whom to escalate to", "Add people, roles or addresses to Escalate to, or leave the minutes empty.");
@@ -214,7 +264,6 @@ public final class Alerts {
                     id, name, kind, scope, threshold, window, String.join(",", to), null, severity, enabled, by.username(), now(), now(), by.username(), now(),
                     minRuns, escalate, String.join(",", escalateTo), quiet[0], quiet[1], quiet[2], quiet[3]);
         } else {
-            if (db.one("SELECT id FROM alert_rules WHERE id = ?", id) == null) throw notFound("Alert rule");
             db.update("UPDATE alert_rules SET name = ?, kind = ?, scope = ?, threshold = ?, window_minutes = ?, notify_to = ?, severity = ?, enabled = ?, updated = ?, updated_by = ?, "
                     + "min_runs = ?, escalate_minutes = ?, escalate_to = ?, quiet_days = ?, quiet_from = ?, quiet_to = ?, quiet_zone = ? WHERE id = ?",
                     name, kind, scope, threshold, window, String.join(",", to), severity, enabled, now(), by.username(), minRuns, escalate, String.join(",", escalateTo),
@@ -233,6 +282,7 @@ public final class Alerts {
         ctx.audit(by.username(), "alert.rule.save", "alert_rule", id, details, "ok", ip);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", id);
+        out.put("updated", String.valueOf(db.one("SELECT updated FROM alert_rules WHERE id = ?", id).get("updated")));
         if (newSecret) out.put("webhook_secret", secret);   // shown once, to set up the receiver's check
         return out;
     }
@@ -284,12 +334,13 @@ public final class Alerts {
         double d;
         try { d = v instanceof Number n ? n.doubleValue() : Double.parseDouble(String.valueOf(v).trim()); }
         catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", rule); }
-        if (d < min || d > max) throw new OoaException("CR.BAD_INPUT", rule);
+        if (!(d >= min && d <= max)) throw new OoaException("CR.BAD_INPUT", rule);
         return d;
     }
 
     public void setEnabled(User by, String id, boolean enabled, String ip) {
         ctx.require(by, "alerts.manage", "manage alert rules");
+        visibleRule(by, id);
         if (db.update("UPDATE alert_rules SET enabled = ?, updated = ?, updated_by = ? WHERE id = ?", enabled, now(), by.username(), id) == 0) throw notFound("Alert rule");
         ctx.audit(by.username(), enabled ? "alert.rule.enable" : "alert.rule.disable", "alert_rule", id, null, "ok", ip);
     }
@@ -298,6 +349,7 @@ public final class Alerts {
     public Map<String, Object> snooze(User by, String id, Object minutes, String ip) {
         ctx.require(by, "alerts.manage", "manage alert rules");
         int m = (int) number(minutes, 60, 0, 43_200, "Snooze for 0 minutes to 30 days");
+        visibleRule(by, id);
         Instant until = m == 0 ? null : now().plus(Duration.ofMinutes(m));
         if (db.update("UPDATE alert_rules SET snooze_until = ? WHERE id = ?", until, id) == 0) throw notFound("Alert rule");
         ctx.audit(by.username(), m == 0 ? "alert.rule.unsnooze" : "alert.rule.snooze", "alert_rule", id, until == null ? null : Map.of("until", until.toString()), "ok", ip);
@@ -306,8 +358,13 @@ public final class Alerts {
 
     public void deleteRule(User by, String id, String ip) {
         ctx.require(by, "alerts.manage", "manage alert rules");
+        visibleRule(by, id);
         if (db.update("DELETE FROM alert_rules WHERE id = ?", id) == 0) throw notFound("Alert rule");
-        db.update("UPDATE alerts SET status = 'cleared', cleared = ?, open_key = NULL WHERE rule_id = ? AND status <> 'cleared'", now(), id);   // their history stays
+        for (Map<String, Object> a : db.query("SELECT id FROM alerts WHERE rule_id = ? AND status <> 'cleared'", id)) {   // their history stays, and says why they ended
+            db.update("UPDATE alerts SET status = 'cleared', cleared = ?, open_key = NULL WHERE id = ?", now(), a.get("id"));
+            AlertActions.history(db, (String) a.get("id"), by.username(), "cleared", "the rule was deleted");
+            ctx.emitEvent("alert.cleared", Map.of("alert_id", a.get("id")));   // the bell's notice ends too
+        }
         db.update("UPDATE alert_sends SET status = 'failed', last_error = 'The rule was deleted' WHERE rule_id = ? AND status = 'pending'", id);
         ctx.audit(by.username(), "alert.rule.delete", "alert_rule", id, null, "ok", ip);
     }
@@ -315,8 +372,7 @@ public final class Alerts {
     /** Sends a test alert through the rule's recipients and webhook now, to check they arrive; says what happened to each. */
     public Map<String, Object> test(User by, String id, String ip) {
         ctx.require(by, "alerts.manage", "manage alert rules");
-        Map<String, Object> rule = db.one("SELECT * FROM alert_rules WHERE id = ?", id);
-        if (rule == null) throw notFound("Alert rule");
+        Map<String, Object> rule = visibleRule(by, id);
         String text = "Test of the alert rule " + rule.get("name") + ", sent by " + by.username() + ".";
         String testId = "test_" + id("t");
         Map<String, Object> sent = deliver(rule, testId, text, "#/alerts", Map.of("kind", "test"), null, "test");
@@ -339,7 +395,7 @@ public final class Alerts {
         if (sent.get("bell") instanceof List<?> to) {   // N4: the named people see the test in their bell (nothing to acknowledge)
             Map<String, Object> ev = new LinkedHashMap<>();
             ev.put("rule", rule.get("name")); ev.put("kind", rule.get("kind")); ev.put("severity", rule.get("severity"));
-            ev.put("subject", "Test"); ev.put("message", text); ev.put("to", to);
+            ev.put("subject", "Test"); ev.put("message", text); ev.put("to", to); ev.put("test", true);
             ctx.emitEvent("alert.raised", ev);
         }
         ctx.audit(by.username(), "alert.rule.test", "alert_rule", id, sent, "ok", ip);
@@ -451,10 +507,13 @@ public final class Alerts {
         if (q.get("rule") != null && !q.get("rule").isBlank()) { conds.add("rule_id = ?"); p.add(q.get("rule")); }
         if (Set.of("critical", "warning").contains(q.getOrDefault("severity", ""))) { conds.add("severity = ?"); p.add(q.get("severity")); }
         if ("me".equals(q.get("taken"))) { conds.add("taken_by = ?"); p.add(by.username()); }
+        // a person's own notices (Notify me) are theirs: not in other people's list or count
+        conds.add("(rule_name IS NULL OR rule_name NOT LIKE 'My notice: %' OR rule_id IN (SELECT id FROM alert_rules WHERE created_by = ?))");
+        p.add(by.username());
         String words = q.getOrDefault("q", "").trim().toLowerCase(Locale.ROOT);
         if (!words.isEmpty()) {
-            conds.add("(LOWER(COALESCE(message, '')) LIKE ? OR LOWER(COALESCE(rule_name, '')) LIKE ? OR LOWER(COALESCE(subject_label, '')) LIKE ? OR LOWER(COALESCE(subject, '')) LIKE ?)");
-            String like = "%" + words + "%";
+            conds.add("(LOWER(COALESCE(message, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE(rule_name, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE(subject_label, '')) LIKE ? ESCAPE '!' OR LOWER(COALESCE(subject, '')) LIKE ? ESCAPE '!')");
+            String like = "%" + words.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + "%";
             p.addAll(List.of(like, like, like, like));
         }
         audience.where(by, conds, p);   // AL3/AL7: only what the person may see, before paging
@@ -490,13 +549,13 @@ public final class Alerts {
         ctx.require(by, "analytics.view", "view alerts");
         List<Object> p = new ArrayList<>();
         String where = filters(by, q, p);
-        StringBuilder sb = new StringBuilder(ModuleContext.csvRow(List.of("Raised", "Severity", "Status", "Rule", "Alert", "About", "On it", "Acknowledged by", "Acknowledged", "Comment", "Cleared"))).append("\r\n");
+        StringBuilder sb = new StringBuilder(ModuleContext.csvRow(List.of("Raised", "Severity", "Status", "Rule", "Alert", "About", "On it", "Acknowledged by", "Acknowledged", "Comment", "Cleared")));
         int n = 0;
         for (Map<String, Object> a : db.query("SELECT * FROM alerts" + where + " ORDER BY raised DESC, id DESC LIMIT " + EXPORT_MAX, p.toArray())) {
             List<String> cells = new ArrayList<>();
             for (String k : List.of("raised", "severity", "status", "rule_name", "message", "subject_label", "taken_by", "acknowledged_by", "acknowledged", "ack_comment", "cleared"))
                 cells.add(a.get(k) == null ? "" : String.valueOf(a.get(k)));
-            sb.append(ModuleContext.csvRow(cells)).append("\r\n");
+            sb.append(ModuleContext.csvRow(cells));
             n++;
         }
         ctx.audit(by.username(), "alert.export", "alerts", null, Map.of("rows", n, "filters", new TreeMap<>(q)), "ok", ip);
@@ -526,6 +585,8 @@ public final class Alerts {
             try { checkRule(rule); }
             catch (RuntimeException e) { ctx.audit("system", "alert.check", "alert_rule", (String) rule.get("id"), Map.of("error", String.valueOf(e.getMessage())), "failed", null); }
         }
+        try { tellHeld(now()); }
+        catch (RuntimeException e) { ctx.audit("system", "alert.tell", "alerts", null, Map.of("error", String.valueOf(e.getMessage())), "failed", null); }
         try { escalate(now()); }
         catch (RuntimeException e) { ctx.audit("system", "alert.escalate", "alerts", null, Map.of("error", String.valueOf(e.getMessage())), "failed", null); }
     }
@@ -804,7 +865,9 @@ public final class Alerts {
         ev.put("subject", a.get("subject_label")); ev.put("message", "Cleared: " + a.get("message")); ev.put("cleared", now.toString());
         if (a.get("bot_path") != null) ev.put("bot_path", a.get("bot_path"));
         ctx.emitEvent("alert.cleared", ev);
-        if (AlertTiming.held(rule, now) != null) return;   // snoozed or quiet: nobody was told, so nobody is told it ended
+        // whoever was told it was raised is told it ended; an alert held since it was raised was told to nobody
+        if (told(a) == null) return;
+        boolean quiet = AlertTiming.held(rule, now) != null;   // people are left alone now; a webhook closes what it opened
         boolean full = audience.outsideInFull(rule, a);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("event", "alert.cleared"); body.put("alert_id", id); body.put("rule", rule.get("name")); body.put("kind", rule.get("kind")); body.put("severity", rule.get("severity"));
@@ -812,7 +875,7 @@ public final class Alerts {
         body.put("raised", String.valueOf(a.get("raised"))); body.put("cleared", now.toString());
         if (secrets.read((String) rule.get("id")) != null) sender.enqueue(id, (String) rule.get("id"), "webhook", "cleared", body);
         String title = "Cleared: " + rule.get("name");
-        for (String t : csv(rule.get("notify_to"))) if (t.startsWith("teams:"))
+        if (!quiet) for (String t : csv(rule.get("notify_to"))) if (t.startsWith("teams:"))
             sender.enqueue(id, (String) rule.get("id"), t, "cleared", teamsCard(title, String.valueOf(body.get("message")), rule, (String) a.get("link"), full ? (String) a.get("bot_path") : null, publicUrl()));
     }
 
@@ -824,8 +887,7 @@ public final class Alerts {
     private Map<String, Object> insert(Map<String, Object> rule, String subject, String label, String message, String link, String bot, Instant now, boolean event) {
         String id = id("alert");
         String text = message.length() > 1900 ? message.substring(0, 1900) : message;
-        String key = rule.get("id") + "|" + subject;
-        if (key.length() > 450) key = rule.get("id") + "|#" + sha256(subject);
+        String key = openKey(rule.get("id"), subject);
         try {
             db.update("INSERT INTO alerts (id, rule_id, rule_name, kind, subject, subject_label, message, severity, status, raised, link, bot_path, open_key, clean_checks) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     id, rule.get("id"), rule.get("name"), rule.get("kind"), subject, label, text, rule.get("severity"), "open", now, link, bot, key, 0);
@@ -833,16 +895,42 @@ public final class Alerts {
             if ("CR.CONFLICT".equals(e.code())) return null;   // raised already (another node, or a page read twice)
             throw e;
         }
+        String held = AlertTiming.held(rule, now);
+        if (held != null) {   // a rule that keeps quiet tells nobody, the bell included
+            Map<String, Object> sent = new LinkedHashMap<>(Map.of("held", "Nobody was told: the rule is " + held));
+            AlertActions.history(db, id, "system", "held", held);
+            db.update("UPDATE alerts SET delivery = ? WHERE id = ?", JsonLite.write(sent), id);
+            return Map.of("id", id, "rule", String.valueOf(rule.get("name")), "sent", sent);
+        }
+        return Map.of("id", id, "rule", String.valueOf(rule.get("name")), "sent", tell(rule, id, subject, label, text, link, bot));
+    }
+
+    /** What the alert's delivery says when somebody was told; null when the alert was held since it was raised. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> told(Map<String, Object> a) {
+        if (!(a.get("delivery") instanceof String d) || d.isBlank()) return Map.of();
+        try { return JsonLite.parse(d) instanceof Map<?, ?> m && !m.containsKey("held") ? (Map<String, Object>) m : null; } catch (RuntimeException e) { return Map.of(); }
+    }
+
+    /**
+     * A snooze or quiet hours ended: the alerts raised meanwhile whose condition still holds are told now. Events (a run
+     * that failed) are over: they stay in the list.
+     */
+    void tellHeld(Instant now) {
+        for (Map<String, Object> a : db.query("SELECT * FROM alerts WHERE status = 'open' AND COALESCE(clean_checks, 0) = 0 AND delivery LIKE '{\"held\"%' ORDER BY raised LIMIT 200")) {
+            if (EVENTS.contains(String.valueOf(a.get("kind"))) || told(a) != null) continue;
+            Map<String, Object> rule = db.one("SELECT * FROM alert_rules WHERE id = ? AND enabled = ?", a.get("rule_id"), true);
+            if (rule == null || AlertTiming.held(rule, now) != null) continue;
+            tell(rule, (String) a.get("id"), (String) a.get("subject"), (String) a.get("subject_label"), String.valueOf(a.get("message")), (String) a.get("link"), (String) a.get("bot_path"));
+            AlertActions.history(db, (String) a.get("id"), "system", "sent", "the rule tells people again and the alert is still open");
+        }
+    }
+
+    /** Tells the rule's recipients, its webhook and the bell of an alert, and keeps where it went. */
+    private Map<String, Object> tell(Map<String, Object> rule, String id, String subject, String label, String text, String link, String bot) {
         Map<String, Object> about = new HashMap<>();
         about.put("kind", rule.get("kind")); about.put("subject", subject); about.put("bot_path", bot);
-        String held = AlertTiming.held(rule, now);
-        Map<String, Object> sent;
-        if (held != null) {
-            sent = new LinkedHashMap<>(Map.of("held", "Nobody was told: the rule is " + held));
-            AlertActions.history(db, id, "system", "held", held);
-        } else {
-            sent = deliver(rule, id, text, link, about, null, "raised");
-        }
+        Map<String, Object> sent = deliver(rule, id, text, link, about, null, "raised");
         Map<String, Object> ev = new LinkedHashMap<>();
         ev.put("alert_id", id); ev.put("rule", rule.get("name")); ev.put("kind", rule.get("kind")); ev.put("severity", rule.get("severity"));
         ev.put("subject", label); ev.put("message", text); if (bot != null) ev.put("bot_path", bot);
@@ -850,10 +938,10 @@ public final class Alerts {
         if (sent.get("bell") instanceof List<?> to) ev.put("to", to);
         if (link != null) ev.put("link", link);
         if (String.valueOf(rule.get("name")).startsWith(MINE)) { ev.put("personal", true); ev.put("rule", String.valueOf(rule.get("name")).substring(MINE.length())); }
-        if (held == null) ctx.emitEvent("alert.raised", ev);   // a rule that keeps quiet tells nobody, the bell included
+        ctx.emitEvent("alert.raised", ev);
         db.update("UPDATE alerts SET delivery = ? WHERE id = ?", JsonLite.write(sent), id);
         if (sent.containsKey("webhook") || sent.containsKey("teams_waiting")) sender.sendDueInBackground();   // AL10: after the delivery is stored
-        return Map.of("id", id, "rule", String.valueOf(rule.get("name")), "sent", sent);
+        return sent;
     }
 
     /** AL8: open alerts not acknowledged after the rule's escalate_minutes go once to its second list. */
@@ -992,7 +1080,7 @@ public final class Alerts {
         return n.replaceAll("\\.(flow|process)\\.json$", "");
     }
 
-    public static String minutes(int m) { return m < 120 ? m + " minutes" : m % 60 == 0 ? m / 60 + " hours" : m / 60 + " h " + m % 60 + " min"; }
+    public static String minutes(int m) { return m == 1 ? "1 minute" : m < 120 ? m + " minutes" : m % 60 == 0 ? m / 60 + " hours" : m / 60 + " h " + m % 60 + " min"; }
 
     @SuppressWarnings("unchecked")
     public static String errorText(Object error) {

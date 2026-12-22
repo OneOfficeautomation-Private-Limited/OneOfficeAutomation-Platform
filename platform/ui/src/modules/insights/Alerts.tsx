@@ -20,8 +20,8 @@ import { PageTabs, PageTitle } from "../../shell/PageFrame";
  * and a history per alert; CSV of the list; rules get a preview, snooze, quiet hours, escalation, a minimum of runs, and a
  * webhook kept secret (has_webhook only; its signing secret shown once).
  */
-type Scope = "agent" | "runner" | "queue" | "connection" | "schedule" | "pool" | "trigger";
-const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [string, number]; window?: [string, number]; hint: string }> = {
+type Scope = "run" | "agent" | "runner" | "queue" | "connection" | "schedule" | "pool" | "trigger";
+const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [string, number]; window?: [string, number]; hint: string; mine?: boolean }> = {
   run_failed: { label: "A run fails", scope: "agent", hint: "One alert for each failed run. It stays until someone acknowledges it." },
   failure_rate: { label: "Too many runs fail", scope: "agent", threshold: ["Failed share of finished runs (%)", 50], window: ["Over the last (minutes)", 60],
     hint: "Counts once at least 3 runs have finished in the period. Clears by itself when the share drops." },
@@ -39,15 +39,25 @@ const KINDS: Record<AlertKind, { label: string; scope: Scope; threshold?: [strin
   pool_no_runner: { label: "A runner pool has no free runner", scope: "pool", window: ["Runners silent for (minutes)", 5], hint: "When every runner of the pool is offline, in maintenance or switched off. Clears when one is back." },
   trigger_events_kept: { label: "Trigger events could not start", scope: "trigger", threshold: ["Events waiting, at least", 1], hint: "Events whose run could not start, kept to be tried again or given up. Clears when none is left." },
   queue_held: { label: "A work queue cannot start its agent", scope: "queue", hint: "The queue keeps its items and tries again every 2 minutes. Clears when its agent starts." },
+  // Notify me: a person's own notices; listed with the rules, not made here
+  run_succeeded: { label: "A run succeeds", scope: "agent", mine: true, hint: "Made with Notify me. One notice for each successful run." },
+  run_ended: { label: "One run ends", scope: "run", mine: true, hint: "Made with Notify me. One notice when that run ends." },
 };
-const SCOPE_ANY: Record<Scope, string> = { agent: "Any agent", runner: "Any runner", queue: "Any work queue", connection: "Any model connection", schedule: "Any schedule", pool: "Any runner pool", trigger: "Any trigger" };
+/** What a kind is; one this page does not know (a newer server) shows as its own name rather than failing the page. */
+const kindOf = (kind: string): (typeof KINDS)[AlertKind] => KINDS[kind as AlertKind] ?? { label: kind.replace(/_/g, " "), scope: "agent", mine: true, hint: "" };
+const SCOPE_ANY: Record<Scope, string> = { run: "Any run", agent: "Any agent", runner: "Any runner", queue: "Any work queue", connection: "Any model connection", schedule: "Any schedule", pool: "Any runner pool", trigger: "Any trigger" };
 const STATUS: Record<Alert["status"], string> = { open: "Open", acknowledged: "Acknowledged", cleared: "Cleared" };
+/** A person or role as people read it: user:ana is ana, role:admin is role admin. */
+const whoText = (p: string) => p.startsWith("user:") ? p.slice(5) : p.startsWith("role:") ? "role " + p.slice(5) : p;
+const whos = (l: string[]) => l.map(whoText).join(", ");
+/** Server texts carry times in UTC: shown in the reader's own time. */
+const localTimes = (t: string) => t.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z/g, (x) => new Date(x).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }));
 const name = (path: string) => path.split("/").pop()!.replace(/\.(flow|process)\.json$/, "");
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-const sentTo = (d: Alert["delivery"]) => !d ? "" : [d.bell?.length ? "Bell: " + d.bell.join(", ") : "", d.inbox?.length ? "Inbox: " + d.inbox.join(", ") : "", d.emailed?.length ? "E-mail: " + d.emailed.join(", ") : "",
+const sentTo = (d: Alert["delivery"]) => !d ? "" : [d.bell?.length ? "Bell: " + whos(d.bell) : "", d.inbox?.length ? "Inbox: " + whos(d.inbox) : "", d.emailed?.length ? "E-mail: " + d.emailed.join(", ") : "",
   d.not_emailed?.length ? "Not e-mailed: " + d.not_emailed.join(", ") : "", d.teams?.length ? "Teams: " + d.teams.join(", ") : "",
   d.not_teams?.length ? "Not sent to Teams: " + d.not_teams.join(", ") : "", d.teams_waiting?.length ? "Teams: waiting to be sent" : "",
-  d.webhook ? "Webhook: " + d.webhook : "", d.left_out?.length ? "Left out (may not see it): " + d.left_out.join(", ") : "", d.held ?? ""].filter(Boolean).join(" · ");
+  d.webhook ? "Webhook: " + d.webhook : "", d.left_out?.length ? "Left out (may not see it): " + whos(d.left_out) : "", d.held ? localTimes(d.held) : ""].filter(Boolean).join(" · ");
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
 const DAY_LABEL: Record<string, string> = { MON: "Mon", TUE: "Tue", WED: "Wed", THU: "Thu", FRI: "Fri", SAT: "Sat", SUN: "Sun" };
 const ACTION: Record<string, string> = { raised: "Raised", held: "Raised; nobody told", taken: "Taken", released: "Let go", comment: "Comment", acknowledged: "Acknowledged",
@@ -66,7 +76,7 @@ const STATUS_CHOICES = [{ value: "open", label: "Open" }, { value: "acknowledged
 const SEVERITY_CHOICES = [{ value: "critical", label: "Critical" }, { value: "warning", label: "Warning" }];
 const ALERT_GROUPS: GroupChoice<Alert>[] = [
   { key: "severity", label: "Severity", value: (a) => a.severity === "critical" ? "Critical" : "Warning" },
-  { key: "kind", label: "Kind", value: (a) => KINDS[a.kind]?.label ?? a.kind },
+  { key: "kind", label: "Kind", value: (a) => kindOf(a.kind).label },
   { key: "status", label: "Status", value: (a) => STATUS[a.status] },
 ];
 
@@ -126,7 +136,7 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
   // #/alerts?new=1 (Overview's New alert rule) opens the new rule straight away
   const [editing, setEditing] = useState<AlertRule | "new" | null>(() => user.permissions.includes("alerts.manage") && /[?&]new=1/.test(location.hash) ? "new" : null);
   const [deleting, setDeleting] = useState<AlertRule | null>(null);   // a rule to delete, asked first
-  const [choices, setChoices] = useState<Choices>({ agent: [], runner: [], queue: [], connection: [], schedule: [], pool: [], trigger: [] });
+  const [choices, setChoices] = useState<Choices>({ run: [], agent: [], runner: [], queue: [], connection: [], schedule: [], pool: [], trigger: [] });
   const can = (p: string) => user.permissions.includes(p);
   const manage = can("alerts.manage");
   const act = manage || can("alerts.acknowledge");   // AL4: acknowledging is its own permission
@@ -138,7 +148,7 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
     try {
       const [a, r] = await Promise.all([api.alerts({ status, limit: String(size), ...(offset ? { offset: String(offset) } : {}), ...(rule ? { rule } : {}),
         ...(severity ? { severity } : {}), ...(q.trim() ? { q: q.trim() } : {}) }), api.alertRules()]);
-      setAlerts(a.alerts); setMore(!!a.more); setOpen(a.open); setRules(r); setError(null);
+      setAlerts(a.alerts.map((x) => ({ ...x, message: localTimes(x.message) }))); setMore(!!a.more); setOpen(a.open); setRules(r); setError(null);
       setSelected((s) => s.filter((id) => a.alerts.some((x) => x.id === id && x.status === "open")));
     } catch (e) { setError(message(e)); }
   }, [api, status, rule, severity, q, size, offset]);
@@ -150,14 +160,14 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
     const list = <T,>(ok: boolean, p: () => Promise<T[]>) => ok ? p().catch(() => [] as T[]) : Promise.resolve([] as T[]);
     Promise.all([list(can("repo.view"), () => api.agents()), list(can("devices.view"), () => api.runners()), list(can("queues.view"), () => api.queues()),
       list(can("connections.manage"), () => api.modelConnections()), list(true, () => api.schedules()), list(can("devices.view"), () => api.pools()),
-      list(can("triggers.view"), () => api.triggers())]).then(([a, d, q, c, s, p, t]) => setChoices({
+      list(can("triggers.view"), () => api.triggers())]).then(([a, d, q, c, s, p, t]) => setChoices({ run: [],
       agent: a.map((x) => ({ value: x.path, label: name(x.path) })), runner: d.map((x) => ({ value: x.id, label: x.name })),
       queue: q.map((x) => ({ value: x.id, label: x.name })), connection: c.map((x) => ({ value: x.name, label: x.name })),
       schedule: s.map((x) => ({ value: x.id, label: x.name })), pool: p.map((x) => ({ value: x.id, label: x.name })), trigger: t.map((x) => ({ value: x.id, label: x.name })) }));
   }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const scopeLabel = (r: AlertRule) => { const k = KINDS[r.kind]; if (!r.scope) return SCOPE_ANY[k.scope]; return choices[k.scope].find((c) => c.value === r.scope)?.label ?? (k.scope === "agent" ? name(r.scope) : r.scope); };
-  const condition = (r: AlertRule) => { const k = KINDS[r.kind]; return [k.threshold ? k.threshold[0].replace(/ \(.*\)$/, "").replace(", at least", "") + ": " + (r.threshold ?? k.threshold[1]) + (k.threshold[0].includes("%") ? "%" : "") : "",
+  const scopeLabel = (r: AlertRule) => { const k = kindOf(r.kind); if (!r.scope) return SCOPE_ANY[k.scope]; return choices[k.scope].find((c) => c.value === r.scope)?.label ?? (k.scope === "agent" ? name(r.scope) : k.scope === "run" ? "one run" : r.scope); };
+  const condition = (r: AlertRule) => { const k = kindOf(r.kind); return [k.threshold ? k.threshold[0].replace(/ \(.*\)$/, "").replace(", at least", "") + ": " + (r.threshold ?? k.threshold[1]) + (k.threshold[0].includes("%") ? "%" : "") : "",
     k.window ? k.window[0].replace(/ \(minutes\)$/, "") + " " + (r.window_minutes ?? k.window[1]) + " min" : ""].filter(Boolean).join(" · "); };
   const acknowledge = (ids: string[], comment?: string) => api.acknowledgeAlerts(ids, comment).then((r) => { onNotice("Acknowledged " + r.acknowledged + " alert" + (r.acknowledged === 1 ? "" : "s") + "."); setSelected([]); setAckOf(null); load(); }, (e) => setError(message(e)));
   const undo = (a: Alert) => api.undoAlert(a.id).then(() => { onNotice("The alert is open again."); load(); }, (e) => setError(message(e)));
@@ -274,10 +284,10 @@ export function Alerts({ api, user, onNotice, view = "alerts" }: { api: CrApi; u
               {(rules ?? []).map((r) => (
                 <tr key={r.id} className={manage ? undefined : "is-static"} onClick={rowClick(() => { if (manage) setEditing(r); })}>
                   <td><span className={"cc-pill is-" + (r.enabled ? "active" : "disabled")}><span className="cc-pill-dot" />{r.enabled ? "On" : "Off"}</span></td>
-                  <td>{r.name}{r.severity === "critical" && <span className="cc-tag">Critical</span>}{r.held && <span className="cc-tag" title={"Nobody is told now: " + r.held}>{r.held.startsWith("snoozed") ? "Snoozed" : "Quiet"}</span>}</td>
-                  <td className="cc-clip">{KINDS[r.kind]?.label ?? r.kind} · {scopeLabel(r)}</td>
+                  <td>{r.name}{r.severity === "critical" && <span className="cc-tag">Critical</span>}{r.held && <span className="cc-tag" title={"Nobody is told now: " + localTimes(r.held)}>{r.held.startsWith("snoozed") ? "Snoozed" : "Quiet"}</span>}</td>
+                  <td className="cc-clip">{kindOf(r.kind).label} · {scopeLabel(r)}</td>
                   <td className="cc-clip">{condition(r)}</td>
-                  <td className="cc-clip" title={[...r.notify_to, ...(r.has_webhook ? ["webhook"] : [])].join(", ")}>{[...r.notify_to, ...(r.has_webhook ? ["webhook"] : [])].join(", ")}</td>
+                  <td className="cc-clip" title={whos([...r.notify_to, ...(r.has_webhook ? ["webhook"] : [])])}>{whos([...r.notify_to, ...(r.has_webhook ? ["webhook"] : [])])}</td>
                   <td>{r.open ? <button type="button" className="cc-link cc-err" title="Show its alerts" onClick={() => showAlerts(r)}>{r.open}</button> : 0}</td>
                   <td>{when(r.last_checked)}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + r.name} items={ruleMenu(r)} /></td>
@@ -312,7 +322,7 @@ function RuleDialog({ api, rule, choices, onClose, onSaved }: { api: CrApi; rule
   const [secret, setSecret] = useState<{ text: string; value: string } | null>(null);   // AL10: the signing secret, shown once
   const [preview, setPreview] = useState<AlertPreview | null>(null);
   const who = useCallback(() => principalDirectory(api), [api]);
-  const k = KINDS[v.kind];
+  const k = kindOf(v.kind);
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
   const condition = () => ({ kind: v.kind, scope: v.scope || null, threshold: k.threshold && v.threshold ? Number(v.threshold) : null, window_minutes: k.window && v.window ? Number(v.window) : null,
     ...(v.kind === "failure_rate" && v.minRuns.trim() ? { min_runs: Number(v.minRuns) } : {}) });
@@ -326,6 +336,7 @@ function RuleDialog({ api, rule, choices, onClose, onSaved }: { api: CrApi; rule
     if (v.quietFrom || v.quietTo) { b.quiet_from = v.quietFrom; b.quiet_to = v.quietTo; b.quiet_zone = v.quietZone.trim() || "UTC"; b.quiet_days = v.quietDays; }
     if (v.removeHook) b.remove_webhook = true;
     if (v.newSecret) b.new_secret = true;
+    if (rule?.updated) b.updated = rule.updated;   // someone else's save meanwhile is not overwritten
     return b;
   };
   const done = () => onSaved((rule ? "Saved " : "Made ") + v.name.trim() + ": checked once a minute.");
@@ -346,7 +357,7 @@ function RuleDialog({ api, rule, choices, onClose, onSaved }: { api: CrApi; rule
       <Field label="Name">{(id) => <TextInput id={id} value={v.name} maxLength={120} placeholder="Invoice agents failing" onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
       <div className="cc-grid2">
         <Field label="Watch for" hint={k.hint}>{(id) => <Select id={id} searchable={false} value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as AlertKind, scope: "" })}
-          options={(Object.keys(KINDS) as AlertKind[]).map((x) => ({ value: x, label: KINDS[x].label }))} />}</Field>
+          options={(Object.keys(KINDS) as AlertKind[]).filter((x) => !KINDS[x].mine || x === rule?.kind).map((x) => ({ value: x, label: KINDS[x].label }))} />}</Field>
         <Field label="In">{(id) => <Select id={id} value={v.scope} onChange={(e) => setV({ ...v, scope: e.target.value })}
           options={[{ value: "", label: SCOPE_ANY[k.scope] }, ...choices[k.scope]]} />}</Field>
         {k.threshold && <Field label={k.threshold[0]}>{(id) => <TextInput id={id} type="number" min={1} value={v.threshold} placeholder={String(k.threshold![1])} onChange={(e) => setV({ ...v, threshold: e.target.value })} />}</Field>}

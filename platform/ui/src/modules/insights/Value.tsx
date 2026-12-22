@@ -90,7 +90,8 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
     ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }).toString();
 
   const money = (n: number) => {
-    if (!v?.hourly_cost) return "–";
+    // no cost of an hour in Settings: an agent or queue with its own cost still has its money
+    if (!v || (!v.hourly_cost && !n)) return "–";
     try { return v.currency ? new Intl.NumberFormat(undefined, { style: "currency", currency: v.currency, maximumFractionDigits: 0 }).format(n) : n.toLocaleString(); }
     catch { return n.toLocaleString() + " " + v.currency; }
   };
@@ -99,7 +100,7 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
   // a long period shows weeks (Monday first) rather than days
   const series = !v ? [] : v.by_day.length <= 45 ? v.by_day.map((d) => ({ label: d.day.slice(5), hours: d.hours })) : Object.entries(v.by_day.reduce<Record<string, number>>((acc, d) => {
     const t = new Date(d.day + "T00:00:00"); t.setDate(t.getDate() - ((t.getDay() + 6) % 7));
-    const k = t.toISOString().slice(0, 10); acc[k] = (acc[k] ?? 0) + d.hours; return acc; }, {})).map(([k, h]) => ({ label: "Week of " + k.slice(5), hours: Math.round(h * 10) / 10 }));
+    const k = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); acc[k] = (acc[k] ?? 0) + d.hours; return acc; }, {})).map(([k, h]) => ({ label: "Week of " + k.slice(5), hours: Math.round(h * 10) / 10 }));
   const max = Math.max(0.1, ...series.map((x) => x.hours));
   const perRunHour = (r: ValueRow) => r.run_hours > 0 ? Math.round(10 * r.hours / r.run_hours) / 10 + "×" : "–";
   const agents = (v?.agents ?? []).filter((a) => !folder || a.bot_path.startsWith(folder + "/"));
@@ -135,7 +136,7 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
         </ul>}
         <div className="cc-sums" role="group" aria-label="Figures">
           <div className="cc-sum is-static"><strong>{v.hours.toLocaleString()} h</strong><span>Hours saved · {change(v.hours, v.previous_hours) || label}</span></div>
-          <div className="cc-sum is-static"><strong>{money(v.money)}</strong><span>Money saved{v.hourly_cost ? " · " + (change(v.money, v.previous_money) || label) : ""}</span></div>
+          <div className="cc-sum is-static"><strong>{money(v.money)}</strong><span>Money saved{v.hourly_cost || v.money ? " · " + (change(v.money, v.previous_money) || label) : ""}</span></div>
           <div className="cc-sum is-static"><strong>{v.full_time_people}</strong><span>Full-time people (40 h a week) · {label}</span></div>
           <a className="cc-sum" href={runsLink()}><strong>{v.successful_runs.toLocaleString()}</strong><span>Successful runs counted</span></a>
         </div>
@@ -197,12 +198,12 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
 function Goal({ v, money, canAdmin, onSet }: { v: ValueReport; money: (n: number) => string; canAdmin: boolean; onSet: () => void }) {
   const g = v.goal!;
   const set = g.hours > 0 || g.money > 0;
-  const byMoney = g.money > 0 && !!v.hourly_cost;
+  const byMoney = g.money > 0 && !!(v.hourly_cost || g.year_money);
   const done = byMoney ? g.year_money : g.year_hours, target = byMoney ? g.money : g.hours, pace = byMoney ? g.pace_money : g.pace_hours;
   const fmt = (n: number) => byMoney ? money(n) : n.toLocaleString() + " h";
   const share = target > 0 ? Math.min(100, Math.round(100 * done / target)) : 0;
   if (!set) return <div className="cc-card cc-card-flat cc-goal"><h2>This year's goal</h2>
-    <p>No goal set. Saved so far this year: {g.year_hours.toLocaleString()} h{v.hourly_cost ? ", " + money(g.year_money) : ""}.{canAdmin ? " " : ""}
+    <p>No goal set. Saved so far this year: {g.year_hours.toLocaleString()} h{v.hourly_cost || g.year_money ? ", " + money(g.year_money) : ""}.{canAdmin ? " " : ""}
       {canAdmin && <button type="button" className="cc-link" onClick={onSet}>Set the goal…</button>}</p></div>;
   return <div className="cc-card cc-card-flat cc-goal"><h2>This year's goal: {fmt(target)}</h2>
     <span className="cc-goal-bar" role="progressbar" aria-label="Of this year's goal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share}><span style={{ width: share + "%" }} /></span>

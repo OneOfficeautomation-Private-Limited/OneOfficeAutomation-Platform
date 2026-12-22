@@ -48,7 +48,7 @@ export type CodeReport = { path: string; version: number; errors: number; warnin
 /** A file kept in the repository (a template, workbook or list agents use); runners receive it before a run. */
 export type RepoFile = { path: string; size: number; sha256?: string; content_type?: string; updated?: string; updated_by?: string; version: number; folder: string; access: string };
 export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised" | "schedule_missed"
-  | "run_waiting" | "runner_old_version" | "pool_no_runner" | "trigger_events_kept" | "queue_held";
+  | "run_waiting" | "runner_old_version" | "pool_no_runner" | "trigger_events_kept" | "queue_held" | "run_succeeded" | "run_ended";
 /** A notification in the bell (G2 N1): about a run, a runner or an alert; read is this person's own. */
 export interface AppNotification {
   id: string; event: string; severity: "critical" | "error" | "warning" | "info" | "success"; title: string; message?: string | null; link?: string | null;

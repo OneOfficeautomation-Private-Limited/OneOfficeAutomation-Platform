@@ -198,8 +198,8 @@ export function Governance({ api, onNotice, permissions }: { api: CrApi; onNotic
       {!g && !error && <p className="st-muted" role="status">Loading…</p>}
       {g && <>
         <div className="cc-sums" role="group" aria-label="Figures">{figures.map(([v, l, go]) => go
-          ? <button key={l} type="button" className="cc-sum" onClick={go} title="Show these calls"><strong>{v}</strong><span>{l}</span></button>
-          : <div key={l} className="cc-sum is-static"><strong>{v}</strong><span>{l}</span></div>)}</div>
+          ? <button key={l} type="button" className="cc-sum" onClick={go} title="Show these calls"><strong className={v.length > 14 ? "cc-sum-text cc-sum-long" : undefined}>{v}</strong><span>{l}</span></button>
+          : <div key={l} className="cc-sum is-static"><strong className={v.length > 14 ? "cc-sum-text cc-sum-long" : undefined}>{v}</strong><span>{l}</span></div>)}</div>
         <div className="cc-list-panel cc-ops-lists">
           <div className="ov-tabs" role="tablist" aria-label="Calls">
             {tabs.map(([k, l, c]) => <button key={k} type="button" role="tab" className="ov-tab" aria-selected={tab === k} onClick={() => list.set({ tab: k })}>{l}{c != null && <span className="ov-cnt">{c}</span>}</button>)}

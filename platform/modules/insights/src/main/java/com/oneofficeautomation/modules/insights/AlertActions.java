@@ -79,7 +79,10 @@ public final class AlertActions {
         Map<String, Object> a = visibleAlert(by, id);
         if (!"acknowledged".equals(a.get("status"))) throw new OoaException("CR.CONFLICT", "The alert is not acknowledged", "Refresh the list; it may have cleared or been opened again.");
         if (!by.username().equals(a.get("acknowledged_by")) && !ctx.can(by, "alerts.manage")) throw denied("undo someone else's acknowledgement");
-        db.update("UPDATE alerts SET status = 'open', acknowledged = NULL, acknowledged_by = NULL, ack_comment = NULL WHERE id = ? AND status = 'acknowledged'", id);
+        // acknowledging put the person on it; undoing takes them off again, unless they had said "I'm on it" themselves
+        Map<String, Object> last = db.one("SELECT action FROM alert_events WHERE alert_id = ? AND actor = ? AND action IN ('taken', 'released') ORDER BY at DESC, id DESC LIMIT 1", id, a.get("acknowledged_by"));
+        boolean byAck = a.get("taken_by") != null && a.get("taken_by").equals(a.get("acknowledged_by")) && (last == null || !"taken".equals(last.get("action")));
+        db.update("UPDATE alerts SET status = 'open', acknowledged = NULL, acknowledged_by = NULL, ack_comment = NULL, taken_by = ? WHERE id = ? AND status = 'acknowledged'", byAck ? null : a.get("taken_by"), id);
         history(db, id, by.username(), "reopened", "acknowledged by " + a.get("acknowledged_by") + " before");
         ctx.audit(by.username(), "alert.reopen", "alert", id, null, "ok", ip);
         return Map.of("ok", true);

@@ -438,7 +438,7 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         <button type="button" className="cc-sum" onClick={() => go("completed", { period: "24h", status: "failed" })}>
           <strong className={summary.failed ? "cc-err" : undefined}>{summary.failed}</strong><span>Failed in the last 24 hours</span></button>
         <button type="button" className="cc-sum" onClick={() => go("completed", { period: "24h" })}><strong>{summary.ended}</strong>
-          <span>Ended in the last 24 hours{summary.ended ? " · " + Math.round(100 * summary.succeeded / summary.ended) + "% completed" : ""}</span></button>
+          <span>Ended in the last 24 hours{summary.succeeded + summary.failed ? " · " + Math.round(100 * summary.succeeded / (summary.succeeded + summary.failed)) + "% completed" : ""}</span></button>
         {summary.schedulesOn != null && <button type="button" className="cc-sum" onClick={() => go("scheduled")}>
           <strong className="cc-sum-text">{summary.next ? new Date(summary.next.next_run!).toLocaleString() : "None"}</strong>
           <span>{summary.next ? "Next scheduled: " + name(summary.next.bot_path) : "No schedule is on"}</span></button>}

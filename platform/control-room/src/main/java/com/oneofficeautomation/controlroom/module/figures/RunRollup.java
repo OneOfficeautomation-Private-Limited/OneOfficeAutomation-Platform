@@ -227,7 +227,7 @@ public final class RunRollup {
     }
 
     /** What is kept by an agent's path besides runs: moved with the agent (monitor review, rename and move). */
-    static final List<String> BY_PATH = List.of("run_rollup", "kpi_values", "ai_calls", "alerts");
+    static final List<String> BY_PATH = List.of("run_rollup", "kpi_values", "ai_calls", "alerts", "run_waits", "lock_waiters");
 
     /**
      * An agent moved or was renamed: its figures, output names, rate history, KPI values, AI calls and alerts go with it,

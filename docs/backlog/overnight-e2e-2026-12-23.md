@@ -32,45 +32,45 @@ batches, check the four pull requests. No merges.
 | G11 | #129 SQL Server | AI calls sorted by time: the same | Fixed |
 | G12 | #129 PostgreSQL | Moving an agent onto a path used before fails (output names); the date of the last sent dashboard mail | Fixed |
 | G13 | also master, PostgreSQL | Changing the timing of a paused schedule; first versions of older policies | Fixed (#126, #128) |
-| G14 | Build > AI overview | Adds costs in different currencies; the audit reader sees use of agents in folders they may not open | Fixed, in test |
-| G15 | #129 PostgreSQL | Alerts to a role, for an agent in a folder with limits, reach nobody (a zero character in a name) | Fixed, in test |
+| G14 | Build > AI overview | Adds costs in different currencies; the audit reader sees use of agents in folders they may not open | Fixed |
+| G15 | #129 PostgreSQL | Alerts to a role, for an agent in a folder with limits, reach nobody (a zero character in a name) | Fixed |
 | G16 | GitHub checks | The PostgreSQL and SQL Server jobs run only the main server's tests, never the add-on modules' (that is how G15 stayed hidden) | For the owner: add the modules to those jobs (longer checks) |
 
 ### Run pages (tester report, 01:25), batch R
 | # | Severity | What | State |
 |---|---|---|---|
-| R-1 | High | Owner of a schedule, trigger or Agent API can be set to someone the person may not run as: work then runs with that person's rights | Open |
-| R-2 | High | Stopping a queued run leaves its work item and workflow waiting | Open |
-| R-3 | High | A refused create or edit (schedule, trigger, queue, pool) is still saved, a schedule even goes live | Open |
-| R-4 | High | Schedules > Timeline always fails in the console | Open |
-| R-5 | Medium | Start run takes any priority from anyone | Open |
-| R-6 | Medium | Wrong input answers 500 in nine places | Open |
-| R-7 | Medium | Raw database text shown (duplicate name, text too long) | Open |
-| R-8 | Medium | Refused start or stop of a hidden agent leaves no audit record | Open |
-| R-9 | Medium | Workflow run panel: Cancel run is off the screen at 1366 px | Open |
-| R-10..R-18 | Low | Bad values accepted, search wildcards, "null" texts, tasks for nobody, raw codes, small layout faults | Open |
+| R-1 | High | Owner of a schedule, trigger or Agent API can be set to someone the person may not run as: work then runs with that person's rights | Fixed (#126, #127) |
+| R-2 | High | Stopping a queued run leaves its work item and workflow waiting | Fixed (#126, #127) |
+| R-3 | High | A refused create or edit (schedule, trigger, queue, pool) is still saved, a schedule even goes live | Fixed (#126, #127) |
+| R-4 | High | Schedules > Timeline always fails in the console | Fixed (#126, #127) |
+| R-5 | Medium | Start run takes any priority from anyone | Fixed (#126, #127) |
+| R-6 | Medium | Wrong input answers 500 in nine places | Fixed (#126, #127) |
+| R-7 | Medium | Raw database text shown (duplicate name, text too long) | Fixed (#126, #127) |
+| R-8 | Medium | Refused start or stop of a hidden agent leaves no audit record | Fixed (#126, #127) |
+| R-9 | Medium | Workflow run panel: Cancel run is off the screen at 1366 px | Fixed (#126, #127) |
+| R-10..R-18 | Low | Bad values accepted, search wildcards, "null" texts, tasks for nobody, raw codes, small layout faults | Fixed (#126, #127) |
 
 ### Monitor pages (tester report, 01:30), batch M
 The figures themselves were worked out by hand from the runs and matched.
 
 | # | Severity | What | State |
 |---|---|---|---|
-| M-1 | Blocker | Alert rules page goes blank once anyone uses Notify me for a success or a run's end | Open |
-| M-2 | High | A rule manager limited to some folders can change, switch off, test or delete rules hidden from them, by id | Open |
-| M-3 | High | After a folder rename or move, alert rules, Notify me and dashboard widgets keep the old path (they stop working, silently) | Open |
-| M-4 | High | After a rename or move, an AI agent disappears from Monitor > AI agents until the hourly refill | Open |
-| M-5 | High | AI overview adds currencies together and shows hidden folders (same as G14) | Open |
-| M-6 | High | Run history CSV answers 500 when a run has no runner | Open |
-| M-7 | Medium | Money saved is hidden when agents have their own cost but Settings has none | Open |
-| M-8 | Medium | Cleared messages wrong around a snooze | Open |
-| M-9 | Medium | Bell notices keep the old folder after a rename, so they stay readable after access is removed | Open |
-| M-10 | Medium | Dashboard KPI widget counts an empty value as 1 | Open |
-| M-11 | Medium | AI governance: figures in several currencies overlap at 1366 px | Open |
-| M-12 | Medium | Alert rules: a second save silently overwrites the first | Open |
-| M-13 | Medium | A rule's Test shows in the bell of everyone who sees Monitor | Open |
-| M-14 | Medium | Agent activity counts stopped runs in its success rate, Status does not | Open |
-| M-15 | Medium | Personal Notify me notices count in everyone's open alerts | Open |
-| M-16..M-24 | Low | Blank lines in the Alerts CSV, week labels a day early, filters lost between Operations tabs, wrong input accepted, wording, missing history entry | Open |
+| M-1 | Blocker | Alert rules page goes blank once anyone uses Notify me for a success or a run's end | Fixed (#129) |
+| M-2 | High | A rule manager limited to some folders can change, switch off, test or delete rules hidden from them, by id | Fixed (#129) |
+| M-3 | High | After a folder rename or move, alert rules, Notify me and dashboard widgets keep the old path (they stop working, silently) | Fixed (#129) |
+| M-4 | High | After a rename or move, an AI agent disappears from Monitor > AI agents until the hourly refill | Fixed (#129) |
+| M-5 | High | AI overview adds currencies together and shows hidden folders (same as G14) | Fixed (#129) |
+| M-6 | High | Run history CSV answers 500 when a run has no runner | Fixed (#129) |
+| M-7 | Medium | Money saved is hidden when agents have their own cost but Settings has none | Fixed (#129) |
+| M-8 | Medium | Cleared messages wrong around a snooze | Fixed (#129) |
+| M-9 | Medium | Bell notices keep the old folder after a rename, so they stay readable after access is removed | Fixed (#129) |
+| M-10 | Medium | Dashboard KPI widget counts an empty value as 1 | Fixed (#129) |
+| M-11 | Medium | AI governance: figures in several currencies overlap at 1366 px | Fixed (#129) |
+| M-12 | Medium | Alert rules: a second save silently overwrites the first | Fixed (#129) |
+| M-13 | Medium | A rule's Test shows in the bell of everyone who sees Monitor | Fixed (#129) |
+| M-14 | Medium | Agent activity counts stopped runs in its success rate, Status does not | Fixed (#129) |
+| M-15 | Medium | Personal Notify me notices count in everyone's open alerts | Fixed (#129) |
+| M-16..M-24 | Low | Blank lines in the Alerts CSV, week labels a day early, filters lost between Operations tabs, wrong input accepted, wording, missing history entry | Fixed (#129) |
 
 ### Manage pages (tester report, 01:40), batch N
 No answer or audit record read in the test held a stored secret.

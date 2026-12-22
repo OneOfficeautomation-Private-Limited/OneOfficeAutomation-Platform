@@ -15,10 +15,21 @@ public final class FolderRenameHooks {
 
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
 
+    private final List<Listener> pathListeners = new CopyOnWriteArrayList<>();
+
     public void add(Listener l) { listeners.add(l); }
 
-    /** Calls every listener, in the caller's transaction. */
-    void fire(String from, String to) { for (Listener l : listeners) l.renamed(from, to); }
+    /** Told for an agent's own move as well as a folder's: for what is kept by agent path (use {@link #moved}). */
+    public void addPath(Listener l) { pathListeners.add(l); }
+
+    /** A folder moved: calls every listener, in the caller's transaction. */
+    void fire(String from, String to) {
+        for (Listener l : listeners) l.renamed(from, to);
+        for (Listener l : pathListeners) l.renamed(from, to);
+    }
+
+    /** One agent moved: calls the path listeners, in the caller's transaction. */
+    public void agentMoved(String from, String to) { if (!from.equals(to)) for (Listener l : pathListeners) l.renamed(from, to); }
 
     /**
      * The folder's path after {@code from} moved to {@code to}: the folder itself, or one below it, gets the new start;

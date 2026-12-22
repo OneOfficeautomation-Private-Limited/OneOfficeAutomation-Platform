@@ -237,6 +237,16 @@ public final class Modules {
         public Map<String, Object> addWorkItems(User by, String actor, String queueId, List<Object> items, String ip) { return cr.platform.addItemsAs(by, actor, queueId, items, ip); }
         public List<String> rolesOf(String username, String role) { return cr.rolesOf(username, role); }
         public boolean roleExists(String role) { return cr.roleExists(role); }
+        public boolean principalExists(String principal) {
+            int at = principal.indexOf(':');
+            String name = principal.substring(at + 1);
+            return switch (at < 0 ? "" : principal.substring(0, at)) {
+                case "user" -> cr.db.one("SELECT id FROM users WHERE username = ?", name) != null;
+                case "team" -> cr.db.one("SELECT id FROM teams WHERE name = ?", name) != null;
+                case "role" -> cr.roleExists(name);
+                default -> true;
+            };
+        }
         public String onlineRunner() { return cr.platform.onlineRunner(); }
         public Map<String, Object> modelConnectionsFor(List<String> roles) {
             // B1: modules call models from the server itself, so on the cloud a connection to an internal address is left out
@@ -320,6 +330,7 @@ public final class Modules {
         public void taskStage(String stage, TaskStage rules) { claim(taskStages, stage, rules, "the task stage " + stage); }
         public void checkinListener(CheckinListener listener) { checkins.add(listener); }
         public void onFolderRenamed(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener) { cr.folders.renameHooks.add(listener); }
+        public void onPathMoved(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener) { cr.folders.renameHooks.addPath(listener); }
         public void productionGate(ProductionGate gate) {
             if (productionGate != null) throw new IllegalStateException("Module " + module + " registers a production gate, which another module has");
             productionGate = gate;

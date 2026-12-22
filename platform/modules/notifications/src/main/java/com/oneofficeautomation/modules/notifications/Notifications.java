@@ -105,16 +105,25 @@ public final class Notifications {
                 // N4: the people and roles a rule names (user:, role:); a Notify me notice goes to its owner only
                 String to = recipients(d.get("to"));
                 boolean personal = Boolean.TRUE.equals(d.get("personal")) && to != null;
+                boolean only = personal || (Boolean.TRUE.equals(d.get("test")) && to != null);   // a rule's test goes to the people it names, nobody else
                 String about = rule + (subject == null || subject.equals(rule) ? "" : " (" + subject + ")");
                 keep(personal ? "notice.mine" : type, severity, (personal ? "Notice: " : "Alert: ") + about, str(d.get("message")),
                         personal && str(d.get("link")) != null ? str(d.get("link")) : "#/alerts", str(d.get("alert_id")), bot,
-                        personal ? "people" : bot == null ? "monitor" : "agent", str(d.get("alert_id")), to);
+                        only ? "people" : bot == null ? "monitor" : "agent", str(d.get("alert_id")), to);
             }
             case "alert.cleared" -> {
                 String alertId = str(d.get("alert_id"));
                 if (alertId != null) db.update("UPDATE notifications SET cleared = ? WHERE alert_id = ? AND cleared IS NULL", ControlRoom.now(), alertId);
             }
             default -> { }
+        }
+    }
+
+    /** An agent or folder moved: its notices follow, so they are shown to those who may see it where it is now. */
+    void pathMoved(String from, String to) {
+        for (Map<String, Object> r : db.query("SELECT DISTINCT bot_path FROM notifications WHERE bot_path = ? OR SUBSTRING(bot_path, 1, ?) = ?", from, from.length() + 1, from + "/")) {
+            String moved = ModuleContext.movedPath((String) r.get("bot_path"), from, to);
+            if (moved != null) db.update("UPDATE notifications SET bot_path = ? WHERE bot_path = ?", moved, r.get("bot_path"));
         }
     }
 

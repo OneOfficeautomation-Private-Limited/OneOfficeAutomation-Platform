@@ -40,7 +40,7 @@ describe("Monitor review: Alerts", () => {
     const api = alertsApi();
     render(<Alerts api={api as unknown as CrApi} user={user(["analytics.view", "alerts.acknowledge"])} onNotice={vi.fn()} />);
     const list = await screen.findByRole("table", { name: "Alerts list" });
-    expect((await within(list).findAllByText(/Left out \(may not see it\): user:vic/)).length).toBe(2);
+    expect((await within(list).findAllByText(/Left out \(may not see it\): vic/)).length).toBe(2);
     expect(within(list).getAllByText(/Webhook: sent \(HTTP 200\)/)).toHaveLength(2);
     expect(within(list).getByText("bo")).toBeTruthy();   // who is on it
     expect(screen.queryByRole("button", { name: "Create alert rule" })).toBeNull();
@@ -92,7 +92,7 @@ describe("Monitor review: Alerts", () => {
     const onNotice = vi.fn();
     render(<Alerts api={api as unknown as CrApi} user={user(["analytics.view", "alerts.manage"])} onNotice={onNotice} view="rules" />);
     const rules = await screen.findByRole("table", { name: "Alert rules" });
-    expect(await within(rules).findByText("role:admin, webhook")).toBeTruthy();
+    expect(await within(rules).findByText("role admin, webhook")).toBeTruthy();
     expect(within(rules).getByText("Snoozed")).toBeTruthy();
     fireEvent.keyDown(within(rules).getByRole("button", { name: "Actions for Any failure" }), { key: "Enter" });
     await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Wake (end the snooze)" })); });
@@ -114,6 +114,27 @@ describe("Monitor review: Alerts", () => {
     expect(onNotice).not.toHaveBeenCalledWith(expect.stringMatching(/^Saved/));
     fireEvent.click(within(s).getByRole("button", { name: "Done" }));
     expect(onNotice).toHaveBeenCalledWith("Saved Any failure: checked once a minute.");
+  });
+});
+
+describe("End-to-end test: Alert rules", () => {
+  beforeEach(() => { location.hash = "#/alert-rules"; });
+  afterEach(cleanup);
+  it("lists people's own notices and kinds it does not know, and sends the version it opened", async () => {
+    const api = { ...alertsApi(), alertRules: vi.fn(async () => [{ ...rule, snooze_until: null, held: undefined, updated: "2026-12-22T08:00:00Z" },
+      { ...rule, id: "ar2", name: "My notice: Pay succeeds", kind: "run_succeeded", scope: "Finance/Pay.flow.json", notify_to: ["user:ana"], has_webhook: false },
+      { ...rule, id: "ar3", name: "My notice: Pay (this run) ends", kind: "run_ended", scope: "run_1" }, { ...rule, id: "ar4", name: "Newer", kind: "something_new" }]) };
+    render(<Alerts api={api as unknown as CrApi} user={user(["analytics.view", "alerts.manage"])} onNotice={vi.fn()} view="rules" />);
+    const rules = await screen.findByRole("table", { name: "Alert rules" });
+    expect(await within(rules).findByText("A run succeeds · Pay")).toBeTruthy();
+    expect(within(rules).getByText("One run ends · one run")).toBeTruthy();
+    expect(within(rules).getByText(/something new/)).toBeTruthy();
+    expect(within(rules).getByText("ana")).toBeTruthy();
+    fireEvent.keyDown(within(rules).getByRole("button", { name: "Actions for Any failure" }), { key: "Enter" });
+    await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Edit" })); });
+    const d = await screen.findByRole("dialog", { name: "Alert rule Any failure" });
+    await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Save" })); });
+    expect(api.saveAlertRule).toHaveBeenCalledWith("ar1", expect.objectContaining({ updated: "2026-12-22T08:00:00Z" }));
   });
 });
 

@@ -201,6 +201,9 @@ public interface ModuleContext {
     /** Whether a role exists (built in or custom). */
     boolean roleExists(String role);
 
+    /** Whether user:NAME, role:NAME or team:NAME names someone there is; * and anything else counts as known. */
+    boolean principalExists(String principal);
+
     /** An online runner that takes work, or null when none is online. */
     String onlineRunner();
 
@@ -633,6 +636,15 @@ public interface ModuleContext {
 
     /** Told inside every repository folder rename or move, in its transaction (Manage review PO1: folder policies move along). */
     void onFolderRenamed(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener);
+
+    /**
+     * Told inside every move or rename of an agent or of a folder, in its transaction: for what a module keeps by agent
+     * path. {@link #movedPath} gives a kept path's new value.
+     */
+    void onPathMoved(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener);
+
+    /** The path after from (an agent or a folder) moved to to, or null when it did not move. */
+    static String movedPath(String path, String from, String to) { return com.oneofficeautomation.controlroom.repository.FolderRenameHooks.moved(path, from, to); }
 
     /** The production gate (one module at most). */
     void productionGate(ProductionGate gate);

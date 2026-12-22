@@ -62,6 +62,12 @@ class AiAgentsTest {
         assertEquals(1, ai.fillLive());
         assertEquals(2L, ((Number) db.one("SELECT COUNT(*) AS n FROM ai_agent_steps WHERE path = ?", REPLY).get("n")).longValue());
         assertEquals(0, ai.fillLive(), "nothing left to look at");
+        // end-to-end test: a moved agent keeps what was read of it, so it stays on the page
+        cr.folders.renameHooks.agentMoved(REPLY, "Moved/There.flow.json");
+        assertEquals(2L, ((Number) db.one("SELECT COUNT(*) AS n FROM ai_agent_steps WHERE path = ?", "Moved/There.flow.json").get("n")).longValue());
+        cr.folders.renameHooks.agentMoved("Moved/There.flow.json", REPLY);
+        assertEquals(2L, ((Number) db.one("SELECT COUNT(*) AS n FROM ai_agent_steps WHERE path = ?", REPLY).get("n")).longValue());
+        assertEquals(0, ai.fillLive());
     }
 
     @Test @Order(2) @SuppressWarnings("unchecked") void thePageShowsEachLiveAiAgentWithItsFiguresAndEachStepsWithTheLatestComments() {

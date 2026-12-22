@@ -1279,6 +1279,7 @@ public final class ControlRoom {
             db.update("UPDATE runs SET bot_path = ? WHERE bot_path = ?", to, path);
             db.update("UPDATE workflow_runs SET path = ? WHERE path = ?", to, path);
             figures.rollup.agentMoved(path, to);   // monitor review: figures, output names, rate history, KPIs, AI calls, alerts
+            folders.renameHooks.agentMoved(path, to);   // what modules keep by agent path (alert rules, dashboards, notices, AI agent steps)
             return null;
         });
         audit.record(by.username(), "repo.move", "bot", path, Map.of("to", to), "ok", ip);
