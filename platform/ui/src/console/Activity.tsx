@@ -121,7 +121,7 @@ const COMPLETED_COLS: Col[] = [
   { key: "by", label: "Started by", cell: startedBy },
   { key: "runas", label: "Run as user", cell: (r) => r.run_as ?? r.requested_by ?? "" },
   { key: "how", label: "Trigger", cell: (r) => howStarted(r.source) },
-  { key: "started", label: "Start time", cell: (r) => when(r.started ?? r.created) },
+  { key: "started", label: "Start time", cell: (r) => r.started ? when(r.started) : "Did not start" },
   { key: "ended", label: "End time", cell: (r) => when(r.finished) },
   { key: "duration", label: "Duration", cell: (r) => duration(r.duration_ms) },
   { key: "steps", label: "Steps", cell: (r) => r.steps == null ? "" : String(r.steps) },
@@ -797,7 +797,7 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
               connection: a.ai?.connection ?? undefined, question: "Why did this run fail? " + a.plain.code + ": " + a.plain.message, answer: a.ai?.text })} />} />
         </div>}
         <p className="cc-run-state"><span className="cc-none">{run.status === "queued" ? "Waiting for " + (run.device_name ?? run.device_id ?? "a runner")
-            : active ? "Running for " + duration(elapsed) : (run.status === "success" ? "Finished in " : "Ended after ") + duration(elapsed)}</span></p>
+            : active ? "Running for " + duration(elapsed) : !run.started ? "It ended before it started" : (run.status === "success" ? "Finished in " : "Ended after ") + duration(elapsed)}</span></p>
         {(active || x.total > 0) && <div className="cc-run-progress">
           <progress max={x.total || 1} value={x.total ? x.finished : run.status === "success" ? 1 : 0} aria-label="Steps done" />
           <span className="cc-none">{x.finished}{x.total ? " of " + x.total : ""} steps{active && x.current ? " · now: " + actionLabel(names, x.current.action) + " [" + x.current.id + "]" : ""}</span>

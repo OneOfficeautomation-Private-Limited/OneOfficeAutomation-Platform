@@ -42,9 +42,9 @@ export function RunFailures({ api, params, canStart, onShow, onClose, onNotice }
             <thead><tr><th scope="col">Error</th><th scope="col" className="cc-num">Runs</th><th scope="col">Agents</th><th scope="col">Last</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
               {data.groups.map((g) => <tr key={g.key} className="is-static">
-                <td className="cc-fill" title={g.message ?? undefined}><strong>{g.code ?? "No code"}</strong>{g.message ? <span className="cc-none"> {g.message.length > 90 ? g.message.slice(0, 90) + "…" : g.message}</span> : null}</td>
+                <td className="cc-fill" title={g.message ?? undefined}><strong>{g.code ?? "No code"}</strong>{g.message ? <span className="cc-none"> {g.message.length > 60 ? g.message.slice(0, 60) + "…" : g.message}</span> : null}</td>
                 <td className="cc-num">{g.runs.toLocaleString()}</td>
-                <td title={g.agents.join(", ")}>{g.agents.slice(0, 3).map(name).join(", ")}{g.agents.length > 3 ? " and " + (g.agents.length - 3) + " more" : ""}</td>
+                <td title={g.agents.join(", ")}>{g.agents.slice(0, 2).map(name).join(", ")}{g.agents.length > 2 ? " and " + (g.agents.length - 2) + " more" : ""}</td>
                 <td>{when(g.last)}</td>
                 <td className="cc-actions">
                   <Button kind="plain" onClick={() => onShow(g.code ?? g.key)}>Show</Button>

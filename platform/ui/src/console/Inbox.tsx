@@ -16,9 +16,9 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * (its workflow and the request's reference) and its state in columns of their own, and a row menu.
  */
 type Tab = "open" | "completed";
-const KIND: Record<string, string> = { form: "Fill in", approval: "Approve", notification: "Notice" };
+const KIND: Record<string, string> = { form: "Fill in", approval: "Approve", notification: "Notice", document_review: "Review document" };
 /** The tile of each kind of task: a letter on its colour (white text at least 4.5:1). */
-const TILE: Record<string, [string, string]> = { approval: ["A", "#1d6b38"], form: ["F", "#2f6fde"], notification: ["N", "#475569"] };
+const TILE: Record<string, [string, string]> = { approval: ["A", "#1d6b38"], form: ["F", "#2f6fde"], notification: ["N", "#475569"], document_review: ["D", "#6d28d9"] };
 const OUTCOME: Record<string, string> = { submitted: "Submitted", approved: "Approved", rejected: "Rejected", done: "Read", cancelled: "Cancelled" };
 /** Who closed a task: a person, or (for a cancelled one) what cancelled it. */
 const BY: Record<string, string> = { workflow: "The workflow", ideas: "Ideas" };

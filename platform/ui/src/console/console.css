@@ -404,6 +404,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-list-search .ui-input { width: 260px; }
 .cc-chip .ui-input { border-color: var(--ui-field); }
 .cc-chip.is-on .ui-input { border-color: var(--ui-accent); background: var(--ui-selected); color: var(--ui-pill-text); font-weight: 600; }
+.cc-groupby { flex: none; }   /* read whole: the other filters give way */
 .cc-list-right { display: flex; align-items: center; gap: 2px; }
 .cc-list-icon { width: var(--ui-h); height: var(--ui-h); box-sizing: border-box; border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent; color: var(--ui-text);
   display: inline-flex; align-items: center; justify-content: center; font: 600 15px/1 var(--ui-font); cursor: pointer; }

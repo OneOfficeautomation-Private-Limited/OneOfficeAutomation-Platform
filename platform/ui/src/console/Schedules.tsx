@@ -838,17 +838,19 @@ function BulkChange({ api, what, count, runners, pools, onClose, onSave }: { api
   );
 }
 
+/** A day as YYYY-MM-DD in the browser's time zone. */
+const localDay = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+
 /**
  * Run review S14: every schedule's runs for a day or a week, a row per runner or pool, each run as long as its agent's
  * runs usually take; runs that overlap on the same runner are marked. Click a run to open its schedule.
  */
 function Timeline({ api, runners, pools, onClose, onOpen }: { api: CrApi; runners: Runner[]; pools: RunnerPool[]; onClose: () => void; onOpen: (id: string) => void }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const [from, setFrom] = useState(today);
+  const [from, setFrom] = useState(() => localDay(new Date()));   // the person's own day, not the UTC one
   const [days, setDays] = useState(1);
   const [t, setT] = useState<ScheduleTimeline | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setT(null); api.scheduleTimeline(from, days).then(setT, (e) => setError(message(e))); }, [api, from, days]);
+  useEffect(() => { setT(null); setError(null); api.scheduleTimeline(new Date(from + "T00:00:00").toISOString(), days).then(setT, (e) => setError(message(e))); }, [api, from, days]);
   const start = new Date(from + "T00:00:00").getTime(), span = days * 86_400_000;
   const place = (r: ScheduleTimeline["runs"][number]) => r.pool_id ? "Pool " + (pools.find((p) => p.id === r.pool_id)?.name ?? r.pool_id)
     : r.device_id ? runners.find((x) => x.id === r.device_id)?.name ?? r.device_id : "A person's default runner";

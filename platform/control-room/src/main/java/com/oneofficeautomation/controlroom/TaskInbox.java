@@ -270,6 +270,7 @@ public final class TaskInbox {
         if (v.startsWith("user:")) {
             if (db.one("SELECT username FROM users WHERE username = ? AND enabled = TRUE", v.substring(5)) == null) throw notFound("User " + v.substring(5));
         } else if (!v.startsWith("role:") || v.length() < 6) throw new OoaException("CR.BAD_INPUT", "Give a user name, or role:<role>");
+        else if (!v.equals("role:*") && !cr.roleExists(v.substring(5))) throw notFound("Role " + v.substring(5));
         return v;
     }
 

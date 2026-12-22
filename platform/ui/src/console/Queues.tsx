@@ -733,7 +733,7 @@ function ItemDialog({ api, queue: x, itemId, canWork, queueName = (q) => q, onCl
       <dl className="cc-facts"><dt>Status</dt><dd>{statusName(it.status)}</dd><dt>Attempts</dt><dd>{it.attempts}</dd><dt>Added</dt><dd>{when(it.created)}</dd>{it.finished && <><dt>Finished</dt><dd>{when(it.finished)}</dd></>}
         {!!it.tags?.length && <><dt>Tags</dt><dd>{it.tags.join(", ")}</dd></>}{it.error_kind && <><dt>Exception</dt><dd>{KIND[it.error_kind] ?? it.error_kind}</dd></>}
         {it.run_id && <><dt>Run</dt><dd><a className="st-link ui-mono" href={"#/activity?run=" + encodeURIComponent(it.run_id)}>{it.run_id}</a></dd></>}
-        {it.device_id && <><dt>Runner</dt><dd className="ui-mono">{it.device_id}</dd></>}
+        {it.device_id && <><dt>Runner</dt><dd>{it.device_name ?? it.device_id}</dd></>}
         {it.moved_from && <><dt>Came from</dt><dd>{queueName(it.moved_from)}</dd></>}
         {it.updated && <><dt>Last updated</dt><dd>{when(it.updated)}{it.updated_by ? " by " + it.updated_by : ""}</dd></>}
         {it.deadline && <><dt>Deadline</dt><dd>{when(it.deadline)}</dd></>}</dl>
