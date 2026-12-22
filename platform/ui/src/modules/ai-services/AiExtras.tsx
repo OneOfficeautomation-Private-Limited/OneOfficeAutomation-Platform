@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { CrApi } from "../../api/cr";
 import type { AiOverviewData, GuardrailRules, Guardrails, SkillDefinition, SkillDraft } from "./consoleApi";
 import { Button, Dialog, Field, Select, TextArea, TextInput } from "../../components";
-import { when } from "../../console/ListParts";
+import { costText, when } from "../../console/ListParts";
 import { message, useConnections } from "./TryParts";
 
 /**
@@ -11,7 +11,6 @@ import { message, useConnections } from "./TryParts";
  * data rules B35 and use by person and folder B40), the skill assistant (B36) and the Guardrails page (B19).
  */
 const n0 = (n: number) => n.toLocaleString();
-const money = (n: number) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** B17: what is ready and this month's AI use, in one line; Details opens the budgets, data rules and use by person and folder. */
 export function AiOverviewStrip({ api }: { api: CrApi }) {
@@ -24,7 +23,7 @@ export function AiOverviewStrip({ api }: { api: CrApi }) {
     <span><b>{o.connections_ready}</b> {o.may_manage ? <a href="#/connections">model connection{o.connections_ready === 1 ? "" : "s"}</a> : "model connection" + (o.connections_ready === 1 ? "" : "s")} ready for you</span>
     <span><b>{o.skills}</b> skill{o.skills === 1 ? "" : "s"}</span>
     <span><b>{o.knowledge_bases}</b> <a href="#/knowledge">knowledge base{o.knowledge_bases === 1 ? "" : "s"}</a></span>
-    <span>This month{o.everyone ? "" : " (yours)"}: <b>{n0(o.month.calls)}</b> AI calls, <b>{n0(o.month.tokens)}</b> tokens, cost <b>{money(o.month.cost)}</b></span>
+    <span>This month{o.everyone ? "" : " (yours)"}: <b>{n0(o.month.calls)}</b> AI calls, <b>{n0(o.month.tokens)}</b> tokens, cost <b>{costText(o.month.cost)}</b></span>
     {o.everyone && <span><a href="#/ai-agents">AI agents</a> · <a href="#/governance">AI governance</a></span>}
     {warn.length > 0 && <span className="cc-ai-warn" role="status">{warn.map((c) => c.name + " has used " + c.percent + "% of its monthly budget").join("; ")}</span>}
     {o.connections_ready === 0 && <span className="cc-ai-warn">{o.may_manage ? <a href="#/connections">Add a model connection</a> : "Ask an administrator for a model connection"}</span>}
@@ -47,9 +46,9 @@ export function AiOverviewStrip({ api }: { api: CrApi }) {
   </div>;
 }
 
-function UseTable({ rows, head }: { rows: { k: string; calls: number; tokens: number; cost: number }[]; head: string }) {
+function UseTable({ rows, head }: { rows: { k: string; calls: number; tokens: number; cost: Record<string, number> }[]; head: string }) {
   return <table className="cc-list-table" aria-label={"Use by " + head.toLowerCase()}><thead><tr><th scope="col">{head}</th><th scope="col">Calls</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>
-    <tbody>{rows.map((r) => <tr key={r.k} className="is-static"><td>{r.k}</td><td>{n0(r.calls)}</td><td>{n0(r.tokens)}</td><td>{money(r.cost)}</td></tr>)}
+    <tbody>{rows.map((r) => <tr key={r.k} className="is-static"><td>{r.k}</td><td>{n0(r.calls)}</td><td>{n0(r.tokens)}</td><td>{costText(r.cost)}</td></tr>)}
       {!rows.length && <tr className="is-static"><td colSpan={4} className="cc-none">No AI calls this month.</td></tr>}</tbody></table>;
 }
 

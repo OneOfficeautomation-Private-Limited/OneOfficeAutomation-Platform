@@ -82,6 +82,8 @@ public final class ControlRoom {
     public final com.oneofficeautomation.controlroom.mail.MailRouter mailRouter = new com.oneofficeautomation.controlroom.mail.MailRouter(this);
     /** Shared values and credentials a running agent changes, checked as the run's user (gap G30). */
     public final AgentWrites agentWrites = new AgentWrites(this);
+    /** Monitor review X1/X3: run figures (counts, success rate, hours saved) from the quarter-hour rollup, one rule for every page. */
+    public final com.oneofficeautomation.controlroom.module.figures.RunFigures figures = new com.oneofficeautomation.controlroom.module.figures.RunFigures(this);
     private final FlowValidator validator;
     private final PackageRegistry registry;
     static final Duration ONLINE = Duration.ofSeconds(60);
@@ -1286,6 +1288,8 @@ public final class ControlRoom {
             db.update("UPDATE api_tasks SET bot_path = ? WHERE bot_path = ?", to, path);
             db.update("UPDATE runs SET bot_path = ? WHERE bot_path = ?", to, path);
             db.update("UPDATE workflow_runs SET path = ? WHERE path = ?", to, path);
+            figures.rollup.agentMoved(path, to);   // monitor review: figures, output names, rate history, KPIs, AI calls, alerts
+            folders.renameHooks.agentMoved(path, to);   // what modules keep by agent path (alert rules, dashboards, notices, AI agent steps)
             return null;
         });
         audit.record(by.username(), "repo.move", "bot", path, Map.of("to", to), "ok", ip);
@@ -2427,6 +2431,7 @@ public final class ControlRoom {
                 status, now(), Duration.between(started, now()).toMillis(), result.get("error") == null ? null : JsonLite.write(result.get("error")),
                 JsonLite.write(result.getOrDefault("outputs", Map.of())), result.get("stepsExecuted") instanceof Number n ? n.intValue() : null, runId);
         try { metrics.runFinished(status, Duration.between(started, now()).toMillis()); } catch (RuntimeException ignored) { }
+        figures.rollup.runEnded(runId);   // monitor review X1/BU5: counted in the figures now, its minutes saved fixed on the run
         audit.record("agent:" + d.get("name"), "run.finish", "run", runId, Map.of("status", status), "ok", null);
         try { locks.releaseForRun(runId, "its run ended (" + status + ")"); } catch (RuntimeException e) { /* the server clock gives them back */ }
         if (status.equals("suspended")) return;   // the chain goes on: its work item, workflow, test and callback wait for the run that ends it
@@ -3234,6 +3239,8 @@ public final class ControlRoom {
         try { vaultAdmin.care.tickIfDue(); } catch (RuntimeException ignored) { /* manage review V6/V8: retried at the next tick */ }
         try { backups.tickIfDue(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
         try { licensing.mailIfDue(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
+        // monitor review X1: runs that ended without finish() (lost runners, stopped before starting, ...) join the figures
+        try { if (!figures.rollup.catchUp(com.oneofficeautomation.controlroom.module.figures.RunRollup.STEP)) figures.rollup.catchUpInBackground(); } catch (RuntimeException ignored) { /* retried at the next tick */ }
     }
 
     // ===================== schedules =====================
@@ -5355,74 +5362,12 @@ public final class ControlRoom {
 
     public Map<String, Object> dashboard(User by) { return dashboard(by, null); }
 
-    /** The Home page figures; the runs-per-day chart counts days in the viewer's time zone (an IANA name, UTC when absent or unknown). */
-    public Map<String, Object> dashboard(User by, String timeZone) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        Instant day = now().minus(Duration.ofDays(1));
-        ZoneId zone;
-        try { zone = timeZone == null || timeZone.isBlank() ? ZoneOffset.UTC : ZoneId.of(timeZone); } catch (DateTimeException e) { zone = ZoneOffset.UTC; }
-        m.put("bots", count("SELECT COUNT(*) AS n FROM bots WHERE deleted_at IS NULL"));
-        m.put("devices_online", count("SELECT COUNT(*) AS n FROM devices WHERE enabled = TRUE AND last_seen > ?", now().minus(ONLINE)));
-        m.put("devices_total", count("SELECT COUNT(*) AS n FROM devices"));
-        m.put("running", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'"));
-        m.put("queued", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'queued'"));
-        m.put("waiting_person", count("SELECT COUNT(*) AS n FROM runs r WHERE " + WAITING_PERSON));   // Phase 3.6: runs a person must act on
-        m.put("success_24h", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'success' AND finished > ?", day));
-        m.put("failed_24h", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'failed' AND finished > ?", day));
-        m.put("schedules", count("SELECT COUNT(*) AS n FROM schedules WHERE enabled = TRUE"));
-        m.put("stopped_24h", count("SELECT COUNT(*) AS n FROM runs WHERE status = 'stopped' AND finished > ?", day));
-        long ok = (Long) m.get("success_24h"), bad = (Long) m.get("failed_24h");
-        m.put("success_rate_24h", ok + bad == 0 ? null : Math.round(100.0 * ok / (ok + bad)));
-        Map<String, Object> avg = db.one("SELECT AVG(duration_ms) AS a FROM runs WHERE status = 'success' AND finished > ?", day);
-        m.put("avg_duration_ms_24h", avg == null || avg.get("a") == null ? null : ((Number) avg.get("a")).longValue());
-        if (can(by, "runs.view")) {
-            // Runs per day for the last 7 days in the viewer's time zone, by outcome.
-            LocalDate today = LocalDate.ofInstant(now(), zone);
-            Map<LocalDate, long[]> perDay = new TreeMap<>();
-            for (int i = 6; i >= 0; i--) perDay.put(today.minusDays(i), new long[4]);
-            for (Map<String, Object> r : db.query("SELECT status, created FROM runs WHERE created >= ?", today.minusDays(6).atStartOfDay(zone).toInstant())) {
-                long[] c = perDay.get(Instant.parse(String.valueOf(r.get("created"))).atZone(zone).toLocalDate());
-                if (c == null) continue;
-                switch (String.valueOf(r.get("status"))) { case "success" -> c[0]++; case "failed" -> c[1]++; case "stopped" -> c[2]++; default -> c[3]++; }
-            }
-            List<Map<String, Object>> days = new ArrayList<>();
-            perDay.forEach((d, c) -> days.add(Map.of("date", d.toString(), "success", c[0], "failed", c[1], "stopped", c[2], "active", c[3])));
-            m.put("days", days);
-            Instant week = now().minus(Duration.ofDays(7));
-            List<Object> tp = new ArrayList<>(List.of(week));
-            String ts = folders.scopeClause(by, "view", "bot_path", tp);   // run review X1
-            m.put("top_bots", db.query("SELECT bot_path, COUNT(*) AS runs, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed, AVG(duration_ms) AS avg_ms " +
-                    "FROM runs WHERE created >= ?" + (ts == null ? "" : " AND " + ts) + " GROUP BY bot_path ORDER BY runs DESC LIMIT 6", tp.toArray()));
-            List<Object> fp = new ArrayList<>();
-            String fs = folders.scopeClause(by, "view", "r.bot_path", fp);
-            m.put("recent_failures", db.query("SELECT r.id, r.bot_path, r.version, r.error, r.finished, d.name AS device_name FROM runs r LEFT JOIN devices d ON d.id = r.device_id " +
-                    "WHERE r.status = 'failed'" + (fs == null ? "" : " AND " + fs) + " ORDER BY r.finished DESC LIMIT 6", fp.toArray()));
-        }
-        // Value delivered: each successful run saves the agent's minutes (or the default from Settings).
-        int dflt = platform.intSetting("default_minutes_saved");
-        Map<String, Object> saved = db.one("SELECT SUM(COALESCE(b.minutes_saved, ?)) AS n, COUNT(*) AS c FROM runs r LEFT JOIN bots b ON b.path = r.bot_path " +
-                "WHERE r.status = 'success' AND r.finished > ?", dflt, now().minus(Duration.ofDays(30)));
-        m.put("hours_saved_30d", saved == null || saved.get("n") == null ? 0 : Math.round(((Number) saved.get("n")).doubleValue() / 6.0) / 10.0);
-        if (can(by, "queues.view"))
-            m.put("queue_items_waiting", count("SELECT COUNT(*) AS n FROM queue_items WHERE status IN ('new', 'retry')"));
-        m.put("open_tasks", tasks.openTaskCount(by));
-        // the person's own recent work, for "Pick up where you left off"
-        if (can(by, "repo.view")) {
-            Map<String, Map<String, String>> perms = folders.entries();
-            List<String> mine = teams.principalsOf(by.username(), by.role());
-            List<Map<String, Object>> agents = new ArrayList<>();
-            for (Map<String, Object> b : db.query("SELECT path, latest_version, production_version, locked_by, updated FROM bots WHERE deleted_at IS NULL AND (updated_by = ? OR locked_by = ?) ORDER BY updated DESC LIMIT 20", by.username(), by.username())) {
-                if (folders.accessToFolder(mine, by.role(), Folders.folderOf((String) b.get("path")), perms).equals("none")) continue;
-                agents.add(b);
-                if (agents.size() == 6) break;
-            }
-            m.put("my_recent_agents", agents);
-        }
-        if (can(by, "runs.view"))
-            m.put("my_recent_runs", db.query("SELECT id, bot_path, status, created, finished FROM runs WHERE requested_by = ? ORDER BY created DESC LIMIT 6", by.username()));
-        m.put("user", me(by));
-        return m;
-    }
+    /**
+     * Monitor > Overview > Status: each figure with the permission of the page it opens and only the folders the person
+     * may see, counted as every other page counts them (monitor review OV1/OV2/OV6; StatusFigures). The runs-per-day chart
+     * counts days in the viewer's time zone (an IANA name, UTC when absent or unknown).
+     */
+    public Map<String, Object> dashboard(User by, String timeZone) { return new StatusFigures(this).figures(by, timeZone); }
 
     public long count(String sql, Object... p) { return ((Number) db.one(sql, p).get("n")).longValue(); }
 }

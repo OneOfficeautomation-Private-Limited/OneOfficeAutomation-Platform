@@ -67,6 +67,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "apitasks.manage": { area: "Agent APIs", kind: "change", label: "Manage Agent APIs" },
   "analytics.view": { area: "Insights", kind: "see", label: "See operational insights" },
   "alerts.manage": { area: "Insights", kind: "admin", label: "Manage alert rules" },
+  "alerts.acknowledge": { area: "Insights", kind: "run", label: "Acknowledge and take alerts" },
   "insights.design": { area: "Insights", kind: "admin", label: "Make and share dashboards" },
   "insights.admin": { area: "Insights", kind: "admin", label: "Set savings and the yearly goal" },
   "chat.use": { area: "AI", kind: "run", label: "Use One Chat" },
@@ -88,6 +89,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "tasks.act_for": { area: "Administration", kind: "admin", label: "Act on other people's tasks (with a reason)" },
   "audit.view": { area: "Administration", kind: "admin", label: "See the audit trail" },
   "audit.export": { area: "Administration", kind: "admin", label: "Export the audit trail and check all of its history" },
+  "ai_prompts.view": { area: "Administration", kind: "admin", label: "See prompt content: the prompts and answers full AI logging keeps" },
   "settings.manage": { area: "Administration", kind: "admin", label: "Change settings" },
 };
 /** Permissions that reach people, secrets or the whole system: marked in the matrix as high-risk. */

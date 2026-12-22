@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CrApi } from "../../api/cr";
 import { HelpProvider } from "../../components";
@@ -19,7 +19,11 @@ const DETAIL: AiAgentDetail = { ...ROW, findings: { errors: 1, warnings: 1 }, da
 function fakeApi() {
   const asked: string[] = [];
   const api = {
-    aiAgents: async (days: number) => { asked.push("list " + days); return { days, agents: [ROW] }; },
+    aiAgents: async (days: number, p: Record<string, string> = {}) => {
+      const extra = new URLSearchParams(Object.entries(p).filter(([k]) => k !== "limit" && k !== "offset")).toString();
+      asked.push("list " + days + (extra ? " " + extra : "")); return { days, agents: [ROW], total: 1 };
+    },
+    aiAgentsCsv: async () => { asked.push("csv"); return "agent\r\n"; },
     aiAgent: async (path: string, days: number) => { asked.push("agent " + path + " " + days); return DETAIL; },
   } as unknown as CrApi;
   return { api, asked };
@@ -58,5 +62,19 @@ describe("Monitor > AI agents (Phase 4.13)", () => {
     expect(asked).toContain("agent Fin/Reply.flow.json 30");
     fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("searches, sorts and exports on the server, with the search and sort in the address (monitor review AG8)", async () => {
+    history.replaceState(null, "", "#/ai-agents");
+    const { api, asked } = fakeApi();
+    render(<HelpProvider><AiAgentsPage api={api} /></HelpProvider>);
+    const table = await screen.findByRole("table", { name: "AI agents" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search AI agents" }), { target: { value: "reply" } });
+    await waitFor(() => expect(asked).toContain("list 30 q=reply"));
+    fireEvent.click(within(table).getByRole("button", { name: "AI calls" }));
+    await waitFor(() => expect(asked).toContain("list 30 q=reply&sort=ai_calls"));
+    await waitFor(() => expect(location.hash).toContain("sort=ai_calls"));
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await waitFor(() => expect(asked).toContain("csv"));
   });
 });

@@ -275,9 +275,16 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "skills/summarise" && (init.method ?? "GET") === "GET") return ok({ name: "summarise", owner: "admin", shared: true, version: 2, may_change: true,
       definition: { prompt: "Summarise ${text}", output: "text", temperature: 0.2, inputs: [{ name: "text" }] }, versions: [{ version: 2, updated_by: "admin", comment: "shorter" }, { version: 1 }] });
     if (route === "skills/summarise") return ok({ name: "summarise", version: 3 });
-    if (route === "governance") return ok({ totals: { calls: 12, input_tokens: 1000, output_tokens: 500, masked_calls: 3, tool_calls: 1, avg_latency_ms: 800 },
-      by_model: [{ provider: "azure_openai", model: "gpt-x", calls: 12, input_tokens: 1000, output_tokens: 500 }], by_agent: [{ bot_path: "Finance/Invoice intake.flow.json", calls: 12, tokens: 1500 }],
-      recent: [{ ts: "2026-10-31T08:00:00Z", bot_path: "Finance/Invoice intake.flow.json", requested_by: "admin", purpose: "summarise", provider: "azure_openai", model: "gpt-x", input_tokens: 80, output_tokens: 40, masked: '["PERSON"]', prompt_sha256: "abcdef1234567890" }] });
+    // monitor review AG4/AG6: masked is {kind: count} as the server writes it; the calls list is its own paged route
+    if (route === "governance" || route === "governance/calls") {
+      const call = { id: "ai_0000000000000001", ts: "2026-10-31T08:00:00Z", bot_path: "Finance/Invoice intake.flow.json", requested_by: "admin", purpose: "summarise", provider: "azure_openai", model: "gpt-x",
+        input_tokens: 80, output_tokens: 40, masked: { PERSON: 1 }, prompt_sha256: "abcdef1234567890", outcome: "success", run_id: "r1" };
+      if (route === "governance/calls") return ok({ calls: [call], total: 1 });
+      return ok({ totals: { calls: 12, input_tokens: 1000, output_tokens: 500, masked_calls: 3, tool_calls: 1, avg_latency_ms: 800, failed: 0, blocked: 0, error_rate: 0 },
+        by_model: [{ provider: "azure_openai", model: "gpt-x", calls: 12, input_tokens: 1000, output_tokens: 500 }], by_agent: [{ bot_path: "Finance/Invoice intake.flow.json", calls: 12, tokens: 1500, input_tokens: 1000, output_tokens: 500 }],
+        by_user: [], guardrails: { blocked_calls: 0, blocked_by_code: {}, masked_calls: 3, masked_by_kind: { PERSON: 3 }, steps_stopped: 0 },
+        logging: { full: false, content_days: 30, calls_days: 0, may_see_content: true }, all_folders: true, recent: [call], calls_total: 1 });
+    }
     if (route === "toolkits") return ok({ toolkits: [
       { id: "core", name: "Core", version: "1.0.0", actions: 40, enabled: true, used_by: 9 },
       { id: "excel", name: "Excel", version: "2.1.0", versions: ["2.1.0", "1.4.0"], actions: 30, enabled: true, used_by: 3, publisher: "ONEOFFICEAUTOMATION" },
@@ -560,7 +567,7 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(figures).getByText("93%")).toBeTruthy();
     expect(within(figures).getByText("Work items waiting").closest("a")!.getAttribute("href")).toBe("#/queues?waiting=1");   // Phase 3.6: lists open filtered
     expect(within(figures).getByText("Succeeded").closest("a")!.getAttribute("href")).toBe("#/activity?tab=completed&status=success&period=24h");
-    expect(within(figures).getByText("Hours saved (30 days)").closest("a")).toBeNull();   // no page for it
+    expect(within(figures).getByText("Hours saved (30 days)").closest("a")!.getAttribute("href")).toBe("#/business?tab=value&range=30d");   // monitor review OV2: opens Value
     expect(screen.getAllByText("Invoice intake", { selector: "li strong" })).toHaveLength(2);   // an agent and a run
     expect(screen.getByRole("img", { name: "Runs per day for the last 7 days" })).toBeTruthy();
     // every change carries the header the server needs against cross-site requests
@@ -973,7 +980,7 @@ describe("rebuilt One CommandCenter console", () => {
     const list = await screen.findByRole("table", { name: "Alerts list" });
     const alert = await within(list).findByRole("link", { name: "Invoice intake failed: EXCEL.NOT_FOUND No such file" });
     expect(alert.getAttribute("href")).toBe("#/activity?run=r3");
-    expect(within(list).getByText("Inbox: role:admin · Not e-mailed: ops@example.com")).toBeTruthy();
+    expect(within(list).getByText("Inbox: role admin · Not e-mailed: ops@example.com")).toBeTruthy();
     // one line per alert, severity as a pill; search and severity filter the list
     expect(alert.closest("td")!.getAttribute("title")).toBe("Invoice intake failed: EXCEL.NOT_FOUND No such file");
     expect(list.querySelector(".cc-pill")).toBeTruthy();
@@ -1000,7 +1007,7 @@ describe("rebuilt One CommandCenter console", () => {
       await act(async () => { fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: item })); });
     };
     await menu("Any failure", "Send a test");
-    expect(await screen.findByText(/^Test sent\. Inbox: role:admin · Not e-mailed: ops@example\.com E-mail is not set up/)).toBeTruthy();
+    expect(await screen.findByText(/^Test sent\. Inbox: role admin · Not e-mailed: ops@example\.com E-mail is not set up/)).toBeTruthy();
     await menu("Any failure", "Turn off");
     expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "alert-rules/ar1", body: { enabled: false } }));
 
@@ -2876,12 +2883,12 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls.some((c) => c.method === "DELETE" && c.route === "skills/summarise")).toBe(false);
     await go("AI governance");
     expect(await screen.findByText("Calls with personal data masked")).toBeTruthy();
-    expect(within(screen.getByRole("table", { name: "Recent AI calls" })).getByText("PERSON")).toBeTruthy();
-    // By agent in the same panel; an agent's row shows its calls
+    expect(await within(screen.getByRole("table", { name: "Recent AI calls" })).findByText("Person 1")).toBeTruthy();
+    // By agent in the same panel; an agent's row shows its calls (the agent filter, in the address)
     fireEvent.click(screen.getByRole("tab", { name: /^By agent/ }));
     fireEvent.click(within(screen.getByRole("table", { name: "By agent" })).getByText("Invoice intake"));
-    expect(screen.getByRole("tab", { name: /^Recent calls/ }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByText(/^Only Invoice intake/)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /^Calls/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Agent: Invoice intake")).toBeTruthy();
   });
 
   it("shows Agent APIs: where each runs and its calls; a new one shows its token once with an example call", async () => {

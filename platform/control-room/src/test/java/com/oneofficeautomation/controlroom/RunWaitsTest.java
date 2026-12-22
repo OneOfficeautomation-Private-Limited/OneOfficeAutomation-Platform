@@ -273,6 +273,8 @@ class RunWaitsTest {
         String old = running();
         cr.finish(dev, old, Map.of("status", "success"));
         db.update("UPDATE runs SET created = ?, finished = ? WHERE id = ?", Instant.now().minusSeconds(3 * 86_400), Instant.now().minusSeconds(2 * 86_400), old);
+        // the runs were counted in the figures when they ended (monitor review X1); moved back in time by hand, they are counted again
+        cr.figures.rollup.recount(Instant.now().minusSeconds(4 * 86_400), Instant.now().plusSeconds(60));
 
         Map<String, Object> d = cr.dashboard(admin, null);
         String since = Instant.now().minusSeconds(86_400).toString();

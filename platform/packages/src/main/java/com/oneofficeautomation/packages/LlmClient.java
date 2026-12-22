@@ -260,20 +260,35 @@ final class LlmClient {
      */
     static Reply chat(ActionContext ctx, Config cfg, List<Map<String, Object>> messages, List<Map<String, Object>> tools, boolean jsonMode, String purpose) {
         ModelConnections.Route route = new ModelConnections.Route(ctx, cfg);
-        Config use = route.first();
+        Config use;
+        try { use = route.first(); }
+        catch (ActionException e) { governFailure(ctx, cfg, purpose, 1, e, 0, null); throw e; }   // monitor review AG7: a blocked call is recorded too
+        int attempt = 1;
         while (true) {
-            try { return chatOnce(ctx, use, messages, tools, jsonMode, purpose); }
+            try { return chatOnce(ctx, use, messages, tools, jsonMode, purpose, attempt); }
             catch (ActionException e) {
                 Config next = route.after(use, e);
                 if (next == null) throw e;
                 use = next;
+                attempt++;
             }
         }
     }
 
-    /** One call through one connection. */
+    /** Monitor review AG7: codes that mean a guardrail, limit or budget stopped the call (the rest are failures). */
+    static final Set<String> BLOCKED = Set.of("AI.BUDGET_REACHED", "AI.CALL_LIMIT", "AI.CONTENT_FLAGGED", "AI.TOXIC_PROMPT", "AI.TOXIC_ANSWER", "AI.REGION_NOT_ALLOWED",
+            "AI.MODEL_NOT_ALLOWED", "AI.DISABLED");
+
+    /** One call through one connection; a call that fails or is stopped is recorded (outcome, error code, attempt) and the error passed on. */
+    private static Reply chatOnce(ActionContext ctx, Config cfg, List<Map<String, Object>> messages, List<Map<String, Object>> tools, boolean jsonMode, String purpose, int attempt) {
+        long t0 = System.currentTimeMillis();
+        Reply[] raw = new Reply[1];
+        try { return chatOnce(ctx, cfg, messages, tools, jsonMode, purpose, attempt, raw); }
+        catch (ActionException e) { governFailure(ctx, cfg, purpose, attempt, e, System.currentTimeMillis() - t0, raw[0]); throw e; }
+    }
+
     @SuppressWarnings("unchecked")
-    private static Reply chatOnce(ActionContext ctx, Config cfg, List<Map<String, Object>> messages, List<Map<String, Object>> tools, boolean jsonMode, String purpose) {
+    private static Reply chatOnce(ActionContext ctx, Config cfg, List<Map<String, Object>> messages, List<Map<String, Object>> tools, boolean jsonMode, String purpose, int attempt, Reply[] raw) {
         ModelConnections.beforeCall(ctx, cfg);
         Toxicity.Setting toxic = Toxicity.policy(ctx);
         if (toxic != null) for (int i = messages.size() - 1; i >= 0; i--)  // the latest prompt, before it reaches the model
@@ -315,6 +330,7 @@ final class LlmClient {
             case "google_vertex" -> vertex(ctx, cfg, msgs, tools, jsonMode);
             default -> openai(ctx, cfg, provider, msgs, tools, jsonMode);
         };
+        raw[0] = new Reply(null, List.of(), r.inTokens(), r.outTokens(), counts);
         List<ToolCall> calls = new ArrayList<>();
         for (ToolCall tc : r.toolCalls()) calls.add(new ToolCall(tc.id(), tc.name(), (Map<String, Object>) unmaskDeep(tc.args(), mapping)));
         List<String> choices = null;
@@ -325,8 +341,31 @@ final class LlmClient {
         if (check != null && out.text() != null && !out.text().isBlank()) moderate(ctx, cfg, provider, out.text(), check.equals("block"));
         // the AI guardrails policy's toxicity check, for every provider
         Toxicity.check(ctx, Toxicity.policy(ctx), out.text(), "model's answer", "AI.TOXIC_ANSWER", false);
-        govern(ctx, cfg, provider, purpose, out, System.currentTimeMillis() - t0, msgs, r.text());
+        govern(ctx, cfg, provider, purpose, out, System.currentTimeMillis() - t0, msgs, r.text(), attempt);
         return out;
+    }
+
+    /** Monitor review AG7: the record of a call that failed or was stopped: no content, the tokens when the model had answered. */
+    static void governFailure(ActionContext ctx, Config cfg, String purpose, int attempt, ActionException e, long ms, Reply answered) {
+        try {
+            Map<String, Object> rec = new LinkedHashMap<>();
+            rec.put("ts", Instant.now().toString());
+            rec.put("run_id", ctx.runId());
+            rec.put("step_id", ctx.stepId());
+            rec.put("purpose", purpose);
+            rec.put("provider", cfg.provider() == null ? "openai" : cfg.provider());
+            rec.put("model", cfg.model());
+            String connection = ModelConnections.connectionOf(cfg);
+            if (connection != null) rec.put("connection", connection);
+            rec.put("input_tokens", answered == null ? 0 : answered.inTokens());
+            rec.put("output_tokens", answered == null ? 0 : answered.outTokens());
+            rec.put("latency_ms", ms);
+            if (answered != null && !answered.masked().isEmpty()) rec.put("masked", answered.masked());
+            rec.put("outcome", BLOCKED.contains(e.code()) || e.code().startsWith("POLICY.") ? "blocked" : "failed");
+            rec.put("error_code", e.code());
+            rec.put("attempt", attempt);
+            Files.writeString(ctx.workDir().resolve("ai-governance.jsonl"), JsonLite.write(rec) + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception ignored) { /* governance logging must never break a run */ }
     }
 
     static void govern(ActionContext ctx, Config cfg, String provider, String purpose, Reply r, long ms, List<Map<String, Object>> sent) {
@@ -339,6 +378,10 @@ final class LlmClient {
      * as the provider saw them: with personal data masked.
      */
     static void govern(ActionContext ctx, Config cfg, String provider, String purpose, Reply r, long ms, List<Map<String, Object>> sent, String maskedAnswer) {
+        govern(ctx, cfg, provider, purpose, r, ms, sent, maskedAnswer, 1);
+    }
+
+    static void govern(ActionContext ctx, Config cfg, String provider, String purpose, Reply r, long ms, List<Map<String, Object>> sent, String maskedAnswer, int attempt) {
         try {
             Map<String, Object> rec = new LinkedHashMap<>();
             rec.put("ts", Instant.now().toString());
@@ -354,6 +397,8 @@ final class LlmClient {
             rec.put("latency_ms", ms);
             rec.put("masked", r.masked());
             rec.put("tool_calls", r.toolCalls().stream().map(ToolCall::name).toList());
+            rec.put("outcome", "success");
+            rec.put("attempt", attempt);
             rec.put("prompt_sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JsonLite.canonical(sent).getBytes(StandardCharsets.UTF_8))));
             if (Boolean.TRUE.equals(ModelConnections.guardrails(ctx).get("log_content"))) {
                 String p = JsonLite.write(sent);

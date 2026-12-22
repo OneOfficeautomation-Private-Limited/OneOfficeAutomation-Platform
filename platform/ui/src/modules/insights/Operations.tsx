@@ -1,9 +1,9 @@
 import "./consoleApi";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
 import type { Operations as OpsData } from "./consoleApi";
 import type { AgentStats, RunStats, VariableProfile } from "./consoleApi";
-import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, choiceParam, choiceText, choicesOf, rangeParams, rangeShort, usePersistent, type DateRangeValue, type HelpTopic, reportMinor, PageError } from "../../components";
+import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, choiceParam, choiceText, choicesOf, rangeFrom, rangeParams, rangeShort, useListState, usePersistent, type DateRangeValue, type HelpTopic, reportMinor, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
 import { howStarted } from "../../console/Activity";
 import { PageIntro } from "../../shell/PageIntro";
@@ -63,9 +63,19 @@ function save(fileName: string, text: string) {
 
 /** part (item 12): the agents' lists, or the trends (the charts), each its own tab of Operations rather than both on one screen. */
 export function Operations({ api, user, tabs, part = "lists" }: { api: CrApi; user: CrUser; tabs?: ReactNode; part?: "lists" | "trends" }) {
-  const [range, setRange] = usePersistent<DateRangeValue>("operations.range", { key: "30d" });
-  const [tab, setTab] = usePersistent<ListTab>("operations.list", "most_run");
-  const [f, setF] = useState<Record<string, string>>({});
+  // monitor review OP2: the period, the list shown and the filters are in the address (Back and shared links open the
+  // same figures); the last period and list chosen are still remembered for the next visit
+  const [savedRange, saveRange] = usePersistent<DateRangeValue>("operations.range", { key: "30d" });
+  const [savedTab, saveTab] = usePersistent<ListTab>("operations.list", "most_run");
+  const view = useListState({ page: "operations", keys: ["tab", "range", "from", "to", "list", "bot", "device", "source"],
+    initial: { range: savedRange.key, from: savedRange.from ?? "", to: savedRange.to ?? "", list: savedTab } });
+  const v = view.values;
+  const range = useMemo(() => rangeFrom(v.range, v.from, v.to, { key: "30d" }), [v.range, v.from, v.to]);
+  const setRange = (r: DateRangeValue) => { saveRange(r); view.set({ range: r.key, from: r.from ?? "", to: r.to ?? "" }); };
+  const tab = (v.list || "most_run") as ListTab;
+  const setTab = (t: ListTab) => { saveTab(t); view.set({ list: t }); };
+  const f = useMemo(() => ({ bot: v.bot, device: v.device, source: v.source }), [v.bot, v.device, v.source]);
+  const setF = (n: Record<string, string>) => view.set({ bot: n.bot ?? "", device: n.device ?? "", source: n.source ?? "" });
   const [o, setO] = useState<OpsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [agents, setAgents] = useState<string[]>([]);
@@ -85,7 +95,9 @@ export function Operations({ api, user, tabs, part = "lists" }: { api: CrApi; us
   const csv = (report: string) => api.operationsCsv(report, params()).then((t) => save("operations-" + report + ".csv", t), (e) => setError(message(e)));
   const t = o?.totals, p = o?.previous;
   const label = rangeShort(range);
-  const activity = (q: Record<string, string>) => "#/activity?" + new URLSearchParams({ tab: "completed", ...q, period: range.key, ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }).toString();
+  /** Agent activity with the same period and filters (agent, runner, trigger), so the list shows the runs counted. */
+  const filters = Object.fromEntries(Object.entries(f).filter(([, x]) => x)) as Record<string, string>;
+  const activity = (q: Record<string, string>) => "#/activity?" + new URLSearchParams({ tab: "completed", ...filters, ...q, period: range.key, ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }).toString();
   /** An agent's row: its statistics, its runs, and the agent in Automation. */
   const agentMenu = (path: string) => [{ key: "stats", label: "Statistics", onSelect: () => setStats(path) },
     { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = activity({ bot: path }); } },
@@ -116,7 +128,8 @@ export function Operations({ api, user, tabs, part = "lists" }: { api: CrApi; us
       <div className="cc-list-right" role="toolbar" aria-label="List tools"><RefreshButton onClick={load} /></div>
       </div>
       {error && <PageError text={error} />}
-      {o?.period.capped && <p className="st-alert">Only the first {o.period.runs_counted.toLocaleString()} runs of the period are counted: choose a shorter period or one agent.</p>}
+      {o?.period.capped && <p className="st-alert">Only the latest {o.period.runs_counted.toLocaleString()} runs of the period are listed: choose a shorter period or one agent.</p>}
+      {o?.period.counting && <p className="st-muted cc-pad-x" role="status">Older runs are still being counted: the figures grow until they are all in.</p>}
       {!o && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
       {o && t && <>
         <div className="cc-sums" role="group" aria-label="Figures">
@@ -124,7 +137,7 @@ export function Operations({ api, user, tabs, part = "lists" }: { api: CrApi; us
           <a className="cc-sum" href={activity({})}><strong>{t.runs.toLocaleString()}</strong><span>Runs · {change(t.runs, p?.runs) || label}</span></a>
           <a className="cc-sum" href={activity({ status: "success" })}><strong>{t.success.toLocaleString()}</strong>
             <span>Succeeded · {rate(t.success_rate)}{p && p.success_rate != null && t.success_rate != null ? " · " + change(t.success_rate, p.success_rate, true) : ""}</span></a>
-          <a className="cc-sum" href="#/activity?tab=progress"><strong>{t.active}</strong><span>In progress or waiting</span></a>
+          <a className="cc-sum" href={"#/activity?" + new URLSearchParams({ tab: "progress", ...filters }).toString()}><strong>{t.active}</strong><span>In progress or waiting</span></a>
           <a className="cc-sum" href={activity({ status: "failed" })}><strong className={t.failed ? "cc-err" : undefined}>{t.failed}</strong>
             <span>Failed{o.failure_reasons?.length ? " · " + o.failure_reasons.length + (o.failure_reasons.length === 1 ? " reason" : " reasons") : ""}</span></a>
           <a className="cc-sum" href={activity({ status: "stopped" })}><strong>{t.stopped}</strong><span>Stopped by someone</span></a>

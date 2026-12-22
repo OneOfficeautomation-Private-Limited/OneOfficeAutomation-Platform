@@ -241,6 +241,7 @@ public final class Folders {
             db.update("UPDATE api_tasks SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ?", t, start, likeF);
             db.update("UPDATE runs SET bot_path = CONCAT(?, SUBSTRING(bot_path, ?)) WHERE bot_path LIKE ?", t, start, likeF);
             db.update("UPDATE workflow_runs SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
+            cr.figures.rollup.folderMoved(f, t);   // monitor review: figures, output names, rate history, KPIs, AI calls, alerts
             db.update("UPDATE repo_folders SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
             db.update("UPDATE repo_folders SET path = ? WHERE path = ?", t, f);
             db.update("UPDATE folder_permissions SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ?", t, start, likeF);

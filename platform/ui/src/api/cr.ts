@@ -25,6 +25,8 @@ export type Dashboard = {
   my_recent_agents?: { path: string; latest_version: number; locked_by?: string | null; updated?: string }[];
   my_recent_runs?: { id: string; bot_path: string; status: string; created?: string; finished?: string }[];
   days?: { date: string; success: number; failed: number; stopped: number; active: number }[];
+  /** monitor review X1: older runs are still being counted into the figures */
+  counting?: boolean;
 };
 /** One work queue's insights for a period (GET analytics/queues). */
 export type QueueInsight = { id: string; name: string; sla_minutes?: number | null; processing: boolean; bot_path?: string | null; pool_id?: string | null;
@@ -46,7 +48,7 @@ export type CodeReport = { path: string; version: number; errors: number; warnin
 /** A file kept in the repository (a template, workbook or list agents use); runners receive it before a run. */
 export type RepoFile = { path: string; size: number; sha256?: string; content_type?: string; updated?: string; updated_by?: string; version: number; folder: string; access: string };
 export type AlertKind = "run_failed" | "failure_rate" | "run_long" | "runner_offline" | "queue_overdue" | "ai_budget" | "agent_raised" | "schedule_missed"
-  | "run_waiting" | "runner_old_version" | "pool_no_runner" | "trigger_events_kept" | "queue_held";
+  | "run_waiting" | "runner_old_version" | "pool_no_runner" | "trigger_events_kept" | "queue_held" | "run_succeeded" | "run_ended";
 /** A notification in the bell (G2 N1): about a run, a runner or an alert; read is this person's own. */
 export interface AppNotification {
   id: string; event: string; severity: "critical" | "error" | "warning" | "info" | "success"; title: string; message?: string | null; link?: string | null;
@@ -68,7 +70,13 @@ export interface NotificationDefaults {
 /** An alert a rule raised: open, acknowledged (seen) or cleared (its state ended, or its rule was deleted). */
 export type Alert = { id: string; rule_id: string; rule_name?: string; kind: AlertKind; subject: string; subject_label?: string; message: string; severity: "warning" | "critical";
   status: "open" | "acknowledged" | "cleared"; raised: string; cleared?: string | null; acknowledged?: string | null; acknowledged_by?: string | null; link?: string | null;
-  delivery?: { bell?: string[]; inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string; teams?: string[]; not_teams?: string[]; teams_note?: string } | null };
+  delivery?: { bell?: string[]; inbox?: string[]; emailed?: string[]; not_emailed?: string[]; note?: string; webhook?: string; teams?: string[]; not_teams?: string[]; teams_note?: string;
+    /** Monitor review AL1: recipients left out because they may not see what the alert is about; outside channels told without details. */
+    left_out?: string[]; without_details?: boolean; teams_waiting?: string[];
+    /** AL8: why nobody was told (snoozed, quiet hours). */
+    held?: string } | null;
+  /** AL4: who is on it, and the acknowledgement's comment; AL8: when it went to the rule's escalation list. */
+  taken_by?: string | null; ack_comment?: string | null; escalated?: string | null };
 /** A feature module running in this One CommandCenter (Settings > This One CommandCenter). */
 export type ModuleInfo = { id: string; name: string; version: string; schema: number };
 

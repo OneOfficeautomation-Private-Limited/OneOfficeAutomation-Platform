@@ -297,7 +297,7 @@ class NotificationsTest {
     }
 
     /**
-     * N4: an alert rule's named people and roles are told in the bell (also when they could not otherwise see it); a
+     * N4: an alert rule's named people and roles are told in the bell (only about agents they may see: monitor review AL1); a
      * Notify me notice only its owner; alerts already in Task inboxes move to the bell once, other notification tasks stay.
      */
     @Test @Order(9) @SuppressWarnings("unchecked")
@@ -311,13 +311,25 @@ class NotificationsTest {
                 "bot_path", "Finance/Pay.flow.json", "to", List.of("user:carl"), "personal", true, "link", "#/activity?run=run_x"));
         n.drain();
         List<String> veras = list(vera, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
-        assertTrue(veras.contains("Alert: Payroll late (Payroll)"), veras.toString());
+        // monitor review AL1: being named does not show vera an alert about an agent vera may not see
+        assertFalse(veras.contains("Alert: Payroll late (Payroll)"), veras.toString());
         assertFalse(veras.contains("Notice: Pay fails (Pay)"));
         Map<String, Object> notice = list(carl, Map.of("limit", "50")).stream().filter(x -> "Notice: Pay fails (Pay)".equals(x.get("title"))).findFirst().orElseThrow();
         assertEquals("notice.mine", notice.get("event"));
         assertEquals("#/activity?run=run_x", notice.get("link"));
         // others who may see Pay are not told about carl's own notice
         assertFalse(list(admin, Map.of("limit", "50")).stream().anyMatch(x -> "Notice: Pay fails (Pay)".equals(x.get("title"))));
+
+        // end-to-end test: a rule's test tells only the people it names
+        cr.events.emit("alert.raised", Map.of("alert_id", "al_t1", "rule", "Try", "severity", "warning", "subject", "Test", "to", List.of("user:carl"), "test", true));
+        n.drain();
+        assertTrue(list(carl, Map.of("limit", "50")).stream().anyMatch(x -> "Alert: Try (Test)".equals(x.get("title"))));
+        assertFalse(list(admin, Map.of("limit", "50")).stream().anyMatch(x -> "Alert: Try (Test)".equals(x.get("title"))));
+        // ... and a notice follows its agent, so the new folder's access counts
+        cr.folders.renameHooks.agentMoved("Finance", "Accounts");
+        assertEquals("Accounts/Pay.flow.json", db.one("SELECT bot_path FROM notifications WHERE alert_id = 'al_n4b'").get("bot_path"));
+        cr.folders.renameHooks.agentMoved("Accounts/Pay.flow.json", "Finance/Pay.flow.json");
+        assertEquals("Finance/Pay.flow.json", db.one("SELECT bot_path FROM notifications WHERE alert_id = 'al_n4b'").get("bot_path"));
 
         // the move: an alert task for role:viewer moves; a workflow's notification task stays
         db.update("INSERT INTO human_tasks (id, workflow_run_id, stage, kind, title, description, data, assignee, status, created) VALUES (?,?,?,?,?,?,?,?,?,?)",

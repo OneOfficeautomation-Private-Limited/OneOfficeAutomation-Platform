@@ -52,7 +52,7 @@ const WORDS: Record<string, string> = {
   "repo.delete": "Deleted an agent", "lifecycle.import": "Imported a bundle", "lifecycle.export": "Exported a bundle", "template.install": "Installed a template", "run.start": "Started a run",
   "run.finish": "Finished a run", "run.stop": "Stopped a run", "device.register": "Registered a runner", "device.registration_key": "Made a runner registration key", "device.delete": "Deleted a runner",
   "device.disable": "Switched off a runner", "device.enable": "Switched on a runner", "device.logs_request": "Asked a runner for its logs", "device.logs": "Sent its logs",
-  "dashboard.save": "Saved a dashboard", "dashboard.delete": "Deleted a dashboard", "settings.update": "Changed settings", "license.install": "Installed a licence", "audit.export": "Exported audit records",
+  "dashboard.save": "Saved a dashboard", "dashboard.delete": "Deleted a dashboard", "settings.update": "Changed settings", "license.install": "Installed a licence", "audit.export": "Exported audit records", "ai.calls_export": "Exported AI calls", "ai.content_view": "Opened a logged AI prompt", "ai.content_purged": "Removed old logged AI prompts",
   "audit.checkpoint": "History checkpoint", "audit.purged": "Archived old records",
   "app.create": "Created an app", "app.update": "Changed an app", "app.delete": "Deleted an app", "app.publish": "Published an app", "app.duplicate": "Copied an app", "app.act": "Used an app",
   "app.discard_draft": "Discarded an app's draft", "app.restore": "Restored an app's version", "app.owner": "Changed an app's owner", "app.export": "Exported an app", "app.import": "Imported an app",

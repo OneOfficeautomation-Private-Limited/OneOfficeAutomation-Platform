@@ -199,11 +199,9 @@ public final class AiGateway {
     public List<Map<String, Object>> aliasesWithUsage() {
         java.time.Instant month = java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
         Map<String, Map<String, Object>> use = new LinkedHashMap<>();
-        Map<String, String> currency = new HashMap<>();
-        for (Map<String, Object> r : cr.db.query("SELECT name, currency FROM model_connections"))
-            currency.put((String) r.get("name"), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
-        for (Map<String, Object> r : cr.db.query("SELECT alias, connection, caller, COUNT(*) AS n, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS t, SUM(cost) AS c "
-                + "FROM ai_calls WHERE alias IS NOT NULL AND ts >= ? GROUP BY alias, connection, caller", month)) {
+        // monitor review AG5: each call's cost in the currency stored with it ("": unknown)
+        for (Map<String, Object> r : cr.db.query("SELECT alias, connection, caller, currency, COUNT(*) AS n, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS t, SUM(cost) AS c "
+                + "FROM ai_calls WHERE alias IS NOT NULL AND ts >= ? GROUP BY alias, connection, caller, currency", month)) {
             Map<String, Object> u = use.computeIfAbsent((String) r.get("alias"), k -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("calls", 0L); m.put("tokens", 0L); m.put("cost", new LinkedHashMap<String, Double>()); m.put("byConnection", new LinkedHashMap<String, Long>()); m.put("askedBy", new ArrayList<String>());
@@ -217,7 +215,7 @@ public final class AiGateway {
             if (!conn.isEmpty()) by.merge(conn, n, Long::sum);
             if (r.get("c") instanceof Number cost) {
                 @SuppressWarnings("unchecked") Map<String, Double> costs = (Map<String, Double>) u.get("cost");
-                costs.merge(currency.getOrDefault(conn, ""), Math.round(cost.doubleValue() * 1_000_000) / 1_000_000.0, Double::sum);
+                costs.merge(r.get("currency") == null ? "" : String.valueOf(r.get("currency")), Math.round(cost.doubleValue() * 1_000_000) / 1_000_000.0, Double::sum);
             }
             String caller = (String) r.get("caller");
             Caller known = caller == null ? null : callers.get(caller);
@@ -279,7 +277,7 @@ public final class AiGateway {
                 ActionContext ctx = context(conn, runId, work);
                 Map<String, Object> r = AiBridge.chat(ctx, new AiBridge.Settings(name, null, null, null, null, temperature, maxTokens, mask, null, null, timeout),
                         messages, json, options, purpose);
-                record(c, work, conn, alias, documentId, processId, pages);
+                record(c, work, conn, alias, documentId, processId, pages, i + 1);
                 recorded = true;
                 Map<String, Object> out = new LinkedHashMap<>(r);
                 out.put("alias", alias);
@@ -295,7 +293,7 @@ public final class AiGateway {
                 throw new OoaException("AI.WORKDIR", "Cannot prepare the AI call: " + e.getMessage(), "Check that the server's data folder has space and that the service account may write there.");
             } finally {
                 if (work != null) {
-                    if (!recorded) record(c, work, conn, alias, documentId, processId, pages);   // a failed attempt that reached the model is kept too
+                    if (!recorded) record(c, work, conn, alias, documentId, processId, pages, i + 1);   // a failed attempt is kept too, with its outcome (monitor review AG7)
                     try (var files = Files.walk(work)) { files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); } catch (IOException ignored) { }
                 }
             }
@@ -345,8 +343,8 @@ public final class AiGateway {
         return new ActionContext(runId, "ai-gateway", null, work, new HashMap<>(), services, new AtomicBoolean(), List::of, null);
     }
 
-    /** The attempt's governance record as ai_calls rows, with the caller, the alias asked for, document, process, pages and cost. */
-    private void record(Caller c, Path work, Map<String, Object> conn, String alias, String documentId, String processId, Integer pages) {
+    /** The attempt's governance record as ai_calls rows, with the caller, the alias asked for, document, process, pages, cost and which attempt of the alias it was. */
+    private void record(Caller c, Path work, Map<String, Object> conn, String alias, String documentId, String processId, Integer pages, int attempt) {
         Path log = work.resolve("ai-governance.jsonl");
         if (!Files.exists(log)) return;
         try {
@@ -359,6 +357,7 @@ public final class AiGateway {
                 call.put("document_id", documentId);
                 call.put("process_id", processId);
                 call.put("pages", pages);
+                call.put("attempt", attempt);
                 call.put("cost", cost(conn, call.get("input_tokens"), call.get("output_tokens")));
                 calls.add(call);
             }

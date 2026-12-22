@@ -45,7 +45,7 @@ public final class EventSubscriptions {
     public static final List<String> TYPES = List.of(
         "run.queued", "run.started", "run.finished", "run.failed", "run.paused", "run.resumed", "run.log",
         "queue.item_added", "queue.item_started", "queue.item_finished", "queue.item_abandoned",
-        "runner.online", "runner.offline", "runner.restarted", "alert.raised", "audit.entry");
+        "runner.online", "runner.offline", "runner.restarted", "alert.raised", "alert.cleared", "audit.entry");
     static final List<String> FORMATS = List.of("json", "splunk");
     static final int INBOX = 5000;
 

@@ -53,20 +53,20 @@ class InsightsExportTest {
         for (Map<String, Object> bad : List.<Map<String, Object>>of(Map.of("recipients", ""), Map.of("recipients", "role:*"), Map.of("recipients", "not an address"),
                 Map.of("recipients", "a@example.com", "every", "hourly"), Map.of("recipients", "a@example.com", "at_time", "8am"),
                 Map.of("recipients", "a@example.com", "every", "week", "weekday", "FUN")))
-            assertTrue(Set.of("CR.BAD_INPUT", "MAIL.BAD_ADDRESS").contains(code(() -> cr.modules.service(Dashboards.class).mailSave(admin, dash, bad, null))), String.valueOf(bad));
+            assertTrue(Set.of("CR.BAD_INPUT", "MAIL.BAD_ADDRESS", "DASHBOARD.MAIL_DOMAIN").contains(code(() -> cr.modules.service(Dashboards.class).mailSave(admin, dash, bad, null))), String.valueOf(bad));
         ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "vic", "viewer");
         assertEquals("CR.FORBIDDEN", code(() -> cr.modules.service(Dashboards.class).mailSave(viewer, dash, Map.of("recipients", "a@example.com"), null)));
 
         try (LicenseMailAndUsageTest.FakeSmtp smtp = new LicenseMailAndUsageTest.FakeSmtp()) {
             cr.platform.updateSettings(admin, Map.of("mail_smtp_host", "127.0.0.1", "mail_smtp_port", smtp.port(), "mail_smtp_security", "none", "mail_from", "ooa@example.com",
-                "public_url", "https://ooa.example.com"), null);
+                "public_url", "https://ooa.example.com", "dashboard_mail_domains", "example.com"), null);   // BU1: outside addresses only to allowed domains
             db.update("UPDATE users SET email = ? WHERE username = ?", "asha@example.com", "admin");
             String id = (String) cr.modules.service(Dashboards.class).mailSave(admin, dash, Map.of("recipients", "user:admin, cfo@example.com", "every", "day", "at_time", "08:00", "time_zone", "UTC"), null).get("id");
             assertEquals(1, cr.modules.service(Dashboards.class).mailList(admin, dash).size());
             // due now: sent once, then moved to its next time
             db.update("UPDATE dashboard_mail SET next_send = ? WHERE id = ?", Instant.now().minusSeconds(60), id);
             cr.modules.service(Dashboards.class).mailIfDue();
-            assertEquals(1, smtp.messages.size());
+            assertEquals(2, smtp.messages.size(), "BU1: one e-mail per person (their own figures), one for the outside address");
             assertEquals(Set.of("asha@example.com", "cfo@example.com"), new HashSet<>(smtp.rcpts));
             assertEquals("Dashboard: Ops", LicenseMailAndUsageTest.subject(smtp.messages.get(0)));
             // two parts: the figures as text, and the same as a PDF to keep or forward
@@ -84,7 +84,7 @@ class InsightsExportTest {
             assertTrue(Instant.parse(String.valueOf(s.get("next_send"))).isAfter(Instant.now()));
             assertNotNull(s.get("last_sent"));
             cr.modules.service(Dashboards.class).mailIfDue();
-            assertEquals(1, smtp.messages.size(), "not due again");
+            assertEquals(2, smtp.messages.size(), "not due again");
             // send now; stop: only its maker or an administrator
             assertEquals(2, cr.modules.service(Dashboards.class).mailNow(admin, id, null).get("sent_to"));
             assertEquals("CR.FORBIDDEN", code(() -> cr.modules.service(Dashboards.class).mailDelete(viewer, id, null)));

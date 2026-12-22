@@ -20,8 +20,8 @@ function server() {
     const ok = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
     if (url === "/api/skills" && method === "GET") return ok({ skills: [{ name: "route_mail", display_name: "Route support e-mails", owner: "jane", shared: false, version: 1, updated: "" }] });
     if (url === "/api/ai-overview") return ok({ connections: [{ name: "local", used_tokens: 850, budget_tokens: 1000, percent: 85, warn: true, yours: true }], connections_ready: 1, skills: 4,
-      knowledge_bases: 2, month: { from: "2026-12-01", calls: 37, tokens: 1234, cost: 0.42 }, by_person: [{ person: "jane", calls: 37, tokens: 1234, cost: 0.42 }],
-      by_folder: [{ folder: "Finance", calls: 30, tokens: 1000, cost: 0.4 }], everyone: false, data_rules: { ai_calls_kept_days: 90, skills_masking: 1 }, may_manage: false });
+      knowledge_bases: 2, month: { from: "2026-12-01", calls: 37, tokens: 1234, cost: { EUR: 0.42, USD: 2 } }, by_person: [{ person: "jane", calls: 37, tokens: 1234, cost: { EUR: 0.42, USD: 2 } }],
+      by_folder: [{ folder: "Finance", calls: 30, tokens: 1000, cost: {} }], everyone: false, data_rules: { ai_calls_kept_days: 90, skills_masking: 1 }, may_manage: false });
     if (url === "/api/skills/assistant") return ok({ draft: { display_name: "Sort e-mails", description: "Sorts an e-mail.", definition: { prompt: "Sort: $mail$", output: "text", temperature: 0,
       inputs: [{ name: "mail", type: "text", required: true }] } }, tests: [], notes: "Kept it short.", connection: "local" });
     if (url === "/api/skills/import") return ok({ name: "pdf_tips", version: 1 });
@@ -44,6 +44,7 @@ describe("The AI overview strip (B17, B34, B40)", () => {
     const strip = await screen.findByRole("region", { name: "AI overview" });
     expect(strip.textContent).toContain("1 model connection ready for you");
     expect(strip.textContent).toContain("This month (yours): 37 AI calls");
+    expect(strip.textContent).toContain("cost EUR 0.42 + USD 2.00");
     expect(strip.textContent).toContain("local has used 85% of its monthly budget");
     fireEvent.click(within(strip).getByRole("button", { name: "Details" }));
     const d = await screen.findByRole("dialog", { name: "AI use this month" });

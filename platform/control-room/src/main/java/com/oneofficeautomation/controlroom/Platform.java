@@ -29,7 +29,9 @@ public final class Platform {
     /** Work queue upgrades (G31): tags, unlock, delete by filter, copy and move, unique references, encrypted data, agents' commands. */
     public final QueueTools queueTools;
 
-    Platform(ControlRoom cr, PackageRegistry registry) { this.cr = cr; this.db = cr.db; this.registry = registry; this.queueTools = new QueueTools(cr, this); this.settingsAdmin = new SettingsAdmin(cr, this); }
+    /** Monitor review AG1-AG12: AI call records, AI governance figures, calls, export and logged content. */
+    public final AiGovernance governance;
+    Platform(ControlRoom cr, PackageRegistry registry) { this.cr = cr; this.db = cr.db; this.registry = registry; this.queueTools = new QueueTools(cr, this); this.settingsAdmin = new SettingsAdmin(cr, this); this.governance = new AiGovernance(cr); }
 
     /** Guarded settings, history, reset, export and import (Manage review PL2, PL3). */
     public final SettingsAdmin settingsAdmin;
@@ -144,6 +146,7 @@ public final class Platform {
         DEFAULTS.put("ai_feedback_retention_days", 365);   // Phase 4.13: thumbs and comments on AI answers, a year unless changed
         DEFAULTS.put("ai_enabled", 1);       // item 4n: AI on; an administrator can switch it off for every agent
         DEFAULTS.put("ai_log_content", 0);   // item 4n: only metadata is logged unless an administrator turns this on
+        DEFAULTS.put("ai_content_retention_days", 30);   // monitor review AG3: prompts and answers kept by full logging, 30 days unless changed (0 = as long as the call)
         // the AI gateway (/api/ai/v1, 4.0): the organisation's instructions added to every call through it (AGT-5),
         // personal data masked, the largest request (MB, page images included), and how early a retiring model is flagged
         DEFAULTS.put("ai_guardrail_prompt", "");
@@ -303,6 +306,7 @@ public final class Platform {
         Map.entry("password_max_days", new long[] { 0, 3650 }),
         Map.entry("ai_call_retention_days", new long[] { 0, 36500 }),
         Map.entry("ai_feedback_retention_days", new long[] { 0, 36500 }),
+        Map.entry("ai_content_retention_days", new long[] { 0, 36500 }),
         Map.entry("ai_enabled", new long[] { 0, 1 }),
         Map.entry("ai_log_content", new long[] { 0, 1 }),
         Map.entry("ai_gateway_mask_pii", new long[] { 0, 1 }),
@@ -999,9 +1003,15 @@ public final class Platform {
         String path = String.valueOf(b.get("path"));
         Integer minutes = savingsNumber(b.get("minutes_saved"), "Minutes saved", 100000), cost = savingsNumber(b.get("hourly_cost"), "The cost of an hour", 100000),
             runs = savingsNumber(b.get("estimated_runs_month"), "Runs a month", 10_000_000);
+        // monitor review BU2: only people who may change the agent's folder (edit) change its savings; the audit keeps was and now
+        Map<String, Object> was = db.one("SELECT minutes_saved, hourly_cost, estimated_runs_month FROM bots WHERE path = ?", path);
+        if (was == null) throw notFound("Agent");
+        cr.folders.require(by, path, "edit", "set the value of this agent");
         if (db.update("UPDATE bots SET minutes_saved = ?, hourly_cost = ?, estimated_runs_month = ? WHERE path = ?", minutes, cost, runs, path) == 0) throw notFound("Agent");
+        Map<String, Object> now = new LinkedHashMap<>();
+        now.put("minutes_saved", minutes); now.put("hourly_cost", cost); now.put("estimated_runs_month", runs);
         Map<String, Object> d = new LinkedHashMap<>();
-        d.put("minutes_saved", minutes); d.put("hourly_cost", cost); d.put("estimated_runs_month", runs);
+        d.put("was", new LinkedHashMap<>(was)); d.put("now", now);
         cr.audit.record(by.username(), "bot.savings", "bot", path, d, "ok", ip);
     }
 
@@ -1029,97 +1039,39 @@ public final class Platform {
     /** Minutes of manual work one successful run of the agent saves; null falls back to the default in Settings. */
     public void setMinutesSaved(User by, String path, Object minutes, String ip) {
         cr.require(by, "repo.production", "set the value of agents");
-        Integer m = minutes instanceof Number n ? n.intValue() : null;
-        if (m != null && (m < 0 || m > 100000)) throw new OoaException("CR.BAD_INPUT", "Minutes saved must be between 0 and 100000");
+        Integer m = savingsNumber(minutes, "Minutes saved", 100000);
+        Map<String, Object> was = db.one("SELECT minutes_saved FROM bots WHERE path = ?", path);   // monitor review BU2
+        if (was == null) throw notFound("Agent");
+        cr.folders.require(by, path, "edit", "set the value of this agent");
         if (db.update("UPDATE bots SET minutes_saved = ? WHERE path = ?", m, path) == 0) throw notFound("Agent");
-        cr.audit.record(by.username(), "bot.minutes_saved", "bot", path, minutes, "ok", ip);
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("was", was.get("minutes_saved")); d.put("now", m);
+        cr.audit.record(by.username(), "bot.minutes_saved", "bot", path, d, "ok", ip);
     }
 
     // ===================== AI governance =====================
 
-    /** Stores the AI calls a run reported (model, tokens, masking, tool calls and a hash of the prompt; never the prompt itself). */
-    void recordAiCalls(Map<String, Object> run, List<?> calls) {
-        String runId = String.valueOf(run.get("id"));
-        Map<String, Map<String, Object>> prices = null;   // the connections' prices, read once for the run's calls
-        for (Object o : calls) {
-            if (!(o instanceof Map<?, ?> c)) continue;
-            Instant ts;
-            try { ts = Instant.parse(String.valueOf(c.get("ts"))); } catch (RuntimeException e) { ts = now(); }
-            Object masked = c.get("masked"), tools = c.get("tool_calls");
-            String callId = id("ai");
-            // full logging (item 4n, off at first): the masked prompt and answer, kept beside the record, removed with it
-            if (c.get("content") instanceof Map<?, ?> content && intSetting("ai_log_content") == 1) {
-                try {
-                    java.nio.file.Path dir = cr.dataDir.resolve("ai-content");
-                    java.nio.file.Files.createDirectories(dir);
-                    java.nio.file.Files.writeString(dir.resolve(callId + ".json"), JsonLite.write(content), java.nio.charset.StandardCharsets.UTF_8);
-                } catch (java.io.IOException ignored) { /* the record itself is still kept */ }
-            }
-            // Phase 4.11c (Q18): the cost is worked out here from the connection's prices, which runners never get; a
-            // figure a runner sends is not taken
-            String connection = cut(c.get("connection"), 60);
-            Double cost = null;
-            if (connection != null) {
-                if (prices == null) {
-                    prices = new HashMap<>();
-                    for (Map<String, Object> p : db.query("SELECT name, price_in_per_1k, price_out_per_1k FROM model_connections")) prices.put(String.valueOf(p.get("name")), p);
-                }
-                Map<String, Object> p = prices.get(connection);
-                if (p != null) cost = AiGateway.cost(p, c.get("input_tokens"), c.get("output_tokens"));
-            }
-            // the step the call came from, and the sub-run (a child agent or an AI agent's tool run) when it is not the run itself
-            String subRun = c.get("run_id") instanceof String rid && !rid.isBlank() && !rid.equals(runId) ? cut(rid, 200) : null;
-            db.update("INSERT INTO ai_calls (id, run_id, bot_path, requested_by, ts, purpose, provider, model, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, connection, " +
-                            "caller, document_id, process_id, pages, cost, alias, step_id, sub_run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", callId, run.get("id"), run.get("bot_path"), run.get("requested_by"), ts,
-                    cut(c.get("purpose"), 80), cut(c.get("provider"), 40), cut(c.get("model"), 200), num(c.get("input_tokens")), num(c.get("output_tokens")),
-                    c.get("latency_ms") instanceof Number n ? n.longValue() : null,
-                    masked == null ? null : cut(masked instanceof String ms ? ms : JsonLite.write(masked), 1000), tools == null ? null : cut(JsonLite.write(tools), 2000), cut(c.get("prompt_sha256"), 64),
-                    connection, cut(c.get("caller"), 60), cut(c.get("document_id"), 80), cut(c.get("process_id"), 80), num(c.get("pages")),
-                    cost == null ? null : java.math.BigDecimal.valueOf(cost), cut(c.get("alias"), 60), cut(c.get("step_id"), 200), subRun);
-        }
-    }
+    /** Stores the AI calls a run reported (monitor review: AiGovernance keeps the currency, outcome and attempt too). */
+    void recordAiCalls(Map<String, Object> run, List<?> calls) { governance.record(run, calls); }
 
-    /** Phase 4.11c: each model connection's currency (the one its prices are in); "" when it names none. */
-    Map<String, String> connectionCurrencies() {
-        Map<String, String> m = new HashMap<>();
-        for (Map<String, Object> r : db.query("SELECT name, currency FROM model_connections"))
-            m.put(String.valueOf(r.get("name")), r.get("currency") == null ? "" : String.valueOf(r.get("currency")));
-        return m;
-    }
-
-    /** Adds an amount to a row's cost per currency (amounts in different currencies are never added together). */
-    @SuppressWarnings("unchecked")
-    private static void addCost(Map<String, Object> row, Map<String, String> currencies, Object connection, Object amount) {
-        Map<String, Double> c = (Map<String, Double>) row.computeIfAbsent("cost", k -> new LinkedHashMap<String, Double>());
-        if (!(amount instanceof Number n)) return;
-        String cur = connection == null ? "" : currencies.getOrDefault(String.valueOf(connection), "");
-        c.merge(cur, n.doubleValue(), (a, b) -> Math.round((a + b) * 1_000_000) / 1_000_000.0);
-    }
-
-    private static String cut(Object v, int max) { if (v == null) return null; String s = String.valueOf(v); return s.length() > max ? s.substring(0, max) : s; }
-    private static Integer num(Object v) { return v instanceof Number n ? n.intValue() : null; }
-
-    /** The AI calls of one run in order (A3 trace): purpose, model, connection, tokens, time, masking and tools used. Prompts are never kept. */
+    /** The AI calls of one run in order (A3 trace): purpose, model, connection, tokens, time, masking, tools used and how each ended. */
     public List<Map<String, Object>> aiCallsOfRun(User by, String runId) {
         cr.require(by, "runs.view", "view runs");
         Map<String, Object> r = db.one("SELECT bot_path FROM runs WHERE id = ?", runId);
         if (r == null) throw notFound("Run");
         cr.folders.require(by, (String) r.get("bot_path"), "view", "view this agent's runs");
         List<Map<String, Object>> out = new ArrayList<>();
-        boolean seeContent = cr.can(by, "audit.view");
-        Map<String, String> currencies = null;
-        for (Map<String, Object> c : db.query("SELECT id, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls, cost, step_id, sub_run_id "
-                + "FROM ai_calls WHERE run_id = ? ORDER BY ts", runId)) {
+        boolean seeContent = cr.can(by, "ai_prompts.view");   // monitor review AG3: its own permission (it was audit.view)
+        for (Map<String, Object> c : db.query("SELECT id, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls, cost, currency, step_id, sub_run_id, "
+                + "outcome, error_code, attempt FROM ai_calls WHERE run_id = ? ORDER BY ts", runId)) {
             Map<String, Object> m = new LinkedHashMap<>(c);
-            java.nio.file.Path f = cr.dataDir.resolve("ai-content").resolve(c.get("id") + ".json");
+            java.nio.file.Path f = governance.contentDir().resolve(c.get("id") + ".json");
             m.remove("id");
-            // Phase 4.11c: the cost, in the connection's currency
-            if (c.get("cost") instanceof Number cost) {
-                if (currencies == null) currencies = connectionCurrencies();
-                m.put("cost", cost.doubleValue());
-                m.put("currency", c.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(c.get("connection")), ""));
-            }
-            // the prompt and answer (full logging, item 4n) only for people who may read the audit trail
+            // Phase 4.11c: the cost, in the currency kept with the call (monitor review AG5; "" when unknown)
+            if (c.get("cost") instanceof Number cost) { m.put("cost", cost.doubleValue()); m.put("currency", c.get("currency") == null ? "" : c.get("currency")); }
+            else m.remove("currency");
+            if (c.get("outcome") == null) m.put("outcome", "success");
+            // the prompt and answer (full logging, item 4n) only for people who may read them
             if (seeContent && java.nio.file.Files.isRegularFile(f)) try { m.put("content", JsonLite.parse(java.nio.file.Files.readString(f))); } catch (Exception ignored) { }
             for (String k : List.of("masked", "tool_calls")) if (c.get(k) instanceof String sv && !sv.isBlank()) { try { m.put(k, JsonLite.parse(sv)); } catch (RuntimeException ignored) { } }
             out.add(m);
@@ -1127,66 +1079,11 @@ public final class Platform {
         return out;
     }
 
-    /** Totals by model, agent and day, masking and tool use, and the latest calls, for the last N days. */
+    /** Totals by model, agent and person, guardrails, budget and the first calls, for the last N days. */
     public Map<String, Object> aiGovernance(User by, int days) { return aiGovernance(by, Map.of("days", String.valueOf(days))); }
 
-    /** AI calls over a period: from and to (ISO times or dates), or the last days (30, at most 365) up to now. */
-    public Map<String, Object> aiGovernance(User by, Map<String, String> q) {
-        cr.require(by, "audit.view", "view AI governance");
-        int days = Math.max(1, Math.min(365, intOr(q.get("days"), 30)));
-        Instant until = q.get("to") == null || q.get("to").isBlank() ? now() : instant(q.get("to"), true);
-        Instant since = q.get("from") == null || q.get("from").isBlank() ? until.minus(Duration.ofDays(days)) : instant(q.get("from"), false);
-        if (since.isAfter(until)) throw new OoaException("CR.BAD_INPUT", "The start of the period is after its end");
-        Map<String, Object> m = new LinkedHashMap<>();
-        Map<String, Object> t = db.one("SELECT COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms, " +
-                "SUM(CASE WHEN masked IS NOT NULL AND masked <> '[]' AND masked <> '' THEN 1 ELSE 0 END) AS masked_calls, " +
-                "SUM(CASE WHEN tool_calls IS NOT NULL AND tool_calls <> '[]' THEN 1 ELSE 0 END) AS tool_calls FROM ai_calls WHERE ts >= ? AND ts < ?", since, until);
-        // Phase 4.11c: cost per currency (each connection's prices are in its own currency), in the totals, per model and per agent
-        Map<String, String> currencies = connectionCurrencies();
-        Map<String, Object> totals = new LinkedHashMap<>(t);
-        totals.put("cost", new LinkedHashMap<String, Double>());
-        List<Map<String, Object>> byModel = new ArrayList<>(), byAgent = new ArrayList<>();
-        Map<String, Map<String, Object>> modelRows = new HashMap<>(), agentRows = new HashMap<>();
-        for (Map<String, Object> r : db.query("SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, AVG(latency_ms) AS avg_latency_ms " +
-                "FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY provider, model ORDER BY calls DESC", since, until)) {
-            Map<String, Object> row = new LinkedHashMap<>(r);
-            row.put("cost", new LinkedHashMap<String, Double>());
-            byModel.add(row);
-            modelRows.put(r.get("provider") + "\u0000" + r.get("model"), row);
-        }
-        for (Map<String, Object> r : db.query("SELECT bot_path, COUNT(*) AS calls, SUM(input_tokens) + SUM(output_tokens) AS tokens FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY bot_path ORDER BY calls DESC LIMIT 20", since, until)) {
-            Map<String, Object> row = new LinkedHashMap<>(r);
-            row.put("cost", new LinkedHashMap<String, Double>());
-            byAgent.add(row);
-            agentRows.put(String.valueOf(r.get("bot_path")), row);
-        }
-        for (Map<String, Object> r : db.query("SELECT provider, model, bot_path, connection, SUM(cost) AS c FROM ai_calls WHERE ts >= ? AND ts < ? AND cost IS NOT NULL " +
-                "GROUP BY provider, model, bot_path, connection", since, until)) {
-            addCost(totals, currencies, r.get("connection"), r.get("c"));
-            Map<String, Object> mr = modelRows.get(r.get("provider") + "\u0000" + r.get("model")), ar = agentRows.get(String.valueOf(r.get("bot_path")));
-            if (mr != null) addCost(mr, currencies, r.get("connection"), r.get("c"));
-            if (ar != null) addCost(ar, currencies, r.get("connection"), r.get("c"));
-        }
-        m.put("totals", totals);
-        m.put("by_model", byModel);
-        m.put("by_agent", byAgent);
-        m.put("by_user", db.query("SELECT requested_by, COUNT(*) AS calls FROM ai_calls WHERE ts >= ? AND ts < ? GROUP BY requested_by ORDER BY calls DESC LIMIT 20", since, until));
-        List<Map<String, Object>> recent = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT id, run_id, bot_path, requested_by, ts, purpose, provider, model, connection, input_tokens, output_tokens, latency_ms, masked, tool_calls, prompt_sha256, cost, step_id " +
-                "FROM ai_calls WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT 200", since, until)) {
-            Map<String, Object> row = new LinkedHashMap<>(r);
-            if (r.get("cost") instanceof Number cost) {
-                row.put("cost", cost.doubleValue());
-                row.put("currency", r.get("connection") == null ? "" : currencies.getOrDefault(String.valueOf(r.get("connection")), ""));
-            }
-            recent.add(row);
-        }
-        m.put("recent", recent);
-        m.put("days", days);
-        m.put("from", since.toString());
-        m.put("to", until.toString());
-        return m;
-    }
+    /** AI calls over a period: from and to (ISO times or dates), or the last days (30, at most 365) up to now (monitor review: AiGovernance). */
+    public Map<String, Object> aiGovernance(User by, Map<String, String> q) { return governance.overview(by, q); }
 
     /** Run review Q12: text for LIKE '%…%' ESCAPE '!', lower case, with %, _ and [ taken as written. */
     static String likeAny(String text) {
@@ -2263,6 +2160,7 @@ public final class Platform {
                 for (Map<String, Object> old : db.query("SELECT id FROM ai_calls WHERE ts < ?", now().minus(Duration.ofDays(aiDays))))
                     try { java.nio.file.Files.deleteIfExists(dir.resolve(old.get("id") + ".json")); } catch (java.io.IOException ignored) { }
         }
+        governance.purgeContent();   // monitor review AG3: prompts and answers kept by full logging have their own time
         if (aiDays > 0) { int n = db.update("DELETE FROM ai_calls WHERE ts < ?", now().minus(Duration.ofDays(aiDays))); if (n > 0) cr.audit.record("system", "ai.calls_purged", "ai", null, Map.of("removed", n, "days", aiDays), "ok", null); }
         if (itemDays > 0) { int n = db.update("DELETE FROM queue_items WHERE status IN ('success', 'failed') AND finished < ?", now().minus(Duration.ofDays(itemDays))); if (n > 0) cr.audit.record("system", "queue.items_purged", "queue", null, Map.of("removed", n, "days", itemDays), "ok", null); }
         int usageDays = intSetting("runner_usage_retention_days");
@@ -2287,7 +2185,9 @@ public final class Platform {
         if (runDays > 0) {
             Instant cut = now().minus(Duration.ofDays(runDays));
             events += db.update("DELETE FROM run_events WHERE run_id IN (SELECT id FROM runs WHERE finished < ? AND status IN ('success', 'failed', 'stopped'))", cut);
+            governance.purgeContentOfRuns(cut);   // monitor review AG3: the prompts and answers of these runs' AI calls go with them
             runs = db.update("DELETE FROM runs WHERE finished < ? AND status IN ('success', 'failed', 'stopped')", cut);
+            cr.figures.rollup.forgetBefore(cut);   // monitor review X1: the figures stay those of the run lists
             // ended waits of long-running agents (G36) go with them; a suspended run's wait is never removed
             db.update("DELETE FROM run_waits WHERE status <> 'waiting' AND finished < ?", cut);
         }

@@ -15,7 +15,8 @@ import java.util.*;
  * Prompt skills page. It shows the model connections ready for this person and how much of each connection's monthly
  * token budget is used (a warning from 80%), the skills and knowledge bases there are, this month's AI calls, tokens
  * and cost, the data rules in force (how long AI calls are kept, masking), and the month's use by person and by
- * folder. People who may read the Audit Trail (audit.view) see everyone's use; others see their own.
+ * folder. People who may read the Audit Trail (audit.view) see the use of
+ * everyone's agents in the folders they may see; others see their own.
  * Read only: it reads the kernel's ai_calls and model_connections tables and this module's own tables.
  */
 public final class AiOverview {
@@ -54,25 +55,27 @@ public final class AiOverview {
         out.put("skills", count("SELECT COUNT(*) AS n FROM prompt_skills"));
         out.put("knowledge_bases", ctx.can(u, "repo.view") ? knowledge.list(u).size() : 0);
 
-        // this month's calls; B40 by person and by folder
-        long calls = 0, tokens = 0;
-        BigDecimal cost = BigDecimal.ZERO;
-        Map<String, long[]> byPerson = new TreeMap<>(), byFolder = new TreeMap<>();
-        Map<String, BigDecimal> costPerson = new HashMap<>(), costFolder = new HashMap<>();
-        for (Map<String, Object> r : db.query("SELECT requested_by, bot_path, input_tokens, output_tokens, cost FROM ai_calls WHERE ts >= ?", from)) {
+        // this month's calls; B40 by person and by folder. Everyone's use is only that of agents in folders the person may
+        // see (as in AI governance), their own always; amounts in different currencies are never added together
+        List<Object> p = new ArrayList<>(List.of(from));
+        String where = "ts >= ?";
+        String scope = everyone ? ctx.folderScope(u, "view", "bot_path", p) : null;
+        if (!everyone) { where = where + " AND requested_by = ?"; p.add(u.username()); }
+        else if (scope != null) { where = where + " AND ((run_id IS NOT NULL AND " + scope + ") OR requested_by = ?)"; p.add(u.username()); }
+        Use month = new Use();
+        Map<String, Use> byPerson = new TreeMap<>(), byFolder = new TreeMap<>();
+        for (Map<String, Object> r : db.query("SELECT requested_by, bot_path, currency, COUNT(*) AS n, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS t, SUM(cost) AS c "
+                + "FROM ai_calls WHERE " + where + " GROUP BY requested_by, bot_path, currency", p.toArray())) {
             String who = r.get("requested_by") == null ? "" : String.valueOf(r.get("requested_by"));
-            if (!everyone && !u.username().equals(who)) continue;
-            long t = num(r.get("input_tokens")) + num(r.get("output_tokens"));
-            BigDecimal c = r.get("cost") instanceof BigDecimal b ? b : r.get("cost") instanceof Number n ? BigDecimal.valueOf(n.doubleValue()) : BigDecimal.ZERO;
-            calls++; tokens += t; cost = cost.add(c);
             String path = r.get("bot_path") == null ? "" : String.valueOf(r.get("bot_path"));
             String folder = path.contains("/") ? path.substring(0, path.indexOf('/')) : path.isEmpty() || !path.endsWith(".bot") && !path.contains(".") ? "(not from an agent)" : "(top folder)";
-            add(byPerson, costPerson, who.isEmpty() ? "(system)" : who, t, c);
-            add(byFolder, costFolder, folder, t, c);
+            month.add(r);
+            byPerson.computeIfAbsent(who.isEmpty() ? "(system)" : who, k -> new Use()).add(r);
+            byFolder.computeIfAbsent(folder, k -> new Use()).add(r);
         }
-        out.put("month", Map.of("from", from.toString(), "calls", calls, "tokens", tokens, "cost", cost));
-        out.put("by_person", rows(byPerson, costPerson, "person"));
-        out.put("by_folder", rows(byFolder, costFolder, "folder"));
+        out.put("month", Map.of("from", from.toString(), "calls", month.calls, "tokens", month.tokens, "cost", month.cost));
+        out.put("by_person", rows(byPerson, "person"));
+        out.put("by_folder", rows(byFolder, "folder"));
         out.put("everyone", everyone);
 
         // B35: the data rules in force
@@ -85,15 +88,22 @@ public final class AiOverview {
         return out;
     }
 
-    private static void add(Map<String, long[]> m, Map<String, BigDecimal> c, String key, long tokens, BigDecimal cost) {
-        long[] a = m.computeIfAbsent(key, k -> new long[2]);
-        a[0]++; a[1] += tokens;
-        c.merge(key, cost, BigDecimal::add);
+    /** Calls, tokens and the cost per currency ("" when the connection names none). */
+    private static final class Use {
+        long calls, tokens;
+        final Map<String, BigDecimal> cost = new TreeMap<>();
+
+        void add(Map<String, Object> r) {
+            calls += num(r.get("n"));
+            tokens += num(r.get("t"));
+            if (r.get("c") instanceof Number c)
+                cost.merge(r.get("currency") == null ? "" : String.valueOf(r.get("currency")), c instanceof BigDecimal b ? b : BigDecimal.valueOf(c.doubleValue()), BigDecimal::add);
+        }
     }
 
-    private static List<Map<String, Object>> rows(Map<String, long[]> m, Map<String, BigDecimal> c, String key) {
+    private static List<Map<String, Object>> rows(Map<String, Use> m, String key) {
         List<Map<String, Object>> out = new ArrayList<>();
-        m.forEach((k, a) -> out.add(Map.of(key, k, "calls", a[0], "tokens", a[1], "cost", c.getOrDefault(k, BigDecimal.ZERO))));
+        m.forEach((k, a) -> out.add(Map.of(key, k, "calls", a.calls, "tokens", a.tokens, "cost", a.cost)));
         out.sort(Comparator.comparingLong((Map<String, Object> x) -> -((Number) x.get("tokens")).longValue()));
         return out.size() > 50 ? out.subList(0, 50) : out;
     }

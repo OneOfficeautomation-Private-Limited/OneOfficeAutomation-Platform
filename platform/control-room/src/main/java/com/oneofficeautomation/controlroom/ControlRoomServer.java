@@ -746,7 +746,14 @@ public final class ControlRoomServer {
                 }
                 else notFound(ex);
             }
-            case "governance" -> sendJson(ex, 200, cr.platform.aiGovernance(u, q));
+            // monitor review AG1-AG9: figures, the paged calls list, the CSV export (audit.export) and a call's logged prompt and answer (ai_prompts.view)
+            case "governance" -> {
+                if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, cr.platform.governance.overview(u, q));
+                else if (m.equals("GET") && route.equals("governance/calls")) sendJson(ex, 200, cr.platform.governance.calls(u, q));
+                else if (m.equals("GET") && route.equals("governance/export")) sendText(ex, 200, "text/csv; charset=utf-8", cr.platform.governance.csv(u, q, ip), "ai-calls.csv");
+                else if (m.equals("GET") && seg.length == 4 && seg[1].equals("calls") && seg[3].equals("content")) sendJson(ex, 200, cr.platform.governance.content(u, seg[2], ip));
+                else notFound(ex);
+            }
             // model aliases of the AI gateway (4.0): the names services ask for, mapped to Model connections and fallbacks
             case "ai" -> {
                 // with this month's use per alias and the default connection (Model names, 1 Dec 2026)

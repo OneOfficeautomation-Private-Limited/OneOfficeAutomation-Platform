@@ -8,7 +8,7 @@ import { Policies } from "./Policies";
 export const ui: UiModulePages = {
   pages: {
     "policies": (p) => <Policies api={p.api} user={p.user} onNotice={p.onNotice} />,
-    "governance": (p) => <Governance api={p.api} onNotice={p.onNotice} />,
-    "ai-agents": (p) => <AiAgentsPage api={p.api} />,
+    "governance": (p) => <Governance api={p.api} onNotice={p.onNotice} permissions={p.user.permissions} />,
+    "ai-agents": (p) => <AiAgentsPage api={p.api} onNotice={p.onNotice} permissions={p.user.permissions} />,
   },
 };

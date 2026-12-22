@@ -32,7 +32,13 @@ function useTab(page: string, tabs: Tab[]) {
   const [asked, setAsked] = useState(tabInAddress);
   useEffect(() => { const on = () => setAsked(tabInAddress()); addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   const tab = (tabs.find((t) => t.id === asked) ?? tabs[0])?.id;
-  return [tab, (id: string) => { location.hash = "/" + page + "?tab=" + id; }] as const;
+  return [tab, (id: string) => {
+    // Agents and Trends show the same runs: the period and filters stay when changing between them
+    const same = page === "operations" && ["agents", "trends"].includes(tab ?? "") && ["agents", "trends"].includes(id);
+    const q = new URLSearchParams(same ? location.hash.split("?")[1] ?? "" : "");
+    q.set("tab", id);
+    location.hash = "/" + page + "?" + q;
+  }] as const;
 }
 
 function TabStrip({ label, tabs, current, onTab, extra }: { label: string; tabs: Tab[]; current?: string; onTab: (id: string) => void; extra?: ReactNode }) {

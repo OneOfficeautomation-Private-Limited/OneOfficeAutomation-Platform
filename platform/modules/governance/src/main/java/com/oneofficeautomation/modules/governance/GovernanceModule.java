@@ -46,6 +46,7 @@ public final class GovernanceModule implements CommandCenterModule {
         ctx.provide(ProductionApproval.class, approvals);
         AiAgents aiAgents = new AiAgents(ctx);
         ctx.provide(AiAgents.class, aiAgents);
+        ctx.onPathMoved(aiAgents::pathMoved);   // a moved agent stays in Monitor > AI agents
 
         // check-in: the folder's rules may block it; the new version's report is stored against today's policy
         ctx.checkinListener(new ModuleContext.CheckinListener() {
@@ -85,8 +86,10 @@ public final class GovernanceModule implements CommandCenterModule {
 
         // Monitor > AI agents (Phase 4.13): GET /api/ai-agents (?days), and one agent with ?path
         ctx.route("ai-agents", (ex, u, m, route, ip) -> {
-            if (!m.equals("GET") || !route.isEmpty()) throw ModuleContext.notFound("The route /api/ai-agents/" + route);
             Map<String, String> q = ctx.query(ex);
+            // monitor review AG8: the list as CSV (audit.export)
+            if (m.equals("GET") && route.equals("export")) { ctx.sendFile(ex, aiAgents.csv(u, q, ip).getBytes(StandardCharsets.UTF_8), "text/csv; charset=utf-8", "ai-agents.csv"); return; }
+            if (!m.equals("GET") || !route.isEmpty()) throw ModuleContext.notFound("The route /api/ai-agents/" + route);
             ctx.sendJson(ex, 200, q.get("path") != null ? aiAgents.agent(u, q.get("path"), q) : aiAgents.overview(u, q));
         });
 

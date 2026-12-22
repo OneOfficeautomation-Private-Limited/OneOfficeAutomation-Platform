@@ -76,6 +76,11 @@ const SECTIONS: Section[] = [
       { key: "notification_waiting_run_minutes", label: "Run waiting for a runner: say it after", hint: "0 = off.", unit: "minutes", kind: "number", min: 0, max: 10080 },
       { key: "notification_schedule_late_minutes", label: "Schedule did not start: say it after", hint: "0 = off.", unit: "minutes", kind: "number", min: 0, max: 10080 },
       { key: "notification_queue_overdue", label: "Queue items overdue", hint: "Items waiting longer than their queue's time limit; once a day per queue.", kind: "check" }] },
+    // monitor review AL5 and BU1 (22 Dec 2026)
+    { title: "Alerts and dashboard e-mails", settings: [
+      { key: "alert_clear_after_checks", label: "Clear an alert after", hint: "Clean checks in a row (one a minute) before an alert on a state clears.", unit: "checks", kind: "number", min: 1, max: 60 },
+      { key: "alert_min_open_minutes", label: "Keep alerts open at least", hint: "0 = no minimum.", unit: "minutes", kind: "number", min: 0, max: 10080 },
+      { key: "dashboard_mail_domains", label: "Dashboard e-mails to outside addresses", hint: "Domains allowed, separated by commas. Empty: only people with an account.", kind: "text", placeholder: "example.com, partner.example" }] },
     { title: "This environment", settings: [
       { key: "environment_label", label: "Environment name", hint: "Shown in the top bar and on the sign-in page. Empty: none.", kind: "text", placeholder: "Production" },
       { key: "environment_colour", label: "Environment colour", kind: "select", options: [["blue", "Blue"], ["green", "Green"], ["amber", "Amber"], ["red", "Red"], ["grey", "Grey"]] },
@@ -324,6 +329,7 @@ const SECTIONS: Section[] = [
       { key: "audit_retention_days", label: "Keep audit entries for", hint: "At least 90; 0 = always. Older ones are archived first.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "ai_call_retention_days", label: "Keep AI call records for", hint: "0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "ai_feedback_retention_days", label: "Keep feedback on AI answers for", hint: "365 at first; 0 = always.", unit: "days", kind: "number", min: 0, max: 36500 },
+      { key: "ai_content_retention_days", label: "Keep logged prompts and answers for", hint: "With full AI logging on. 30 at first; 0 = as long as the call record.", unit: "days", kind: "number", min: 0, max: 36500 },
       { key: "ai_enabled", label: "AI in agents", hint: "Off: every AI step fails with AI.DISABLED.", kind: "check" },
       { key: "ai_log_content", label: "Keep AI prompts and answers", hint: "Off: only the model, tokens and time are kept. On: also the prompt and answer, masked.", kind: "check" },
       { key: "ai_model_hosts", label: "Model hosts", hint: "Hosts model connections may send keys and prompts to, separated by commas (*.example.com covers its sub-hosts). Empty: any.", kind: "text", placeholder: "api.openai.com, *.openai.azure.com" },
