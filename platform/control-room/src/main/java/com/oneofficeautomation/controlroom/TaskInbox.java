@@ -1,5 +1,6 @@
 package com.oneofficeautomation.controlroom;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
 import com.oneofficeautomation.sdk.JsonLite;
@@ -154,7 +155,8 @@ public final class TaskInbox {
         String s = sort == null ? "" : sort;
         boolean desc = s.startsWith("-");
         String col = TASK_SORT.get(desc ? s.substring(1) : s);
-        String order = col != null ? col + (desc ? " DESC" : "") + ", created, id"
+        // a column is named once: SQL Server refuses the same one twice
+        String order = col != null ? col + (desc ? " DESC" : "") + (col.equals("created") ? ", id" : ", created, id")
                 : st.equals("open") ? "COALESCE(due, created), created, id" : "COALESCE(completed, created) DESC, id";
         String where = mineSql + " ORDER BY " + order + page(n, from);   // placeholders, a sort from TASK_SORT and numbers only
         List<Map<String, Object>> rows = st.equals("open")
@@ -352,7 +354,7 @@ public final class TaskInbox {
             m.put("detail", d instanceof Map<?, ?> ? d : Map.of());
             out.add(m);
         }
-        out.sort(Comparator.comparing(m -> String.valueOf(m.get("at"))));
+        out.sort(Times.by("at"));
         return out;
     }
 
