@@ -229,7 +229,9 @@ public final class TriggerPollers {
                 default -> throw new OoaException("CR.BAD_TRIGGER", "Trigger " + id + " is not polled by One CommandCenter", "Use Check now only on triggers One CommandCenter checks itself.");
             };
         } catch (IOException | RuntimeException e) {
-            String msg = e instanceof IOException ? e.getMessage() : e instanceof OoaException ? e.getMessage() : e.toString();
+            String msg = e instanceof OoaException ? e.getMessage() : e instanceof java.net.http.HttpTimeoutException ? "The address did not answer in time"
+                    : e instanceof java.net.ConnectException || e instanceof java.nio.channels.UnresolvedAddressException ? "The address could not be reached" + (e.getMessage() == null ? "" : ": " + e.getMessage())
+                    : e instanceof IOException && e.getMessage() != null ? e.getMessage() : e.toString();
             cr.db.update("UPDATE triggers SET last_error = ? WHERE id = ?", clip(msg), id);
             return Map.of("fired", 0, "error", String.valueOf(msg));
         }

@@ -99,6 +99,7 @@ public final class Audit {
      * as a whole, as before).
      */
     public synchronized void record(String actor, String action, String objectType, String objectId, Object details, String result, String ip) {
+        if (db.afterSave(() -> record(actor, action, objectType, objectId, details, result, ip))) return;
         boolean outer = db.inTransaction();
         if (!lockRowReady && !outer) ensureLockRow();
         for (int attempt = 1; ; attempt++) {

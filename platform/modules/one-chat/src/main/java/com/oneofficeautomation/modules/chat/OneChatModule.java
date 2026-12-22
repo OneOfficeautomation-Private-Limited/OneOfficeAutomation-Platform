@@ -114,13 +114,13 @@ public final class OneChatModule implements CommandCenterModule {
                     throw new OoaException("CR.BAD_INPUT", "The message is too long (at most " + String.format(java.util.Locale.ROOT, "%,d", Conversation.MAX_MESSAGE) + " characters)", "Shorten the message.");
                 Conversation.Answer bound = answer(b);
                 if (!viaService) {
-                    ctx.sendJson(ex, 200, chat.message(u, (String) b.get("session_id"), text, (String) b.get("lang"), bound, ip));
+                    ctx.sendJson(ex, 200, chat.message(u, b.get("session_id") instanceof String s0 && !s0.isBlank() ? s0 : null, text, b.get("lang") instanceof String l0 ? l0 : null, bound, ip));
                     return;
                 }
                 String answerIn = chat.settings().language(u, "chat");
                 String sid = b.get("session_id") instanceof String x && !x.isBlank() ? x : null;
                 try {
-                    ctx.sendJson(ex, 200, service.message(u, sid, text, answerIn != null ? answerIn : (String) b.get("lang"), ip));
+                    ctx.sendJson(ex, 200, service.message(u, sid, text, answerIn != null ? answerIn : b.get("lang") instanceof String l1 ? l1 : null, ip));
                 } catch (OoaException e) {
                     // S6: the service cannot answer now; the built-in engine answers, with a notice (never silently).
                     // Run review C4: one built-in chat per service chat, so the conversation carries on while the service is down

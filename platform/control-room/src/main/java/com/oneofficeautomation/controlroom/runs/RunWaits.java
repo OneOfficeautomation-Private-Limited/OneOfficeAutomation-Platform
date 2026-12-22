@@ -85,6 +85,7 @@ public final class RunWaits {
         for (String p : assignee.split(",")) {
             String t = p.trim();
             if (!t.startsWith("user:") && !t.startsWith("role:")) throw new OoaException("CR.BAD_INPUT", "Assign the task to user:NAME or role:NAME, not " + t);
+            if (!t.equals("role:*")) cr.teams.checkPrincipal(t);   // a task for nobody would wait for ever
             people.add(t);
         }
         Map<String, Object> form = a.get("form") instanceof Map<?, ?> f ? (Map<String, Object>) f : null;

@@ -2,12 +2,18 @@ import "./consoleApi";
 import { useCallback, useEffect, useState } from "react";
 import type { CrApi } from "../../api/cr";
 import type { AppInfo, MyAppsPage } from "./consoleApi";
-import { Button, FilterSummary, PageError, Pager, Select, TextInput, addressQuery, chipsOf, setAddressKeys, useListState, useRowsPerPage } from "../../components";
+import { Button, FilterSummary, HelpButton, type HelpTopic, PageError, Pager, Select, TextInput, addressQuery, chipsOf, setAddressKeys, useListState, useRowsPerPage } from "../../components";
 import { RefreshButton, rowClick, when } from "../../console/ListParts";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 import { PageIntro } from "../../shell/PageIntro";
 import { AppView } from "./Apps";
 import { AppSubmissionsList } from "./AppSubmissions";
+
+const HELP: HelpTopic = { title: "My apps", about: "The apps shared with you. Open one to fill it in, press its buttons and see its results.",
+  items: [
+    { name: "Views", text: "All your apps, your favourites, the ones you opened lately, and My submissions: what you sent from each app and what came of it." },
+    { name: "Star", text: "Keeps an app under Favourites." },
+  ] };
 
 /**
  * Run > My apps (A16): the apps shared with the person, for people who use apps but do not make them. Only live apps
@@ -62,7 +68,7 @@ export function MyApps({ api }: { api: CrApi }) {
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-myapps-title">
       <header className="cc-list-head">
-        <PageTitle id="cc-myapps-title" name="My apps" /><PageIntro k="page:my-apps" />
+        <PageTitle id="cc-myapps-title" name="My apps" /><HelpButton topic={HELP} /><PageIntro k="page:my-apps" />
         {counts && <span className="cc-list-count">{counts.all + (counts.all === 1 ? " app" : " apps")}</span>}
         <span className="ov-fill" />
       </header><PageTabs />

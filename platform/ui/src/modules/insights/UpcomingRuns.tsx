@@ -109,7 +109,7 @@ export function UpcomingRuns({ api, user, onNotice }: { api: CrApi; user?: CrUse
       <header className="cc-list-head">
         <PageTitle id="cc-up-title" name="Upcoming runs" />
         <HelpButton topic={HELP} /><PageIntro k="page:upcoming" />
-        {data && <span className="cc-list-count">{data.total}{data.more ? "+" : ""} run{data.total === 1 ? "" : "s"} {rangeLabel(range).toLowerCase()}{clashes ? " · " + clashes + " at the same time on one runner" : ""}</span>}
+        {data && <span className="cc-list-count">{data.total}{data.more ? "+" : ""} run{data.total === 1 ? "" : "s"} {rangeLabel(range).replace(/^(Next|Today|Tomorrow|Any|This|Last)/, (x) => x.toLowerCase())}{clashes ? " · " + clashes + " at the same time on one runner" : ""}</span>}
         <span className="ov-fill" />
         <a className="ui-btn ui-btn-secondary cc-btn-link" href="#/schedules?view=timeline">Timeline</a>
       </header><PageTabs />

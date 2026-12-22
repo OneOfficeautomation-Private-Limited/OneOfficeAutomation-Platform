@@ -104,7 +104,7 @@ describe("One Chat page", () => {
     expect((screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement).value).toBe("");
   });
 
-  it("asks before running: Yes sends yes, and a started run offers Agent Runs", async () => {
+  it("asks before running: Yes sends yes, and a started run offers Agent activity", async () => {
     let opened = 0;
     const s = server([{ body: { session_id: "s1", reply: "Run Post invoices for Acme?", kind: "confirm" } },
       { body: { session_id: "s1", reply: "Started.", kind: "started", run_id: "r1" } }]);
@@ -114,7 +114,7 @@ describe("One Chat page", () => {
     await screen.findByText("Started.");
     expect(s.calls[1].body).toMatchObject({ message: "yes", session_id: "s1" });
     expect(screen.queryByRole("button", { name: "Yes, run it" })).toBeNull();   // only on the latest question
-    fireEvent.click(screen.getByRole("button", { name: "Open Agent Runs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Agent activity" }));
     expect(opened).toBe(1);
   });
 
@@ -158,7 +158,7 @@ describe("One Chat page", () => {
     expect(within(answer).getByText("Raise the run time limit.")).toBeTruthy();
     expect(within(within(answer).getByRole("group", { name: "AI-written explanation" })).getByText("The portal was slow for r1.")).toBeTruthy();
     expect(s.calls.find((c) => c.url === "/api/runs/r1/explain")?.method).toBe("POST");
-    expect(screen.getAllByRole("button", { name: "Open Agent Runs" })).toHaveLength(2);   // on the started and the failed message
+    expect(screen.getAllByRole("button", { name: "Open Agent activity" })).toHaveLength(2);   // on the started and the failed message
   });
 
   it("my failed runs gives one Why did it fail? button per run (Phase 4.12)", async () => {
@@ -169,7 +169,7 @@ describe("One Chat page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Why did it fail? (run_8)" }));
     expect(await screen.findByText("The portal was slow for run_8.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Why did it fail? (run_9)" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Open Agent Runs" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Agent activity" })).toBeNull();
   });
 
   it("an answer takes thumbs, kept with the question that asked (Phase 4.13)", async () => {
