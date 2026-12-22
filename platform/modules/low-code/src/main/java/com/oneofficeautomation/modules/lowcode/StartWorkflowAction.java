@@ -36,6 +36,7 @@ final class StartWorkflowAction implements AppAction {
         if (starter == null) throw new OoaException("APP.UNAVAILABLE", "Workflows are not running on this One CommandCenter", "An administrator switches on the workflow module in Manage > Modules, or remove this action from the app.");
         c.require("runs.start", "start workflows from apps");
         String path = c.text("workflow");
+        c.ctx().requirePathAccess(c.publisher().username(), c.publisher().role(), path, "run", "start workflows from apps");   // run review M2
         if (c.limit() != null) c.ctx().requirePathAccess(c.limit().username(), c.limit().role(), path, "run", "start workflows from apps");
         Map<String, Object> data = new LinkedHashMap<>(c.action().get("data") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of());
         data.values().removeIf(Objects::isNull);

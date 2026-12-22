@@ -89,7 +89,7 @@ export type RunFailureGroup = { key: string; code?: string; message?: string; ru
 /** Run review R10/X7: where a run came from (a schedule, trigger or work queue, and the queue item it worked). */
 export type RunSource = { kind?: string; id?: string; name?: string; gone?: boolean; queue_item?: { id: string; queue_id: string; reference?: string | null; status: string } };
 export type Run = { id: string; bot_path: string; version?: number; device_id?: string; device_name?: string | null; status: string;
-  requested_by?: string; run_as?: string | null; run_mode?: string; source?: string; created?: string; started?: string | null; finished?: string | null;
+  requested_by?: string; on_behalf_of?: string | null; run_as?: string | null; run_mode?: string; source?: string; created?: string; started?: string | null; finished?: string | null;
   duration_ms?: number | null; error?: string | null; pause_requested?: boolean; cancel_requested?: boolean; steps?: number | null;
   /** Run review R10/X7: read with one run. */ source_link?: RunSource;
   /** Run review R19: the pool it was sent to (a run with no runner yet waits for one of it). */ pool_id?: string | null;
@@ -456,13 +456,15 @@ export class CrApi {
   async studio() { return !!(await this.call<{ studio?: string }>("GET", "health")).studio; }
   /** The optional modules installed, each filling a page of the menu. */
   async plugins() { return (await this.call<{ plugins?: ConsolePlugin[] }>("GET", "plugins")).plugins ?? []; }
-  /** Runs: filter=active (queued, running), progress (those and runs waiting for a person) or history (finished), with status (also waiting_person),
-   * bot, device, user, source, kind (attended, unattended, headless, serverless), healed=1, q, from, to, limit, offset. */
+  /** Run review R7b: a token that changes when a run the person may see changes (Agent activity reads its list again then). */
+  runChanges() { return this.call<{ token: string }>("GET", "runs/changes"); }
   /** Run review R7: the figures on top of Agent activity in one call (kept a few seconds by the server). */
   runSummary() {
     return this.call<{ running: number; queued: number; failed: number; succeeded: number; ended: number; completed: number; waiting_person: number; suspended: number;
       schedules_on?: number; next?: { id: string; name: string; bot_path: string; next_run: string } }>("GET", "runs/summary");
   }
+  /** Runs: filter=active (queued, running), progress (those and runs waiting for a person) or history (finished), with status (also waiting_person),
+   * bot, device, user, source, kind (attended, unattended, headless, serverless), healed=1, q, from, to, limit, offset. */
   runs(params: Record<string, string>) { return this.call<{ runs: Run[]; total: number }>("GET", "runs?" + new URLSearchParams(params).toString()); }
   /** Run review R10: the failed runs a list's filters find, grouped by error. */
   runFailures(params: Record<string, string>) { return this.call<{ groups: RunFailureGroup[]; read: number; more: boolean }>("GET", "runs/failures?" + new URLSearchParams(params).toString()); }
@@ -521,6 +523,8 @@ export class CrApi {
   userDetail(id: string) { return this.call<CrPerson & { further_roles: string[]; teams?: { name: string; team_role?: string }[]; default_device?: string | null }>("GET", "users/" + encodeURIComponent(id)); }
   /** Creates a user; the temporary password is shown once, and they choose their own at the first sign-in. */
   createUser(username: string, displayName: string, role: string) { return this.call<{ username: string; temporary_password: string }>("POST", "users", { username, display_name: displayName, role }); }
+  /** Run review part 2 (A7, M7): what stops working while this person is disabled (schedules, triggers, Agent APIs, apps...). */
+  userOwns(id: string) { return this.call<{ owns: string[] }>("GET", "users/" + encodeURIComponent(id) + "/owns"); }
   async updateUser(id: string, changes: Partial<{ role: string; enabled: boolean; display_name: string; first_name: string; last_name: string; description: string; email: string; further_roles: string[] }>) {
     await this.call("PATCH", "users/" + encodeURIComponent(id), changes);
   }
@@ -637,6 +641,16 @@ export class CrApi {
   async completeTask(id: string, outcome: string, answers: Record<string, unknown>, comment: string) { await this.call("POST", "tasks/" + encodeURIComponent(id) + "/complete", { outcome, answers, comment }); }
   // ---- Schedules and holiday calendars ----
   async schedules() { return (await this.call<{ schedules?: Schedule[] }>("GET", "schedules")).schedules ?? []; }
+  /** Run review X5b: one page of schedules searched, filtered and sorted on the server (no total: an older server sent them all). */
+  schedulesPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ schedules?: Schedule[]; total?: number; all?: number; enabled?: number; facets?: { agents: string[]; places: string[]; owners: string[] } }>("GET", "schedules?" + new URLSearchParams(q));
+  }
+  /** Run review X5b: one page of triggers searched, filtered and sorted on the server. */
+  triggersPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ triggers?: Trigger[]; total?: number; all?: number; listening?: number; errors?: number; kinds?: string[] }>("GET", "triggers?" + new URLSearchParams(q));
+  }
   createSchedule(b: Record<string, unknown>) { return this.call<{ id: string; next_run?: string }>("POST", "schedules", b); }
   async updateSchedule(id: string, b: Record<string, unknown>) { await this.call("PUT", "schedules/" + encodeURIComponent(id), b); }
   async setScheduleEnabled(id: string, enabled: boolean) { await this.call("PATCH", "schedules/" + encodeURIComponent(id), { enabled }); }

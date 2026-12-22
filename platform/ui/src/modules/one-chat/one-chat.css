@@ -53,6 +53,18 @@
 .cc-chat-history { margin: 0 0 8px; padding: 8px 12px; background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 6px; max-width: 720px; }
 .cc-chat-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .cc-chat-history .cc-link[aria-current="true"] { font-weight: 700; }
+/* run review C9/C7: Your chats searched and paged on the server; each chat with Delete, confirmed first */
+.cc-chat-history li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.cc-chat-history-meta { color: var(--ui-text); font-size: 12.5px; }
+.cc-chat-history-delete { margin-left: auto; font-size: 12.5px; }
+.cc-chat-history-find { display: flex; gap: 8px; margin: 0 0 8px; }
+.cc-chat-history-find .ui-input { flex: 1; max-width: 360px; }
+.cc-chat-history-none { margin: 0; color: var(--ui-text); }
+.cc-chat-history-error { margin: 0 0 6px; color: var(--ui-error-text); font-weight: 600; }
+.cc-chat-history-pager { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; color: var(--ui-text); }
+.cc-chat-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; padding: 8px 12px; max-width: 720px; border: 1px solid #f0c674;
+  border-radius: 6px; background: #fff4dc; color: #14233d; }
+.cc-chat-confirm span { flex: 1 1 280px; }
 
 /* Settings > AI assistants > One Chat (S5): the engine and the OneChat service's state, one line under the tab's note */
 .cc-oc-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 16px; padding: 6px 10px; border: 1px solid var(--ui-border);

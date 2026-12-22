@@ -243,13 +243,16 @@ const SECTIONS: Section[] = [
         { title: "Memory, limits and privacy", settings: [
           { key: "chat_memory", label: "Memory", hint: "What the model is given besides the current message.", kind: "select",
             options: [["chat", "This chat only"], ["off", "Off: only the current message"], ["across", "Across chats: also what people ask it to remember"]] },
-          { key: "chat_keep_hours", label: "Keep chats for", hint: "Unused chats are deleted after this. 1 to 2160 (90 days).", unit: "hours", kind: "number", min: 1, max: 2160 },
+          { key: "chat_keep_hours", label: "Keep chats for", hint: "Unused chats are deleted after this (24 = a day, 168 = a week). 1 to 8760 (a year). The Audit trail keeps what was asked of agents and tools.", unit: "hours", kind: "number", min: 1, max: 8760 },
           { key: "chat_ktokens_per_person", label: "Tokens per person", hint: "0 = only the Model Connection's own budget.", unit: "thousand a month", kind: "number", min: 0, max: 100000 },
           { key: "chat_timeout_seconds", label: "Wait for an answer", hint: "10 to 300. The chat says so when the model takes longer.", unit: "seconds", kind: "number", min: 10, max: 300 },
           { key: "chat_mask_pii", label: "Mask personal data before the model", hint: "Names, e-mail addresses and numbers are hidden from the model and put back in the answer.", kind: "check" }] },
         { title: "Runs and approvals", settings: [
           { key: "chat_runner", label: "Runner or runner pool id", hint: "Where chat runs go. Empty: any online runner.", kind: "text" },
-          { key: "chat_approvers", label: "Who approves high-impact (R3) requests", hint: "user:name and role:name, separated by commas. Never the person who asked.", kind: "text", placeholder: "role:admin" }] }] },
+          { key: "chat_approvers", label: "Who approves high-impact (R3) requests", hint: "user:name and role:name, separated by commas. Never the person who asked.", kind: "text", placeholder: "role:admin" },
+          { key: "chat_approval_hours", label: "Approval requests expire after", hint: "1 to 720. An expired request is closed and the person who asked is told.", unit: "hours", kind: "number", min: 1, max: 720 },
+          { key: "chat_actions_per_hour", label: "Actions per person", hint: "Runs, changes and approval requests started from chat. 0 = no limit.", unit: "an hour", kind: "number", min: 0, max: 1000 },
+          { key: "chat_enabled", label: "One Chat is on", hint: "Off: nobody can chat; approvals already asked for can still be decided. Who may chat is the Use One Chat permission in Roles.", kind: "check" }] }] },
     { id: "mcp", title: "Outside assistants (MCP)", mark: "M", colour: "#0e7490", note: "Copilot, Claude and other assistants connect to /api/mcp as the person, with their API key or a company sign-in token. Their model, instructions and memory are set in the assistant itself.",
       groups: [
         { title: "Connection", settings: [

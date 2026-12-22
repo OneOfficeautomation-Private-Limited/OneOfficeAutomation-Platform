@@ -69,6 +69,7 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "alerts.manage": { area: "Insights", kind: "admin", label: "Manage alert rules" },
   "insights.design": { area: "Insights", kind: "admin", label: "Make and share dashboards" },
   "insights.admin": { area: "Insights", kind: "admin", label: "Set savings and the yearly goal" },
+  "chat.use": { area: "AI", kind: "run", label: "Use One Chat" },
   "skills.view": { area: "AI", kind: "see", label: "See prompt skills" },
   "skills.manage": { area: "AI", kind: "change", label: "Manage own prompt skills" },
   "skills.all": { area: "AI", kind: "admin", label: "Every prompt skill" },

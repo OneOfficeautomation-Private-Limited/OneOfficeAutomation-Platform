@@ -200,8 +200,8 @@ class EnterpriseFeaturesTest {
             assertEquals(200, call(base, "POST", "/api/tasks/" + t2.get("id") + "/complete", Map.of("outcome", "approved", "comment", "OK"), admin).status());
             assertTrue(ControlRoomE2ETest.until(() -> call(base, "GET", "/api/workflows/runs", null, admin).body().contains("\"status\":\"completed\""), 90000),
                     "the workflow runs the agent and completes: " + call(base, "GET", "/api/workflows/runs", null, admin).body());
-            Map<String, Object> done = (Map<String, Object>) ((List<Object>) call(base, "GET", "/api/workflows/runs", null, admin).json().get("runs")).stream()
-                    .filter(r -> wf.equals(((Map<String, Object>) r).get("id"))).findFirst().orElseThrow();
+            // run review part 2 (W2, W3): the list is paged and carries no data; the run's data and history are in its detail, masked
+            Map<String, Object> done = call(base, "GET", "/api/workflows/runs/" + wf, null, admin).json();
             Map<String, Object> wd = (Map<String, Object>) done.get("data");
             assertEquals(true, wd.get("approved"));
             assertEquals(12, ((Number) wd.get("total")).intValue(), "the agent's outputs join the workflow data");
@@ -216,8 +216,7 @@ class EnterpriseFeaturesTest {
             Map<String, Object> a2 = (Map<String, Object>) ((List<Object>) call(base, "GET", "/api/tasks", null, admin).json().get("tasks")).stream()
                     .filter(x -> "approval".equals(((Map<String, Object>) x).get("kind"))).findFirst().orElseThrow();
             call(base, "POST", "/api/tasks/" + a2.get("id") + "/complete", Map.of("outcome", "rejected"), admin);
-            Map<String, Object> rejected = (Map<String, Object>) ((List<Object>) call(base, "GET", "/api/workflows/runs", null, admin).json().get("runs")).stream()
-                    .filter(r -> wf2.equals(((Map<String, Object>) r).get("id"))).findFirst().orElseThrow();
+            Map<String, Object> rejected = call(base, "GET", "/api/workflows/runs/" + wf2, null, admin).json();
             assertEquals("completed", rejected.get("status"));
             assertFalse(String.valueOf(rejected.get("history")).contains("agent_started"), "a rejection ends the workflow before payment");
             assertEquals(1, ((Number) call(base, "GET", "/api/dashboard", null, admin).json().get("open_tasks")).intValue(), "the notification is still waiting to be read");

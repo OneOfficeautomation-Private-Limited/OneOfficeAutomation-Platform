@@ -18,6 +18,15 @@ public interface ChatPlatform {
     /** The agents this person may run now, in a stable order. */
     List<ChatBot> agents(Person p);
 
+    /**
+     * As {@link #agents(Person)}; fresh reads them now rather than from a short-lived cache (run review C8): the yes and an
+     * approval decision always ask fresh. Default: the same list.
+     */
+    default List<ChatBot> agents(Person p, boolean fresh) { return agents(p); }
+
+    /** Refuses ({@link Refused}) when the person has started too many runs or approvals from chat lately (run review C10). Default: no limit. */
+    default void checkActionRate(Person p) { }
+
     /** Whether this person may see their own runs ("what are my runs?"). */
     boolean canViewRuns(Person p);
 
@@ -100,6 +109,9 @@ public interface ChatPlatform {
 
     /** Drops stored chats not used since this time. */
     void deleteSessionsIdleSince(java.time.Instant cutoff);
+
+    /** Deletes one stored chat (run review C7: Delete this chat). Default: refused. */
+    default void deleteSession(String id) { throw new Refused("refused", "This host does not delete chats."); }
 
     /**
      * Remembers that this chat started the run. When the run ends (success, failed or stopped) the host calls

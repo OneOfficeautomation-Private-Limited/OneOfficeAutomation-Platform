@@ -23,7 +23,7 @@ public final class AppUsage {
     /** Presses per app in the last days. */
     static Map<String, Long> usedCounts(Db db, int days) {
         Map<String, Long> out = new HashMap<>();
-        for (Map<String, Object> r : db.query("SELECT object_id, COUNT(*) AS n FROM audit WHERE action = 'app.act' AND object_type = 'app' AND ts >= ? GROUP BY object_id",
+        for (Map<String, Object> r : db.query("SELECT object_id, COUNT(*) AS n FROM audit WHERE action = 'app.act' AND object_type = 'app' AND result = 'ok' AND ts >= ? GROUP BY object_id",
             Instant.now().minus(Duration.ofDays(days)))) out.put(String.valueOf(r.get("object_id")), ((Number) r.get("n")).longValue());
         return out;
     }
@@ -37,7 +37,7 @@ public final class AppUsage {
         List<Map<String, Object>> last = new ArrayList<>();
         String prefix = "app:" + app.get("name") + " for ";
         long total = 0;
-        for (Map<String, Object> r : db.query("SELECT ts, actor, details FROM audit WHERE action = 'app.act' AND object_type = 'app' AND object_id = ? AND ts >= ? ORDER BY ts DESC", appId, from)) {
+        for (Map<String, Object> r : db.query("SELECT ts, actor, details FROM audit WHERE action = 'app.act' AND object_type = 'app' AND object_id = ? AND result = 'ok' AND ts >= ? ORDER BY ts DESC", appId, from)) {
             total++;
             Instant ts = Instant.parse(String.valueOf(r.get("ts")));
             perDay.merge(ts.atZone(ZoneOffset.UTC).toLocalDate().toString(), 1L, Long::sum);

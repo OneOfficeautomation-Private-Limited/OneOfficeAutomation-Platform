@@ -64,7 +64,7 @@ describe("Apps", () => {
     await act(async () => { fireEvent.click(go); });
     expect(await screen.findByText("Refund started for ACME.")).toBeTruthy();
     expect(screen.getByText("RF-77")).toBeTruthy();
-    expect(calls.find((c) => c.url === "/api/apps/app_1/act")!.body).toEqual({ component: "run", fields: { customer: "ACME" } });
+    expect(calls.find((c) => c.url === "/api/apps/app_1/act")!.body).toEqual({ request_id: expect.any(String), component: "run", fields: { customer: "ACME" } });
   });
 
   it("lets app makers make an app from components", async () => {
@@ -413,7 +413,7 @@ describe("Apps", () => {
       expect(within(form).getByLabelText("Note").textContent).toBe("Checked by finance");
       expect(within(form).queryByText(/crm/)).toBeNull();   // a hidden value is not shown
       await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Send" })); });
-      expect(calls.find((c) => c.url === "/api/apps/app_3/act")!.body).toEqual({ component: "send", fields: {
+      expect(calls.find((c) => c.url === "/api/apps/app_3/act")!.body).toEqual({ request_id: expect.any(String), component: "send", fields: {
         qty: "3", price: "2.5", region: "East", tags: ["Urgent", "Gold"], owner: "cara", cust: "Globex", doc: "apps/app_3/2026-12-20/x1-form.pdf" } });
     });
 
@@ -485,7 +485,7 @@ describe("Apps", () => {
       expect(within(form).getByText("Doctor's note is two letters and four digits.")).toBeTruthy();
       fireEvent.change(note, { target: { value: "AB1234" } });
       await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Ask" })); });
-      expect(calls.find((c) => c.url === "/api/apps/app_4/act")!.body).toEqual({ component: "go", fields: { kind: "Sick", days: "3", note: "AB1234" } });
+      expect(calls.find((c) => c.url === "/api/apps/app_4/act")!.body).toEqual({ request_id: expect.any(String), component: "go", fields: { kind: "Sick", days: "3", note: "AB1234" } });
       expect((within(form).getByLabelText("Kind") as HTMLSelectElement).value).toBe("Holiday");   // cleared back to the default
     });
 
@@ -556,7 +556,7 @@ describe("Apps", () => {
       expect(calls.some((c) => c.url === "/api/apps/app_5/act")).toBe(false);
       fireEvent.click(within(form).getByRole("button", { name: "Delete" }));
       await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Yes, delete" })); });
-      expect(calls.filter((c) => c.url === "/api/apps/app_5/act").map((c) => c.body)).toEqual([{ component: "del", fields: { order_id: "A-17" } }]);
+      expect(calls.filter((c) => c.url === "/api/apps/app_5/act").map((c) => c.body)).toEqual([{ request_id: expect.any(String), component: "del", fields: { order_id: "A-17" } }]);
       fireEvent.change(within(form).getByLabelText("Order"), { target: { value: "A-17" } });
       await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Track" })); });
       expect(open).toHaveBeenCalledWith("https://track.acme.example/A-17", "_blank", "noopener,noreferrer");

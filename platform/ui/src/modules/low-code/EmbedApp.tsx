@@ -25,7 +25,8 @@ export class EmbedApi implements AppApi {
   }
 
   app() { return this.call<Awaited<ReturnType<AppApi["app"]>>>("GET", "app"); }
-  appAct(_app: string, component: string, fields: Record<string, unknown>) { return this.call<Awaited<ReturnType<AppApi["appAct"]>>>("POST", "act", { component, fields }); }
+  appAct(_app: string, component: string, fields: Record<string, unknown>, _draft?: boolean, requestId?: string) {
+    return this.call<Awaited<ReturnType<AppApi["appAct"]>>>("POST", "act", { component, fields, ...(requestId ? { request_id: requestId } : {}) }); }
   appRun(_app: string, runId: string) { return this.call<Awaited<ReturnType<AppApi["appRun"]>>>("GET", "runs/" + encodeURIComponent(runId)); }
   async appOptions(_app: string, component: string) { return (await this.call<{ options?: { value: string; label: string }[] }>("GET", "options/" + encodeURIComponent(component))).options ?? []; }
   /** A8: a file for a file field; sent as the request body, its name in the query. */
@@ -41,8 +42,8 @@ export class EmbedApi implements AppApi {
     return this.call<Awaited<ReturnType<AppApi["appRecords"]>>>("GET", "records/" + encodeURIComponent(component) + recordsParams(query));
   }
   /** A11: a row button pressed on one record of a list. */
-  appActRow(_app: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>) {
-    return this.call<Awaited<ReturnType<AppApi["appAct"]>>>("POST", "act", { component, row_button: rowButton, record, fields });
+  appActRow(_app: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>, _draft?: boolean, requestId?: string) {
+    return this.call<Awaited<ReturnType<AppApi["appAct"]>>>("POST", "act", { component, row_button: rowButton, record, fields, ...(requestId ? { request_id: requestId } : {}) });
   }
   /** A11: a list as CSV, when its maker allowed it. */
   async appRecordsCsv(_app: string, component: string, query: RecordsQuery = {}) {

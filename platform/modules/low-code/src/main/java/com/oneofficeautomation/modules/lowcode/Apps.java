@@ -218,11 +218,26 @@ public final class Apps {
         return o;
     }
 
-    /** The publisher as a person with their current role; refused when the account is gone or off. */
+    /** Whose rights the app's buttons use (run review M7): its named owner when one is set, else who published it last. */
+    static String actsAs(Map<String, Object> app) { String o = str(app.get("owner")); return o.isEmpty() ? str(app.get("published_by")) : o; }
+
+    /** The person whose rights the app uses (its owner, or its publisher), with their current role; refused when the account is gone or off. */
     User publisher(Map<String, Object> app) {
-        Map<String, Object> u = db.one("SELECT id, username, role, display_name FROM users WHERE username = ? AND enabled = TRUE", app.get("published_by"));
-        if (u == null) throw new OoaException("APP.PUBLISHER_GONE", "The person who published the app " + app.get("name") + " is no longer active", "Ask an app maker to publish it again.");
+        Map<String, Object> u = db.one("SELECT id, username, role, display_name FROM users WHERE username = ? AND enabled = TRUE", actsAs(app));
+        if (u == null) {
+            if (!str(app.get("owner")).isEmpty()) throw new OoaException("APP.PUBLISHER_GONE", "The owner of the app " + app.get("name") + " (" + app.get("owner") + ") is no longer active",
+                "Ask an app maker to name a new owner for it in Build > Apps (Owner…).");
+            throw new OoaException("APP.PUBLISHER_GONE", "The person who published the app " + app.get("name") + " is no longer active",
+                "Ask an app maker to name an owner for it in Build > Apps (Owner…), or to publish it again.");
+        }
         return new User((String) u.get("id"), (String) u.get("username"), (String) u.get("role"), (String) u.get("display_name"), false);
+    }
+
+    /** The app's actions are checked with the saver's rights and, when someone else owns the app, with the owner's too (M7). */
+    void checkActionsFor(User by, Map<String, Object> app, Map<String, Object> def) {
+        checkActions(by, def);
+        String owner = app == null ? "" : str(app.get("owner"));
+        if (!owner.isEmpty() && !owner.equals(by.username())) checkActions(publisher(app), def);
     }
 
     /** The publisher may do every action in the app: run its agents, change its entities, work its queues. */
@@ -269,7 +284,7 @@ public final class Apps {
 
     // ===================== the apps =====================
 
-    static final String COLS = "id, name, description, definition, draft, audience, may_use, editors, folder, status, version, published_by, created, created_by, updated, updated_by";
+    static final String COLS = "id, name, description, definition, draft, audience, may_use, editors, folder, status, version, published_by, owner, created, created_by, updated, updated_by";
 
     Map<String, Object> app(String id) {
         Map<String, Object> r = db.one("SELECT " + COLS + " FROM apps WHERE id = ?", id);
@@ -305,11 +320,11 @@ public final class Apps {
     /** Shared with the person (or everyone signed in), and published. */
     boolean sharedWith(User by, Map<String, Object> app) { return live(app) && named(by, mayUseOf(app)); }
 
-    /** May use: shared with them, or an app maker (who sees every app, the drafts they may change too). */
-    boolean mayUse(User by, Map<String, Object> app) {
-        if (mayEdit(by, app)) return true;
-        return live(app) && (named(by, mayUseOf(app)) || ctx.can(by, "apps.manage"));
-    }
+    /**
+     * May use: shared with them, or they may change the app (its drafts too). Run review M1: the right to make apps alone
+     * no longer opens every live app, whose buttons act with someone else's rights.
+     */
+    boolean mayUse(User by, Map<String, Object> app) { return mayEdit(by, app) || sharedWith(by, app); }
 
     void requireUse(User by, Map<String, Object> app) {
         if (!mayUse(by, app)) throw new OoaException("CR.FORBIDDEN", "This app is not shared with you", "Ask the app's owner to share it with you.");
@@ -320,8 +335,16 @@ public final class Apps {
         if (!mayEdit(by, app)) throw new OoaException("CR.FORBIDDEN", "You may not change the app " + app.get("name"), "Ask one of the people who may change it to add you.");
     }
 
-    private Map<String, Object> row(User by, Map<String, Object> r, boolean full, boolean draft) {
+    private Map<String, Object> row(User by, Map<String, Object> r, boolean full, boolean draft) { return row(by, r, full, draft, null); }
+
+    /** inactive: the people switched off (read once for a list), or null to look the app's owner up. */
+    private Map<String, Object> row(User by, Map<String, Object> r, boolean full, boolean draft, Set<String> inactive) {
         Map<String, Object> m = new LinkedHashMap<>(r);
+        // M7: whose rights its buttons use, and whether that account can still act (makers are warned when not)
+        String acts = actsAs(r);
+        m.put("owner", str(r.get("owner")));
+        m.put("acts_as", acts);
+        m.put("acts_as_active", inactive != null ? !inactive.contains(acts) : db.one("SELECT id FROM users WHERE username = ? AND enabled = TRUE", acts) != null);
         m.remove("definition"); m.remove("draft");
         m.put("audience", str(r.get("audience")).isEmpty() ? List.of() : List.of(str(r.get("audience")).split(",")));
         m.put("may_use", mayUseOf(r));
@@ -339,16 +362,28 @@ public final class Apps {
     public List<Map<String, Object>> list(User by) { return list(by, false); }
 
     public List<Map<String, Object>> list(User by, boolean mine) {
-        Map<String, Long> used = AppUsage.usedCounts(db, 30);
+        // M9: My apps reads no use counts (it does not show them); its paged query is AppSubmissions.myApps
+        Map<String, Long> used = mine ? Map.of() : AppUsage.usedCounts(db, 30);
+        Set<String> inactive = inactive();
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : db.query("SELECT " + COLS + " FROM apps ORDER BY name")) {
             if (mine ? !sharedWith(by, r) : !mayUse(by, r)) continue;
-            Map<String, Object> m = row(by, r, false, false);
-            m.put("used_30d", used.getOrDefault((String) r.get("id"), 0L));
+            Map<String, Object> m = row(by, r, false, false, inactive);
+            if (!mine) m.put("used_30d", used.getOrDefault((String) r.get("id"), 0L));
             out.add(m);
         }
         return out;
     }
+
+    /** The people switched off, read once for a list. */
+    Set<String> inactive() {
+        Set<String> out = new HashSet<>();
+        for (Map<String, Object> u : db.query("SELECT username FROM users WHERE enabled = FALSE")) out.add(str(u.get("username")));
+        return out;
+    }
+
+    /** A row of the list as My apps shows it. */
+    Map<String, Object> listRow(User by, Map<String, Object> r, Set<String> inactive) { return row(by, r, false, false, inactive); }
 
     /** An app to use (its published version); its draft for those who may change it, when they ask for it (preview). */
     public Map<String, Object> get(User by, String id) { return get(by, id, false); }
@@ -359,6 +394,7 @@ public final class Apps {
         boolean d = draft && mayEdit(by, r);
         Map<String, Object> m = row(by, r, true, d);
         m.put("draft_shown", d && r.get("draft") != null);
+        if (!d) AppSubmissions.opened(db, by.username(), id);   // M9: recently opened
         return m;
     }
 
@@ -395,7 +431,7 @@ public final class Apps {
         String rawFolder = str(b.get("folder"));
         String folder = rawFolder.isEmpty() || rawFolder.equals("/") ? "" : ModuleContext.folderPath(rawFolder);
         Map<String, Object> def = clean(b.get("definition"));
-        checkActions(by, def);
+        checkActionsFor(by, before, def);
         List<String> use = principals(b.containsKey("may_use") ? b.get("may_use") : b.get("audience"), "who may use it");
         List<String> editors = b.containsKey("editors") ? principals(b.get("editors"), "who may change it") : before == null ? List.of() : editorsOf(before);
         if (!editors.isEmpty() && !named(by, editors) && !ctx.rolesOf(by.username(), by.role()).contains("admin"))
@@ -431,7 +467,7 @@ public final class Apps {
         requireEdit(by, r);
         if (r.get("draft") == null) throw new OoaException("CR.BAD_INPUT", "The app has no draft to publish", "Change the app and save a draft first.");
         Map<String, Object> def = clean(JsonLite.parse((String) r.get("draft")));
-        checkActions(by, def);
+        checkActionsFor(by, r, def);
         int v = db.tx(() -> publishDraft(by, id, str(b.get("comment"))));
         ctx.audit(by.username(), "app.publish", "app", id, Map.of("name", r.get("name"), "version", v), "ok", ip);
         return get(by, id, true);
@@ -459,12 +495,47 @@ public final class Apps {
         return get(by, id, true);
     }
 
+    /**
+     * Names the app's owner (run review M7), whose rights its buttons use instead of the last publisher's, so the app
+     * keeps working when its publisher leaves; empty goes back to the publisher. A maker may name themselves; an
+     * administrator may name anyone. The owner must be active and may do every action of the published app.
+     */
+    public Map<String, Object> setOwner(User by, String id, Map<String, Object> b, String ip) {
+        Map<String, Object> r = app(id);
+        requireEdit(by, r);
+        String owner = str(b.get("owner"));
+        if (owner.startsWith("user:")) owner = owner.substring(5);
+        String before = str(r.get("owner"));
+        if (!owner.isEmpty()) {
+            Map<String, Object> u = db.one("SELECT id, username, role, display_name, enabled FROM users WHERE username = ?", owner);
+            if (u == null) throw new OoaException("CR.NOT_FOUND", "No person " + owner, "Choose the owner from the list of people.");
+            if (!Boolean.TRUE.equals(u.get("enabled"))) throw new OoaException("CR.BAD_INPUT", owner + " is switched off", "Choose an active person as the owner.");
+            boolean admin = ctx.rolesOf(by.username(), by.role()).contains("admin");
+            if (!owner.equals(by.username()) && !admin && !owner.equals(before))
+                throw new OoaException("CR.FORBIDDEN", "You may name only yourself as the owner", "Ask an administrator to name someone else; the app acts with its owner's rights.");
+            User ou = new User((String) u.get("id"), (String) u.get("username"), (String) u.get("role"), (String) u.get("display_name"), false);
+            if (live(r)) checkActions(ou, definition(r, false));
+            if (r.get("draft") != null) checkActions(ou, definition(r, true));
+        }
+        String reason = str(b.get("reason"));
+        if (reason.length() > 500) throw new OoaException("CR.BAD_INPUT", "The reason is up to 500 characters", "Shorten the reason.");
+        db.update("UPDATE apps SET owner = ?, updated = ?, updated_by = ? WHERE id = ?", owner.isEmpty() ? null : owner, now(), by.username(), id);
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("name", r.get("name")); details.put("from", before.isEmpty() ? "(publisher " + r.get("published_by") + ")" : before);
+        details.put("to", owner.isEmpty() ? "(publisher " + r.get("published_by") + ")" : owner);
+        if (!reason.isEmpty()) details.put("reason", reason);
+        ctx.audit(by.username(), "app.owner", "app", id, details, "ok", ip);
+        return get(by, id, true);
+    }
+
     public void delete(User by, String id, String ip) {
         Map<String, Object> r = app(id);
         requireEdit(by, r);
         db.tx(() -> {
             db.update("DELETE FROM app_embeds WHERE app_id = ?", id);
             db.update("DELETE FROM app_versions WHERE app_id = ?", id);
+            db.update("DELETE FROM app_marks WHERE app_id = ?", id);
+            db.update("DELETE FROM app_requests WHERE app_id = ?", id);
             db.update("DELETE FROM apps WHERE id = ?", id);
             return null;
         });
@@ -490,7 +561,8 @@ public final class Apps {
     /** A button was pressed: its saved action is done with the publisher's rights, with the page's field values. */
     public Map<String, Object> act(User by, String id, Map<String, Object> body, String ip) {
         Map<String, Object> app = app(id);
-        requireUse(by, app);
+        try { requireUse(by, app); }
+        catch (OoaException e) { auditPress(app, "app:" + app.get("name") + " for " + by.username(), body, e, ip); throw e; }   // M8
         boolean draft = Boolean.TRUE.equals(body.get("draft")) && mayEdit(by, app);
         if (!draft && !live(app)) throw new OoaException("CR.FORBIDDEN", "The app " + app.get("name") + " is not published yet", "Publish it first, or preview its draft.");
         return actAs(app, by.username(), by.username(), body, ip, null, null, draft);
@@ -504,6 +576,42 @@ public final class Apps {
      * the embed link may fill (or null for all).
      */
     Map<String, Object> actAs(Map<String, Object> app, String owner, String user, Map<String, Object> body, String ip, User limit, List<String> allowed, boolean draft) {
+        String actor = "app:" + app.get("name") + " for " + user;
+        // M6: a request id sent again (a retry, a second tab) is refused, so one press makes one record or run
+        String requestId = AppSubmissions.requestId(body.get("request_id"));
+        try {
+            if (requestId != null) AppSubmissions.claim(db, str(app.get("id")), owner, requestId);
+        } catch (OoaException e) { auditPress(app, actor, body, e, ip); throw e; }
+        try {
+            return press(app, owner, user, body, ip, limit, allowed, draft);
+        } catch (RuntimeException e) {
+            if (requestId != null) AppSubmissions.release(db, str(app.get("id")), owner, requestId);   // it did not happen: the same press may be sent again
+            auditPress(app, actor, body, e, ip);   // M8: refused and failed presses are audited with the reason
+            throw e;
+        }
+    }
+
+    /** A refused or failed press in the audit trail: the button, why, and refused (not allowed, not valid) or failed. */
+    void auditPress(Map<String, Object> app, String actor, Map<String, Object> body, RuntimeException e, String ip) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        String compId = str(body.get("component"));
+        String label = compId;
+        try {
+            Map<String, Object> c = component(definition(app, false), compId).component();
+            label = str(c.get("label")).isEmpty() ? compId : str(c.get("label"));
+            if (body.get("row_button") != null) for (Object rb : list(c.get("row_buttons")))
+                if (str(map(rb).get("id")).equals(str(body.get("row_button")))) label = str(map(rb).get("label"));
+        } catch (RuntimeException ignored) { /* the component is not in the published app */ }
+        details.put("button", label);
+        String code = e instanceof OoaException o ? o.code() : "CR.INTERNAL";
+        details.put("code", code);
+        details.put("reason", String.valueOf(e.getMessage()));
+        boolean refused = code.contains("FORBIDDEN") || code.equals("APP.PUBLISHER_GONE") || code.equals("APP.REPEATED") || code.equals("APP.FIELD")
+            || code.equals("CR.BAD_INPUT") || code.startsWith("DATA.") || code.equals("CR.NOT_FOUND") || code.equals("APP.NO_RECORD");
+        try { ctx.audit(actor, "app.act", "app", str(app.get("id")), details, refused ? "refused" : "failed", ip); } catch (RuntimeException ignored) { /* the press's own error is what the person sees */ }
+    }
+
+    private Map<String, Object> press(Map<String, Object> app, String owner, String user, Map<String, Object> body, String ip, User limit, List<String> allowed, boolean draft) {
         String id = (String) app.get("id");
         Map<String, Object> def = definition(app, draft);
         Found f = component(def, str(body.get("component")));
@@ -531,6 +639,7 @@ public final class Apps {
         Map<String, Object> result;
         try {
             result = new LinkedHashMap<>(action.run(new AppAction.ActCall(ctx, data, app, pub, limit, map(fill(a, fields)), fields, owner, actor, ip)));
+            if (result.get("run_id") != null) AppSubmissions.started(db, str(result.get("run_id")), str(button.get("label")), owner);
         } catch (OoaException e) {
             throw friendly(e, a, f.page());
         }

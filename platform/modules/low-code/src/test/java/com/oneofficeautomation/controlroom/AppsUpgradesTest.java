@@ -119,7 +119,7 @@ class AppsUpgradesTest {
         cr.createUser(admin, "cleo", "Cleo Creator", "bot_creator", null);
         ControlRoom.User cleo = new ControlRoom.User("cleo", "cleo", "bot_creator", "Cleo Creator", false);
         assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> apps.save(cleo, id, Map.of("name", "Shared", "definition", page(comp("t", "text", "text", "X"))), null)).code());
-        assertEquals(false, apps.get(cleo, id).get("can_edit"));
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> apps.get(cleo, id)).code(), "run review M1: neither shared with them nor theirs to change");
         assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> apps.save(cara, id, Map.of("name", "Shared", "editors", List.of("user:cleo"),
             "definition", page(comp("t", "text", "text", "X"))), null)).code(), "the saver keeps themselves among the editors");
         // apps of before: bare role names are read as roles

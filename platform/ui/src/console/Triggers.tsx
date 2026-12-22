@@ -78,6 +78,9 @@ const GROUP_BY: GroupChoice<Trigger>[] = [
   { key: "agent", label: "Agent", value: (t) => agentName(t.bot_path) },
   { key: "health", label: "Health", value: (t) => HEALTH[health(t)] },
 ];
+/** Run review X5b: the columns, with the server's sort key where the list can be sorted by it. */
+const TCOLS: [string, string, string][] = [["Status", "health", ""], ["Trigger", "name", ""], ["Event", "kind", ""], ["Listens on", "", ""], ["Agent", "agent", ""],
+  ["Details", "", "cc-fill"], ["Times fired", "count", "cc-num"], ["Last fired", "fired", ""], ["Last problem", "", ""]];
 const WHERE = [{ value: "runner", label: "A runner" }, { value: "server", label: "One CommandCenter" }];
 /** Run review S23: a setting's name as its form calls it (the stored key when the form has none). */
 const fieldLabel = (kind: string, key: string) => KINDS[kind]?.fields.find((fd) => fd[0] === key)?.[1].replace(/ \(optional\)$/, "") ?? key.replace(/_/g, " ");
@@ -88,8 +91,10 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   const [runners, setRunners] = useState<Runner[]>([]);
   const [error, setError] = useState<string | null>(null);
   // the list in the address (Phase 3.1): #/triggers?q=…&where=server&health=error&group=kind&page=2 (new=… still opens Create trigger)
-  const filters = useListState({ page: "triggers", keys: ["q", "where", "health", "kind", "group", "page", "open"], text: ["q"] });
+  const filters = useListState({ page: "triggers", keys: ["q", "where", "health", "kind", "group", "sort", "page", "open"], text: ["q"] });
   const [selected, setSelected] = useState<string[]>([]);
+  // run review X5b: what the server says about the whole list (null: an older server sent every trigger, filtered here)
+  const [srv, setSrv] = useState<null | { total: number; all: number; listening: number; errors: number; kinds: string[] }>(null);
   const [bulk, setBulk] = useState<null | "owner" | "delete">(null);
   const f = filters.values;
   const setF = (patch: Record<string, string>) => filters.set(patch);
@@ -109,37 +114,50 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
   // run review X7: #/triggers?open=<id> (a run's "Came from" link) opens that trigger once the list is read
   useEffect(() => {
     if (!f.open || !list) return;
-    const t = list.find((x) => x.id === f.open);
-    if (t) setDialog({ kind: "edit", t }); else setError("That trigger is not in the list: it was deleted, or you may not see its folder.");
+    const id = f.open;
     setF({ open: "" });
+    const t = list.find((x) => x.id === id);
+    const gone = () => setError("That trigger is not in the list: it was deleted, or you may not see its folder.");
+    if (t) setDialog({ kind: "edit", t });
+    else if (srv) api.triggers().then((all) => { const x = all.find((y) => y.id === id); if (x) setDialog({ kind: "edit", t: x }); else gone(); }, (e) => setError(message(e)));
+    else gone();
   }, [f.open, list]);   // eslint-disable-line react-hooks/exhaustive-deps
   const manage = user.permissions.includes("triggers.manage");
 
+  // run review X5b: search, filters, sort and the page go to the server
+  const params = { q: (f.q ?? "").trim(), where: f.where ?? "", health: f.health ?? "", kind: f.kind ?? "", group: f.group ?? "", sort: f.sort ?? "",
+    offset: String((filters.page - 1) * size), limit: String(size) };
+  const paramKey = JSON.stringify(params);
   const load = useCallback(async () => {
     try {
-      const [t, d] = await Promise.all([api.triggers(), api.devices().catch(() => [])]); setList(t); setRunners(d); setError(null);
+      const [r, d] = await Promise.all([api.triggersPage(JSON.parse(paramKey)), api.devices().catch(() => [])]);
+      const t = r.triggers ?? [];
+      setList(t); setRunners(d); setError(null);
+      setSrv(typeof r.total === "number" ? { total: r.total, all: r.all ?? r.total, listening: r.listening ?? 0, errors: r.errors ?? 0, kinds: r.kinds ?? [] } : null);
       setSelected((x) => x.filter((id) => t.some((y) => y.id === id)));
     } catch (e) { setError(message(e)); }
-  }, [api]);
-  useEffect(() => { load(); }, [load]);
+  }, [api, paramKey]);
+  useEffect(() => { if (!params.q) { load(); return; } const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setInterval(() => { if (!dialog && !bulk) load(); }, 30_000); return () => clearInterval(t); }, [load, dialog, bulk]);
 
   const runnerName = (id?: string | null) => id ? runners.find((r) => r.id === id)?.name ?? id : "";
   const shown = useMemo(() => {
+    if (srv) return list ?? [];
     const text = (f.q ?? "").trim().toLowerCase();
     return (list ?? []).filter((t) => (!text || (t.name + " " + t.bot_path + " " + kindName(t.kind) + " " + details(t)).toLowerCase().includes(text))
       && (!f.where || t.evaluated_on === f.where) && choiceHas(f.health, health(t)) && choiceHas(f.kind, t.kind));
-  }, [list, f.q, f.where, f.health, f.kind]);
+  }, [list, srv, f.q, f.where, f.health, f.kind]);
+  const matching = srv ? srv.total : shown.length;
   const chosen = (list ?? []).filter((t) => selected.includes(t.id));
-  const kinds = [...new Set((list ?? []).map((t) => t.kind))].sort((a, b) => kindName(a).localeCompare(kindName(b))).map((k) => ({ value: k, label: kindName(k) }));
+  const kinds = (srv ? srv.kinds : [...new Set((list ?? []).map((t) => t.kind))]).sort((a, b) => kindName(a).localeCompare(kindName(b))).map((k) => ({ value: k, label: kindName(k) }));
   // run review S24: one call for the selected triggers, a result for each
   const bulkAct = (action: "enable" | "disable" | "delete" | "owner", owner?: string) => api.bulkTriggers(chosen.map((t) => t.id), action, owner).then((r) => {
     const verb = { enable: "Resumed", disable: "Paused", delete: "Deleted", owner: "Gave" }[action];
     onNotice(verb + " " + r.changed + " of " + chosen.length + " trigger" + (chosen.length === 1 ? "" : "s") + (owner ? " to " + owner : "") + "." + bulkProblems(r.results));
     setSelected([]); setBulk(null); load();
   });
-  const exportCsv = () => {
-    const rows = chosen.length ? chosen : shown;
+  const exportCsv = async () => {
+    const rows = chosen.length ? chosen : srv ? await api.triggersPage({ ...params, offset: "0", limit: "1000" }).then((r) => r.triggers ?? [], (e) => { setError(message(e)); return [] as Trigger[]; }) : shown;
     const text = [["Trigger", "Status", "Event", "Listens on", "Agent", "Details", "Owner", "Run as", "Times fired", "Last fired", "Last problem"],
       ...rows.map((t) => [t.name, HEALTH[health(t)], kindName(t.kind), t.evaluated_on === "server" ? "One CommandCenter" : runnerName(t.device_id), t.bot_path, details(t),
         t.created_by ?? "", t.run_as ?? "", String(t.fire_count ?? 0), t.last_fired ? when(t.last_fired) : "", t.last_error ?? ""])].map((l) => l.map(csvCell).join(",")).join("\n");
@@ -149,13 +167,14 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     document.body.appendChild(a); a.click(); a.remove();
     onNotice("Exported " + rows.length + " trigger" + (rows.length === 1 ? "" : "s") + ".");
   };
-  const page = pageRows(shown, filters.page, size);
+  const page = srv ? shown : pageRows(shown, filters.page, size);
   const act = (fn: () => Promise<unknown>, done: string) => fn().then(() => { onNotice(done); load(); }, (e) => setError(message(e)));
 
   const chips = chipsOf(filters, [{ key: "q", label: "Search", text: (v) => v }, { key: "where", label: "Listens on", options: WHERE },
     { key: "health", label: "Health", options: Object.entries(HEALTH).map(([value, label]) => ({ value, label })) }, { key: "kind", label: "Event", options: kinds }]);
-  const errors = (list ?? []).filter((t) => health(t) === "error").length;
-  const listening = (list ?? []).filter((t) => health(t) === "listening").length;
+  const errors = srv ? srv.errors : (list ?? []).filter((t) => health(t) === "error").length;
+  const listening = srv ? srv.listening : (list ?? []).filter((t) => health(t) === "listening").length;
+  const allCount = srv ? srv.all : list?.length ?? 0;
   const checkNow = (t: Trigger) => api.pollTrigger(t.id).then((x) => {
     onNotice(x.busy ? t.name + " is being checked already; its new items start from that check." : x.error ? x.error + (x.kept ? " " + x.kept + " kept to try again (see Waiting to start)." : "")
       : "Checked " + t.name + ": " + (x.fired ?? 0) + " new.");
@@ -172,7 +191,7 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
       <header className="cc-list-head">
         <PageTitle id="cc-trig-title" name="Triggers" />
         <HelpButton topic={HELP} /><PageIntro k="page:triggers" />
-        {list && <span className="cc-list-count">{list.length} trigger{list.length === 1 ? "" : "s"} · {listening} listening{errors ? " · " + errors + " with an error" : ""}</span>}
+        {list && <span className="cc-list-count">{allCount} trigger{allCount === 1 ? "" : "s"} · {listening} listening{errors ? " · " + errors + " with an error" : ""}</span>}
         <span className="ov-fill" />
         {manage && <Button kind="primary" onClick={() => setDialog({ kind: "new" })}>Create trigger</Button>}
       </header><PageTabs />
@@ -192,7 +211,7 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         </div>
       </div>
       <div className="cc-list-panel">
-        <FilterSummary table="Triggers list" shown={shown.length} total={list?.length ?? null} noun={["trigger", "triggers"]} chips={chips} onClear={() => filters.reset(["group"])} />
+        <FilterSummary table="Triggers list" shown={matching} total={list ? allCount : null} noun={["trigger", "triggers"]} chips={chips} onClear={() => filters.reset(["group"])} />
         {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="Trigger actions">
           <strong>{chosen.length} selected</strong>
           {manage && <>
@@ -206,8 +225,12 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Triggers list">
             <thead><tr><th scope="col" className="cc-check"><input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((t) => selected.includes(t.id))}
-              onChange={(e) => setSelected(e.target.checked ? page.map((t) => t.id) : [])} /></th><th scope="col">Status</th><th scope="col">Trigger</th><th scope="col">Event</th><th scope="col">Listens on</th><th scope="col">Agent</th>
-              <th scope="col" className="cc-fill">Details</th><th scope="col" className="cc-num">Times fired</th><th scope="col">Last fired</th><th scope="col">Last problem</th>
+              onChange={(e) => setSelected(e.target.checked ? page.map((t) => t.id) : [])} /></th>
+              {TCOLS.map(([label, k, cls]) => { if (!k || !srv) return <th key={label} scope="col" className={cls || undefined}>{label}</th>;
+                const on = (f.sort ?? "").replace(/^-/, "") === k, desc = on && (f.sort ?? "").startsWith("-");
+                return <th key={label} scope="col" className={cls || undefined} aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+                  <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + label.toLowerCase()}
+                    onClick={() => setF({ sort: on && !desc ? "-" + k : on ? "" : k, page: "" })}>{label}</button></th>; })}
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
               {groupedRows({ rows: page, choice: group, folded, onFold: fold, span: 11, row: (t) => (
@@ -228,12 +251,12 @@ export function Triggers({ api, user, onNotice }: { api: CrApi; user: CrUser; on
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + t.name} items={rowMenu(t)} /></td>
                 </tr>
               ) })}
-              {list && !shown.length && <tr className="is-static"><td colSpan={11} className="cc-none">{list.length ? "No triggers match." : "No triggers yet. Press Create trigger to start an agent when a file arrives, an e-mail comes in or another system calls."}</td></tr>}
+              {list && !shown.length && <tr className="is-static"><td colSpan={11} className="cc-none">{allCount ? "No triggers match." : "No triggers yet. Press Create trigger to start an agent when a file arrives, an e-mail comes in or another system calls."}</td></tr>}
               {!list && !error && <tr className="is-static"><td colSpan={11} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        {list && <Pager total={shown.length} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} note="refreshes every 30 seconds" />}
+        {list && <Pager total={matching} page={filters.page} size={size} onPage={filters.setPage} onSize={setSize} note="refreshes every 30 seconds" />}
       </div>
       {dialog?.kind === "new" && <NewTrigger api={api} runners={runners} event={dialog.event} agent={dialog.bot} preset={dialog.preset} onClose={() => setDialog(null)}
         onCreated={(t, hook) => { onNotice(t); load(); setDialog(hook ? { kind: "hook", ...hook } : null); }} />}

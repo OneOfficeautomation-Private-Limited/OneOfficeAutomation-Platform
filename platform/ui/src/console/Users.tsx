@@ -92,6 +92,20 @@ const HELP_USER: HelpTopic = { title: "User",
     { name: "Delete…", text: "In the ⋯ menu: deletes the person after you confirm; the audit trail keeps their name. You cannot delete yourself." },
   ] };
 
+/**
+ * Run review part 2 (A7, M7): before people are disabled, what stops working while they are (schedules and triggers
+ * that run as them, Agent APIs, work queues, apps whose buttons use their rights); asked once, true to go ahead.
+ */
+export async function mayDisable(api: CrApi, people: CrPerson[]) {
+  const lines: string[] = [];
+  for (const u of people) {
+    const owns = await api.userOwns(u.id).then((r) => r.owns ?? [], () => [] as string[]);
+    if (owns.length) lines.push(u.username + ": " + owns.slice(0, 10).join(", ") + (owns.length > 10 ? " and " + (owns.length - 10) + " more" : ""));
+  }
+  return !lines.length || confirm("These stop working while " + (people.length === 1 ? "this person is" : "these people are") + " disabled:\n\n"
+    + lines.join("\n") + "\n\nHand them to someone else first, or disable anyway?");
+}
+
 export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNotice: (t: string) => void }) {
   const [hidden, setHidden] = usePersistent<string[]>("users.hidden", ["display", "created", "description"]);
   const [people, setPeople] = useState<CrPerson[] | null>(null);
@@ -173,12 +187,13 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
   const reset = (a: Ask) => { setAsk(null); if (a.kind === "password") api.resetPassword(a.id).then((p) => { onNotice("Reset the password of " + a.username + "."); setDialog({ kind: "password", username: a.username, password: p.temporary_password }); load(); },
     (e) => setError(message(e))); else one("Two-step sign-in reset for " + a.username + "; they set it up again.", () => api.resetTwoStep(a.id)); };
   const one = (what: string, fn: () => Promise<unknown>) => fn().then(() => { onNotice(what); load(); }, (e) => setError(message(e)));
+  const disable = async (us: CrPerson[]) => (await mayDisable(api, us)) ? us : [];
   const rowMenu = (u: CrPerson) => [
     { key: "open", label: "Open", onSelect: () => setOpenId(u.id) },
     ...(stateOf(u) === "locked" ? [{ key: "unlock", label: "Unlock", onSelect: () => one("Unlocked " + u.username + ".", () => api.unlockUser(u.id)) }] : []),
     { key: "password", label: "Reset password…", onSelect: () => setAsk({ kind: "password", id: u.id, username: u.username }) },
     ...(u.mfa_enabled ? [{ key: "twostep", label: "Reset two-step sign-in…", onSelect: () => setAsk({ kind: "twostep", id: u.id, username: u.username }) }] : []),
-    { key: "enable", label: u.enabled ? "Disable" : "Enable", onSelect: () => one((u.enabled ? "Disabled " : "Enabled ") + u.username + ".", () => api.updateUser(u.id, { enabled: !u.enabled })) },
+    { key: "enable", label: u.enabled ? "Disable" : "Enable", onSelect: () => { (u.enabled ? disable([u]) : Promise.resolve([u])).then((go) => { if (go.length) one((u.enabled ? "Disabled " : "Enabled ") + u.username + ".", () => api.updateUser(u.id, { enabled: !u.enabled })); }); } },
     { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => { setSelected([u.id]); setDialog({ kind: "delete" }); } },
   ];
   const cell = (c: Col, u: CrPerson) => {
@@ -232,7 +247,7 @@ export function Users({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
         {chosen.length > 0 && <div className="cc-list-bulk" role="toolbar" aria-label="User actions">
           <strong>{chosen.length} selected</strong>
           {chosen.some((u) => !u.enabled) && <Button kind="secondary" onClick={() => each("Enabled", (u) => api.updateUser(u.id, { enabled: true }))}>Enable</Button>}
-          {chosen.some((u) => u.enabled) && <Button kind="secondary" onClick={() => each("Disabled", (u) => api.updateUser(u.id, { enabled: false }))}>Disable</Button>}
+          {chosen.some((u) => u.enabled) && <Button kind="secondary" onClick={() => { disable(chosen.filter((u) => u.enabled)).then((go) => { if (go.length) each("Disabled", (u) => api.updateUser(u.id, { enabled: false })); }); }}>Disable</Button>}
           <Button kind="danger" onClick={() => setDialog({ kind: "delete" })}>Delete</Button>
           <Button kind="plain" onClick={() => setSelected([])}>Clear selection</Button>
         </div>}
@@ -382,7 +397,7 @@ function UserPage({ api, id, self, roles, runners, onClose, onChanged, onPasswor
         <span className={"cc-pill is-" + state}><span className="cc-pill-dot" />{STATUS[state]}</span>
         <span className="cc-none">{[u.display_name || fullName(u), [u.role, ...(u.further_roles ?? [])].map(roleName).join(", ")].filter(Boolean).join(" · ")}</span>
         <span className="ov-fill" />
-        {!isSelf && <Button kind="secondary" onClick={() => run(() => api.updateUser(u.id, { enabled: !u.enabled }), (u.enabled ? "Disabled " : "Enabled ") + u.username + ".")}>{u.enabled ? "Disable" : "Enable"}</Button>}
+        {!isSelf && <Button kind="secondary" onClick={() => { (u.enabled ? mayDisable(api, [u]) : Promise.resolve(true)).then((go) => { if (go) run(() => api.updateUser(u.id, { enabled: !u.enabled }), (u.enabled ? "Disabled " : "Enabled ") + u.username + "."); }); }}>{u.enabled ? "Disable" : "Enable"}</Button>}
         <RowMenu label={"More for " + u.username} items={more} />
         {close}
       </div>

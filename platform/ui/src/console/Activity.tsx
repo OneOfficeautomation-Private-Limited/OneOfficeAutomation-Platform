@@ -81,7 +81,8 @@ function duration(ms?: number | null) {
   const s = Math.round(ms / 1000);
   return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min";
 }
-const startedBy = (r: Run) => r.requested_by ?? "";   // whose account it ran as is its own column, Run as user (round 2 item 6)
+// run review part 2 (M3): a run an app button started shows the person who pressed it, and the account the app acts as
+const startedBy = (r: Run) => r.on_behalf_of ? r.on_behalf_of + " (app button, as " + (r.requested_by ?? "") + ")" : r.requested_by ?? "";   // whose account it ran as is its own column, Run as user (round 2 item 6)
 type RunError = { code?: string; message?: string; stepId?: string; suggestedFix?: string };
 function parseError(e?: string | null): RunError | null {
   if (!e) return null;
@@ -286,11 +287,25 @@ export function Activity({ api, user, onNotice }: { api: CrApi; user: CrUser; on
     } catch (e) { setError(message(e)); }
   }, [api, params, tab, offset, size]);
   useEffect(() => { load(); }, [load]);
+  // run review R7b: In progress asks every 2 seconds whether anything changed (one small call) and reads the list again
+  // only then, and at least every minute; a server without that call keeps the list read every 5 seconds
   useEffect(() => {
     if (tab !== "progress") return;
-    const t = setInterval(load, 5000);
+    let token: string | null = null, last = Date.now(), plain = false, busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        if (plain) { if (Date.now() - last >= 5000) { last = Date.now(); await load(); } return; }
+        const now = await api.runChanges().then((r) => r.token, () => null);
+        if (now === null) { plain = true; return; }
+        if ((token !== null && now !== token) || Date.now() - last >= 60_000) { last = Date.now(); await load(); }
+        token = now;
+      } finally { busy = false; }
+    };
+    const t = setInterval(tick, 2000);
     return () => clearInterval(t);
-  }, [tab, load]);
+  }, [tab, load, api]);
 
   /** The figures on top: running and waiting now, the last 24 hours, and the next scheduled run. */
   const loadSummary = useCallback(async () => {

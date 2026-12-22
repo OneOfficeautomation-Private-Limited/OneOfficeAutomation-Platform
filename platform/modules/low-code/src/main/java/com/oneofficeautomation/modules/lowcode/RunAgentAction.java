@@ -25,6 +25,8 @@ final class RunAgentAction implements AppAction {
     public Map<String, Object> run(ActCall c) {
         c.require("runs.start", "run agents from apps");
         String agent = c.text("agent");
+        // run review M2: the folder right of the person whose rights the app uses is checked at every press, not only at save
+        c.ctx().requirePathAccess(c.publisher().username(), c.publisher().role(), agent, "run", "run agents from apps");
         if (c.limit() != null) c.ctx().requirePathAccess(c.limit().username(), c.limit().role(), agent, "run", "run agents from apps");
         Map<String, Object> inputs = new LinkedHashMap<>(c.action().get("inputs") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of());
         inputs.values().removeIf(Objects::isNull);

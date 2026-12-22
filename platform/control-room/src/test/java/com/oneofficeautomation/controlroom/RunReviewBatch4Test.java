@@ -375,4 +375,80 @@ class RunReviewBatch4Test {
         ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "sum-viewer", "viewer");
         assertFalse(cr.runSummary(viewer).containsKey("next") && !cr.can(viewer, "schedules.view"), "the next schedule only for those who see schedules");
     }
+
+    @SuppressWarnings("unchecked")
+    @Test void theScheduleAndTriggerListsAreSearchedFilteredSortedAndPagedOnTheServer() {
+        String tag = "X5b " + UUID.randomUUID().toString().substring(0, 6);
+        String a = schedule(Map.of("name", tag + " alpha")), b = schedule(Map.of("name", tag + " bravo")), c = schedule(Map.of("name", tag + " charlie", "pool_id", pool));
+        cr.bulkSchedules(admin, new HashMap<>(Map.of("ids", List.of(b), "action", "disable")), null);
+        due(a); cr.tickSchedules();   // alpha has a run (queued): its last run is "other", the rest "never"
+        Map<String, Object> p = cr.schedulesPage(admin, Map.of("q", tag.toLowerCase(), "offset", "0", "limit", "2", "sort", "-name"));
+        assertEquals(3, ((Number) p.get("total")).intValue());
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) p.get("schedules");
+        assertEquals(List.of(tag + " charlie", tag + " bravo"), rows.stream().map(r -> r.get("name")).toList(), "newest name first, two on a page");
+        assertEquals(tag + " alpha", ((List<Map<String, Object>>) cr.schedulesPage(admin, Map.of("q", tag, "offset", "2", "limit", "2", "sort", "-name")).get("schedules")).get(0).get("name"));
+        assertEquals(1, ((Number) cr.schedulesPage(admin, Map.of("q", tag, "state", "off", "offset", "0")).get("total")).intValue(), "disabled only");
+        assertEquals(c, ((List<Map<String, Object>>) cr.schedulesPage(admin, Map.of("q", tag, "where", "pool:" + pool, "offset", "0")).get("schedules")).get(0).get("id"));
+        Map<String, Object> never = cr.schedulesPage(admin, Map.of("q", tag, "last", "never", "offset", "0"));
+        assertEquals(2, ((Number) never.get("total")).intValue(), "the one that ran is not 'never'");
+        assertEquals(a, cr.schedules(admin).stream().filter(s -> a.equals(s.get("id"))).findFirst().orElseThrow().get("id"));
+        assertNotNull(cr.schedules(admin).stream().filter(s -> a.equals(s.get("id"))).findFirst().orElseThrow().get("last_run_id"), "the last run comes from the one grouped query");
+        Map<String, Object> grouped = cr.schedulesPage(admin, Map.of("q", tag, "group", "status", "offset", "0"));
+        assertEquals(tag + " bravo", ((List<Map<String, Object>>) grouped.get("schedules")).get(2).get("name"), "grouped by status: the disabled one last");
+        Map<String, Object> facets = (Map<String, Object>) p.get("facets");
+        assertTrue(((List<String>) facets.get("places")).contains("pool:" + pool) && ((List<String>) facets.get("agents")).contains("Ops/Work.flow.json"));
+
+        String t1 = (String) cr.createTrigger(admin, new HashMap<>(Map.of("name", tag + " hook", "kind", "webhook", "bot_path", "Ops/Work.flow.json", "device_id", device)), null).get("id");
+        String t2 = (String) cr.createTrigger(admin, new HashMap<>(Map.of("name", tag + " hook two", "kind", "webhook", "bot_path", "Ops/Work.flow.json", "device_id", device)), null).get("id");
+        cr.bulkTriggers(admin, new HashMap<>(Map.of("ids", List.of(t2), "action", "disable")), null);
+        Map<String, Object> tp = cr.triggersPage(admin, Map.of("q", tag, "offset", "0", "limit", "1"));
+        assertEquals(2, ((Number) tp.get("total")).intValue());
+        assertEquals(1, ((List<?>) tp.get("triggers")).size());
+        assertEquals(t2, ((List<Map<String, Object>>) cr.triggersPage(admin, Map.of("q", tag, "health", "paused", "offset", "0")).get("triggers")).get(0).get("id"));
+        assertEquals(t1, ((List<Map<String, Object>>) cr.triggersPage(admin, Map.of("q", tag, "health", "listening", "kind", "webhook", "offset", "0")).get("triggers")).get(0).get("id"));
+        assertTrue(((List<String>) tp.get("kinds")).contains("webhook"));
+        ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "x5b-viewer", "viewer");
+        if (!cr.can(viewer, "schedules.view")) assertEquals("CR.FORBIDDEN", code(() -> cr.schedulesPage(viewer, Map.of("offset", "0"))));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void aRunningRunKeepsItsProgressOnTheRunAndTheChangeTokenMovesWithIt() {
+        String run = "run-r7b-" + UUID.randomUUID().toString().substring(0, 8);
+        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, started, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                run, "Ops/Work.flow.json", 1, device, "running", "admin", "manual", ControlRoom.now(), ControlRoom.now(), false, false);
+        String before = (String) cr.runChanges(admin).get("token");
+        List<Object> first = List.of(
+                Map.of("seq", 1, "type", "run.started", "data", Map.of("totalSteps", 4)),
+                Map.of("seq", 2, "type", "step.started", "stepId", "s1", "data", Map.of("action", "set_variable")),
+                Map.of("seq", 3, "type", "step.finished", "stepId", "s1"));
+        for (Object e : first) db.update("INSERT INTO run_events (run_id, seq, event) VALUES (?,?,?)", run, ((Number) ((Map<String, Object>) e).get("seq")).longValue(), com.oneofficeautomation.sdk.JsonLite.write(e));
+        cr.keepProgress(run, first);
+        Map<String, Object> p = cr.progress(run);
+        assertEquals(4, p.get("total")); assertEquals(1, p.get("finished")); assertEquals("s1", p.get("step_id"));
+        assertEquals(1, ((Number) db.one("SELECT progress_done FROM runs WHERE id = ?", run).get("progress_done")).intValue(), "kept on the run");
+        cr.keepProgress(run, List.of(Map.of("seq", 5, "type", "step.started", "stepId", "s3", "data", Map.of("action", "delay")),
+                Map.of("seq", 4, "type", "step.finished", "stepId", "s2")));
+        cr.keepProgress(run, List.of(Map.of("seq", 4, "type", "step.started", "stepId", "s2", "data", Map.of("action", "log"))));   // late, older: does not move it back
+        p = cr.progress(run);
+        assertEquals(2, p.get("finished")); assertEquals("s3", p.get("step_id")); assertEquals("delay", p.get("action"));
+        assertEquals(1, cr.progressFromEvents(run).get("finished"), "the later batches were not stored as events here: 2 can only come from the run row");
+        assertNotEquals(before, cr.runChanges(admin).get("token"), "a new run and its steps change the token");
+        String same = (String) cr.runChanges(admin).get("token");
+        assertEquals(same, cr.runChanges(admin).get("token"), "nothing changed: the same token");
+        ControlRoom.User viewer = RepositoryLifecycleTest.person(cr, admin, "r7b-viewer", "viewer");
+        if (!cr.can(viewer, "runs.view")) assertEquals("CR.FORBIDDEN", code(() -> cr.runChanges(viewer)));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void theUsersPageIsToldWhatStopsWorkingWhenAPersonIsDisabled() {
+        ControlRoom.User maker = RepositoryLifecycleTest.person(cr, admin, "owns-maker", "bot_creator");
+        assertEquals(List.of(), cr.userOwns(admin, "owns-maker").get("owns"));
+        String sid = schedule(Map.of("name", "Owned nightly"));
+        db.update("UPDATE schedules SET created_by = ? WHERE id = ?", "owns-maker", sid);
+        List<String> owns = (List<String>) cr.userOwns(admin, "owns-maker").get("owns");
+        assertTrue(owns.contains("schedule Owned nightly"), String.valueOf(owns));
+        assertEquals("CR.IN_USE", code(() -> cr.deleteUser(admin, "owns-maker", null)), "still refused for delete");
+        assertEquals("CR.FORBIDDEN", code(() -> cr.userOwns(maker, "admin")));
+        assertEquals("CR.NOT_FOUND", code(() -> cr.userOwns(admin, "nobody-here")));
+    }
 }

@@ -32,7 +32,7 @@ class DocumentAutomationModuleTest {
             assertTrue(cr.modules.userRoutes.containsKey("docflow"));
             assertTrue(cr.modules.agentRoutes.keySet().containsAll(List.of("docflow/documents", "docflow/results")));
             assertTrue(cr.modules.callbacks.keySet().containsAll(List.of("docflow-callback/start-bot", "docflow-callback/events")));
-            assertEquals(2, cr.modules.jobs.size(), "review tasks and email inboxes");
+            assertEquals(2, cr.modules.jobs.stream().filter(j -> "document-automation".equals(j.module())).count(), "review tasks and email inboxes (its own jobs; other modules on the test path add theirs)");
             assertNotNull(cr.modules.taskKind("document_review"));
             assertNotNull(cr.modules.taskKind("document_review").completeElsewhere(), "a review closes on the review screen, not in the Task inbox");
             for (String kind : com.oneofficeautomation.modules.docauto.DocFlowProxy.DOCUMENT_EVENTS.values()) assertTrue(TriggerKinds.pushed(kind), kind);

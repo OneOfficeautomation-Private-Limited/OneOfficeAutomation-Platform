@@ -1006,6 +1006,12 @@ public final class Db implements AutoCloseable {
         // run review R7: the run list's Started by filter and the per-schedule lookups read these
         "CREATE INDEX runs_requested_by ON runs (requested_by, created)",
         "CREATE INDEX runs_source ON runs (source, status)",
+        // run review R7b: a running run's step progress kept on the run as its events arrive (it was worked out from every event per list read)
+        "ALTER TABLE runs ADD COLUMN progress_total INT",
+        "ALTER TABLE runs ADD COLUMN progress_done INT",
+        "ALTER TABLE runs ADD COLUMN progress_step VARCHAR(200)",
+        "ALTER TABLE runs ADD COLUMN progress_action VARCHAR(200)",
+        "ALTER TABLE runs ADD COLUMN progress_seq BIGINT",
         // run review S12: overlap takes wait_one and stop_previous (13 characters; it was VARCHAR(10))
         "ALTER TABLE schedules ALTER COLUMN overlap SET DATA TYPE VARCHAR(20)",
         "CREATE TABLE run_as_grants (run_as VARCHAR(80) NOT NULL, principal VARCHAR(200) NOT NULL, granted_by VARCHAR(80), granted TIMESTAMP, PRIMARY KEY (run_as, principal))",
@@ -1103,6 +1109,24 @@ public final class Db implements AutoCloseable {
         // run review R28/R29: the lock catalogue: optional definitions (how many runs at once, default lease, wait limit) and the last holder
         "CREATE TABLE lock_definitions (lock_key VARCHAR(200) PRIMARY KEY, name VARCHAR(200) NOT NULL, description VARCHAR(500), capacity INT, default_lease INT, wait_limit INT, "
             + "defined BOOLEAN, last_run VARCHAR(40), last_bot VARCHAR(400), last_released TIMESTAMP, last_comment VARCHAR(1000), created_by VARCHAR(80), created TIMESTAMP)",
+        // run review M3/M4/M10: a run started from an app keeps the button, how it ended and when (its submissions list
+        // and the end notice), and the run says whom it was started for (runs.requested_by stays the app's owner)
+        "ALTER TABLE app_runs ADD COLUMN button VARCHAR(200)",
+        "ALTER TABLE app_runs ADD COLUMN status VARCHAR(20)",
+        "ALTER TABLE app_runs ADD COLUMN ended TIMESTAMP",
+        "CREATE INDEX app_runs_person ON app_runs (username, app_id, created)",
+        "CREATE INDEX app_runs_created ON app_runs (created)",
+        "ALTER TABLE runs ADD COLUMN on_behalf_of VARCHAR(80)",
+        // run review part 2 W6/W8: why the workflow clock could not move a run on, and the data a run was started with
+        "ALTER TABLE workflow_runs ADD COLUMN clock_error VARCHAR(2000)",
+        "ALTER TABLE workflow_runs ADD COLUMN clock_error_at TIMESTAMP",
+        "ALTER TABLE workflow_runs ADD COLUMN start_data VARCHAR(100000)",
+        // W3/W4: the Workflow runs list pages by status and time; a page's open tasks are read by run
+        "CREATE INDEX workflow_runs_list ON workflow_runs (status, created)",
+        "CREATE INDEX human_tasks_workflow_run ON human_tasks (workflow_run_id, status)",
+        // run review C6: One Chat's own permission (chat.use); custom roles that could run or see runs keep chatting
+        "UPDATE roles SET permissions = CONCAT(permissions, ',chat.use') WHERE (CONCAT(',', permissions, ',') LIKE '%,runs.start,%' OR CONCAT(',', permissions, ',') LIKE '%,runs.view,%') "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,chat.use,%'",
     };
 
     /** The schema version this release needs. */

@@ -44,7 +44,16 @@ public final class LowCodeModule implements CommandCenterModule {
             "ALTER TABLE app_embeds ADD COLUMN expires TIMESTAMP",
             "ALTER TABLE app_embeds ADD COLUMN act_as VARCHAR(80)",
             "ALTER TABLE app_embeds ADD COLUMN allowed_fields VARCHAR(2000)",
-            "ALTER TABLE app_embeds ADD COLUMN uses INT"));
+            "ALTER TABLE app_embeds ADD COLUMN uses INT"),
+            // version 2 (run review M6/M7/M9, 21 Dec 2026): a named owner whose rights the app uses instead of the last
+            // publisher; the request ids of button presses (a repeated one is refused; kept a day); each person's
+            // favourite and recently opened apps
+            List.of(
+                "ALTER TABLE apps ADD COLUMN owner VARCHAR(80)",
+                "CREATE TABLE app_requests (app_id VARCHAR(40) NOT NULL, username VARCHAR(120) NOT NULL, request_id VARCHAR(80) NOT NULL, created TIMESTAMP NOT NULL, "
+                    + "PRIMARY KEY (app_id, username, request_id))",
+                "CREATE INDEX app_requests_created ON app_requests (created)",
+                "CREATE TABLE app_marks (username VARCHAR(80) NOT NULL, app_id VARCHAR(40) NOT NULL, favourite BOOLEAN, last_opened TIMESTAMP, PRIMARY KEY (username, app_id))"));
     }
 
     /** The type of an app's logo file, from its name; refuses types a browser could run (such as SVG). */
@@ -75,6 +84,7 @@ public final class LowCodeModule implements CommandCenterModule {
         AppVersions versions = new AppVersions(ctx, apps);
         AppTransfer transfer = new AppTransfer(ctx, apps);
         AppUsage usage = new AppUsage(ctx, apps);
+        AppSubmissions submissions = new AppSubmissions(ctx, apps);
         ctx.provide(DataStore.class, data);
         // B24 (AI building blocks): records offered to other modules (knowledge bases) through the kernel's contract
         ctx.provide(com.oneofficeautomation.controlroom.module.RecordSource.class, new com.oneofficeautomation.controlroom.module.RecordSource() {
@@ -91,6 +101,11 @@ public final class LowCodeModule implements CommandCenterModule {
         ctx.provide(AppVersions.class, versions);
         ctx.provide(AppTransfer.class, transfer);
         ctx.provide(AppUsage.class, usage);
+        ctx.provide(AppSubmissions.class, submissions);
+        // run review M4: a run started from an app ended: kept on its app run, and the person who pressed is told
+        ctx.onRunEnded((run, status, result) -> submissions.ended(run, status));
+        // run review M10: app runs kept as long as runs, request ids a day
+        ctx.every(java.time.Duration.ofMinutes(10), java.time.Duration.ofHours(1), submissions::purge);
 
         // /api/apps: made by apps.manage; used by their audience, acting with the publisher's rights
         ctx.route("apps", (ex, u, m, route, ip) -> {
@@ -114,6 +129,9 @@ public final class LowCodeModule implements CommandCenterModule {
             if (m.equals("GET") && seg.length == 0) out = Map.of("apps", apps.list(u, "1".equals(q.get("mine"))));
             else if (m.equals("POST") && seg.length == 0) out = apps.save(u, null, ctx.jsonBody(ex), ip);
             else if (m.equals("GET") && route.equals("registry")) out = apps.registry().describe();
+            // run review M9: My apps as a server query; M3: the person's own submissions, across apps or per app
+            else if (m.equals("GET") && route.equals("mine")) out = submissions.myApps(u, q);
+            else if (m.equals("GET") && route.equals("submissions")) out = submissions.list(u, null, q);
             // A10b: the Document Automation processes an app maker may send documents to (empty when that module is off)
             else if (m.equals("GET") && route.equals("document-processes")) {
                 ctx.require(u, "apps.manage", "make apps");
@@ -125,6 +143,9 @@ public final class LowCodeModule implements CommandCenterModule {
             else if (m.equals("PUT") && seg.length == 1) out = apps.save(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("DELETE") && seg.length == 1) { apps.delete(u, seg[0], ip); out = Map.of("ok", true); }
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("act")) out = apps.act(u, seg[0], ctx.jsonBody(ex), ip);
+            else if (m.equals("GET") && seg.length == 2 && seg[1].equals("submissions")) out = submissions.list(u, seg[0], q);
+            else if (m.equals("PUT") && seg.length == 2 && seg[1].equals("favourite")) out = submissions.favourite(u, seg[0], Boolean.TRUE.equals(ctx.jsonBody(ex).get("on")));
+            else if (m.equals("PUT") && seg.length == 2 && seg[1].equals("owner")) out = apps.setOwner(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("publish")) out = apps.publish(u, seg[0], ctx.jsonBody(ex), ip);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("discard")) out = apps.discardDraft(u, seg[0], ip);
             else if (m.equals("POST") && seg.length == 2 && seg[1].equals("duplicate")) out = transfer.duplicate(u, seg[0], ctx.jsonBody(ex), ip);

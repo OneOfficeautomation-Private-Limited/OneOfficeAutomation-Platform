@@ -29,7 +29,17 @@ export type AppInfo = { id: string; name: string; description?: string | null; a
   /** A12: who may change it (role:, team:, user:); empty: every app maker. */
   editors?: string[];
   /** A6: true when the pages given are the unpublished draft (asked for with draft). */
-  draft_shown?: boolean };
+  draft_shown?: boolean;
+  /** Run review M7: the named owner ("" when none), whose rights the buttons use (owner, else publisher), and whether that account is active. */
+  owner?: string; acts_as?: string; acts_as_active?: boolean;
+  /** Run review M9 (My apps): the person's favourite, and when they last opened it. */
+  favourite?: boolean; last_opened?: string | null };
+/** Run review M9: a page of My apps, with the views' counts and the folders of the apps shared with the person. */
+export type MyAppsPage = { apps: AppInfo[]; total: number; counts: { all: number; favourites: number; recent: number }; folders: string[] };
+export type MyAppsQuery = { q?: string; folder?: string; view?: string; sort?: string; offset?: number; limit?: number };
+/** Run review M3: a run the person started by pressing an app's button. */
+export type AppSubmission = { run_id: string; app_id: string; app_name: string; button: string; created: string; status: string; ended?: string | null;
+  outputs?: Record<string, unknown>; error?: string; can_open?: boolean };
 /** A6: a published version of an app. */
 export type AppVersion = { version: number; name: string; comment?: string | null; published: string; published_by: string; live?: boolean; definition?: AppDefinition };
 export type DataEntity = { id: string; name: string; folder: string; description?: string | null; fields: DataField[]; records: number; updated?: string; updated_by?: string | null };
@@ -105,7 +115,8 @@ declare module "../../api/cr" {
     /** A14: a copy of the app as a new draft, under the name given (the server picks "<name> (copy)" when empty). */
     duplicateApp(id: string, name: string): Promise<AppInfo>;
     deleteApp(id: string): Promise<void>;
-    appAct(id: string, component: string, fields: Record<string, unknown>, draft?: boolean): Promise<{
+    /** requestId (run review M6): the same id sent again is refused (APP.REPEATED), so a retry does not act twice. */
+    appAct(id: string, component: string, fields: Record<string, unknown>, draft?: boolean, requestId?: string): Promise<{
       run_id?: string;
       record_id?: string;
       /** A10: the address an "Open a link" button opens. */
@@ -132,7 +143,14 @@ declare module "../../api/cr" {
     /** A11: a list as a CSV file (when its maker allowed it). */
     appRecordsCsv(id: string, component: string, query?: RecordsQuery, draft?: boolean): Promise<Blob>;
     /** A11: a row button of a list pressed on one record. */
-    appActRow(id: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>, draft?: boolean): ReturnType<CrApi["appAct"]>;
+    appActRow(id: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>, draft?: boolean, requestId?: string): ReturnType<CrApi["appAct"]>;
+    /** Run review M9: Run > My apps, searched, filtered and paged on the server. */
+    myApps(query?: MyAppsQuery): Promise<MyAppsPage>;
+    /** Run review M3: the person's own submissions, of one app or (null) of every app; status: open, success, failed, stopped. */
+    appSubmissions(id: string | null, query?: { status?: string; offset?: number; limit?: number }): Promise<{ items: AppSubmission[]; total: number }>;
+    favouriteApp(id: string, on: boolean): Promise<{ id: string; favourite: boolean }>;
+    /** Run review M7: names the app's owner ("" goes back to the publisher). */
+    setAppOwner(id: string, owner: string, reason?: string): Promise<AppInfo>;
     /** A14: the app as one file, with what it needs; import (check: only say what would happen). */
     exportApp(id: string): Promise<Record<string, unknown>>;
     importApp(file: unknown, name?: string, check?: boolean): Promise<AppImport>;
@@ -193,8 +211,20 @@ CrApi.prototype.chatPackage = async function (id: string, embed: string, key: st
 };
 CrApi.prototype.duplicateApp = function (id: string, name: string) { return this.request<AppInfo>("POST", "apps/" + encodeURIComponent(id) + "/duplicate", { name: name.trim() }); };
 CrApi.prototype.deleteApp = async function (id: string) { await this.request("DELETE", "apps/" + encodeURIComponent(id)); };
-CrApi.prototype.appAct = function (id: string, component: string, fields: Record<string, unknown>, draft = false) {
-  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown>; refresh?: string[]; link?: string }>("POST", "apps/" + encodeURIComponent(id) + "/act", draft ? { component, fields, draft: true } : { component, fields }); };
+CrApi.prototype.appAct = function (id: string, component: string, fields: Record<string, unknown>, draft = false, requestId?: string) {
+  return this.request<{ run_id?: string; record_id?: string; item_id?: string; page?: string; message?: string; outputs?: Record<string, unknown>; refresh?: string[]; link?: string }>("POST", "apps/" + encodeURIComponent(id) + "/act",
+    { component, fields, ...(draft ? { draft: true } : {}), ...(requestId ? { request_id: requestId } : {}) }); };
+const qs = (o: Record<string, string | number | undefined>) => { const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== "" && !(k === "offset" && v === 0)) p.set(k, String(v));
+  const t = p.toString(); return t ? "?" + t : ""; };
+CrApi.prototype.myApps = async function (query: MyAppsQuery = {}) {
+  const r = await this.request<Partial<MyAppsPage>>("GET", "apps/mine" + qs(query));
+  return { apps: r.apps ?? [], total: r.total ?? 0, counts: r.counts ?? { all: 0, favourites: 0, recent: 0 }, folders: r.folders ?? [] }; };
+CrApi.prototype.appSubmissions = async function (id: string | null, query: { status?: string; offset?: number; limit?: number } = {}) {
+  const r = await this.request<{ items?: AppSubmission[]; total?: number }>("GET", (id ? "apps/" + encodeURIComponent(id) + "/submissions" : "apps/submissions") + qs(query));
+  return { items: r.items ?? [], total: r.total ?? 0 }; };
+CrApi.prototype.favouriteApp = function (id: string, on: boolean) { return this.request<{ id: string; favourite: boolean }>("PUT", "apps/" + encodeURIComponent(id) + "/favourite", { on }); };
+CrApi.prototype.setAppOwner = function (id: string, owner: string, reason = "") { return this.request<AppInfo>("PUT", "apps/" + encodeURIComponent(id) + "/owner", { owner, ...(reason.trim() ? { reason: reason.trim() } : {}) }); };
 CrApi.prototype.appRun = function (id: string, runId: string) { return this.request<{ status: string; outputs?: Record<string, unknown>; error?: string }>("GET", "apps/" + encodeURIComponent(id) + "/runs/" + encodeURIComponent(runId)); };
 /** A11: a list's query as the server reads it: q, page, sort, desc, draft, and v.<field> for the page's values. */
 export function recordsParams(query: RecordsQuery = {}, draft = false) {
@@ -214,8 +244,8 @@ CrApi.prototype.appRecordsCsv = async function (id: string, component: string, q
   if (!res.ok) { let d: { error?: CrError } = {}; try { d = JSON.parse(await res.text()); } catch { /* not JSON */ } throw new CrFailure(res.status, d.error ?? { code: "HTTP." + res.status, message: res.statusText || "Failed" }); }
   return res.blob();
 };
-CrApi.prototype.appActRow = function (id: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>, draft = false) {
-  return this.request("POST", "apps/" + encodeURIComponent(id) + "/act", { component, row_button: rowButton, record, fields, ...(draft ? { draft: true } : {}) }); };
+CrApi.prototype.appActRow = function (id: string, component: string, rowButton: string, record: string, fields: Record<string, unknown>, draft = false, requestId?: string) {
+  return this.request("POST", "apps/" + encodeURIComponent(id) + "/act", { component, row_button: rowButton, record, fields, ...(draft ? { draft: true } : {}), ...(requestId ? { request_id: requestId } : {}) }); };
 CrApi.prototype.exportApp = function (id: string) { return this.request<Record<string, unknown>>("GET", "apps/" + encodeURIComponent(id) + "/export"); };
 CrApi.prototype.importApp = function (file: unknown, name?: string, check = false) {
   return this.request<AppImport>("POST", "apps/import", { file, ...(name?.trim() ? { name: name.trim() } : {}), ...(check ? { check: true } : {}) }); };

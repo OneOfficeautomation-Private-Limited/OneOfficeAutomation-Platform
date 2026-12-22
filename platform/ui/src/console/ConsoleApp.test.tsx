@@ -9,7 +9,7 @@ import { groupOf, MENU_SECTIONS } from "../shell/menu";
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const admin = { id: "1", username: "admin", display_name: "Asha Admin", role: "admin", roles: ["Administrator"], leads_team: false,
-  permissions: ["repo.view", "runs.view", "devices.view", "locks.view", "schedules.view", "triggers.view", "queues.view", "globals.view", "toolkits.manage", "apitasks.manage",
+  permissions: ["repo.view", "runs.view", "chat.use", "devices.view", "locks.view", "schedules.view", "triggers.view", "queues.view", "globals.view", "toolkits.manage", "apitasks.manage",
     "analytics.view", "users.manage", "teams.manage", "audit.view", "settings.manage", "connections.manage", "skills.view", "insights.design", "insights.admin"] };
 const viewer = { id: "2", username: "vic", display_name: "Vic Viewer", role: "viewer", permissions: ["repo.view", "runs.view", "devices.view"] };
 const dashboard = { running: 2, queued: 1, success_24h: 40, failed_24h: 3, success_rate_24h: 93, avg_duration_ms_24h: 4200, devices_online: 1, devices_total: 2,
@@ -40,6 +40,16 @@ const MAIL_PROVIDERS = [
     regions: [{ id: "com", name: "zoho.com (United States)", host: "imap.zoho.com" }, { id: "in", name: "zoho.in (India)", host: "imap.zoho.in" }] },
   { id: "imap", name: "Other mail server", kind: "imap", signIn: ["password"], domains: [], imap: { host: "", port: 993, ssl: true } },
 ];
+
+/** Run review part 2 (W3): the fake's Workflow runs page, filtered by its view as the server does, with the counts. */
+function workflowRunsPage<T extends { status: string; late?: boolean; waiting_kind?: string }>(url: string, all: T[]) {
+  const going = (r: { status: string }) => r.status === "running" || r.status === "waiting";
+  const tests: Record<string, (r: T) => boolean> = { progress: going, finished: (r) => !going(r), person: (r) => going(r) && r.waiting_kind === "person",
+    late: (r) => going(r) && !!r.late, today: () => false, failed: (r) => r.status === "failed", stuck: () => false };
+  const view = new URLSearchParams(url.split("?")[1] ?? "").get("view") ?? "progress";
+  const runs = all.filter(tests[view] ?? (() => true));
+  return { runs, total: runs.length, workflows: ["Finance/Purchase approval.process.json"], counts: Object.fromEntries(Object.entries(tests).map(([k, t]) => [k, all.filter(t).length])) };
+}
 
 function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mfa = false, studio = true, plugins = [] as unknown[], sso = false, notice = false } = {}) {
   let user = signedIn;
@@ -302,17 +312,17 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       { name: "reports_folder", value: "D:/Reports", changeable: true, my_value: "C:/Mine", updated: "2026-10-30T08:00:00Z", updated_by: "admin" },
       { name: "max_amount", value: 1000, changeable: false, updated: "2026-10-30T08:00:00Z", updated_by: "admin" }] });
     if (/^globals\/\w+(\/mine)?$/.test(route)) return ok({ ok: true });
-    if (route === "workflows/runs") return ok({ runs: [
+    if (route === "workflows/runs") return ok(workflowRunsPage(url, [
       { id: "w1", path: "Finance/Purchase approval.process.json", version: 2, status: "waiting", stage: "approve", stage_name: "Manager approval", reference: "PO-42", started_by: "vic", created: "2026-10-31T08:00:00Z", updated: "2026-10-31T08:01:00Z",
         waiting_on: "role:admin", waiting_kind: "person", due: "2026-10-31T09:00:00Z", late: true },
       { id: "w2", path: "Finance/Purchase approval.process.json", version: 2, status: "completed", stage: "Pay", reference: "PO-41", started_by: "vic", created: "2026-10-30T08:00:00Z", finished: "2026-10-30T09:00:00Z" },
       { id: "w3", path: "Finance/Purchase approval.process.json", version: 2, status: "failed", stage: "Pay", reference: "PO-40", started_by: "vic", created: "2026-10-29T08:00:00Z", finished: "2026-10-29T08:30:00Z",
-        error: { code: "ERP.DOWN", message: "The ERP did not answer" } }] });
+        error: { code: "ERP.DOWN", message: "The ERP did not answer" } }]));
     if (route === "workflows/runs/w1") return ok({ id: "w1", path: "Finance/Purchase approval.process.json", version: 2, status: "waiting", stage: "approve", stage_name: "Manager approval", reference: "PO-42",
       created: "2026-10-31T08:00:00Z", data: { amount: 1200 }, history: [{ event: "agent_finished", stage: "budget", ts: "2026-10-31T08:00:30Z" }, { event: "task_created", stage: "approve", ts: "2026-10-31T08:01:00Z" }],
       tasks: [{ id: "k1", stage: "approve", kind: "approval", title: "Approve PO-42", assignee: "role:admin", status: "open", due: "2026-10-31T09:00:00Z" }],
       waiting_on: "role:admin", waiting_kind: "person", due: "2026-10-31T09:00:00Z", late: true,
-      steps: [{ id: "budget", name: "Check budget", type: "bot" }, { id: "approve", name: "Manager approval", type: "approval" }, { id: "pay", name: "Pay", type: "bot" }], children: [] });
+      steps: [{ id: "budget", name: "Check budget", type: "bot" }, { id: "approve", name: "Manager approval", type: "approval" }, { id: "pay", name: "Pay", type: "bot" }], children: [], may_stop: true, may_cancel: true });
     if (/^workflows\/runs\/w1\/(cancel|remind|reassign|skip)$/.test(route)) return ok({ ok: true, tasks: 1 });
     if (route === "workflows/form") return ok({ form: { fields: [{ id: "amount", type: "number", label: "Amount", required: true }] } });
     if (route === "workflows/start") return ok({ id: "w1", reference: body.reference });
@@ -2538,7 +2548,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(within(counts).getByRole("button", { name: /Failed/ }));
     expect(within(list).queryByText("PO-41")).toBeNull();
     // a menu per run: Cancel from the list, asked first
-    fireEvent.keyDown(within(list).getByRole("button", { name: "Actions for PO-42" }), { key: "Enter" });
+    fireEvent.keyDown(await within(list).findByRole("button", { name: "Actions for PO-42" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Cancel run…" }));
     expect(screen.getByRole("alert").textContent).toContain("Cancel the run PO-42?");
     fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
@@ -2547,7 +2557,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Finished/ }));
     expect(await within(screen.getByRole("table", { name: "Finished workflow runs" })).findByText("ERP.DOWN: The ERP did not answer")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /^In progress/ }));
-    fireEvent.click(within(screen.getByRole("table", { name: "Workflow runs in progress" })).getByText("PO-42"));
+    fireEvent.click(await within(screen.getByRole("table", { name: "Workflow runs in progress" })).findByText("PO-42"));
     const run = await screen.findByRole("dialog", { name: "Workflow run PO-42" });
     // every step: done, now (late, with who has it), to come
     const steps = await within(run).findByRole("list", { name: "Steps" });
@@ -2567,10 +2577,11 @@ describe("rebuilt One CommandCenter console", () => {
     expect((within(skip).getByRole("button", { name: "Skip step" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(skip).getByLabelText(/^Why skip/), { target: { value: "Approved by phone" } });
     await act(async () => { fireEvent.click(within(skip).getByRole("button", { name: "Skip step" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "workflows/runs/w1/skip", body: { reason: "Approved by phone" } }));
-    fireEvent.click(within(run).getByRole("button", { name: "Cancel run" }));
-    await act(async () => { fireEvent.click(within(run).getAllByRole("button", { name: "Cancel run" }).at(-1)!); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "workflows/runs/w1/cancel" }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "workflows/runs/w1/skip", body: { reason: "Approved by phone", stage: "approve" } }));
+    fireEvent.click(within(run).getByRole("button", { name: "Cancel run…" }));
+    fireEvent.change(within(run).getByLabelText("Why cancel this run?"), { target: { value: "Duplicate" } });
+    await act(async () => { fireEvent.click(within(run).getByRole("button", { name: "Cancel run" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "workflows/runs/w1/cancel", body: { reason: "Duplicate" } }));
     fireEvent.click(within(run).getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("button", { name: "Start a workflow" }));
     const st = await screen.findByRole("dialog", { name: "Start a workflow" });

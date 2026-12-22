@@ -15,12 +15,12 @@ import static org.junit.jupiter.api.Assertions.*;
  * anything; each permission says which module it belongs to; a module may not take another's or the kernel's.
  */
 class ModulePermissionsTest {
-    static final Set<String> VIEWER = Set.of("repo.view", "runs.view", "devices.view", "locks.view", "schedules.view", "triggers.view", "globals.view", "queues.view",
+    static final Set<String> VIEWER = Set.of("chat.use", "repo.view", "runs.view", "devices.view", "locks.view", "schedules.view", "triggers.view", "globals.view", "queues.view",
             "analytics.view", "skills.view", "docs.view", "data.view", "ideas.suggest", "ideas.view");
-    static final Set<String> RUNNER = Set.of("repo.view", "runs.view", "runs.start", "runs.stop", "devices.view", "locks.view", "schedules.view", "triggers.view", "globals.view",
+    static final Set<String> RUNNER = Set.of("chat.use", "repo.view", "runs.view", "runs.start", "runs.stop", "devices.view", "locks.view", "schedules.view", "triggers.view", "globals.view",
             "queues.view", "queues.work", "analytics.view", "skills.view", "docs.view", "docs.review", "data.view",
             "devices.choose_own", "devices.register_own", "ideas.suggest", "ideas.view", "ideas.test");   // My account stage B (13 Nov 2026): own default runner, connect own computer
-    static final Set<String> CREATOR = Set.of("repo.view", "repo.checkin", "repo.delete", "runs.view", "runs.start", "runs.stop", "devices.view", "locks.view", "schedules.view",
+    static final Set<String> CREATOR = Set.of("chat.use", "repo.view", "repo.checkin", "repo.delete", "runs.view", "runs.start", "runs.stop", "devices.view", "locks.view", "schedules.view",
             "schedules.manage", "triggers.view", "triggers.manage", "globals.view", "lockers.own", "queues.view", "queues.work", "queues.manage", "analytics.view",
             "apitasks.manage", "skills.view", "skills.manage", "docs.view", "docs.review", "docs.manage", "data.view", "data.edit", "apps.manage", "knowledge.manage",
             "devices.choose_own", "devices.register_own", "ideas.suggest", "ideas.view", "ideas.test", "ideas.build");
