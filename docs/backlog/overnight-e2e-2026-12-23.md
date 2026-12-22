@@ -11,9 +11,7 @@ batches, check the four pull requests. No merges.
 ## Morning summary
 All defects found are fixed with tests, except three that are the owner's to decide (N-6, G9, G16). Nothing is merged.
 
-- Server tests: 4,058 on H2 and page tests: 1,059. The full run had 2 failures (G17, G18); both are fixed and their
-  tests pass since. The full run was not repeated after those two fixes; the Monitor tests and the Studio connection
-  tests were.
+- Server tests: 4,058 on H2, none failed (full run on the final code, 03:35). Page tests: 1,059, none failed.
 - PostgreSQL 18: the main server and seven add-on modules (Monitor, AI governance, notifications, low-code,
   integration, orchestration, One Chat) pass. SQL Server is tested by GitHub, main server only.
 - Browser, final build, 1366 px: all 37 Run, Manage and Monitor pages open with nothing cut off and no error message.
