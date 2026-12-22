@@ -1,5 +1,6 @@
 package com.oneofficeautomation.controlroom;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.auth.Directory;
 import com.oneofficeautomation.controlroom.runs.QueueTools;
 import com.oneofficeautomation.sdk.JsonLite;
@@ -1537,7 +1538,7 @@ public final class Platform {
             m.put("kind", "change");
             out.add(m);
         }
-        out.sort((a, b) -> String.valueOf(b.get("at")).compareTo(String.valueOf(a.get("at"))));
+        out.sort(Times.newest("at"));
         return out;
     }
 

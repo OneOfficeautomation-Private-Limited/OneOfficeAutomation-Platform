@@ -1,5 +1,6 @@
 package com.oneofficeautomation.modules.ai;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
@@ -127,7 +128,7 @@ final class SkillUsage {
             m.put("ms", r.get("latency_ms")); m.put("cost", r.get("cost"));
             out.add(m);
         }
-        out.sort((a, b) -> String.valueOf(b.get("ts")).compareTo(String.valueOf(a.get("ts"))));
+        out.sort(Times.newest("ts"));
         return out.size() > MAX_CALLS ? new ArrayList<>(out.subList(0, MAX_CALLS)) : out;
     }
 
