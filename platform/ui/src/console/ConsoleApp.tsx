@@ -202,7 +202,7 @@ export function ConsoleApp({ api: given }: { api?: CrApi }) {
           {page === "roles" && <Roles api={api} onNotice={setNotice} />}
           {page === "teams" && <Teams api={api} user={user} onNotice={setNotice} />}
           {page === "credentials" && <Vault api={api} user={user} onNotice={setNotice} />}
-          {page === "audit" && <Audit api={api} onNotice={setNotice} />}
+          {page === "audit" && <Audit api={api} onNotice={setNotice} permissions={user.permissions} />}
           {page === "events" && <EventSubscriptions api={api} onNotice={setNotice} />}
           {page === "licenses" && <Licenses api={api} user={user} onNotice={setNotice} />}
           {page === "settings" && <Settings api={api} onNotice={setNotice} />}

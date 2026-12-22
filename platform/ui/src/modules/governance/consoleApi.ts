@@ -7,7 +7,12 @@ import type { CodePolicy } from "../../api/cr";
  */
 /** A policy under Manage > Policies (1 Nov 2026): code analysis rules or AI guardrails, given to folders; "default" is the default code analysis. */
 export type Policy = { id: string; name: string; kind: "code" | "ai"; description?: string; rules: CodePolicy & Record<string, unknown>; folders: string[]; built_in: boolean;
-  updated?: string; updated_by?: string };
+  updated?: string; updated_by?: string;
+  /** Manage review PO1/PO3: the policy's version (a save sends it back), folders it names that no longer exist, folders another policy holds. */
+  version?: number; missing_folders?: string[]; folder_clashes?: string[] };
+/** A saved state of a policy (Manage review PO3), newest first. */
+export type PolicyVersion = { version: number; name: string; kind: string; description?: string; rules: Record<string, unknown>; folders: string[]; saved: string;
+  saved_by?: string; note?: string };
 /** AI calls over a period. Phase 4.11: cost per currency (from each connection's prices) in the totals, per model and per agent, and on each recent call. */
 export type AiGovernance = { totals?: { calls?: number; input_tokens?: number; output_tokens?: number; masked_calls?: number; tool_calls?: number; avg_latency_ms?: number | null; cost?: Record<string, number> };
   by_model?: { provider: string; model?: string; calls: number; input_tokens: number; output_tokens: number; cost?: Record<string, number> }[];
@@ -54,8 +59,13 @@ declare module "../../api/cr" {
       description?: string;
       folders?: string[];
       rules: unknown;
+      version?: number;
     }): Promise<Policy>;
     deletePolicy(id: string): Promise<void>;
+    /** Every saved state of a policy, newest first. */
+    policyVersions(id: string): Promise<PolicyVersion[]>;
+    /** Saves an earlier version as the newest; folders that no longer exist are left out (left_out). */
+    restorePolicyVersion(id: string, version: number): Promise<Policy & { left_out?: string[] }>;
     saveCodePolicy(b: {
       enforce_at_checkin: boolean;
       rules: Record<string, {
@@ -79,8 +89,14 @@ CrApi.prototype.policyStopped = function (id: string, params: Record<string, str
   return this.request<{ stopped: { run_id: string; agent: string; created: string; code: string; message: string }[]; stopped_total: number; masked: Record<string, number>; calls_masked: number }>(
     "GET", "policies/" + encodeURIComponent(id) + "/stopped?" + new URLSearchParams(params).toString());
 };
-CrApi.prototype.savePolicy = function (id: string | null, b: { name?: string; kind?: string; description?: string; folders?: string[]; rules: unknown }) {
+CrApi.prototype.savePolicy = function (id: string | null, b: { name?: string; kind?: string; description?: string; folders?: string[]; rules: unknown; version?: number }) {
   return id ? this.request<Policy>("PUT", "policies/" + encodeURIComponent(id), b) : this.request<Policy>("POST", "policies", b);
 };
 CrApi.prototype.deletePolicy = async function (id: string) { await this.request("DELETE", "policies/" + encodeURIComponent(id)); };
+CrApi.prototype.policyVersions = async function (id: string) {
+  return (await this.request<{ versions?: PolicyVersion[] }>("GET", "policies/" + encodeURIComponent(id) + "/versions")).versions ?? [];
+};
+CrApi.prototype.restorePolicyVersion = function (id: string, version: number) {
+  return this.request<Policy & { left_out?: string[] }>("POST", "policies/" + encodeURIComponent(id) + "/versions/" + version + "/restore", {});
+};
 CrApi.prototype.saveCodePolicy = function (b: { enforce_at_checkin: boolean; rules: Record<string, { enabled: boolean; severity: string; params: Record<string, unknown> }> }) { return this.request<CodePolicy>("PUT", "repo/policy", b); };

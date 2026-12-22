@@ -2,6 +2,7 @@ package com.oneofficeautomation.controlroom.runs;
 
 import com.oneofficeautomation.controlroom.ControlRoom;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
+import com.oneofficeautomation.controlroom.People;
 import com.oneofficeautomation.sdk.OoaException;
 
 import java.util.*;
@@ -12,7 +13,8 @@ import static com.oneofficeautomation.controlroom.ControlRoom.now;
 /**
  * Run review X2 (21 Dec 2026): who may start runs as another person. A run that runs as someone uses that person's
  * vault access and default runner, so naming them is a grant they (or an administrator) give: user:x, role:r or team:t
- * may run agents as them. Everyone may run as themselves; people with users.manage may run as anyone. Checked when a
+ * may run agents as them. Everyone may run as themselves; administrators and people with runs.run_as_anyone (manage
+ * review P5) may run as anyone. Checked when a
  * run starts (by hand, from a schedule or a trigger, at every firing), so a grant taken back stops the schedules and
  * triggers that relied on it.
  */
@@ -24,7 +26,7 @@ public final class RunAsGrants {
     /** Whether requestedBy (with this role) may start runs as runAs. */
     public boolean may(String requestedBy, String role, String runAs) {
         if (runAs == null || runAs.isBlank() || runAs.equals(requestedBy)) return true;
-        if (cr.rolesOf(requestedBy, role).stream().anyMatch(r -> cr.allowed(r, "users.manage"))) return true;
+        if (cr.rolesOf(requestedBy, role).stream().anyMatch(r -> cr.allowed(r, People.RUN_AS_ANYONE))) return true;   // administrators have it too
         List<String> mine = cr.teams.principalsOf(requestedBy, role);
         for (Map<String, Object> g : cr.db.query("SELECT principal FROM run_as_grants WHERE run_as = ?", runAs))
             if (mine.contains(String.valueOf(g.get("principal")))) return true;
@@ -80,6 +82,6 @@ public final class RunAsGrants {
 
     private void mayManage(User by, String runAs) {
         if (cr.db.one("SELECT id FROM users WHERE username = ?", runAs) == null) throw notFound("User " + runAs);
-        if (!by.username().equals(runAs)) cr.require(by, "users.manage", "decide who may run agents as other people");
+        if (!by.username().equals(runAs)) cr.require(by, People.RUN_AS_ANYONE, "decide who may run agents as other people");   // P5: who may hand it out could take it
     }
 }

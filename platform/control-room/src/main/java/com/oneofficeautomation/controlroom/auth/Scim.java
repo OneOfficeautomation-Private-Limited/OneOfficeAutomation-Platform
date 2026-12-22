@@ -259,6 +259,7 @@ public final class Scim {
         db.update("UPDATE users SET username = ?, display_name = ?, first_name = ?, last_name = ?, email = ?, external_id = ? WHERE id = ?",
             userName, display, f.first, f.last, f.email, f.externalId != null ? f.externalId : r.get("external_id"), r.get("id"));
         cr.audit.record("scim", "user.update", "user", userName, Map.of("via", "scim"), "ok", null);
+        cr.licensing.renamed((String) r.get("username"), userName);   // manage review PL4: seats move with the new name
         Map<String, Object> now = db.one("SELECT * FROM users WHERE id = ?", r.get("id"));
         if (f.active != null) setActive(now, f.active);
         return db.one("SELECT * FROM users WHERE id = ?", r.get("id"));
@@ -298,7 +299,7 @@ public final class Scim {
         }
         for (var e : set.entrySet())   // the column names are the fixed ones above, never from the request
             switch (e.getKey()) {
-                case "username" -> db.update("UPDATE users SET username = ? WHERE id = ?", e.getValue(), r.get("id"));
+                case "username" -> { db.update("UPDATE users SET username = ? WHERE id = ?", e.getValue(), r.get("id")); cr.licensing.renamed((String) r.get("username"), (String) e.getValue()); }
                 case "display_name" -> db.update("UPDATE users SET display_name = ? WHERE id = ?", e.getValue(), r.get("id"));
                 case "first_name" -> db.update("UPDATE users SET first_name = ? WHERE id = ?", e.getValue(), r.get("id"));
                 case "last_name" -> db.update("UPDATE users SET last_name = ? WHERE id = ?", e.getValue(), r.get("id"));
@@ -321,7 +322,7 @@ public final class Scim {
     /** The identity provider's active flag; the account is on only when active and a role is given. Off ends its sessions. */
     private void setActive(Map<String, Object> r, boolean active) {
         db.update("UPDATE users SET directory_active = ? WHERE id = ?", active, r.get("id"));
-        if (!active) cr.audit.record("scim", "user.disable", "user", (String) r.get("username"), Map.of("via", "scim"), "ok", null);
+        if (!active) { cr.audit.record("scim", "user.disable", "user", (String) r.get("username"), Map.of("via", "scim"), "ok", null); cr.licensing.freeSeats((String) r.get("username"), "de-provisioned"); }
         recompute((String) r.get("id"));
     }
 
@@ -337,15 +338,27 @@ public final class Scim {
         if (r == null) return;
         List<String> names = new ArrayList<>();
         for (Map<String, Object> g : db.query("SELECT g.display_name FROM scim_groups g JOIN scim_members x ON x.group_id = g.id WHERE x.user_id = ?", userId)) names.add((String) g.get("display_name"));
-        String role = cr.roleFromGroups(names);
-        if (role == null) role = defaultRole();
-        boolean on = !Boolean.FALSE.equals(r.get("directory_active")) && role != null;
-        if (role != null && !role.equals(r.get("role"))) {
-            db.update("UPDATE users SET role = ? WHERE id = ?", role, userId);
-            cr.audit.record("scim", "user.role", "user", (String) r.get("username"), Map.of("from", String.valueOf(r.get("role")), "to", role, "via", "scim groups"), "ok", null);
-        }
-        if (on != Boolean.TRUE.equals(r.get("enabled"))) db.update("UPDATE users SET enabled = ? WHERE id = ?", on, userId);
-        if (!on) db.update("DELETE FROM sessions WHERE user_id = ?", userId);
+        String role0 = cr.roleFromGroups(names);
+        String role = role0 == null ? defaultRole() : role0;
+        boolean on0 = !Boolean.FALSE.equals(r.get("directory_active")) && role != null;
+        db.tx(() -> {
+            String give = role;
+            boolean on = on0;
+            // manage review P3: a push never demotes or switches off the last enabled administrator (checked with every administrator's row locked)
+            if ("admin".equals(r.get("role")) && Boolean.TRUE.equals(r.get("enabled")) && (!on || (give != null && !give.equals("admin"))) && cr.people.lastAdmin(userId)) {
+                cr.audit.record("scim", "user.role", "user", (String) r.get("username"), Map.of("to", String.valueOf(give), "active", on, "via", "scim",
+                        "why", "kept: the last enabled administrator"), "refused", null);
+                give = "admin";
+                on = true;
+            }
+            if (give != null && !give.equals(r.get("role"))) {
+                db.update("UPDATE users SET role = ? WHERE id = ?", give, userId);
+                cr.audit.record("scim", "user.role", "user", (String) r.get("username"), Map.of("from", String.valueOf(r.get("role")), "to", give, "via", "scim groups"), "ok", null);
+            }
+            if (on != Boolean.TRUE.equals(r.get("enabled"))) db.update("UPDATE users SET enabled = ? WHERE id = ?", on, userId);
+            if (!on) db.update("DELETE FROM sessions WHERE user_id = ?", userId);
+            return null;
+        });
     }
 
     // ---------- groups ----------

@@ -46,8 +46,9 @@ class AuditProtectionTest {
         String prev = (String) db.one("SELECT prev_hash FROM audit WHERE seq = ?", seq).get("prev_hash");
         for (Map<String, Object> r : db.query("SELECT * FROM audit WHERE seq >= ? ORDER BY seq", seq)) {
             String ts = Instant.parse(String.valueOf(r.get("ts"))).toString();
-            String h = Audit.hmac(cr.auditKey(), prev + "|" + r.get("seq") + "|" + ts + "|" + r.get("actor") + "|" + r.get("action") + "|" + r.get("object_type") + "|" + r.get("object_id") + "|"
-                + (r.get("details") == null ? "" : r.get("details")) + "|" + r.get("result"));
+            // chain version 2 (manage review AU1): every column, the From address included
+            String h = Audit.hmac(cr.auditKey(), Audit.lineV2(prev, ((Number) r.get("seq")).longValue(), ts, r.get("actor"), r.get("action"), r.get("object_type"), r.get("object_id"),
+                r.get("details"), r.get("result"), r.get("ip")));
             db.update("UPDATE audit SET prev_hash = ?, hash = ? WHERE seq = ?", prev, h, r.get("seq"));
             prev = h;
         }
@@ -59,7 +60,7 @@ class AuditProtectionTest {
         Map<String, Object> v = verify();
         assertEquals(true, v.get("valid"), String.valueOf(v));
         assertEquals(true, v.get("keyed"));
-        assertEquals("h1", db.one("SELECT alg FROM audit WHERE object_id = 't2'").get("alg"));
+        assertEquals("h2", db.one("SELECT alg FROM audit WHERE object_id = 't2'").get("alg"));
         rewriteWithoutKey(seqOf("t2"));
         Map<String, Object> bad = verify();
         assertEquals(false, bad.get("valid"));

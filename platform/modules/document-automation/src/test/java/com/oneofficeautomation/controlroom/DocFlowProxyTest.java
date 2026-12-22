@@ -268,6 +268,14 @@ class DocFlowProxyTest {
             seen.clear();
             assertEquals(200, call("GET", "/api/docflow/df/flows", null).statusCode());
             assertEquals("Bearer file-tok", seen.get(0).get("auth"));
+            // manage review V3: a key rotation re-encrypts the token in the file (the module registered its file)
+            String was = Files.readString(file);
+            cr.vaultAdmin.rotate(admin, null);
+            assertNotEquals(was, Files.readString(file), "the token was encrypted again");
+            assertEquals("file-tok", DocFlowConfig.token(cr.dataDir, cr.vault));
+            seen.clear();
+            assertEquals(200, call("GET", "/api/docflow/df/flows", null).statusCode());
+            assertEquals("Bearer file-tok", seen.get(0).get("auth"));
             // the containers' variables come before the file, and Settings before both
             DocFlowProxy.env = k -> k.equals("OOA_DOCFLOW_TOKEN") ? "env-tok" : null;
             seen.clear();

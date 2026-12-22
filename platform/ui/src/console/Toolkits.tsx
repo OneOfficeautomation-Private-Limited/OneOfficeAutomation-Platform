@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, CrUser, StoreToolkit, Toolkit } from "../api/cr";
+import { CrFailure, type CrApi, type CrUser, type CustomToolkitVersion, type StoreToolkit, type Toolkit } from "../api/cr";
 import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, choicesOf, choiceHas, TextArea, TextInput, type HelpTopic, PageError } from "../components";
 import { RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
@@ -15,6 +15,10 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * Get from Store (3 Dec 2026): From the store lists the store's toolkits with whether their publisher is trusted here and
  * which versions are installed; a toolkit is downloaded on its store page (an account there) and uploaded here as before,
  * and a publisher is trusted from the list only after comparing the key's fingerprint with the store's.
+ * Manage review (22 Dec 2026): agents listed only from folders you may see (K3); a version is deleted only when no agent
+ * would be left without one, and agents that would move are named first (K4); a new upload does not become the default,
+ * Set as default promotes it (K5); replacing a publisher's key shows both fingerprints, installed versions keep theirs (K6);
+ * a range counts as met when any installed version meets it (K7); per-version use, Unused only and bulk delete (K8).
  */
 const agentName = (p: string) => p.split("/").pop()!.replace(/\.flow\.json$/, "");
 const folderOf = (p: string) => p.split("/").slice(0, -1).join("/");
@@ -39,21 +43,24 @@ const HELP: HelpTopic = { title: "Agent ToolKits",
       + "Without internet access, download it on another computer. The store's address is in Settings (General)." },
     { name: "Trust publisher…", text: "In From the store: trusts a publisher's key so its toolkits can be uploaded. Compare the fingerprint shown with the one "
       + "on the publisher's page in the store before you confirm. Nothing is trusted without your confirmation." },
-    { name: "Trusted publishers", text: "The publishers whose signatures are accepted on uploaded toolkits, with their public keys. Stop trusting one to "
-      + "refuse its new uploads." },
-    { name: "Your toolkit versions", text: "Every version of your own toolkits with its publisher, upload date and SHA-256. Delete a version only when no "
-      + "agent needs it." },
+    { name: "Trusted publishers", text: "The publishers whose signatures are accepted on uploaded toolkits, with each key's fingerprint. Trusting a new key "
+      + "for a publisher asks first and shows both fingerprints; installed versions keep the key they were checked with. A publisher can be removed "
+      + "once none of its versions is installed." },
+    { name: "Your toolkit versions", text: "Every version of your own toolkits: the default, how many agents use it, its publisher, upload date and SHA-256. "
+      + "Set as default gives a version to agents that ask for no version. A new upload never becomes the default by itself. Re-sign recommended "
+      + "means the version was signed in the old format; ask its publisher for a new build. Unused only and Delete unused clean up versions no "
+      + "agent uses (the default and the newest are kept)." },
   ] };
 
 const HELP_TOOLKIT: HelpTopic = { title: "Agent toolkit",
   about: "One toolkit: the agents that use it with the versions they need, and its details.",
   items: [
-    { name: "Agents that use it", text: "Each agent with the version range it requires and whether the default version fits. Click an agent to find it in "
-      + "Agents." },
+    { name: "Agents that use it", text: "Each agent in folders you may see, with the version range it requires and the installed version it gets. Click an "
+      + "agent to find it in Agents." },
     { name: "Require in every agent that uses it", text: "Type a version range, such as ^2.0.0, and press Update agents. Each agent gets a new version with "
       + "that range; its live version stays until you choose the new one. Needs permission to check in agents." },
-    { name: "Default fits", text: "No means the agent asks for versions the default does not meet; update its range or keep the version it needs "
-      + "installed." },
+    { name: "Gets version", text: "The installed version the agent runs with. None means no installed version meets its range; update its range or "
+      + "upload a version that meets it." },
     { name: "Details", text: "The toolkit's id, the versions installed, its actions and conditions, publisher and state." },
     { name: "Switch off… or Switch on", text: "Stops or allows checking in and running the agents that use it. Needs permission to manage toolkits." },
   ] };
@@ -155,6 +162,7 @@ function ToolkitView({ api, t, canUpdate, onSwitch, onClose, onNotice }: { api: 
   useEffect(() => { read(); }, [read]);
   const update = () => api.updateToolkitRange(t.id, range.trim()).then((r) => { setResults(r.results); onNotice("Updated " + r.results.filter((x) => x.status === "updated").length + " agent(s) to " + range.trim() + "."); read(); }, (e) => setError(message(e)));
   const misfit = v?.agents.filter((a) => !a.satisfied).length ?? 0;
+  const hidden = v?.hidden ?? 0;
   const close = <CloseView onClick={onClose} to="the toolkits" />;
   return (
     <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Toolkit " + t.name}>
@@ -181,16 +189,18 @@ function ToolkitView({ api, t, canUpdate, onSwitch, onClose, onNotice }: { api: 
           <Button kind="primary" disabled={!range.trim()} onClick={update}>Update agents</Button>
           <span className="cc-none" title="Agents checked out by others are left as they are.">Each agent gets a new version with the range; its live version stays until you choose the new one.</span>
         </div></div>}
+        {hidden > 0 && <p className="cc-list-hint">{hidden} more agent{hidden === 1 ? "" : "s"} in folders you cannot see use{hidden === 1 ? "s" : ""} it.</p>}
         {results && <div className="cc-list-bulk" role="status"><span>{results.map((x) => agentName(x.path) + ": " + x.status + (x.version ? " (v" + x.version + ")" : "") + (x.error?.message ? " – " + x.error.message : "")).join(" · ")}</span>
           <Button kind="plain" onClick={() => setResults(null)}>Close</Button></div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Agents using the toolkit">
-            <thead><tr><th scope="col">Agent</th><th scope="col">Folder</th><th scope="col" className="cc-num">Latest</th><th scope="col">Requires</th><th scope="col">Default {v?.installed ?? t.version} fits</th></tr></thead>
+            <thead><tr><th scope="col">Agent</th><th scope="col">Folder</th><th scope="col" className="cc-num">Latest</th><th scope="col">Requires</th><th scope="col">Gets version</th></tr></thead>
             <tbody>
               {(v?.agents ?? []).map((a) => <tr key={a.path} title="Open the agent in Agents" onClick={() => { location.hash = "#/automation?q=" + encodeURIComponent(agentName(a.path)); }}>
                 <td><span className="cc-aico" aria-hidden="true">A</span>{agentName(a.path)}</td><td>{folderOf(a.path)}</td><td className="cc-num">v{a.version}</td>
                 <td className="ui-mono">{a.required || "Any version"}</td>
-                <td><span className={"cc-pill is-" + (a.satisfied ? "success" : "failed")}><span className="cc-pill-dot" />{a.satisfied ? "Yes" : "No"}</span></td></tr>)}
+                <td>{a.satisfied ? <span title={a.default_fits === false ? "Not the default version; an installed version meets the range" : undefined}>{a.resolves_to ?? "Yes"}</span>
+                  : <span className="cc-pill is-failed"><span className="cc-pill-dot" />None installed</span>}</td></tr>)}
               {!t.used_by && <tr className="is-static"><td colSpan={5} className="cc-none">No agent uses it.</td></tr>}
               {!!t.used_by && !v && !error && <tr className="is-static"><td colSpan={5} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
@@ -211,6 +221,15 @@ function ToolkitView({ api, t, canUpdate, onSwitch, onClose, onNotice }: { api: 
   );
 }
 
+/** What an upload did: installed, or already there; whether the default stayed, and a warning on a major version jump (K5). */
+export function uploadNotice(r: Awaited<ReturnType<CrApi["uploadToolkit"]>>, file: string) {
+  const name = (r.name ?? r.toolkit_id ?? file) + (r.version ? " " + r.version : "");
+  if (r.unchanged) return name + " is already installed.";
+  if (!r.default_kept) return "Installed " + name + ".";
+  return "Installed " + name + ". The default stays " + r.default + (r.major_jump ? "; this is a new major version, so check the agents before you make it the default" : "")
+    + ". Set it as the default in Your toolkit versions when agents should get it.";
+}
+
 /** Upload a signed toolkit jar; it must be signed by a trusted publisher. */
 function Upload({ api, onClose, onDone }: { api: CrApi; onClose: () => void; onDone: (t: string) => void }) {
   const [file, setFile] = useState<File | null>(null);
@@ -218,9 +237,9 @@ function Upload({ api, onClose, onDone }: { api: CrApi; onClose: () => void; onD
   return (
     <Dialog open title="Upload toolkit" width={520} onClose={onClose} footer={<>
       <Button kind="plain" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!file} onClick={async () => { try { const r = await api.uploadToolkit(await file!.arrayBuffer()); onDone("Installed " + (r.name ?? r.toolkit_id ?? file!.name) + (r.version ? " " + r.version : "") + "."); } catch (e) { setError(message(e)); } }}>Upload</Button></>}>
+      <Button kind="primary" disabled={!file} onClick={async () => { try { const r = await api.uploadToolkit(await file!.arrayBuffer()); onDone(uploadNotice(r, file!.name)); } catch (e) { setError(message(e)); } }}>Upload</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      <p className="cc-list-hint">A toolkit jar built with the toolkit SDK and signed by a trusted publisher, such as one downloaded from the store. Older versions stay installed for the agents that need them.</p>
+      <p className="cc-list-hint">A toolkit jar built with the toolkit SDK and signed by a trusted publisher, such as one downloaded from the store. Older versions stay installed for the agents that need them; the default version stays until you set another in Your toolkit versions.</p>
       <input type="file" accept=".jar" aria-label="Toolkit jar" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
     </Dialog>
   );
@@ -239,7 +258,7 @@ function FromStore({ api, onClose, onNotice, onUpload }: { api: CrApi; onClose: 
   const [ask, setAsk] = useState<StoreToolkit | null>(null);   // a publisher to trust, confirmed first
   const read = useCallback(() => api.storeToolkits().then((d) => { setData(d); setError(null); }, (e) => setError(message(e))), [api]);
   useEffect(() => { read(); }, [read]);
-  const trust = (t: StoreToolkit) => api.trustPublisher(t.publisher, t.publisher_key!).then(() => { onNotice("Trusted " + t.publisher + "."); setAsk(null); read(); }, (e) => setError(message(e)));
+  const trust = (t: StoreToolkit) => api.trustPublisher(t.publisher, t.publisher_key!, t.trusted === "other_key").then(() => { onNotice("Trusted " + t.publisher + "."); setAsk(null); read(); }, (e) => setError(message(e)));
   const list = data?.toolkits ?? [];
   return (
     <Dialog open title="Toolkits from the store" width={920} onClose={onClose} footer={<><Button kind="plain" onClick={onClose}>Close</Button><Button kind="primary" onClick={onUpload}>Upload toolkit</Button></>}>
@@ -248,7 +267,7 @@ function FromStore({ api, onClose, onNotice, onUpload }: { api: CrApi; onClose: 
         {data?.store ? <> Store: <span className="ui-mono">{data.store}</span>.</> : null}</p>
       {data && !data.store && <p className="st-alert">The store is off in Settings (General).</p>}
       {ask && <div className="st-alert cc-inline" role="alert"><span>
-        {ask.trusted === "other_key" ? <>{ask.publisher} is trusted here with another key. Trusting this one replaces it: toolkits signed with the old key can no longer be uploaded. </> : <>Trust {ask.publisher}? </>}
+        {ask.trusted === "other_key" ? <>{ask.publisher} is trusted here with another key. Trusting this one replaces it: new uploads must be signed with this key; installed versions keep the key they were checked with. </> : <>Trust {ask.publisher}? </>}
         Compare the fingerprint <strong className="ui-mono">{ask.fingerprint}</strong> with the one on the publisher's page in the store first.</span>
         <Button kind={ask.trusted === "other_key" ? "danger" : "primary"} onClick={() => trust(ask)}>{ask.trusted === "other_key" ? "Replace the key" : "Trust"}</Button>
         <Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
@@ -278,26 +297,39 @@ function FromStore({ api, onClose, onNotice, onUpload }: { api: CrApi; onClose: 
   );
 }
 
-/** Publishers whose signatures are trusted for uploaded toolkits. */
+/**
+ * Publishers whose signatures are trusted for uploaded toolkits, with each key's fingerprint. A new key for a publisher
+ * already trusted is asked first with both fingerprints (K6); a publisher with installed versions cannot be removed.
+ */
 function Publishers({ api, onClose, onNotice }: { api: CrApi; onClose: () => void; onNotice: (t: string) => void }) {
-  const [list, setList] = useState<{ publisher: string; public_key: string; added_by?: string; added?: string }[] | null>(null);
+  const [list, setList] = useState<Awaited<ReturnType<CrApi["publishers"]>> | null>(null);
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [replace, setReplace] = useState<string | null>(null);   // the server's message naming both fingerprints, asked first
   const read = useCallback(() => api.publishers().then(setList, (e) => setError(message(e))), [api]);
   const [ask, setAsk] = useState<string | null>(null);   // a publisher to stop trusting, asked first
   useEffect(() => { read(); }, [read]);
+  const trust = (again: boolean) => api.trustPublisher(name.trim(), key.trim(), again).then(() => {
+    onNotice((again ? "Replaced the key of " : "Trusted ") + name.trim() + "."); setName(""); setKey(""); setReplace(null); setError(null); read();
+  }, (e) => { if (e instanceof CrFailure && e.code === "CR.CONFIRM") setReplace(e.error.message); else setError(message(e)); });
   return (
-    <Dialog open title="Trusted publishers" width={640} onClose={onClose} footer={<Button kind="primary" disabled={!name.trim() || !key.trim()}
-      onClick={() => api.trustPublisher(name.trim(), key.trim()).then(() => { onNotice("Trusted " + name.trim() + "."); setName(""); setKey(""); read(); }, (e) => setError(message(e)))}>Trust publisher</Button>}>
+    <Dialog open title="Trusted publishers" width={720} onClose={onClose} footer={<Button kind="primary" disabled={!name.trim() || !key.trim()} onClick={() => trust(false)}>Trust publisher</Button>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {ask && <div className="st-alert cc-inline" role="alert"><span>Stop trusting {ask}? Toolkits it signed stay installed; new uploads signed by it are refused.</span>
+      {replace && <div className="st-alert cc-inline" role="alert"><span>{replace}. New uploads must be signed with the new key; installed versions keep the key they were checked with.</span>
+        <Button kind="danger" onClick={() => trust(true)}>Replace the key</Button>
+        <Button kind="plain" onClick={() => setReplace(null)}>Cancel</Button></div>}
+      {ask && <div className="st-alert cc-inline" role="alert"><span>Stop trusting {ask}? New uploads signed by it are refused.</span>
         <Button kind="danger" onClick={() => api.untrustPublisher(ask).then(() => { onNotice("Stopped trusting " + ask + "."); setAsk(null); read(); }, (e) => setError(message(e)))}>Stop trusting</Button>
         <Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
-      <table className="st-table" aria-label="Publishers"><tbody>
-        {(list ?? []).map((p) => <tr key={p.publisher}><td>{p.publisher}</td><td className="ui-mono cc-clip">{p.public_key}</td><td>{when(p.added)}{p.added_by ? " by " + p.added_by : ""}</td>
-          <td><Button kind="plain" onClick={() => setAsk(p.publisher)}>Stop trusting…</Button></td></tr>)}
-        {list && !list.length && <tr><td className="st-muted">No trusted publishers yet.</td></tr>}
+      <table className="st-table" aria-label="Publishers">
+        <thead><tr><th scope="col">Publisher</th><th scope="col">Key fingerprint</th><th scope="col" className="cc-num">Versions</th><th scope="col">Trusted</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
+        <tbody>
+        {(list ?? []).map((p) => <tr key={p.publisher}><td>{p.publisher}</td><td className="ui-mono" title={p.public_key}>{p.fingerprint || p.public_key.slice(0, 24)}</td>
+          <td className="cc-num">{p.versions ?? 0}</td><td>{when(p.added)}{p.added_by ? " by " + p.added_by : ""}</td>
+          <td>{p.versions ? <span className="cc-none" title="Delete its versions in Your toolkit versions first">In use</span>
+            : <Button kind="plain" onClick={() => setAsk(p.publisher)}>Stop trusting…</Button>}</td></tr>)}
+        {list && !list.length && <tr><td colSpan={5} className="st-muted">No trusted publishers yet.</td></tr>}
       </tbody></table>
       <Field label="Publisher">{(id) => <TextInput id={id} value={name} placeholder="acme" onChange={(e) => setName(e.target.value)} />}</Field>
       <Field label="Public key">{(id) => <TextArea id={id} rows={3} value={key} onChange={(e) => setKey(e.target.value)} />}</Field>
@@ -305,26 +337,55 @@ function Publishers({ api, onClose, onNotice }: { api: CrApi; onClose: () => voi
   );
 }
 
-/** The versions of your own toolkits installed, with their publisher and SHA-256; a version can be deleted. */
+/**
+ * The versions of your own toolkits: default, newest, how many agents use each, and whether it should be signed again.
+ * Set as default (K5); delete asks first when agents would move to another version (K4); Unused only and Delete unused (K8).
+ */
 function CustomVersions({ api, onClose, onNotice }: { api: CrApi; onClose: () => void; onNotice: (t: string) => void }) {
-  const [list, setList] = useState<Awaited<ReturnType<CrApi["customToolkits"]>> | null>(null);
+  const [list, setList] = useState<CustomToolkitVersion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = useCallback(() => api.customToolkits().then(setList, (e) => setError(message(e))), [api]);
-  const [ask, setAsk] = useState<{ id: string; toolkit_id: string; version: string } | null>(null);   // a version to delete, asked first
+  const [unused, setUnused] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const read = useCallback(() => api.customToolkits().then((l) => { setList(l); setChosen([]); }, (e) => setError(message(e))), [api]);
+  const [ask, setAsk] = useState<{ v: CustomToolkitVersion; moving?: string } | null>(null);   // a version to delete, asked first
   useEffect(() => { read(); }, [read]);
+  const canClean = (v: CustomToolkitVersion) => !v.used_by && !v.is_default && !v.newest;
+  const shown = (list ?? []).filter((v) => !unused || canClean(v));
+  const del = (v: CustomToolkitVersion, confirm: boolean) => api.deleteCustomToolkit(v.id, confirm).then(() => {
+    onNotice("Deleted " + v.toolkit_id + " " + v.version + "."); setAsk(null); read();
+  }, (e) => { if (e instanceof CrFailure && e.code === "CR.CONFIRM") setAsk({ v, moving: e.error.message }); else { setAsk(null); setError(message(e)); } });
+  const makeDefault = (v: CustomToolkitVersion) => api.setToolkitDefault(v.id).then(() => { onNotice(v.toolkit_id + " " + v.version + " is now the default."); read(); }, (e) => setError(message(e)));
+  const bulk = () => api.deleteUnusedToolkits(chosen).then((r) => {
+    const done = r.filter((x) => x.status === "deleted").length, kept = r.filter((x) => x.status !== "deleted");
+    onNotice("Deleted " + done + " version" + (done === 1 ? "" : "s") + "." + (kept.length ? " Kept: " + kept.map((x) => (x.version ?? x.id) + (x.error?.message ? " (" + x.error.message + ")" : "")).join("; ") : ""));
+    read();
+  }, (e) => setError(message(e)));
+  const toggle = (id: string, on: boolean) => setChosen((c) => on ? [...c, id] : c.filter((x) => x !== id));
   return (
-    <Dialog open title="Your toolkit versions" width={760} onClose={onClose} footer={null}>
+    <Dialog open title="Your toolkit versions" width={980} onClose={onClose} footer={null}>
       {error && <p className="st-alert" role="alert">{error}</p>}
-      {ask && <div className="st-alert cc-inline" role="alert"><span>Delete {ask.toolkit_id} {ask.version}? Agents that need this version stop running until it is uploaded again.</span>
-        <Button kind="danger" onClick={() => api.deleteCustomToolkit(ask.id).then(() => { onNotice("Deleted " + ask.toolkit_id + " " + ask.version + "."); setAsk(null); read(); }, (e) => setError(message(e)))}>Delete</Button>
+      {ask && <div className="st-alert cc-inline" role="alert"><span>{ask.moving ? ask.moving : "Delete " + ask.v.toolkit_id + " " + ask.v.version + "? It is refused while an agent needs it, and you are asked again if agents would move to another version."}</span>
+        <Button kind="danger" onClick={() => del(ask.v, !!ask.moving)}>{ask.moving ? "Delete anyway" : "Delete"}</Button>
         <Button kind="plain" onClick={() => setAsk(null)}>Cancel</Button></div>}
+      <div className="cc-list-filters" role="group" aria-label="Filters">
+        <label className="cc-chip-check"><input type="checkbox" checked={unused} onChange={(e) => { setUnused(e.target.checked); setChosen([]); }} /> Unused only</label>
+        <span className="ov-fill" />
+        {chosen.length > 0 && <Button kind="danger" onClick={bulk}>Delete unused ({chosen.length})</Button>}
+      </div>
       <table className="st-table" aria-label="Your toolkit versions">
-        <thead><tr><th scope="col">Toolkit</th><th scope="col">Version</th><th scope="col">Published by</th><th scope="col">Uploaded</th><th scope="col">SHA-256</th><th scope="col"><span className="st-sr">Delete</span></th></tr></thead>
+        <thead><tr><th scope="col"><span className="st-sr">Choose</span></th><th scope="col">Toolkit</th><th scope="col">Version</th><th scope="col" className="cc-num">Used by</th><th scope="col">Published by</th>
+          <th scope="col">Uploaded</th><th scope="col">SHA-256</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
         <tbody>
-          {(list ?? []).map((v) => <tr key={v.id}><td>{v.name || v.toolkit_id}</td><td>{v.version}</td><td>{v.publisher}</td><td>{when(v.uploaded)}{v.uploaded_by ? " by " + v.uploaded_by : ""}</td>
+          {shown.map((v) => <tr key={v.id}>
+            <td>{canClean(v) && <input type="checkbox" aria-label={"Choose " + v.toolkit_id + " " + v.version} checked={chosen.includes(v.id)} onChange={(e) => toggle(v.id, e.target.checked)} />}</td>
+            <td>{v.name || v.toolkit_id}</td>
+            <td>{v.version}{v.is_default && <span className="cc-tag">default</span>}{v.resign && <span className="cc-tag" title="Signed in the old format, which covers only the toolkit class">re-sign recommended</span>}
+              {v.loaded === false && <span className="cc-risk" title="It did not load when One CommandCenter started; see the audit trail"> not loaded</span>}</td>
+            <td className="cc-num">{v.used_by ?? 0}</td><td>{v.publisher}</td><td>{when(v.uploaded)}{v.uploaded_by ? " by " + v.uploaded_by : ""}</td>
             <td className="ui-mono">{v.sha256.slice(0, 12)}</td>
-            <td><Button kind="plain" onClick={() => setAsk(v)}>Delete…</Button></td></tr>)}
-          {list && !list.length && <tr className="is-static"><td colSpan={6} className="cc-none">No toolkits uploaded yet.</td></tr>}
+            <td style={{ whiteSpace: "nowrap" }}>{!v.is_default && v.loaded !== false && <Button kind="plain" onClick={() => makeDefault(v)}>Set as default</Button>}
+              <Button kind="plain" onClick={() => setAsk({ v })}>Delete…</Button></td></tr>)}
+          {list && !shown.length && <tr className="is-static"><td colSpan={8} className="cc-none">{unused ? "Every version is in use, the default or the newest." : "No toolkits uploaded yet."}</td></tr>}
         </tbody>
       </table>
     </Dialog>

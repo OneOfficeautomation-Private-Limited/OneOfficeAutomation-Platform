@@ -147,22 +147,38 @@ export type RunnerFile = { taken?: string; requested_by?: string | null; error?:
 /** A user as the Users page lists them. */
 export type CrPerson = { id: string; username: string; display_name?: string | null; first_name?: string | null; last_name?: string | null; description?: string | null;
   email?: string | null; role: string; roles?: string[]; enabled: boolean; must_change?: boolean; last_login?: string | null; created?: string | null;
-  locked_until?: string | null; mfa_enabled?: boolean };
+  locked_until?: string | null; mfa_enabled?: boolean;
+  /** Manage review P6/P9: where the account comes from (local, directory, sso), its status worked out on the server, and whether you may act on them. */
+  source?: "local" | "directory" | "sso"; directory?: string | null; status?: string; may_act?: boolean };
+/** Manage review P9: one page of the Users list from the server (total: those that match; all, active, locked: everyone). */
+export type CrUsersPage = { users?: CrPerson[]; total?: number; all?: number; active?: number; locked?: number };
+/** Manage review P10: one line of a CSV import, as the preview or the import says it. */
+export type CrImportRow = { line: number; username: string; display_name?: string; email?: string; role: string; further_roles: string[]; teams: string[];
+  errors: string[]; status: "ready" | "error" | "created"; temporary_password?: string; mailed?: boolean };
+export type CrImportResult = { rows: CrImportRow[]; ready: number; errors: number; created: number; ignored_columns: string[]; mail_set_up?: boolean };
 /** A role: built-in (fixed, may be switched off in Settings) or custom; members hold it as main or further role. */
 export type CrRole = { name: string; builtin: boolean; description?: string | null; permissions: string[]; switched_off?: boolean;
-  members?: string[]; users?: number; created_by?: string | null; created?: string | null };
+  members?: string[]; users?: number; created_by?: string | null; created?: string | null; version?: string };
 /** A team: named team:NAME in folder permissions, vault folders and work queues. */
 export type CrTeam = { id: string; name: string; description?: string | null; created?: string; created_by?: string;
-  members: { username: string; team_role: "member" | "lead" }[]; used_in?: string[] };
+  members: { username: string; team_role: "member" | "lead" }[]; used_in?: string[]; members_version?: string };
 /** A vault folder (a locker) as the caller sees it: their place in it, members, credentials, an external vault link. */
 export type VaultFolder = { name: string; description?: string | null; owners: string; consumers?: string | null; managers: string[]; participants: string[];
   my_role: "owner" | "manager" | "participant" | "consumer"; can_manage: boolean; created_by?: string;
-  external?: { provider: string; url?: string; region?: string; [k: string]: string | undefined } | null;
+  external?: { provider: string; url?: string; region?: string; allowed?: string[]; [k: string]: string | string[] | undefined } | null;
   credentials: { name: string; attribute: string; updated?: string; updated_by?: string }[];
   credential_info?: ({ name: string; owner?: string | null; user_attributes?: string[]; my_values?: string[] } & CredentialExpiry)[] };
 /** A credential's expiry date (yyyy-MM-dd) and how near it is; none when it does not expire. */
 export type CredentialExpiry = { expires?: string | null; days_left?: number | null; expired?: boolean; expiring_soon?: boolean };
-export type VaultCredential = { locker: string; name: string; owner?: string | null; description?: string | null; can_change: boolean; my_values: string[];
+/** Manage review V7: one row of the Credentials list as the server pages it. */
+export type VaultCredentialRow = { locker: string; name: string; owner?: string | null; description?: string | null; attributes: string[]; user_attributes: string[];
+  my_values: string[]; updated?: string | null; my_role: VaultFolder["my_role"]; external?: string | null; can_change: boolean; disabled?: boolean; needs_mine?: boolean } & CredentialExpiry;
+export type VaultCredentialPage = { credentials: VaultCredentialRow[]; total: number; all: number; counts: { missing: number; expired: number; soon: number; disabled: number };
+  facets: { folders: string[] } };
+/** Manage review V6: where a credential is used, and a deleted credential that can still be restored. */
+export type VaultUse = { kind: string; id: string; name: string; field: string };
+export type DeletedCredential = { id: string; locker: string; name: string; deleted: string; deleted_by?: string | null; reason: string; purge_after: string; values: number; name_taken: boolean };
+export type VaultCredential = { locker: string; name: string; owner?: string | null; description?: string | null; can_change: boolean; my_values: string[]; disabled?: boolean;
   attributes: { attribute: string; user_provided: boolean; description?: string | null; masked?: boolean; password_only?: boolean; updated?: string; updated_by?: string }[] } & CredentialExpiry;
 /** A value the person must fill in themselves (a user-provided attribute of a credential their runs use). */
 export type VaultRequest = { locker: string; name: string; attribute: string; description?: string | null; credential_description?: string | null; password_only?: boolean };
@@ -288,12 +304,30 @@ export type GlobalValue = { name: string; value: unknown; changeable: boolean; m
   /** Checked by the server: text, number, boolean, date, list, record, or any (values made before types). */
   type?: "text" | "number" | "boolean" | "date" | "list" | "record" | "any";
   /** Values per team (user group): runs of the team's members use them unless the person set their own. */
-  team_values?: { team_id: string; team_name: string; value: unknown }[] };
+  team_values?: { team_id: string; team_name: string; value: unknown }[];
+  /** Manage review SD9: what it is for, and how many teams have their own value (the paged list asks for team values on demand). */
+  description?: string | null; team_count?: number };
+/** Manage review SD5: an earlier version of a shared value or app connection (or data record). */
+export type ItemVersion = { id: string; action: "earlier" | "create" | "update" | "delete" | "restore" | string; value: unknown; changed: string; changed_by?: string | null };
+/** Manage review: what uses a thing, listed before it is deleted. */
+export type UsedBy = { agents: string[] };
+/** Manage review CN10: a connection test: each check (vault reference, address) and the result. */
+export type ConnectionTest = { ok: boolean; message: string; checks: { what: string; ok: boolean; message: string; status?: number }[] };
+/** Manage review SD9: a CSV import's preview or result, row by row. */
+export type GlobalsImport = { rows: { row: number; name: string; action?: "create" | "update"; error?: string }[]; saved: number; errors: number };
 /** A subscription to One CommandCenter's events (Manage > Event subscriptions); the secret itself is never sent back. */
 export type EventSubscription = { id: string; name: string; url: string; events: string[]; format: "json" | "splunk"; filters: string[]; enabled: boolean;
   has_secret: boolean; last_status?: string | null; last_error?: string | null; last_delivery?: string | null; failures: number; created?: string; created_by?: string;
-  this_node?: { delivered: number; failed: number; dropped: number } };
-export type EventSubscriptionList = { subscriptions: EventSubscription[]; types: string[]; allow_http: boolean; allow_private: boolean; metrics_token: boolean; node?: string };
+  this_node?: { delivered: number; failed: number; dropped: number };
+  /** Manage review PL8: paused after failing in a row (its deliveries wait), and the deliveries kept for it. */
+  paused_at?: string | null; paused_reason?: string | null; deliveries?: { waiting: number; failed: number; delivered?: number } };
+export type EventSubscriptionList = { subscriptions: EventSubscription[]; types: string[]; allow_http: boolean; allow_private: boolean; metrics_token: boolean; node?: string;
+  allow_internal?: string; pause_after_failures?: number };
+/** One delivery of an event to a subscription (PL8); pending covers waiting, being sent and between attempts. */
+export type EventDelivery = { id: string; event_id: string; event_type: string; event_time: string; status: "pending" | "delivered" | "failed"; attempts: number;
+  next_try?: string | null; last_status?: string | null; last_error?: string | null; created: string; delivered_at?: string | null };
+export type EventDeliveryPage = { deliveries: EventDelivery[]; total: number; counts: { pending: number; delivered: number; failed: number }; keep_days?: number };
+export type EventDeliveryDetail = EventDelivery & { data?: unknown; attempts_log: { at: string; status?: string | null; error?: string | null; duration_ms?: number | null; node?: string | null }[] };
 /**
  * Trace export to an OpenTelemetry collector (Phase 4.11): on or off, the address, headers whose values are vault
  * references (never the values), and how sending goes on this node.
@@ -309,7 +343,9 @@ export type EnvironmentLock = { name: string; run_id: string; device_id?: string
   acquired: string; expires: string; comment?: string | null; run_status?: string | null; expired?: boolean;
   /** Run review R26/R27/R29: runs waiting for it, whether it was likely left behind, and its place in a counted lock. */
   waiting?: number; waiters?: { run_id: string; bot_path?: string | null; device_name?: string | null; since: string }[]; orphaned?: boolean; place?: number };
-export type SavedConnection = { name: string; package: string; description?: string | null; values?: Record<string, unknown>; credentials?: Record<string, string>; updated?: string; updated_by?: string };
+export type SavedConnection = { name: string; package: string; description?: string | null; values?: Record<string, unknown>; credentials?: Record<string, string>; updated?: string; updated_by?: string;
+  /** Manage review CN5: header values are hidden from people who may not change connections. CN10: last use and last test. */
+  headers_hidden?: boolean; last_used?: string | null; last_test?: string | null; last_test_ok?: boolean | null; last_test_message?: string | null };
 /** A toolkit that takes a connection, and the inputs one holds (credential: a vault reference). */
 /** Mail accounts (MA-3): a vendor from the catalogue (server, regions, how it signs in). */
 export type MailProvider = { id: string; name: string; kind: "graph" | "imap"; signIn: ("microsoft" | "microsoft_app" | "app_password" | "password")[]; audience?: string;
@@ -328,6 +364,14 @@ export type MailRule = { id: string; account_id: string; position: number; name:
   target_kind: string; target: string; target_name: string; read_what: "attachments" | "email" | "both"; after_read: string; owner: string; matched: number; last_matched?: string | null };
 export type MailTry = { looked_at: number; matched: { subject: string; from: string; date: string }[]; taken_by_earlier: number; not_matched: { subject: string; from: string; date: string }[]; says: string };
 export type ConnectionKind = { package: string; name: string; inputs: { name: string; description?: string; credential?: boolean }[]; sign_in?: boolean };
+/** Agents that use a toolkit: the version each needs and resolves to (Manage review K3, K7). */
+export type ToolkitUse = { installed: string; versions?: string[]; hidden?: number; agents: { path: string; version: number; required?: string | null; satisfied: boolean;
+  resolves_to?: string | null; default_fits?: boolean; live_version?: number; live_required?: string | null }[] };
+/** One version of your own toolkit: default, newest, how many agents resolve to it, and whether it should be signed again (K2, K5, K8). */
+export type CustomToolkitVersion = { id: string; toolkit_id: string; version: string; name?: string; publisher: string; sha256: string; uploaded?: string; uploaded_by?: string;
+  is_default?: boolean; newest?: boolean; used_by?: number; resign?: boolean; loaded?: boolean };
+/** A setting's earlier values (Manage review PL3). */
+export type SettingHistory = { name: string; value: unknown; default: unknown; history: { at: string; by: string; was: unknown; now: unknown }[] };
 export type Toolkit = { id: string; name: string; version?: string; versions?: string[]; description?: string | null; publisher?: string | null; actions: number; conditions?: number;
   enabled: boolean; used_by: number; custom?: boolean };
 export type ModelConnection = { name: string; provider: string; model?: string | null; model_type?: string | null; base_url?: string | null; key_ref?: string | null;
@@ -338,10 +382,18 @@ export type ModelConnection = { name: string; provider: string; model?: string |
   /** 4.8: where the provider keeps the data (Q14), the one fallback connection (Q12), and the connections that name this one as theirs (from the server). */
   data_region?: string | null; fallback?: string | null; fallback_of?: string[];
   /** Worked out by the server: retiring within the warning time; a model on this computer or network. */
-  retiring?: boolean; local?: boolean };
+  retiring?: boolean; local?: boolean;
+  /** Manage review CN2: shown to someone who may see but not change connections (no key or addresses). */
+  hidden?: boolean };
+/** Manage review CN6: what uses a model connection. */
+export type ModelConnectionUse = { model_names: string[]; fallback_of: string[]; default: boolean; agents: string[] };
+/** Manage review CN7: where a deleted model name's callers would go. */
+export type AliasAfterDelete = { alias: string; defaultConnection: string | null; provider?: string; local?: boolean; region?: string | null; data_region?: string | null };
 /** A model name (alias) of the AI gateway: the name services ask for, its connection and fallbacks, and this month's use. */
 export type ModelAlias = { alias: string; connection: string; fallbacks: string[]; description?: string | null; provider?: string; model?: string; local?: boolean; retiring?: boolean;
   missing?: boolean; updated?: string; updated_by?: string | null;
+  /** Manage review CN7: kept as unavailable: its callers get an error instead of the default connection. */
+  unavailable?: boolean;
   thisMonth?: { calls: number; tokens: number; cost: Record<string, number>; byConnection: Record<string, number>; askedBy: string[] } };
 /** The gateway's default connection: the one chosen (may be empty: the first by name) and the one used now. */
 export type ModelDefault = { chosen: string; defaultConnection: string | null };
@@ -361,7 +413,17 @@ export type AgentTemplate = { id: string; source: string; name: string; descript
   /** From the store's catalogue (Get from Store): its version, its page in the store, the product version it needs. */
   version?: string; page?: string; min_product?: string; compatible?: boolean;
   /** Installed here: which version, into which folder, and whether the catalogue has a newer one. */
-  installed_version?: string; installed_folder?: string; update_available?: boolean };
+  installed_version?: string; installed_folder?: string; update_available?: boolean;
+  /** Manage review PL9: from the server's install record, the folders it went into with the exact agent paths still there. */
+  installed?: boolean; installed_in?: TemplateInstall[] };
+/** One install of a template: its folder, version, when and by whom, and the paths of its agents that are still there. */
+export type TemplateInstall = { folder: string; version?: string; installed?: string; by?: string; paths: string[] };
+/** Where the templates come from (manage review PL10): an uploaded catalogue file, the online catalogue, or off. */
+export type TemplateCatalogue = { source: "uploaded" | "online" | "off"; created?: string; uploaded?: string; uploaded_by?: string; url?: string };
+/** A person in the Licenses Allocation list (manage review PL6), with the person seats they hold. */
+export type SeatPerson = { username: string; name: string; state: "enabled" | "disabled" | "missing"; seats: string[] };
+/** Seats given or taken back for many people at once: what happened for each. */
+export type SeatBulkResult = { results: { principal: string; status: "given" | "taken back" | "unchanged" | "failed"; error?: string }[]; changed: number; failed: number };
 /** A toolkit in the store's list, with whether its publisher is trusted here and which versions are installed. */
 export type StoreToolkit = { id: string; name: string; summary?: string; publisher: string; version: string; publisher_key?: string; fingerprint?: string;
   trusted: "yes" | "no" | "other_key"; reserved?: boolean; min_product?: string; compatible: boolean; sha256?: string; page?: string; installed: string[] };
@@ -519,7 +581,26 @@ export class CrApi {
   /** A one-time key to register a runner (shown once). */
   registrationKey(temporary: boolean) { return this.call<{ key: string; temporary?: boolean }>("POST", "devices/registration-key", { hours: 24, temporary }); }
   /** People who can sign in (users.manage), with their roles (main role first). */
-  async users() { return (await this.call<{ users?: CrPerson[] }>("GET", "users")).users ?? []; }
+  async users() {
+    // manage review P9: every page (the server sends at most 1000 at a time), for pickers and older callers
+    const all: CrPerson[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const r = await this.call<CrUsersPage>("GET", "users?limit=1000&offset=" + offset);
+      all.push(...(r.users ?? []));
+      if (typeof r.total !== "number" || all.length >= r.total || !(r.users ?? []).length) return all;
+    }
+  }
+  /** Manage review P9: one page of people searched, filtered and sorted on the server (no total: an older server sent them all). */
+  usersPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<CrUsersPage>("GET", "users?" + new URLSearchParams(q));
+  }
+  /** Manage review P10: a CSV import; apply false only previews each line. mail: e-mail each new person their temporary password. */
+  importUsers(csv: string, apply: boolean, mail: boolean) { return this.call<CrImportResult>("POST", "users/import", { csv, apply, mail }); }
+  /** Manage review P10: one change for several people, with a reason. */
+  bulkUsers(action: "set_role" | "add_role" | "add_team", ids: string[], value: string, reason: string) {
+    return this.call<{ results: { id: string; username?: string; ok: boolean; error?: string }[]; done: number; failed: number }>("POST", "users/bulk", { action, ids, value, reason });
+  }
   userDetail(id: string) { return this.call<CrPerson & { further_roles: string[]; teams?: { name: string; team_role?: string }[]; default_device?: string | null }>("GET", "users/" + encodeURIComponent(id)); }
   /** Creates a user; the temporary password is shown once, and they choose their own at the first sign-in. */
   createUser(username: string, displayName: string, role: string) { return this.call<{ username: string; temporary_password: string }>("POST", "users", { username, display_name: displayName, role }); }
@@ -529,8 +610,9 @@ export class CrApi {
     await this.call("PATCH", "users/" + encodeURIComponent(id), changes);
   }
   async deleteUser(id: string) { await this.call("DELETE", "users/" + encodeURIComponent(id)); }
-  resetPassword(id: string) { return this.call<{ temporary_password: string }>("POST", "users/" + encodeURIComponent(id) + "/reset-password"); }
-  async resetTwoStep(id: string) { await this.call("POST", "users/" + encodeURIComponent(id) + "/reset-mfa"); }
+  /** Manage review P2: a reason is required; the person is told by e-mail when it is set up (mailed). */
+  resetPassword(id: string, reason: string) { return this.call<{ temporary_password: string; mailed?: boolean }>("POST", "users/" + encodeURIComponent(id) + "/reset-password", { reason }); }
+  async resetTwoStep(id: string, reason: string) { await this.call("POST", "users/" + encodeURIComponent(id) + "/reset-mfa", { reason }); }
   async unlockUser(id: string) { await this.call("POST", "users/" + encodeURIComponent(id) + "/unlock"); }
   async setDefaultRunner(id: string, deviceId: string | null) { await this.call("PUT", "users/" + encodeURIComponent(id) + "/default-device", { device_id: deviceId }); }
   /** Each person's default runner (where their runs go as a run-as user). */
@@ -538,32 +620,56 @@ export class CrApi {
   async roles() { return (await this.call<{ roles?: { name: string; builtin: boolean; description?: string; switched_off?: boolean }[] }>("GET", "roles")).roles ?? []; }
   /** Every role (built-in first) with its permissions and holders, and every permission there is. */
   rolesPage() { return this.call<{ roles: CrRole[]; permissions: string[] }>("GET", "roles"); }
-  async saveRole(name: string, description: string, permissions: string[]) { await this.call("PUT", "roles/" + encodeURIComponent(name), { description, permissions }); }
+  /** Manage review P7: changes a role, sending the version it was read at (a role changed since is refused). */
+  async saveRole(name: string, description: string, permissions: string[], version?: string) { await this.call("PUT", "roles/" + encodeURIComponent(name), { description, permissions, version }); }
+  /** Manage review P7: a new role; a name in use is refused. */
+  async createRole(name: string, description: string, permissions: string[]) { await this.call("POST", "roles", { name, description, permissions }); }
   async deleteRole(name: string) { await this.call("DELETE", "roles/" + encodeURIComponent(name)); }
   /** Teams with members (leads first) and where rules name them; people without teams.manage see their own teams. */
   async teams() { return (await this.call<{ teams?: CrTeam[] }>("GET", "teams")).teams ?? []; }
   saveTeam(id: string | null, name: string, description: string) { return this.call<{ id: string; name: string }>(id ? "PUT" : "POST", "teams" + (id ? "/" + encodeURIComponent(id) : ""), { name, description }); }
   async deleteTeam(id: string) { await this.call("DELETE", "teams/" + encodeURIComponent(id)); }
-  async setTeamMembers(id: string, members: { username: string; role: "member" | "lead" }[]) { await this.call("PUT", "teams/" + encodeURIComponent(id) + "/members", { members }); }
+  async setTeamMembers(id: string, members: { username: string; role: "member" | "lead" }[], version?: string) { await this.call("PUT", "teams/" + encodeURIComponent(id) + "/members", { members, version }); }
+  /** Manage review P8: only the adds and removes, applied to the members as they are now. */
+  async changeTeamMembers(id: string, add: { username: string; role: "member" | "lead" }[], remove: string[]) { await this.call("PATCH", "teams/" + encodeURIComponent(id) + "/members", { add, remove }); }
   // ---- Credential vault: folders (lockers), credentials, people's own values, external vaults, the master key ----
   async vaultFolders() { return (await this.call<{ lockers?: VaultFolder[] }>("GET", "lockers")).lockers ?? []; }
   async vaultRequests() { return (await this.call<{ requests?: VaultRequest[] }>("GET", "vault/requests")).requests ?? []; }
   credential(folder: string, name: string) { return this.call<VaultCredential>("GET", "vault/credential?" + new URLSearchParams({ locker: folder, name })); }
-  async saveCredentialDetails(folder: string, name: string, b: { description?: string; owner?: string; user_attributes?: string[]; expires?: string;
-    attributes_info?: Record<string, { description: string; masked: boolean; password_only: boolean }> }) { await this.call("PUT", "vault/credential?" + new URLSearchParams({ locker: folder, name }), b); }
-  async deleteCredential(folder: string, name: string) { await this.call("DELETE", "vault/credential?" + new URLSearchParams({ locker: folder, name })); }
+  /** Manage review V1: unticking Masked on a stored value removes it unless it is typed again (values_now); the answer names the values removed. */
+  async saveCredentialDetails(folder: string, name: string, b: { description?: string; owner?: string; user_attributes?: string[]; expires?: string; disabled?: boolean;
+    attributes_info?: Record<string, { description: string; masked: boolean; password_only: boolean }>; values_now?: Record<string, string> }) {
+    return (await this.call<{ values_cleared?: string[] }>("PUT", "vault/credential?" + new URLSearchParams({ locker: folder, name }), b)).values_cleared ?? [];
+  }
+  /** Manage review V6: deleted with a reason, restorable for a while; in use, it is refused unless inUseOk. */
+  deleteCredential(folder: string, name: string, reason: string, inUseOk = false) {
+    return this.call<{ id: string; used_in: VaultUse[] }>("DELETE", "vault/credential?" + new URLSearchParams({ locker: folder, name, reason, ...(inUseOk ? { in_use_ok: "1" } : {}) }));
+  }
+  deleteCredentials(items: { locker: string; name: string }[], reason: string, inUseOk = false) {
+    return this.call<{ deleted: { locker: string; name: string }[]; failed: { locker: string; name: string; code: string; message: string }[] }>("POST", "vault/credentials/delete", { items, reason, in_use_ok: inUseOk });
+  }
+  /** Manage review V7: one page of credentials searched, filtered and sorted on the server. */
+  credentialsPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<VaultCredentialPage>("GET", "vault/credentials?" + new URLSearchParams(q));
+  }
+  async credentialUses(folder: string, name: string) { return (await this.call<{ used_in?: VaultUse[] }>("GET", "vault/where-used?" + new URLSearchParams({ locker: folder, name }))).used_in ?? []; }
+  deletedCredentials() { return this.call<{ deleted: DeletedCredential[]; days: number }>("GET", "vault/trash"); }
+  async restoreCredential(id: string) { await this.call("POST", "vault/trash/restore", { id }); }
+  async purgeDeletedCredential(id: string) { await this.call("DELETE", "vault/trash?" + new URLSearchParams({ id })); }
   /** Stores one attribute's value, encrypted; it is never shown again (masked values). */
   async setCredentialValue(folder: string, name: string, attribute: string, value: string) {
     await this.call("PUT", "lockers/" + encodeURIComponent(folder) + "/" + encodeURIComponent(name) + "/" + encodeURIComponent(attribute), { value });
   }
   /** An unmasked (not secret) value, for owners and managers; audited. */
-  credentialValue(folder: string, name: string, attribute: string) { return this.call<{ value: string }>("GET", "vault/value?" + new URLSearchParams({ locker: folder, name, attribute })); }
+  /** Manage review V1: the person's own password is typed again before a value that is not masked is shown. */
+  credentialValue(folder: string, name: string, attribute: string, password: string) { return this.call<{ value: string }>("POST", "vault/value", { locker: folder, name, attribute, password }); }
   async setMyValue(folder: string, name: string, attribute: string, value: string) { await this.call("PUT", "vault/my-value", { locker: folder, name, attribute, value }); }
   async clearMyValue(folder: string, name: string, attribute: string) { await this.call("DELETE", "vault/my-value?" + new URLSearchParams({ locker: folder, name, attribute })); }
   async createVaultFolder(name: string, description: string, consumers: string) { await this.call("POST", "lockers", { name, description, consumers }); }
   async deleteVaultFolder(name: string) { await this.call("DELETE", "lockers/" + encodeURIComponent(name)); }
   async setVaultMembers(name: string, b: { owners: string; managers: string; participants: string; consumers: string }) { await this.call("PUT", "lockers/" + encodeURIComponent(name) + "/members", b); }
-  async linkExternalVault(name: string, b: Record<string, string>) { await this.call("PUT", "lockers/" + encodeURIComponent(name) + "/external", b); }
+  async linkExternalVault(name: string, b: Record<string, string | string[]>) { await this.call("PUT", "lockers/" + encodeURIComponent(name) + "/external", b); }
   async unlinkExternalVault(name: string) { await this.call("DELETE", "lockers/" + encodeURIComponent(name) + "/external"); }
   testExternalVault(name: string, credential: string, attribute: string) {
     return this.call<{ ok: boolean; length?: number; code?: string; message?: string }>("POST", "lockers/" + encodeURIComponent(name) + "/test", { credential, attribute });
@@ -573,14 +679,27 @@ export class CrApi {
   /** The audit trail: q, actor, action (a trailing "." matches a prefix), object_type, object_id, result, from, to, sort, limit, offset. */
   audit(params: Record<string, string>) { return this.call<{ records: AuditRecord[]; total: number }>("GET", "audit?" + new URLSearchParams(params).toString()); }
   /** The same search as CSV (up to 50,000 records); the export is itself audited. */
-  async auditCsv(params: Record<string, string>) {
+  async auditCsv(params: Record<string, string>) { return (await this.auditExport(params)).text; }
+  /**
+   * Manage review AU3: the export with how many records match and whether it was cut (it stops at `cut` records);
+   * it needs the audit.export permission.
+   */
+  async auditExport(params: Record<string, string>): Promise<{ text: string; matching: number | null; cut: number | null }> {
     const res = await this.fetcher(this.base + "audit/export?" + new URLSearchParams(params).toString(), { method: "GET", credentials: "same-origin" });
     const text = await res.text();
     if (!res.ok) { let e: CrError = { code: "HTTP." + res.status, message: res.statusText || "Export failed" }; try { e = JSON.parse(text).error ?? e; } catch { /* not JSON */ } throw new CrFailure(res.status, e); }
-    return text;
+    const num = (h: string) => { const v = res.headers?.get(h); return v ? Number(v) : null; };
+    return { text, matching: num("X-Ooa-Matching"), cut: num("X-Ooa-Cut") };
   }
-  /** Checks the hash chain: valid, how many records, and where it breaks when it does. */
-  auditVerify() { return this.call<{ valid: boolean; records: number; broken_at?: number }>("GET", "audit/verify"); }
+  /**
+   * Checks the hash chain: valid, how many records, and where it breaks when it does. Quick (from the last checkpoint,
+   * audit.view) unless full (the whole history, audit.export).
+   */
+  auditVerify(full = false) {
+    return this.call<{ valid: boolean; records: number; broken_at?: number; reason?: string; from_seq?: number; checkpoints?: number }>("GET", "audit/verify" + (full ? "?full=1" : ""));
+  }
+  /** Manage review AU4: the people (and System, runners) in the audit trail whose name holds q, for the Who filter. */
+  async auditActors(q = "", limit = 200) { return (await this.call<{ actors: string[] }>("GET", "audit/actors?" + new URLSearchParams({ q, limit: String(limit) }).toString())).actors; }
   // ---- Licenses: the signed licence, seats given to people and runners, usage over time ----
   async license() { return (await this.call<{ license?: LicenseInfo }>("GET", "license")).license ?? { state: "unlicensed" }; }
   async licenseAssignments() { return (await this.call<{ assignments?: { principal_type: "user" | "device"; principal: string; license_type: string }[] }>("GET", "license/assignments")).assignments ?? []; }
@@ -588,9 +707,30 @@ export class CrApi {
   async installLicense(content: string) { await this.call("POST", "license", { content }); }
   /** Gives a seat to a person (user name) or a runner (device id), or takes it back. */
   async assignSeat(licenseType: string, principal: string, assigned: boolean) { await this.call("PUT", "license/assignments", { license_type: licenseType, principal, assigned }); }
+  /** Manage review PL6: one page of people with their seats, searched, filtered (seat, state) and sorted on the server. */
+  seatPeoplePage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ people?: SeatPerson[]; total?: number; all?: number; disabled_holders?: number; missing_holders?: number }>("GET", "license/allocation?" + new URLSearchParams(q));
+  }
+  /** Gives (assigned) or takes back a person seat for many people at once; each says what happened. */
+  seatsBulk(licenseType: string, principals: string[], assigned: boolean) { return this.call<SeatBulkResult>("POST", "license/allocation/bulk", { license_type: licenseType, principals, assigned }); }
   // ---- Settings: every setting by key; saving sends only the ones changed ----
   settings() { return this.call<Record<string, string | number | null>>("GET", "settings"); }
-  async saveSettings(changes: Record<string, string | number>) { await this.call("PUT", "settings", changes); }
+  /** Saves settings; a change that weakens protection fails with CR.CONFIRM (details.exposures) until confirm carries your password. */
+  async saveSettings(changes: Record<string, string | number>, confirm?: { password: string }) { await this.call("PUT", "settings", confirm ? { ...changes, _confirm: confirm } : changes); }
+  /** A setting's earlier values from the audit trail, newest first, with its value and default now. */
+  settingHistory(name: string) { return this.call<SettingHistory>("GET", "settings/history?name=" + encodeURIComponent(name)); }
+  /** Puts a setting back to its default, or to an earlier value; guarded settings need confirm. */
+  async resetSetting(name: string, to: { default: true } | { value: string | number | null }, confirm?: { password: string }) {
+    await this.call("POST", "settings/reset", { name, ...to, ...(confirm ? { _confirm: confirm } : {}) });
+  }
+  /** The settings as a file for another environment (this install's address and folders left out). */
+  exportSettings() { return this.call<{ format: string; exported: string; settings: Record<string, unknown> }>("GET", "settings/export"); }
+  /** Imports an export: with dryRun only the changes are listed; guarded changes need confirm. */
+  importSettings(file: Record<string, unknown>, dryRun: boolean, confirm?: { password: string }) {
+    return this.call<{ changes: { name: string; was: string; now: string }[]; skipped: string[]; exposures: string[]; saved: boolean }>("POST", "settings/import",
+      { ...file, ...(dryRun ? { dry_run: true } : {}), ...(confirm ? { _confirm: confirm } : {}) });
+  }
   async syslogTest() { await this.call("POST", "settings/syslog-test"); }
   async siemTest() { await this.call("POST", "settings/siem-test"); }
   /** G43: a test Adaptive Card to the Teams channel; phone notifications for the signed-in person. */
@@ -774,6 +914,22 @@ export class CrApi {
   async setTeamGlobal(name: string, teamId: string, value: unknown) { await this.call("PUT", "globals/" + encodeURIComponent(name) + "/teams/" + encodeURIComponent(teamId), { value }); }
   async clearTeamGlobal(name: string, teamId: string) { await this.call("DELETE", "globals/" + encodeURIComponent(name) + "/teams/" + encodeURIComponent(teamId)); }
   async deleteGlobal(name: string) { await this.call("DELETE", "globals/" + encodeURIComponent(name)); }
+  /** Manage review SD2-SD5, SD9: a page of shared values; create apart from change; type changes confirmed; history, restore, where used, team values, CSV. */
+  globalsPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ globals?: GlobalValue[]; total?: number; all?: number; changeable?: number }>("GET", "globals?" + new URLSearchParams(q));
+  }
+  async createGlobal(b: { name: string; value: unknown; changeable: boolean; type?: string; description?: string }) { await this.call("POST", "globals", b); }
+  async updateGlobal(name: string, b: { value: unknown; changeable: boolean; type?: string; description?: string; confirm_drop?: boolean }) {
+    await this.call("PUT", "globals/" + encodeURIComponent(name), { ...b, mode: "existing" });
+  }
+  async globalTeams(name: string) { return (await this.call<{ team_values?: NonNullable<GlobalValue["team_values"]> }>("GET", "globals/" + encodeURIComponent(name) + "/teams")).team_values ?? []; }
+  globalUsedBy(name: string) { return this.call<UsedBy>("GET", "globals/" + encodeURIComponent(name) + "/used-by"); }
+  async globalHistory(name: string) { return (await this.call<{ versions?: ItemVersion[] }>("GET", "globals/" + encodeURIComponent(name) + "/history")).versions ?? []; }
+  async restoreGlobal(name: string, version: string, confirmDrop = false) { await this.call("POST", "globals/" + encodeURIComponent(name) + "/restore", { version, confirm_drop: confirmDrop }); }
+  /** Where the CSV of every shared value downloads from (the browser follows the link with the session). */
+  globalsExportUrl() { return this.base + "globals/export"; }
+  importGlobals(csv: string, apply: boolean) { return this.call<GlobalsImport>("POST", "globals/import", { csv, apply }); }
   async setMyGlobal(name: string, value: unknown) { await this.call("PUT", "globals/" + encodeURIComponent(name) + "/mine", { value }); }
   async clearMyGlobal(name: string) { await this.call("DELETE", "globals/" + encodeURIComponent(name) + "/mine"); }
   // ---- Saved connections: a connector's address and sign-in kept once; secrets are vault references ----
@@ -801,10 +957,24 @@ export class CrApi {
   async ignoreUnmatched(id: string) { await this.call("POST", "mail-unmatched/" + encodeURIComponent(id) + "/ignore"); }
   async savedConnections() { return (await this.call<{ connections?: SavedConnection[] }>("GET", "saved-connections")).connections ?? []; }
   async connectionKinds() { return (await this.call<{ kinds?: ConnectionKind[] }>("GET", "connection-kinds")).kinds ?? []; }
-  async saveConnection(name: string, b: { package: string; description: string; values: Record<string, string>; credentials: Record<string, string> }) {
+  async saveConnection(name: string, b: { package: string; description: string; values: Record<string, unknown>; credentials: Record<string, string> }) {
     await this.call("PUT", "saved-connections/" + encodeURIComponent(name), b);
   }
   async deleteConnection(name: string) { await this.call("DELETE", "saved-connections/" + encodeURIComponent(name)); }
+  /** Manage review CN9, CN10, SD4, SD5: a page of app connections; a test before or after saving; where used; history and restore. */
+  savedConnectionsPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ connections?: SavedConnection[]; total?: number; all?: number; facets?: { packages: string[] } }>("GET", "saved-connections?" + new URLSearchParams(q));
+  }
+  async createConnection(name: string, b: { package: string; description: string; values: Record<string, unknown>; credentials: Record<string, string> }) {
+    await this.call("PUT", "saved-connections/" + encodeURIComponent(name), { ...b, create: true });
+  }
+  testConnection(name: string | null, b?: { name?: string; package: string; values: Record<string, unknown>; credentials: Record<string, string> }) {
+    return this.call<ConnectionTest>("POST", name ? "saved-connections/" + encodeURIComponent(name) + "/test" : "saved-connections/test", b ?? {});
+  }
+  connectionUsedBy(name: string) { return this.call<UsedBy>("GET", "saved-connections/" + encodeURIComponent(name) + "/used-by"); }
+  async connectionHistory(name: string) { return (await this.call<{ versions?: ItemVersion[] }>("GET", "saved-connections/" + encodeURIComponent(name) + "/history")).versions ?? []; }
+  async restoreConnection(name: string, version: string) { await this.call("POST", "saved-connections/" + encodeURIComponent(name) + "/restore", { version }); }
   // ---- Event subscriptions (G38): events posted to receivers; the metrics token for GET /metrics ----
   eventSubscriptions() { return this.call<EventSubscriptionList>("GET", "event-subscriptions"); }
   saveEventSubscription(id: string | null, b: Record<string, unknown>) {
@@ -813,6 +983,19 @@ export class CrApi {
   async setEventSubscriptionEnabled(id: string, enabled: boolean) { await this.call("PATCH", "event-subscriptions/" + encodeURIComponent(id), { enabled }); }
   async deleteEventSubscription(id: string) { await this.call("DELETE", "event-subscriptions/" + encodeURIComponent(id)); }
   testEventSubscription(id: string) { return this.call<{ ok: boolean; status?: number; error?: string; event_id: string }>("POST", "event-subscriptions/" + encodeURIComponent(id) + "/test"); }
+  /** PL8: a subscription's deliveries, newest first, paged on the server; status pending, delivered or failed. */
+  eventDeliveries(id: string, q: { status?: string; offset?: number; limit?: number } = {}) {
+    const p = new URLSearchParams();
+    if (q.status) p.set("status", q.status);
+    p.set("offset", String(q.offset ?? 0)); p.set("limit", String(q.limit ?? 50));
+    return this.call<EventDeliveryPage>("GET", "event-subscriptions/" + encodeURIComponent(id) + "/deliveries?" + p.toString());
+  }
+  eventDelivery(id: string, deliveryId: string) { return this.call<EventDeliveryDetail>("GET", "event-subscriptions/" + encodeURIComponent(id) + "/deliveries/" + encodeURIComponent(deliveryId)); }
+  redeliverEvent(id: string, deliveryId: string) {
+    return this.call<{ ok: boolean; redelivered: number }>("POST", "event-subscriptions/" + encodeURIComponent(id) + "/deliveries/" + encodeURIComponent(deliveryId) + "/redeliver");
+  }
+  redeliverFailedEvents(id: string) { return this.call<{ ok: boolean; redelivered: number }>("POST", "event-subscriptions/" + encodeURIComponent(id) + "/redeliver-failed"); }
+  async resumeEventSubscription(id: string) { await this.call("POST", "event-subscriptions/" + encodeURIComponent(id) + "/resume"); }
   /** Phase 4.11: trace export (OTLP) as set, and how sending goes on this node. */
   traceExport() { return this.call<TraceExportSettings>("GET", "event-subscriptions/otlp"); }
   saveTraceExport(b: { enabled?: boolean; url?: string; headers?: { name: string; ref: string }[] }) { return this.call<TraceExportSettings>("PUT", "event-subscriptions/otlp", b); }
@@ -845,32 +1028,50 @@ export class CrApi {
   async toolkits() { return (await this.call<{ toolkits?: Toolkit[] }>("GET", "toolkits")).toolkits ?? []; }
   async setToolkitEnabled(id: string, enabled: boolean) { await this.call("PATCH", "toolkits/" + encodeURIComponent(id), { enabled }); }
   async toolkitUsers(id: string) { return (await this.call<{ agents?: string[] }>("GET", "toolkits/" + encodeURIComponent(id) + "/used-by")).agents ?? []; }
-  toolkitVersions(id: string) { return this.call<{ installed: string; agents: { path: string; version: number; required?: string | null; satisfied: boolean }[] }>("GET", "toolkits/" + encodeURIComponent(id) + "/versions"); }
+  /** The agents that use a toolkit (only in folders you may see; hidden counts the others), each with the version it resolves to. */
+  toolkitVersions(id: string) { return this.call<ToolkitUse>("GET", "toolkits/" + encodeURIComponent(id) + "/versions"); }
   updateToolkitRange(id: string, range: string) {
     return this.call<{ results: { path: string; status: string; version?: number; error?: { message?: string } }[] }>("POST", "toolkits/" + encodeURIComponent(id) + "/update-agents", { range });
   }
-  async customToolkits() { return (await this.call<{ versions?: { id: string; toolkit_id: string; version: string; name?: string; publisher: string; sha256: string; uploaded?: string; uploaded_by?: string }[] }>("GET", "toolkits/custom")).versions ?? []; }
-  async deleteCustomToolkit(id: string) { await this.call("DELETE", "toolkits/custom/" + encodeURIComponent(id)); }
+  async customToolkits() { return (await this.call<{ versions?: CustomToolkitVersion[] }>("GET", "toolkits/custom")).versions ?? []; }
+  /** Deletes a version; confirm when agents that use it would move to another installed version (CR.CONFIRM names them). */
+  deleteCustomToolkit(id: string, confirm = false) { return this.call<{ moved?: number }>("DELETE", "toolkits/custom/" + encodeURIComponent(id) + (confirm ? "?confirm=1" : "")); }
+  /** Makes a version the default (agents with no version range get it). */
+  setToolkitDefault(id: string) { return this.call<{ default: string; was?: string }>("POST", "toolkits/custom/" + encodeURIComponent(id) + "/default"); }
+  /** Deletes versions no agent uses (never a toolkit's default or newest); each id gets its own result. */
+  async deleteUnusedToolkits(ids: string[]) {
+    return (await this.call<{ results?: { id: string; toolkit_id?: string; version?: string; status: string; error?: { message?: string } }[] }>("POST", "toolkits/custom/delete-unused", { ids })).results ?? [];
+  }
   /** Uploads a signed toolkit jar; its publisher must be trusted. */
   async uploadToolkit(jar: ArrayBuffer) {
     const res = await this.fetcher(this.base + "toolkits/custom", { method: "POST", credentials: "same-origin", headers: { "X-OOA-Request": "1", "Content-Type": "application/java-archive" }, body: jar });
     const text = await res.text();
     const data = text ? JSON.parse(text) : {};
     if (!res.ok) throw new CrFailure(res.status, data.error ?? { code: "HTTP." + res.status, message: res.statusText || "Upload failed" });
-    return data as { toolkit_id?: string; version?: string; name?: string };
+    return data as { toolkit_id?: string; version?: string; name?: string; default?: string; default_kept?: boolean; major_jump?: boolean; unchanged?: boolean };
   }
-  async publishers() { return (await this.call<{ publishers?: { publisher: string; public_key: string; added_by?: string; added?: string }[] }>("GET", "toolkits/publishers")).publishers ?? []; }
-  async trustPublisher(publisher: string, publicKey: string) { await this.call("POST", "toolkits/publishers", { publisher, public_key: publicKey }); }
+  async publishers() { return (await this.call<{ publishers?: { publisher: string; public_key: string; fingerprint?: string; versions?: number; added_by?: string; added?: string }[] }>("GET", "toolkits/publishers")).publishers ?? []; }
+  /** Trusts a publisher's key; replacing another key trusted under that name needs replace (CR.CONFIRM shows both fingerprints). */
+  async trustPublisher(publisher: string, publicKey: string, replace = false) { await this.call("POST", "toolkits/publishers", replace ? { publisher, public_key: publicKey, replace } : { publisher, public_key: publicKey }); }
   async untrustPublisher(publisher: string) { await this.call("DELETE", "toolkits/publishers/" + encodeURIComponent(publisher)); }
   // ---- AI: model connections (provider, model, key from the vault, roles, budget, privacy) ----
   async modelConnections() { return (await this.call<{ connections?: ModelConnection[] }>("GET", "connections")).connections ?? []; }
   async saveModelConnection(name: string, b: Record<string, unknown>) { await this.call("PUT", "connections/" + encodeURIComponent(name), b); }
   async deleteModelConnection(name: string) { await this.call("DELETE", "connections/" + encodeURIComponent(name)); }
+  /** Manage review CN9: a page of model connections; CN6: what uses one. */
+  modelConnectionsPage(p: Record<string, string>) {
+    const q = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== ""));
+    return this.call<{ connections?: ModelConnection[]; total?: number }>("GET", "connections?" + new URLSearchParams(q));
+  }
+  modelConnectionUsedBy(name: string) { return this.call<ModelConnectionUse>("GET", "connections/" + encodeURIComponent(name) + "/used-by"); }
   testModelConnection(b: Record<string, unknown>) { return this.call<{ ok: boolean; ms?: number; answer?: string; message?: string }>("POST", "connections/test", b); }
   /** Model names (the AI gateway's aliases), with this month's use and the default connection. */
   modelAliases() { return this.call<{ aliases: ModelAlias[]; default: ModelDefault }>("GET", "ai/v1/aliases"); }
   saveModelAlias(alias: string, b: { connection: string; fallbacks: string[]; description?: string }) { return this.call<ModelAlias>("PUT", "ai/v1/aliases/" + encodeURIComponent(alias), b); }
   async deleteModelAlias(alias: string) { await this.call("DELETE", "ai/v1/aliases/" + encodeURIComponent(alias)); }
+  /** Manage review CN7: where a deleted model name's callers would go; keep a model name as unavailable instead. */
+  aliasAfterDelete(alias: string) { return this.call<AliasAfterDelete>("GET", "ai/v1/aliases/" + encodeURIComponent(alias) + "/after-delete"); }
+  async setAliasUnavailable(alias: string, unavailable: boolean) { await this.call("PUT", "ai/v1/aliases/" + encodeURIComponent(alias) + "/unavailable", { unavailable }); }
   saveModelDefault(connection: string) { return this.call<ModelDefault>("PUT", "ai/v1/default", { connection }); }
   // ---- Agent APIs: an agent behind its own address and token ----
   async agentApis() { return (await this.call<{ tasks?: AgentApi[] }>("GET", "apitasks")).tasks ?? []; }
@@ -930,7 +1131,7 @@ export class CrApi {
   createApiKey(name: string, days: number, scope: "all" | "repo" = "all") { return this.call<{ name?: string; key: string; scope?: string }>("POST", "apikeys", { name, days, scope }); }
   async revokeApiKey(id: string) { await this.call("DELETE", "apikeys/" + encodeURIComponent(id)); }
   // ---- Agent Templates: ready-made agents to install, share to the region, or load from a signed catalogue file ----
-  templates() { return this.call<{ templates: AgentTemplate[]; categories: string[]; can_share?: boolean; can_arrange?: boolean; problem?: string | null }>("GET", "templates"); }
+  templates() { return this.call<{ templates: AgentTemplate[]; categories: string[]; can_share?: boolean; can_arrange?: boolean; problem?: string | null; catalogue?: TemplateCatalogue }>("GET", "templates"); }
   /** The template folders (nested with /) and the folder of each template, by "source:id" ("" is the top). Administrators. */
   async saveTemplateFolders(folders: string[], placed: Record<string, string>) { await this.call("PUT", "templates/folders", { folders, placed }); }
   installTemplate(source: string, id: string, folder: string) {
@@ -949,7 +1150,10 @@ export class CrApi {
   async documentProcesses() {
     try { const f = await this.call<{ id: string; name: string; folder?: string; isInbox?: boolean }[]>("GET", "docflow/df/flows"); return Array.isArray(f) ? f : []; } catch { return []; }
   }
-  uploadCatalogue(text: string) { return this.call<{ templates: number }>("POST", "templates/catalogue", { text }); }
+  /** older: go back to a catalogue made before the one in use (refused with TEMPLATES.OLDER otherwise). */
+  uploadCatalogue(text: string, older = false) { return this.call<{ templates: number; created?: string }>("POST", "templates/catalogue", older ? { text, older } : { text }); }
+  /** Removes the uploaded catalogue file: the templates come from the catalogue address in Settings again. */
+  removeCatalogueFile() { return this.call<TemplateCatalogue>("DELETE", "templates/catalogue"); }
   async pools() { return (await this.call<{ pools?: RunnerPool[] }>("GET", "pools")).pools ?? []; }
   savePool(id: string | null, b: { name: string; description: string; devices: string[]; owners?: string[]; consumers?: string[]; when_none?: "wait" | "fail"; distribution?: "least_busy" | "in_order" }) {
     return this.call<{ id: string }>(id ? "PUT" : "POST", "pools" + (id ? "/" + encodeURIComponent(id) : ""), b);

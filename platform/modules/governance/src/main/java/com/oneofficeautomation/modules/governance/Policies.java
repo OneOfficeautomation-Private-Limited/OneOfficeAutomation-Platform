@@ -38,13 +38,64 @@ public final class Policies {
 
     public Policies(ModuleContext ctx, CodeAnalysis codeAnalysis) { this.ctx = ctx; this.db = ctx.db(); this.codeAnalysis = codeAnalysis; }
 
+    /**
+     * The module's schema version 2 (Manage review PO3): which policy each folder has, one row per kind and folder, so
+     * "one policy of each kind per folder" holds even when two people save at once; the policy names (in lower case, so
+     * two policies never share a name); and every saved state of a policy, to see and restore.
+     */
+    static List<String> schema() {
+        return List.of(
+                "CREATE TABLE policy_folders (kind VARCHAR(20) NOT NULL, folder VARCHAR(400) NOT NULL, policy_id VARCHAR(40) NOT NULL, PRIMARY KEY (kind, folder))",
+                "CREATE INDEX policy_folders_policy ON policy_folders (policy_id)",
+                "CREATE TABLE policy_names (name_key VARCHAR(120) PRIMARY KEY, policy_id VARCHAR(40) NOT NULL)",
+                "CREATE TABLE policy_versions (policy_id VARCHAR(40) NOT NULL, version INT NOT NULL, name VARCHAR(120) NOT NULL, kind VARCHAR(20) NOT NULL, "
+                        + "description VARCHAR(500), rules VARCHAR(20000) NOT NULL, folders VARCHAR(4000) NOT NULL, saved TIMESTAMP NOT NULL, saved_by VARCHAR(80), "
+                        + "note VARCHAR(300), PRIMARY KEY (policy_id, version))");
+    }
+
+    /**
+     * At start: policies saved before schema version 2 get their folder and name rows and a first version. A folder two
+     * old policies both named (possible before) stays with the first; the other keeps it in its list, shown as a clash.
+     */
+    @SuppressWarnings("unchecked")
+    void fillIndex() {
+        for (Map<String, Object> p : db.query("SELECT id, name, kind, description, rules, folders, updated, updated_by FROM policies p "
+                + "WHERE NOT EXISTS (SELECT 1 FROM policy_versions v WHERE v.policy_id = p.id) ORDER BY created")) {
+            String pid = (String) p.get("id");
+            try {
+                db.tx(() -> {
+                    if (db.one("SELECT policy_id FROM policy_names WHERE name_key = ?", nameKey((String) p.get("name"))) == null)
+                        db.update("INSERT INTO policy_names (name_key, policy_id) VALUES (?,?)", nameKey((String) p.get("name")), pid);
+                    for (Object f : (List<Object>) JsonLite.parse((String) p.get("folders")))
+                        if (db.one("SELECT policy_id FROM policy_folders WHERE kind = ? AND folder = ?", p.get("kind"), String.valueOf(f)) == null)
+                            db.update("INSERT INTO policy_folders (kind, folder, policy_id) VALUES (?,?,?)", p.get("kind"), String.valueOf(f), pid);
+                    db.update("INSERT INTO policy_versions (policy_id, version, name, kind, description, rules, folders, saved, saved_by, note) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            pid, 1, p.get("name"), p.get("kind"), p.get("description"), p.get("rules"), p.get("folders"), p.get("updated"), p.get("updated_by"), "as it was before versions were kept");
+                    return null;
+                });
+            } catch (RuntimeException e) { /* another server filled it at the same time */ }
+        }
+    }
+
+    static String nameKey(String name) { return name.strip().toLowerCase(Locale.ROOT); }
+
+    /** Whether a repository folder exists: made as a folder, or holding agents or files (deleted agents too). */
+    boolean folderExists(String folder) {
+        if (db.one("SELECT path FROM repo_folders WHERE path = ?", folder) != null) return true;
+        String like = likeBelow(folder);
+        return db.one("SELECT path FROM bots WHERE path LIKE ? LIMIT 1", like) != null || db.one("SELECT path FROM repo_files WHERE path LIKE ? LIMIT 1", like) != null;
+    }
+
+    /** LIKE pattern for everything below a folder, with % and _ in the name taken literally. */
+    static String likeBelow(String folder) { return folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"; }
+
     /** Every policy, the default code analysis one first. */
     public List<Map<String, Object>> list(User by) {
         ctx.require(by, "repo.view", "see policies");
         List<Map<String, Object>> out = new ArrayList<>();
         out.add(defaultPolicy());
         for (Map<String, Object> r : db.query("SELECT id, name, kind, description, rules, folders, created, created_by, updated, updated_by FROM policies ORDER BY kind, name"))
-            out.add(row(r));
+            out.add(withChecks(row(r)));
         return out;
     }
 
@@ -53,41 +104,135 @@ public final class Policies {
         if (DEFAULT_ID.equals(id)) return defaultPolicy();
         Map<String, Object> r = db.one("SELECT id, name, kind, description, rules, folders, created, created_by, updated, updated_by FROM policies WHERE id = ?", id);
         if (r == null) throw notFound("Policy " + id);
-        return row(r);
+        return withChecks(row(r));
+    }
+
+    /**
+     * A policy as the page shows it: its version, the folders it names that no longer exist (missing_folders: it applies
+     * to nothing there), and folders another policy of its kind holds (clashes, from before one policy per folder was
+     * enforced).
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> withChecks(Map<String, Object> p) {
+        List<String> missing = new ArrayList<>(), clashes = new ArrayList<>();
+        for (Object o : (List<Object>) p.get("folders")) {
+            String f = String.valueOf(o);
+            if (!folderExists(f)) missing.add(f);
+            Map<String, Object> holder = db.one("SELECT policy_id FROM policy_folders WHERE kind = ? AND folder = ?", p.get("kind"), f);
+            if (holder != null && !p.get("id").equals(holder.get("policy_id"))) clashes.add(f);
+        }
+        p.put("missing_folders", missing);
+        p.put("folder_clashes", clashes);
+        p.put("version", currentVersion((String) p.get("id")));
+        return p;
+    }
+
+    int currentVersion(String id) {
+        Map<String, Object> v = db.one("SELECT MAX(version) AS v FROM policy_versions WHERE policy_id = ?", id);
+        return v == null || v.get("v") == null ? 0 : ((Number) v.get("v")).intValue();
+    }
+
+    /** Every saved state of a policy, newest first (rules included, so the page can show what changed). */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> versions(User by, String id) {
+        ctx.require(by, "repo.view", "see policies");
+        if (DEFAULT_ID.equals(id)) return List.of();
+        if (db.one("SELECT id FROM policies WHERE id = ?", id) == null) throw notFound("Policy " + id);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> v : db.query("SELECT version, name, kind, description, rules, folders, saved, saved_by, note FROM policy_versions WHERE policy_id = ? ORDER BY version DESC", id)) {
+            Map<String, Object> m = new LinkedHashMap<>(v);
+            m.put("rules", JsonLite.parse((String) v.get("rules")));
+            m.put("folders", JsonLite.parse((String) v.get("folders")));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /**
+     * Saves an earlier version as the newest (Manage review PO3). Folders that no longer exist are left out and named in
+     * left_out; a folder another policy holds now refuses the restore, as a save would.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> restore(User by, String id, int version, String ip) {
+        ctx.require(by, "settings.manage", "change policies");
+        Map<String, Object> v = db.one("SELECT name, description, rules, folders FROM policy_versions WHERE policy_id = ? AND version = ?", id, version);
+        if (v == null) throw notFound("Version " + version + " of policy " + id);
+        List<String> folders = new ArrayList<>(), leftOut = new ArrayList<>();
+        Map<String, Object> cur = db.one("SELECT folders FROM policies WHERE id = ?", id);
+        if (cur == null) throw notFound("Policy " + id);
+        List<Object> now = (List<Object>) JsonLite.parse((String) cur.get("folders"));
+        for (Object f : (List<Object>) JsonLite.parse((String) v.get("folders"))) {
+            String s = String.valueOf(f);
+            if (now.contains(s) || folderExists(s)) folders.add(s); else leftOut.add(s);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", v.get("name"));
+        body.put("description", v.get("description"));
+        body.put("rules", JsonLite.parse((String) v.get("rules")));
+        body.put("folders", folders);
+        Map<String, Object> out = new LinkedHashMap<>(save(by, id, body, ip, "restored from version " + version));
+        out.put("left_out", leftOut);
+        return out;
     }
 
     /** Makes (no id) or changes a policy; the default code analysis policy keeps its name and covers every other folder. */
+    public Map<String, Object> save(User by, String id, Map<String, Object> body, String ip) { return save(by, id, body, ip, null); }
+
     @SuppressWarnings("unchecked")
-    public Map<String, Object> save(User by, String id, Map<String, Object> body, String ip) {
+    Map<String, Object> save(User by, String id, Map<String, Object> body, String ip, String note) {
         ctx.require(by, "settings.manage", "change policies");
         Map<String, Object> rulesIn = body.get("rules") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         if (DEFAULT_ID.equals(id)) { codeAnalysis.savePolicy(by, rulesIn, ip); return defaultPolicy(); }
         Map<String, Object> old = id == null ? null : db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", id);
         if (id != null && old == null) throw notFound("Policy " + id);
+        // a save carries the version it started from (optional): a policy changed since by someone else is not overwritten
+        if (old != null && body.get("version") instanceof Number v && v.intValue() != currentVersion(id))
+            throw new OoaException("CR.CONFLICT", "The policy was changed by someone else since you opened it (version " + currentVersion(id) + ")",
+                    "Open the policy again to see the change, then make yours.");
         String kind = old != null ? (String) old.get("kind") : String.valueOf(body.get("kind"));
         if (!KINDS.containsKey(kind)) throw new OoaException("CR.BAD_INPUT", "A policy is code (Code analysis) or ai (AI guardrails)");
         String name = body.get("name") == null ? "" : String.valueOf(body.get("name")).trim();
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Give the policy a name (up to 120 characters)");
         if (name.equalsIgnoreCase(DEFAULT_NAME) || db.one("SELECT id FROM policies WHERE LOWER(name) = ? AND id <> ?", name.toLowerCase(Locale.ROOT), id == null ? "" : id) != null)
             throw new OoaException("CR.CONFLICT", "A policy is already called '" + name + "'", "Choose another name.");
+        List<Object> oldFolders = old == null ? List.of() : (List<Object>) JsonLite.parse((String) old.get("folders"));
         List<String> folders = new ArrayList<>();
         if (body.get("folders") instanceof List<?> l) for (Object f : l) {
             String p = ctx.normalizeFolder(String.valueOf(f));
+            // a folder newly given must exist (one the policy already names may have gone: it is kept and shown as missing)
+            if (!oldFolders.contains(p) && !folderExists(p))
+                throw new OoaException("CR.BAD_INPUT", "There is no folder '" + p + "' in the repository", "Pick an existing folder, or make the folder first (Build > Agents, New folder).");
             if (!folders.contains(p)) folders.add(p);
         }
         // one policy of each kind per folder, so a folder's rules are never in doubt
-        for (Map<String, Object> other : db.query("SELECT id, name, folders FROM policies WHERE kind = ? AND id <> ?", kind, id == null ? "" : id))
-            for (Object f : (List<Object>) JsonLite.parse((String) other.get("folders")))
-                if (folders.contains(f)) throw new OoaException("CR.CONFLICT", "The folder '" + f + "' already has the " + KINDS.get(kind).toLowerCase(Locale.ROOT) + " policy '" + other.get("name") + "'",
-                        "Take the folder out of that policy first, or change that policy instead.");
+        for (String f : folders) {
+            Map<String, Object> holder = db.one("SELECT p.name FROM policy_folders pf JOIN policies p ON p.id = pf.policy_id WHERE pf.kind = ? AND pf.folder = ? AND pf.policy_id <> ?",
+                    kind, f, id == null ? "" : id);
+            if (holder != null) throw new OoaException("CR.CONFLICT", "The folder '" + f + "' already has the " + KINDS.get(kind).toLowerCase(Locale.ROOT) + " policy '" + holder.get("name") + "'",
+                    "Take the folder out of that policy first, or change that policy instead.");
+        }
         Map<String, Object> rules = kind.equals("code") ? CodeAnalysis.clean(rulesIn) : cleanGuardrails(rulesIn);
         String description = body.get("description") == null ? "" : String.valueOf(body.get("description")).trim();
         if (description.length() > 500) throw new OoaException("CR.BAD_INPUT", "The description is up to 500 characters");
         String pid = id == null ? id("pol") : id;
-        if (id == null) db.update("INSERT INTO policies (id, name, kind, description, rules, folders, created, created_by, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                pid, name, kind, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), now(), by.username());
-        else db.update("UPDATE policies SET name = ?, description = ?, rules = ?, folders = ?, updated = ?, updated_by = ? WHERE id = ?",
-                name, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), pid);
+        try {
+            db.tx(() -> {
+                if (id == null) db.update("INSERT INTO policies (id, name, kind, description, rules, folders, created, created_by, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        pid, name, kind, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), now(), by.username());
+                else db.update("UPDATE policies SET name = ?, description = ?, rules = ?, folders = ?, updated = ?, updated_by = ? WHERE id = ?",
+                        name, description, JsonLite.write(rules), JsonLite.write(folders), now(), by.username(), pid);
+                // the name and folder rows are unique: of two saves at once, the second fails here and nothing of it is kept
+                db.update("DELETE FROM policy_names WHERE policy_id = ?", pid);
+                db.update("INSERT INTO policy_names (name_key, policy_id) VALUES (?,?)", nameKey(name), pid);
+                db.update("DELETE FROM policy_folders WHERE policy_id = ?", pid);
+                for (String f : folders) db.update("INSERT INTO policy_folders (kind, folder, policy_id) VALUES (?,?,?)", kind, f, pid);
+                addVersion(pid, name, kind, description, JsonLite.write(rules), JsonLite.write(folders), by.username(), note);
+                return null;
+            });
+        } catch (OoaException e) {
+            if (!"CR.CONFLICT".equals(e.code())) throw e;
+            throw new OoaException("CR.CONFLICT", "Someone saved a policy with this name or one of these folders at the same time", "Open the policies again and check which policy has the folder.");
+        }
         // the Audit trail keeps each field as it was and as it is now (was is empty for a new policy)
         Map<String, Object> changes = new LinkedHashMap<>();
         wasNow(changes, "name", old == null ? null : old.get("name"), name);
@@ -95,8 +240,70 @@ public final class Policies {
         wasNow(changes, "folders", old == null ? null : JsonLite.parse((String) old.get("folders")), folders);
         wasNow(changes, "description", old == null ? null : old.get("description"), description);
         wasNow(changes, "rules", old == null ? null : JsonLite.parse((String) old.get("rules")), rules);
+        if (note != null) changes.put("note", note);
         ctx.audit(by.username(), id == null ? "policy.create" : "policy.update", "policy", pid, changes, "ok", ip);
         return get(by, pid);
+    }
+
+    private void addVersion(String pid, String name, String kind, String description, String rules, String folders, String by, String note) {
+        db.update("INSERT INTO policy_versions (policy_id, version, name, kind, description, rules, folders, saved, saved_by, note) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                pid, currentVersion(pid) + 1, name, kind, description, rules, folders, now(), by, note);
+    }
+
+    /**
+     * Manage review PO1: a folder was renamed or moved (inside the rename's transaction). Every policy naming it, or a
+     * folder below it, names the new path; a stale entry of another policy of the same kind for the new path (a folder
+     * that did not exist) gives way. Each changed policy gets a version and an Audit trail entry.
+     */
+    @SuppressWarnings("unchecked")
+    void folderRenamed(String from, String to) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (Map<String, Object> r : db.query("SELECT policy_id FROM policy_folders WHERE folder = ? OR folder LIKE ?", from, likeBelow(from))) ids.add((String) r.get("policy_id"));
+        for (String pid : ids) {
+            Map<String, Object> p = db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", pid);
+            if (p == null) continue;
+            List<String> was = new ArrayList<>(), now = new ArrayList<>();
+            for (Object o : (List<Object>) JsonLite.parse((String) p.get("folders"))) was.add(String.valueOf(o));
+            for (String f : was) {
+                String m = com.oneofficeautomation.controlroom.repository.FolderRenameHooks.moved(f, from, to);
+                String nf = m == null ? f : m;
+                if (!now.contains(nf)) now.add(nf);
+            }
+            if (now.equals(was)) continue;
+            for (String f : was) {
+                String nf = com.oneofficeautomation.controlroom.repository.FolderRenameHooks.moved(f, from, to);
+                if (nf == null) continue;
+                db.update("DELETE FROM policy_folders WHERE kind = ? AND folder = ? AND policy_id = ?", p.get("kind"), f, pid);
+                Map<String, Object> other = db.one("SELECT policy_id FROM policy_folders WHERE kind = ? AND folder = ?", p.get("kind"), nf);
+                if (other != null) dropFolder((String) other.get("policy_id"), nf, from, to);
+                db.update("INSERT INTO policy_folders (kind, folder, policy_id) VALUES (?,?,?)", p.get("kind"), nf, pid);
+            }
+            db.update("UPDATE policies SET folders = ? WHERE id = ?", JsonLite.write(now), pid);
+            String note = "folder " + from + " moved to " + to;
+            addVersion(pid, (String) p.get("name"), (String) p.get("kind"), (String) p.get("description"), (String) p.get("rules"), JsonLite.write(now), "system", note);
+            Map<String, Object> changes = new LinkedHashMap<>();
+            wasNow(changes, "folders", was, now);
+            changes.put("note", note);
+            ctx.audit("system", "policy.folders_moved", "policy", pid, changes, "ok", null);
+        }
+    }
+
+    /** Takes a stale folder (one that did not exist) out of a policy, when a moved folder now has that path. */
+    @SuppressWarnings("unchecked")
+    private void dropFolder(String pid, String folder, String from, String to) {
+        Map<String, Object> p = db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", pid);
+        db.update("DELETE FROM policy_folders WHERE kind = ? AND folder = ? AND policy_id = ?", p == null ? "" : p.get("kind"), folder, pid);
+        if (p == null) return;
+        List<Object> was = (List<Object>) JsonLite.parse((String) p.get("folders"));
+        List<Object> now = new ArrayList<>(was);
+        now.remove(folder);
+        db.update("UPDATE policies SET folders = ? WHERE id = ?", JsonLite.write(now), pid);
+        String note = "folder " + folder + " taken out: " + from + " moved there and keeps its own policy";
+        addVersion(pid, (String) p.get("name"), (String) p.get("kind"), (String) p.get("description"), (String) p.get("rules"), JsonLite.write(now), "system", note);
+        Map<String, Object> changes = new LinkedHashMap<>();
+        wasNow(changes, "folders", was, now);
+        changes.put("note", note);
+        ctx.audit("system", "policy.folders_moved", "policy", pid, changes, "ok", null);
     }
 
     public void delete(User by, String id, String ip) {
@@ -104,7 +311,13 @@ public final class Policies {
         if (DEFAULT_ID.equals(id)) throw new OoaException("CR.BAD_INPUT", "The default code analysis policy cannot be deleted", "Change its rules instead.");
         Map<String, Object> r = db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", id);
         if (r == null) throw notFound("Policy " + id);
-        db.update("DELETE FROM policies WHERE id = ?", id);
+        db.tx(() -> {
+            db.update("DELETE FROM policies WHERE id = ?", id);
+            db.update("DELETE FROM policy_folders WHERE policy_id = ?", id);
+            db.update("DELETE FROM policy_names WHERE policy_id = ?", id);
+            db.update("DELETE FROM policy_versions WHERE policy_id = ?", id);
+            return null;
+        });
         // what was deleted, in full, so the Audit trail can tell what the folders lost
         Map<String, Object> gone = new LinkedHashMap<>();
         gone.put("name", r.get("name"));
@@ -116,12 +329,18 @@ public final class Policies {
     }
 
     /** The policy of a kind for a folder: its own, or the nearest folder's above it; null when there is none. */
-    @SuppressWarnings("unchecked")
     public Map<String, Object> find(String kind, String folder) {
-        List<Map<String, Object>> all = db.query("SELECT id, name, kind, description, rules, folders, created, created_by, updated, updated_by FROM policies WHERE kind = ?", kind);
-        if (all.isEmpty()) return null;
+        String pid = findId(kind, folder);
+        if (pid == null) return null;
+        Map<String, Object> r = db.one("SELECT id, name, kind, description, rules, folders, created, created_by, updated, updated_by FROM policies WHERE id = ?", pid);
+        return r == null ? null : row(r);
+    }
+
+    /** The id of the policy of a kind for a folder (its own, or the nearest folder's above it), from the folder rows. */
+    String findId(String kind, String folder) {
         for (String f = folder == null ? "" : folder; ; f = ModuleContext.folderOf(f)) {
-            for (Map<String, Object> r : all) if (((List<Object>) JsonLite.parse((String) r.get("folders"))).contains(f)) return row(r);
+            Map<String, Object> r = db.one("SELECT policy_id FROM policy_folders WHERE kind = ? AND folder = ?", kind, f);
+            if (r != null) return (String) r.get("policy_id");
             if (f.isEmpty()) return null;
         }
     }
@@ -247,10 +466,30 @@ public final class Policies {
             : instant(q.get("from"), false);
         if (since.isAfter(until)) throw new OoaException("CR.BAD_INPUT", "The start of the period is after its end");
         Map<String, Boolean> mine = new HashMap<>();   // agent path -> this policy applies to it
-        java.util.function.Predicate<String> applies = path -> mine.computeIfAbsent(path, x -> { Map<String, Object> f = find("ai", ModuleContext.folderOf(x)); return f != null && id.equals(f.get("id")); });
+        java.util.function.Predicate<String> applies = path -> mine.computeIfAbsent(path, x -> id.equals(findId("ai", ModuleContext.folderOf(x))));
         List<Map<String, Object>> steps = new ArrayList<>();
         int total = 0;
-        for (Map<String, Object> r : db.query("SELECT id, bot_path, created, error FROM runs WHERE status = 'failed' AND created >= ? AND created < ? AND error IS NOT NULL ORDER BY created DESC", since, until)) {
+        Map<String, Long> masked = new TreeMap<>();
+        long calls = 0;
+        // Manage review PO2: the database picks the runs and AI calls in the policy's folders, in the period, with a stop
+        // code; Java only checks that no nearer folder has its own policy
+        List<Object> folderParams = new ArrayList<>();
+        StringBuilder inFolders = new StringBuilder();
+        for (Object f : (List<Object>) p.get("folders")) {
+            inFolders.append(inFolders.length() == 0 ? "" : " OR ").append("bot_path LIKE ?");
+            folderParams.add(likeBelow(String.valueOf(f)));
+        }
+        if (folderParams.isEmpty()) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("stopped", steps); out.put("stopped_total", 0); out.put("masked", masked); out.put("calls_masked", 0L);
+            return out;
+        }
+        StringBuilder codes = new StringBuilder();
+        List<Object> params = new ArrayList<>(List.of(since, until));
+        params.addAll(folderParams);
+        for (String c : new TreeSet<>(STOPS)) { codes.append(codes.length() == 0 ? "" : " OR ").append("error LIKE ?"); params.add("%\"" + c + "\"%"); }
+        String where = "status = 'failed' AND created >= ? AND created < ? AND error IS NOT NULL AND (" + inFolders + ") AND (" + codes + ")";
+        for (Map<String, Object> r : db.query("SELECT id, bot_path, created, error FROM runs WHERE " + where + " ORDER BY created DESC", params.toArray())) {
             String path = (String) r.get("bot_path");
             if (!applies.test(path)) continue;
             Object e;
@@ -260,9 +499,10 @@ public final class Policies {
             if (steps.size() < 50) steps.add(Map.of("run_id", r.get("id"), "agent", path, "created", String.valueOf(r.get("created")), "code", String.valueOf(em.get("code")),
                 "message", String.valueOf(em.get("message"))));
         }
-        Map<String, Long> masked = new TreeMap<>();
-        long calls = 0;
-        for (Map<String, Object> c : db.query("SELECT bot_path, masked FROM ai_calls WHERE ts >= ? AND masked IS NOT NULL", since)) {
+        List<Object> callParams = new ArrayList<>(List.of(since, until));
+        callParams.addAll(folderParams);
+        where = "ts >= ? AND ts < ? AND masked IS NOT NULL AND (" + inFolders + ")";
+        for (Map<String, Object> c : db.query("SELECT bot_path, masked FROM ai_calls WHERE " + where, callParams.toArray())) {
             if (c.get("bot_path") == null || !applies.test((String) c.get("bot_path"))) continue;
             Object m;
             try { m = JsonLite.parse(String.valueOf(c.get("masked"))); } catch (IllegalArgumentException x) { continue; }

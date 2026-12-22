@@ -178,6 +178,17 @@ public final class LowCodeModule implements CommandCenterModule {
                 else if (m.equals("PUT") && seg.length == 2) out = data.saveEntity(u, seg[1], ctx.jsonBody(ex), ip);
                 else if (m.equals("DELETE") && seg.length == 2) { data.deleteEntity(u, seg[1], ip); out = Map.of("ok", true); }
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("records")) out = data.records(u, seg[1], q);
+                // manage review SD4/SD5/SD8: where an entity is used, CSV export and import, bulk delete, a record's history and restore
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("used-by")) out = data.entityUsedBy(u, seg[1]);
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("records.csv")) {
+                    Map<String, Object> e = data.entity(seg[1]);
+                    ctx.sendFile(ex, data.recordsCsv(u, seg[1], q), "text/csv; charset=utf-8", String.valueOf(e.get("name")).replaceAll("[^A-Za-z0-9_.-]+", "_") + ".csv");
+                    return;
+                }
+                else if (m.equals("POST") && seg.length == 4 && seg[2].equals("records") && seg[3].equals("import")) out = data.importRecords(u, seg[1], ctx.jsonBody(ex), ip);
+                else if (m.equals("POST") && seg.length == 4 && seg[2].equals("records") && seg[3].equals("delete")) out = data.deleteRecords(u, seg[1], ctx.jsonBody(ex), ip);
+                else if (m.equals("GET") && seg.length == 5 && seg[2].equals("records") && seg[4].equals("history")) out = Map.of("versions", data.recordHistory(u, seg[1], seg[3]));
+                else if (m.equals("POST") && seg.length == 5 && seg[2].equals("records") && seg[4].equals("restore")) out = data.restoreRecord(u, seg[1], seg[3], ctx.jsonBody(ex), ip);
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("records")) out = data.saveRecord(u, seg[1], null, ctx.jsonBody(ex), ip);
                 else if (m.equals("PUT") && seg.length == 4 && seg[2].equals("records")) out = data.saveRecord(u, seg[1], seg[3], ctx.jsonBody(ex), ip);
                 else if (m.equals("DELETE") && seg.length == 4 && seg[2].equals("records")) { data.deleteRecord(u, seg[1], seg[3], ip); out = Map.of("ok", true); }
@@ -187,6 +198,7 @@ public final class LowCodeModule implements CommandCenterModule {
                 else if (m.equals("POST") && seg.length == 1) out = data.saveBucket(u, null, ctx.jsonBody(ex), ip);
                 else if (m.equals("PUT") && seg.length == 2) out = data.saveBucket(u, seg[1], ctx.jsonBody(ex), ip);
                 else if (m.equals("DELETE") && seg.length == 2) { data.deleteBucket(u, seg[1], ip); out = Map.of("ok", true); }
+                else if (m.equals("GET") && seg.length == 3 && seg[2].equals("used-by")) out = data.bucketUsedBy(u, seg[1]);
                 // files: the path is a query parameter, as it holds slashes; the upload's body is the file itself
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("files")) out = Map.of("files", data.files(u, seg[1], q.get("prefix")));
                 else if (m.equals("PUT") && seg.length == 3 && seg[2].equals("files"))

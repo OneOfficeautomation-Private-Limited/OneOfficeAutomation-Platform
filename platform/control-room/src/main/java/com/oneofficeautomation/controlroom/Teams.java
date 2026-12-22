@@ -45,19 +45,35 @@ public final class Teams {
         else throw new OoaException("CR.BAD_INPUT", "'" + principal + "' should look like user:jane, role:bot_runner or team:finance");
     }
 
-    /** Teams with their members; people without teams.manage see the teams they are in. */
+    /**
+     * Teams with their members; people without teams.manage see the teams they are in. Manage review P12: the members
+     * and where rules name each team are read once for all teams; each team says the version of its member list (P8).
+     */
     public List<Map<String, Object>> list(User by) {
-        boolean all = cr.can(by, "teams.manage") || cr.can(by, "users.manage");
+        boolean all = cr.can(by, "teams.manage") || cr.people.mayListPeople(by);
+        Map<String, List<Map<String, Object>>> members = new HashMap<>();
+        for (Map<String, Object> m : db.query("SELECT team_id, username, team_role FROM team_members ORDER BY team_role DESC, username"))
+            members.computeIfAbsent((String) m.get("team_id"), k -> new ArrayList<>()).add(Map.of("username", m.get("username"), "team_role", m.get("team_role")));
+        Map<String, List<String>> uses = all ? cr.people.teamRuleUses() : null;
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> t : db.query("SELECT * FROM teams ORDER BY name")) {
-            List<Map<String, Object>> members = db.query("SELECT username, team_role FROM team_members WHERE team_id = ? ORDER BY team_role DESC, username", t.get("id"));
-            if (!all && members.stream().noneMatch(m -> by.username().equals(m.get("username")))) continue;
+            List<Map<String, Object>> mine = members.getOrDefault((String) t.get("id"), List.of());
+            if (!all && mine.stream().noneMatch(m -> by.username().equals(m.get("username")))) continue;
             Map<String, Object> m = new LinkedHashMap<>(t);
-            m.put("members", members);
-            m.put("used_in", usedIn((String) t.get("name")));
+            m.put("members", mine);
+            m.put("members_version", membersVersion(mine));
+            m.put("used_in", uses != null ? uses.getOrDefault((String) t.get("name"), List.of()) : usedIn((String) t.get("name")));
             out.add(m);
         }
         return out;
+    }
+
+    /** Manage review P8: a member list's version, from who is in it and as what. */
+    static String membersVersion(List<Map<String, Object>> members) {
+        List<String> each = new ArrayList<>();
+        for (Map<String, Object> m : members) each.add(m.get("username") + "=" + m.get("team_role"));
+        Collections.sort(each);
+        return Security.sha256(String.join(",", each)).substring(0, 16);
     }
 
     public Map<String, Object> save(User by, String teamId, String name, String description, String ip) {
@@ -76,18 +92,10 @@ public final class Teams {
         return Map.of("id", id, "name", n);
     }
 
-    /** Where rules name the team: agent folders, work queues and vault folders (an access review). */
-    List<String> usedIn(String name) {
-        String p = "team:" + name;
-        List<String> used = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT DISTINCT folder FROM folder_permissions WHERE principal = ? ORDER BY folder", p)) used.add("agent folder " + (String.valueOf(r.get("folder")).isEmpty() ? "(top)" : r.get("folder")));
-        for (Map<String, Object> r : db.query("SELECT q.name FROM queue_members m JOIN queues q ON q.id = m.queue_id WHERE m.principal = ? ORDER BY q.name", p)) used.add("work queue " + r.get("name"));
-        for (Map<String, Object> l : db.query("SELECT name, consumers, managers, participants FROM lockers ORDER BY name"))
-            for (String k : List.of("consumers", "managers", "participants")) if (csv(l.get(k)).contains(p)) { used.add("vault folder " + l.get("name")); break; }
-        return used;
-    }
+    /** Where rules name the team: agent folders, work queues, vault folders and run-as grants (manage review P4; an access review). */
+    List<String> usedIn(String name) { return cr.people.ruleUses("team:" + name); }
 
-    /** Deletes a team that no rule names any more (folder permissions, vault folders, queue members). */
+    /** Deletes a team that no rule names any more (folder permissions, vault folders, queue members, run-as grants). */
     public void delete(User by, String teamId, String ip) {
         cr.require(by, "teams.manage", "manage teams");
         Map<String, Object> t = db.one("SELECT name FROM teams WHERE id = ?", teamId);
@@ -100,12 +108,56 @@ public final class Teams {
     }
 
     /** Replaces the members [{username, role: member | lead}]. Administrators, or a lead of the team (who stays a lead). */
-    public void setMembers(User by, String teamId, List<Object> members, String ip) {
+    public void setMembers(User by, String teamId, List<Object> members, String ip) { setMembers(by, teamId, members, null, ip); }
+
+    /**
+     * Replaces the members. Manage review P8: with version (the team's members_version when the list was read), a list
+     * changed by someone else since is refused, so neither change is lost.
+     */
+    public void setMembers(User by, String teamId, List<Object> members, String version, String ip) {
         Map<String, Object> t = db.one("SELECT name FROM teams WHERE id = ?", teamId);
         if (t == null) throw notFound("Team");
         boolean admin = cr.can(by, "teams.manage");
         boolean lead = db.one("SELECT username FROM team_members WHERE team_id = ? AND username = ? AND team_role = 'lead'", teamId, by.username()) != null;
         if (!admin && !lead) throw denied("change this team's members");
+        List<String[]> clean = clean(members);
+        db.tx(() -> {
+            if (version != null && !version.isBlank() && !version.equals(membersVersion(current(teamId))))
+                throw new OoaException("CR.CONFLICT", "Someone else changed the members of " + t.get("name") + " while you were changing them", "Reload the team, then make your change again.");
+            apply(by, teamId, admin, clean);
+            return null;
+        });
+        cr.audit.record(by.username(), "team.members", "team", (String) t.get("name"), Map.of("members", clean.stream().map(c -> c[0] + "=" + c[1]).toList()), "ok", ip);
+    }
+
+    /**
+     * Manage review P8: adds and removes members (add: [{username, role}], remove: user names), applied to the list as it
+     * is now, so two people changing the team at once both keep their changes. The same rules as setMembers.
+     */
+    public void changeMembers(User by, String teamId, List<Object> add, List<String> remove, String ip) {
+        Map<String, Object> t = db.one("SELECT name FROM teams WHERE id = ?", teamId);
+        if (t == null) throw notFound("Team");
+        boolean admin = cr.can(by, "teams.manage");
+        boolean lead = db.one("SELECT username FROM team_members WHERE team_id = ? AND username = ? AND team_role = 'lead'", teamId, by.username()) != null;
+        if (!admin && !lead) throw denied("change this team's members");
+        List<String[]> adds = clean(add);
+        Set<String> gone = new HashSet<>(remove == null ? List.of() : remove);
+        db.tx(() -> {
+            Map<String, String[]> next = new LinkedHashMap<>();
+            for (Map<String, Object> m : current(teamId)) if (!gone.contains((String) m.get("username"))) next.put((String) m.get("username"), new String[]{(String) m.get("username"), (String) m.get("team_role")});
+            for (String[] a : adds) next.put(a[0], a);
+            apply(by, teamId, admin, new ArrayList<>(next.values()));
+            return null;
+        });
+        cr.audit.record(by.username(), "team.members", "team", (String) t.get("name"), Map.of("added", adds.stream().map(c -> c[0] + "=" + c[1]).toList(), "removed", new ArrayList<>(gone)), "ok", ip);
+    }
+
+    private List<Map<String, Object>> current(String teamId) {
+        return db.query("SELECT username, team_role FROM team_members WHERE team_id = ? ORDER BY team_role DESC, username", teamId);
+    }
+
+    /** [{username, role}] checked: a known person, member or lead, each once. */
+    private List<String[]> clean(List<Object> members) {
         List<String[]> clean = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (Object o : members == null ? List.of() : members) {
@@ -115,6 +167,11 @@ public final class Teams {
             if (db.one("SELECT id FROM users WHERE username = ?", u) == null) throw notFound("User " + u);
             if (seen.add(u)) clean.add(new String[]{u, r});
         }
+        return clean;
+    }
+
+    /** Writes the member list: a lead keeps themselves as a lead, and only administrators appoint or remove leads. */
+    private void apply(User by, String teamId, boolean admin, List<String[]> clean) {
         if (!admin && clean.stream().noneMatch(c -> c[0].equals(by.username()) && c[1].equals("lead")))
             throw new OoaException("CR.BAD_INPUT", "Keep yourself as a lead, or you could not change the team any more");
         if (!admin) {
@@ -125,11 +182,7 @@ public final class Teams {
             for (String[] c : clean) if (c[1].equals("lead")) after.add(c[0]);
             if (!before.equals(after)) throw new OoaException("CR.FORBIDDEN", "Only an administrator appoints or removes team leads", "Change the members only, or ask an administrator.");
         }
-        db.tx(() -> {
-            db.update("DELETE FROM team_members WHERE team_id = ?", teamId);
-            for (String[] c : clean) db.update("INSERT INTO team_members (team_id, username, team_role) VALUES (?,?,?)", teamId, c[0], c[1]);
-            return null;
-        });
-        cr.audit.record(by.username(), "team.members", "team", (String) t.get("name"), Map.of("members", clean.stream().map(c -> c[0] + "=" + c[1]).toList()), "ok", ip);
+        db.update("DELETE FROM team_members WHERE team_id = ?", teamId);
+        for (String[] c : clean) db.update("INSERT INTO team_members (team_id, username, team_role) VALUES (?,?,?)", teamId, c[0], c[1]);
     }
 }

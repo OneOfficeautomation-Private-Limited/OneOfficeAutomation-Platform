@@ -77,13 +77,21 @@ const PERMS: Record<string, { area: string; kind: Kind; label: string }> = {
   "outside_tools.manage": { area: "AI", kind: "admin", label: "Manage outside tools (MCP servers, A2A agents)" },
   "toolkits.manage": { area: "Administration", kind: "admin", label: "Manage agent toolkits" },
   "teams.manage": { area: "Administration", kind: "admin", label: "Manage teams" },
-  "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles" },
+  "users.manage": { area: "Administration", kind: "admin", label: "Manage users and roles (gives each of the five below)" },
+  // manage review P11: the parts of "Manage users and roles", to give one without the others (for example a helpdesk that only unlocks)
+  "users.create": { area: "Administration", kind: "admin", label: "Create and import users" },
+  "users.edit": { area: "Administration", kind: "admin", label: "Change users (details, roles, enable and disable)" },
+  "users.delete": { area: "Administration", kind: "admin", label: "Delete users" },
+  "users.reset": { area: "Administration", kind: "admin", label: "Reset passwords and two-step sign-in, unlock" },
+  "roles.manage": { area: "Administration", kind: "admin", label: "Create and change roles" },
+  "runs.run_as_anyone": { area: "Runs", kind: "admin", label: "Start runs as anyone" },
   "tasks.act_for": { area: "Administration", kind: "admin", label: "Act on other people's tasks (with a reason)" },
   "audit.view": { area: "Administration", kind: "admin", label: "See the audit trail" },
+  "audit.export": { area: "Administration", kind: "admin", label: "Export the audit trail and check all of its history" },
   "settings.manage": { area: "Administration", kind: "admin", label: "Change settings" },
 };
 /** Permissions that reach people, secrets or the whole system: marked in the matrix as high-risk. */
-const HIGH_RISK = new Set(["users.manage", "settings.manage", "lockers.manage", "repo.production", "repo.permissions", "lifecycle.import", "devices.manage"]);
+const HIGH_RISK = new Set(["users.manage", "users.edit", "users.reset", "roles.manage", "runs.run_as_anyone", "settings.manage", "lockers.manage", "repo.production", "repo.permissions", "lifecycle.import", "devices.manage"]);
 const KINDS: [Kind, string][] = [["see", "See"], ["run", "Run"], ["change", "Change"], ["admin", "Administer"]];
 /** The icon tile of each area in the matrix: a short mark on the area's colour (white text at least 4.5:1). */
 const AREA_LOOK: Record<string, [string, string]> = {
@@ -315,7 +323,8 @@ function RolePage({ api, role, copyOf, all, roles, onClose, onCopy, onDelete, on
   const visible = (p: string) => (!text || (infoOf(p).label + " " + infoOf(p).area + " " + p).toLowerCase().includes(text)) && (!onlyTicked || perms.includes(p));
   const toggle = (p: string, on: boolean) => setPerms(on ? [...perms, p] : perms.filter((x) => x !== p));
   const risky = perms.filter((p) => HIGH_RISK.has(p)).length;
-  const save = () => api.saveRole(name.trim(), description, perms).then(() => onSaved((role ? "Saved" : "Created") + " the role " + name.trim() + "."), (e) => setError(message(e)));
+  // manage review P7: a new role is created (a name in use is refused); a change carries the version it was read at
+  const save = () => (role ? api.saveRole(name.trim(), description, perms, role.version) : api.createRole(name.trim(), description, perms)).then(() => onSaved((role ? "Saved" : "Created") + " the role " + name.trim() + "."), (e) => setError(message(e)));
   const title = role ? (readOnly ? "Built-in role " + roleName(role.name) : "Role " + role.name) : "Create role";
   const members = role?.members ?? [];
   const close = <CloseView onClick={onClose} to="the roles" />;

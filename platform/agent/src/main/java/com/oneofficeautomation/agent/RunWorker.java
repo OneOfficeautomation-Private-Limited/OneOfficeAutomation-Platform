@@ -264,10 +264,14 @@ public final class RunWorker {
                 Path f = workspace.resolve(".ooa-toolkits").resolve(t.get("sha256") + ".jar");
                 java.nio.file.Files.createDirectories(f.getParent());
                 java.nio.file.Files.write(f, jar);
-                ToolkitJar.Loaded l = ToolkitJar.load(f, RunWorker.class.getClassLoader());
-                if (l.signature() == null || !String.valueOf(t.get("publisher")).equals(l.signature().publisher())) return name + " is not signed by its publisher";
-                registry.trust(new PackageSigning.PublisherKey(String.valueOf(t.get("publisher")), null, ToolkitJar.publicKey(String.valueOf(t.get("public_key")))));
-                registry.install(l.cls(), l.signature());
+                // K1/K2: the signature is checked over the whole jar before any of its code is loaded; the old format only for
+                // a version One CommandCenter installed before the new format (it says so)
+                java.security.PublicKey key = ToolkitJar.publicKey(String.valueOf(t.get("public_key")));
+                ToolkitJar.Loaded l = ToolkitJar.load(f, RunWorker.class.getClassLoader(), key, Boolean.TRUE.equals(t.get("legacy_signature")));
+                if (l.signature() == null || !String.valueOf(t.get("publisher")).equals(l.signature().publisher())) { l.discard(); return name + " is not signed by its publisher"; }
+                registry.trust(new PackageSigning.PublisherKey(String.valueOf(t.get("publisher")), null, key));
+                registry.installJar(l);
+                if (Boolean.TRUE.equals(t.get("default"))) registry.setDefault(String.valueOf(t.get("id")), String.valueOf(t.get("version")));
             } catch (OoaException e) { return "Cannot load " + name + ": " + e.getMessage(); }
             catch (IOException | IllegalArgumentException e) { return "Cannot load " + name + ": " + e; }
         }

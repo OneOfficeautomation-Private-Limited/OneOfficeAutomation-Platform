@@ -19,7 +19,7 @@ final class DeleteRecordAction implements AppAction {
         c.require("data.edit", "delete data store records from apps");
         Map<String, Object> e = c.data().entity(c.text("entity"));
         String id = c.text("record");
-        if (id.isEmpty() || !c.data().remove(e, id)) throw new OoaException("APP.NO_RECORD", "That record is no longer there", "Refresh the list; someone may have deleted it already.");
+        if (id.isEmpty() || !c.data().remove(e, id, c.actor())) throw new OoaException("APP.NO_RECORD", "That record is no longer there", "Refresh the list; someone may have deleted it already.");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("refresh", List.of(e.get("id"), e.get("name")));
         return out;

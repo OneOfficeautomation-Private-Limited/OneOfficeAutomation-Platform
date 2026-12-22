@@ -587,6 +587,8 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-set-name { display: block; font-weight: 600; }
 .cc-set-name mark { background: #fff1b8; color: inherit; }
 .cc-set-hint { margin-top: 1px; font-size: 12.5px; color: var(--ui-text-2); }
+/* manage review PL3: a setting's history, a quiet link under its name */
+.cc-set-hist { font-size: 12px; margin-top: 1px; }
 .cc-set-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .cc-set-ctl > .ui-input, .cc-set-ctl > select, .cc-set-ctl > textarea { flex: 1 1 200px; min-width: 0; }
 .cc-set-ctl > .ui-input.cc-set-num { flex: 0 0 96px; width: 96px; }

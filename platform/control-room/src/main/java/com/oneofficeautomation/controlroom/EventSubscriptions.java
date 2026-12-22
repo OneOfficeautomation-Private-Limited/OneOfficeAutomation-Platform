@@ -6,12 +6,10 @@ import com.oneofficeautomation.sdk.OoaException;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,14 +27,18 @@ import static com.oneofficeautomation.controlroom.ControlRoom.*;
  * Each event is one JSON POST with an event id (for de-duplication), its type, time and node, and data. With the json
  * format the body is signed: X-OOA-Signature is "sha256=" and the HMAC-SHA256, in hex, of the X-OOA-Timestamp value, a
  * dot and the body, keyed with the subscription's secret. With the splunk format the body is in the shape Splunk's HTTP
- * Event Collector takes and the secret is the collector token (Authorization: Splunk). Delivery runs on its own threads
- * behind a bounded queue, so it never holds up a run or a request: an event that does not fit is dropped and counted;
- * a failed delivery is tried again after 2 s, 10 s, 30 s and 2 min (HTTP 408, 429, 5xx or no answer; other answers are
- * final). Each event is delivered by the node where it happened, so with several nodes it is sent once.
+ * Event Collector takes and the secret is the collector token (Authorization: Splunk). Delivery runs on its own threads,
+ * so it never holds up a run or a request. Each delivery is kept in the outbox table first (EventOutbox, manage review
+ * PL8), so none is lost when the in-memory queue is full or the server stops; one node claims and sends it. A failed
+ * delivery is tried again after 2 s, 10 s, 30 s and 2 min (HTTP 408, 429, 5xx or no answer; other answers are final),
+ * each attempt is logged, failed ones can be sent again, and a subscription whose deliveries fail
+ * events_pause_after_failures times in a row is paused with an alert.
  * <p>
  * Addresses are https:// unless Settings events_allow_http is on, and must be public internet addresses unless Settings
- * events_allow_private is on (a SaaS tenant's are always checked by NetGuard). The address is checked again before every
- * attempt, as its name may resolve differently later. Redirects are not followed.
+ * events_internal_allow lists the host or its address range, or events_allow_private allows every private address (a SaaS
+ * tenant's are always public only). The address is checked again before every attempt, and the connection goes to the
+ * address that was checked (PinnedHttp, PL7), so a name that answers differently a moment later (DNS rebinding) cannot
+ * send the event elsewhere. Redirects are not followed.
  */
 public final class EventSubscriptions {
     /** Every event type, in the order the console lists them. */
@@ -45,18 +47,23 @@ public final class EventSubscriptions {
         "queue.item_added", "queue.item_started", "queue.item_finished", "queue.item_abandoned",
         "runner.online", "runner.offline", "runner.restarted", "alert.raised", "audit.entry");
     static final List<String> FORMATS = List.of("json", "splunk");
-    static final int MAX_PENDING = 2000, INBOX = 5000;
+    static final int INBOX = 5000;
 
     private final ControlRoom cr;
     private final Db db;
     /** The waits before the second, third... attempt (tests shorten them). */
     volatile long[] backoffMs = { 2_000, 10_000, 30_000, 120_000 };
     private final ArrayBlockingQueue<Event> inbox = new ArrayBlockingQueue<>(INBOX);
-    private final ScheduledThreadPoolExecutor senders;
-    private final AtomicInteger pending = new AtomicInteger();
+    final ScheduledThreadPoolExecutor senders;
+    /** Events taken from the in-memory queue and not yet in the outbox. */
+    private final AtomicInteger dispatching = new AtomicInteger();
+    /** The deliveries kept in the database (PL8). */
+    final EventOutbox outbox;
+    /** Looks host names up (tests give names that answer as they choose). */
+    interface Resolver { InetAddress[] resolve(String host) throws UnknownHostException; }
+    volatile Resolver resolver = InetAddress::getAllByName;
     final AtomicLong delivered = new AtomicLong(), failed = new AtomicLong(), dropped = new AtomicLong();
     private final Map<String, Stats> stats = new ConcurrentHashMap<>();
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build();
     private volatile List<Sub> subs;
     private volatile long subsAt;
     private volatile Thread dispatcher;
@@ -75,6 +82,7 @@ public final class EventSubscriptions {
         senders = new ScheduledThreadPoolExecutor(4, r -> { Thread t = new Thread(r, "ooa-events-send"); t.setDaemon(true); return t; });
         senders.setRemoveOnCancelPolicy(true);
         traces = new TraceExport(cr);
+        outbox = new EventOutbox(cr, this);
     }
 
     // ===================== events in =====================
@@ -91,7 +99,11 @@ public final class EventSubscriptions {
             if (cr.modules != null) cr.modules.event(type, data);
             if (!wanted(type)) return;
             Event e = new Event(id("evt"), type, now().toString(), new LinkedHashMap<>(data));
-            if (!inbox.offer(e)) { dropped.incrementAndGet(); return; }
+            if (!inbox.offer(e)) {
+                // no room in memory: kept in the outbox as it is, and sent to its subscriptions from there (PL8)
+                try { outbox.addRaw(e); } catch (RuntimeException x) { dropped.incrementAndGet(); }
+                return;
+            }
             startDispatcher();
         } catch (RuntimeException ignored) { /* events never fail the work they describe */ }
     }
@@ -148,6 +160,7 @@ public final class EventSubscriptions {
             m.put("runner_id", id); m.put("name", d == null ? null : d.get("name")); m.put("last_seen", d == null || d.get("last_seen") == null ? null : String.valueOf(d.get("last_seen")));
             emit("runner.offline", m);
         }
+        try { outbox.maintain(); } catch (RuntimeException ignored) { /* the next tick */ }
     }
 
     private void startDispatcher() {
@@ -164,21 +177,20 @@ public final class EventSubscriptions {
     private void dispatchLoop() {
         while (true) {
             Event e;
-            try { e = inbox.take(); } catch (InterruptedException x) { return; }
-            try { dispatch(e); } catch (RuntimeException ignored) { /* one bad event never stops the others */ }
+            try { e = inbox.take(); dispatching.incrementAndGet(); } catch (InterruptedException x) { return; }
+            try { dispatch(e); } catch (RuntimeException ignored) { dropped.incrementAndGet(); /* one bad event never stops the others */ }
+            finally { dispatching.decrementAndGet(); }
         }
     }
 
-    /** Adds what the filters and the receiver need (the agent's path of a run or work item), then hands it to each subscription. */
+    /** Adds what the filters and the receiver need (the agent's path of a run or work item), then keeps one delivery per subscription in the outbox. */
     void dispatch(Event e) {
         enrich(e.data());
         Object bot = e.data().get("bot_path");
-        for (Sub s : subscriptions()) {
-            if (!matches(s.events(), e.type()) || !passes(s.filters(), bot == null ? null : String.valueOf(bot))) continue;
-            Stats st = stats.computeIfAbsent(s.id(), k -> new Stats());
-            if (pending.incrementAndGet() > MAX_PENDING) { pending.decrementAndGet(); dropped.incrementAndGet(); st.dropped.incrementAndGet(); continue; }
-            senders.execute(() -> attempt(s.id(), e, 1));
-        }
+        List<Sub> to = new ArrayList<>();
+        for (Sub s : subscriptions())
+            if (matches(s.events(), e.type()) && passes(s.filters(), bot == null ? null : String.valueOf(bot))) to.add(s);
+        outbox.add(e, to);
     }
 
     private void enrich(Map<String, Object> d) {
@@ -213,63 +225,79 @@ public final class EventSubscriptions {
 
     // ===================== delivery =====================
 
-    private Sub current(String subId) {
+    Sub current(String subId) {
         for (Sub s : subscriptions()) if (s.id().equals(subId)) return s;
         return null;
     }
 
-    /** One attempt; the subscription is read again, so a disabled or deleted one gets no more attempts. */
-    private void attempt(String subId, Event e, int n) {
-        Sub s = current(subId);
-        if (s == null) { pending.decrementAndGet(); return; }
+    /** A delivery succeeded (EventOutbox): the counters, and the subscription's last answer. */
+    void deliveredOne(String subId, String status) {
         Stats st = stats.computeIfAbsent(subId, k -> new Stats());
-        Outcome o = send(s, e);
-        if (o.ok()) {
-            pending.decrementAndGet();
-            delivered.incrementAndGet(); st.delivered.incrementAndGet();
-            record(subId, st, true, String.valueOf(o.status()), null);
-            return;
-        }
-        if (o.retry() && n <= backoffMs.length) {
-            senders.schedule(() -> attempt(subId, e, n + 1), backoffMs[n - 1], TimeUnit.MILLISECONDS);
-            return;
-        }
-        pending.decrementAndGet();
+        delivered.incrementAndGet(); st.delivered.incrementAndGet();
+        record(subId, st, true, status, null);
+    }
+
+    /** A delivery failed for good (EventOutbox): the counters, the last answer, and the pause after too many in a row. */
+    void failedOne(String subId, String status, String error) {
+        Stats st = stats.computeIfAbsent(subId, k -> new Stats());
         failed.incrementAndGet(); st.failed.incrementAndGet();
-        record(subId, st, false, o.status() == 0 ? "error" : String.valueOf(o.status()), o.error() + (n > 1 ? " (after " + n + " attempts)" : ""));
+        record(subId, st, false, status, error);
+        pauseIfFailing(subId);
+    }
+
+    /**
+     * Pauses a subscription whose deliveries failed Settings events_pause_after_failures times in a row (0: never): its
+     * deliveries wait until an administrator resumes it, an alert is raised and the audit trail says why.
+     */
+    void pauseIfFailing(String subId) {
+        int limit = cr.platform.intSetting("events_pause_after_failures");
+        if (limit <= 0) return;
+        Map<String, Object> r = db.one("SELECT name, failures, last_error, paused_at FROM event_subscriptions WHERE id = ?", subId);
+        if (r == null || r.get("paused_at") != null || ((Number) r.get("failures")).intValue() < limit) return;
+        String reason = "Paused after " + r.get("failures") + " deliveries failed in a row" + (r.get("last_error") == null ? "" : ": " + r.get("last_error"));
+        if (reason.length() > 490) reason = reason.substring(0, 490);
+        if (db.update("UPDATE event_subscriptions SET paused_at = ?, paused_reason = ? WHERE id = ? AND paused_at IS NULL", now(), reason, subId) != 1) return;
+        changed();
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("name", r.get("name")); details.put("failures", r.get("failures")); details.put("last_error", r.get("last_error"));
+        cr.audit.record("system", "events.subscription_pause", "event_subscription", subId, details, "failed", null);
+        Map<String, Object> alert = new LinkedHashMap<>();
+        alert.put("rule", "Event subscription paused"); alert.put("subject", String.valueOf(r.get("name"))); alert.put("severity", "critical");
+        alert.put("kind", "event_subscription"); alert.put("subscription_id", subId);
+        alert.put("message", "The event subscription " + r.get("name") + " was paused: " + r.get("failures") + " deliveries failed in a row. "
+            + "Its events wait. Check the receiver, then resume it in Manage > Event subscriptions.");
+        alert.put("link", "#/event-subscriptions");
+        emit("alert.raised", alert);
     }
 
     record Outcome(boolean ok, int status, boolean retry, String error) { }
 
-    /** Sends one event once and says how it went. */
+    /** Sends one event once, to the address that was checked, and says how it went. */
     Outcome send(Sub s, Event e) {
-        try { checkAddress(s.url()); }
+        List<InetAddress> to;
+        try { to = checkedAddresses(s.url()); }
         catch (OoaException x) { return new Outcome(false, 0, false, x.getMessage()); }
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("id", e.id()); envelope.put("type", e.type()); envelope.put("time", e.time()); envelope.put("node", cr.cluster.nodeId);
         if (cr.tenant != null) envelope.put("tenant", cr.tenant);
         envelope.put("data", e.data());
         String ts = String.valueOf(Instant.now().getEpochSecond());
-        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(s.url())).timeout(Duration.ofSeconds(15))
-            .header("Content-Type", "application/json").header("User-Agent", "OOA-Events/1")
-            .header("X-OOA-Event", e.type()).header("X-OOA-Event-Id", e.id()).header("X-OOA-Timestamp", ts);
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json"); headers.put("User-Agent", "OOA-Events/1");
+        headers.put("X-OOA-Event", e.type()); headers.put("X-OOA-Event-Id", e.id()); headers.put("X-OOA-Timestamp", ts);
         String body;
         if ("splunk".equals(s.format())) {
             body = splunk(envelope, e, Instant.parse(e.time()));
-            if (s.secret() != null) req.header("Authorization", "Splunk " + s.secret());
+            if (s.secret() != null) headers.put("Authorization", "Splunk " + s.secret());
         } else {
             body = JsonLite.write(envelope);
-            if (s.secret() != null) req.header("X-OOA-Signature", "sha256=" + sign(s.secret(), ts, body));
+            if (s.secret() != null) headers.put("X-OOA-Signature", "sha256=" + sign(s.secret(), ts, body));
         }
         try {
-            HttpResponse<Void> res = http.send(req.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.discarding());
-            int c = res.statusCode();
+            int c = PinnedHttp.post(URI.create(s.url().trim()), to, headers, body.getBytes(StandardCharsets.UTF_8), 10_000, 15_000);
             if (c / 100 == 2) return new Outcome(true, c, false, null);
             return new Outcome(false, c, c == 408 || c == 429 || c >= 500, "The receiver answered HTTP " + c);
-        } catch (InterruptedException x) {
-            Thread.currentThread().interrupt();
-            return new Outcome(false, 0, false, "Stopped");
-        } catch (Exception x) {
+        } catch (IOException | RuntimeException x) {
             return new Outcome(false, 0, true, "No answer: " + (x.getMessage() == null ? x.getClass().getSimpleName() : x.getMessage()));
         }
     }
@@ -316,7 +344,11 @@ public final class EventSubscriptions {
         long t = System.currentTimeMillis();
         try {
             if (ok) {
-                if (!st.failing && t - st.written < 5000) return;
+                if (!st.failing && t - st.written < 5000) {
+                    // failures count in a row: another node's failures end with this success too
+                    db.update("UPDATE event_subscriptions SET failures = 0 WHERE id = ? AND failures > 0", subId);
+                    return;
+                }
                 db.update("UPDATE event_subscriptions SET last_status = ?, last_error = NULL, last_delivery = ?, failures = 0 WHERE id = ?", status, now(), subId);
             } else {
                 String err = error == null ? null : error.length() > 990 ? error.substring(0, 990) : error;
@@ -327,32 +359,92 @@ public final class EventSubscriptions {
         } catch (RuntimeException ignored) { /* the counters in memory still say it */ }
     }
 
-    /** Events waiting to be sent (queued or between attempts), for the metrics. */
-    int pending() { return pending.get() + inbox.size(); }
+    /** Events waiting to be sent (queued, in the outbox, or between attempts), for the metrics. */
+    int pending() {
+        long kept;
+        try { kept = outbox.waiting(); } catch (RuntimeException e) { kept = 0; }
+        return (int) Math.min(Integer.MAX_VALUE, inbox.size() + dispatching.get() + kept);
+    }
 
     // ===================== addresses =====================
 
-    /** The outbound rules: https unless Settings allows http; public addresses unless Settings allows private ones. */
-    void checkAddress(String url) {
+    /** The outbound rules: https unless Settings allows http; public addresses unless Settings allows the host or private ones. */
+    void checkAddress(String url) { checkedAddresses(url); }
+
+    /**
+     * Checks the address and returns the addresses its host name answers with, every one of them allowed; the event is
+     * then sent to one of these (PL7), never to what the name answers a moment later. Private, local and link-local
+     * addresses need Settings events_internal_allow to list the host name (link-local excepted) or the address range, or
+     * events_allow_private (every private address). A SaaS tenant's receivers are public only.
+     */
+    List<InetAddress> checkedAddresses(String url) {
         String u = url == null ? "" : url.trim();
         boolean allowHttp = cr.platform.intSetting("events_allow_http") == 1;
         if (!u.matches("(?i)https://[^\\s/?#]+[^\\s]*") && !(allowHttp && u.matches("(?i)http://[^\\s/?#]+[^\\s]*")))
             throw new OoaException("CR.BAD_INPUT", allowHttp ? "The address starts with https:// or http://" : "The address starts with https://",
                 "Plain http:// is allowed only when Settings (E-mail, proxy and SIEM > Event subscriptions) allows it (test systems)");
-        if (u.length() > 1000) throw new OoaException("CR.BAD_INPUT", "The address is longer than 1000 characters");
-        if (cr.tenant != null) { NetGuard.check(cr, u, "The event receiver"); return; }
-        if (cr.platform.intSetting("events_allow_private") == 1) return;
+        if (u.length() > 1000) throw new OoaException("CR.BAD_INPUT", "The address is longer than 1000 characters", "Use a shorter receiver address.");
+        if (cr.tenant != null) NetGuard.check(cr, u, "The event receiver");
+        boolean all = cr.tenant == null && cr.platform.intSetting("events_allow_private") == 1;
+        InternalAllow allow = cr.tenant == null ? InternalAllow.parse(String.valueOf(cr.platform.setting("events_internal_allow"))) : InternalAllow.NONE;
         String host = NetGuard.hostOf(u);
-        if (host.isEmpty() || host.equals("localhost") || host.endsWith(".localhost") || host.endsWith(".internal")) throw blocked(host);
-        InetAddress[] all;
-        try { all = InetAddress.getAllByName(host); }
-        catch (UnknownHostException x) { throw new OoaException("CR.BAD_INPUT", "The name " + host + " is not known"); }
-        for (InetAddress a : all) if (!NetGuard.isPublic(a)) throw blocked(host);
+        if (host.isEmpty()) throw blocked(host);
+        if (!all && (host.equals("localhost") || host.endsWith(".localhost") || host.endsWith(".internal")) && !allow.names(host)) throw blocked(host);
+        InetAddress[] found;
+        try { found = resolver.resolve(host); }
+        catch (UnknownHostException x) { throw new OoaException("CR.BAD_INPUT", "The name " + host + " is not known", "Check the receiver address for typing errors, and that this server's DNS can find it."); }
+        if (found == null || found.length == 0) throw new OoaException("CR.BAD_INPUT", "The name " + host + " is not known", "Check the receiver address for typing errors, and that this server's DNS can find it.");
+        if (!all) for (InetAddress a : found) if (!NetGuard.isPublic(a) && !allow.allows(host, a)) throw blocked(host);
+        return List.of(found);
     }
 
     private static OoaException blocked(String host) {
         return new OoaException("EVENTS.ADDRESS_BLOCKED", "The event receiver at " + (host.isEmpty() ? "(no address)" : host) + " is not a public internet address",
-            "Events go to public addresses only. To send them inside your own network, switch on Settings > E-mail, proxy and SIEM > Allow receivers in private networks.");
+            "Events go to public addresses only. To send them inside your own network, add the host name or its address range to Settings > E-mail, proxy and SIEM > "
+                + "Receivers allowed in your network.");
+    }
+
+    /**
+     * Settings events_internal_allow (PL7): the receivers inside your own network that events may go to. Host names
+     * (exact, or *.example.com for every name under it) allow the addresses that name answers with, except link-local
+     * ones (cloud metadata); addresses and CIDR ranges (10.20.0.0/16, fd00::/8) allow those addresses for any name.
+     * Separated by commas, spaces or new lines; at most 200.
+     */
+    static final class InternalAllow {
+        static final InternalAllow NONE = new InternalAllow(List.of(), null);
+        private final List<String> hosts;
+        private final IpAllowList ranges;
+
+        private InternalAllow(List<String> hosts, IpAllowList ranges) { this.hosts = hosts; this.ranges = ranges; }
+
+        static InternalAllow parse(String text) {
+            List<String> hosts = new ArrayList<>();
+            StringBuilder ips = new StringBuilder();
+            int n = 0;
+            for (String raw : String.valueOf(text == null ? "" : text).split("[,;\\s]+")) {
+                String e = raw.trim().toLowerCase(Locale.ROOT);
+                if (e.isEmpty() || e.equals("null")) continue;
+                if (++n > 200) throw new OoaException("CR.BAD_INPUT", "The receivers allowed in your network are at most 200 entries", "Use address ranges (CIDR) or *.domain names to cover several.");
+                if (e.contains(":") || e.matches("\\d{1,3}(\\.\\d{1,3}){3}(/\\d{1,3})?")) { ips.append(e).append(' '); continue; }
+                if (!e.matches("(\\*\\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*"))
+                    throw new OoaException("CR.BAD_INPUT", "'" + raw.trim() + "' is not a host name, *.domain, address or CIDR range",
+                        "Examples: siem.corp.example.com, *.corp.example.com, 10.20.0.0/16");
+                hosts.add(e);
+            }
+            return new InternalAllow(List.copyOf(hosts), IpAllowList.parse(ips.toString()));
+        }
+
+        /** Whether the host name itself is listed. */
+        boolean names(String host) {
+            for (String h : hosts) if (h.startsWith("*.") ? host.endsWith(h.substring(1)) : host.equals(h)) return true;
+            return false;
+        }
+
+        /** Whether the private address a, which host answered with, is allowed. */
+        boolean allows(String host, InetAddress a) {
+            if (ranges != null && !ranges.isEmpty() && ranges.allows(a.getHostAddress())) return true;
+            return names(host) && !a.isLinkLocalAddress() && !a.isAnyLocalAddress() && !a.isMulticastAddress();
+        }
     }
 
     // ===================== subscriptions (Manage > Event subscriptions) =====================
@@ -378,12 +470,24 @@ public final class EventSubscriptions {
     public Map<String, Object> list(User by) {
         cr.require(by, "events.manage", "manage event subscriptions");
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> r : db.query("SELECT * FROM event_subscriptions ORDER BY name")) out.add(view(r));
+        Map<String, Map<String, Object>> counts = new HashMap<>();
+        for (Map<String, Object> c : db.query("SELECT sub_id, status, COUNT(*) AS n FROM event_outbox GROUP BY sub_id, status")) {
+            String st = String.valueOf(c.get("status"));
+            counts.computeIfAbsent((String) c.get("sub_id"), k -> new LinkedHashMap<>(Map.of("waiting", 0L, "failed", 0L)))
+                .merge(st.equals("failed") ? "failed" : st.equals("delivered") ? "delivered" : "waiting", ((Number) c.get("n")).longValue(), (x, y) -> (Long) x + (Long) y);
+        }
+        for (Map<String, Object> r : db.query("SELECT * FROM event_subscriptions ORDER BY name")) {
+            Map<String, Object> v = view(r);
+            v.put("deliveries", counts.getOrDefault((String) r.get("id"), Map.of("waiting", 0L, "failed", 0L)));
+            out.add(v);
+        }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("subscriptions", out);
         m.put("types", TYPES);
         m.put("allow_http", cr.platform.intSetting("events_allow_http") == 1);
         m.put("allow_private", cr.platform.intSetting("events_allow_private") == 1);
+        m.put("allow_internal", String.valueOf(cr.platform.setting("events_internal_allow")).trim());
+        m.put("pause_after_failures", cr.platform.intSetting("events_pause_after_failures"));
         m.put("metrics_token", cr.metrics.tokenSet());
         m.put("node", cr.cluster.nodeId);
         return m;
@@ -391,7 +495,7 @@ public final class EventSubscriptions {
 
     private Map<String, Object> view(Map<String, Object> r) {
         Map<String, Object> m = new LinkedHashMap<>();
-        for (String k : List.of("id", "name", "url", "format", "enabled", "last_status", "last_error", "last_delivery", "failures", "created", "created_by")) m.put(k, r.get(k));
+        for (String k : List.of("id", "name", "url", "format", "enabled", "last_status", "last_error", "last_delivery", "failures", "created", "created_by", "paused_at", "paused_reason")) m.put(k, r.get(k));
         m.put("events", csv(r.get("events")));
         m.put("filters", csv(r.get("filters")));
         m.put("has_secret", r.get("secret") != null);
@@ -432,23 +536,25 @@ public final class EventSubscriptions {
         String made = given == null && (rotate || (old == null && format.equals("json"))) ? "whsec_" + Security.token(32) : null;
         String sid = id == null ? id("evsub") : id;
         String secret = given != null ? given : made;
-        String stored = secret == null ? null : cr.vault.encrypt(secret, "event-subscription:" + sid);
-        String fmt = format;
-        db.tx(() -> {
-            if (old == null) db.update("INSERT INTO event_subscriptions (id, name, url, events, format, secret, enabled, filters, failures, created, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                sid, name, url, String.join(",", events), fmt, stored, enabled, filters.isEmpty() ? null : String.join(",", filters), 0, now(), by.username());
-            else {
-                db.update("UPDATE event_subscriptions SET name = ?, url = ?, events = ?, format = ?, enabled = ?, filters = ? WHERE id = ?",
-                    name, url, String.join(",", events), fmt, enabled, filters.isEmpty() ? null : String.join(",", filters), sid);
-                if (stored != null) db.update("UPDATE event_subscriptions SET secret = ? WHERE id = ?", stored, sid);
-                if (enabled && !Boolean.TRUE.equals(old.get("enabled"))) db.update("UPDATE event_subscriptions SET failures = 0 WHERE id = ?", sid);
-            }
-            Map<String, Object> details = new LinkedHashMap<>();
-            details.put("name", name); details.put("url", url); details.put("events", events); details.put("format", fmt); details.put("filters", filters); details.put("enabled", enabled);
-            if (stored != null) details.put("secret", old == null ? "set" : "changed");   // never the secret itself
-            cr.audit.record(by.username(), old == null ? "events.subscription_create" : "events.subscription_update", "event_subscription", sid, details, "ok", ip);
-            return null;
-        });
+        try (com.oneofficeautomation.controlroom.Vault.Held held = cr.vault.hold()) {   // manage review V3: no key rotation between encrypt and store
+            String stored = secret == null ? null : cr.vault.encrypt(secret, "event-subscription:" + sid);
+            String fmt = format;
+            db.tx(() -> {
+                if (old == null) db.update("INSERT INTO event_subscriptions (id, name, url, events, format, secret, enabled, filters, failures, created, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    sid, name, url, String.join(",", events), fmt, stored, enabled, filters.isEmpty() ? null : String.join(",", filters), 0, now(), by.username());
+                else {
+                    db.update("UPDATE event_subscriptions SET name = ?, url = ?, events = ?, format = ?, enabled = ?, filters = ? WHERE id = ?",
+                        name, url, String.join(",", events), fmt, enabled, filters.isEmpty() ? null : String.join(",", filters), sid);
+                    if (stored != null) db.update("UPDATE event_subscriptions SET secret = ? WHERE id = ?", stored, sid);
+                    if (enabled && !Boolean.TRUE.equals(old.get("enabled"))) db.update("UPDATE event_subscriptions SET failures = 0 WHERE id = ?", sid);
+                }
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("name", name); details.put("url", url); details.put("events", events); details.put("format", fmt); details.put("filters", filters); details.put("enabled", enabled);
+                if (stored != null) details.put("secret", old == null ? "set" : "changed");   // never the secret itself
+                cr.audit.record(by.username(), old == null ? "events.subscription_create" : "events.subscription_update", "event_subscription", sid, details, "ok", ip);
+                return null;
+            });
+        }
         changed();
         Map<String, Object> out = view(db.one("SELECT * FROM event_subscriptions WHERE id = ?", sid));
         if (made != null) out.put("secret", made);   // shown this once
@@ -457,11 +563,99 @@ public final class EventSubscriptions {
 
     public void setEnabled(User by, String id, boolean enabled, String ip) {
         cr.require(by, "events.manage", "manage event subscriptions");
-        int n = enabled ? db.update("UPDATE event_subscriptions SET enabled = TRUE, failures = 0 WHERE id = ?", id)
+        int n = enabled ? db.update("UPDATE event_subscriptions SET enabled = TRUE, failures = 0, paused_at = NULL, paused_reason = NULL WHERE id = ?", id)
             : db.update("UPDATE event_subscriptions SET enabled = FALSE WHERE id = ?", id);
         if (n == 0) throw notFound("Event subscription");
         cr.audit.record(by.username(), enabled ? "events.subscription_enable" : "events.subscription_disable", "event_subscription", id, null, "ok", ip);
         changed();
+        if (enabled) outbox.kick();
+    }
+
+    /** Resumes a paused subscription (PL8): its waiting deliveries are sent, and failures count from 0 again. */
+    public void resume(User by, String id, String ip) {
+        cr.require(by, "events.manage", "manage event subscriptions");
+        Map<String, Object> r = db.one("SELECT name, paused_at FROM event_subscriptions WHERE id = ?", id);
+        if (r == null) throw notFound("Event subscription");
+        db.update("UPDATE event_subscriptions SET paused_at = NULL, paused_reason = NULL, failures = 0 WHERE id = ?", id);
+        cr.audit.record(by.username(), "events.subscription_resume", "event_subscription", id, Map.of("name", r.get("name")), "ok", ip);
+        changed();
+        outbox.kick();
+    }
+
+    /**
+     * A subscription's deliveries, newest first (PL8): status (pending: waiting or being sent, delivered, failed), the
+     * event, attempts and the receiver's last answer. Paged with offset and limit (at most 200); total counts them all.
+     */
+    public Map<String, Object> deliveries(User by, String id, Map<String, String> q) {
+        cr.require(by, "events.manage", "manage event subscriptions");
+        if (db.one("SELECT id FROM event_subscriptions WHERE id = ?", id) == null) throw notFound("Event subscription");
+        String status = q == null ? null : q.get("status");
+        if (status != null && status.isBlank()) status = null;
+        if (status != null && !EventOutbox.STATUSES.contains(status))
+            throw new OoaException("CR.BAD_INPUT", "Unknown delivery status '" + status + "'", "Use one of " + String.join(", ", EventOutbox.STATUSES) + ".");
+        int limit = Math.max(1, Math.min(200, intOf(q == null ? null : q.get("limit"), 50))), offset = Math.max(0, intOf(q == null ? null : q.get("offset"), 0));
+        String where = status == null ? "sub_id = ?" : status.equals("pending") ? "sub_id = ? AND status IN ('pending', 'sending')" : "sub_id = ? AND status = ?";
+        List<Object> p = new ArrayList<>(List.of(id));
+        if (status != null && !status.equals("pending")) p.add(status);
+        long total = ((Number) db.one("SELECT COUNT(*) AS n FROM event_outbox WHERE " + where, p.toArray()).get("n")).longValue();
+        List<Object> page = new ArrayList<>(p);
+        page.add(limit); page.add(offset);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> r : db.query("SELECT id, event_id, event_type, event_time, status, attempts, next_try, last_status, last_error, created, delivered_at FROM event_outbox WHERE "
+                + where + " ORDER BY created DESC, id DESC LIMIT ? OFFSET ?", page.toArray())) {
+            Map<String, Object> m = new LinkedHashMap<>(r);
+            if ("sending".equals(m.get("status"))) m.put("status", "pending");
+            rows.add(m);
+        }
+        Map<String, Object> counts = new LinkedHashMap<>(Map.of("pending", 0L, "delivered", 0L, "failed", 0L));
+        for (Map<String, Object> c : db.query("SELECT status, COUNT(*) AS n FROM event_outbox WHERE sub_id = ? GROUP BY status", id)) {
+            String st = String.valueOf(c.get("status"));
+            counts.merge(st.equals("sending") ? "pending" : st, ((Number) c.get("n")).longValue(), (x, y) -> (Long) x + (Long) y);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("deliveries", rows); out.put("total", total); out.put("counts", counts);
+        out.put("keep_days", cr.platform.intSetting("events_delivery_log_days"));
+        return out;
+    }
+
+    /** One delivery with the event it carries and each attempt's answer. */
+    public Map<String, Object> delivery(User by, String id, String deliveryId) {
+        cr.require(by, "events.manage", "manage event subscriptions");
+        Map<String, Object> r = db.one("SELECT * FROM event_outbox WHERE id = ? AND sub_id = ?", deliveryId, id);
+        if (r == null) throw notFound("Delivery");
+        Map<String, Object> out = new LinkedHashMap<>(r);
+        out.remove("claimed_by"); out.remove("claimed_until"); out.remove("round_tries");
+        if ("sending".equals(out.get("status"))) out.put("status", "pending");
+        try { out.put("data", r.get("data") == null ? null : JsonLite.parse(String.valueOf(r.get("data")))); } catch (RuntimeException e) { /* kept as text */ }
+        out.put("attempts_log", db.query("SELECT at, status, error, duration_ms, node FROM event_delivery_attempts WHERE delivery_id = ? ORDER BY at", deliveryId));
+        return out;
+    }
+
+    /** Sends one delivered or failed delivery again (the same event id, so receivers can tell). */
+    public Map<String, Object> redeliver(User by, String id, String deliveryId, String ip) {
+        cr.require(by, "events.manage", "manage event subscriptions");
+        Map<String, Object> r = db.one("SELECT status, event_type, event_id FROM event_outbox WHERE id = ? AND sub_id = ?", deliveryId, id);
+        if (r == null) throw notFound("Delivery");
+        if (db.update("UPDATE event_outbox SET status = 'pending', round_tries = 0, next_try = ?, claimed_by = NULL, claimed_until = NULL WHERE id = ? AND status IN ('delivered', 'failed')",
+                now(), deliveryId) == 0)
+            throw new OoaException("CR.CONFLICT", "That delivery is still waiting to be sent", "Wait for its attempts to end, then send it again if it failed.");
+        cr.audit.record(by.username(), "events.redeliver", "event_subscription", id, Map.of("delivery", deliveryId, "event", String.valueOf(r.get("event_id")), "type", String.valueOf(r.get("event_type"))), "ok", ip);
+        outbox.kick();
+        return Map.of("ok", true, "redelivered", 1);
+    }
+
+    /** Sends every failed delivery of the subscription again. */
+    public Map<String, Object> redeliverFailed(User by, String id, String ip) {
+        cr.require(by, "events.manage", "manage event subscriptions");
+        if (db.one("SELECT id FROM event_subscriptions WHERE id = ?", id) == null) throw notFound("Event subscription");
+        int n = db.update("UPDATE event_outbox SET status = 'pending', round_tries = 0, next_try = ?, claimed_by = NULL, claimed_until = NULL WHERE sub_id = ? AND status = 'failed'", now(), id);
+        cr.audit.record(by.username(), "events.redeliver_failed", "event_subscription", id, Map.of("deliveries", n), "ok", ip);
+        if (n > 0) outbox.kick();
+        return Map.of("ok", true, "redelivered", n);
+    }
+
+    private static int intOf(String v, int dflt) {
+        try { return v == null || v.isBlank() ? dflt : Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return dflt; }
     }
 
     public void delete(User by, String id, String ip) {
@@ -469,6 +663,7 @@ public final class EventSubscriptions {
         Map<String, Object> r = db.one("SELECT name FROM event_subscriptions WHERE id = ?", id);
         if (r == null) throw notFound("Event subscription");
         db.update("DELETE FROM event_subscriptions WHERE id = ?", id);
+        outbox.forget(id);
         cr.audit.record(by.username(), "events.subscription_delete", "event_subscription", id, Map.of("name", r.get("name")), "ok", ip);
         stats.remove(id);
         changed();

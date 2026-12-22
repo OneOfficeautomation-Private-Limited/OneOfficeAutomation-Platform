@@ -115,6 +115,28 @@ public interface ModuleContext {
     /** An agent's checked-in content at a label or version ("production"). */
     Map<String, Object> agentContent(String path, Object version);
 
+    /**
+     * Manage review (CN8, SD6): the agents whose latest or production content matches the pattern, for "used by" lists
+     * before a rename or delete. The needle is a plain word every match contains; it only narrows the rows read.
+     */
+    default List<String> agentsUsing(String needle, java.util.regex.Pattern match) { return com.oneofficeautomation.controlroom.AgentRefs.agentsUsing(db(), needle, match); }
+
+    /**
+     * Manage review (SD5): keeps a version of a shared item (kind such as data_record, key such as entity id/record id):
+     * the value after the action (create, update, restore) or before it (delete); {@code before} is kept first when the
+     * item has no versions yet. The last 50 per item are kept.
+     */
+    default void keepVersion(String kind, String key, Object before, Object value, String action, String by) { new com.oneofficeautomation.controlroom.ItemVersions(db()).keep(kind, key, before, value, action, by); }
+
+    /** The kept versions of an item, newest first: {id, action, value, changed, changed_by}. */
+    default List<Map<String, Object>> versions(String kind, String key) { return new com.oneofficeautomation.controlroom.ItemVersions(db()).list(kind, key); }
+
+    /** One kept version of an item (CR.NOT_FOUND when it is no longer kept). */
+    default Map<String, Object> version(String kind, String key, String id) { return new com.oneofficeautomation.controlroom.ItemVersions(db()).get(kind, key, id); }
+
+    /** Forgets the versions of an item and of every item under it (key/...). */
+    default void forgetVersions(String kind, String key) { new com.oneofficeautomation.controlroom.ItemVersions(db()).forget(kind, key); }
+
     /** The inputs an agent declares. */
     Set<String> declaredInputs(Map<String, Object> flow);
 
@@ -572,6 +594,9 @@ public interface ModuleContext {
 
     /** Told around every check-in. */
     void checkinListener(CheckinListener listener);
+
+    /** Told inside every repository folder rename or move, in its transaction (Manage review PO1: folder policies move along). */
+    void onFolderRenamed(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener);
 
     /** The production gate (one module at most). */
     void productionGate(ProductionGate gate);

@@ -31,6 +31,8 @@ class PoliciesTest {
         cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
         admin = RepositoryLifecycleTest.boot(cr);
         jane = RepositoryLifecycleTest.person(cr, admin, "jane", "bot_creator");
+        // a policy names folders that exist (Manage review PO3)
+        for (String f : List.of("Finance", "Audit", "HR", "People")) cr.folders.create(admin, f, null, null);
     }
 
     @AfterAll void stop() { db.close(); }

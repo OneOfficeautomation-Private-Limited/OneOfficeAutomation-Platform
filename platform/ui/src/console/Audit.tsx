@@ -18,6 +18,9 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * only time, who, what happened and result beside an open record, the Who filter kept narrow, and Hide checkpoints moved
  * under More filters (the pager still says when they are hidden). Since 13 Nov 2026 (improvement list item 11) Who and
  * Result are under More filters too, so the filters fit one line; a filter that is set keeps its row open.
+ * Manage review (22 Dec 2026): the Who filter lists every person in the trail from the server (AU4); Export CSV needs
+ * the audit.export permission and says when an export was cut (AU3); Check history checks from the last checkpoint,
+ * and Check all history (audit.export) the whole chain.
  */
 type Col = { key: string; label: string; cell: (a: AuditRecord) => string };
 
@@ -113,7 +116,8 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const HELP: HelpTopic = { title: "Audit trail", about: "Every sign-in, change, run and credential use, grouped by day. "
   + "Records are chained by hashes, so any edit to history shows. Click a record to open it beside the list.",
   items: [
-    { name: "Check history", text: "Checks the whole chain of records and says whether history is intact or where it was changed." },
+    { name: "Check history", text: "Checks the records since the last checkpoint and says whether history is intact or where it was changed. "
+      + "Check all history checks every record kept; it needs the permission to export the audit trail." },
     { name: "Period", text: "Pick how far back to look: today, yesterday, the last 24 hours, 7, 30 or 90 days, this or last month, any time, "
       + "or Custom… to pick days on the calendar or type a From and To date, with times if you like." },
     { name: "Search everything", text: "Finds records by any word in them: a person, an action, an object or a detail." },
@@ -127,7 +131,8 @@ const HELP: HelpTopic = { title: "Audit trail", about: "Every sign-in, change, r
       + "The address keeps the period and filters, so a link or bookmark opens the same list." },
     { name: "Group by", text: "Puts the records of the page shown under a heading per action, user or object type, with a count; click a heading to fold it." },
     { name: "Columns", text: "Choose which columns the list shows, such as the address someone came from or the details; your choice is kept for next time." },
-    { name: "Export CSV", text: "Saves every record the filters find as a CSV file. The export is recorded in the Audit trail too." },
+    { name: "Export CSV", text: "Saves every record the filters find as a CSV file, up to 50,000 records (you are told when there are more). "
+      + "It needs the permission to export the audit trail, and the export is recorded in the Audit trail too." },
     { name: "Actions (⋯)", text: "Open a record, find every record about the same object, or show the records from 5 minutes around it." },
   ] };
 const HELP_RECORD: HelpTopic = { title: "An audit record", about: "One record beside the list: what happened, who did it and from where, "
@@ -174,7 +179,9 @@ const AUDIT_GROUPS: GroupChoice<AuditRecord>[] = [
 ];
 const sameRange = (a: DateRangeValue, b: DateRangeValue) => a.key === b.key && (a.from ?? "") === (b.from ?? "") && (a.to ?? "") === (b.to ?? "");
 
-export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => void }) {
+export function Audit({ api, onNotice, permissions }: { api: CrApi; onNotice: (t: string) => void; permissions?: string[] }) {
+  // without the signed-in person's permissions (a page test) everything shows; the server checks each call anyway
+  const canExport = !permissions || permissions.includes("audit.export");
   const [hidden, setHidden] = usePersistent<string[]>("audit.hidden2", ["details"]);
   const [stored, setStored] = usePersistent<DateRangeValue>("audit.period", { key: "24h" });
   const [hideCheckpoints, setHideCheckpoints] = usePersistent<boolean>("audit.hideCheckpoints", true);
@@ -216,6 +223,8 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
       setActors((a) => [...new Set([...a, ...d.records.map((r) => r.actor)])].sort());
     } catch (e) { setError(message(e)); }
   }, [api, params, offset, size]);
+  // the Who filter knows everyone in the trail, not only the people on the pages loaded (AU4)
+  useEffect(() => { api.auditActors().then((all) => setActors((a) => [...new Set([...a, ...all])].sort()), () => { /* the loaded pages' people still show */ }); }, [api]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);   // typing waits a moment
   // a page past the end (fewer records now, or a page number in an old link) goes to the last page there is
   useEffect(() => { if (data && data.total > 0 && offset >= data.total) list.setPage(Math.ceil(data.total / size)); }, [data, offset, size]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -237,19 +246,22 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
   ]);
   const exportCsv = async () => {
     try {
-      const text = await api.auditCsv(params());
+      const out = await api.auditExport(params());
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+      a.href = URL.createObjectURL(new Blob([out.text], { type: "text/csv" }));
       a.download = "audit-trail.csv";
       document.body.appendChild(a); a.click(); a.remove();
-      onNotice("Exported the audit records that match (the export is recorded too).");
+      onNotice(out.cut ? "Exported the newest " + out.cut.toLocaleString() + " of " + (out.matching ?? 0).toLocaleString() + " matching records: narrow the period or filters to export the rest."
+        : "Exported the audit records that match (the export is recorded too).");
     } catch (e) { setError(message(e)); }
   };
-  const verify = async () => {
+  const verify = async (full: boolean) => {
     try {
-      const v = await api.auditVerify();
+      const v = await api.auditVerify(full);
       const at = hhmm(new Date().toISOString());
-      setCheck({ valid: v.valid, text: v.valid ? "History intact · " + v.records + " records checked at " + at : "History was changed: the chain breaks at record " + v.broken_at });
+      const since = !full && v.from_seq ? " since checkpoint #" + v.from_seq : "";
+      setCheck({ valid: v.valid, text: v.valid ? "History intact · " + v.records + " records checked" + since + " at " + at
+        : "History was changed: the chain breaks at record " + (v.broken_at ?? "?") + (v.reason ? " (" + v.reason + ")" : "") });
     } catch (e) { setError(message(e)); }
   };
   const records = data?.records ?? [];
@@ -292,7 +304,8 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
         {data && <span className="cc-list-count">{data.total} record{data.total === 1 ? "" : "s"} {f.around ? "within 5 minutes of " + hhmm(f.around) : rangeWords(range)}</span>}
         {check && <span className={"cc-pill is-" + (check.valid ? "success" : "failed")} role="status"><span className="cc-pill-dot" />{check.text}</span>}
         <span className="ov-fill" />
-        <Button kind="secondary" onClick={verify}>Check history</Button>
+        <Button kind="secondary" onClick={() => verify(false)}>Check history</Button>
+        {canExport && <Button kind="plain" onClick={() => verify(true)} title="Checks every record kept, not only those since the last checkpoint">Check all history</Button>}
       </header><PageTabs />
       {error && <PageError text={error} />}
       <div className="cc-list-tools">
@@ -306,7 +319,7 @@ export function Audit({ api, onNotice }: { api: CrApi; onNotice: (t: string) => 
         <div className="cc-list-right" role="toolbar" aria-label="Audit trail tools">
           <GroupBy choices={AUDIT_GROUPS} value={group?.key ?? ""} onChange={(g) => list.set({ group: g })} />
           <Button kind="plain" onClick={() => setColumns(true)}>Columns</Button>
-          <Button kind="plain" onClick={exportCsv}>Export CSV</Button>
+          {canExport && <Button kind="plain" onClick={exportCsv}>Export CSV</Button>}
           <RefreshButton onClick={load} />
         </div>
       </div>

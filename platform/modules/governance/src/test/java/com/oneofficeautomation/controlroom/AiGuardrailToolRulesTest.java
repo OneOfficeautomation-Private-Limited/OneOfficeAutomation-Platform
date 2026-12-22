@@ -27,6 +27,7 @@ class AiGuardrailToolRulesTest {
         db = Db.embedded(data);
         cr = new ControlRoom(db, data, FirstPartyPackages.registry(), null);
         admin = RepositoryLifecycleTest.boot(cr);
+        for (String f : List.of("Finance", "Europe")) cr.folders.create(admin, f, null, null);   // a policy names folders that exist (Manage review PO3)
     }
 
     @AfterAll void stop() { db.close(); }

@@ -106,8 +106,9 @@ public final class AiGateway {
     /** Every alias: {alias, connection, fallbacks, description, provider, model, local, retiring, updated, updated_by}. */
     public List<Map<String, Object>> aliases() {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> a : cr.db.query("SELECT alias, connection, fallbacks, description, updated, updated_by FROM ai_model_aliases ORDER BY alias")) {
+        for (Map<String, Object> a : cr.db.query("SELECT alias, connection, fallbacks, description, unavailable, updated, updated_by FROM ai_model_aliases ORDER BY alias")) {
             Map<String, Object> m = new LinkedHashMap<>(a);
+            m.put("unavailable", Boolean.TRUE.equals(a.get("unavailable")));   // manage review CN7
             m.put("fallbacks", list(a.get("fallbacks")));
             Map<String, Object> conn = cr.db.one("SELECT provider, model, base_url, retires_on FROM model_connections WHERE name = ?", a.get("connection"));
             if (conn != null) {
@@ -153,7 +154,10 @@ public final class AiGateway {
     List<String> route(String alias, String connection) {
         if (connection != null && !connection.isBlank()) return List.of(connection.trim());
         if (alias != null && !alias.isBlank()) {
-            Map<String, Object> a = cr.db.one("SELECT connection, fallbacks FROM ai_model_aliases WHERE alias = ?", alias.trim());
+            Map<String, Object> a = cr.db.one("SELECT connection, fallbacks, unavailable FROM ai_model_aliases WHERE alias = ?", alias.trim());
+            // manage review CN7: a model name kept as unavailable answers an error instead of going to the default connection
+            if (a != null && Boolean.TRUE.equals(a.get("unavailable")))
+                throw new OoaException("AI.UNAVAILABLE", "The model name '" + alias.trim() + "' is switched off", "Ask an administrator to make it available again in Model names, or use another model name.");
             if (a != null) return concat((String) a.get("connection"), list(a.get("fallbacks")));
         }
         String d = defaultConnection();

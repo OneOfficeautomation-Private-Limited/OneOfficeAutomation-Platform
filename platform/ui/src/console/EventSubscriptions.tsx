@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CrApi, EventSubscription, EventSubscriptionList, TraceExportSettings } from "../api/cr";
+import type { CrApi, EventDeliveryDetail, EventDeliveryPage, EventSubscription, EventSubscriptionList, TraceExportSettings } from "../api/cr";
 import { Button, Dialog, Field, HelpButton, Select, TextInput, type HelpTopic, PageError } from "../components";
 import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
@@ -10,6 +10,8 @@ import { PageTabs, PageTitle } from "../shell/PageFrame";
  * Splunk): addresses One CommandCenter posts its events to as they happen (runs, work items, runners, alerts, audit
  * entries, run log lines), signed with a secret shown once, with a test button and how delivery goes. Below the list,
  * the metrics token for GET /metrics (Prometheus). Needs events.manage (administrators).
+ * Manage review PL8 (22 Dec 2026): each subscription's deliveries (kept on the server) with their attempts, sending one or
+ * every failed one again, and Paused with Resume when a receiver failed too often in a row.
  */
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -32,9 +34,16 @@ const HELP: HelpTopic = { title: "Event subscriptions", about: "One CommandCente
       + "The receiver makes the same and compares, and refuses old timestamps. X-OOA-Event-Id is the event's id: the same event may come twice, so keep the ids you have seen." },
     { name: "Secret", text: "Made for you and shown once when the subscription is made or when you ask for a new one. It is kept encrypted and never shown again." },
     { name: "Only for", text: "Folders or agent paths, such as Finance/. Events about other agents are not sent. Events that name no agent (runners, most audit entries) are always sent." },
-    { name: "Delivery", text: "In the background, never holding up a run. A receiver that does not answer, or answers 408, 429 or 5xx, is tried again after 2 s, 10 s, 30 s and 2 minutes. "
-      + "Failures counts deliveries that failed in a row; it goes back to 0 after one succeeds. Each event is sent once, by the One CommandCenter node where it happened." },
-    { name: "Addresses", text: "https:// addresses on the public internet. Settings > E-mail, proxy and SIEM > Event subscriptions can allow http:// (test systems) and addresses in your own network." },
+    { name: "Delivery", text: "In the background, never holding up a run. Every delivery is kept on the server first, so none is lost when the server is busy or restarts. "
+      + "A receiver that does not answer, or answers 408, 429 or 5xx, is tried again after 2 s, 10 s, 30 s and 2 minutes. "
+      + "Failures counts deliveries that failed in a row; it goes back to 0 after one succeeds. Each event is sent once, by one One CommandCenter node." },
+    { name: "Deliveries…", text: "In the row's ⋯ menu: the events sent to the receiver, newest first, with each attempt's answer. Send again sends one delivered or failed event "
+      + "(with the same event id); Send all failed again does it for every failed one. Delivered and failed ones are kept for the days set in Settings." },
+    { name: "Paused", text: "A subscription whose deliveries fail too often in a row (Settings: Pause a subscription after) is paused, an alert is raised, and its events wait. "
+      + "Fix the receiver, then Resume: the waiting events are sent." },
+    { name: "Addresses", text: "https:// addresses on the public internet. Settings > E-mail, proxy and SIEM > Event subscriptions can allow http:// (test systems), list "
+      + "receivers inside your own network one by one (host names or address ranges), or allow every private address. Events go to the address that was checked, "
+      + "so a name that answers differently a moment later cannot send them elsewhere." },
     { name: "Metrics", text: "GET /metrics gives One CommandCenter's figures in the Prometheus format (runs, durations, queues, runners, alerts, licence seats, memory). "
       + "Prometheus, or the OpenTelemetry Collector's Prometheus receiver, reads it with the metrics token as a bearer token. Each node answers for itself with its node label." },
     { name: "Trace export", text: "Sends each finished run's trace to an OpenTelemetry collector (OTLP over HTTP, JSON; /v1/traces is added to an address with no path): "
@@ -61,6 +70,7 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
   const [shown, setShown] = useState<{ what: string; value: string } | null>(null);   // a secret or token, shown once
   const [traces, setTraces] = useState<TraceExportSettings | null>(null);
   const [tracesOpen, setTracesOpen] = useState(false);
+  const [deliveriesOf, setDeliveriesOf] = useState<EventSubscription | null>(null);
   const load = useCallback(async () => {
     try { setData(await api.eventSubscriptions()); setError(null); } catch (e) { setError(message(e)); }
     api.traceExport().then(setTraces, () => setTraces(null));
@@ -80,8 +90,12 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
   }, fail);
   const remove = (s: EventSubscription) => api.deleteEventSubscription(s.id)
     .then(() => { onNotice("Deleted " + s.name + "."); setDeleting(null); load(); }, (e) => { setDeleting(null); fail(e); });
+  const resume = (s: EventSubscription) => api.resumeEventSubscription(s.id)
+    .then(() => { onNotice("Resumed " + s.name + "; its waiting events are being sent."); load(); }, fail);
   const menu = (s: EventSubscription) => [
     { key: "edit", label: "Edit", onSelect: () => setEditing(s) },
+    { key: "deliveries", label: "Deliveries…", onSelect: () => setDeliveriesOf(s) },
+    ...(s.paused_at ? [{ key: "resume", label: "Resume", onSelect: () => { resume(s); } }] : []),
     { key: "test", label: "Send a test event", onSelect: () => { test(s); } },
     { key: "toggle", label: s.enabled ? "Turn off" : "Turn on", onSelect: () => { toggle(s); } },
     { key: "delete", label: "Delete…", separatorBefore: true, onSelect: () => setDeleting(s) },
@@ -123,18 +137,21 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
           <Button kind="danger" onClick={() => remove(deleting)}>Delete</Button><Button kind="plain" onClick={() => setDeleting(null)}>Cancel</Button></div>}
         <div className="cc-list-scroll">
           <table className="cc-list-table" aria-label="Event subscriptions list">
-            <thead><tr>{["Status", "Name", "Receiver", "Events", "Last delivery", "Failures"].map((h) => <th key={h} scope="col">{h}</th>)}
+            <thead><tr>{["Status", "Name", "Receiver", "Events", "Last delivery", "Failures in a row"].map((h) => <th key={h} scope="col">{h}</th>)}
               <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
             <tbody>
               {list.map((s) => (
                 <tr key={s.id} onClick={rowClick(() => setEditing(s))}>
-                  <td><span className={"cc-pill is-" + (s.enabled ? "active" : "disabled")}><span className="cc-pill-dot" />{s.enabled ? "On" : "Off"}</span></td>
+                  <td>{s.enabled && s.paused_at
+                    ? <span className="cc-pill is-failed" title={s.paused_reason ?? undefined}><span className="cc-pill-dot" />Paused</span>
+                    : <span className={"cc-pill is-" + (s.enabled ? "active" : "disabled")}><span className="cc-pill-dot" />{s.enabled ? "On" : "Off"}</span>}</td>
                   <td>{s.name}{s.format === "splunk" && <span className="cc-tag">Splunk</span>}</td>
                   <td className="cc-clip" title={s.url}>{s.url}</td>
                   <td className="cc-clip" title={eventsText(s.events) + (s.filters.length ? "\nOnly for " + s.filters.join(", ") : "")}>
                     {eventsText(s.events)}{s.filters.length ? " · only " + s.filters.join(", ") : ""}</td>
                   <td className="cc-clip" title={s.last_error ?? undefined}>{s.last_delivery ? (s.failures ? "Failed" : "Delivered") + (s.last_status && s.last_status !== "error" ? " (" + s.last_status + ")" : "") + " " + when(s.last_delivery) : "Nothing sent yet"}</td>
-                  <td>{s.failures ? <span className="cc-err" title={s.last_error ?? undefined}>{s.failures}</span> : 0}</td>
+                  <td>{s.failures ? <span className="cc-err" title={s.last_error ?? undefined}>{s.failures}</span> : 0}
+                    {s.deliveries?.waiting ? <span className="cc-none"> · {s.deliveries.waiting} waiting</span> : null}</td>
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + s.name} items={menu(s)} /></td>
                 </tr>
               ))}
@@ -166,6 +183,7 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
           {traces?.url && <Button kind="plain" onClick={testTraces}>Send a test trace</Button>}
         </p>
       </div>
+      {deliveriesOf && <DeliveriesDialog api={api} sub={deliveriesOf} onNotice={onNotice} onClose={() => { setDeliveriesOf(null); reload(); }} />}
       {tracesOpen && <TraceExportDialog api={api} value={traces} onClose={() => setTracesOpen(false)}
         onSaved={(t) => { setTraces(t); setTracesOpen(false); onNotice(t.enabled ? "Trace export is on." : "Trace export is off."); }} />}
       {editing && <SubscriptionDialog api={api} sub={editing === "new" ? null : editing} onClose={() => setEditing(null)}
@@ -245,6 +263,75 @@ function SubscriptionDialog({ api, sub, onClose, onSaved }: { api: CrApi; sub: E
           : sub ? "Kept. Paste your own to change it, or make a new one below." : "Leave empty and one is made for you, shown once."}>
         {(id) => <TextInput id={id} type="password" autoComplete="new-password" value={v.secret} onChange={(e) => setV({ ...v, secret: e.target.value })} />}</Field>
       {sub && !splunk && <label className="st-check-line"><input type="checkbox" checked={v.rotate} onChange={(e) => setV({ ...v, rotate: e.target.checked })} /> Make a new signing secret (the old one stops working)</label>}
+    </Dialog>
+  );
+}
+
+const STATUS_PILL: Record<string, [string, string]> = { pending: ["Waiting", "pending"], delivered: ["Delivered", "success"], failed: ["Failed", "failed"] };
+const PAGE = 50;
+
+/**
+ * A subscription's deliveries (PL8), newest first and paged on the server: status, event, attempts and the receiver's last
+ * answer. A row opens its attempts and the event it carries; Send again sends one delivered or failed event, and Send all
+ * failed again every failed one.
+ */
+export function DeliveriesDialog({ api, sub, onClose, onNotice }: { api: CrApi; sub: EventSubscription; onClose: () => void; onNotice: (t: string) => void }) {
+  const [status, setStatus] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<EventDeliveryPage | null>(null);
+  const [open, setOpen] = useState<EventDeliveryDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(() => api.eventDeliveries(sub.id, { status, offset, limit: PAGE }).then((p) => { setPage(p); setError(null); }, (e) => setError(message(e))),
+    [api, sub.id, status, offset]);
+  useEffect(() => { read(); }, [read]);
+  const again = (id: string) => api.redeliverEvent(sub.id, id).then(() => { onNotice("The event is being sent again to " + sub.name + "."); setOpen(null); read(); }, (e) => setError(message(e)));
+  const allFailed = () => api.redeliverFailedEvents(sub.id).then((r) => { onNotice(r.redelivered + " failed " + (r.redelivered === 1 ? "event is" : "events are") + " being sent again."); read(); },
+    (e) => setError(message(e)));
+  const show = (id: string) => api.eventDelivery(sub.id, id).then(setOpen, (e) => setError(message(e)));
+  const c = page?.counts;
+  const total = page?.total ?? 0;
+  return (
+    <Dialog open title={"Deliveries of " + sub.name} width={980} onClose={onClose}
+      footer={<><Button kind="plain" onClick={onClose}>Close</Button>
+        <Button kind="secondary" disabled={!c?.failed} onClick={allFailed}>Send all failed again{c?.failed ? " (" + c.failed + ")" : ""}</Button></>}>
+      {error && <p className="st-alert" role="alert">{error}</p>}
+      {sub.paused_at && <p className="st-alert">Paused {when(sub.paused_at)}: {sub.paused_reason ?? "its deliveries failed too often in a row"}. Its events wait until it is resumed.</p>}
+      <div className="cc-list-filters" role="group" aria-label="Delivery filters">
+        <span className="cc-chip"><Select aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}
+          options={[{ value: "", label: "Any status" }, { value: "pending", label: "Waiting" + (c ? " (" + c.pending + ")" : "") },
+            { value: "delivered", label: "Delivered" + (c ? " (" + c.delivered + ")" : "") }, { value: "failed", label: "Failed" + (c ? " (" + c.failed + ")" : "") }]} /></span>
+        <span className="ov-fill" />
+        <RefreshButton onClick={read} />
+      </div>
+      {open && <div className="cc-list-bulk" role="region" aria-label="Delivery details">
+        <span><strong>{open.event_type}</strong> <span className="ui-mono">{open.event_id}</span> · {open.attempts} attempt{open.attempts === 1 ? "" : "s"}:{" "}
+          {open.attempts_log.map((a) => when(a.at) + " " + (a.status ?? "") + (a.error ? " – " + a.error : "")).join(" · ") || "none yet"}</span>
+        {open.status !== "pending" && <Button kind="secondary" onClick={() => again(open.id)}>Send again</Button>}
+        <Button kind="plain" onClick={() => setOpen(null)}>Close</Button></div>}
+      <div className="cc-list-scroll">
+        <table className="cc-list-table" aria-label="Deliveries list">
+          <thead><tr><th scope="col">Status</th><th scope="col">Event</th><th scope="col">Happened</th><th scope="col" className="cc-num">Attempts</th>
+            <th scope="col">Last answer</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
+          <tbody>
+            {(page?.deliveries ?? []).map((d) => { const [label, pill] = STATUS_PILL[d.status] ?? [d.status, "pending"]; return (
+              <tr key={d.id} onClick={rowClick(() => show(d.id))}>
+                <td><span className={"cc-pill is-" + pill}><span className="cc-pill-dot" />{label}</span></td>
+                <td>{typeLabel(d.event_type)} <span className="cc-none ui-mono" title="Event id">{d.event_id}</span></td>
+                <td>{when(d.created)}</td>
+                <td className="cc-num">{d.attempts}</td>
+                <td className="cc-clip" title={d.last_error ?? undefined}>{d.last_status ? (d.last_status === "error" ? "No answer" : "HTTP " + d.last_status) : "–"}{d.last_error ? " · " + d.last_error : ""}</td>
+                <td>{d.status !== "pending" && <Button kind="plain" onClick={() => again(d.id)}>Send again</Button>}</td>
+              </tr>); })}
+            {page && !page.deliveries.length && <tr className="is-static"><td colSpan={6} className="cc-none">No deliveries{status ? " with this status" : " yet"}.</td></tr>}
+            {!page && !error && <tr className="is-static"><td colSpan={6} className="cc-none" role="status">Loading…</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="cc-list-pager">
+        <span>{total ? (offset + 1) + "–" + Math.min(offset + PAGE, total) + " of " + total : "0"}{page?.keep_days ? " · delivered and failed ones are kept " + page.keep_days + " days" : ""}</span>
+        <Button kind="plain" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>
+        <Button kind="plain" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>Next</Button>
+      </div>
     </Dialog>
   );
 }

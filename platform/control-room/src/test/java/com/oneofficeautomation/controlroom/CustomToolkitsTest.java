@@ -98,9 +98,10 @@ class CustomToolkitsTest {
             assertEquals(job.get(0).get("sha256"), ToolkitJar.sha256(jar));
             Path f = data.resolve("runner.jar");
             Files.write(f, jar);
-            ToolkitJar.Loaded l = ToolkitJar.load(f, getClass().getClassLoader());
-            runnerReg.trust(new PackageSigning.PublisherKey("acme", null, ToolkitJar.publicKey((String) job.get(0).get("public_key"))));
-            runnerReg.install(l.cls(), l.signature());
+            java.security.PublicKey runnerKey = ToolkitJar.publicKey((String) job.get(0).get("public_key"));
+            ToolkitJar.Loaded l = ToolkitJar.load(f, getClass().getClassLoader(), runnerKey, false);
+            runnerReg.trust(new PackageSigning.PublisherKey("acme", null, runnerKey));
+            runnerReg.installJar(l);
             RunResult r = Runner.builder(runnerReg).workDir(data).build().run(flow, Map.of(), new Runner.RunOptions());
             assertEquals("success", r.status(), String.valueOf(r.error()));
             assertEquals("hello from 1", r.outputs().get("msg"));

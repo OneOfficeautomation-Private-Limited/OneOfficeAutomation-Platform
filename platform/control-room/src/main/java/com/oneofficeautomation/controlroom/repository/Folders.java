@@ -25,6 +25,8 @@ public final class Folders {
 
     private final ControlRoom cr;
     private final Db db;
+    /** Told inside every folder rename or move (modules keep what names folders in step; Manage review PO1). */
+    public final FolderRenameHooks renameHooks = new FolderRenameHooks();
 
     public Folders(ControlRoom cr) { this.cr = cr; this.db = cr.db; }
 
@@ -236,6 +238,8 @@ public final class Folders {
             db.update("UPDATE folder_permissions SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ?", t, start, likeF);
             db.update("UPDATE folder_permissions SET folder = ? WHERE folder = ?", t, f);
             db.update("UPDATE repo_files SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ?", t, start, likeF);
+            // what modules keep by folder (folder policies) moves in the same step; a listener that fails undoes the move
+            renameHooks.fire(f, t);
             return n;
         });
         cr.audit.record(by.username(), "repo.folder_rename", "folder", f, Map.of("to", t, "agents", moved), "ok", ip);

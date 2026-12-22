@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 
 const admin = { id: "1", username: "admin", display_name: "Asha Admin", role: "admin", roles: ["Administrator"], leads_team: false,
   permissions: ["repo.view", "runs.view", "chat.use", "devices.view", "locks.view", "schedules.view", "triggers.view", "queues.view", "globals.view", "toolkits.manage", "apitasks.manage",
-    "analytics.view", "users.manage", "teams.manage", "audit.view", "settings.manage", "connections.manage", "skills.view", "insights.design", "insights.admin"] };
+    "analytics.view", "users.manage", "users.create", "users.edit", "users.delete", "users.reset", "roles.manage", "teams.manage", "audit.view", "audit.export", "settings.manage", "connections.manage", "skills.view", "insights.design", "insights.admin"] };
 const viewer = { id: "2", username: "vic", display_name: "Vic Viewer", role: "viewer", permissions: ["repo.view", "runs.view", "devices.view"] };
 const dashboard = { running: 2, queued: 1, success_24h: 40, failed_24h: 3, success_rate_24h: 93, avg_duration_ms_24h: 4200, devices_online: 1, devices_total: 2,
   bots: 12, schedules: 4, queue_items_waiting: 7, hours_saved_30d: 18, open_tasks: 2,
@@ -261,6 +261,7 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
       days_left: 62, install_id: "inst-9", seats: { developer: { total: 5, used: 4 }, citizen_developer: { total: 0, used: 0 }, attended_runner: { total: 10, used: 2 }, unattended_runner: { total: 2, used: 1 } } } });
     if (route === "license" && init.method === "POST") return ok({ ok: true });
     if (route === "license/assignments" && init.method === "PUT") return ok({ ok: true });
+    if (route === "license/allocation") return ok({ people: [{ username: "admin", name: "Asha Admin", state: "enabled", seats: ["developer"] }, { username: "vic", name: "vic", state: "enabled", seats: [] }], total: 2, all: 2 });
     if (route === "license/assignments") return ok({ assignments: [{ principal_type: "user", principal: "admin", license_type: "developer" }, { principal_type: "device", principal: "d1", license_type: "unattended_runner" }] });
     if (route === "license/usage") return ok({ seats: { developer: { label: "Developer", total: 5, used: 4, idle: 1 }, unattended_runner: { label: "Unattended Runner", total: 2, used: 1, idle: 0 } },
       holders: [{ name: "Old Hand", principal: "old", license_type: "developer", assigned: "2026-05-01T00:00:00Z", last_active: null, runs_30_days: 0, idle: true },
@@ -435,7 +436,8 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "apitasks/a1/token") return ok({ token: "tok-again" });
     if (/^apitasks\/a\d$/.test(route)) return ok({ ok: true });
     if (route === "templates") return ok({ can_share: true, can_arrange: true, categories: ["Finance", "IT"], problem: null, templates: [
-      { id: "inv", source: "vendor", name: "Invoice intake", description: "Reads invoices into the ERP", category: "Finance", folder: "Finance", publisher: "ONEOFFICEAUTOMATION", agents: ["Invoice intake.flow.json", "Read PDF.flow.json"] },
+      { id: "inv", source: "vendor", name: "Invoice intake", description: "Reads invoices into the ERP", category: "Finance", folder: "Finance", publisher: "ONEOFFICEAUTOMATION", agents: ["Invoice intake.flow.json", "Read PDF.flow.json"],
+        installed: true, installed_in: [{ folder: "Finance", version: "1.0.0", paths: ["Finance/Invoice intake.flow.json", "Finance/Read PDF.flow.json"] }] },
       { id: "pw", source: "region", name: "Password reset", description: "Resets a user's password", category: "IT", folder: "IT", publisher: "Contoso", agents: ["Password reset.flow.json"] }] });
     if (route === "templates/folders") return ok({});
     if (route === "templates/install") return ok({ ok: true, folder: body.folder, results: [{ path: body.folder + "/Invoice intake.flow.json", status: "installed" }] });
@@ -1744,7 +1746,11 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(within(d).getByRole("button", { name: "Reset password…" }));
     expect(within(d).getByRole("alert").textContent).toContain("Reset the password of vic?");
     expect(calls.some((c) => c.route === "users/u2/reset-password")).toBe(false);
+    // manage review P2: a reason is required first
+    expect((within(within(d).getByRole("alert")).getByRole("button", { name: "Reset" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(within(d).getByRole("alert")).getByLabelText("Reason"), { target: { value: "Ticket 7" } });
     await act(async () => { fireEvent.click(within(within(d).getByRole("alert")).getByRole("button", { name: "Reset" })); });
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "users/u2/reset-password", body: { reason: "Ticket 7" } }));
     expect(within(await screen.findByRole("dialog", { name: "Temporary password for vic" })).getByText("Reset-4k2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     fireEvent.click(within(d).getByRole("button", { name: "Close" }));
@@ -1762,8 +1768,9 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.keyDown(within(users).getByRole("button", { name: "Actions for vic" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Reset two-step sign-in…" }));
     expect(screen.getByRole("alert").textContent).toContain("Reset two-step sign-in for vic?");
+    fireEvent.change(within(screen.getByRole("alert")).getByLabelText("Reason"), { target: { value: "Lost phone" } });
     await act(async () => { fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Reset" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "users/u2/reset-mfa" }));
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "users/u2/reset-mfa", body: { reason: "Lost phone" } }));
   });
 
   it("shows Roles in the list pattern: kinds, a permission matrix by area, built-in roles read-only and copied, custom roles saved and deleted", async () => {
@@ -1807,8 +1814,9 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(c).queryByLabelText("Start runs")).toBeNull();
     fireEvent.change(within(c).getByLabelText("Find a permission"), { target: { value: "" } });
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Create role" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "roles/night_runner",
-      body: { description: "Copy of Agent operator", permissions: ["repo.view", "runs.view", "runs.start", "repo.checkin"] } }));
+    // manage review P7: a new role is created (a name in use is refused, not overwritten)
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "roles",
+      body: { name: "night_runner", description: "Copy of Agent operator", permissions: ["repo.view", "runs.view", "runs.start", "repo.checkin"] } }));
     // custom roles can be selected and deleted from the bar that shows while they are ticked; deleting asks first
     const roles = await screen.findByRole("table", { name: "Roles list" });
     fireEvent.click(await within(roles).findByLabelText("Select auditor"));
@@ -1845,7 +1853,8 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.keyDown(within(d).getByRole("button", { name: "Actions for old" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Remove from the team" }));
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Save changes" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "teams/t1/members", body: { members: [{ username: "vic", role: "lead" }, { username: "admin", role: "member" }] } }));
+    // manage review P8: only what changed is sent, so another person's change at the same time is kept
+    expect(calls).toContainEqual(expect.objectContaining({ method: "PATCH", route: "teams/t1/members", body: { add: [{ username: "admin", role: "member" }], remove: ["old"] } }));
     fireEvent.click(screen.getByRole("button", { name: "Create team" }));
     const c = await screen.findByRole("dialog", { name: "Create team" });
     fireEvent.change(within(c).getByLabelText(/^Name/), { target: { value: "hr" } });
@@ -1891,7 +1900,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     fireEvent.click(screen.getByLabelText("Needs my own value"));
     await waitFor(() => expect(within(list).queryByText("erp")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     // a credential: clear Masked on the user name, so owners can look it up
     fireEvent.click(await within(list).findByText("erp"));
     const d = await screen.findByRole("dialog", { name: "Credential finance/erp" });
@@ -1899,11 +1908,12 @@ describe("rebuilt One CommandCenter console", () => {
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Save details" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "vault/credential", body: expect.objectContaining({
       attributes_info: { password: { description: "", masked: true, password_only: false }, username: { description: "", masked: false, password_only: false } } }) }));
-    // deleting a credential asks first
+    // deleting a credential asks first: why, and where it is used (manage review V6)
     fireEvent.keyDown(within(d).getByRole("button", { name: "More for finance/erp" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Delete…" }));
-    expect(within(d).getByRole("alert").textContent).toContain("Delete finance/erp with all its values");
-    fireEvent.click(within(within(d).getByRole("alert")).getByRole("button", { name: "Cancel" }));
+    const ask = await screen.findByRole("dialog", { name: "Delete finance/erp" });
+    expect(ask.textContent).toContain("with all values");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     fireEvent.click(within(d).getByRole("button", { name: "Close" }));
     // create a credential: a shared user name and each person's own password
@@ -2618,7 +2628,8 @@ describe("rebuilt One CommandCenter console", () => {
     expect(within(c).getByText("The value is not a number.")).toBeTruthy();
     fireEvent.change(within(c).getByLabelText("Value"), { target: { value: "3" } });
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Create value" })); });
-    expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "globals/retries", body: { value: 3, changeable: false, type: "number" } }));  // the server checks the type too
+    // manage review SD2: a new value is created (POST), never written over an existing one
+    expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "globals", body: { name: "retries", value: 3, changeable: false, type: "number", description: "" } }));  // the server checks the type too
   });
 
   it("keeps mail accounts once: health and details, Test now, the vendor from the address, the password from the vault, rules and Not matched (MA-3)", async () => {
@@ -2693,7 +2704,7 @@ describe("rebuilt One CommandCenter console", () => {
     fireEvent.change(within(c).getByLabelText("token (vault reference)"), { target: { value: "sf/api/token" } });
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Create connection" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "saved-connections/SF",
-      body: { package: "salesforce", description: "", values: { domain: "acme.my.salesforce.com" }, credentials: { token: "sf/api/token" } } }));
+      body: { package: "salesforce", description: "", values: { domain: "acme.my.salesforce.com" }, credentials: { token: "sf/api/token" }, create: true } }));   // manage review: a new name only
   });
 
   it("shows Agent ToolKits: versions and usage, a warning before switching off, agents updated to a new version range", async () => {

@@ -37,7 +37,7 @@ class TemplatesTest {
             ControlRoom.User admin = RepositoryLifecycleTest.boot(cr);
             Templates t = new Templates(cr, () -> License.publicKey(vendor.get("public")));
             assertEquals("TEMPLATES.BAD_SIGNATURE", assertThrows(OoaException.class, () -> t.upload(admin, forged, null)).code());
-            assertEquals(Map.of("templates", 1), t.upload(admin, feed, null));
+            assertEquals(1, t.upload(admin, feed, null).get("templates"));
             Map<String, Object> l = t.list(admin);
             List<Map<String, Object>> shown = (List<Map<String, Object>>) l.get("templates");
             assertEquals("invoice-summary", shown.get(0).get("id"));

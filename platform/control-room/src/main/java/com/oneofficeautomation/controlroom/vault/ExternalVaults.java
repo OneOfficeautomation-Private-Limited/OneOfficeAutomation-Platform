@@ -75,7 +75,47 @@ public final class ExternalVaults {
         if (out.get("token_url") instanceof String t && !t.matches("^https?://\\S+$")) throw new OoaException("CR.BAD_INPUT", "The token URL must start with http:// or https://");
         if (out.get("open_hours") instanceof String h && !h.matches("[1-9][0-9]?")) throw new OoaException("CR.BAD_INPUT", "Open for hours is a whole number from 1 to 99");
         if (out.get("url") instanceof String u && !u.matches("^https?://\\S+$")) throw new OoaException("CR.BAD_INPUT", "The vault URL must start with http:// or https://");
+        // manage review V5: the secret names this folder may read (a name, or a prefix ending in *); empty: any name
+        List<String> allowed = new java.util.ArrayList<>();
+        Object a = cfg.get("allowed");
+        for (String x : a instanceof List<?> l ? l.stream().map(String::valueOf).toList() : a == null ? List.<String>of() : List.of(String.valueOf(a).split("[,\\n]")))
+            if (!x.isBlank()) allowed.add(x.strip());
+        for (String x : allowed) if (x.length() > 200 || x.equals("*") || x.indexOf('*') >= 0 && x.indexOf('*') != x.length() - 1)
+            throw new OoaException("CR.BAD_INPUT", "Allowed secret names are names or prefixes ending in * (such as finance/*), at most 200 characters; '" + x + "' is not",
+                    "Write one name or prefix per line; a * only at the end, and not on its own (leave the list empty to allow any name).");
+        if (allowed.size() > 100) throw new OoaException("CR.BAD_INPUT", "At most 100 allowed names or prefixes", "Use prefixes ending in * to cover several names.");
+        if (!allowed.isEmpty()) out.put("allowed", allowed);
         return out;
+    }
+
+    /** Manage review V5: refuses a secret name the folder's link does not allow (any name when the list is empty). */
+    public static void checkAllowed(Map<String, Object> cfg, String folder, String name) {
+        if (!(cfg.get("allowed") instanceof List<?> allowed) || allowed.isEmpty()) return;
+        String n = name == null ? "" : name;
+        for (Object o : allowed) {
+            String x = String.valueOf(o);
+            if (x.endsWith("*") ? n.startsWith(x.substring(0, x.length() - 1)) : n.equals(x)) return;
+        }
+        throw new OoaException("VAULT.DENIED", "Vault folder '" + folder + "' may not read '" + n + "' from the company vault",
+                "Add the name, or a prefix ending in *, to the folder's allowed secret names (Company vault tab), or use a folder that allows it.");
+    }
+
+    /** The keys that say where a link signs in and reads (a stored secret is kept only while they stay the same). */
+    static final List<String> PLACE = List.of("provider", "url", "token_url", "endpoint", "region", "tenant_id", "client_id", "access_key_id", "app_id", "username", "namespace");
+
+    /** Manage review V4: which of the place keys differ between the link as it was and as it is saved now. */
+    public static List<String> whereChanged(Map<String, Object> before, Map<String, Object> now) {
+        List<String> out = new java.util.ArrayList<>();
+        if (before == null) return out;
+        for (String k : PLACE) if (!java.util.Objects.equals(before.get(k), now.get(k))) out.add(k);
+        return out;
+    }
+
+    /** A link's place keys for the audit trail (no secrets among them). */
+    public static Map<String, Object> place(Map<String, Object> cfg) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        for (String k : PLACE) if (cfg.get(k) != null) m.put(k, cfg.get(k));
+        return m;
     }
 
     /** Reads one value. authSecret is the decrypted sign-in secret for the external vault (may be null for CyberArk). */

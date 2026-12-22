@@ -27,8 +27,10 @@ public final class Rbac {
 
     /** The kernel's permissions only administrators have unless a custom role grants them. */
     public static final List<String> ADMIN_ONLY = List.of("repo.production", "repo.permissions", "lifecycle.export", "lifecycle.import", "queues.all", "teams.manage", "users.manage", "devices.manage",
-            "lockers.manage", "globals.manage", "audit.view", "pools.manage", "locks.manage", "settings.manage", "events.manage", "metrics.view", "connections.manage", "toolkits.manage",
-            "tasks.act_for");   // run review Q22: act on someone else's task (with a reason; recorded as on their behalf)
+            "lockers.manage", "globals.manage", "audit.view", "audit.export", "pools.manage", "locks.manage", "settings.manage", "events.manage", "metrics.view", "connections.manage", "connections.view", "toolkits.manage",
+            "tasks.act_for",   // run review Q22: act on someone else's task (with a reason; recorded as on their behalf)
+            // manage review P11/P5: users.manage split (it still gives all five), and running agents as anyone
+            "users.create", "users.edit", "users.delete", "users.reset", "roles.manage", "runs.run_as_anyone");
 
     /** A feature module's permission: the module that registered it and the built-in roles (besides admin) that have it. */
     record Grant(String module, Set<String> roles) {}

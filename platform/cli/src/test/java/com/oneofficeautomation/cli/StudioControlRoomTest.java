@@ -56,7 +56,8 @@ class StudioControlRoomTest {
             assertEquals(true, call(sa, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "alice", "password", "alice-Passw0rd-99"), null).get("connected"));
             assertEquals(true, call(sb, "POST", "/api/cr/connect", Map.of("url", crUrl, "username", "bob", "password", "bob-Passw0rd-99"), null).get("connected"));
 
-            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at
+            // Phase 2.8: signed in, the Problems tab's code analysis uses the policy of the folder the agent checks in at (a folder that exists)
+            call(crUrl, "POST", "/api/repo/folders", Map.of("path", "Strict"), admin);
             call(crUrl, "POST", "/api/policies", Map.of("name", "Strict bots", "kind", "code", "folders", List.of("Strict"), "rules", Map.of("rules",
                     Map.of("forbidden_actions", Map.of("enabled", true, "severity", "error", "params", Map.of("actions", List.of("core/log")))))), admin);
             Map<String, Object> logFlow = Map.of("kind", "TaskBot", "id", "chk", "name", "Check", "steps", List.of(Map.of("id", "s1", "action", "core/log", "args", Map.of("message", "hi"))));

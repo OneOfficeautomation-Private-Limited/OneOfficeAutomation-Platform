@@ -217,13 +217,14 @@ class ControlRoomE2ETest {
             }, 30000));
 
             // ---------- audit ----------
-            Map<String, Object> verify = call("GET", "/api/audit/verify", admin, null).body();
+            Map<String, Object> verify = call("GET", "/api/audit/verify?full=1", admin, null).body();
             assertEquals(true, verify.get("valid"), String.valueOf(verify));
             assertTrue(((Number) verify.get("records")).intValue() > 30);
             assertTrue(JsonLite.write(call("GET", "/api/audit?q=credential.read", admin, null).body()).contains("credential.read"), "every credential use is audited");
             assertEquals("CR.FORBIDDEN", call("GET", "/api/audit", d1, null).err().get("code"));
             db.update("UPDATE audit SET actor = 'mallory' WHERE seq = 3");
-            assertEquals(false, call("GET", "/api/audit/verify", admin, null).body().get("valid"), "editing history breaks the chain");
+            // the whole history (full=1, manage review AU4): the quick check starts at the last checkpoint
+            assertEquals(false, call("GET", "/api/audit/verify?full=1", admin, null).body().get("valid"), "editing history breaks the chain");
             assertEquals("nosniff", HTTP.send(HttpRequest.newBuilder(URI.create(base + "/api/health")).build(), HttpResponse.BodyHandlers.ofString()).headers().firstValue("X-Content-Type-Options").orElse(""));
             agent.stop();
         } finally {

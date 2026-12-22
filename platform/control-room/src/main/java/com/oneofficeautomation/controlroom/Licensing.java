@@ -115,11 +115,57 @@ public final class Licensing {
         boolean saas = cr.tenant != null;
         if (!(saas || state().equals("evaluation")) || has(kind, principal, type)) return has(kind, principal, type);
         int total = saas ? total(type) : EVALUATION_SEATS.get(type);
-        if (total >= 0 && used(type) >= total) return false;
-        db.update("INSERT INTO license_assignments (principal_type, principal, license_type, assigned, assigned_by) VALUES (?,?,?,?,?)", kind, principal, type, Instant.now(clock),
-            saas ? "subscription" : "evaluation");
-        cr.audit.record("system", "license.assign", kind, principal, Map.of("license", type, saas ? "subscription" : "evaluation", true), "ok", null);
-        return true;
+        return Boolean.TRUE.equals(seatLocked(() -> {
+            if (has(kind, principal, type)) return true;
+            if (total >= 0 && used(type) >= total) return false;
+            db.update("INSERT INTO license_assignments (principal_type, principal, license_type, assigned, assigned_by) VALUES (?,?,?,?,?)", kind, principal, type, Instant.now(clock),
+                saas ? "subscription" : "evaluation");
+            cr.audit.record("system", "license.assign", kind, principal, Map.of("license", type, saas ? "subscription" : "evaluation", true), "ok", null);
+            return true;
+        }));
+    }
+
+    /** One seat change at a time in this server (and, through the license_lock row, across server nodes). */
+    private static final Object SEATS = new Object();
+
+    /**
+     * Manage review PL5: counting the seats in use and giving one happen under a lock, so requests at the same moment cannot
+     * pass a seat limit together: one transaction that first writes the license_lock row (a row lock in every database).
+     */
+    <T> T seatLocked(java.util.function.Supplier<T> work) {
+        synchronized (SEATS) {
+            // the lock row is made on first use (outside the transaction; another node may make it at the same moment)
+            if (!db.inTransaction() && db.one("SELECT id FROM license_lock WHERE id = 1") == null)
+                try { db.update("INSERT INTO license_lock (id, changed) VALUES (?, ?)", 1, Instant.now(clock)); } catch (OoaException e) { /* made by another node */ }
+            return db.tx(() -> {
+                if (db.update("UPDATE license_lock SET changed = ? WHERE id = 1", Instant.now(clock)) == 0)
+                    db.update("INSERT INTO license_lock (id, changed) VALUES (?, ?)", 1, Instant.now(clock));   // inside a caller's transaction
+                return work.get();
+            });
+        }
+    }
+
+    /**
+     * Manage review PL4: the seats a person held go with them when they are de-provisioned (switched off by the identity
+     * provider) or deleted, so the seats are free and a new person of the same name starts with none.
+     */
+    public void freeSeats(String username, String why) {
+        if (username == null) return;
+        List<Map<String, Object>> held = db.query("SELECT license_type FROM license_assignments WHERE principal_type = 'user' AND principal = ?", username);
+        if (held.isEmpty()) return;
+        db.update("DELETE FROM license_assignments WHERE principal_type = 'user' AND principal = ?", username);
+        cr.audit.record("system", "license.unassign", "user", username, Map.of("licenses", held.stream().map(r -> r.get("license_type")).toList(), "why", why), "ok", null);
+    }
+
+    /** Manage review PL4: a person renamed by the directory keeps their seats under the new name. */
+    public void renamed(String from, String to) {
+        if (from == null || to == null || from.equals(to)) return;
+        for (Map<String, Object> r : db.query("SELECT license_type FROM license_assignments WHERE principal_type = 'user' AND principal = ?", from)) {
+            if (has("user", to, (String) r.get("license_type")))
+                db.update("DELETE FROM license_assignments WHERE principal_type = 'user' AND principal = ? AND license_type = ?", from, r.get("license_type"));
+            else db.update("UPDATE license_assignments SET principal = ? WHERE principal_type = 'user' AND principal = ? AND license_type = ?", to, from, r.get("license_type"));
+        }
+        cr.audit.record("system", "license.move", "user", to, Map.of("from", from), "ok", null);
     }
 
     Licensing(ControlRoom cr) { this(cr, License::vendorKey); }
@@ -252,7 +298,8 @@ public final class Licensing {
             throw ControlRoom.notFound(kind.equals("user") ? "User " + principal : "Runner " + principal);
         if (has(kind, principal, type)) return status(by);
         int limit = enforcing() ? total(type) : -1;
-        db.tx(() -> {
+        seatLocked(() -> {   // PL5: counted and given under the seat lock
+            if (has(kind, principal, type)) return null;
             if (limit >= 0 && used(type) >= limit)
                 throw new OoaException("CR.LICENSE_LIMIT", "All " + limit + " " + label(type) + " seats are in use", "Take a seat back from someone, or install a license with more seats");
             db.update("INSERT INTO license_assignments (principal_type, principal, license_type, assigned, assigned_by) VALUES (?,?,?,?,?)", kind, principal, type, Instant.now(clock), by.username());
