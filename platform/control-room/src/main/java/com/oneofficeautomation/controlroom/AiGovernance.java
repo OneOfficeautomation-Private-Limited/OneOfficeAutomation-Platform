@@ -513,7 +513,7 @@ public final class AiGovernance {
         boolean desc = sort.startsWith("-");
         String col = SORTS.get(desc ? sort.substring(1) : sort);
         if (col == null) throw new OoaException("CR.BAD_INPUT", "Calls sort by " + String.join(", ", new TreeSet<>(SORTS.keySet())) + ", not " + sort, "Choose one of the column names, with - for the other way round.");
-        return col + (desc ? " DESC" : " ASC") + ", ts DESC, id DESC";
+        return col + (desc ? " DESC" : " ASC") + (col.equals("ts") ? ", id DESC" : ", ts DESC, id DESC");   // a column is named once: SQL Server refuses it twice
     }
 
     /** A call as the page shows it: masked and tools as lists or maps, cost as a number, outcome named. */

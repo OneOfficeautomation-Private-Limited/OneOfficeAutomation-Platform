@@ -239,7 +239,7 @@ public final class RunRollup {
         // an output name already known at the new path (an earlier agent of that name) keeps the later "last seen"
         for (Map<String, Object> r : db().query("SELECT o.id, o.last_seen, n.id AS keep_id, n.last_seen AS keep_seen FROM run_output_names o "
                 + "JOIN run_output_names n ON n.bot_path = ? AND n.name = o.name WHERE o.bot_path = ?", to, from)) {
-            if (inst(r.get("last_seen")).isAfter(inst(r.get("keep_seen")))) db().update("UPDATE run_output_names SET last_seen = ? WHERE id = ?", r.get("last_seen"), r.get("keep_id"));
+            if (inst(r.get("last_seen")).isAfter(inst(r.get("keep_seen")))) db().update("UPDATE run_output_names SET last_seen = ? WHERE id = ?", inst(r.get("last_seen")), r.get("keep_id"));
             db().update("DELETE FROM run_output_names WHERE id = ?", r.get("id"));
         }
         db().update("UPDATE run_output_names SET bot_path = ? WHERE bot_path = ?", to, from);

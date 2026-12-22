@@ -1,5 +1,6 @@
 package com.oneofficeautomation.modules.insights;
 
+import com.oneofficeautomation.controlroom.module.Times;
 import com.oneofficeautomation.controlroom.ControlRoom.User;
 import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
@@ -358,7 +359,7 @@ public final class Dashboards {
             Sent r = null;
             try { r = send(s); } catch (RuntimeException e) { error = String.valueOf(e.getMessage()); }
             String note = error != null ? error : r.note();
-            db.update("UPDATE dashboard_mail SET next_send = ?, last_sent = ?, last_error = ? WHERE id = ?", nextSend(s, now()), error == null ? now() : s.get("last_sent"),
+            db.update("UPDATE dashboard_mail SET next_send = ?, last_sent = ?, last_error = ? WHERE id = ?", nextSend(s, now()), error == null ? now() : Times.of(s.get("last_sent")),
                 note == null ? null : note.substring(0, Math.min(1000, note.length())), s.get("id"));
             ctx.audit("system", "dashboard.mailed", "dashboard", (String) s.get("dashboard_id"), error == null ? Map.of("schedule", s.get("id"), "to", r.sent(), "left_out", r.leftOut()) : error,
                 error == null ? "ok" : "failed", null);

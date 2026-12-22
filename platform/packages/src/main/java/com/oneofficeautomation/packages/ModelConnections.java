@@ -316,8 +316,8 @@ final class ModelConnections {
 
     // ---------- call limits of a connection (A4), kept by the runner within a run ----------
 
-    /** The connection each config came from (by value), so a call can be limited and recorded under its connection. */
-    private static final Map<LlmClient.Config, Map<String, Object>> USED = Collections.synchronizedMap(new WeakHashMap<>());
+    /** The connection each config came from (that very config, never an equal one), so a call can be limited and recorded under its connection. */
+    private static final WeakIdentityMap<LlmClient.Config, Map<String, Object>> USED = new WeakIdentityMap<>();
     /** Calls made per run and connection, and the times of the latest calls (for calls a minute). */
     private static final Map<String, Integer> PER_RUN = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Map<String, Deque<Long>> RECENT = new java.util.concurrent.ConcurrentHashMap<>();

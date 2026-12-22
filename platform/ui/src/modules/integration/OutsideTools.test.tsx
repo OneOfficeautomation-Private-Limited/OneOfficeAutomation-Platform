@@ -76,7 +76,7 @@ describe("Manage > Outside tools (Phase 4.9b)", () => {
 
     // a saved entry: Test connection shows the server's tools, and they can be taken as the list
     const table = await screen.findByRole("table", { name: "Outside tools list" });
-    fireEvent.click(within(table).getByText("crm").closest("tr")!.cells[1]);
+    fireEvent.click((await within(table).findByText("crm")).closest("tr")!.cells[1]);
     const edit = await screen.findByRole("dialog", { name: "Edit outside tool crm" });
     await act(async () => { fireEvent.click(within(edit).getByRole("button", { name: "Test connection" })); });
     expect(await within(edit).findByText(/Connected in 42 ms/)).toBeTruthy();
@@ -106,7 +106,7 @@ describe("Manage > Outside tools (Phase 4.9b)", () => {
     const { api } = server(false, ["agent Finance/Pay.flow.json", "policy AI rules"]);
     render(<HelpProvider><OutsideTools api={api} user={admin} onNotice={() => {}} /></HelpProvider>);
     const table = await screen.findByRole("table", { name: "Outside tools list" });
-    fireEvent.keyDown(within(table).getByRole("button", { name: "Actions for crm" }), { key: "Enter" });
+    fireEvent.keyDown(await within(table).findByRole("button", { name: "Actions for crm" }), { key: "Enter" });
     fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Delete…" }));
     expect(await screen.findByText(/cannot be deleted while it is used by agent Finance\/Pay.flow.json, policy AI rules/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
@@ -116,7 +116,7 @@ describe("Manage > Outside tools (Phase 4.9b)", () => {
     const { api, calls } = server();
     render(<HelpProvider><OutsideTools api={api} user={admin} onNotice={() => {}} /></HelpProvider>);
     const table = await screen.findByRole("table", { name: "Outside tools list" });
-    fireEvent.click(within(table).getByText("crm").closest("tr")!.cells[1]);
+    fireEvent.click((await within(table).findByText("crm")).closest("tr")!.cells[1]);
     const edit = await screen.findByRole("dialog", { name: "Edit outside tool crm" });
     fireEvent.change(within(edit).getByLabelText("Address"), { target: { value: "https://crm2.example.com/mcp" } });
     await act(async () => { fireEvent.click(within(edit).getByRole("button", { name: "Test connection" })); });
