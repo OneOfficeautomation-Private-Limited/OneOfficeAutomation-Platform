@@ -269,6 +269,7 @@ class StudioControlRoomTest {
             String t0 = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", pw), null).get("token");
             call(crUrl, "POST", "/api/auth/password", Map.of("current", pw, "new", "Admin-Passw0rd-2026"), t0);
             String admin = (String) call(crUrl, "POST", "/api/auth/login", Map.of("username", "admin", "password", "Admin-Passw0rd-2026"), null).get("token");
+            assertEquals(200, call(crUrl, "POST", "/api/repo/folders", Map.of("path", "Service"), admin).get("_status"));
             Map<String, Object> saved = call(crUrl, "POST", "/api/outside-tools", Map.of("name", "tickets", "kind", "mcp", "url", "https://tickets.example.com/mcp",
                     "folder", "Service", "tools", List.of("find_ticket"), "description", "The service desk"), admin);
             assertEquals(200, saved.get("_status"), String.valueOf(saved));
