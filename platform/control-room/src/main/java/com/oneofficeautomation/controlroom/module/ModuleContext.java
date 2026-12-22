@@ -121,6 +121,18 @@ public interface ModuleContext {
      */
     default List<String> agentsUsing(String needle, java.util.regex.Pattern match) { return com.oneofficeautomation.controlroom.AgentRefs.agentsUsing(db(), needle, match); }
 
+    /** Those agents as the person may see them: named where they may see the folder, counted where they may not. */
+    default com.oneofficeautomation.controlroom.AgentRefs.Seen agentsSeen(User u, List<String> paths) {
+        Map<String, Map<String, String>> entries = folderEntries();
+        return com.oneofficeautomation.controlroom.AgentRefs.seen(paths, p -> atLeast(folderAccess(u.username(), u.role(), p.contains("/") ? p.substring(0, p.lastIndexOf('/')) : "", entries), "view"));
+    }
+
+    /** Refuses a folder the repository does not have, for things kept in a folder ("" is every folder). */
+    default void requireFolderExists(String folder) {
+        if (folder == null || folder.isEmpty() || com.oneofficeautomation.controlroom.repository.Folders.exists(db(), folder)) return;
+        throw new com.oneofficeautomation.sdk.OoaException("CR.BAD_INPUT", "There is no folder '" + folder + "' in the repository", "Choose a folder from the list, or make it in Build > Agents first.");
+    }
+
     /**
      * Manage review (SD5): keeps a version of a shared item (kind such as data_record, key such as entity id/record id):
      * the value after the action (create, update, restore) or before it (delete); {@code before} is kept first when the

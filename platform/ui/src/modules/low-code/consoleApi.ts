@@ -177,7 +177,7 @@ declare module "../../api/cr" {
       total: number;
     }>;
     /** Manage review SD4: the agents that name an entity or bucket, for the delete prompt. */
-    dataUsedBy(kind: "entities" | "buckets", id: string): Promise<{ agents: string[]; records?: number }>;
+    dataUsedBy(kind: "entities" | "buckets", id: string): Promise<{ agents: string[]; hidden?: number; records?: number }>;
     dataRecordsCsvUrl(entity: string, q?: DataRecordsQuery): string;
     importDataRecords(entity: string, rows: Record<string, string>[], dryRun: boolean): Promise<DataImportResult>;
     deleteDataRecords(entity: string, ids: string[]): Promise<{ deleted: number; missing: string[] }>;
@@ -293,7 +293,7 @@ const recordsQuery = (q: string | DataRecordsQuery = "") => {
 };
 const recordsOf = (entity: string) => "data/entities/" + encodeURIComponent(entity) + "/records";
 CrApi.prototype.dataRecords = function (entity: string, q: string | DataRecordsQuery = "") { return this.request<{ records: DataRecord[]; total: number }>("GET", recordsOf(entity) + recordsQuery(q)); };
-CrApi.prototype.dataUsedBy = function (kind: "entities" | "buckets", id: string) { return this.request<{ agents: string[]; records?: number }>("GET", "data/" + kind + "/" + encodeURIComponent(id) + "/used-by"); };
+CrApi.prototype.dataUsedBy = function (kind: "entities" | "buckets", id: string) { return this.request<{ agents: string[]; hidden?: number; records?: number }>("GET", "data/" + kind + "/" + encodeURIComponent(id) + "/used-by"); };
 CrApi.prototype.dataRecordsCsvUrl = function (entity: string, q: DataRecordsQuery = {}) { return this.base + "data/entities/" + encodeURIComponent(entity) + "/records.csv" + recordsQuery({ q: q.q, sort: q.sort }); };
 CrApi.prototype.importDataRecords = function (entity: string, rows: Record<string, string>[], dryRun: boolean) { return this.request<DataImportResult>("POST", recordsOf(entity) + "/import", { rows, dry_run: dryRun }); };
 CrApi.prototype.deleteDataRecords = function (entity: string, ids: string[]) { return this.request<{ deleted: number; missing: string[] }>("POST", recordsOf(entity) + "/delete", { ids }); };

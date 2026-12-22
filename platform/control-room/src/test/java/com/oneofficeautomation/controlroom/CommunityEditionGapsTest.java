@@ -235,8 +235,9 @@ class CommunityEditionGapsTest {
         cr.startRun("jane", "bot_creator", "Sales/Report.flow.json", device, Map.of(), "manual", null);
         assertEquals("D:/Reports", ((Map<String, Object>) claim().get("global_values")).get("report_folder"));
         finishAll();
-        // turning it off removes people's own values
-        cr.setGlobal(admin, "report_folder", "D:/Reports", false, null);
+        // turning it off removes people's own values, once that is confirmed
+        assertEquals("CR.CONFIRM", code(() -> cr.setGlobal(admin, "report_folder", "D:/Reports", false, null)));
+        cr.sharedData.setGlobal(admin, "report_folder", "D:/Reports", false, null, null, true, "upsert", null);
         assertEquals(0, cr.count("SELECT COUNT(*) AS n FROM user_global_values"));
 
         // gap round 2: values per team (user group), and types the server checks
@@ -283,6 +284,9 @@ class CommunityEditionGapsTest {
     void savedConnectionsGoWithEveryJob() {
         Map<String, Object> body = json("{\"package\":\"ooa.servicenow\",\"description\":\"Production\",\"values\":{\"instance_url\":\"https://acme.service-now.com\",\"user\":\"bot\"},"
                 + "\"credentials\":{\"password\":\"it/servicenow-bot/password\"}}");
+        assertEquals("VAULT.DENIED", code(() -> cr.saveConnection(admin, "ServiceNow prod", body, null)), "a secret of a vault folder the saver does not use");
+        cr.createLocker(admin, "it", "IT", "user:admin", null);
+        cr.createLocker(admin, "apps", "Apps", "user:admin", null);
         cr.saveConnection(admin, "ServiceNow prod", body, null);
         assertEquals("CR.FORBIDDEN", code(() -> cr.saveConnection(bob, "Other", body, null)), "viewers may not change connections");
         assertEquals("CR.BAD_INPUT", code(() -> cr.saveConnection(admin, "bad/name", body, null)));

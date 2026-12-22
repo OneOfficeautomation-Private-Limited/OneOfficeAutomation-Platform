@@ -73,23 +73,51 @@ public final class ConnectionRules {
     }
 
     /**
-     * Before a model connection is saved: the key's vault folder (new or changed key, or a key going to a new host) must
-     * be one the saver uses; a host change of a connection that has a key needs {@code confirm_host_change}. Returns
-     * the audit details to add (the address before, when it changed).
+     * Where an address leads: its scheme, host and port ("https://api.example.com", the usual port left out), or the
+     * provider's own address when none is given. Another port or http instead of https is another place for a key.
+     */
+    static String place(Object url, Object provider) {
+        String u = url == null ? "" : String.valueOf(url).trim();
+        if (u.isEmpty()) return provider + "'s own address";
+        try {
+            java.net.URI x = java.net.URI.create(u);
+            if (x.getScheme() == null || x.getHost() == null) return u.toLowerCase(Locale.ROOT);
+            String scheme = x.getScheme().toLowerCase(Locale.ROOT);
+            boolean usual = x.getPort() < 0 || x.getPort() == (scheme.equals("https") ? 443 : 80);
+            return scheme + "://" + x.getHost().toLowerCase(Locale.ROOT) + (usual ? "" : ":" + x.getPort());
+        } catch (IllegalArgumentException e) { return u.toLowerCase(Locale.ROOT); }
+    }
+
+    /** Refuses a model address that is not a web address; blank is the provider's own. */
+    static void checkWebAddress(String url) {
+        if (url == null || url.isBlank()) return;
+        try {
+            java.net.URI x = java.net.URI.create(url.trim());
+            if (x.getScheme() != null && x.getScheme().toLowerCase(Locale.ROOT).matches("https?") && x.getHost() != null && x.getUserInfo() == null) return;
+        } catch (IllegalArgumentException ignored) { /* refused below */ }
+        throw new OoaException("CR.BAD_INPUT", "The address of the model is a web address that starts with https:// or http://", "For example https://models.example.com/v1. Leave it empty for the provider's own address.");
+    }
+
+    /**
+     * Before a model connection is saved: the key's vault folder (new or changed key, or a key going to another scheme,
+     * host or port) must be one the saver uses; such a change of a connection that has a key needs
+     * {@code confirm_host_change}. Returns the audit details to add (the address before, when any part of it changed).
      */
     public Map<String, Object> checkSave(User by, String name, Map<String, Object> c) {
-        Map<String, Object> before = cr.db.one("SELECT base_url, key_ref FROM model_connections WHERE name = ?", name);
+        Map<String, Object> before = cr.db.one("SELECT provider, base_url, key_ref FROM model_connections WHERE name = ?", name);
         String keyRef = c.get("key_ref") instanceof String k && !k.isBlank() ? k.trim() : null;
         String oldKey = before == null ? null : (String) before.get("key_ref");
         String oldHost = before == null ? "" : host(before.get("base_url")), newHost = host(c.get("base_url"));
-        boolean hostChanged = before != null && !oldHost.equals(newHost);
+        String oldPlace = before == null ? "" : place(before.get("base_url"), before.get("provider")), newPlace = place(c.get("base_url"), c.get("provider"));
+        boolean hostChanged = before != null && !oldPlace.equals(newPlace);
         if (keyRef != null && (before == null || !keyRef.equals(oldKey) || hostChanged)) requireKeyUse(by, keyRef, name);
         if (hostChanged && (keyRef != null || oldKey != null) && !Boolean.TRUE.equals(c.get("confirm_host_change")))
-            throw new OoaException("CR.CONFIRM", "The connection's key would now be sent to " + (newHost.isEmpty() ? "the provider's own address" : newHost)
-                    + " instead of " + (oldHost.isEmpty() ? "the provider's own address" : oldHost),
-                    "Check the new address, then confirm the host change and save again.", false, Map.of("host_before", oldHost, "host", newHost));
+            throw new OoaException("CR.CONFIRM", "The connection's key would now be sent to " + newPlace + " instead of " + oldPlace,
+                    "Check the new address, then confirm the change and save again.", false, Map.of("host_before", oldHost, "host", newHost));
         Map<String, Object> details = new LinkedHashMap<>();
-        if (hostChanged) { details.put("base_url_before", before.get("base_url")); details.put("base_url", c.get("base_url")); }
+        if (before != null && (hostChanged || !Objects.equals(Platform.blankToNull((String) before.get("base_url")), c.get("base_url") == null ? null : Platform.blankToNull(String.valueOf(c.get("base_url")))))) {
+            details.put("base_url_before", before.get("base_url")); details.put("base_url", c.get("base_url"));
+        }
         if (keyRef != null && !keyRef.equals(oldKey)) details.put("key_ref", keyRef);
         return details;
     }
@@ -139,12 +167,12 @@ public final class ConnectionRules {
         for (Map<String, Object> r : cr.db.query("SELECT name FROM model_connections WHERE fallback = ? ORDER BY name", name)) fallbackOf.add((String) r.get("name"));
         Object chosen = cr.platform.setting("ai_default_connection");
         boolean isDefault = chosen != null && name.equals(String.valueOf(chosen).trim());
-        List<String> agents = AgentRefs.agentsUsing(cr.db, name, AgentRefs.named("connection", name));
+        AgentRefs.Seen agents = AgentRefs.seen(cr, by, AgentRefs.agentsUsing(cr.db, name, AgentRefs.named("connection", name)));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("model_names", aliases);
         out.put("fallback_of", fallbackOf);
         out.put("default", isDefault);
-        out.put("agents", agents);
+        out.putAll(agents.toMap());
         return out;
     }
 
@@ -156,6 +184,7 @@ public final class ConnectionRules {
         for (Object a : (List<?>) u.get("model_names")) users.add("model name " + a);
         if (Boolean.TRUE.equals(u.get("default"))) users.add("the default connection (Model names)");
         for (Object a : (List<?>) u.get("agents")) users.add("agent " + a);
+        if ((int) u.get("hidden") > 0) users.add(AgentRefs.hiddenWords((int) u.get("hidden")));
         if (!users.isEmpty())
             throw new OoaException("CR.IN_USE", "The model connection '" + name + "' is used by " + String.join(", ", users),
                     "Choose another connection for those first.", false, Map.of("used_by", users));

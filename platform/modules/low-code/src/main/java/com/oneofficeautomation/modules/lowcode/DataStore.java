@@ -137,7 +137,9 @@ public final class DataStore {
         ctx.require(by, "data.view", "see the data store");
         Map<String, Object> e = entity(idOrName);
         requireFolder(by, e, "view", "see this entity");
-        return Map.of("agents", agentsUsing("entity", (String) e.get("name")), "records", ctx.count("SELECT COUNT(*) AS n FROM entity_records WHERE entity_id = ?", e.get("id")));
+        Map<String, Object> out = ctx.agentsSeen(by, agentsUsing("entity", (String) e.get("name"))).toMap();
+        out.put("records", ctx.count("SELECT COUNT(*) AS n FROM entity_records WHERE entity_id = ?", e.get("id")));
+        return out;
     }
 
     /** Where a bucket is used, for the delete prompt: {agents}. */
@@ -145,15 +147,16 @@ public final class DataStore {
         ctx.require(by, "data.view", "see the data store");
         Map<String, Object> b = bucket(idOrName);
         requireFolder(by, b, "view", "see this bucket");
-        return Map.of("agents", agentsUsing("bucket", (String) b.get("name")));
+        return ctx.agentsSeen(by, agentsUsing("bucket", (String) b.get("name"))).toMap();
     }
 
     /** Refuses a rename or delete while agents name the thing by its name (CR.IN_USE with used_by). */
-    private void refuseWhileUsed(String key, String name, String doing) {
+    private void refuseWhileUsed(User by, String key, String name, String doing) {
         List<String> users = agentsUsing(key, name);
         if (users.isEmpty()) return;
-        throw new OoaException("CR.IN_USE", "The " + key + " " + name + " is used by " + users.size() + " agent" + (users.size() == 1 ? "" : "s") + ": " + String.join(", ", users.subList(0, Math.min(10, users.size())))
-                + (users.size() > 10 ? " and " + (users.size() - 10) + " more" : ""), "Change those agents to use another " + key + " first, then " + doing + ".", false, Map.of("used_by", users));
+        var seen = ctx.agentsSeen(by, users);   // agents of folders the person may not see are counted, not named
+        throw new OoaException("CR.IN_USE", "The " + key + " " + name + " is used by " + users.size() + " agent" + (users.size() == 1 ? "" : "s") + ": " + seen.words(10),
+                "Change those agents to use another " + key + " first, then " + doing + ".", false, Map.of("used_by", seen.agents(), "hidden", seen.hidden()));
     }
 
     public Map<String, Object> entity(String idOrName) {
@@ -173,6 +176,7 @@ public final class DataStore {
         List<Map<String, Object>> fs = fields(b.get("fields"));
         if (db.one("SELECT id FROM entities WHERE LOWER(name) = ? AND id <> ?", n.toLowerCase(Locale.ROOT), id == null ? "" : id) != null)
             throw new OoaException("CR.CONFLICT", "An entity is already called '" + n + "'", "Choose another name, or open the one that has it.");
+        if (id == null || db.one("SELECT id FROM entities WHERE id = ? AND folder = ?", id, f) == null) ctx.requireFolderExists(f);
         String eid = id == null ? id("ent") : id;
         if (id == null) db.update("INSERT INTO entities (id, name, folder, description, fields, created, created_by, updated, updated_by) VALUES (?,?,?,?,?,?,?,?,?)",
             eid, n, f, desc, JsonLite.write(fs), now(), by.username(), now(), by.username());
@@ -181,7 +185,7 @@ public final class DataStore {
             if (old == null) throw notFound("Entity " + id);
             requireFolder(by, old, "manage", "change this entity");
             // manage review SD6: agents find an entity by its name, so it keeps its name while they use it
-            if (!String.valueOf(old.get("name")).equalsIgnoreCase(n)) refuseWhileUsed("entity", (String) old.get("name"), "rename it");
+            if (!String.valueOf(old.get("name")).equalsIgnoreCase(n)) refuseWhileUsed(by, "entity", (String) old.get("name"), "rename it");
             db.update("UPDATE entities SET name = ?, folder = ?, description = ?, fields = ?, updated = ?, updated_by = ? WHERE id = ?", n, f, desc, JsonLite.write(fs), now(), by.username(), id);
         }
         ctx.audit(by.username(), id == null ? "data.entity_create" : "data.entity_update", "entity", eid, Map.of("name", n, "folder", f, "fields", fs.size()), "ok", ip);
@@ -192,7 +196,7 @@ public final class DataStore {
         ctx.require(by, "data.manage", "define data store entities");
         Map<String, Object> e = entity(id);
         requireFolder(by, e, "manage", "delete this entity");
-        refuseWhileUsed("entity", (String) e.get("name"), "delete it");   // manage review SD4
+        refuseWhileUsed(by, "entity", (String) e.get("name"), "delete it");   // manage review SD4
         long n = ctx.count("SELECT COUNT(*) AS n FROM entity_records WHERE entity_id = ?", e.get("id"));
         db.tx(() -> { db.update("DELETE FROM entity_records WHERE entity_id = ?", e.get("id")); db.update("DELETE FROM entities WHERE id = ?", e.get("id")); return null; });
         ctx.forgetVersions(VERSIONS, (String) e.get("id"));
@@ -413,9 +417,36 @@ public final class DataStore {
         return n;
     }
 
+    /** Whether a record holds the text searched for: a value or the id with the text itself, or its words in order over the values. */
+    private static boolean holds(Map<String, Object> record, String text) {
+        String t = text.strip().toLowerCase(Locale.ROOT);
+        if (String.valueOf(record.get("id")).toLowerCase(Locale.ROOT).contains(t)) return true;
+        StringBuilder values = new StringBuilder();
+        for (Object v : ((Map<?, ?>) record.get("data")).values()) {
+            String s = String.valueOf(v).toLowerCase(Locale.ROOT);
+            if (s.contains(t)) return true;
+            values.append(s).append('\n');
+        }
+        int at = 0;
+        String[] words = Arrays.stream(t.split("[^\\p{L}\\p{N}]+")).filter(w -> !w.isEmpty()).toArray(String[]::new);
+        for (String w : words) { int i = values.indexOf(w, at); if (i < 0) return false; at = i + w.length(); }
+        return words.length > 0;
+    }
+
+    /** The stored rows of a query as records, their data read. */
+    private List<Map<String, Object>> read(List<Map<String, Object>> rows) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            Map<String, Object> m = new LinkedHashMap<>(r);
+            m.put("data", JsonLite.parse((String) r.get("data")));
+            out.add(m);
+        }
+        return out;
+    }
+
     /**
-     * Manage review SD8: one page of an entity's records for a person, searched (q: words of any value or the id) and
-     * paged in the database: {records, total, fields}. sort is created, updated or id (- first for newest first) or a
+     * Manage review SD8: one page of an entity's records for a person, searched (q: words of any value or the id; the
+     * database narrows the rows, then the values decide, never the field names) and paged in the database without a search: {records, total, fields}. sort is created, updated or id (- first for newest first) or a
      * field name (desc=true for descending); limit 1-5000 (200), offset from 0.
      */
     @SuppressWarnings("unchecked")
@@ -428,28 +459,29 @@ public final class DataStore {
         List<Object> params = new ArrayList<>(List.of(e.get("id")));
         String like = like(q.get("q")), where = "entity_id = ?";
         if (like != null) { where = "entity_id = ? AND (LOWER(data) LIKE ? OR LOWER(id) LIKE ?)"; params.add(like); params.add(like); }
-        long total = ctx.count("SELECT COUNT(*) AS n FROM entity_records WHERE " + where, params.toArray());
+        String text = q.get("q") == null ? "" : q.get("q").strip();
+        boolean search = !text.isEmpty();
+        long total = search ? 0 : ctx.count("SELECT COUNT(*) AS n FROM entity_records WHERE " + where, params.toArray());
         String sort = q.get("sort") == null ? "" : q.get("sort").strip();
         boolean desc = "true".equals(q.get("desc"));
         List<Map<String, Object>> page = new ArrayList<>();
         if (RECORD_ORDER.containsKey(sort)) {
             String order = RECORD_ORDER.get(desc && !sort.isEmpty() && !sort.startsWith("-") ? "-" + sort : desc && sort.isEmpty() ? "-created" : sort);
-            List<Object> p = new ArrayList<>(params);
-            p.add(limit); p.add(offset);
-            for (Map<String, Object> r : db.query("SELECT id, data, created, created_by, updated, updated_by FROM entity_records WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", p.toArray())) {
-                Map<String, Object> m = new LinkedHashMap<>(r);
-                m.put("data", JsonLite.parse((String) r.get("data")));
-                page.add(m);
+            if (search) {
+                List<Map<String, Object>> hits = read(db.query("SELECT id, data, created, created_by, updated, updated_by FROM entity_records WHERE " + where + " ORDER BY " + order, params.toArray()))
+                        .stream().filter(r -> holds(r, text)).toList();
+                total = hits.size();
+                page = hits.subList(Math.min(offset, hits.size()), Math.min(hits.size(), offset + limit));
+            } else {
+                List<Object> p = new ArrayList<>(params);
+                p.add(limit); p.add(offset);
+                page = read(db.query("SELECT id, data, created, created_by, updated, updated_by FROM entity_records WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", p.toArray()));
             }
         } else {
             Map<String, Object> f = fs.stream().filter(x -> String.valueOf(x.get("name")).equalsIgnoreCase(sort)).findFirst()
                     .orElseThrow(() -> new OoaException("DATA.NO_FIELD", "Cannot sort by '" + sort + "': no such field", "Use a field the entity has, or add it in Build > Apps > Data."));
-            List<Map<String, Object>> hits = new ArrayList<>();
-            for (Map<String, Object> r : db.query("SELECT id, data, created, created_by, updated, updated_by FROM entity_records WHERE " + where, params.toArray())) {
-                Map<String, Object> m = new LinkedHashMap<>(r);
-                m.put("data", JsonLite.parse((String) r.get("data")));
-                hits.add(m);
-            }
+            List<Map<String, Object>> hits = read(db.query("SELECT id, data, created, created_by, updated, updated_by FROM entity_records WHERE " + where, params.toArray()));
+            if (search) { hits.removeIf(r -> !holds(r, text)); total = hits.size(); }
             Comparator<Map<String, Object>> c = (a, b) -> compare(f, ((Map<String, Object>) a.get("data")).get(f.get("name")), ((Map<String, Object>) b.get("data")).get(f.get("name")));
             hits.sort(desc ? c.reversed() : c);
             page = hits.subList(Math.min(offset, hits.size()), Math.min(hits.size(), offset + limit));
@@ -516,13 +548,22 @@ public final class DataStore {
         boolean dry = Boolean.TRUE.equals(body.get("dry_run"));
         List<Map<String, Object>> results = new ArrayList<>();
         int created = 0;
+        List<String> unique = ((List<Map<String, Object>>) JsonLite.parse((String) e.get("fields"))).stream().filter(f -> Boolean.TRUE.equals(f.get("unique"))).map(f -> (String) f.get("name")).toList();
+        Map<String, Integer> inFile = new HashMap<>();   // a dry run stores nothing, so rows that clash with each other are found here
         for (int i = 0; i < rows.size(); i++) {
             Map<String, Object> res = new LinkedHashMap<>();
             res.put("row", i + 1);
             try {
                 Map<String, Object> given = new LinkedHashMap<>(rows.get(i) instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of());
                 given.keySet().removeAll(List.of("id", "created", "updated"));
-                if (dry) checked(e, "", given, null);
+                if (dry) {
+                    Map<String, Object> data = checked(e, "", given, null);
+                    for (String f : unique) {
+                        Integer first = data.get(f) == null ? null : inFile.get(f + "\n" + String.valueOf(data.get(f)).toLowerCase(Locale.ROOT));
+                        if (first != null) throw new OoaException("DATA.DUPLICATE", "Row " + first + " of the file already has " + f + " " + data.get(f), "Keep one row for each value of a field marked unique.");
+                    }
+                    for (String f : unique) if (data.get(f) != null) inFile.put(f + "\n" + String.valueOf(data.get(f)).toLowerCase(Locale.ROOT), i + 1);
+                }
                 else { res.put("id", create(e, given, by.username()).get("id")); created++; }
                 res.put("ok", true);
             } catch (OoaException x) {
@@ -637,23 +678,29 @@ public final class DataStore {
         } catch (IOException e) { return new long[2]; }
     }
 
+    private static int megabytes(Object v) {
+        try { return (int) Double.parseDouble(String.valueOf(v).strip()); }
+        catch (NumberFormatException e) { throw new OoaException("CR.BAD_INPUT", "The most a file may hold is a number of MB, not '" + v + "'", "Give a whole number from 1 to " + MAX_MB + "."); }
+    }
+
     public Map<String, Object> saveBucket(User by, String id, Map<String, Object> b, String ip) {
         ctx.require(by, "data.manage", "define storage buckets");
         String n = name(b.get("name"), "bucket"), f = folder(b.get("folder"));
         requireFolder(by, Map.of("folder", f), "manage", "keep buckets there");
         String desc = b.get("description") == null ? null : String.valueOf(b.get("description")).trim();
         if (desc != null && desc.length() > 500) throw new OoaException("CR.BAD_INPUT", "The description is up to 500 characters");
-        int mb = b.get("max_mb") == null || String.valueOf(b.get("max_mb")).isBlank() ? DEFAULT_MB : (int) Double.parseDouble(String.valueOf(b.get("max_mb")));
+        int mb = b.get("max_mb") == null || String.valueOf(b.get("max_mb")).isBlank() ? DEFAULT_MB : megabytes(b.get("max_mb"));
         if (mb < 1 || mb > MAX_MB) throw new OoaException("CR.BAD_INPUT", "A file is up to between 1 and " + MAX_MB + " MB");
         if (db.one("SELECT id FROM buckets WHERE LOWER(name) = ? AND id <> ?", n.toLowerCase(Locale.ROOT), id == null ? "" : id) != null)
             throw new OoaException("CR.CONFLICT", "A bucket is already called '" + n + "'", "Choose another name, or open the one that has it.");
+        if (id == null || db.one("SELECT id FROM buckets WHERE id = ? AND folder = ?", id, f) == null) ctx.requireFolderExists(f);
         String bid = id == null ? id("bkt") : id;
         if (id == null) db.update("INSERT INTO buckets (id, name, folder, description, max_mb, created, created_by) VALUES (?,?,?,?,?,?,?)", bid, n, f, desc, mb, now(), by.username());
         else {
             Map<String, Object> old = db.one("SELECT id, name, folder FROM buckets WHERE id = ?", id);
             if (old == null) throw notFound("Bucket " + id);
             requireFolder(by, old, "manage", "change this bucket");
-            if (!String.valueOf(old.get("name")).equalsIgnoreCase(n)) refuseWhileUsed("bucket", (String) old.get("name"), "rename it");
+            if (!String.valueOf(old.get("name")).equalsIgnoreCase(n)) refuseWhileUsed(by, "bucket", (String) old.get("name"), "rename it");
             db.update("UPDATE buckets SET name = ?, folder = ?, description = ?, max_mb = ? WHERE id = ?", n, f, desc, mb, id);
         }
         ctx.audit(by.username(), id == null ? "data.bucket_create" : "data.bucket_update", "bucket", bid, Map.of("name", n, "folder", f), "ok", ip);
@@ -664,7 +711,7 @@ public final class DataStore {
         ctx.require(by, "data.manage", "define storage buckets");
         Map<String, Object> b = bucket(id);
         requireFolder(by, b, "manage", "delete this bucket");
-        refuseWhileUsed("bucket", (String) b.get("name"), "delete it");
+        refuseWhileUsed(by, "bucket", (String) b.get("name"), "delete it");
         long[] n = usage((String) b.get("id"));
         db.update("DELETE FROM buckets WHERE id = ?", b.get("id"));
         deleteTree(root.resolve((String) b.get("id")));

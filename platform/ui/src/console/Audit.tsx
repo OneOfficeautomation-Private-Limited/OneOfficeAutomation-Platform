@@ -30,7 +30,18 @@ export const AREAS: [string, string, string, string][] = [["auth.", "Sign-ins", 
   ["repo.", "Agent repository", "A", "#2f6fde"], ["lifecycle.", "Export and import", "A", "#2f6fde"], ["template.", "Templates", "A", "#2f6fde"], ["run.", "Runs", "R", "#0f766e"],
   ["device.", "Runner machines", "M", "#0e7490"], ["pool.", "Runner pools", "M", "#0e7490"], ["schedule.", "Schedules", "S", "#b45309"], ["trigger.", "Triggers", "S", "#b45309"],
   ["queue.", "Work queues", "Q", "#7c3aed"], ["dashboard.", "Dashboards", "D", "#0369a1"], ["alert.", "Alerts", "!", "#b91c1c"], ["settings.", "Settings", "Se", "#475569"],
-  ["license.", "Licenses", "L", "#475569"], ["apitask.", "Agent APIs", "P", "#1d4ed8"], ["apikey.", "API keys", "K", "#1d4ed8"], ["audit.", "Audit trail", "H", "#475569"]];
+  ["license.", "Licenses", "L", "#475569"], ["apitask.", "Agent APIs", "P", "#1d4ed8"], ["apikey.", "API keys", "K", "#1d4ed8"], ["audit.", "Audit trail", "H", "#475569"],
+  ["app.", "Apps", "Ap", "#1d4ed8"], ["data.", "Data store", "D", "#0e7490"], ["global.", "Shared values", "G", "#475569"], ["connection.", "Connections", "C", "#0e7490"],
+  ["outside_tool.", "Outside tools", "O", "#0e7490"], ["toolkit.", "Toolkits", "T", "#2f6fde"], ["idea.", "Ideas", "I", "#b45309"], ["skill.", "Skills", "Sk", "#7c3aed"],
+  ["knowledge.", "Knowledge bases", "K", "#7c3aed"], ["guardrails.", "Guardrails", "Gu", "#7c3aed"], ["ai.", "AI models", "AI", "#7c3aed"],
+  ["agent.", "AI agents", "AI", "#7c3aed"], ["chat.", "OneChat", "Ch", "#7c3aed"], ["onechat.", "OneChat", "Ch", "#7c3aed"], ["assistant.", "Assistants", "As", "#7c3aed"],
+  ["mcp.", "MCP server", "M", "#7c3aed"], ["docflow.", "Document Automation", "Da", "#0f766e"], ["workflow.", "Workflows", "W", "#0f766e"],
+  ["task.", "Tasks", "T", "#0f766e"], ["lock.", "Locks", "L", "#0f766e"], ["calendar.", "Calendars", "Ca", "#b45309"], ["run_as.", "Run as", "R", "#475569"],
+  ["policy.", "Policies", "P", "#475569"], ["events.", "Event subscriptions", "E", "#0369a1"], ["metrics.", "Metrics", "M", "#0369a1"],
+  ["mail_account.", "Mail accounts", "@", "#0e7490"], ["mail_rule.", "Mail rules", "@", "#0e7490"], ["mail.", "Mail", "@", "#0e7490"],
+  ["notification.", "Notifications", "N", "#b91c1c"], ["push.", "Phone notifications", "N", "#b91c1c"], ["scim.", "Directory sync", "U", "#1d4ed8"],
+  ["backup.", "Backups", "B", "#475569"], ["bot.", "Savings", "A", "#2f6fde"], ["feedback.", "Feedback", "F", "#475569"], ["tenant.", "Workspace", "W", "#475569"],
+  ["search.", "Search", "S", "#475569"]];
 /** What happened, in plain words; other actions fall back to their area and verb. */
 const WORDS: Record<string, string> = {
   "auth.login": "Signed in", "auth.logout": "Signed out", "auth.failed": "Sign-in refused", "user.create": "Created a user", "user.update": "Changed a user", "user.delete": "Deleted a user",
@@ -43,13 +54,20 @@ const WORDS: Record<string, string> = {
   "device.disable": "Switched off a runner", "device.enable": "Switched on a runner", "device.logs_request": "Asked a runner for its logs", "device.logs": "Sent its logs",
   "dashboard.save": "Saved a dashboard", "dashboard.delete": "Deleted a dashboard", "settings.update": "Changed settings", "license.install": "Installed a licence", "audit.export": "Exported audit records",
   "audit.checkpoint": "History checkpoint", "audit.purged": "Archived old records",
+  "app.create": "Created an app", "app.update": "Changed an app", "app.delete": "Deleted an app", "app.publish": "Published an app", "app.duplicate": "Copied an app", "app.act": "Used an app",
+  "app.discard_draft": "Discarded an app's draft", "app.restore": "Restored an app's version", "app.owner": "Changed an app's owner", "app.export": "Exported an app", "app.import": "Imported an app",
+  "chat.propose": "Asked in OneChat to start work", "onechat.propose": "Asked in OneChat to start work", "global.create": "Created a shared value", "global.set": "Changed a shared value",
+  "global.delete": "Deleted a shared value", "global.import": "Imported shared values", "connection.save": "Saved a connection", "connection.delete": "Deleted a connection", "connection.test": "Tested a connection",
+  "outside_tool.create": "Added an outside tool", "outside_tool.update": "Changed an outside tool", "outside_tool.delete": "Deleted an outside tool", "credential.save": "Changed a credential",
+  "user.import": "Imported users",
 };
 /** Detail names in plain words. */
 const DETAIL_NAMES: Record<string, string> = { bot: "Agent", version: "Version", mode: "How it ran", source: "Started by", device: "Runner", status: "Status", run: "Run",
   upto_seq: "Covers records up to", upto_hash: "Hash", widgets: "Widgets", name: "Name", shared_with: "Shared with", role: "Role" };
 const RESULTS: [string, string, string][] = [["ok", "Succeeded", "success"], ["failed", "Failed", "failed"], ["denied", "Refused", "failed"], ["not_found", "Not found", "pending"]];
 const areaOf = (action: string) => AREAS.find(([p]) => action.startsWith(p));
-export const wordsOf = (action: string) => WORDS[action] ?? ((areaOf(action)?.[1] ?? action.split(".")[0]) + ": " + action.split(".").slice(1).join(" ").replace(/_/g, " "));
+const sentence = (w: string) => (w.charAt(0).toUpperCase() + w.slice(1)).replace(/_/g, " ");
+export const wordsOf = (action: string) => WORDS[action] ?? ((areaOf(action)?.[1] ?? sentence(action.split(".")[0])) + ": " + action.split(".").slice(1).join(" ").replace(/_/g, " "));
 const resultOf = (r: string) => RESULTS.find(([k]) => k === r) ?? [r, r, "pending"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const hhmm = (t: string) => { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };

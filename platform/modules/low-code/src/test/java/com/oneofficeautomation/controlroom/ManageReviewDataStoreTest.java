@@ -41,6 +41,7 @@ class ManageReviewDataStoreTest {
 
     @Test @SuppressWarnings("unchecked")
     void peopleKeepToTheFoldersTheyMayUse() {
+        cr.folders.create(admin, "HR", "", null);
         Map<String, Object> pay = data.saveEntity(admin, null, Map.of("name", "Payroll", "folder", "HR", "fields", List.of(field("name", false))), null);
         Map<String, Object> bkt = data.saveBucket(admin, null, Map.of("name", "HR files", "folder", "HR"), null);
         data.saveRecord(admin, "Payroll", null, Map.of("data", Map.of("name", "Secret")), null);
@@ -67,6 +68,51 @@ class ManageReviewDataStoreTest {
         }
         data.deleteBucket(admin, (String) bkt.get("id"), null);
         data.deleteEntity(admin, (String) pay.get("id"), null);
+    }
+
+    @Test
+    void hiddenAgentsAreCountedNotNamed() {
+        Map<String, Object> e = data.saveEntity(admin, null, Map.of("name", "Parts", "fields", List.of(field("name", false))), null);
+        cr.checkin(admin, "Stock/Open.flow.json", usingEntity("parts_open", "Parts"), "v1", true, null);
+        cr.checkin(admin, "Closed/Hidden.flow.json", usingEntity("parts_hidden", "Parts"), "v1", true, null);
+        cr.folders.setPermissions(admin, "Closed", List.of(Map.of("principal", "user:admin", "access", "manage")), null);
+        Map<String, Object> u = data.entityUsedBy(cara, "Parts");
+        assertEquals(List.of("Stock/Open.flow.json"), u.get("agents"));
+        assertEquals(1, u.get("hidden"));
+        assertEquals(2, ((List<?>) data.entityUsedBy(admin, "Parts").get("agents")).size());
+        data.saveBucket(admin, null, Map.of("name", "Part files"), null);
+        assertEquals(0, data.bucketUsedBy(cara, "Part files").get("hidden"));
+        assertEquals("CR.IN_USE", assertThrows(OoaException.class, () -> data.deleteEntity(admin, (String) e.get("id"), null)).code());
+    }
+
+    @Test
+    void aSearchReadsTheValuesNotTheFieldNames() {
+        data.saveEntity(admin, null, Map.of("name", "Finds", "fields", List.of(field("code", false), field("note", false))), null);
+        data.saveRecord(admin, "Finds", null, Map.of("data", Map.of("code", "A-1", "note", "50% off")), null);
+        data.saveRecord(admin, "Finds", null, Map.of("data", Map.of("code", "B-2", "note", "mail me@example.com")), null);
+        Map<String, Integer> found = new LinkedHashMap<>();
+        for (String q : List.of("%", "@", "@@@", "code", "a-1", "mail example", "off", "")) found.put(q, (Integer) data.records(admin, "Finds", Map.of("q", q)).get("total"));
+        assertEquals(Map.of("%", 1, "@", 1, "@@@", 0, "code", 0, "a-1", 1, "mail example", 1, "off", 1, "", 2), found);
+        Map<String, Object> sorted = data.records(admin, "Finds", Map.of("q", "-", "sort", "code", "desc", "true", "limit", "1"));
+        assertEquals(2, sorted.get("total"));
+        assertEquals(1, ((List<?>) sorted.get("records")).size());
+    }
+
+    @Test
+    void aDryRunFindsRowsThatClashWithEachOther() {
+        data.saveEntity(admin, null, Map.of("name", "Codes", "fields", List.of(field("code", true))), null);
+        Map<String, Object> r = data.importRecords(admin, "Codes", Map.of("dry_run", true, "rows", List.of(Map.of("code", "X1"), Map.of("code", "x1"), Map.of("code", "X2"))), null);
+        List<?> rows = (List<?>) r.get("results");
+        assertEquals(List.of(true, false, true), rows.stream().map(x -> ((Map<?, ?>) x).get("ok")).toList());
+        assertTrue(String.valueOf(((Map<?, ?>) rows.get(1)).get("error")).contains("Row 1 of the file"));
+    }
+
+    @Test
+    void thingsAreKeptOnlyInFoldersThatExistAndASizeIsANumber() {
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> data.saveEntity(admin, null, Map.of("name", "Lost", "folder", "No/Such", "fields", List.of(field("name", false))), null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> data.saveBucket(admin, null, Map.of("name", "Lost", "folder", "No/Such"), null)).code());
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> data.saveBucket(admin, null, Map.of("name", "Big", "max_mb", "abc"), null)).code());
+        assertTrue(data.entities(admin).stream().noneMatch(x -> "Lost".equals(x.get("name"))));
     }
 
     @Test

@@ -141,6 +141,11 @@ public final class SharedData {
                 throw new OoaException("CR.CONFLICT", "A connection is already called '" + o.get("name") + "'", "Choose another name, or open the one that has it.");
         String desc = body.get("description") instanceof String d ? d.strip() : null;
         if (desc != null && desc.length() > 500) throw new OoaException("CR.BAD_INPUT", "The description is up to 500 characters", "Shorten the description.");
+        // as for model connections and outside tools: who names a secret, or sends it to another address, must use its vault folder
+        Map<?, ?> oldCreds = before != null && before.get("credentials") instanceof Map<?, ?> m ? m : Map.of(), oldValues = before != null && before.get("values") instanceof Map<?, ?> m ? m : Map.of();
+        boolean moved = ADDRESS_INPUTS.stream().anyMatch(k -> !Objects.equals(oldValues.get(k), values.get(k)));
+        for (var e : creds.entrySet())
+            if (moved || !Objects.equals(oldCreds.get(e.getKey()), e.getValue())) cr.connectionRules.requireKeyUse(by, (String) e.getValue(), name);
         String jv = JsonLite.write(values), jc = JsonLite.write(creds);
         if (jv.length() > MAX_VALUE || jc.length() > MAX_VALUE) throw new OoaException("CR.TOO_LARGE", "A connection's settings are at most 100000 characters", "Keep fewer or shorter settings.");
         db.tx(() -> {
@@ -180,8 +185,7 @@ public final class SharedData {
         if (before == null) throw new OoaException("CR.NOT_FOUND", "No saved connection '" + name + "'", "Check the connection's name in Manage > Connections.");
         List<String> agents = connectionUsers(name);
         if (!agents.isEmpty())
-            throw new OoaException("CR.IN_USE", "The connection " + name + " is used by " + agents.size() + " agent" + (agents.size() == 1 ? "" : "s") + ": " + String.join(", ", agents),
-                    "Choose another connection on those agents' steps first.", false, Map.of("used_by", agents));
+            throw inUse("The connection " + name + " is used", AgentRefs.seen(cr, by, agents), "Choose another connection on those agents' steps first.");
         db.tx(() -> {
             db.update("DELETE FROM connections WHERE name = ?", name);
             versions.keep("connection", name, before, before, "delete", by.username());
@@ -190,12 +194,17 @@ public final class SharedData {
         cr.audit.record(by.username(), "connection.delete", "connection", name, null, "ok", ip);
     }
 
+    /** The refusal to delete a thing agents use: those the person may see by name, the others counted. */
+    private static OoaException inUse(String what, AgentRefs.Seen s, String fix) {
+        return new OoaException("CR.IN_USE", what + " by " + s.total() + " agent" + (s.total() == 1 ? "" : "s") + ": " + s.words(AgentRefs.MAX), fix, false, Map.of("used_by", s.agents(), "hidden", s.hidden()));
+    }
+
     List<String> connectionUsers(String name) { return AgentRefs.agentsUsing(db, name, AgentRefs.named("connection", name)); }
 
     /** SD4: the agents that use a connection, for the delete prompt. */
     public Map<String, Object> connectionUsedBy(User by, String name) {
         cr.require(by, "globals.view", "view saved connections");
-        return Map.of("agents", connectionUsers(name));
+        return AgentRefs.seen(cr, by, connectionUsers(name)).toMap();
     }
 
     /**
@@ -319,6 +328,37 @@ public final class SharedData {
     }
 
     /**
+     * SD3: the team and personal values a change would remove ({personal or team, json}): those that do not fit a new
+     * type, and every personal value once people may not set their own. Refused with their number unless confirmed.
+     */
+    private List<String[]> checkDrop(String name, Map<String, Object> before, String type, Boolean changeable, boolean confirmed) {
+        List<String[]> drop = new ArrayList<>();
+        if (before == null) return drop;
+        boolean retyped = type != null && !type.equals(before.get("type")), closed = Boolean.FALSE.equals(changeable);
+        if (retyped || closed)
+            for (String[] sql : new String[][]{
+                    {"SELECT json_value FROM user_global_values WHERE name = ?", "personal"},
+                    {"SELECT json_value FROM team_global_values WHERE name = ?", "team"}})
+                for (Map<String, Object> v : db.query(sql[0], name)) {
+                    String json = (String) v.get("json_value");
+                    if (closed && sql[1].equals("personal")) { drop.add(new String[]{sql[1], json}); continue; }
+                    if (retyped) try { ControlRoom.typedGlobal(name, type, JsonLite.parse(json)); }
+                    catch (OoaException misfit) { drop.add(new String[]{sql[1], json}); }
+                }
+        if (drop.isEmpty() || confirmed) return drop;
+        long personal = drop.stream().filter(d -> d[0].equals("personal")).count(), team = drop.size() - personal;
+        String counts = (team > 0 ? team + " team value" + (team == 1 ? "" : "s") : "") + (team > 0 && personal > 0 ? " and " : "") + (personal > 0 ? personal + " personal value" + (personal == 1 ? "" : "s") : "");
+        throw new OoaException("CR.CONFIRM", closed && personal > 0 ? (retyped ? "Changing " + name + " to " + type + " and not" : "Not") + " letting people set their own value of " + name + " removes " + counts
+                : "Changing " + name + " to " + type + " removes " + counts + " that do not fit",
+                "Confirm to remove them, or keep the value as it was.", false, Map.of("team_values", team, "personal_values", personal));
+    }
+
+    /** A shared value is created or changed with a value: leaving it out would store nothing over it. */
+    static void requireValue(Map<String, Object> body) {
+        if (body.get("value") == null) throw new OoaException("CR.BAD_INPUT", "The shared value needs a value", "Send value: text, a number, true or false, a list or a record.");
+    }
+
+    /**
      * Sets a shared value. mode create refuses a name taken in any case (SD2); update refuses a missing one; upsert (the
      * API's PUT) creates or changes but refuses a name taken in another case (SD9). A type change that drops team or
      * personal values is refused unless confirmDrop (SD3), saying how many. description null keeps the one there.
@@ -336,21 +376,8 @@ public final class SharedData {
         String effective = type != null ? type : before == null ? "any" : (String) before.get("type");
         String json = JsonLite.write(ControlRoom.typedGlobal(name, effective, value));
         if (json.length() > MAX_VALUE) throw new OoaException("CR.TOO_LARGE", "A shared value is at most 100000 characters", "Keep shared values under 100,000 characters; put larger data in a file in the repository instead.");
-        // SD3: what a new type would drop, counted first
-        List<String[]> drop = new ArrayList<>();
-        if (type != null && before != null && !type.equals(before.get("type")))
-            for (String[] sql : new String[][]{
-                    {"SELECT json_value FROM user_global_values WHERE name = ?", "personal"},
-                    {"SELECT json_value FROM team_global_values WHERE name = ?", "team"}})
-                for (Map<String, Object> v : db.query(sql[0], name)) {
-                    try { ControlRoom.typedGlobal(name, type, JsonLite.parse((String) v.get("json_value"))); }
-                    catch (OoaException misfit) { drop.add(new String[]{sql[1], (String) v.get("json_value")}); }
-                }
+        List<String[]> drop = checkDrop(name, before, type, changeable, confirmDrop);
         long personal = drop.stream().filter(d -> d[0].equals("personal")).count(), team = drop.size() - personal;
-        if (!drop.isEmpty() && !confirmDrop)
-            throw new OoaException("CR.CONFIRM", "Changing " + name + " to " + type + " removes " + (team > 0 ? team + " team value" + (team == 1 ? "" : "s") : "")
-                    + (team > 0 && personal > 0 ? " and " : "") + (personal > 0 ? personal + " personal value" + (personal == 1 ? "" : "s") : "") + " that do not fit",
-                    "Confirm to remove them, or keep the type.", false, Map.of("team_values", team, "personal_values", personal));
         db.tx(() -> {
             if (db.update("UPDATE global_values SET json_value = ?, updated = ?, updated_by = ? WHERE name = ?", json, ControlRoom.now(), by.username(), name) == 0)
                 db.update("INSERT INTO global_values (name, json_value, updated, updated_by) VALUES (?,?,?,?)", name, json, ControlRoom.now(), by.username());
@@ -383,8 +410,7 @@ public final class SharedData {
         if (before == null) throw ControlRoom.notFound("Shared value " + name);
         List<String> agents = globalUsers(name);
         if (!agents.isEmpty())
-            throw new OoaException("CR.IN_USE", "$global." + name + " is read by " + agents.size() + " agent" + (agents.size() == 1 ? "" : "s") + ": " + String.join(", ", agents),
-                    "Take it out of those agents first.", false, Map.of("used_by", agents));
+            throw inUse("$global." + name + " is read", AgentRefs.seen(cr, by, agents), "Take it out of those agents first.");
         db.tx(() -> {
             db.update("DELETE FROM user_global_values WHERE name = ?", name);
             db.update("DELETE FROM team_global_values WHERE name = ?", name);
@@ -400,7 +426,7 @@ public final class SharedData {
 
     public Map<String, Object> globalUsedBy(User by, String name) {
         cr.require(by, "globals.view", "view shared values");
-        return Map.of("agents", globalUsers(name));
+        return AgentRefs.seen(cr, by, globalUsers(name)).toMap();
     }
 
     /** SD9: a shared value's team values, asked for when its dialog opens. */
@@ -458,11 +484,11 @@ public final class SharedData {
     /** SD9: every shared value as CSV: name, type, value (JSON for lists and records), changeable, description. */
     public String globalsCsv(User by) {
         cr.require(by, "globals.view", "view shared values");
-        StringBuilder sb = new StringBuilder(Platform.Csv.row(List.of("name", "type", "value", "changeable", "description"))).append("\r\n");
+        StringBuilder sb = new StringBuilder(Platform.Csv.row(List.of("name", "type", "value", "changeable", "description")));
         for (Map<String, Object> g : db.query("SELECT name, json_value, value_type, changeable, description FROM global_values ORDER BY name")) {
             Object v = JsonLite.parse((String) g.get("json_value"));
             sb.append(Platform.Csv.row(List.of((String) g.get("name"), g.get("value_type") == null ? "any" : (String) g.get("value_type"),
-                    v instanceof String s ? s : JsonLite.write(v), String.valueOf(Boolean.TRUE.equals(g.get("changeable"))), Objects.toString(g.get("description"), "")))).append("\r\n");
+                    asCell(v instanceof String s ? s : JsonLite.write(v)), String.valueOf(Boolean.TRUE.equals(g.get("changeable"))), asCell(Objects.toString(g.get("description"), "")))));
         }
         return sb.toString();
     }
@@ -481,6 +507,9 @@ public final class SharedData {
         if (rows.size() > 5001) throw new OoaException("CR.BAD_INPUT", "At most 5,000 rows at once", "Split the file.");
         List<Map<String, Object>> out = new ArrayList<>();
         int saved = 0, failed = 0;
+        Map<String, String> there = new HashMap<>();
+        for (Map<String, Object> g : db.query("SELECT name FROM global_values")) there.put(String.valueOf(g.get("name")).toLowerCase(Locale.ROOT), (String) g.get("name"));
+        Set<String> inFile = new HashSet<>();
         for (int i = 1; i < rows.size(); i++) {
             List<String> r = rows.get(i);
             if (r.stream().allMatch(String::isBlank)) continue;
@@ -489,15 +518,20 @@ public final class SharedData {
             line.put("row", i + 1);
             line.put("name", name);
             try {
-                String raw = cell(r, iValue);
+                String raw = fromCell(cell(r, iValue));
                 Object value = type != null && List.of("number", "boolean", "list", "record").contains(type) ? JsonLite.parse(raw) : raw;
-                if (type == null) { Map<String, Object> had = globalSnapshot(name); type = had == null ? "text" : (String) had.get("type"); }
+                if (type == null) { Map<String, Object> old = globalSnapshot(name); type = old == null ? "text" : (String) old.get("type"); }
                 ControlRoom.typedGlobal(name, type, value);
                 if (!name.matches("^[A-Za-z_][A-Za-z0-9_]{0,79}$")) throw new OoaException("CR.BAD_INPUT", "Shared value names use letters, digits and _ (not starting with a digit)", "Correct the name.");
-                line.put("action", globalSnapshot(name) == null ? "create" : "update");
+                if (!inFile.add(name.toLowerCase(Locale.ROOT))) throw new OoaException("CR.BAD_INPUT", name + " is in the file twice", "Keep one row for each shared value.");
+                String had = there.get(name.toLowerCase(Locale.ROOT));
+                if (had != null && !had.equals(name)) throw new OoaException("CR.CONFLICT", "A shared value is already called '" + had + "'", "Write the name as it is there, or choose another name.");
+                line.put("action", had == null ? "create" : "update");
+                Boolean ch = iCh < 0 || cell(r, iCh).isEmpty() ? null : Boolean.valueOf(cell(r, iCh).equalsIgnoreCase("true"));
+                if (Boolean.FALSE.equals(ch) && !cell(r, iCh).equalsIgnoreCase("false")) throw new OoaException("CR.BAD_INPUT", "changeable is true or false, not '" + cell(r, iCh) + "'", "Correct the row.");
+                checkDrop(name, globalSnapshot(name), type, ch, false);
                 if (apply) {
-                    Boolean ch = iCh < 0 || cell(r, iCh).isEmpty() ? null : Boolean.parseBoolean(cell(r, iCh));
-                    setGlobal(by, name, value, ch, type, iDesc < 0 ? null : cell(r, iDesc), false, "upsert", ip);
+                    setGlobal(by, name, value, ch, type, iDesc < 0 ? null : fromCell(cell(r, iDesc)), false, "upsert", ip);
                     saved++;
                 }
             } catch (RuntimeException e) {
@@ -513,6 +547,12 @@ public final class SharedData {
         if (apply) cr.audit.record(by.username(), "global.import", "global", null, Map.of("saved", saved, "errors", failed), failed == 0 ? "ok" : "partial", ip);
         return res;
     }
+
+    /** Text that itself starts with ' and then a formula character gets another ', so fromCell can tell the two apart. */
+    private static String asCell(String v) { return v.matches("(?s)'+[=+\\-@\t\r].*") ? "'" + v : v; }
+
+    /** The text of a cell as it was before an export put a ' in front of a formula character. */
+    private static String fromCell(String v) { return v.matches("(?s)'+[=+\\-@\t\r].*") ? v.substring(1) : v; }
 
     private static String cell(List<String> r, int i) { return i < r.size() ? r.get(i).strip() : ""; }
 }

@@ -122,7 +122,7 @@ describe("Shared values (SD2, SD3, SD4, SD5, SD9)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     const ask = await within(dialog).findByText(/removes 1 team value/);
     expect(ask).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Change the type and remove them" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save and remove them" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.body!.confirm_drop === true && c.body!.mode === "existing")).toBe(true));
   });
 

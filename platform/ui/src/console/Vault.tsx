@@ -328,11 +328,15 @@ export function Vault({ api, user, onNotice }: { api: CrApi; user: CrUser; onNot
 
 const KIND: Record<string, string> = { agent: "Agent", trigger: "Trigger", mail_account: "Mail account", model_connection: "Model connection", setting: "Setting", outside_tool: "Outside tool" };
 
+/** Where on the thing the credential is named, in words. */
+const FIELD: Record<string, string> = { steps: "Its steps", settings: "Its settings", secret_ref: "Password or secret", key_ref: "Key", token_ref: "Token", git_token_ref: "Git token" };
+const fieldWords = (f: string) => FIELD[f] ?? (f.charAt(0).toUpperCase() + f.slice(1)).replace(/_/g, " ");
+
 /** Where credentials are used: each use with what it is. */
 function UsesList({ uses }: { uses: VaultUse[] }) {
   if (!uses.length) return <p className="cc-none">Not used by any agent, trigger, mail account, model connection or outside tool.</p>;
   return <table className="cc-list-table" aria-label="Where used"><thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Field</th></tr></thead>
-    <tbody>{uses.map((u) => <tr key={u.kind + ":" + u.id} className="is-static"><td>{KIND[u.kind] ?? u.kind}</td><td>{u.name}</td><td className="ui-mono">{u.field}</td></tr>)}</tbody></table>;
+    <tbody>{uses.map((u) => <tr key={u.kind + ":" + u.id} className="is-static"><td>{KIND[u.kind] ?? u.kind}</td><td>{u.name}</td><td>{fieldWords(u.field)}</td></tr>)}</tbody></table>;
 }
 
 /**

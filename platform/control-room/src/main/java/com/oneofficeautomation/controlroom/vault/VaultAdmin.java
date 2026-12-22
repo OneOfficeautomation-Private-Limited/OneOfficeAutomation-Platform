@@ -200,9 +200,22 @@ public final class VaultAdmin {
 
     /**
      * Sets a credential's description, its user-provided attributes (each person stores their own value for those) and
-     * its owner (a person; only folder owners and managers can hand it over).
+     * its owner (a person; only folder owners and managers can hand it over). Everything is saved or, when any part is
+     * refused, nothing: a stored value is never lost to a change that was not made.
      */
     public List<String> saveCredential(User by, String locker, String name, Map<String, Object> b, String ip) {
+        Saved s;
+        synchronized (cr.vault) {   // the vault's lock before the database's, as a key rotation takes them
+            s = db.saveAll(() -> saveNow(by, locker, name, b, ip));
+        }
+        if (!s.changed().isEmpty()) VaultCare.tellOwner(cr, s.owner(), by, locker + "/" + name, "changed (" + String.join(", ", s.changed()) + ")");
+        return s.cleared();
+    }
+
+    /** What a credential save did: the attributes whose stored value went, who owned it, and what changed. */
+    private record Saved(List<String> cleared, String owner, Set<String> changed) {}
+
+    private Saved saveNow(User by, String locker, String name, Map<String, Object> b, String ip) {
         Map<String, Object> l = locker(locker);
         if (!cr.canChangeCredential(by, l, name)) throw denied("change this credential");
         if (!NAME.matcher(name == null ? "" : name).matches()) throw new OoaException("CR.BAD_INPUT", "Credential names use letters, digits, . _ -");
@@ -289,8 +302,7 @@ public final class VaultAdmin {
         det.put("changed", new ArrayList<>(b.keySet()).stream().filter(k -> !"values_now".equals(k)).toList());
         det.putAll(changes);
         cr.audit.record(by.username(), "credential.save", "credential", locker + "/" + name, det, "ok", ip);
-        if (!changes.isEmpty()) VaultCare.tellOwner(cr, (String) meta.get("owner"), by, locker + "/" + name, "changed (" + String.join(", ", changes.keySet()) + ")");
-        return cleared;
+        return new Saved(cleared, (String) meta.get("owner"), changes.keySet());
     }
 
     private static Map<String, Object> wasNow(Object was, Object now) {

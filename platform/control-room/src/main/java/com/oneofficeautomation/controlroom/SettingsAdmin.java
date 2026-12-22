@@ -158,7 +158,7 @@ public final class SettingsAdmin {
     /** Puts a setting back to its default ({"name", "default": true}) or to an earlier value ({"name", "value"}); guards apply. */
     public Map<String, Object> reset(User by, Map<String, Object> body, String ip) {
         cr.require(by, "settings.manage", "change settings");
-        String name = (String) body.get("name");
+        String name = body.get("name") == null ? null : String.valueOf(body.get("name"));
         if (name == null || !Platform.DEFAULTS.containsKey(name)) throw new OoaException("CR.BAD_INPUT", "Unknown setting '" + name + "'", "Give the setting's name, as Settings shows it under each field.");
         Map<String, Object> change = new LinkedHashMap<>();
         change.put(name, Boolean.TRUE.equals(body.get("default")) ? platform.defaultOf(name) : body.get("value"));

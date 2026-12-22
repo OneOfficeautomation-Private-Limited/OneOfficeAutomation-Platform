@@ -450,7 +450,7 @@ public final class People {
         boolean mayMail = mail && cr.mailer.configured();
         for (Map<String, Object> m : out) {
             String name = (String) m.get("username");
-            if (!passwords.containsKey(name)) continue;
+            if (!"ready".equals(m.get("status"))) continue;   // a refused line may repeat the name of one that was created
             m.put("status", "created");
             m.put("temporary_password", passwords.get(name));
             boolean mailed = mayMail && !String.valueOf(m.get("email")).isEmpty() && tell(name, "Your One CommandCenter account",

@@ -157,6 +157,7 @@ public final class OutsideTools {
             throw new OoaException("CR.BAD_INPUT", "The token is a vault reference: vault folder/credential/attribute", "Keep the token in the vault and give where it is.");
         String folder = text(b.get("folder")).isEmpty() ? "" : ctx.normalizeFolder(text(b.get("folder")));
         requireManage(u, folder);
+        if (before == null || !folder.equals(before.get("folder"))) ctx.requireFolderExists(folder);
         // CN3: the token goes to the entry's address on every run, so whoever names it or points it elsewhere must use its vault folder
         String urlBefore = before == null ? null : (String) before.get("url"), tokenBefore = before == null ? "" : text(before.get("token_ref"));
         boolean moved = before != null && !uri.toString().equals(urlBefore);
@@ -165,7 +166,7 @@ public final class OutsideTools {
             throw new OoaException("OUTSIDE.CONFIRM_ADDRESS", "The address changes from " + urlBefore + " to " + uri + ", and the entry's token will be sent there",
                     "Check the new address, then tick that you confirm the change and save again. Runs wait until the entry passes a new test.", false, Map.of("url_before", urlBefore, "url", uri.toString()));
         // CN8: agents and tool rules find the entry by its name
-        if (before != null && !name.equalsIgnoreCase(String.valueOf(before.get("name")))) refuseWhileUsed(String.valueOf(before.get("name")), "renamed");
+        if (before != null && !name.equalsIgnoreCase(String.valueOf(before.get("name")))) refuseWhileUsed(u, String.valueOf(before.get("name")), "renamed");
         List<String> tools = tools(b.get("tools"), "tools"), approval = tools(b.get("approval_tools"), "tools that need approval");
         String desc = text(b.get("description"));
         if (desc.length() > 2000) throw new OoaException("CR.BAD_INPUT", "The description is up to 2,000 characters");
@@ -201,13 +202,16 @@ public final class OutsideTools {
 
     /**
      * CN8: what names an entry: agents whose latest or production content names it (mcp:NAME, a2a:NAME, an AI agent step's
-     * outside_tools, an A2A step's outside_tool) and policies whose tool rules name it, as "agent PATH" and "policy NAME".
+     * outside_tools, an A2A step's outside_tool) and policies whose tool rules name it, as "agent PATH" and "policy NAME";
+     * agents of folders the person may not see are counted, not named.
      */
-    List<String> usedBy(String name) {
+    private List<String> usedByName(User u, String name) {
         String n = Pattern.quote(name);
         Pattern inAgent = Pattern.compile("(?i)\"(?:mcp|a2a):" + n + "\"|\"outside_tool\"\\s*:\\s*\"" + n + "\"|\"outside_tools\"\\s*:\\s*\\[[^\\]]*\"" + n + "\"");
         List<String> out = new ArrayList<>();
-        for (String path : ctx.agentsUsing(name.toLowerCase(Locale.ROOT), inAgent)) out.add("agent " + path);
+        var seen = ctx.agentsSeen(u, ctx.agentsUsing(name.toLowerCase(Locale.ROOT), inAgent));
+        for (String path : seen.agents()) out.add("agent " + path);
+        if (seen.hidden() > 0) out.add(com.oneofficeautomation.controlroom.AgentRefs.hiddenWords(seen.hidden()));
         Pattern inRule = Pattern.compile("(?i)\"(?:mcp|a2a):" + n + "\"");
         for (Map<String, Object> p : ctx.db().query("SELECT name, rules FROM policies WHERE LOWER(rules) LIKE ? ORDER BY name", "%" + name.toLowerCase(Locale.ROOT) + "%"))
             if (inRule.matcher(String.valueOf(p.get("rules"))).find()) out.add("policy " + p.get("name"));
@@ -218,11 +222,11 @@ public final class OutsideTools {
     public List<String> usedBy(User u, String id) {
         Map<String, Object> r = row(id);
         if (!ctx.atLeast(ctx.folderAccess(u.username(), u.role(), (String) r.get("folder"), ctx.folderEntries()), "view")) throw ModuleContext.notFound("Outside tool");
-        return usedBy(String.valueOf(r.get("name")));
+        return usedByName(u, String.valueOf(r.get("name")));
     }
 
-    private void refuseWhileUsed(String name, String what) {
-        List<String> users = usedBy(name);
+    private void refuseWhileUsed(User u, String name, String what) {
+        List<String> users = usedByName(u, name);
         if (!users.isEmpty()) throw new OoaException("CR.IN_USE", "The outside tool " + name + " cannot be " + what + " while it is used by " + String.join(", ", users),
                 "Take it out of those agents and tool rules first; they find it by its name.", false, Map.of("used_by", users));
     }
@@ -250,7 +254,7 @@ public final class OutsideTools {
     public void delete(User u, String id, String ip) {
         Map<String, Object> r = row(id);
         requireManage(u, (String) r.get("folder"));
-        refuseWhileUsed(String.valueOf(r.get("name")), "deleted");
+        refuseWhileUsed(u, String.valueOf(r.get("name")), "deleted");
         ctx.db().update("DELETE FROM outside_tools WHERE id = ?", id);
         ctx.audit(u.username(), "outside_tool.delete", "outside_tool", id, Map.of("name", r.get("name"), "folder", r.get("folder")), "ok", ip);
     }

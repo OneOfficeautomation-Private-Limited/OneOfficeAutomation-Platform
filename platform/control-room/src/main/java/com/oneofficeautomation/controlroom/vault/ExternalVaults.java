@@ -118,6 +118,13 @@ public final class ExternalVaults {
         return m;
     }
 
+    /** Why a vault gave no answer, in words: a refused connection has no message of its own. */
+    static String why(java.io.IOException e) {
+        if (e.getMessage() != null && !e.getMessage().isBlank()) return e.getMessage();
+        for (Throwable t = e; t != null; t = t.getCause()) if (t instanceof java.nio.channels.UnresolvedAddressException || t instanceof java.net.UnknownHostException) return "its host name was not found";
+        return e instanceof java.net.ConnectException ? "the connection was refused" : "the connection was closed";
+    }
+
     /** Reads one value. authSecret is the decrypted sign-in secret for the external vault (may be null for CyberArk). */
     public String read(Map<String, Object> cfg, String authSecret, String name, String attribute) {
         String p = String.valueOf(cfg.get("provider"));
@@ -135,7 +142,7 @@ public final class ExternalVaults {
         } catch (OoaException e) {
             throw e;
         } catch (java.io.IOException e) {
-            throw new OoaException("VAULT.EXTERNAL_UNREACHABLE", "The external vault did not answer: " + e.getMessage(), "Check the vault URL and network access from One CommandCenter.", true, null);
+            throw new OoaException("VAULT.EXTERNAL_UNREACHABLE", "The external vault did not answer: " + why(e), "Check the vault URL and network access from One CommandCenter.", true, null);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new OoaException("VAULT.EXTERNAL_UNREACHABLE", "Interrupted while reading the external vault", "Try again; if it keeps happening, an administrator can look in the server log.");
