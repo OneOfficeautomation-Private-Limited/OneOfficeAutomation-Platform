@@ -147,6 +147,12 @@ public interface ModuleContext {
     Map<String, Object> startRun(String requestedBy, String role, String path, String deviceId, String poolId, Map<String, Object> inputs,
                                  String source, String ip, int priority, String callbackUrl, String runAs, String mode);
 
+    /**
+     * Refuses (CR.FORBIDDEN) unless this person may run agents as the other one: themselves, someone who let them, or
+     * anyone for people with users.manage. Ask it before work that person will own starts with the other's permissions.
+     */
+    void requireRunAs(User by, String username);
+
     /** A run of the calling runner (a device), refused when it is not that runner's. */
     Map<String, Object> runOfDevice(Map<String, Object> device, String runId);
 

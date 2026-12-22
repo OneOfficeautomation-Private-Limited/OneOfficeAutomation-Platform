@@ -179,6 +179,8 @@ public final class Modules {
             return u == null ? null : new User((String) u.get("id"), (String) u.get("username"), (String) u.get("role"), (String) u.get("display_name"), false, false, false);
         }
 
+        public void requireRunAs(User by, String username) { cr.runAsGrants.require(by.username(), by.role(), username); }
+
         public boolean can(User u, String permission) { return cr.can(u, permission); }
         public void require(User u, String permission, String what) { cr.require(u, permission, what); }
 

@@ -36,6 +36,9 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const going = (r: WorkflowRun) => r.status === "running" || r.status === "waiting";
 const PILL: Record<string, string> = { running: "active", waiting: "pending", completed: "success", failed: "failed", cancelled: "stopped" };
 const who = (w?: string | null) => (w ?? "").split(",").map((x) => x.trim().replace(/^(user|role|perm):/, "")).filter(Boolean).join(", ");
+/** What a run waits on, in words: people by name, a time as a local time, an agent's run without its id. */
+const waitsOn = (r: WorkflowRun) => r.waiting_kind === "agent" ? "its agent's run"
+  : r.waiting_kind === "time" && r.waiting_on ? "until " + when(r.waiting_on.replace(/^until /, "")) : who(r.waiting_on);
 const why = (r: WorkflowRun) => r.error ? (r.error.code ? r.error.code + ": " : "") + (r.error.message ?? "") : "";
 const plural = (n: number, one: string, many: string) => n + " " + (n === 1 ? one : many);
 
@@ -156,7 +159,7 @@ export function Workflows({ api, user, onNotice }: { api: CrApi; user: CrUser; o
     // the runs selected, else every run that matches (up to 500), not only this page
     const rows = chosen.length ? chosen : await api.workflowRunsPage({ ...params, offset: "0", limit: "500" }).then((d) => d.runs, (e) => { setError(message(e)); return [] as WorkflowRun[]; });
     const head = ["Run id", "Reference", "Workflow", "Version", "Status", "Step", "Waiting on", "Due", "Started by", "Start time", "End time", "Error"];
-    const lines = rows.map((r) => [r.id, r.reference ?? "", flowName(r.path), String(r.version), STATUS[r.status] ?? r.status, r.stage_name ?? r.stage ?? "", who(r.waiting_on),
+    const lines = rows.map((r) => [r.id, r.reference ?? "", flowName(r.path), String(r.version), STATUS[r.status] ?? r.status, r.stage_name ?? r.stage ?? "", waitsOn(r),
       r.due ?? "", r.started_by ?? "", r.created, r.finished ?? "", why(r) || (r.clock_error ?? "")]);
     const text = [head, ...lines].map((l) => l.map(csvCell).join(",")).join("\n");
     const a = document.createElement("a");
@@ -240,7 +243,7 @@ export function Workflows({ api, user, onNotice }: { api: CrApi; user: CrUser; o
                 <td className="ui-mono">{r.reference ?? <span className="cc-none">–</span>}</td>
                 <td><span className="cc-aico is-workflow" aria-hidden="true">W</span><strong>{flowName(r.path)}</strong> <span className="cc-none">v{r.version}</span></td>
                 <td>{r.stage_name ?? r.stage ?? <span className="cc-none">–</span>}</td>
-                {progress ? <><td>{r.waiting_on ? who(r.waiting_on) : <span className="cc-none">–</span>}</td><td>{when(r.created)}</td>
+                {progress ? <><td>{r.waiting_on ? waitsOn(r) : <span className="cc-none">–</span>}</td><td>{when(r.created)}</td>
                   <td>{r.due ? (r.late ? <span className="cc-pill is-failed" title={"Due " + when(r.due)}><span className="cc-pill-dot" />Late</span> : when(r.due)) : <span className="cc-none">–</span>}</td></>
                   : <><td>{r.started_by ?? ""}</td><td>{when(r.created)}</td><td>{when(r.finished)}</td>
                     <td>{why(r) ? <span className="cc-run-why" title={why(r)}>{why(r)}</span> : <span className="cc-none">–</span>}</td></>}
@@ -356,7 +359,7 @@ function RunView({ api, id, onClose, onNotice, onOpen }: { api: CrApi; id: strin
     const st = states[s.id] ?? "todo";
     const tasks = (r.tasks ?? []).filter((t) => t.stage === s.id && (t.status === "open" || t.status === "claimed"));
     const branchRun = (r.children ?? []).find((c) => c.stage === s.id && going(c));
-    const whoHas = st === "now" ? who(tasks.map((t) => t.claimed_by ?? t.assignee).join(",")) || who(branchRun?.waiting_on) || (s.id === r.stage ? who(r.waiting_on) : "") : "";
+    const whoHas = st === "now" ? who(tasks.map((t) => t.claimed_by ?? t.assignee).join(",")) || (branchRun ? waitsOn(branchRun) : "") || (s.id === r.stage ? waitsOn(r) : "") : "";
     const state = ({ done: "done", now: r.late && s.id === r.stage ? "now · late" : "now", failed: "failed here", todo: "to come", skipped: "skipped" } as Record<StepState, string>)[st];
     return <li key={s.id} className={"cc-wf-step is-" + st}>
       <span className="cc-wf-dot" aria-hidden="true">{st === "done" ? "✓" : st === "failed" ? "!" : st === "skipped" ? "–" : n}</span>
@@ -377,7 +380,7 @@ function RunView({ api, id, onClose, onNotice, onOpen }: { api: CrApi; id: strin
       <dl className="cc-facts cc-facts-wide">
         <dt>Workflow</dt><dd>{flowName(r.path)} v{r.version}</dd>
         {r.reference && <><dt>Reference</dt><dd>{r.reference}</dd></>}
-        <dt>Status</dt><dd>{STATUS[r.status] ?? r.status}{r.stage_name ? " · " + r.stage_name : ""}{r.waiting_on ? " · waiting on " + who(r.waiting_on) : ""}</dd>
+        <dt>Status</dt><dd>{STATUS[r.status] ?? r.status}{r.stage_name ? " · " + r.stage_name : ""}{r.waiting_on ? " · waiting on " + waitsOn(r) : ""}</dd>
         {r.due && <><dt>Due</dt><dd className={r.late ? "cc-err" : undefined}>{when(r.due)}{r.late ? " (late)" : ""}</dd></>}
         <dt>Started</dt><dd>{when(r.created)}{r.started_by ? " by " + r.started_by : ""}</dd>
         {r.finished && <><dt>Finished</dt><dd>{when(r.finished)}</dd></>}
@@ -424,7 +427,7 @@ function RunView({ api, id, onClose, onNotice, onOpen }: { api: CrApi; id: strin
       {act === "restart" && withReason("Restart", "Why start the run again?", "A new run of the workflow's live version starts with the data this run began with, and the same reference.",
         "Restart", "primary", (w) => api.restartWorkflow(r.id, w).then((x) => { done("Started again as run " + x.id + "."); onOpen(x.id); }))}
     </>, <>
-      {openTasks.length > 0 && <a className="ui-btn ui-btn-secondary cc-btn-link" href="#/inbox">Open its task in the Task inbox</a>}
+      {openTasks.length > 0 && <a className="ui-btn ui-btn-secondary cc-btn-link" href="#/inbox">Open its task</a>}
       {operator && going(r) && !act && <>
         {forPeople && <Button kind="secondary" onClick={() => api.remindWorkflow(r.id).then((x) => done("Reminded the people with " + x.tasks + " open task(s)."), fail)}>Remind</Button>}
         {forPeople && <Button kind="secondary" onClick={() => setAct("reassign")}>Reassign…</Button>}

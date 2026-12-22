@@ -321,13 +321,22 @@ public final class EnvironmentLocks {
         return out;
     }
 
+    /** A whole number from 1 to max; null when not given. */
+    private static Integer whole(Object v, long max, String what) {
+        if (v == null || String.valueOf(v).isBlank()) return null;
+        long n;
+        try { n = Long.parseLong(String.valueOf(v).trim().replaceAll("\\.0$", "")); } catch (NumberFormatException e) { n = -1; }
+        if (n < 1 || n > max) throw new OoaException("CR.BAD_INPUT", what + ": a whole number from 1 to " + max);
+        return (int) n;
+    }
+
     /** Run review R29: defines a lock: how many runs hold it at once (1 to 100), its default lease and how long a run waits for it. */
     public Map<String, Object> define(User by, Map<String, Object> b, String ip) {
         cr.require(by, "locks.manage", "define environment locks");
         String name = name(b.get("name"));
-        Integer cap = b.get("capacity") == null || String.valueOf(b.get("capacity")).isBlank() ? null : (int) Math.max(1, Math.min(100, Long.parseLong(String.valueOf(b.get("capacity")).replaceAll("\\.0$", ""))));
+        Integer cap = whole(b.get("capacity"), 100, "Runs that hold the lock at once");
         Integer lease = b.get("default_lease") == null || String.valueOf(b.get("default_lease")).isBlank() ? null : lease(b.get("default_lease"));
-        Integer wait = b.get("wait_limit") == null || String.valueOf(b.get("wait_limit")).isBlank() ? null : (int) Math.max(1, Math.min(MAX_LEASE, Long.parseLong(String.valueOf(b.get("wait_limit")).replaceAll("\\.0$", ""))));
+        Integer wait = whole(b.get("wait_limit"), MAX_LEASE, "Seconds a run waits for the lock");
         String desc = b.get("description") instanceof String s && !s.isBlank() ? (s.length() > 500 ? s.substring(0, 500) : s) : null;
         // a lock in use keeps its places: changing how many runs hold it waits until no run holds it
         int heldNow = (int) cr.count("SELECT COUNT(*) AS n FROM environment_locks WHERE lock_key = ? OR lock_key LIKE ?", key(name), key(name) + "#%");

@@ -277,7 +277,7 @@ export type WorkQueue = { id: string; name: string; description?: string | null;
 export type WorkItem = { id: string; reference?: string | null; status: string; attempts: number; priority: number; created?: string; finished?: string | null; defer_until?: string | null;
   data: unknown; result?: unknown; error?: unknown; run_id?: string | null; tags?: string[]; error_kind?: "business" | "system" | null;
   /** Run review Q4/Q5: the runner that worked it, and the queue a dead-letter item came from. */
-  device_id?: string | null; moved_from?: string | null;
+  device_id?: string | null; device_name?: string | null; moved_from?: string | null;
   /** Run review Q9/Q10: who last changed it, when, and its deadline. */
   updated?: string | null; updated_by?: string | null; deadline?: string | null;
   /** Run review Q13: why it failed or was deferred. */ reason?: string | null };

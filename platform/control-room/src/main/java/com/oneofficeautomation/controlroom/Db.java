@@ -160,9 +160,44 @@ public final class Db implements AutoCloseable {
         }
     }
 
+    /** Records to write once the change is saved (see {@link #saveAll}); null outside it. */
+    private final ThreadLocal<List<Runnable>> afterSave = new ThreadLocal<>();
+
+    /**
+     * Saves everything the work writes, or nothing when any of it is refused, so a refused form never leaves half of
+     * itself behind. Audit records of the work are written after the commit: the audit has a lock of its own, which must
+     * not wait for a transaction that is still open.
+     */
+    public <T> T saveAll(Work<T> work) {
+        if (afterSave.get() != null) { try { return work.run(); } catch (SQLException e) { throw dbError(e); } }
+        List<Runnable> later = new ArrayList<>();
+        T r;
+        afterSave.set(later);
+        try { r = tx(work); } finally { afterSave.remove(); }
+        for (Runnable l : later) l.run();
+        return r;
+    }
+
+    /** Keeps this for after the commit when a saveAll is going on (true); false: do it now. */
+    boolean afterSave(Runnable r) {
+        List<Runnable> later = afterSave.get();
+        return later != null && later.add(r);
+    }
+
     private static OoaException dbError(SQLException e) {
         String state = e.getSQLState() == null ? "" : e.getSQLState();
-        if (state.startsWith("23")) return new OoaException("CR.CONFLICT", "The change conflicts with existing data: " + e.getMessage().split("\n")[0], "Refresh and try again.");
+        int no = e.getErrorCode();   // SQL Server tells these apart by its error number only
+        String detail = e.getMessage() == null ? "" : e.getMessage().split("\n")[0];
+        // the person gets plain words; the database's own text (its tables, constraints and SQL) goes to the server log
+        if (state.startsWith("23")) {
+            System.err.println("Database refused a change: " + detail);
+            return new OoaException("CR.CONFLICT", state.equals("23505") || no == 2627 || no == 2601 ? "Something with the same name or id already exists" : "The change conflicts with existing data",
+                    "Refresh and try again, or use another name.");
+        }
+        if (state.equals("22001") || no == 2628 || no == 8152) {
+            System.err.println("Database refused a change: " + detail);
+            return new OoaException("CR.BAD_INPUT", "Some of the text is too long to save", "Shorten the name, description or other long text, then save again.");
+        }
         return new OoaException("CR.DB_ERROR", "Database error: " + e.getMessage().split("\n")[0], "Check that the database is running and reachable; the server log has the full error.");
     }
 

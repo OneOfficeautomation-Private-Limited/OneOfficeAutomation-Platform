@@ -228,9 +228,26 @@ public final class ControlRoomServer {
             // a server the request reached out to (a mail server, a web address) failed before any answer: still an answer,
             // never a dropped connection. Once the answer had started, the client itself went away: nothing to say.
             if (ex.getResponseCode() == -1) internalError(ex, e);
+        } catch (ClassCastException | NumberFormatException e) {
+            if (!badValue(ex, e)) internalError(ex, e);
         } catch (RuntimeException | Error e) {
             internalError(ex, e);
         } finally { ex.close(); }
+    }
+
+    /**
+     * A value of the wrong kind in a request (a number where text belongs, text where a list belongs) fails where the
+     * routes read the request, so it is the caller's to correct. The same failure further in is ours: false.
+     */
+    private boolean badValue(HttpExchange ex, RuntimeException e) throws IOException {
+        for (StackTraceElement f : e.getStackTrace()) {
+            if (f.getClassName().startsWith("java.") || f.getClassName().startsWith("jdk.")) continue;
+            if (!f.getClassName().startsWith(ControlRoomServer.class.getName()) || ex.getResponseCode() != -1) return false;
+            sendJson(ex, 400, Map.of("error", Map.of("code", "CR.BAD_INPUT", "message", "A value in the request is of the wrong kind, such as text where a number or a list belongs",
+                    "suggestedFix", "Check the values sent against the API reference, then try again.")));
+            return true;
+        }
+        return false;
     }
 
     /** Any failure still gets an answer, so a client never sees a dropped connection. */
@@ -843,8 +860,8 @@ public final class ControlRoomServer {
             case "pools" -> {
                 if (m.equals("GET") && seg.length == 1) sendJson(ex, 200, Map.of("pools", cr.platform.pools(u)));
                 else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.platform.pools(u).stream().filter(p0 -> seg[1].equals(p0.get("id"))).findFirst().orElseThrow(() -> ControlRoom.notFound("Runner pool")));
-                else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex)); Map<String, Object> saved = cr.platform.savePool(u, null, (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip); cr.platform.poolOptions(u, (String) saved.get("id"), b); sendJson(ex, 200, saved); }
-                else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex)); Map<String, Object> saved = cr.platform.savePool(u, seg[1], (String) b.get("name"), (String) b.get("description"), b.get("devices"), b.get("owners"), b.get("consumers"), ip); cr.platform.poolOptions(u, (String) saved.get("id"), b); sendJson(ex, 200, saved); }
+                else if (m.equals("POST") && seg.length == 1) sendJson(ex, 200, cr.platform.savePool(u, null, map(body(ex)), ip));
+                else if (m.equals("PUT") && seg.length == 2) sendJson(ex, 200, cr.platform.savePool(u, seg[1], map(body(ex)), ip));
                 else if (m.equals("DELETE") && seg.length == 2) { cr.platform.deletePool(u, seg[1], ip); sendJson(ex, 200, Map.of("ok", true)); }
                 // a pool's auto-scaling (the runner-management module's route pool-scaling/{pool})
                 else if (seg.length == 3 && seg[2].equals("scaling") && cr.modules.userRoutes.get("pool-scaling") instanceof ModuleContext.UserRoute ps) ps.handle(ex, u, m, seg[1], ip);
@@ -1151,7 +1168,7 @@ public final class ControlRoomServer {
                     if (b.get("run_as_users") instanceof List || b.get("device_ids") instanceof List) { sendJson(ex, 200, cr.deploy(u, b, ip)); return; }
                     sendJson(ex, 200, cr.startRun(u.username(), u.role(), (String) b.get("bot_path"), (String) b.get("device_id"), (String) b.get("pool_id"),
                             (Map<String, Object>) b.getOrDefault("inputs", Map.of()), b.get("source") instanceof String src && src.equals("api") ? "api" : "manual", ip,
-                            b.get("priority") instanceof Number pr ? pr.intValue() : 0, (String) b.get("callback_url"), (String) b.get("run_as"), (String) b.get("mode"), b.get("run_window")));
+                            cr.runPriority(u, b.get("priority")), (String) b.get("callback_url"), (String) b.get("run_as"), (String) b.get("mode"), b.get("run_window")));
                 } else if (m.equals("GET") && seg.length == 2) sendJson(ex, 200, cr.run(u, seg[1], Long.parseLong(q.getOrDefault("after", "0"))));
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("rerun")) sendJson(ex, 200, cr.rerun(u, seg[1], ip));
                 else if (m.equals("POST") && seg.length == 3) { cr.control(u, seg[1], seg[2], ip); sendJson(ex, 200, Map.of("ok", true)); }
@@ -1168,7 +1185,7 @@ public final class ControlRoomServer {
                     Map<String, String> tq = query(ex);
                     int d = 1;
                     try { if (tq.get("days") != null) d = Integer.parseInt(tq.get("days").trim()); } catch (NumberFormatException ignored) { /* one day */ }
-                    sendJson(ex, 200, cr.scheduleTimeline(u, ControlRoom.instantOr(tq.get("from")), d));
+                    sendJson(ex, 200, cr.scheduleTimeline(u, ControlRoom.instant(tq.get("from"), false), d));
                 }
                 else if (m.equals("POST") && route.equals("schedules/preview")) sendJson(ex, 200, cr.previewSchedule(u, map(body(ex))));
                 // 29 Nov 2026: overlaps with other schedules on the same runner or pool, and a schedule's history

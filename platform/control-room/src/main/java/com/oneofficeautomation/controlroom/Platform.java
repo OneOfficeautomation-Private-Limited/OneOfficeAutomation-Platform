@@ -819,6 +819,7 @@ public final class Platform {
         if (!manager && (isNew || !csv(old.get("owners")).contains(by.username()))) throw denied("manage runner pools");
         if (!manager && owners != null && !new HashSet<>(csv(owners)).equals(new HashSet<>(csv(old.get("owners"))))) throw denied("choose the owners of a runner pool");
         if (name == null || name.isBlank() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Pool names have 1 to 120 characters");
+        if (db.one("SELECT id FROM device_pools WHERE name = ? AND id <> ?", name.trim(), isNew ? "" : poolId) != null) throw new OoaException("CR.CONFLICT", "There is already a runner pool named " + name.trim(), "Give this pool another name.");
         List<String> ids = csv(devices);
         for (String d : ids) if (db.one("SELECT id FROM devices WHERE id = ?", d) == null) throw notFound("Runner " + d);
         if (owners != null) for (String o : csv(owners)) if (db.one("SELECT id FROM users WHERE username = ?", o) == null) throw notFound("User " + o);
@@ -895,6 +896,15 @@ public final class Platform {
      * The least busy online runner of a pool that takes work; with a runtime range (the agent's requires.runtime), only
      * runners whose version meets it.
      */
+    /** Creates or changes a runner pool with its options, all or nothing. */
+    public Map<String, Object> savePool(User by, String poolId, Map<String, Object> b, String ip) {
+        return db.saveAll(() -> {
+            Map<String, Object> saved = savePool(by, poolId, b.get("name") instanceof String n ? n : null, b.get("description") instanceof String d ? d : null, b.get("devices"), b.get("owners"), b.get("consumers"), ip);
+            poolOptions(by, (String) saved.get("id"), b);
+            return saved;
+        });
+    }
+
     /** Run review R19: when no runner is free (wait or fail) and how work is shared (least_busy or in_order); only keys given change. */
     public void poolOptions(User by, String poolId, Map<String, Object> b) {
         if (poolId == null) return;
@@ -1228,21 +1238,24 @@ public final class Platform {
         return c;
     }
 
-    @SuppressWarnings("unchecked")
-    public Map<String, Object> saveQueue(User by, String queueId, Map<String, Object> q, String ip) {
+    public Map<String, Object> saveQueue(User by, String queueId, Map<String, Object> q, String ip) { return db.saveAll(() -> saveQueueNow(by, queueId, q, ip)); }
+
+    private Map<String, Object> saveQueueNow(User by, String queueId, Map<String, Object> q, String ip) {
         cr.require(by, "queues.manage", "manage work queues");
         if (queueId != null && !queueId.isBlank()) requireQueue(by, queueId, "manage", "change this work queue");
         String model = q.get("model_id") instanceof String ms && !ms.isBlank() ? ms : null;
         if (model != null && db.one("SELECT id FROM work_item_models WHERE id = ?", model) == null) throw notFound("Work item model");
         String name = String.valueOf(q.getOrDefault("name", "")).trim();
         if (name.isEmpty() || name.length() > 120) throw new OoaException("CR.BAD_INPUT", "Queue names have 1 to 120 characters");
+        if (db.one("SELECT id FROM queues WHERE name = ? AND id <> ?", name, queueId == null ? "" : queueId) != null) throw new OoaException("CR.CONFLICT", "There is already a work queue named " + name, "Give this queue another name.");
+        if (q.get("description") instanceof String d0 && d0.length() > 1000) throw new OoaException("CR.BAD_INPUT", "A description has at most 1,000 characters");
         String bot = (String) q.get("bot_path");
         if (bot != null && !bot.isBlank()) cr.content(bot, "production");
         String pool = (String) q.get("pool_id");
         if (pool != null && !pool.isBlank() && db.one("SELECT id FROM device_pools WHERE id = ?", pool) == null) throw notFound("Runner pool");
-        int attempts = q.get("max_attempts") instanceof Number n ? n.intValue() : 1;
+        int attempts = q.get("max_attempts") == null || String.valueOf(q.get("max_attempts")).isBlank() ? 1 : cr0(smallInt(q.get("max_attempts"), 0, 10, "Attempts"));
         if (attempts < 1 || attempts > 10) throw new OoaException("CR.BAD_INPUT", "Attempts must be between 1 and 10");
-        Integer sla = q.get("sla_minutes") instanceof Number n && n.intValue() > 0 ? n.intValue() : null;
+        Integer sla = smallInt(q.get("sla_minutes"), 0, 525_600, "Minutes to finish an item");
         String qid = queueId == null || queueId.isBlank() ? id("queue") : queueId;
         if (queueId == null || queueId.isBlank())
             db.update("INSERT INTO queues (id, name, description, bot_path, pool_id, sla_minutes, max_attempts, processing, run_as, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -1300,6 +1313,8 @@ public final class Platform {
     }
 
     static List<String> reasons(Object stored) { return stored == null ? List.of() : Arrays.stream(String.valueOf(stored).split("\n")).filter(x -> !x.isBlank()).toList(); }
+
+    private static int cr0(Integer n) { return n == null ? 0 : n; }
 
     private static Integer smallInt(Object v, int min, int max, String what) {
         if (v == null || String.valueOf(v).isBlank()) return null;
@@ -1371,6 +1386,7 @@ public final class Platform {
                 Map<String, Object> item = new LinkedHashMap<>((Map<String, Object>) m);
                 Object ref = item.remove("_reference");
                 Object pr = item.remove("_priority");
+                if (pr != null && !(pr instanceof Number)) throw new OoaException("CR.BAD_INPUT", "Item " + row + ": the priority is a number", "Give a whole number, such as 5; higher goes first.");
                 Instant deadline = deadlineOf(item.remove("_deadline"));   // run review Q10
                 List<String> tags = QueueTools.tags(item.remove("_tags"));
                 String ifExists = QueueTools.ifExists(item.remove("_if_exists"));
@@ -1788,6 +1804,7 @@ public final class Platform {
         if (i == null) throw notFound("Work item");
         Map<String, Object> m = queueTools.view(i);
         m.put("data", JsonLite.parse((String) m.get("data")));
+        if (i.get("device_id") != null && db.one("SELECT name FROM devices WHERE id = ?", i.get("device_id")) instanceof Map<String, Object> dev) m.put("device_name", dev.get("name"));
         if (i.get("result") != null) m.put("result", JsonLite.parse((String) i.get("result")));
         if (i.get("error") != null) m.put("error", JsonLite.parse((String) i.get("error")));
         return m;
