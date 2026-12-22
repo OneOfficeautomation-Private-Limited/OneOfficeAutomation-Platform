@@ -1421,9 +1421,10 @@ public final class ControlRoom {
      */
     public Map<String, Object> createRegistrationKey(User by, int hours, boolean temporary, String ip) {
         require(by, "devices.manage", "register runners");
+        if (hours < 1 || hours > 168) throw new OoaException("CR.BAD_INPUT", "A registration key works for 1 to 168 hours", "Give a whole number of hours, such as 24.");
         String key = "ooareg_" + Security.token(24);
         db.update("INSERT INTO registration_keys (key_hash, created_by, created, expires, temporary) VALUES (?,?,?,?,?)", Security.sha256(key), by.username(), now(),
-            now().plus(Duration.ofHours(Math.max(1, Math.min(168, hours)))), temporary);
+            now().plus(Duration.ofHours(hours)), temporary);
         audit.record(by.username(), "device.registration_key", "device", null, Map.of("hours", hours, "temporary", temporary), "ok", ip);
         return Map.of("key", key, "expires_in_hours", hours, "temporary", temporary);
     }
@@ -1748,6 +1749,14 @@ public final class ControlRoom {
         return startRun(requestedBy, role, path, deviceId, poolId, inputs, source, ip, priority, callbackUrl, null, null);
     }
 
+    /** The priority a person gives a run: 0 (normal) to 10; above 5 needs pools.manage, as for a schedule. */
+    int runPriority(User by, Object v) {
+        int p = v == null || String.valueOf(v).isBlank() ? 0 : v instanceof Number n ? n.intValue() : intOr(String.valueOf(v), -1);
+        if (p < 0 || p > 10) throw new OoaException("CR.BAD_INPUT", "Priority is 0 (normal) to 10");
+        if (p > 5) require(by, "pools.manage", "give runs a high priority (above 5)");
+        return p;
+    }
+
     static final Set<String> RUN_MODES = Set.of("unattended", "attended", "headless");
 
     /**
@@ -1803,8 +1812,10 @@ public final class ControlRoom {
     private Map<String, Object> startRun(String requestedBy, String role, String path, String deviceId, String poolId, Map<String, Object> inputs, String source, String ip,
                                          int priority, String callbackUrl, String runAs, String mode, String queueItemId, String runWindow) {
         if (rolesOf(requestedBy, role).stream().noneMatch(r -> allowed(r, "runs.start"))) throw denied("start runs");
-        if (path == null || !path.endsWith(".flow.json")) throw new OoaException("CR.NOT_AN_AGENT", path + " is not an agent", "Start workflows from Workflow; forms run inside workflows.");
-        folders.require(requestedBy, role, path, "run", "run agents");
+        if (path == null || path.isBlank()) throw new OoaException("CR.BAD_INPUT", "Choose the agent to run");
+        if (!path.endsWith(".flow.json")) throw new OoaException("CR.NOT_AN_AGENT", path + " is not an agent", "Start workflows from Workflow; forms run inside workflows.");
+        try { folders.require(requestedBy, role, path, "run", "run agents"); }
+        catch (OoaException e) { audit.record(requestedBy, "run.start", "bot", path, Map.of("reason", "no Run right on the agent's folder", "source", String.valueOf(source)), "denied", ip); throw e; }
         String runMode = mode == null || mode.isBlank() ? "unattended" : mode;
         if (!RUN_MODES.contains(runMode)) throw new OoaException("CR.BAD_INPUT", "The run mode is unattended, attended or headless");
         if (runAs != null && !runAs.isBlank()) {
@@ -2634,19 +2645,33 @@ public final class ControlRoom {
 
     public void control(User by, String runId, String action, String ip) {
         require(by, "runs.stop", "control runs");
-        Map<String, Object> r = db.one("SELECT status, bot_path FROM runs WHERE id = ?", runId);
+        Map<String, Object> r = db.one("SELECT * FROM runs WHERE id = ?", runId);
         if (r == null) throw notFound("Run");
-        folders.require(by, (String) r.get("bot_path"), "run", "control this agent's runs");   // run review X1
+        try { folders.require(by, (String) r.get("bot_path"), "run", "control this agent's runs"); }   // run review X1
+        catch (OoaException e) {
+            audit.record(by.username(), "run." + (Set.of("stop", "pause", "resume").contains(action) ? action : "control"), "run", runId, Map.of("reason", "no Run right on the agent's folder"), "denied", ip);
+            if (!folders.mayView(by, (String) r.get("bot_path"))) throw notFound("Run");   // as the run's page answers: the folder's name stays hidden
+            throw e;
+        }
         if ("suspended".equals(r.get("status"))) {   // a suspended run (G36) has no runner: stopping it cancels its wait
             if (!action.equals("stop")) throw new OoaException("CR.CONFLICT", "The run is suspended", "Resume it or stop it from the Suspended tab.");
             runWaits.stopSuspended(runId, by.username(), ip);
             return;
         }
+        if (!Set.of("queued", "running").contains(String.valueOf(r.get("status")))) {
+            if (!Set.of("stop", "pause", "resume").contains(action)) throw new OoaException("CR.BAD_INPUT", "Unknown action " + action);
+            throw new OoaException("CR.CONFLICT", "The run has already ended", "Refresh the list: there is nothing left to " + action + ".");
+        }
         switch (action) {
             case "stop" -> {
-                if ("queued".equals(r.get("status"))) db.update("UPDATE runs SET status = 'stopped', finished = ?, error = ? WHERE id = ? AND status = 'queued'",
-                        now(), JsonLite.write(Map.of("code", "RUN.CANCELLED", "message", "Stopped by " + by.username() + " before it started")), runId);
-                else db.update("UPDATE runs SET cancel_requested = TRUE WHERE id = ?", runId);
+                Map<String, Object> err = Map.of("code", "RUN.CANCELLED", "message", "Stopped by " + by.username() + " before it started");
+                if ("queued".equals(r.get("status")) && db.update("UPDATE runs SET status = 'stopped', finished = ?, error = ? WHERE id = ? AND status = 'queued'", now(), JsonLite.write(err), runId) == 1) {
+                    // no runner will report this run, so its work item, workflow, test set, chat and callback are told here
+                    audit.record(by.username(), "run.stop", "run", runId, null, "ok", ip);
+                    afterRunEnded(r, "stopped", Map.of("error", err));
+                    return;
+                }
+                db.update("UPDATE runs SET cancel_requested = TRUE WHERE id = ?", runId);   // running (or a runner took it just now): the runner stops it
             }
             case "pause" -> db.update("UPDATE runs SET pause_requested = TRUE WHERE id = ?", runId);
             case "resume" -> db.update("UPDATE runs SET pause_requested = FALSE WHERE id = ?", runId);
@@ -2808,8 +2833,8 @@ public final class ControlRoom {
         }
         String text = q.get("q");
         if (text != null && !text.isBlank()) {
-            String like = "%" + text.toLowerCase(Locale.ROOT) + "%";
-            where.add("(LOWER(r.bot_path) LIKE ? OR LOWER(r.id) LIKE ? OR LOWER(COALESCE(r.error, '')) LIKE ? OR LOWER(r.requested_by) LIKE ?)");
+            String like = Platform.likeAny(text);
+            where.add("(LOWER(r.bot_path) LIKE ? ESCAPE '!' OR LOWER(r.id) LIKE ? ESCAPE '!' OR LOWER(COALESCE(r.error, '')) LIKE ? ESCAPE '!' OR LOWER(r.requested_by) LIKE ? ESCAPE '!')");
             p.add(like); p.add(like); p.add(like); p.add(like);
         }
         Instant from = instant(q.get("from"), false), to = instant(q.get("to"), true);
@@ -3310,6 +3335,7 @@ public final class ControlRoom {
             if (!"every".equals(t.get("kind"))) throw new OoaException("CR.BAD_SCHEDULE", "A daily window is for schedules that repeat every few minutes", "Clear the window, or choose Every.");
             if (!(hasF && hasT) || !String.valueOf(wf).matches("^([01]\\d|2[0-3]):[0-5]\\d$") || !String.valueOf(wt).matches("^([01]\\d|2[0-3]):[0-5]\\d$"))
                 throw new OoaException("CR.BAD_SCHEDULE", "The window needs a from and a to time such as 08:00 and 18:00", "Fill in both times.");
+            if (wf.equals(wt)) throw new OoaException("CR.BAD_SCHEDULE", "The window starts and ends at the same time", "Give two different times, or clear the window.");
             t.put("window_from", String.valueOf(wf)); t.put("window_to", String.valueOf(wt));
         }
     }
@@ -3376,9 +3402,13 @@ public final class ControlRoom {
         return out;
     }
 
-    @SuppressWarnings("unchecked")
-    public Map<String, Object> createSchedule(User by, Map<String, Object> s, String ip) {
+    public Map<String, Object> createSchedule(User by, Map<String, Object> s, String ip) { return db.saveAll(() -> createScheduleNow(by, s, ip)); }
+
+    private Map<String, Object> createScheduleNow(User by, Map<String, Object> s, String ip) {
         require(by, "schedules.manage", "manage schedules");
+        String name = s.containsKey("name") ? s.get("name") instanceof String n0 ? n0.trim() : "" : "Schedule";
+        if (name.isEmpty() || name.length() > 200) throw new OoaException("CR.BAD_INPUT", "Schedule names have 1 to 200 characters");
+        if (s.get("inputs") != null && !(s.get("inputs") instanceof Map)) throw new OoaException("CR.BAD_INPUT", "The inputs are names with values");
         Map<String, Object> timing = scheduleTiming(s);
         String kind = (String) timing.get("kind");
         String tz = (String) timing.get("time_zone");
@@ -3394,8 +3424,8 @@ public final class ControlRoom {
         String sid = id("sch");
         Instant next = nextRun(timing, now());
         db.update("INSERT INTO schedules (id, name, bot_path, device_id, kind, every_minutes, at_time, days, time_zone, inputs, enabled, next_run, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                sid, String.valueOf(s.getOrDefault("name", "Schedule")), s.get("bot_path"), s.get("device_id"), kind, timing.get("every_minutes"),
-                timing.get("at_time"), timing.get("days"), tz, JsonLite.write(s.getOrDefault("inputs", Map.of())), true, next, by.username());
+                sid, name, s.get("bot_path"), s.get("device_id"), kind, timing.get("every_minutes"),
+                timing.get("at_time"), timing.get("days"), tz, JsonLite.write(s.get("inputs") == null ? Map.of() : s.get("inputs")), true, next, by.username());
         db.update("UPDATE schedules SET pool_id = ?, holiday_calendar = ?, run_as = ?, missed_runs = ?, overlap = ?, timing_rule = ? WHERE id = ?", pool, cal, runAs,
                 scheduleOption(s.get("missed_runs"), MISSED_RUNS), scheduleOption(s.get("overlap"), OVERLAP), timing.get("rule"), sid);
         db.update("UPDATE schedules SET starts_on = ?, ends_on = ?, window_from = ?, window_to = ? WHERE id = ?",
@@ -3410,11 +3440,13 @@ public final class ControlRoom {
     }
 
     /** Rename a schedule, change its holiday calendar, or hand it to another owner (whose permissions its runs then use). */
-    public void updateSchedule(User by, String sid, Map<String, Object> changes, String ip) {
+    public void updateSchedule(User by, String sid, Map<String, Object> changes, String ip) { db.saveAll(() -> { updateScheduleNow(by, sid, changes, ip); return null; }); }
+
+    private void updateScheduleNow(User by, String sid, Map<String, Object> changes, String ip) {
         require(by, "schedules.manage", "manage schedules");
         Map<String, Object> row = scheduleFor(by, sid, "run", "change this agent's schedules");
         // run review S17: check every change before saving any, so a refused hand-over leaves the schedule as it was
-        String newOwner = changes.get("owner") instanceof String o ? o : null;
+        String newOwner = changes.get("owner") instanceof String o && !o.equals(row.get("created_by")) ? o : null;
         String newRunAs = changes.containsKey("run_as") ? (changes.get("run_as") instanceof String r && !r.isBlank() ? r : null) : (String) row.get("run_as");
         if (newOwner != null) checkNewOwner(by, newOwner, (String) row.get("bot_path"), newRunAs);
         else if (changes.containsKey("run_as") && newRunAs != null) runAsGrants.require(String.valueOf(row.get("created_by")), roleOf(String.valueOf(row.get("created_by"))), newRunAs);
@@ -3476,6 +3508,8 @@ public final class ControlRoom {
             String b = String.valueOf(changes.get("bot_path"));
             content(b, "production");
             folders.require(by, b, "run", "schedule agents");
+            // another agent would run with the owner's permissions: only someone who may run agents as the owner chooses it
+            if (!b.equals(row.get("bot_path")) && !(changes.get("owner") instanceof String)) runAsGrants.require(by.username(), by.role(), String.valueOf(row.get("created_by")));
             if (!b.equals(row.get("bot_path"))) { was.put("bot_path", row.get("bot_path")); now.put("bot_path", b); db.update("UPDATE schedules SET bot_path = ? WHERE id = ?", b, sid); }
         }
         if (where) {
@@ -3926,9 +3960,12 @@ public final class ControlRoom {
 
     /**
      * Run review S17: a schedule or trigger is handed to someone whose permissions its runs then use; they must be an
-     * active user who may start runs, may run this agent and may run as its run-as person.
+     * active user who may start runs, may run this agent and may run as its run-as person; and the person who hands it over
+     * must be allowed to run agents as the new owner, or anyone could have agents run as an administrator.
      */
     void checkNewOwner(User by, String owner, String botPath, String runAs) {
+        // the runs start with the owner's permissions, so giving them to someone needs the same right as running as them
+        runAsGrants.require(by.username(), by.role(), owner);
         Map<String, Object> u = db.one("SELECT role FROM users WHERE username = ? AND enabled = TRUE", owner);
         if (u == null) throw notFound("User " + owner);
         String role = (String) u.get("role");
@@ -4185,7 +4222,9 @@ public final class ControlRoom {
 
     // ===================== triggers =====================
 
-    public Map<String, Object> createTrigger(User by, Map<String, Object> t, String ip) {
+    public Map<String, Object> createTrigger(User by, Map<String, Object> t, String ip) { return db.saveAll(() -> createTriggerNow(by, t, ip)); }
+
+    private Map<String, Object> createTriggerNow(User by, Map<String, Object> t, String ip) {
         require(by, "triggers.manage", "manage triggers");
         String kind = String.valueOf(t.get("kind"));
         TriggerKinds.kind(kind);
@@ -4214,19 +4253,15 @@ public final class ControlRoom {
                 tid, name, t.get("bot_path"), trgDevice, kind, folderKind ? String.valueOf(t.get("folder")).trim() : null, folderKind ? pattern : null,
                 secret == null ? null : Security.sha256(secret), true, by.username());
         String runAs = t.get("run_as") instanceof String ra && !ra.isBlank() ? ra : null;
-        if (runAs != null) {
-            try { checkRunAs(runAs, false); runAsGrants.require(by.username(), by.role(), runAs); }
-            catch (OoaException e) { db.update("DELETE FROM triggers WHERE id = ?", tid); throw e; }
-        }
+        if (runAs != null) { checkRunAs(runAs, false); runAsGrants.require(by.username(), by.role(), runAs); }
         db.update("UPDATE triggers SET config = ?, fire_count = 0, run_as = ?, pool_id = ? WHERE id = ?", JsonLite.write(config), runAs, trgPool, tid);
-        try { triggerLimits(tid, t); } catch (OoaException e) { db.update("DELETE FROM triggers WHERE id = ?", tid); throw e; }
+        triggerLimits(tid, t);
         if (mailAccount != null) {
             Map<String, Object> rule = new LinkedHashMap<>(Map.of("name", name, "target_kind", "trigger", "target", tid));
             if (t.get("conditions") != null) rule.put("conditions", t.get("conditions"));
             if (config.get("folder") != null) rule.put("folder", config.get("folder"));
             if (t.get("after_read") != null) rule.put("after_read", t.get("after_read"));
-            try { mailRouter.saveRule(by, null, String.valueOf(mailAccount.get("id")), rule, ip); }
-            catch (OoaException e) { db.update("DELETE FROM triggers WHERE id = ?", tid); throw e; }
+            mailRouter.saveRule(by, null, String.valueOf(mailAccount.get("id")), rule, ip);
         }
         audit.record(by.username(), "trigger.create", "trigger", tid, Map.of("kind", kind, "bot", t.get("bot_path")), "ok", ip);
         Map<String, Object> out = new LinkedHashMap<>(Map.of("id", tid));
@@ -4349,11 +4384,13 @@ public final class ControlRoom {
     }
 
     /** Rename a trigger, hand it to another owner (whose permissions it fires with), or set the user its runs run as. */
-    public void updateTrigger(User by, String tid, Map<String, Object> changes, String ip) {
+    public void updateTrigger(User by, String tid, Map<String, Object> changes, String ip) { db.saveAll(() -> { updateTriggerNow(by, tid, changes, ip); return null; }); }
+
+    private void updateTriggerNow(User by, String tid, Map<String, Object> changes, String ip) {
         require(by, "triggers.manage", "manage triggers");
         Map<String, Object> row = triggerFor(by, tid, "run", "change this agent's triggers");
         // run review S17: every change is checked before any is saved
-        String newOwner = changes.get("owner") instanceof String o ? o : null;
+        String newOwner = changes.get("owner") instanceof String o && !o.equals(row.get("created_by")) ? o : null;
         String newRunAs = changes.containsKey("run_as") ? (changes.get("run_as") instanceof String r && !r.isBlank() ? r : null) : (String) row.get("run_as");
         if (changes.containsKey("run_as") && newRunAs != null) { checkRunAs(newRunAs, false); runAsGrants.require(by.username(), by.role(), newRunAs); }
         if (newOwner != null) checkNewOwner(by, newOwner, (String) row.get("bot_path"), newRunAs);

@@ -103,7 +103,8 @@ describe("schedules, batch 4", () => {
     await screen.findByText("Pay at nine");
     fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
     const grid = await screen.findByRole("table", { name: "Schedules timeline" });
-    expect(scheduleTimeline).toHaveBeenCalledWith(new Date().toISOString().slice(0, 10), 1);
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    expect(scheduleTimeline).toHaveBeenCalledWith(midnight.toISOString(), 1);   // a full time: the server's answer to a plain date was an error
     const rows = within(grid).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(["Alpha", "Pool Night pool"]);
     expect(screen.getByRole("status").textContent).toContain("3 runs · 2 overlapping on the same runner");

@@ -83,6 +83,7 @@ public final class Audit {
     }
 
     public synchronized void record(String actor, String action, String objectType, String objectId, Object details, String result, String ip) {
+        if (db.afterSave(() -> record(actor, action, objectType, objectId, details, result, ip))) return;
         db.tx(() -> {
             Map<String, Object> last = db.one("SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1");
             long seq = last == null ? 1 : ((Number) last.get("seq")).longValue() + 1;
