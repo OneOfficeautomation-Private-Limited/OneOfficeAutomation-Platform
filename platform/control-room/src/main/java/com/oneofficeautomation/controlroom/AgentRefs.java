@@ -57,7 +57,7 @@ public final class AgentRefs {
         return new Seen(visible, paths.size() - visible.size());
     }
 
-    static Seen seen(ControlRoom cr, ControlRoom.User by, List<String> paths) {
+    public static Seen seen(ControlRoom cr, ControlRoom.User by, List<String> paths) {
         Map<String, Map<String, String>> entries = cr.folders.entries();
         return seen(paths, p -> Folders.atLeast(cr.folders.accessToFolder(by.username(), by.role(), Folders.folderOf(p), entries), "view"));
     }

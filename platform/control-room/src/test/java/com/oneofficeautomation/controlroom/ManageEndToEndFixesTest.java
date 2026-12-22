@@ -227,4 +227,16 @@ class ManageEndToEndFixesTest {
         assertEquals("CR.BAD_INPUT", e.code());
         assertEquals("'zz' is not a version range", e.getMessage());
     }
+
+    /** The vault's own where-used list: the same rule as the other used-by lists. */
+    @Test void d03bWhereUsedNamesOnlyWhatThePersonMaySee() {
+        cr.createLocker(admin, "Team", "Shared", "user:mona", null);
+        cr.setCredential(admin, "Team", "mail", "password", "pw", null);
+        for (String p : List.of("Ops/Uses.flow.json", "Secret/Uses.flow.json"))
+            cr.checkin(admin, p, reader(p.startsWith("Ops") ? "uses_open" : "uses_hidden").entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,
+                    e -> e.getKey().equals("steps") ? List.of(Map.of("id", "1", "action", "core/set", "args", Map.of("variable", "x", "value", "Team/mail/password"))) : e.getValue())), "v1", true, null);
+        assertEquals(2, cr.vaultAdmin.whereUsed(admin, "Team", "mail").size());
+        List<Object> names = cr.vaultAdmin.whereUsed(mona, "Team", "mail").stream().map(u -> u.get("name")).toList();
+        assertEquals(List.of("Ops/Uses.flow.json", "1 agent in folders you cannot see"), names);
+    }
 }

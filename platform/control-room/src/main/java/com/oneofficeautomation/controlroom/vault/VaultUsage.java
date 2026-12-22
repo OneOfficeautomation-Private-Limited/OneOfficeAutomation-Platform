@@ -49,8 +49,12 @@ public final class VaultUsage {
         Pattern inText = Pattern.compile("\"(?i:" + Pattern.quote(folder + "/" + credential) + ")/[A-Za-z0-9_.-]+\"");
         for (String path : AgentRefs.agentsUsing(db, folder + "/" + credential + "/", inText)) out.add(use("agent", path, path, "steps"));
         String like = like(folder, credential);
-        for (Map<String, Object> t : db.query("SELECT id, name, config FROM triggers WHERE LOWER(config) LIKE ?", like))
-            if (inText.matcher(String.valueOf(t.get("config"))).find()) out.add(use("trigger", t.get("id"), t.get("name"), "settings"));
+        for (Map<String, Object> t : db.query("SELECT id, name, bot_path, config FROM triggers WHERE LOWER(config) LIKE ?", like))
+            if (inText.matcher(String.valueOf(t.get("config"))).find()) {
+                Map<String, Object> u = use("trigger", t.get("id"), t.get("name"), "settings");
+                u.put("bot_path", t.get("bot_path"));
+                out.add(u);
+            }
         for (Map<String, Object> m : db.query("SELECT id, name, secret_ref FROM mail_accounts WHERE secret_ref IS NOT NULL"))
             if (names(m.get("secret_ref"), folder, credential)) out.add(use("mail_account", m.get("id"), m.get("name"), "secret_ref"));
         for (Map<String, Object> m : db.query("SELECT name, key_ref FROM model_connections WHERE key_ref IS NOT NULL"))
@@ -61,6 +65,22 @@ public final class VaultUsage {
         for (Source s : sources()) {
             try { out.addAll(s.uses(db, folder, credential)); } catch (RuntimeException ignored) { /* a module's list never stops the answer */ }
         }
+        return out;
+    }
+
+    /** The list as a person may see it: agents, and triggers of agents, in folders they cannot see are counted, not named. */
+    static List<Map<String, Object>> seen(com.oneofficeautomation.controlroom.ControlRoom cr, com.oneofficeautomation.controlroom.ControlRoom.User by, List<Map<String, Object>> uses) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        int agents = 0, triggers = 0;
+        for (Map<String, Object> u : uses) {
+            Object bot = "agent".equals(u.get("kind")) ? u.get("id") : u.get("bot_path");
+            boolean hidden = bot != null && AgentRefs.seen(cr, by, List.of(String.valueOf(bot))).hidden() > 0;
+            if (!hidden) { u.remove("bot_path"); out.add(u); }
+            else if ("trigger".equals(u.get("kind"))) triggers++;
+            else agents++;
+        }
+        if (agents > 0) out.add(use("agent", "hidden", AgentRefs.hiddenWords(agents), ""));
+        if (triggers > 0) out.add(use("trigger", "hidden", triggers + (triggers == 1 ? " trigger" : " triggers") + " of agents in folders you cannot see", ""));
         return out;
     }
 }
