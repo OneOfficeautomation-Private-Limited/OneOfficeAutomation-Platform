@@ -518,7 +518,7 @@ export function Settings({ api, onNotice }: { api: CrApi; onNotice: (t: string) 
       <header className="cc-list-head">
         <PageTitle id="cc-settings-title" name="Settings" />
         <HelpButton topic={PAGE_HELP} /><PageIntro k="page:settings" />
-        <span className="cc-list-count">For everyone · each section saves on its own · every change goes to the Audit trail</span>
+        <span className="cc-list-count">Each section saves on its own</span>
         <span className="ov-fill" />
         <span className="cc-list-search"><TextInput type="search" aria-label="Search settings" placeholder="Find a setting" value={q} onChange={(e) => setQ(e.target.value)} /></span>
         <Button kind="secondary" onClick={() => exportSettings(api).catch((e) => setError(message(e)))}>Export settings</Button>

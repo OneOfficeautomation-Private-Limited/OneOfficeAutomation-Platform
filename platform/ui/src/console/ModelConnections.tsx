@@ -229,7 +229,8 @@ export function ModelConnections({ api, user, onNotice }: { api: CrApi; user: Cr
 /** CN6: what uses a connection, as the delete prompt says it (the delete is refused while anything does). */
 export function usedText(u: ModelConnectionUse) {
   const parts = [...u.fallback_of.map((n) => "the fallback of " + n), ...u.model_names.map((n) => "model name " + n), ...(u.default ? ["the default connection"] : []),
-    ...(u.agents.length ? [u.agents.length + " agent" + (u.agents.length === 1 ? "" : "s") + " (" + u.agents.slice(0, 5).join(", ") + (u.agents.length > 5 ? " …" : "") + ")"] : [])];
+    ...(u.agents.length ? [u.agents.length + " agent" + (u.agents.length === 1 ? "" : "s") + " (" + u.agents.slice(0, 5).join(", ") + (u.agents.length > 5 ? " …" : "") + ")"] : []),
+    ...(u.hidden ? [u.hidden + " agent" + (u.hidden === 1 ? "" : "s") + " in folders you cannot see"] : [])];
   return parts.length ? " It is used by " + parts.join(", ") + ": choose another connection for them first; the delete is refused until then." : " Nothing uses it.";
 }
 

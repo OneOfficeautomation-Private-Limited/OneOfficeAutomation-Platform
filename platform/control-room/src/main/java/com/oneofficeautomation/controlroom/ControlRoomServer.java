@@ -1274,14 +1274,16 @@ public final class ControlRoomServer {
                 else if (m.equals("GET") && route.equals("globals/export")) sendText(ex, 200, "text/csv; charset=utf-8", cr.sharedData.globalsCsv(u), "shared-values.csv");
                 else if (m.equals("POST") && route.equals("globals/import")) { Map<String, Object> b = map(body(ex)); sendJson(ex, 200, cr.sharedData.importGlobals(u, (String) b.get("csv"), Boolean.TRUE.equals(b.get("apply")), ip)); }
                 else if (m.equals("POST") && seg.length == 1) { Map<String, Object> b = map(body(ex));
+                    SharedData.requireValue(b);
                     cr.sharedData.setGlobal(u, b.get("name") == null ? null : String.valueOf(b.get("name")).strip(), b.get("value"), b.get("changeable") instanceof Boolean c ? c : null,
-                        b.get("type") instanceof String t && !t.isBlank() ? t : null, b.get("description") instanceof String d ? d : null, false, "create", ip); sendJson(ex, 200, Map.of("ok", true)); }
+                        b.get("type") instanceof String t && !t.isBlank() ? t : null, b.get("description") instanceof String d ? d : null, Boolean.TRUE.equals(b.get("confirm_drop")), "create", ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("used-by")) sendJson(ex, 200, cr.sharedData.globalUsedBy(u, seg[1]));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("teams")) sendJson(ex, 200, Map.of("team_values", cr.sharedData.teamValues(u, seg[1])));
                 else if (m.equals("GET") && seg.length == 3 && seg[2].equals("history")) sendJson(ex, 200, Map.of("versions", cr.sharedData.history(u, "global", seg[1])));
                 else if (m.equals("POST") && seg.length == 3 && seg[2].equals("restore")) { Map<String, Object> b = map(body(ex));
                     cr.sharedData.restore(u, "global", seg[1], String.valueOf(b.get("version")), Boolean.TRUE.equals(b.get("confirm_drop")), ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PUT") && seg.length == 2) { Map<String, Object> b = map(body(ex));
+                    SharedData.requireValue(b);
                     cr.sharedData.setGlobal(u, seg[1], b.get("value"), b.get("changeable") instanceof Boolean c ? c : null, b.get("type") instanceof String t && !t.isBlank() ? t : null,
                         b.get("description") instanceof String d ? d : null, Boolean.TRUE.equals(b.get("confirm_drop")), "existing".equals(b.get("mode")) ? "update" : "upsert", ip); sendJson(ex, 200, Map.of("ok", true)); }
                 else if (m.equals("PUT") && seg.length == 4 && seg[2].equals("teams")) { cr.setTeamGlobal(u, seg[1], seg[3], map(body(ex)).get("value"), ip); sendJson(ex, 200, Map.of("ok", true)); }

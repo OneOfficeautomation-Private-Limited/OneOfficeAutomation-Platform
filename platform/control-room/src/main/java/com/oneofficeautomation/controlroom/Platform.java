@@ -2115,6 +2115,8 @@ public final class Platform {
         cr.require(by, "repo.checkin", "update agents");
         Map<String, Object> v = toolkitVersions(by, pid);
         if (range == null || range.isBlank()) throw new OoaException("CR.BAD_INPUT", "Give the version range, e.g. ^2.0.0");
+        try { com.oneofficeautomation.sdk.PackageRegistry.satisfies("0.0.0", range); }
+        catch (OoaException e) { throw new OoaException("CR.BAD_INPUT", "'" + range + "' is not a version range", "Write a version with three numbers, such as 2.1.0, or with ^, ~ or >= before it, such as ^2.0.0."); }
         @SuppressWarnings("unchecked") List<String> have = (List<String>) v.get("versions");
         if (have.stream().noneMatch(x -> com.oneofficeautomation.sdk.PackageRegistry.satisfies(x, range)))
             throw new OoaException("CR.BAD_INPUT", "No installed version (" + String.join(", ", have) + ") satisfies " + range, "Agents would not run; choose a range an installed version satisfies.");
@@ -2563,6 +2565,9 @@ public final class Platform {
             throw new OoaException("CR.BAD_INPUT", "The data region uses letters, digits, spaces and . _ ( ) / , ' & - (up to 60)", "For example European Union, India or On premises.");
         String fallback = c.get("fallback") == null ? null : blankToNull(String.valueOf(c.get("fallback")).strip());
         checkFallbacks(name, fallback, roles);
+        ConnectionRules.checkWebAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")));
+        if (db.query("SELECT name FROM model_connections WHERE LOWER(name) = ?", name.toLowerCase(Locale.ROOT)).stream().noneMatch(o -> name.equals(o.get("name"))))
+            cr.nameFree("SELECT name FROM model_connections WHERE LOWER(name) = ?", "model connection", name);
         checkModelAddress(c.get("base_url") == null ? null : String.valueOf(c.get("base_url")), "The model");
         checkModelAddress(analyzer, "The personal-data analyzer");
         Map<String, Object> keyDetails = cr.connectionRules.checkSave(by, name, c);   // manage review CN1

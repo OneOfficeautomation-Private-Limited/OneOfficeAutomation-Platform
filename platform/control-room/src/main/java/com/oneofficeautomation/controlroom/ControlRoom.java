@@ -879,11 +879,19 @@ public final class ControlRoom {
         return Map.of(key, rows.subList(Math.min(offset, rows.size()), Math.min(rows.size(), offset + limit)), "total", rows.size());
     }
 
+    /** Refuses a new name that is taken, in any case ("Finance" and "finance" would be read as one). The query finds LOWER(name). */
+    void nameFree(String sql, String what, String name) {
+        Map<String, Object> taken = db.one(sql, name.toLowerCase(Locale.ROOT));
+        if (taken != null) throw new OoaException("CR.CONFLICT", "A " + what + " called '" + taken.values().iterator().next() + "' already exists", "Choose another name, or open the one that has it.");
+    }
+
     public Map<String, Object> createUser(User by, String username, String display, String role, String ip) {
         require(by, People.CREATE, "create users");
         if (username == null || !username.matches("^[A-Za-z0-9_.@-]{3,80}$")) throw new OoaException("CR.BAD_INPUT", "User names use 3-80 letters, digits, . _ @ -");
+        if (role == null || role.isBlank()) throw new OoaException("CR.BAD_INPUT", "The user needs a role", "Give a built-in role, such as viewer, or one of your own roles.");
         requireAssignable(role);
         people.requireMayAssign(by, role);   // manage review P1: admin only by administrators; other roles within your own permissions
+        nameFree("SELECT username FROM users WHERE LOWER(username) = ?", "user", username);
         String temp = Security.token(12);
         db.update("INSERT INTO users (id, username, display_name, password_hash, role, enabled, must_change, failed, created) VALUES (?,?,?,?,?,?,?,?,?)",
                 id("usr"), username, display == null || display.isBlank() ? username : display, Security.hashPassword(temp.toCharArray()), role, true, true, 0, now());
@@ -896,6 +904,8 @@ public final class ControlRoom {
         Map<String, Object> r = db.one("SELECT * FROM users WHERE id = ?", userId);
         if (r == null) throw notFound("User");
         boolean self = userId.equals(by.id());
+        if (changes.containsKey("enabled") && !(changes.get("enabled") instanceof Boolean))
+            throw new OoaException("CR.BAD_INPUT", "Whether the account is enabled is true or false", "Send enabled as true or false.");
         people.requireMayActOn(by, r, "change them");   // manage review P1
         boolean roleChange = changes.containsKey("role") && !String.valueOf(changes.get("role")).equals(r.get("role"));
         boolean enabledChange = changes.containsKey("enabled") && Boolean.TRUE.equals(changes.get("enabled")) != Boolean.TRUE.equals(r.get("enabled"));
@@ -4862,6 +4872,7 @@ public final class ControlRoom {
         if (name == null || !NAME.matcher(name).matches()) throw new OoaException("CR.BAD_INPUT", com.oneofficeautomation.sdk.VaultNames.RULE, com.oneofficeautomation.sdk.VaultNames.fix());
         List<String> cons = csv(consumers);
         for (String c : cons) teams.checkPrincipal(c);
+        nameFree("SELECT name FROM lockers WHERE LOWER(name) = ?", "vault folder", name);
         db.update("INSERT INTO lockers (name, description, owners, consumers, created_by) VALUES (?,?,?,?,?)", name, description, by.username(), String.join(",", cons), by.username());
         audit.record(by.username(), "locker.create", "locker", name, Map.of("consumers", cons), "ok", ip);
     }
@@ -4922,7 +4933,7 @@ public final class ControlRoom {
             });
         }
         audit.record(by.username(), "credential.set", "credential", ref, null, "ok", ip);
-        vaultAdmin.care.valueChanged(by, locker, name, attribute);   // manage review V8: the owner is told when someone else changes it
+        if (!db.afterSave(() -> vaultAdmin.care.valueChanged(by, locker, name, attribute))) vaultAdmin.care.valueChanged(by, locker, name, attribute);   // manage review V8: the owner is told when someone else changes it
     }
 
     public void deleteCredential(User by, String locker, String name, String attribute, String ip) {

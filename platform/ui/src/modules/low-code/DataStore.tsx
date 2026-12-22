@@ -5,6 +5,7 @@ import type { BucketFile, DataBucket, DataEntity, DataField, DataImportResult, D
 import { Button, Dialog, Field, HelpButton, Pager, Select, TabPanel, Tabs, TextInput, parseCsv, useListState, useRowsPerPage, type HelpTopic, PageError } from "../../components";
 import type { ListState } from "../../components/useListState";
 import { RefreshButton, RowMenu, rowClick, when } from "../../console/ListParts";
+import { hiddenAgents } from "../../console/VersionHistory";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 
@@ -60,10 +61,11 @@ const canFor = (can: Can, x: { can_edit?: boolean; can_manage?: boolean }): Can 
 /** The agents that use an entity or bucket, asked before it is deleted (manage review SD4). */
 function UsedBy({ api, kind, id }: { api: CrApi; kind: "entities" | "buckets"; id: string }) {
   const [agents, setAgents] = useState<string[] | null>(null);
-  useEffect(() => { api.dataUsedBy(kind, id).then((r) => setAgents(r.agents), () => setAgents([])); }, [api, kind, id]);
+  const [hidden, setHidden] = useState(0);
+  useEffect(() => { api.dataUsedBy(kind, id).then((r) => { setHidden(r.hidden ?? 0); setAgents(r.agents); }, () => setAgents([])); }, [api, kind, id]);
   if (agents === null) return <span className="cc-none" role="status"> Checking where it is used…</span>;
-  if (!agents.length) return <span className="cc-none"> No agent names it.</span>;
-  return <span> Used by {agents.length} agent{agents.length === 1 ? "" : "s"}: <span className="ui-mono">{agents.slice(0, 5).join(", ")}{agents.length > 5 ? " and " + (agents.length - 5) + " more" : ""}</span>. Change them first.</span>;
+  if (!agents.length && !hidden) return <span className="cc-none"> No agent names it.</span>;
+  return <span> Used by {agents.length + hidden} agent{agents.length + hidden === 1 ? "" : "s"}: <span className="ui-mono">{agents.slice(0, 5).join(", ")}{agents.length > 5 ? " and " + (agents.length - 5) + " more" : ""}</span>{hiddenAgents(hidden, agents.length > 0)}. Change them first.</span>;
 }
 
 function Entities({ api, can, list: addr, onNotice }: { api: CrApi; can: Can; list: ListState; onNotice: (t: string) => void }) {

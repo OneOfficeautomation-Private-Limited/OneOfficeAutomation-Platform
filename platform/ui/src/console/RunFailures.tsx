@@ -32,7 +32,7 @@ export function RunFailures({ api, params, canStart, onShow, onClose, onNotice }
   };
 
   return (
-    <Dialog open title="Failures by error" width={860} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Close</Button>}>
+    <Dialog open title="Failures by error" width={980} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Close</Button>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {!data && !error && <p className="cc-none">Reading the failed runs…</p>}
       {data && <>

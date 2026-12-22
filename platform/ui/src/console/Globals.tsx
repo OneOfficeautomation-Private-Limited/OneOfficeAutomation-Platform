@@ -189,7 +189,7 @@ function EditGlobal({ api, g, onClose, onSaved }: { api: CrApi; g: GlobalValue |
   const [description, setDescription] = useState(g?.description ?? "");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
-  // SD3: a type change that would remove team or personal values is confirmed first, with the server's count
+  // SD3: a change that would remove team or personal values (a new type, or no own values any more) is confirmed first, with the server's count
   const [drop, setDrop] = useState<string | null>(null);
   const save = (confirmDrop = false) => { try {
     const v = read(kind, text), b = { value: v, changeable, type: typeOf(kind, v), description: description.trim() };
@@ -203,7 +203,7 @@ function EditGlobal({ api, g, onClose, onSaved }: { api: CrApi; g: GlobalValue |
       <Button kind="primary" disabled={!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(name.trim())} onClick={() => save()}>{g ? "Save changes" : "Create value"}</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       {drop && <div className="st-alert" role="alert"><span>{drop}.</span>
-        <Button kind="danger" onClick={() => { setDrop(null); save(true); }}>Change the type and remove them</Button><Button kind="plain" onClick={() => setDrop(null)}>Keep the type</Button></div>}
+        <Button kind="danger" onClick={() => { setDrop(null); save(true); }}>Save and remove them</Button><Button kind="plain" onClick={() => setDrop(null)}>Keep them</Button></div>}
       {confirm && <div className="st-alert" role="alert"><span>Delete {g!.name}? Everyone's own values of it go too.<UsedByLine noun="value" load={() => api.globalUsedBy(g!.name)} /></span>
         <Button kind="danger" onClick={() => api.deleteGlobal(g!.name).then(() => onSaved("Deleted $global." + g!.name + "."), (e) => setError(message(e)))}>Delete</Button>
         <Button kind="plain" onClick={() => setConfirm(false)}>Cancel</Button></div>}

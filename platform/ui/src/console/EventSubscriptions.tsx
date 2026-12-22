@@ -155,13 +155,13 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
                   <td className="cc-list-menu"><RowMenu label={"Actions for " + s.name} items={menu(s)} /></td>
                 </tr>
               ))}
-              {data && !list.length && <tr className="is-static"><td colSpan={7} className="cc-none">{data.subscriptions.length ? "No subscriptions match." : "No subscriptions yet. Make one with New subscription."}</td></tr>}
+              {data && !list.length && <tr className="is-static"><td colSpan={7} className="cc-none">{data.subscriptions.length ? "No subscriptions match." : "No subscriptions yet. Press Create subscription to make one."}</td></tr>}
               {!data && !error && <tr className="is-static"><td colSpan={7} className="cc-none" role="status">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
-      <div className="cc-list-panel cc-gap" aria-labelledby="cc-metrics-title" role="region">
+      <div className="cc-list-panel cc-panel-text cc-gap" aria-labelledby="cc-metrics-title" role="region">
         <h2 id="cc-metrics-title" className="cc-log-title">Metrics for Prometheus</h2>
         <p>Address <code>{origin}/metrics</code>, read with the metrics token as a bearer token ({data?.metrics_token ? "a token is set" : "no token yet"}).
           The OpenTelemetry Collector reads it with its Prometheus receiver.</p>
@@ -170,7 +170,7 @@ export function EventSubscriptions({ api, onNotice }: { api: CrApi; onNotice: (t
           {data?.metrics_token && <Button kind="plain" onClick={dropToken}>Remove the token</Button>}
         </p>
       </div>
-      <div className="cc-list-panel cc-gap" aria-labelledby="cc-traces-title" role="region">
+      <div className="cc-list-panel cc-panel-text cc-gap" aria-labelledby="cc-traces-title" role="region">
         <h2 id="cc-traces-title" className="cc-log-title">Trace export (OpenTelemetry)</h2>
         <p>Sends each finished run's trace to an OpenTelemetry collector: steps, times, statuses, AI models, tokens and cost. No values, prompts or answers.</p>
         <p>{traces?.enabled ? <><strong>On</strong>, to <code>{traces.url}</code></> : traces?.url ? <><strong>Off</strong> (address <code>{traces.url}</code>)</> : <strong>Off</strong>}

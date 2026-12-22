@@ -37,11 +37,15 @@ export function VersionHistory({ load, restore, show, onRestored }: {
   </section>;
 }
 
+/** " and 2 in folders you cannot see", or nothing when there are none. */
+export const hiddenAgents = (n: number | undefined, after: boolean) => n ? (after ? " and " : "") + n + " in folders you cannot see" : "";
+
 /** Manage review SD4/CN6/CN8: the agents that use a thing, shown in its delete prompt. */
-export function UsedByLine({ load, noun }: { load: () => Promise<{ agents: string[] }>; noun: string }) {
+export function UsedByLine({ load, noun }: { load: () => Promise<{ agents: string[]; hidden?: number }>; noun: string }) {
   const [agents, setAgents] = useState<string[] | null>(null);
-  useEffect(() => { load().then((u) => setAgents(u.agents), () => setAgents([])); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [hidden, setHidden] = useState(0);   // agents of folders the person may not see: counted, not named
+  useEffect(() => { load().then((u) => { setHidden(u.hidden ?? 0); setAgents(u.agents); }, () => setAgents([])); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   if (agents === null) return <span className="cc-none"> Looking for agents that use it…</span>;
-  if (!agents.length) return <span> No agent uses this {noun}.</span>;
-  return <span> Used by {agents.length} agent{agents.length === 1 ? "" : "s"}: <span className="ui-mono">{agents.slice(0, 8).join(", ")}{agents.length > 8 ? " …" : ""}</span>. Change them first: the delete is refused while they use it.</span>;
+  if (!agents.length && !hidden) return <span> No agent uses this {noun}.</span>;
+  return <span> Used by {agents.length + hidden} agent{agents.length + hidden === 1 ? "" : "s"}: <span className="ui-mono">{agents.slice(0, 8).join(", ")}{agents.length > 8 ? " …" : ""}</span>{hiddenAgents(hidden, agents.length > 0)}. Change them first: the delete is refused while they use it.</span>;
 }

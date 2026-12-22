@@ -65,6 +65,11 @@ class ManageReviewOutsideToolsTest {
         return b;
     }
 
+    @Test void anEntryIsKeptOnlyInAFolderThatExists() {
+        OoaException e = assertThrows(OoaException.class, () -> tools.save(admin, null, entry("lost", local, "folder", "No/Such"), null));
+        assertEquals("There is no folder 'No/Such' in the repository", e.getMessage());
+    }
+
     @Test void cn3TokenNeedsVaultUseAndANewAddressIsConfirmedAndTested() {
         // naming a token from a vault folder the saver does not use is refused, on create and on a change of token
         assertEquals("CR.FORBIDDEN", code(() -> tools.save(keeper, null, entry("leak", local, "token_ref", "Secret/db/password"), null)));

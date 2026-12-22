@@ -113,6 +113,14 @@ public final class Folders {
         return "NOT (" + String.join(" OR ", any) + ")";
     }
 
+    /** Whether the repository has the folder: made with New folder, or holding agents or files (itself or below). */
+    public static boolean exists(Db db, String folder) {
+        String under = likePrefix(folder);
+        return db.one("SELECT path FROM repo_folders WHERE path = ? OR path LIKE ? ESCAPE '!' LIMIT 1", folder, under) != null
+                || db.one("SELECT path FROM bots WHERE path LIKE ? ESCAPE '!' AND deleted_at IS NULL LIMIT 1", under) != null
+                || db.one("SELECT path FROM repo_files WHERE path LIKE ? ESCAPE '!' LIMIT 1", under) != null;
+    }
+
     /** "Finance/AP" -> "Finance/AP/%" with the LIKE wildcards in the name escaped (escape character !). */
     static String likePrefix(String folder) {
         return folder.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + "/%";

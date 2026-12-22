@@ -318,7 +318,8 @@ export type GlobalValue = { name: string; value: unknown; changeable: boolean; m
 /** Manage review SD5: an earlier version of a shared value or app connection (or data record). */
 export type ItemVersion = { id: string; action: "earlier" | "create" | "update" | "delete" | "restore" | string; value: unknown; changed: string; changed_by?: string | null };
 /** Manage review: what uses a thing, listed before it is deleted. */
-export type UsedBy = { agents: string[] };
+/** hidden: how many more agents there are in folders the person may not see. */
+export type UsedBy = { agents: string[]; hidden?: number };
 /** Manage review CN10: a connection test: each check (vault reference, address) and the result. */
 export type ConnectionTest = { ok: boolean; message: string; checks: { what: string; ok: boolean; message: string; status?: number }[] };
 /** Manage review SD9: a CSV import's preview or result, row by row. */
@@ -394,7 +395,7 @@ export type ModelConnection = { name: string; provider: string; model?: string |
   /** Manage review CN2: shown to someone who may see but not change connections (no key or addresses). */
   hidden?: boolean };
 /** Manage review CN6: what uses a model connection. */
-export type ModelConnectionUse = { model_names: string[]; fallback_of: string[]; default: boolean; agents: string[] };
+export type ModelConnectionUse = { model_names: string[]; fallback_of: string[]; default: boolean; agents: string[]; hidden?: number };
 /** Manage review CN7: where a deleted model name's callers would go. */
 export type AliasAfterDelete = { alias: string; defaultConnection: string | null; provider?: string; local?: boolean; region?: string | null; data_region?: string | null };
 /** A model name (alias) of the AI gateway: the name services ask for, its connection and fallbacks, and this month's use. */

@@ -81,7 +81,10 @@ public final class Teams {
         String n = name == null ? "" : name.trim();
         if (!NAME.matcher(n).matches()) throw new OoaException("CR.BAD_INPUT", "Team names use letters, digits, . _ - (up to 80)");
         String id = teamId == null || teamId.isBlank() ? id("team") : teamId;
-        if (teamId == null || teamId.isBlank()) db.update("INSERT INTO teams (id, name, description, created, created_by) VALUES (?,?,?,?,?)", id, n, description, now(), by.username());
+        if (teamId == null || teamId.isBlank()) {
+            cr.nameFree("SELECT name FROM teams WHERE LOWER(name) = ?", "team", n);
+            db.update("INSERT INTO teams (id, name, description, created, created_by) VALUES (?,?,?,?,?)", id, n, description, now(), by.username());
+        }
         else {
             Map<String, Object> old = db.one("SELECT name FROM teams WHERE id = ?", id);
             if (old == null) throw notFound("Team");

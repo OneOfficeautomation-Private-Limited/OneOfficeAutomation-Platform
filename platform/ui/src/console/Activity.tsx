@@ -60,7 +60,8 @@ export function howStarted(src?: string) {
   const hit = SOURCES.find(([k]) => s === k || s.startsWith(k + ":"));
   if (hit) return hit[1];
   if (s.startsWith("webhook") || s.startsWith("file")) return "Trigger";
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+  const kind = s.split(":")[0];   // workflow:<run id>, app:<id>: the kind, not the id
+  return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : "";
 }
 const STATUS: Record<string, string> = { queued: "Queued", running: "Running", paused: "Paused", stopping: "Stopping", success: "Completed", failed: "Failed", stopped: "Stopped", suspended: "Suspended",
   waiting_person: "Waiting for a person" };

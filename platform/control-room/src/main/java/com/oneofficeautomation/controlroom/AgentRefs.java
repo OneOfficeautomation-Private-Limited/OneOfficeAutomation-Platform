@@ -1,5 +1,7 @@
 package com.oneofficeautomation.controlroom;
 
+import com.oneofficeautomation.controlroom.repository.Folders;
+
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -28,6 +30,36 @@ public final class AgentRefs {
             if (match.matcher(String.valueOf(r.get("content"))).find()) out.add((String) r.get("path"));
         }
         return new ArrayList<>(out);
+    }
+
+    /**
+     * The agents a person may see among those that use a thing, and how many more there are in folders they cannot see
+     * (as the Toolkits page shows them): a "used by" list never names an agent of a hidden folder.
+     */
+    public record Seen(List<String> agents, int hidden) {
+        /** {agents, hidden}, as the used-by answers carry them. */
+        public Map<String, Object> toMap() { return new LinkedHashMap<>(Map.of("agents", agents, "hidden", hidden)); }
+
+        public int total() { return agents.size() + hidden; }
+
+        /** "a, b and 2 agents in folders you cannot see"; at most max names. */
+        public String words(int max) {
+            List<String> named = agents.size() > max ? agents.subList(0, max) : agents;
+            String more = agents.size() > max ? " and " + (agents.size() - max) + " more" : "";
+            return String.join(", ", named) + more + (hidden == 0 ? "" : (named.isEmpty() ? "" : " and ") + hiddenWords(hidden));
+        }
+    }
+
+    public static String hiddenWords(int hidden) { return hidden + (hidden == 1 ? " agent" : " agents") + " in folders you cannot see"; }
+
+    public static Seen seen(List<String> paths, java.util.function.Predicate<String> mayView) {
+        List<String> visible = paths.stream().filter(mayView).toList();
+        return new Seen(visible, paths.size() - visible.size());
+    }
+
+    static Seen seen(ControlRoom cr, ControlRoom.User by, List<String> paths) {
+        Map<String, Map<String, String>> entries = cr.folders.entries();
+        return seen(paths, p -> Folders.atLeast(cr.folders.accessToFolder(by.username(), by.role(), Folders.folderOf(p), entries), "view"));
     }
 
     /** A pattern for $global.NAME (the name in any case, not followed by more name characters). */
