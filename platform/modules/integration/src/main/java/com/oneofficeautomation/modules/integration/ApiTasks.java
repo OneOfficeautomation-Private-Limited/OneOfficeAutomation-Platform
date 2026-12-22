@@ -259,6 +259,7 @@ public final class ApiTasks {
             String owner = String.valueOf(b.get("owner")).trim();
             if (!owner.equals(t.get("created_by"))) {
                 checkOwner(owner, path);
+                ctx.requireRunAs(by, owner);   // calls get the owner's permissions: giving them away needs the right to run as them
                 sets.add("created_by = ?"); params.add(owner);
                 if (t.get("made_by") == null) { sets.add("made_by = ?"); params.add(t.get("created_by")); }
                 changes.put("owner", owner);

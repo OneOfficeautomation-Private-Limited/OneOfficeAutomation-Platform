@@ -18,7 +18,7 @@ const lang = () => document.documentElement.lang || navigator.language || "en";
 
 const HELP: HelpTopic = { title: "One Chat", about: "Ask for an agent by its name or describe the task, or ask about your runs.",
   items: [
-    { name: "What it runs", text: "Only agents you may run. A run starts as you, with your permissions, and shows in Agent Runs and the Audit trail." },
+    { name: "What it runs", text: "Only agents you may run. A run starts as you, with your permissions, and shows in Agent activity and the Audit trail." },
     { name: "Your yes", text: "Before running anything that changes data, the chat asks; answer Yes, run it or No." },
     { name: "Approvals", text: "Agents marked R3 also need someone else's approval in the Task inbox; never your own." },
     { name: "Afterwards", text: "The chat says when a run it started finishes or fails. New chat starts over." },
@@ -206,7 +206,7 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
           <Button disabled={past.offset + PAST_PAGE >= past.total} onClick={() => loadPast(pastQ, past.offset + PAST_PAGE)} aria-label="Older chats">›</Button>
         </div>}
       </nav>}
-      <p className="cc-chat-intro">Run agents and check your runs in plain words. Runs start as you, with your permissions, and show in Agent Runs and the Audit trail.</p>
+      <p className="cc-chat-intro">Run agents and check your runs in plain words. Runs start as you, with your permissions, and show in Agent activity and the Audit trail.</p>
       <div className="cc-chat" >
         <div className="cc-chat-log" role="log" aria-live="polite" aria-label="Conversation" ref={log}>
           {messages.length === 0 && <p className="cc-chat-empty">Ask for an agent by name or describe the task. I only offer agents you may run, and I ask before running anything that changes data.</p>}
@@ -230,7 +230,7 @@ export function Chat({ api, onOpenRuns, pollMs = 10000 }: { api: CrApi; onOpenRu
                 <div className="cc-chat-actions">
                   {m.actions?.filter((a) => a.kind === "explain").map((a) => <Button key={a.run_id} disabled={why[a.run_id]?.busy} onClick={() => explain(a.run_id)}
                     aria-label={(m.actions!.length > 1 ? a.label + " (" + a.run_id + ")" : a.label)}>{m.actions!.length > 1 ? a.label + " " + a.run_id : a.label}</Button>)}
-                  {m.run_id && (m.kind === "started" || String(m.kind ?? "").startsWith("run_")) && <Button onClick={onOpenRuns}>Open Agent Runs</Button>}
+                  {m.run_id && (m.kind === "started" || String(m.kind ?? "").startsWith("run_")) && <Button onClick={onOpenRuns}>Open Agent activity</Button>}
                 </div>)}
               {m.actions?.filter((a) => a.kind === "explain" && (why[a.run_id]?.answer || why[a.run_id]?.error)).map((a) => <div key={a.run_id} className="cc-chat-why">
                 <WhyFailedAnswer answer={why[a.run_id]?.answer ?? null} error={why[a.run_id]?.error ?? null} label={(x) => x}

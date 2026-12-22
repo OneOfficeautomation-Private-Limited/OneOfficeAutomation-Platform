@@ -697,7 +697,7 @@ button.cc-link { padding: 0; border: 0; background: none; font: inherit; color: 
 .cc-run-step { min-width: 0; }
 .cc-run-err { display: block; margin-top: 2px; font: 11.5px var(--ui-mono); color: var(--ui-error-text); white-space: normal; }
 .cc-run-steps .cc-num { text-align: right; }
-.cc-run-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
+.cc-run-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--ui-line, var(--ui-divider)); }
 @media (max-width: 1100px) {
 .cc-list.has-run { padding-right: 16px; }
 .cc-run-panel { width: min(540px, 100vw); }

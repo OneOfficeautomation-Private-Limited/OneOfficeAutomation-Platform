@@ -40,7 +40,8 @@ class ApiTasksTest {
         RepositoryLifecycleTest.person(cr, admin, "olly", "bot_creator");
         RepositoryLifecycleTest.person(cr, admin, "vic", "viewer");
         cr.folders.setPermissions(admin, "HR", List.of(Map.of("principal", "user:admin", "access", "manage"), Map.of("principal", "user:olly", "access", "run")), null);
-        cr.folders.setPermissions(admin, "Sales", List.of(Map.of("principal", "user:fran", "access", "run"), Map.of("principal", "user:olly", "access", "run"),
+        RepositoryLifecycleTest.person(cr, admin, "api-maker", "bot_creator");
+        cr.folders.setPermissions(admin, "Sales", List.of(Map.of("principal", "user:api-maker", "access", "run"), Map.of("principal", "user:fran", "access", "run"), Map.of("principal", "user:olly", "access", "run"),
             Map.of("principal", "user:admin", "access", "manage")), null);
     }
 
@@ -165,6 +166,10 @@ class ApiTasksTest {
         assertEquals("CR.BAD_INPUT", code(() -> apis.update(admin, id, Map.of("timeout_seconds", 999), null)));
         assertEquals("CR.FORBIDDEN", code(() -> apis.update(admin, id, Map.of("owner", "vic"), null)), "a viewer may not start runs");
         assertEquals("CR.NOT_FOUND", code(() -> apis.update(admin, id, Map.of("device_id", "nope"), null)));
+        ControlRoom.User maker = new ControlRoom.User("api-maker", "api-maker", "bot_creator", "api-maker", false);
+        String own = (String) apis.create(maker, new HashMap<>(Map.of("name", "Maker's", "bot_path", "Sales/Greet.flow.json", "device_id", v.get("device_id"))), null).get("id");
+        assertEquals("CR.FORBIDDEN", code(() -> apis.update(maker, own, Map.of("owner", "admin"), null)), "or its calls would run as the administrator");
+        assertEquals("api-maker", db.one("SELECT created_by FROM api_tasks WHERE id = ?", own).get("created_by"));
         var r = apis.run(id, token, Map.of("name", "Z"), null);
         assertEquals("fran", db.one("SELECT requested_by FROM runs WHERE id = ?", r.getValue().get("run_id")).get("requested_by"), "calls run as the owner");
         // an owner without Run on the folder is refused
