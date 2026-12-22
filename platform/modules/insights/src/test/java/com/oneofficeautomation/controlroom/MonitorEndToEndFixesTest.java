@@ -160,6 +160,16 @@ class MonitorEndToEndFixesTest {
         }
     }
 
+    /** A post waits until its alert's delivery is stored, so "sent" is never written over with "waiting to be sent". */
+    @Test @Order(4)
+    void aPostWaitsForItsAlertsDelivery() throws Exception {
+        String post = alerts.sender().enqueue("al_hold", "r_hold", "webhook", "raised", Map.of("event", "alert.raised"));
+        alerts.sender().sendDue();
+        assertEquals("pending", db.one("SELECT status FROM alert_sends WHERE id = ?", post).get("status"));
+        assertEquals(0, ((Number) db.one("SELECT attempts FROM alert_sends WHERE id = ?", post).get("attempts")).intValue());
+        db.update("DELETE FROM alert_sends WHERE id = ?", post);
+    }
+
     /** M-12, M-22: a save over someone else's change is refused, and so is input that means nothing. */
     @Test @Order(5)
     void savesAreChecked() {

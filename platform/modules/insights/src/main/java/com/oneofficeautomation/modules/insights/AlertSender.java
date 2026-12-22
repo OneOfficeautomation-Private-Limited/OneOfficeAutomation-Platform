@@ -57,8 +57,17 @@ public final class AlertSender {
         String json = JsonLite.write(body);
         if (json.length() > 99_000) json = json.substring(0, 99_000);
         db.update("INSERT INTO alert_sends (id, alert_id, rule_id, target, purpose, body, status, attempts, next_try, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                id, alertId, ruleId, target, purpose, json, "pending", 0, purpose.equals("test") ? null : now(), now());   // a test is sent by the caller, not the clock
+                id, alertId, ruleId, target, purpose, json, "pending", 0, purpose.equals("test") ? null : purpose.equals("cleared") ? now() : now().plusSeconds(HOLD_SECONDS), now());   // a test is sent by the caller, not the clock
         return id;
+    }
+
+    /** A new alert's posts wait at most this long for its delivery to be stored (release), so their outcome is written over it, not under it. */
+    private static final int HOLD_SECONDS = 30;
+
+    /** The alert's delivery is stored: its new posts may go. */
+    void release(String alertId) {
+        db.update("UPDATE alert_sends SET next_try = ? WHERE alert_id = ? AND status = 'pending' AND attempts = 0 AND purpose <> 'test'", now(), alertId);
+        sendDueInBackground();
     }
 
     /** Wakes the sender on its own thread (the clock calls this; one round at a time on this node). */
@@ -138,7 +147,9 @@ public final class AlertSender {
     }
 
     /** Writes the attempt: sent, due again, or failed; on a final answer, the alert's delivery and history say so. */
-    private void record(Map<String, Object> s, Outcome o) {
+    private void record(Map<String, Object> s, Outcome o) { db.saveAll(() -> { recordNow(s, o); return null; }); }
+
+    private void recordNow(Map<String, Object> s, Outcome o) {
         int attempts = ((Number) s.get("attempts")).intValue() + 1;
         String status = o.ok() ? "sent" : o.retry() && attempts < ATTEMPTS ? "pending" : "failed";
         Instant next = status.equals("pending") ? now().plusSeconds(BACKOFF_SECONDS[Math.min(attempts - 1, BACKOFF_SECONDS.length - 1)]) : null;

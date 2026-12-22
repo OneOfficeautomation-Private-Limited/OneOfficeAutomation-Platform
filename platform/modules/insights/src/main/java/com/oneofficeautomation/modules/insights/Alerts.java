@@ -940,7 +940,7 @@ public final class Alerts {
         if (String.valueOf(rule.get("name")).startsWith(MINE)) { ev.put("personal", true); ev.put("rule", String.valueOf(rule.get("name")).substring(MINE.length())); }
         ctx.emitEvent("alert.raised", ev);
         db.update("UPDATE alerts SET delivery = ? WHERE id = ?", JsonLite.write(sent), id);
-        if (sent.containsKey("webhook") || sent.containsKey("teams_waiting")) sender.sendDueInBackground();   // AL10: after the delivery is stored
+        if (sent.containsKey("webhook") || sent.containsKey("teams_waiting")) sender.release(id);   // AL10: after the delivery is stored
         return sent;
     }
 
@@ -954,7 +954,7 @@ public final class Alerts {
                 String text = "Not acknowledged after " + minutes(((Number) rule.get("escalate_minutes")).intValue()) + ": " + a.get("message");
                 Map<String, Object> sent = deliver(rule, (String) a.get("id"), text, (String) a.get("link"), a, csv(rule.get("escalate_to")), "escalated");
                 AlertActions.history(db, (String) a.get("id"), "system", "escalated", "to " + String.join(", ", csv(rule.get("escalate_to"))));
-                if (sent.containsKey("webhook") || sent.containsKey("teams_waiting")) sender.sendDueInBackground();
+                if (sent.containsKey("webhook") || sent.containsKey("teams_waiting")) sender.release((String) a.get("id"));
                 if (sent.get("bell") instanceof List<?> to) {
                     Map<String, Object> ev = new LinkedHashMap<>();
                     ev.put("alert_id", a.get("id")); ev.put("rule", rule.get("name")); ev.put("kind", rule.get("kind")); ev.put("severity", "critical");
