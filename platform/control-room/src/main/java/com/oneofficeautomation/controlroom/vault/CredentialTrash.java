@@ -74,7 +74,7 @@ public final class CredentialTrash {
         if (!used.isEmpty()) det.put("used_in", used.stream().map(u -> u.get("kind") + ":" + u.get("name")).toList());
         cr.audit.record(by.username(), "credential.delete_all", "credential", folder + "/" + name, det, "ok", ip);
         VaultCare.tellOwner(cr, meta == null ? null : (String) meta.get("owner"), by, folder + "/" + name, "deleted (" + reason + "); it can be restored for " + days() + " days");
-        return Map.of("id", tid, "used_in", used);
+        return Map.of("id", tid, "used_in", VaultUsage.seen(cr, by, used));
     }
 
     /** Several credentials in one call: each is deleted or gives its error. items are {locker, name}. */

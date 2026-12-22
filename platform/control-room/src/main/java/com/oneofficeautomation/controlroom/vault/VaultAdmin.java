@@ -328,7 +328,7 @@ public final class VaultAdmin {
     public List<Map<String, Object>> whereUsed(User by, String locker, String name) {
         Map<String, Object> l = locker(locker);
         if (cr.lockerRole(by, l) == null) throw denied("see this vault folder");
-        return VaultUsage.whereUsed(db, locker, name);
+        return VaultUsage.seen(cr, by, VaultUsage.whereUsed(db, locker, name));
     }
 
     /** Deletes an empty vault folder (delete its credentials first). Owners or vault administrators. */
