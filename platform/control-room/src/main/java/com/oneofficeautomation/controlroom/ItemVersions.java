@@ -27,7 +27,14 @@ public final class ItemVersions {
     public void keep(String kind, String key, Object before, Object value, String action, String by) {
         if (before != null && db.one("SELECT id FROM item_versions WHERE kind = ? AND item_key = ? LIMIT 1", kind, key) == null)
             insert(kind, key, "earlier", before, null, ControlRoom.now().minusMillis(1));
-        insert(kind, key, action, value, by, ControlRoom.now());
+        // a change in the same millisecond as the last one is kept just after it, so the history stays in order
+        java.time.Instant at = ControlRoom.now();
+        Map<String, Object> last = db.one("SELECT changed FROM item_versions WHERE kind = ? AND item_key = ? ORDER BY changed DESC LIMIT 1", kind, key);
+        if (last != null) {
+            java.time.Instant after = java.time.Instant.parse(String.valueOf(last.get("changed"))).plusMillis(1);
+            if (after.isAfter(at)) at = after;
+        }
+        insert(kind, key, action, value, by, at);
         List<Map<String, Object>> rows = db.query("SELECT id FROM item_versions WHERE kind = ? AND item_key = ? ORDER BY changed DESC, id DESC", kind, key);
         for (int i = KEEP; i < rows.size(); i++) db.update("DELETE FROM item_versions WHERE id = ?", rows.get(i).get("id"));
     }

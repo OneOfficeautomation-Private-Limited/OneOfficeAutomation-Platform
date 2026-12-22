@@ -109,11 +109,11 @@ class RunReviewSecurityTest {
             assertEquals(false, results.get(0).get("ok"));
             assertEquals(true, results.get(1).get("ok"));
             assertEquals(Boolean.TRUE, db.one("SELECT enabled FROM schedules WHERE id = ?", finSched).get("enabled"));
-            // the home page's failures and busiest agents leave out what jane may not see
+            // nothing on the Status page names what jane may not see (its counts: MonitorReviewStatusTest)
             db.update("UPDATE runs SET status = 'failed', finished = ? WHERE id = ?", Instant.now(), finRun);
             Map<String, Object> home = cr.dashboard(jane, "UTC");
-            assertFalse(String.valueOf(home.get("recent_failures")).contains(finRun));
-            assertFalse(String.valueOf(home.get("top_bots")).contains("Fin/Pay"));
+            assertFalse(String.valueOf(home).contains(finRun));
+            assertFalse(String.valueOf(home).contains("Fin/Pay"));
         } finally {
             cr.folders.setPermissions(admin, "Fin", List.of(), null);
             cr.folders.setPermissions(admin, "Fin/Shared", List.of(), null);

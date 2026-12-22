@@ -178,7 +178,7 @@ class UnifiedServerTest {
             Map<String, Object> dash = call(base, "GET", "/api/dashboard", null, token, null).json();
             assertEquals(7, ((List<Object>) dash.get("days")).size());
             assertEquals(100, ((Number) dash.get("success_rate_24h")).intValue());
-            assertFalse(((List<Object>) dash.get("top_bots")).isEmpty());
+            assertTrue(((Number) dash.get("success_24h")).intValue() > 0);
             assertEquals("Log message", ((Map<String, Object>) call(base, "GET", "/api/catalog", null, token, null).json().get("actions")).get("core/log"));
         } finally {
             if (agent != null) agent.stop();

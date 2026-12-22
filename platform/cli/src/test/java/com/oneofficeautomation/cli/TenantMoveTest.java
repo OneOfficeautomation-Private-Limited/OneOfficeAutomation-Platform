@@ -248,7 +248,9 @@ class TenantMoveTest {
             // One Chat's person-token signing key: made again when it cannot be read, so it needs no move or rotation
             "chat/PersonTokens.java",
             // run review S20: trigger events waiting to start (TenantMove.SECRETS, VaultAdmin.reencryptAll)
-            "runs/TriggerPollers.java");
+            "runs/TriggerPollers.java",
+            // monitor review AL2: alert rules' webhooks (TenantMove.SECRETS, a VaultRotationHooks registration)
+            "insights/AlertSecrets.java");
         List<String> unknown = new ArrayList<>();
         for (String dir : List.of("control-room/src/main/java", "modules")) {
             try (var w = Files.walk(root.resolve(dir))) {
@@ -264,7 +266,7 @@ class TenantMoveTest {
         Set<String> tables = new HashSet<>();
         for (TenantMove.Secret s : TenantMove.SECRETS) tables.add(s.table());
         assertEquals(Set.of("credentials", "credential_user_values", "lockers", "queue_items", "settings", "users", "event_subscriptions", "ms_signins", "trigger_pending",
-            "credential_trash_values"), tables);   // manage review V6: deleted credentials kept restorable
+            "credential_trash_values", "alert_rules"), tables);   // manage review V6: deleted credentials kept restorable
     }
 
     /** Phase 3.9: a trigger's history is run history, so it moves only with --with-history. */

@@ -1,8 +1,6 @@
 /* governance's styles (docs/architecture/13-modules.md, phase 6): only classes its own pages use. */
-.cc-gov-tools { display: inline-flex; align-items: center; gap: 8px; }
 /* an AI guardrails policy (Administration > Policies) */
 .cc-guard { display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
-.cc-gov-tools .ui-input { width: 260px; height: 28px; }
 /* Monitor > AI agents (Phase 4.13): an agent's panel */
 .cc-aiagent-h { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
 .cc-aiagent-steps { font-size: 12.5px; }
@@ -13,3 +11,8 @@
 .cc-aiagent-rating { font-weight: 600; }
 .cc-aiagent-rating.is-up { color: var(--ui-success); }
 .cc-aiagent-rating.is-down { color: var(--ui-error-text); }
+/* Monitor review (22 Dec 2026): AI governance's guardrails tab and a logged prompt */
+.cc-gov-guard { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
+.cc-gov-guard .cc-list-table { max-width: 520px; }
+.cc-gov-pre { white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; margin: 0; padding: 8px 10px; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius); font-size: 12px; }
+.cc-gov-over { color: var(--ui-error-text); font-weight: 600; }

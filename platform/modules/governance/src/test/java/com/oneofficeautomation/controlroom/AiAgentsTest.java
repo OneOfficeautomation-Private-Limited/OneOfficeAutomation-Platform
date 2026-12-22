@@ -125,14 +125,47 @@ class AiAgentsTest {
         assertEquals("CR.NOT_FOUND", assertThrows(OoaException.class, () -> ai.agent(admin, PLAIN, Map.of())).code(), "not an AI agent");
     }
 
+    /**
+     * Monitor review AG8/AG11: search, sort, a page with the total and CSV; a step's figures count the live version's
+     * runs that ended, and the comments are those of the period.
+     */
+    @Test @Order(4) @SuppressWarnings("unchecked") void theListSearchesSortsAndExportsAndStepsCountTheLiveVersionsEndedRuns() {
+        Instant t = Instant.now().minus(Duration.ofDays(1));
+        run("r5", "running", null, t);   // not ended: not one of the step's runs
+        call("c5", "r5", "s2", null, 10, 0, 0.1, t);
+        db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, finished, error, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "r6", REPLY, 0, "dev_x", "failed", "admin", "manual", t, t.plusSeconds(5), "{\"code\":\"X\",\"stepId\":\"s2\"}", false, false);   // an older version
+        call("c6", "r6", "s2", null, 10, 0, 0.1, t);
+        feedback("f_old", "agent_step", -1, "An old comment", "r_old", "s2", Instant.now().minus(Duration.ofDays(40)));
+        Map<String, Object> d = ai.agent(admin, REPLY, Map.of());
+        Map<String, Object> s2 = ((List<Map<String, Object>>) d.get("step_details")).get(0);
+        assertEquals(3L, s2.get("runs"), "the running run and the older version's run are not counted");
+        assertEquals(1L, s2.get("failed"), "the older version's failure is not counted");
+        assertEquals(4L, s2.get("ai_calls"), "the running run's call is the live version's");
+        assertEquals(1, d.get("steps_version"));
+        assertFalse(((List<Map<String, Object>>) d.get("comments")).stream().anyMatch(c -> "An old comment".equals(c.get("comment"))), "comments of the period only");
+
+        Map<String, Object> o = ai.overview(admin, Map.of("q", "screen"));
+        assertEquals(1, o.get("total"));
+        assertEquals(OTHER, ((List<Map<String, Object>>) o.get("agents")).get(0).get("path"));
+        o = ai.overview(admin, Map.of("sort", "-ai_calls", "limit", "1"));
+        assertEquals(2, o.get("total"));
+        assertEquals(REPLY, ((List<Map<String, Object>>) o.get("agents")).get(0).get("path"));
+        assertEquals(2L, ((Map<String, Object>) o.get("sums")).get("agents"), "the sums cover every agent that matches, not the page");
+        assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> ai.overview(admin, Map.of("sort", "odd"))).code());
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> ai.csv(bob, Map.of(), null)).code());
+        String csv = ai.csv(admin, Map.of(), null);
+        assertTrue(csv.startsWith("agent,path,folder") && csv.contains("Reply to customers"), csv);
+    }
+
     void run(String id, String status, String error, Instant created) {
         db.update("INSERT INTO runs (id, bot_path, version, device_id, status, requested_by, source, created, finished, error, cancel_requested, pause_requested) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 id, REPLY, 1, "dev_x", status, "admin", "manual", created, created.plusSeconds(5), error, false, false);
     }
 
     void call(String id, String runId, String step, String subRun, int in, int out, double cost, Instant ts) {
-        db.update("INSERT INTO ai_calls (id, run_id, bot_path, ts, purpose, connection, input_tokens, output_tokens, cost, step_id, sub_run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                id, runId, REPLY, ts, "ai_agent", "priced", in, out, cost, step, subRun);
+        db.update("INSERT INTO ai_calls (id, run_id, bot_path, ts, purpose, connection, input_tokens, output_tokens, cost, currency, step_id, sub_run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                id, runId, REPLY, ts, "ai_agent", "priced", in, out, cost, "EUR", step, subRun);
     }
 
     void feedback(String id, String kind, int rating, String comment, String runId, String step, Instant ts) {

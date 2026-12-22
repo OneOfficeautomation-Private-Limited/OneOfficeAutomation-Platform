@@ -1,8 +1,9 @@
 import "./consoleApi";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Alert, CrApi, CrUser, Dashboard, ModelConnection, Run, Runner, Schedule, WorkQueue } from "../../api/cr";
-import type { AlertRule, Operations } from "./consoleApi";
-import { DateRange, HelpButton, listHref, rangeParams, rangeShort, rangeWords, type DateRangeValue, type HelpTopic } from "../../components";
+import type { AlertRule, CustomDashboard, Operations } from "./consoleApi";
+import { MailDialog } from "./Dashboards";
+import { Button, DateRange, HelpButton, listHref, rangeDays, rangeFrom, rangeParams, rangeShort, rangeWords, useListState, type DateRangeValue, type HelpTopic } from "../../components";
 import { rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
@@ -79,7 +80,10 @@ const Tile = ({ kind }: { kind: Kind }) => <span className="ov-ic" style={{ back
 type Tab = "summary" | "alerts" | "failed" | "runners" | "queues";
 
 export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
-  const [range, setRange] = useState<DateRangeValue>({ key: "24h" });
+  // monitor review OV3: the period and the tab are in the address, so Back and a shared link open the same view
+  const view = useListState({ page: "insights", keys: ["range", "from", "to", "tab"], defaults: { range: "24h", tab: "summary" } });
+  const range = useMemo(() => rangeFrom(view.values.range, view.values.from, view.values.to, { key: "24h" }), [view.values.range, view.values.from, view.values.to]);
+  const setRange = (r: DateRangeValue) => view.set({ range: r.key, from: r.from ?? "", to: r.to ?? "" });
   const [d, setD] = useState<Dashboard | null>(null);
   const [ops, setOps] = useState<Operations | null>(null);
   const [runners, setRunners] = useState<Runner[] | null>(null);
@@ -89,7 +93,8 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [latest, setLatest] = useState<Run[] | null>(null);
   const [schedules, setSchedules] = useState<Schedule[] | null>(null);
-  const [tab, setTab] = useState<Tab>("summary");
+  const tab = (["summary", "alerts", "failed", "runners", "queues"].includes(view.values.tab) ? view.values.tab : "summary") as Tab;
+  const setTab = (t: Tab) => view.set({ tab: t });
   const [error, setError] = useState<string | null>(null);
   const [at, setAt] = useState<Date | null>(null);
   const can = (p: string) => user.permissions.includes(p);
@@ -100,13 +105,13 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const no = Promise.reject();
     no.catch(() => {});
-    const [a, b, c, q, m, al, ru, la, sc] = await Promise.allSettled([api.dashboard(tz), api.operations({ ...rangeParams(range), top: "6" }),
+    const [a, b, c, q, m, al, ru, la, sc] = await Promise.allSettled([api.dashboard(tz), can("analytics.view") ? api.operations({ ...rangeParams(range), top: "6", previous: "0", tz }) : no,
       can("devices.view") ? api.devices() : no, can("queues.view") ? api.queues() : no,
       can("connections.manage") ? api.modelConnections() : no, api.alerts({ status: "open", limit: "50" }), api.alertRules(),
       can("runs.view") ? api.runs({ limit: "6" }) : no, can("schedules.view") ? api.schedules() : no]);
     if (a.status === "fulfilled") setD(a.value);
     if (b.status === "fulfilled") setOps(b.value);
-    setError(b.status === "rejected" ? (b.reason instanceof Error ? b.reason.message : String(b.reason)) : null);
+    setError(b.status === "rejected" && b.reason ? (b.reason instanceof Error ? b.reason.message : String(b.reason)) : null);
     setRunners(c.status === "fulfilled" ? c.value : null);
     setQueues(q.status === "fulfilled" ? q.value : null);
     setAi(m.status === "fulfilled" ? m.value : null);
@@ -115,9 +120,26 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
     setLatest(la.status === "fulfilled" ? la.value.runs : null);
     setSchedules(sc.status === "fulfilled" ? sc.value : null);
     setAt(new Date());
-  }, [api, range]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  }, [api, range.key, range.from, range.to]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // monitor review OV5: no refresh while the tab is hidden; a fresh one on coming back
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (document.visibilityState !== "hidden") load(); }, 30000);
+    const back = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
+  }, [load]);
 
+  // monitor review OV5: the figures as CSV (recorded in the audit trail), and e-mailed like a dashboard
+  const [mail, setMail] = useState<CustomDashboard | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const exportCsv = () => api.operationsCsv("overview", { ...rangeParams(range), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then((text) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    a.download = "overview-" + rangeShort(range).replace(/\W+/g, "-").toLowerCase() + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  }, (e) => setError(e instanceof Error ? e.message : String(e)));
+  const mailIt = () => api.overviewDashboard(Math.min(365, Math.max(1, Math.round(rangeDays(range) ?? 1)))).then(setMail, (e) => setError(e instanceof Error ? e.message : String(e)));
   const t = ops?.totals;
   const finished = t ? t.success + t.failed : 0;
   const live = (runners ?? []).filter((x) => x.status !== "disabled");
@@ -163,6 +185,8 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
         <DateRange label="Period" value={range} onChange={setRange} choices={["24h", "today", "yesterday", "7d", "30d", "custom"]} />
         <button type="button" className="ov-icon-btn" aria-label="Refresh" title="Refresh" onClick={load}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg></button>
+        {can("analytics.view") && <Button kind="secondary" onClick={exportCsv}>Export CSV</Button>}
+        {can("insights.design") && <Button kind="secondary" onClick={mailIt}>E-mail…</Button>}
         {can("alerts.manage") && <a className="ui-btn ui-btn-primary" href="#/alerts?new=1">Create alert rule</a>}
       </header><PageTabs />
       {error && <p className="st-alert" role="alert">{error}</p>}
@@ -253,6 +277,8 @@ export function Overview({ api, user }: { api: CrApi; user: CrUser }) {
         <div className="ov-ph"><h2>Set up next</h2></div>
         <ul className="ov-rows" aria-label="Set up next">{setUp.map((x) => <li key={x.text}><Tile kind={x.kind} />{x.text}<a className="ov-r" href={x.href}>{x.link}</a></li>)}</ul>
       </div>}
+      {notice && <p className="st-muted cc-pad-x" role="status">{notice}</p>}
+      {mail && <MailDialog api={api} user={user} d={mail} onClose={() => setMail(null)} onNotice={setNotice} />}
     </section>
   );
 }

@@ -64,6 +64,36 @@ public interface ModuleContext {
     /** Whether the person may see a repository path (an agent) by its folder's permissions. */
     boolean mayView(User u, String path);
 
+    /**
+     * Monitor review AL7: an SQL condition keeping only rows whose agent path (column) the person may reach at this level
+     * (view, run, edit, manage), its parameters added to params; null when no folder hides anything from them.
+     */
+    String folderScope(User u, String level, String column, List<Object> params);
+
+    /** Re-encrypts a module's own vault-encrypted rows with the next key, inside a master-key rotation's transaction; returns how many. */
+    @FunctionalInterface
+    interface VaultRewrap { int inTransaction(com.oneofficeautomation.controlroom.Db db, com.oneofficeautomation.controlroom.Vault current, com.oneofficeautomation.controlroom.Vault next); }
+
+    /** Monitor review AL2: registers a module's re-encryption for master-key rotation (VaultAdmin runs it with the kernel's own). */
+    static void onVaultRotation(String name, VaultRewrap rewrap) {
+        com.oneofficeautomation.controlroom.vault.VaultRotationHooks.register(name, new com.oneofficeautomation.controlroom.vault.VaultRotationHooks.Hook() {
+            @Override public int inTransaction(com.oneofficeautomation.controlroom.Db db, com.oneofficeautomation.controlroom.Vault current, com.oneofficeautomation.controlroom.Vault next) {
+                return rewrap.inTransaction(db, current, next);
+            }
+        });
+    }
+
+    /** Monitor review AL10: the HMAC-SHA256 signature (hex) of "timestamp.body", as the kernel signs event-subscription webhooks. */
+    static String webhookSignature(String secret, String timestamp, String body) {
+        return com.oneofficeautomation.controlroom.EventSubscriptions.sign(secret, timestamp, body);
+    }
+
+    /**
+     * Monitor review X1/X3: run figures (counts, success rate, run time, hours saved) from the quarter-hour rollup, with
+     * one rule for every page and the person's folders applied in SQL (com.oneofficeautomation.controlroom.module.figures.RunFigures).
+     */
+    com.oneofficeautomation.controlroom.module.figures.RunFigures runFigures();
+
     /** What a person may do with a repository path (an agent) by its folder: none, view, run, edit or manage. */
     String pathAccess(String username, String role, String path);
 

@@ -1165,6 +1165,80 @@ public final class Db implements AutoCloseable {
         // manage review V7: every credential has a details row, so the paged list reads one table
         "INSERT INTO credential_meta (locker, name, created) SELECT DISTINCT c.locker, c.name, CURRENT_TIMESTAMP FROM credentials c "
             + "WHERE NOT EXISTS (SELECT 1 FROM credential_meta m WHERE m.locker = c.locker AND m.name = c.name)",
+        // monitor review AG5/AG7: each AI call keeps the currency of its cost (as its connection had it when recorded; earlier
+        // calls take the connection's current one once), how it ended (success, failed, blocked), its error code and attempt
+        "ALTER TABLE ai_calls ADD COLUMN currency VARCHAR(3)",
+        "ALTER TABLE ai_calls ADD COLUMN outcome VARCHAR(10)",
+        "ALTER TABLE ai_calls ADD COLUMN error_code VARCHAR(60)",
+        "ALTER TABLE ai_calls ADD COLUMN attempt INT",
+        "UPDATE ai_calls SET currency = (SELECT m.currency FROM model_connections m WHERE m.name = ai_calls.connection) WHERE connection IS NOT NULL",
+        "UPDATE ai_calls SET outcome = 'success' WHERE outcome IS NULL",
+        // AG4: nothing masked is kept as no value (it was an empty map)
+        "UPDATE ai_calls SET masked = NULL WHERE masked IN ('{}', '[]', '')",
+        // AG12: AI governance reads calls by agent, connection and person over a period
+        "CREATE INDEX ai_calls_bot ON ai_calls (bot_path, ts)",
+        "CREATE INDEX ai_calls_connection ON ai_calls (connection, ts)",
+        "CREATE INDEX ai_calls_requested_by ON ai_calls (requested_by, ts)",
+        // monitor review AL2/AL10: an alert rule's webhook address and signing secret kept encrypted (bound to alert-rule:ID);
+        // plain addresses of earlier rules move here when the rule is next read or saved
+        "ALTER TABLE alert_rules ADD COLUMN webhook_vault VARCHAR(4000)",
+        // AL9: an "any agent" failure rate counts each agent on its own, from this many finished runs
+        "ALTER TABLE alert_rules ADD COLUMN min_runs INT",
+        // AL8: snoozed until; quiet days and hours in a time zone; escalation after minutes unacknowledged to a second list
+        "ALTER TABLE alert_rules ADD COLUMN snooze_until TIMESTAMP",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_days VARCHAR(30)",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_from VARCHAR(5)",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_to VARCHAR(5)",
+        "ALTER TABLE alert_rules ADD COLUMN quiet_zone VARCHAR(60)",
+        "ALTER TABLE alert_rules ADD COLUMN escalate_minutes INT",
+        "ALTER TABLE alert_rules ADD COLUMN escalate_to VARCHAR(2000)",
+        // AL6: one open alert per rule and subject, kept by the database (open_key is empty once an alert on a state clears)
+        "ALTER TABLE alerts ADD COLUMN open_key VARCHAR(450)",
+        "CREATE UNIQUE INDEX alerts_open_key ON alerts (open_key) WHERE open_key IS NOT NULL",
+        // AL5: clean checks in a row before an alert on a state clears; AL4: who is on it, the acknowledgement's comment; AL8: escalated when
+        "ALTER TABLE alerts ADD COLUMN clean_checks INT",
+        "ALTER TABLE alerts ADD COLUMN taken_by VARCHAR(80)",
+        "ALTER TABLE alerts ADD COLUMN ack_comment VARCHAR(1000)",
+        "ALTER TABLE alerts ADD COLUMN escalated TIMESTAMP",
+        "CREATE INDEX alerts_bot_path ON alerts (bot_path)",
+        // AL4: what happened to each alert (acknowledged, undone, taken, comments, escalated, cleared)
+        "CREATE TABLE alert_events (id VARCHAR(40) PRIMARY KEY, alert_id VARCHAR(40) NOT NULL, at TIMESTAMP NOT NULL, actor VARCHAR(120), action VARCHAR(30) NOT NULL, "
+            + "detail VARCHAR(1000))",
+        "CREATE INDEX alert_events_alert ON alert_events (alert_id, at)",
+        // AL10: webhook and Teams posts of alerts kept in the database, sent by the node that claims them, tried again, outcome kept
+        "CREATE TABLE alert_sends (id VARCHAR(40) PRIMARY KEY, alert_id VARCHAR(40) NOT NULL, rule_id VARCHAR(40) NOT NULL, target VARCHAR(300) NOT NULL, "
+            + "purpose VARCHAR(12) NOT NULL, body VARCHAR(100000) NOT NULL, status VARCHAR(12) NOT NULL, attempts INT NOT NULL, next_try TIMESTAMP, claimed_until TIMESTAMP, "
+            + "last_status VARCHAR(20), last_error VARCHAR(1000), created TIMESTAMP NOT NULL, sent TIMESTAMP)",
+        "CREATE INDEX alert_sends_due ON alert_sends (status, next_try)",
+        "CREATE INDEX alert_sends_alert ON alert_sends (alert_id)",
+        // AL4: acknowledging is its own permission; custom roles that manage alert rules keep it
+        "UPDATE roles SET permissions = CONCAT(permissions, ',alerts.acknowledge') WHERE CONCAT(',', permissions, ',') LIKE '%,alerts.manage,%' "
+            + "AND CONCAT(',', permissions, ',') NOT LIKE '%,alerts.acknowledge,%'",
+        // monitor review BU7: a deleted dashboard and its e-mail schedules are kept for a while and can be restored
+        "ALTER TABLE dashboards ADD COLUMN deleted TIMESTAMP",
+        "ALTER TABLE dashboards ADD COLUMN deleted_by VARCHAR(80)",
+        "ALTER TABLE dashboard_mail ADD COLUMN deleted TIMESTAMP",
+        // monitor review X1 (Insights figures): run figures per quarter hour (UTC) by agent, runner, person, how started, work queue,
+        // result and error; each run counted once (rollup_bucket) with its minutes saved and cost of an hour fixed on it (BU5);
+        // rows are made as runs end and older runs are counted in the background, so a new database stays empty
+        "CREATE TABLE run_rollup (id VARCHAR(40) PRIMARY KEY, bucket TIMESTAMP NOT NULL, bot_path VARCHAR(400) NOT NULL, device_id VARCHAR(40) NOT NULL, "
+            + "requested_by VARCHAR(80) NOT NULL, source VARCHAR(60) NOT NULL, queue_id VARCHAR(40) NOT NULL, status VARCHAR(12) NOT NULL, error_code VARCHAR(100) NOT NULL, "
+            + "runs BIGINT NOT NULL, timed BIGINT NOT NULL, ms_sum BIGINT NOT NULL, ms_max BIGINT NOT NULL, h0 BIGINT NOT NULL, h1 BIGINT NOT NULL, h2 BIGINT NOT NULL, "
+            + "h3 BIGINT NOT NULL, h4 BIGINT NOT NULL, h5 BIGINT NOT NULL, h6 BIGINT NOT NULL, h7 BIGINT NOT NULL, h8 BIGINT NOT NULL, h9 BIGINT NOT NULL, h10 BIGINT NOT NULL, "
+            + "h11 BIGINT NOT NULL, h12 BIGINT NOT NULL, h13 BIGINT NOT NULL, minutes_saved BIGINT NOT NULL, money60 BIGINT NOT NULL, with_values BIGINT NOT NULL, last_at TIMESTAMP)",
+        "CREATE INDEX run_rollup_bucket ON run_rollup (bucket, bot_path)",
+        "CREATE INDEX run_rollup_bot ON run_rollup (bot_path, bucket)",
+        "ALTER TABLE runs ADD COLUMN rollup_bucket TIMESTAMP",
+        "ALTER TABLE runs ADD COLUMN minutes_saved INT",
+        "ALTER TABLE runs ADD COLUMN hourly_cost INT",
+        "CREATE INDEX runs_rollup ON runs (rollup_bucket, finished)",
+        "CREATE INDEX runs_bot_created ON runs (bot_path, created)",
+        // BU5: each agent's and queue's minutes saved and cost of an hour from when they were first used ("rate changed on")
+        "CREATE TABLE savings_rates (id VARCHAR(40) PRIMARY KEY, subject VARCHAR(400) NOT NULL, since TIMESTAMP NOT NULL, minutes_saved INT, hourly_cost INT)",
+        "CREATE INDEX savings_rates_subject ON savings_rates (subject, since)",
+        // BU10: the names of each agent's outputs and when each was last returned (Business > Agents reads these, not every run)
+        "CREATE TABLE run_output_names (id VARCHAR(40) PRIMARY KEY, bot_path VARCHAR(400) NOT NULL, name VARCHAR(200) NOT NULL, last_seen TIMESTAMP NOT NULL)",
+        "CREATE INDEX run_output_names_bot ON run_output_names (bot_path, name)",
     };
 
     /** The schema version this release needs. */

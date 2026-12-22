@@ -1,8 +1,8 @@
 import "./consoleApi";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
-import type { AgentStats, BusinessAgent, DashWidget, VariableProfile } from "./consoleApi";
-import { Button, DateRange, HelpButton, Select, TextInput, rangeDays, rangeParams, resolveRange, usePersistent, type DateRangeValue, type HelpTopic, PageError } from "../../components";
+import type { AgentStats, BusinessAgentsPage, DashWidget, VariableProfile } from "./consoleApi";
+import { Button, DateRange, HelpButton, Pager, Select, TextInput, rangeDays, rangeFrom, rangeParams, rangeShort, resolveRange, usePersistent, useListState, useRowsPerPage, type DateRangeValue, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
@@ -44,18 +44,38 @@ const HELP_PAGE: HelpTopic = { title: "An agent's business figures", about: "A d
     { name: "Make my own copy", text: "Saves the dashboard as one of yours under Business > Dashboards, to change and share. Needs permission to make dashboards." },
   ] };
 
-export function BusinessAgents({ api, user, onNotice, title, tabs }: { api: CrApi; user: CrUser; onNotice: (t: string) => void; title: string; tabs: ReactNode }) {
-  const [range, setRange] = usePersistent<DateRangeValue>("business.agents.range", { key: "30d" });
-  const [q, setQ] = useState("");
-  const [list, setList] = useState<BusinessAgent[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => api.businessAgents(rangeParams(range)).then((r) => { setList(r); setError(null); }, (e) => setError(message(e))), [api, range]);
-  useEffect(() => { load(); }, [load]);
-  const t = q.trim().toLowerCase();
-  const rows = (list ?? []).filter((a) => !t || a.bot_path.toLowerCase().includes(t) || a.values.some((v) => v.toLowerCase().includes(t)));
+function saveCsv(fileName: string, text: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  a.download = fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+}
 
-  if (open) return <AgentBusiness api={api} user={user} path={open} agents={(list ?? []).map((a) => a.bot_path)} range={range} onClose={() => setOpen(null)} onNotice={onNotice} />;
+/**
+ * Monitor review BU10 (22 Dec 2026): the list is searched, sorted and paged on the server (it loaded every agent), and
+ * its search, period, sort and page are in the address, so Back and a shared link open the same list; Export CSV saves
+ * every page.
+ */
+export function BusinessAgents({ api, user, onNotice, title, tabs }: { api: CrApi; user: CrUser; onNotice: (t: string) => void; title: string; tabs: ReactNode }) {
+  const [saved, setSaved] = usePersistent<DateRangeValue>("business.agents.range", { key: "30d" });
+  const list = useListState({ page: "business", keys: ["tab", "q", "range", "from", "to", "sort", "page", "open"], initial: { range: saved.key, from: saved.from ?? "", to: saved.to ?? "" }, text: ["q"] });
+  const f = list.values;
+  const range = useMemo(() => rangeFrom(f.range, f.from, f.to, { key: "30d" }), [f.range, f.from, f.to]);
+  const setRange = (v: DateRangeValue) => { setSaved(v); list.set({ range: v.key, from: v.from ?? "", to: v.to ?? "" }); };
+  const [size, setSize] = useRowsPerPage("business.agents");
+  const page = Math.max(1, Number(f.page) || 1);
+  const sortKey = (f.sort || "-values").replace(/^-/, ""), desc = (f.sort || "-values").startsWith("-");
+  const [res, setRes] = useState<BusinessAgentsPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const params = useMemo(() => ({ ...rangeParams(range), ...(f.q.trim() ? { q: f.q.trim() } : {}), sort: sortKey, dir: desc ? "desc" : "asc" }), [range, f.q, sortKey, desc]);
+  const load = useCallback(() => api.businessAgentsPage({ ...params, page: String(page), limit: String(size) }).then((r) => { setRes(r); setError(null); }, (e) => setError(message(e))), [api, params, page, size]);
+  useEffect(() => { load(); }, [load]);
+  const exportCsv = () => api.operationsCsv("business_agents", params).then((t) => saveCsv("business-agents-" + rangeShort(range).replace(/\W+/g, "-").toLowerCase() + ".csv", t), (e) => setError(message(e)));
+  const rows = res?.agents ?? [];
+  const open = f.open || null;
+  const setOpen = (p: string | null) => list.set({ open: p ?? "", page: f.page });
+
+  if (open) return <AgentBusiness api={api} user={user} path={open} range={range} onClose={() => setOpen(null)} onNotice={onNotice} />;
   return (
     <section className="st-page cc-home cc-list" aria-labelledby="cc-ba-title">
       <header className="cc-list-head">
@@ -65,25 +85,33 @@ export function BusinessAgents({ api, user, onNotice, title, tabs }: { api: CrAp
       {tabs}
       <div className="cc-list-tools">
         <div className="cc-list-filters" role="group" aria-label="Filters">
-          <span className="cc-list-search"><TextInput aria-label="Search agents" placeholder="Search agents or values" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+          <span className="cc-list-search"><TextInput aria-label="Search agents" placeholder="Search agents or values" value={f.q} onChange={(e) => list.set({ q: e.target.value })} /></span>
           <DateRange label="Period" value={range} onChange={setRange} choices={CHOICES} />
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="List tools"><RefreshButton onClick={load} /></div>
+        <div className="cc-list-right" role="toolbar" aria-label="List tools"><Button kind="secondary" onClick={exportCsv}>Export CSV</Button><RefreshButton onClick={load} /></div>
       </div>
       {error && <PageError text={error} />}
-      {!list && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
-      {list && <div className="cc-list-panel"><div className="cc-list-scroll"><table className="cc-list-table" aria-label="Agents that record values">
-        <thead><tr><th scope="col">Agent</th><th scope="col">Folder</th><th scope="col">Values it records</th><th scope="col" className="cc-num">Runs</th>
-          <th scope="col" className="cc-num">With values</th><th scope="col">Last run</th><th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
+      {!res && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
+      {res && <div className="cc-list-panel"><div className="cc-list-scroll"><table className="cc-list-table" aria-label="Agents that record values">
+        <thead><tr>{[["Agent", "agent"], ["Folder", ""], ["Values it records", ""], ["Runs", "runs"], ["With values", "values"], ["Last run", "last"]].map(([label, k]) => {
+          const num = k === "runs" || k === "values";
+          if (!k) return <th key={label} scope="col">{label}</th>;
+          const on = sortKey === k;
+          return <th key={label} scope="col" className={num ? "cc-num" : undefined} aria-sort={on ? (desc ? "descending" : "ascending") : "none"}>
+            <button type="button" className="cc-sort" data-dir={on ? (desc ? "desc" : "asc") : undefined} title={"Sort by " + label.toLowerCase()}
+              onClick={() => list.set({ sort: on && desc ? k : on ? "-" + k : k === "agent" ? k : "-" + k })}>{label}</button></th>; })}
+          <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
         <tbody>{rows.map((a) => <tr key={a.bot_path} title="Open its dashboard" onClick={rowClick(() => setOpen(a.bot_path))}>
           <td><span className="cc-aico" aria-hidden="true">A</span>{name(a.bot_path)}</td><td>{folderOf(a.bot_path)}</td>
           <td className="cc-chips" title={a.values.join(", ")}>{a.values.slice(0, 3).map((v) => <span key={v} className={"cc-chip-s" + (a.kpis.includes(v) ? " is-kpi" : "")}>{v}</span>)}
             {a.values.length > 3 && <span className="cc-none"> +{a.values.length - 3} more</span>}</td>
           <td className="cc-num">{a.runs}</td><td className="cc-num">{a.runs_with_values}</td><td>{when(a.last_run)}</td>
           <td className="cc-list-menu"><RowMenu label={"Actions for " + name(a.bot_path)} items={[{ key: "open", label: "Dashboard, data profile and Compare", onSelect: () => setOpen(a.bot_path) },
-            { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", bot: a.bot_path }).toString(); } }]} /></td></tr>)}
-          {!rows.length && <tr className="is-static"><td colSpan={7} className="cc-none">{list.length ? "No agent matches." : "No agent's runs returned values in the period."}</td></tr>}</tbody>
-      </table></div></div>}
+            { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", bot: a.bot_path, period: range.key,
+              ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }).toString(); } }]} /></td></tr>)}
+          {!rows.length && <tr className="is-static"><td colSpan={7} className="cc-none">{f.q.trim() ? "No agent matches." : "No agent's runs returned values in the period."}</td></tr>}</tbody>
+      </table></div>
+      <Pager total={res.total} page={page} size={size} onPage={(n) => list.set({ page: n > 1 ? String(n) : "" })} onSize={(n) => { setSize(n); list.set({ page: "" }); }} /></div>}
     </section>
   );
 }
@@ -91,7 +119,7 @@ export function BusinessAgents({ api, user, onNotice, title, tabs }: { api: CrAp
 type Tab = "dashboard" | "profile" | "compare";
 
 /** One agent's own page: Dashboard, Data profile and Compare. */
-function AgentBusiness({ api, user, path, agents, range: initialRange, onClose, onNotice }: { api: CrApi; user: CrUser; path: string; agents: string[]; range: DateRangeValue;
+function AgentBusiness({ api, user, path, range: initialRange, onClose, onNotice }: { api: CrApi; user: CrUser; path: string; range: DateRangeValue;
   onClose: () => void; onNotice: (t: string) => void }) {
   const [tab, setTab] = useState<Tab>("dashboard");
   const [range, setRange] = useState(initialRange);
@@ -136,7 +164,7 @@ function AgentBusiness({ api, user, path, agents, range: initialRange, onClose, 
       {(!stats || !prof) && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
       {stats && prof && tab === "dashboard" && <Dashboard stats={stats} prof={prof} />}
       {stats && prof && tab === "profile" && <Profile prof={prof} />}
-      {stats && prof && tab === "compare" && <Compare api={api} path={path} agents={agents} range={range} stats={stats} prof={prof} />}
+      {stats && prof && tab === "compare" && <Compare api={api} path={path} range={range} stats={stats} prof={prof} />}
     </div>
   );
 }
@@ -197,9 +225,23 @@ function Profile({ prof }: { prof: VariableProfile }) {
 }
 
 /** This agent against another agent, or against itself in the period before. */
-function Compare({ api, path, agents, range, stats, prof }: { api: CrApi; path: string; agents: string[]; range: DateRangeValue; stats: AgentStats; prof: VariableProfile }) {
-  const [other, setOther] = useState(agents.find((a) => a !== path) ?? path);
-  const [when2, setWhen2] = useState<"same" | "before">(agents.some((a) => a !== path) ? "same" : "before");
+/**
+ * Compare: this agent against any agent the viewer may see (monitor review BU10: found on the server, not only the
+ * list's page), or against itself in the period before.
+ */
+function Compare({ api, path, range, stats, prof }: { api: CrApi; path: string; range: DateRangeValue; stats: AgentStats; prof: VariableProfile }) {
+  const [find, setFind] = useState("");
+  const [agents, setAgents] = useState<string[]>([]);
+  const [other, setOther] = useState(path);
+  const [when2, setWhen2] = useState<"same" | "before">("before");
+  const [picked, setPicked] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => api.businessAgentsPage({ ...rangeParams(range), ...(find.trim() ? { q: find.trim() } : {}), sort: "agent", limit: "100" })
+      .then((r) => setAgents(r.agents.map((a) => a.bot_path)), () => setAgents([])), find ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [api, range, find]);
+  // the first other agent, until the person picks one
+  useEffect(() => { if (!picked) { const first = agents.find((a) => a !== path); if (first) { setOther(first); setWhen2("same"); } } }, [agents, path, picked]);
   const [b, setB] = useState<{ stats: AgentStats; prof: VariableProfile } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -225,7 +267,8 @@ function Compare({ api, path, agents, range, stats, prof }: { api: CrApi; path: 
   return <div className="cc-agent-tab">
     <div className="cc-list-filters" role="group" aria-label="Compare with">
       <span>Compare {sideA} with</span>
-      <Select aria-label="Other agent" value={other} onChange={(e) => setOther(e.target.value)} options={[...new Set([path, ...agents])].map((a) => ({ value: a, label: a === path ? "This agent" : name(a) }))} />
+      <TextInput aria-label="Find an agent to compare" placeholder="Find an agent" value={find} onChange={(e) => setFind(e.target.value)} />
+      <Select aria-label="Other agent" value={other} onChange={(e) => { setPicked(true); setOther(e.target.value); }} options={[...new Set([path, other, ...agents])].map((a) => ({ value: a, label: a === path ? "This agent" : name(a) }))} />
       <Select aria-label="Its period" value={when2} onChange={(e) => setWhen2(e.target.value as "same" | "before")} options={[{ value: "same", label: "The same period" }, { value: "before", label: "The period before" }]} />
     </div>
     {error && <PageError text={error} />}

@@ -1,8 +1,8 @@
 import "./consoleApi";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CrApi, CrUser } from "../../api/cr";
 import type { ValueReport, ValueRow } from "./consoleApi";
-import { Button, DateRange, Dialog, Field, HelpButton, TextInput, rangeParams, rangeShort, usePersistent, type DateRangeValue, type HelpTopic, PageError } from "../../components";
+import { Button, DateRange, Dialog, Field, HelpButton, TextInput, rangeFrom, rangeParams, rangeShort, useListState, usePersistent, type DateRangeValue, type HelpTopic, PageError } from "../../components";
 import { RefreshButton, RowMenu, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
@@ -56,9 +56,15 @@ const HELP: HelpTopic = { title: "Value",
   ] };
 
 export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user: CrUser; onNotice: (t: string) => void; title?: string; tabs?: ReactNode }) {
-  const [range, setRange] = usePersistent<DateRangeValue>("value.range", { key: "30d" });
-  const [tab, setTab] = useState<"agents" | "queues" | "folders">("agents");
-  const [folder, setFolder] = useState("");   // By agent, only this top folder's agents (a folder row's choice)
+  // monitor review BU10: the period, the list shown and the folder are in the address, so Back and a shared link open the same figures
+  const [saved, setSaved] = usePersistent<DateRangeValue>("value.range", { key: "30d" });
+  const list = useListState({ page: "business", keys: ["tab", "range", "from", "to", "by", "folder"], initial: { range: saved.key, from: saved.from ?? "", to: saved.to ?? "" } });
+  const range = useMemo(() => rangeFrom(list.values.range, list.values.from, list.values.to, { key: "30d" }), [list.values.range, list.values.from, list.values.to]);
+  const setRange = (r: DateRangeValue) => { setSaved(r); list.set({ range: r.key, from: r.from ?? "", to: r.to ?? "" }); };
+  const tab = (["agents", "queues", "folders"].includes(list.values.by) ? list.values.by : "agents") as "agents" | "queues" | "folders";
+  const setTab = (t: "agents" | "queues" | "folders") => list.set({ by: t === "agents" ? "" : t });
+  const folder = list.values.folder;   // By agent, only this top folder's agents (a folder row's choice)
+  const setFolder = (f: string) => list.set({ folder: f });
   const [v, setV] = useState<ValueReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Agent | null>(null);
@@ -73,6 +79,15 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
     return api.value({ ...rangeParams(range), tz }).then((r) => { setV(r); setError(null); }, (e) => setError(message(e)));
   }, [api, range]);
   useEffect(() => { load(); }, [load]);
+  const exportCsv = () => api.operationsCsv("value_agents", { ...rangeParams(range), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then((t) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([t], { type: "text/csv" }));
+    a.download = "value-" + rangeShort(range).replace(/\W+/g, "-").toLowerCase() + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  }, (e) => setError(message(e)));
+  // the runs counted, in Agent activity: successful runs that ended in the same period
+  const runsLink = (bot?: string) => "#/activity?" + new URLSearchParams({ tab: "completed", status: "success", ...(bot ? { bot } : {}), period: range.key,
+    ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }).toString();
 
   const money = (n: number) => {
     if (!v?.hourly_cost) return "–";
@@ -90,11 +105,11 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
   const agents = (v?.agents ?? []).filter((a) => !folder || a.bot_path.startsWith(folder + "/"));
   const agentMenu = (a: Agent) => [
     ...(canChange ? [{ key: "minutes", label: "Change savings…", onSelect: () => setEditing(a) }] : []),
-    { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = "#/activity?" + new URLSearchParams({ tab: "completed", status: "success", bot: a.bot_path }).toString(); } },
+    { key: "runs", label: "Its runs in Agent activity", onSelect: () => { location.hash = runsLink(a.bot_path); } },
     ...(can("repo.view") ? [{ key: "open", label: "Open in Agents", onSelect: () => { location.hash = "#/automation?q=" + encodeURIComponent(name(a.bot_path)); } }] : []),
   ];
   const nums = (r: ValueRow) => <><td className="cc-num">{r.hours} h</td><td className="cc-num">{money(r.money)}</td><td className="cc-num">{r.run_hours} h</td><td className="cc-num">{perRunHour(r)}</td></>;
-  const numHeads = [["Hours saved", "Each successful run × its agent's minutes saved"], ["Money saved", "Hours saved × the cost of an hour (Settings)"],
+  const numHeads = [["Hours saved", "Each successful run × the minutes saved it had when it ended"], ["Money saved", "Hours saved × the cost of an hour (Settings)"],
     ["Run time", "Hours the agents ran"], ["Per hour run", "Hours saved for each hour the agents ran"]].map(([h, tip]) => <th key={h} scope="col" className="cc-num" title={tip}>{h}</th>);
 
   return (
@@ -108,10 +123,11 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
         <div className="cc-list-filters" role="group" aria-label="Filters">
           <DateRange label="Period" value={range} onChange={setRange} choices={["7d", "30d", "90d", "365d", "month", "last-month", "year", "custom"]} />
         </div>
-        <div className="cc-list-right" role="toolbar" aria-label="List tools"><RefreshButton onClick={load} /></div>
+        <div className="cc-list-right" role="toolbar" aria-label="List tools"><Button kind="secondary" onClick={exportCsv}>Export CSV</Button><RefreshButton onClick={load} /></div>
       </div>
       {error && <PageError text={error} />}
       {!v && !error && <p className="st-muted cc-pad" role="status">Loading…</p>}
+      {v?.counting && <p className="st-muted cc-pad-x" role="status">Older runs are still being counted: the figures grow until they are all in.</p>}
       {v && <>
         {(!v.hourly_cost || (unvalued > 0 && !v.default_minutes_saved)) && <ul className="cc-advice cc-pad-x cc-advice-list" aria-label="Advice">
           {unvalued > 0 && !v.default_minutes_saved && <li>{unvalued} agent{unvalued === 1 ? " has" : "s have"} no minutes saved of {unvalued === 1 ? "its" : "their"} own and the default is 0, so {unvalued === 1 ? "it counts" : "they count"} nothing. Set minutes per agent below{can("settings.manage") ? <>, or the default in <a href="#/settings">Settings</a></> : ""}.</li>}
@@ -121,7 +137,7 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
           <div className="cc-sum is-static"><strong>{v.hours.toLocaleString()} h</strong><span>Hours saved · {change(v.hours, v.previous_hours) || label}</span></div>
           <div className="cc-sum is-static"><strong>{money(v.money)}</strong><span>Money saved{v.hourly_cost ? " · " + (change(v.money, v.previous_money) || label) : ""}</span></div>
           <div className="cc-sum is-static"><strong>{v.full_time_people}</strong><span>Full-time people (40 h a week) · {label}</span></div>
-          <a className="cc-sum" href="#/activity?tab=completed&status=success"><strong>{v.successful_runs.toLocaleString()}</strong><span>Successful runs counted</span></a>
+          <a className="cc-sum" href={runsLink()}><strong>{v.successful_runs.toLocaleString()}</strong><span>Successful runs counted</span></a>
         </div>
         {v.goal && <Goal v={v} money={money} canAdmin={canAdmin} onSet={() => setGoal(true)} />}
         <div className="cc-card cc-card-flat cc-val-chart"><h2>Hours saved {series.length && v.by_day.length > 45 ? "per week" : "per day"}</h2>
@@ -145,7 +161,7 @@ export function Value({ api, user, onNotice , title, tabs }: { api: CrApi; user:
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
               <tbody>{agents.map((a) => <tr key={a.bot_path} className={canChange ? undefined : "is-static"} title={canChange ? "Change its savings" : undefined} onClick={rowClick(() => { if (canChange) setEditing(a); })}>
                 <td><span className="cc-aico" aria-hidden="true">A</span>{name(a.bot_path)}</td><td>{folderOf(a.bot_path)}</td><td className="cc-num">{a.runs}</td>
-                <td className="cc-num">{a.minutes_each}{a.own_value ? "" : " (default)"}</td>
+                <td className="cc-num" title={a.rate_changed ? "Changed on " + new Date(a.rate_changed).toLocaleString() + ": runs before then keep the minutes and cost they had" : undefined}>{a.minutes_each}{a.own_value ? "" : " (default)"}{a.rate_changed ? <span className="cc-none"> · changed</span> : ""}</td>
                 <td className="cc-num">{a.hourly_cost ? money(a.hourly_cost) + (a.own_cost ? "" : " (default)") : "not set"}</td>
                 <td className="cc-num">{a.estimated_hours_month != null ? a.estimated_hours_month + " h" : ""}</td>
                 <td className={"cc-num" + (a.estimated_hours_month != null && (a.actual_hours_month ?? 0) < a.estimated_hours_month ? " cc-err" : "")}>{a.actual_hours_month != null ? a.actual_hours_month + " h" : ""}</td>{nums(a)}

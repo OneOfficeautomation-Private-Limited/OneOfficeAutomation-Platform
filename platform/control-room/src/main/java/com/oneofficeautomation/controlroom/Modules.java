@@ -189,6 +189,8 @@ public final class Modules {
         public boolean atLeast(String access, String level) { return Folders.atLeast(access, level); }
         public String normalizeFolder(String path) { return Folders.normalize(path); }
         public boolean mayView(User u, String path) { return cr.folders.mayView(u, path); }
+        public String folderScope(User u, String level, String column, List<Object> params) { return cr.folders.scopeClause(u, level, column, params); }
+        public com.oneofficeautomation.controlroom.module.figures.RunFigures runFigures() { return cr.figures; }
         public String folderAccessFor(List<String> principals, String role, String folder, Map<String, Map<String, String>> entries) { return cr.folders.accessToFolder(principals, role, folder, entries); }
         public String pathAccess(String username, String role, String path) { return cr.folders.access(username, role, path); }
         public Map<String, Object> getAgent(User by, String path, Object version) { return cr.getBot(by, path, version); }

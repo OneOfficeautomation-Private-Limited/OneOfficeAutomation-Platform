@@ -26,10 +26,11 @@ class ModulePermissionsTest {
             "devices.choose_own", "devices.register_own", "ideas.suggest", "ideas.view", "ideas.test", "ideas.build");
     static final Set<String> ADMIN_ONLY = Set.of("repo.production", "repo.approve", "repo.permissions", "lifecycle.export", "lifecycle.import", "queues.all",
             "teams.manage", "users.manage", "devices.manage", "lockers.manage", "globals.manage", "audit.view", "audit.export", "pools.manage", "locks.manage", "settings.manage",
-            "events.manage", "metrics.view", "connections.manage", "connections.view", "toolkits.manage", "skills.all", "alerts.manage", "docs.engines", "insights.design",
+            "events.manage", "metrics.view", "connections.manage", "connections.view", "toolkits.manage", "skills.all", "alerts.manage", "alerts.acknowledge", "docs.engines", "insights.design",
             "insights.admin", "ideas.manage", "ideas.configure", "ideas.assess", "data.manage", "outside_tools.manage",
             "users.create", "users.edit", "users.delete", "users.reset", "roles.manage", "runs.run_as_anyone",   // manage review P11/P5
-            "ai_guardrails.manage", "tasks.act_for");   // AI building blocks B19 (21 Dec 2026): guardrail sets, given to roles by an administrator
+            "ai_guardrails.manage", "tasks.act_for",   // AI building blocks B19 (21 Dec 2026): guardrail sets, given to roles by an administrator
+            "ai_prompts.view");   // monitor review AG3: prompts and answers kept by full AI logging
 
     @Test
     void theBuiltInRolesKeepTheirPermissionsAndModulesOwnTheirs() throws Exception {

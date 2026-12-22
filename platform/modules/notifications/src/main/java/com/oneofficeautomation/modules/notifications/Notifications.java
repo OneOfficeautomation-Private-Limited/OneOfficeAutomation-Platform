@@ -45,7 +45,8 @@ public final class Notifications {
 
     /** The kernel's event: queued when it is a catalogued one; never fails, never waits. */
     public void heard(String type, Map<String, Object> data) {
-        if (!Catalogue.has(type)) return;
+        // monitor review AL5: an alert that cleared clears its notice in the bell (not a notice of its own)
+        if (!Catalogue.has(type) && !type.equals("alert.cleared")) return;
         if (!queue.offer(Map.entry(type, data == null ? Map.of() : new LinkedHashMap<>(data)))) dropped.incrementAndGet();
     }
 
@@ -53,7 +54,7 @@ public final class Notifications {
     public void drain() {
         Map.Entry<String, Map<String, Object>> e;
         while ((e = queue.poll()) != null) {
-            try { if (enabled()) record(e.getKey(), e.getValue()); }
+            try { if (enabled() || e.getKey().equals("alert.cleared")) record(e.getKey(), e.getValue()); }
             catch (RuntimeException ex) { ctx.audit("system", "notification.record", "event", e.getKey(), String.valueOf(ex.getMessage()), "failed", null); }
         }
     }
@@ -109,6 +110,10 @@ public final class Notifications {
                         personal && str(d.get("link")) != null ? str(d.get("link")) : "#/alerts", str(d.get("alert_id")), bot,
                         personal ? "people" : bot == null ? "monitor" : "agent", str(d.get("alert_id")), to);
             }
+            case "alert.cleared" -> {
+                String alertId = str(d.get("alert_id"));
+                if (alertId != null) db.update("UPDATE notifications SET cleared = ? WHERE alert_id = ? AND cleared IS NULL", ControlRoom.now(), alertId);
+            }
             default -> { }
         }
     }
@@ -136,7 +141,8 @@ public final class Notifications {
 
     /** Whether the person may see this notification: their permissions and folders now, not when it was raised. */
     public boolean visible(User u, Map<String, Object> n) {
-        if (named(u, n.get("recipients"))) return true;
+        // monitor review AL1: being named does not show what the person may not see (an agent's folder, as they are now)
+        if (named(u, n.get("recipients"))) return n.get("bot_path") == null || ctx.mayView(u, (String) n.get("bot_path"));
         return switch (String.valueOf(n.get("audience"))) {
             case "agent" -> n.get("bot_path") != null && ctx.can(u, "runs.view") && ctx.mayView(u, (String) n.get("bot_path"));
             case "runners" -> ctx.can(u, "devices.manage");

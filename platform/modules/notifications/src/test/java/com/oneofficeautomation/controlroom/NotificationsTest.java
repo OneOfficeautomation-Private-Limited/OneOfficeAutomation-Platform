@@ -297,7 +297,7 @@ class NotificationsTest {
     }
 
     /**
-     * N4: an alert rule's named people and roles are told in the bell (also when they could not otherwise see it); a
+     * N4: an alert rule's named people and roles are told in the bell (only about agents they may see: monitor review AL1); a
      * Notify me notice only its owner; alerts already in Task inboxes move to the bell once, other notification tasks stay.
      */
     @Test @Order(9) @SuppressWarnings("unchecked")
@@ -311,7 +311,8 @@ class NotificationsTest {
                 "bot_path", "Finance/Pay.flow.json", "to", List.of("user:carl"), "personal", true, "link", "#/activity?run=run_x"));
         n.drain();
         List<String> veras = list(vera, Map.of("limit", "50")).stream().map(x -> String.valueOf(x.get("title"))).toList();
-        assertTrue(veras.contains("Alert: Payroll late (Payroll)"), veras.toString());
+        // monitor review AL1: being named does not show vera an alert about an agent vera may not see
+        assertFalse(veras.contains("Alert: Payroll late (Payroll)"), veras.toString());
         assertFalse(veras.contains("Notice: Pay fails (Pay)"));
         Map<String, Object> notice = list(carl, Map.of("limit", "50")).stream().filter(x -> "Notice: Pay fails (Pay)".equals(x.get("title"))).findFirst().orElseThrow();
         assertEquals("notice.mine", notice.get("event"));

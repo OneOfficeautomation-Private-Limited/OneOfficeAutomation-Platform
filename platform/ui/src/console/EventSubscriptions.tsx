@@ -21,7 +21,7 @@ const GROUPS: { title: string; types: [string, string][] }[] = [
     ["run.paused", "Paused"], ["run.resumed", "Resumed"], ["run.log", "Run log lines"]] },
   { title: "Work items", types: [["queue.item_added", "Added"], ["queue.item_started", "Started"], ["queue.item_finished", "Finished"], ["queue.item_abandoned", "Abandoned"]] },
   { title: "Runners", types: [["runner.online", "Came online"], ["runner.offline", "Went offline"], ["runner.restarted", "Started again after it stopped"]] },
-  { title: "Other", types: [["alert.raised", "Alert raised"], ["audit.entry", "Every audit entry"]] },
+  { title: "Other", types: [["alert.raised", "Alert raised"], ["alert.cleared", "Alert cleared"], ["audit.entry", "Every audit entry"]] },
 ];
 
 const HELP: HelpTopic = { title: "Event subscriptions", about: "One CommandCenter posts its events as they happen to the addresses listed here: "
