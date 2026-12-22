@@ -1,11 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CrApi, CrUser, Trigger } from "../api/cr";
+import { howStarted } from "./Activity";
 import { RunFailures } from "./RunFailures";
 import { Triggers } from "./Triggers";
 import { datesFromFile } from "./Schedules";
 
 /** Run review, batch 3 (21 Dec 2026): failures by error (R10), calendar files (S10), trigger limits and secret (S19-S22). */
+it("says how a run started in words, without ids", () => {
+  expect(["workflow:wf_1", "app:app_1", "schedule:s1", ""].map(howStarted)).toEqual(["Workflow", "App", "Schedule", ""]);
+});
+
 describe("run review batch 3", () => {
   afterEach(() => { cleanup(); vi.restoreAllMocks(); location.hash = ""; });
 
