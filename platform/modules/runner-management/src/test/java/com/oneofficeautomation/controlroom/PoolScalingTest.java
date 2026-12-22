@@ -48,6 +48,8 @@ class PoolScalingTest {
             cr.modules.service(PoolScaling.class).put(admin, pool, Map.of("enabled", true, "min", 0, "max", 5, "runs_per_runner", 2, "cooldown_minutes", 1, "provider", "webhook", "url", url, "secret_ref", "ops/scale/secret"), null);
 
             // no runner online: a run for the pool is refused, and that counts as demand
+            // (run review R19: pools wait for a runner by default; this pool is set to fail instead)
+            db.update("UPDATE device_pools SET when_none = 'fail' WHERE id = ?", pool);
             db.update("UPDATE devices SET last_seen = NULL WHERE id = ?", dev);
             cr.checkin(admin, "S/A.flow.json", agent("a"), "v1", true, null);
             assertEquals("CR.NO_RUNNER", assertThrows(OoaException.class, () -> cr.startRun("admin", "admin", "S/A.flow.json", null, pool, Map.of(), "manual", null, 0, null, null, null)).code());
