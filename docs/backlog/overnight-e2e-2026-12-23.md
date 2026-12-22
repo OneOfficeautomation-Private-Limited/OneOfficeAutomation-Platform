@@ -8,6 +8,34 @@ batches, check the four pull requests. No merges.
 - Lists tested against: run-review-2026-12-21.md, run-review-part2-2026-12-21.md, manage-review-2026-12-22.md,
   monitor-review-2026-12-22.md.
 
+## Morning summary
+All defects found are fixed with tests, except three that are the owner's to decide (N-6, G9, G16). Nothing is merged.
+
+- Server tests: 4,058 on H2 and page tests: 1,059. The full run had 2 failures (G17, G18); both are fixed and their
+  tests pass since. The full run was not repeated after those two fixes; the Monitor tests and the Studio connection
+  tests were.
+- PostgreSQL 18: the main server and seven add-on modules (Monitor, AI governance, notifications, low-code,
+  integration, orchestration, One Chat) pass. SQL Server is tested by GitHub, main server only.
+- Browser, final build, 1366 px: all 37 Run, Manage and Monitor pages open with nothing cut off and no error message.
+
+### For the owner to decide
+1. Merging, in the order #126, #127, #128, #129.
+2. CodeQL alert 1416 on #126 (G9): judge or dismiss it.
+3. N-6: may a role with only the reset right unlock people, and whom?
+4. G16: run the add-on modules' tests on PostgreSQL and SQL Server in the GitHub checks too (longer checks).
+
+### What people will notice after the merge
+- Handing a schedule, trigger or Agent API to someone needs the right to run as them; a run priority above 5 needs the
+  right to manage pools.
+- A dashboard e-mail to an address outside the company stops until its domain is added in Settings.
+- An alert clears after three good checks; acknowledging one needs its own permission; an alert rule changed by someone
+  else meanwhile is not overwritten. After a snooze or quiet hours only what is still wrong is told.
+- A rule for "any agent" that sends outside needs access to every folder.
+- Success rates leave out stopped runs; failed and blocked AI calls are counted.
+- A new savings rate does not change past runs.
+- New names that differ only in capitals are refused; turning off people's own values asks first, with the number.
+- Entities, buckets and outside tools can only be put in a folder that exists.
+
 ## Progress
 - 00:30 Full local run clean (4,014 server tests, 1,054 page tests); #129 opened.
 - 00:40 GitHub checks of #126-#128 read: failures below (G items).
@@ -35,6 +63,10 @@ batches, check the four pull requests. No merges.
 | G14 | Build > AI overview | Adds costs in different currencies; the audit reader sees use of agents in folders they may not open | Fixed |
 | G15 | #129 PostgreSQL | Alerts to a role, for an agent in a folder with limits, reach nobody (a zero character in a name) | Fixed |
 | G16 | GitHub checks | The PostgreSQL and SQL Server jobs run only the main server's tests, never the add-on modules' (that is how G15 stayed hidden) | For the owner: add the modules to those jobs (longer checks) |
+| G17 | #128 | A Studio test put an outside tool in a folder that does not exist, which is now refused | Test fixed |
+| G18 | #129 | An alert's webhook could be sent before the alert's own record was stored, and then stay on "waiting to be sent" | Fixed |
+| G19 | #128 | The vault's Where used named agents and triggers in folders the person cannot see | Fixed |
+| G20 | #126 | Agent activity showed raw ids for runs started by a workflow or app; the last button of Failures by error was cut off | Fixed |
 
 ### Run pages (tester report, 01:25), batch R
 | # | Severity | What | State |
