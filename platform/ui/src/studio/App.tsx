@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type CrStatus, StudioApi, type AgentSummary, type Blueprint, type Breakpoint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
+  ApiFailure,
 } from "../api/client";
 import { AgentInputs, Button, CommandPalette, Dialog, PageError, PageRetry, Field, HelpPanel, HelpProvider, Icon, Menu, pointerOf, Notice, ShortcutsDialog, TextInput, inTextField, is, keyOf, offeredCommands, shortcutCommands, uniqueCommands, usePersistent, type PaletteCommand, type Shortcut, withKey, type MenuPoint, type VaultRef, reportMinor, MinorNotices, useFullTextOnHover, changeOutline, diffFlows, firstOutline, type DiffFlow } from "../components";
 import { Automation, find as findNode, showInList, STATUS as FILE_STATUS } from "./Automation";
@@ -23,6 +24,8 @@ import { UpdateNotice } from "./UpdateNotice";
 import { useDrafts } from "./useDrafts";
 import { DraftOffer, DraftsStrip, EarlierSaves, EarlierSavesButton, whenText } from "./DraftViews";
 import { setLeaveGuard } from "../shell/leaveGuard";
+import { useFileChanges } from "./useFileChanges";
+import { SaveConflictDialog, VersionConflictDialog, type SaveConflict, type VersionConflict } from "./Conflicts";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
 import { SnippetsPanel } from "./Snippets";
 import { isFinished, type LiveRun } from "./RunPanel";
@@ -181,15 +184,45 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     }));
     setActive((a) => a === null ? a : map(a));
     drafts.moved(map);
+    files.moved(map);
   };
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const patch = (path: string, change: (t: AgentTab) => AgentTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "agent" ? change(t) : t));
   const patchItem = (path: string, change: (t: ItemTab) => ItemTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "item" ? change(t) : t));
 
+  // ---- item 3 (23 Dec 2026): nobody's work is replaced unseen: files that changed since they were opened ----
+  const saving = useRef(new Map<string, Promise<boolean>>());   // one save at a time for each item
+  const [conflict, setConflict] = useState<SaveConflict | null>(null);
+  const files = useFileChanges(api, {
+    paths: () => tabsRef.current.filter((t) => !t.loading && !saving.current.has(t.path) && !(t.kind === "agent" && t.run && !isFinished(t.run))).map((t) => t.path),
+    onChanged: async (path) => {
+      const now = await readFile(path), tab = tabsRef.current.find((t) => t.path === path);
+      if (!tab) return;
+      if (asSaved(now.content) === tab.saved) { files.note(path, now.hash); return; }   // only written in another form
+      if (isDirty(tab)) { setNotice(tab.name + " was changed somewhere else while you have unsaved changes. When you save, you can compare the two and choose."); return; }
+      showFile(path, now.content, now.hash);
+      setNotice(tab.name + " was changed somewhere else, so it was loaded again.");
+    } });
+  const asSaved = (c: Flow | string) => typeof c === "string" ? c : JSON.stringify(c);
+  /** An item's file as it is now. */
+  const readFile = async (path: string): Promise<{ content: Flow | string; hash?: string }> => {
+    if (path.endsWith(".flow.json")) { const r = await api.openBot(path); return { content: r.flow, hash: r.hash }; }
+    const it = await api.item(path); return { content: it.text, hash: it.hash };
+  };
+  /** An agent read for a tab: its file's hash is kept for the save. */
+  const readBot = async (path: string) => { const r = await api.openBot(path); files.note(path, r.hash); return r.flow; };
+  /** Shows an item's file in its tab as saved; Undo goes back to what the tab showed. */
+  const showFile = (path: string, content: Flow | string, hash?: string) => {
+    files.note(path, hash);
+    if (typeof content === "string") patchItem(path, (t) => ({ ...t, text: content, saved: content, past: [...t.past, t.text].slice(-MAX_UNDO), future: [] }));
+    else patch(path, (t) => ({ ...t, flow: content, saved: JSON.stringify(content), past: [...t.past, t.flow].slice(-MAX_UNDO), future: [], list: null, checked: false,
+      selected: content.steps[0] ? [content.steps[0].id] : [] }));
+  };
+
   // ---- item 2 (23 Dec 2026): work is never lost: drafts of unsaved changes, and the last saves of each item ----
   const draftTabs = useMemo(() => tabs.map((t) => ({ path: t.path, content: t.kind === "agent" ? t.flow : t.text, dirty: isDirty(t) })), [tabs]);
-  const drafts = useDrafts(api, draftTabs, { connected: cr.connected,
+  const drafts = useDrafts(api, draftTabs, { connected: cr.connected, baseOf: (p) => files.base(p),
     onFail: (e) => setError("Drafts of your unsaved changes cannot be kept, so save your work often. " + errorText(e)),
     onSetAside: (d) => setNotice("You went on editing, so the unsaved changes from " + whenText(d.at) + " are now under Earlier saves.") });
   const [earlier, setEarlier] = useState<string | null>(null);   // the item whose earlier saves are shown
@@ -214,13 +247,14 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       for (const n of want) {
         try {
           if (n.type === "bot") {
-            const flow = await api.bot(n.path);
+            const flow = await readBot(n.path);
             setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "agent", path: n.path, name: flow.name || n.name, flow, saved: JSON.stringify(flow), past: [], future: [],
               selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null, loading: true, checking: true }]);
             api.validate(flow).then((found) => patch(n.path, (t) => ({ ...t, problems: found, checked: true, checking: false })),
               () => patch(n.path, (t) => ({ ...t, checking: false })));
           } else {
             const it = await api.item(n.path);
+            files.note(n.path, it.hash);
             setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "item", path: n.path, name: displayName(n), itemType: it.type, text: it.text, saved: it.text, past: [], future: [], loading: true }]);
           }
         } catch { /* moved, deleted or unreadable since: not reopened */ }
@@ -297,7 +331,26 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const step = newStep(action, view, packages);
     edit(swapSubflow(insertOrAdd(view, step, targetId, where, agent.selected), list), [step.id]);
   };
-  const save = async (path: string) => {
+  const save = (path: string): Promise<boolean> => {
+    const before = saving.current.get(path), p = before ? before.then(() => saveNow(path)) : saveNow(path);
+    saving.current.set(path, p);
+    void p.finally(() => { if (saving.current.get(path) === p) saving.current.delete(path); });
+    return p;
+  };
+  /** The save was refused because the file changed: asks what to do, unless it was only written in another form. */
+  const changedElsewhere = async (path: string, again: boolean): Promise<boolean> => {
+    const now = await readFile(path), tab = tabsRef.current.find((t) => t.path === path);
+    if (!tab) return false;
+    if (!again && asSaved(now.content) === tab.saved) { files.note(path, now.hash); return saveNow(path, true); }
+    setConflict({ path, name: tab.name, theirs: now.content, hash: now.hash });
+    return false;
+  };
+  const failSave = async (path: string, e: unknown, again: boolean): Promise<boolean> => {
+    try { if (e instanceof ApiFailure && e.error.code === "STUDIO.CHANGED_ELSEWHERE") return await changedElsewhere(path, again); } catch (unread) { fail(unread); return false; }
+    fail(e); return false;
+  };
+  /** again: the second try after a file only had another form; refused once more, it asks. */
+  const saveNow = async (path: string, again = false): Promise<boolean> => {
     // a field still being typed in (Ctrl+S without leaving it) commits first, then the latest flow is saved
     const focused = document.activeElement as HTMLElement | null;
     if (focused?.closest?.("input, textarea, select")) { focused.blur(); await new Promise((r) => setTimeout(r, 0)); }
@@ -305,22 +358,23 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (!tab) return false;
     if (tab.kind === "item") {
       try {
-        await api.saveItem(path, tab.text);
+        files.note(path, (await api.saveItem(path, tab.text, files.base(path))).hash);
         drafts.saved(path, tab.text);
         patchItem(path, (t) => ({ ...t, saved: tab.text }));
         setNotice(`Saved ${tab.name}.`);
         return true;
-      } catch (e) { fail(e); return false; }
+      } catch (e) { return failSave(path, e, again); }
     }
     try {
       // item F: references are saved as $name$ (the runner reads the earlier $name and ${name} too)
       const flow = upgradeRefs(tab.flow);
-      const r = await api.saveBot(path, flow);
+      const r = await api.saveBot(path, flow, files.base(path));
+      files.note(path, r.hash);
       drafts.saved(path, tab.flow);
       patch(path, (t) => ({ ...t, flow: t.flow === tab.flow ? flow : t.flow, saved: JSON.stringify(flow), problems: r.problems ?? [], checked: true }));
       setNotice(r.problems?.length ? `Saved ${tab.name}, with ${r.problems.length} problem${r.problems.length > 1 ? "s" : ""} to check.` : `Saved ${tab.name}.`);
       return true;
-    } catch (e) { fail(e); return false; }
+    } catch (e) { return failSave(path, e, again); }
   };
 
   // Ctrl+K goes to the workspace search, as the console's search
@@ -413,13 +467,14 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       if (tabs.length >= MAX_TABS) { setError(`Up to ${MAX_TABS} items can be open. Close one first.`); return; }
       try {
         if (n.type === "bot") {
-          const flow = await api.bot(n.path);
+          const flow = await readBot(n.path);
           // round 2 item 5 (13 Nov 2026): a double-click (and the name's own click) asked for the item two or three times
           // while it loaded, and each added a tab; it is added only if it is not open by now
           setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "agent", path: n.path, name: flow.name || n.name, flow, saved: JSON.stringify(flow), past: [], future: [],
             selected: flow.steps[0] ? [flow.steps[0].id] : [], problems: [], checked: false, run: null }]);
         } else {
           const it = await api.item(n.path);
+          files.note(n.path, it.hash);
           setTabs((t) => t.some((x) => x.path === n.path) ? t : [...t, { kind: "item", path: n.path, name: displayName(n), itemType: it.type, text: it.text, saved: it.text, past: [], future: [] }]);
         }
       } catch (e) { fail(e); return; }
@@ -508,7 +563,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (open1 && isDirty(open1)) { setError(open1.name + " has unsaved changes. Save or close it before checking out again."); return; }
     const r = await api.crCheckout(repoPath, version);
     await reloadTree();
-    const flow = await api.bot(r.local);
+    const flow = await readBot(r.local);
     if (tabsRef.current.some((t) => t.path === r.local))
       patch(r.local, (t) => ({ ...t, name: flow.name || t.name, flow, saved: JSON.stringify(flow), past: [], future: [], problems: [], checked: false }));
     else {
@@ -519,13 +574,14 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     setActive(r.local);
     const also = r.cloned?.length ? ` Also copied ${r.cloned.length === 1 ? "the agent" : r.cloned.length + " agents"} it runs (not checked out): ${r.cloned.join(", ")}.` : "";
     setNotice((r.kept ? `Checked out to you. Your private copy ${r.local} has changes that were not checked in, so it was kept as it is.`
+        + (r.behind ? ` It was made from ${r.made_from ? "version " + r.made_from : "an earlier version"}; the latest is version ${r.behind}. Studio asks before your copy replaces it.` : "")
       : `Checked out v${r.version} into your workspace: ${r.local}.`) + also);
   };
   /** A clone or a copy just made in the workspace (item 21): the tree and states are read again, and it opens. */
   const openLocal = async (local: string, note: string) => {
     await reloadTree();
     loadStates();
-    const flow = local.endsWith(".flow.json") ? await api.bot(local) : null;
+    const flow = local.endsWith(".flow.json") ? await readBot(local) : null;
     if (flow && !tabsRef.current.some((t) => t.path === local)) {
       if (tabsRef.current.length >= MAX_TABS) { setNotice(note + " Close an item to open it."); return; }
       setTabs((t) => [...t, { kind: "agent", path: local, name: flow.name || local.split("/").pop()!, flow, saved: JSON.stringify(flow), past: [], future: [],
@@ -595,13 +651,20 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     const paths = [...withDeps.filter((p) => !(checkingIn ?? []).includes(p)), ...(checkingIn ?? [])];
     const done: string[] = [], failed: string[] = [];
     let last: Awaited<ReturnType<StudioApi["crCheckin"]>> | null = null;
+    const newer: { path: string; error: unknown }[] = [];
     for (const [i, path] of paths.entries()) {
       if (paths.length > 1) setCheckInProgress({ done: i, total: paths.length });
       const tab = tabsRef.current.find((t) => t.path === path);
       if (tab && isDirty(tab) && !(await save(path))) { failed.push(path.split("/").pop() + ": not saved"); continue; }
       try { last = await api.crCheckin(path, comment, live); done.push(last.path.split("/").pop()!.replace(/\.(flow|process|form)\.json$/, "") + " v" + last.version); }
-      catch (e) { failed.push(path.split("/").pop() + ": " + (errorText(e))); }
+      catch (e) {
+        if (e instanceof ApiFailure && ["STUDIO.CR_NEWER_VERSION", "CR.CONFLICT"].includes(e.error.code)) newer.push({ path, error: e });
+        else failed.push(path.split("/").pop() + ": " + (errorText(e)));
+      }
     }
+    // one with a newer version in the repository: compare and choose; several: each on its own
+    if (newer.length === 1) await askNewer(newer[0].path, comment, live).catch(() => failed.push(newer[0].path.split("/").pop() + ": " + errorText(newer[0].error)));
+    else failed.push(...newer.map((n) => n.path.split("/").pop() + ": " + errorText(n.error)));
     if (paths.length === 1 && last) setNotice(`Checked in ${last.path} as version ${last.version}` + (last.production_request ? "; it waits for approval before it goes live."
       : last.production ? "; it is now the live version." : "; the live version is unchanged."));
     else if (done.length) setNotice("Checked in " + (done.length > 10 ? done.length + " items" : done.join(", ")) + ".");
@@ -610,13 +673,35 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     setCheckingIn(null);
     loadStates();
   };
+  // item 3: the repository has a newer version than the copy being checked in was made from
+  const [newerVersion, setNewerVersion] = useState<VersionConflict | null>(null);
+  const askNewer = async (path: string, comment: string, live: boolean) => {
+    const repoPath = repoStates[path]?.path ?? path;
+    const top = (await api.crVersions(repoPath)).reduce((a, b) => b.version > a.version ? b : a);
+    const theirs = (await api.crVersion(repoPath, top.version)).flow, mine = (await readFile(path)).content;
+    const isAgent = path.endsWith(".flow.json");   // others (forms, workflows) are compared as text
+    setNewerVersion({ path, name: displayName({ name: path.split("/").pop()!, path, type: isAgent ? "bot" : path.endsWith(".form.json") ? "form" : "process" }),
+      version: top.version, author: top.author, created: top.created, note: top.comment, comment, live,
+      theirs: isAgent ? theirs : JSON.stringify(theirs, null, 2), mine: isAgent || typeof mine !== "string" ? mine : JSON.stringify(JSON.parse(mine), null, 2) });
+  };
+  const replaceNewer = async (c: VersionConflict) => {
+    try {
+      const r = await api.crCheckin(c.path, c.comment, c.live, c.version);
+      setNewerVersion(null);
+      setNotice(`Checked in ${r.path} as version ${r.version}, in place of version ${c.version}` + (r.production_request ? "; it waits for approval before it goes live." : r.production ? "; it is now the live version." : "; the live version is unchanged."));
+    } catch (e) {
+      setNewerVersion(null);
+      if (e instanceof ApiFailure && e.error.code === "CR.CONFLICT") await askNewer(c.path, c.comment, c.live).catch(fail); else fail(e);   // a newer one again: asks about that one
+    }
+    loadStates();
+  };
   /** Revert edits: the private copy goes back to the checked-out version, and an open tab shows it. */
   const revert = async (local: string) => {
     setReverting(null);
     try {
       const r = await api.crRevert(local);
       if (tabsRef.current.some((t) => t.path === local)) {
-        const flow = await api.bot(local);
+        const flow = await readBot(local);
         patch(local, (t) => t.kind === "agent" ? { ...t, flow, saved: JSON.stringify(flow), past: [], future: [], problems: [], checked: false } : t);
       }
       setNotice(`Reverted ${local} to the checked-out version ${r.version}.`);
@@ -1009,6 +1094,21 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         );
       })()}
 
+      {conflict && (() => {
+        const t = tabs.find((x) => x.path === conflict.path);
+        if (!t) return null;
+        const mine = t.kind === "agent" ? t.flow : t.text;
+        return <SaveConflictDialog conflict={conflict} mine={mine} packages={packages} onClose={() => setConflict(null)}
+          onMine={() => { files.note(conflict.path, conflict.hash); setConflict(null); save(conflict.path); }}
+          onTheirs={async () => {
+            setConflict(null);
+            const kept = await drafts.setAside(conflict.path, mine);
+            showFile(conflict.path, conflict.theirs, conflict.hash);
+            setNotice("The other version of " + conflict.name + " is loaded. " + (kept ? "Yours is under Earlier saves." : "Undo brings yours back."));
+          }} />;
+      })()}
+      {newerVersion && <VersionConflictDialog conflict={newerVersion} packages={packages} onClose={() => setNewerVersion(null)} onReplace={() => replaceNewer(newerVersion)} />}
+
       {earlier && (() => {
         const t = tabs.find((x) => x.path === earlier);
         return t ? <EarlierSaves api={api} path={t.path} name={t.name} current={t.kind === "agent" ? t.flow : t.text} packages={packages} locked={lockedWhy(t)} onClose={() => setEarlier(null)}
@@ -1020,7 +1120,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           footer={<>
             <Button kind="secondary" onClick={() => setClosing(null)}>Cancel</Button>
             <Button kind="secondary" onClick={() => { setClosing(null); forceClose(closingTab.path); }}>Don't save</Button>
-            <Button kind="primary" onClick={async () => { if (await save(closingTab.path)) { setClosing(null); forceClose(closingTab.path); } }}>Save and close</Button>
+            <Button kind="primary" onClick={async () => { const ok = await save(closingTab.path); setClosing(null); if (ok) forceClose(closingTab.path); }}>Save and close</Button>
           </>}>
           <p>The agent has changes that are not saved. If you close it without saving, they are lost.</p>
         </Dialog>

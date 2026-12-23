@@ -263,18 +263,57 @@ final class ControlRoomLink {
         Map<String, Object> r = call("POST", "repo/checkout", version == null ? Map.of("path", repoPath) : Map.of("path", repoPath, "version", version), true);
         String text = json.write(r.get("flow"), true);
         boolean kept = Files.exists(p) && edited(local, json) && !normal(local, json).equals(text);
+        Object latest = version == null || "".equals(version) || "latest".equals(version) ? r.get("version") : latestVersion(repoPath);
         if (!kept) {
             Files.createDirectories(p.getParent());
             Path tmp = p.resolveSibling("." + p.getFileName() + ".saving");
             Files.writeString(tmp, text, StandardCharsets.UTF_8);
             Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
             markSynced(local, text);
+            bases.set(local, r.get("version"), latest);
         }
+        // a copy that was kept still comes from its own version: the check-in asks before it replaces a newer one
+        BaseVersions.Base from = kept ? baseOf(local, repoPath, json) : null;
+        boolean behind = kept && latest instanceof Number n && (from == null || from.latest() < n.intValue());
         m.put(local, repoPath);
         saveMapping(m);
         forgetClone(local);
         List<String> cloned = cloneDependencies((Map<String, Object>) r.get("flow"), json);
-        return Map.of("local", local, "path", repoPath, "version", r.get("version"), "kept", kept, "cloned", cloned);
+        Map<String, Object> out = new LinkedHashMap<>(Map.of("local", local, "path", repoPath, "version", r.get("version"), "kept", kept, "cloned", cloned));
+        if (behind) { out.put("behind", latest); if (from != null) out.put("made_from", from.version()); }
+        return out;
+    }
+
+    // ---------- the version a copy was made from (item 3, 23 Dec 2026) ----------
+    private final BaseVersions bases = new BaseVersions(new BaseVersions.Store() {
+        @Override public Map<String, Object> read() { return state("bases.json"); }
+        @Override public void write(Map<String, Object> all) throws IOException { saveState("bases.json", all); }
+    });
+
+    /** The agent's row in the repository, null when it has none (or the person may not see it). */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> repoRow(String repoPath) {
+        if (repo(repoPath).get("bots") instanceof List<?> bots)
+            for (Object o : bots) if (o instanceof Map<?, ?> b && repoPath.equals(b.get("path"))) return (Map<String, Object>) b;
+        return null;
+    }
+    private Object latestVersion(String repoPath) { Map<String, Object> b = repoRow(repoPath); return b == null ? null : b.get("latest_version"); }
+
+    /**
+     * The version a copy was made from. For a copy from before this was kept it is worked out once: the newest version
+     * whose content is what was last checked in or out here (the last 20 are looked at); null when none is.
+     */
+    private BaseVersions.Base baseOf(String local, String repoPath, JsonCodec json) throws IOException {
+        BaseVersions.Base known = bases.get(local);
+        Object synced = state("synced.json").get(local);
+        if (known != null || synced == null || !repoPath.equals(mapping().get(local))) return known;
+        if (!(versions(repoPath).get("versions") instanceof List<?> all)) return null;
+        for (Object o : all.subList(0, Math.min(20, all.size()))) {
+            if (!(o instanceof Map<?, ?> v)) continue;
+            Map<String, Object> got = call("GET", "repo/bot?path=" + enc(repoPath) + "&version=" + v.get("version"), null, true);
+            if (synced.equals(sha256(json.write(got.get("flow"), true)))) { bases.set(local, v.get("version"), v.get("version")); return bases.get(local); }
+        }
+        return null;
     }
 
     // ---------- Clone and Copy to Private (usage review item 21, 9 Nov 2026) ----------
@@ -300,6 +339,7 @@ final class ControlRoomLink {
         m.put(repoPath, repoPath);
         saveMapping(m);
         markSynced(repoPath, text);
+        bases.set(repoPath, got.get("version"), null);
         Map<String, Object> c = state("clones.json");
         c.put(repoPath, got.get("version"));
         saveState("clones.json", c);
@@ -405,6 +445,7 @@ final class ControlRoomLink {
                 m.put(path, path);
                 saveMapping(m);
                 markSynced(path, text);
+                bases.set(path, got.get("version"), null);
                 cloned.add(path);
                 todo.add((Map<String, Object>) got.get("flow"));
             }
@@ -427,12 +468,16 @@ final class ControlRoomLink {
 
     @SuppressWarnings("unchecked")
     Map<String, Object> checkin(String local, String repoPathOverride, String comment, JsonCodec json) throws IOException {
-        return checkin(local, repoPathOverride, comment, true, json);
+        return checkin(local, repoPathOverride, comment, true, null, json);
     }
 
-    /** Checks the agent in as a new version; with production it also becomes the live version (or a request for it, when approval is on). */
+    /**
+     * Checks the agent in as a new version; with production it also becomes the live version (or a request for it, when
+     * approval is on). When the repository has a newer version than the one the copy was made from, the check-in is
+     * refused, whoever has it checked out; replaces is the person's answer: the version they saw and chose to replace.
+     */
     @SuppressWarnings("unchecked")
-    Map<String, Object> checkin(String local, String repoPathOverride, String comment, boolean production, JsonCodec json) throws IOException {
+    Map<String, Object> checkin(String local, String repoPathOverride, String comment, boolean production, Integer replaces, JsonCodec json) throws IOException {
         Path p = ws.resolve(local);
         if (!Files.isRegularFile(p)) throw new OoaException("STUDIO.NOT_FOUND", "Agent not found: " + local, "Reload the workspace (F5); it may have been renamed, moved or deleted.");
         Map<String, Object> flow = (Map<String, Object>) json.parse(Files.readString(p));
@@ -440,8 +485,12 @@ final class ControlRoomLink {
         String repoPath = repoPathOverride != null && !repoPathOverride.isBlank() ? repoPathOverride : repoPathOf(local, m);
         // an agent with no live version yet gets its first one live, or nothing could run it
         if (!production && !hasLiveVersion(repoPath)) production = true;
-        Integer base = lockForCheckIn(local, repoPath, json);
-        boolean lockedHere = base != null;
+        Map<String, Object> row = repoRow(repoPath);
+        String me = user == null ? null : String.valueOf(user.get("username"));
+        boolean theirs = row != null && row.get("locked_by") != null && !String.valueOf(row.get("locked_by")).equals(me);
+        Integer base = row == null || theirs ? null : replaces != null ? replaces : upToDate(local, repoPath, json);
+        boolean lockedHere = row != null && row.get("locked_by") == null;   // checked out by someone else: the repository refuses it ("Checked out by ...")
+        if (lockedHere) { beforeCheckOut.run(); call("POST", "repo/checkout", Map.of("path", repoPath), true); }
         Map<String, Object> body = new LinkedHashMap<>(Map.of("path", repoPath, "flow", flow, "comment", comment == null ? "" : comment, "production", production));
         // the version the copy was made from: a version someone checks in between the check-out and this check-in refuses it
         if (base != null) body.put("base_version", base);
@@ -455,6 +504,7 @@ final class ControlRoomLink {
         m.put(local, repoPath);
         saveMapping(m);
         markSynced(local, json.write(flow, true));
+        bases.set(local, r.get("version"), null);
         Map<String, Object> out = new java.util.LinkedHashMap<>(Map.of("path", repoPath, "version", r.get("version"), "local", local, "production", production));
         if (r.get("production_request") != null) out.put("production_request", r.get("production_request"));   // approval before production is on
         List<String> sent = sendObjectRepositories(flow);
@@ -463,27 +513,19 @@ final class ControlRoomLink {
     }
 
     /**
-     * RU-061: an edited copy of an agent that is in the repository but checked out by nobody checks in without a
-     * manual check-out: Studio checks it out on the way. Only when the copy is still based on the repository's latest
-     * version (what was last checked in or out here is that version), so nobody's newer version is overwritten.
-     * Returns the version the copy was made from when it checked the agent out here (the check-in sends it, so a version
-     * checked in by someone else in between is refused, not overwritten), else null; an agent checked out by someone
-     * else is left to the repository's own refusal ("Checked out by ...").
+     * RU-061 and item 3 (23 Dec 2026): the repository's latest version, when this copy comes from it (or is the same as
+     * it); refused otherwise, so nobody's newer version is replaced unseen. The check-in sends the number, so a version
+     * checked in by someone else in between is refused by One CommandCenter too.
      */
-    @SuppressWarnings("unchecked")
-    Integer lockForCheckIn(String local, String repoPath, JsonCodec json) throws IOException {
-        Map<String, Object> bot = null;
-        if (repo(repoPath).get("bots") instanceof List<?> bots)
-            for (Object o : bots) if (o instanceof Map<?, ?> b && repoPath.equals(b.get("path"))) bot = (Map<String, Object>) b;
-        if (bot == null || bot.get("locked_by") != null) return null;   // a new agent, or checked out (by me: fine; by someone else: refused)
+    private Integer upToDate(String local, String repoPath, JsonCodec json) throws IOException {
         Map<String, Object> latest = call("GET", "repo/bot?path=" + enc(repoPath), null, true);
+        int newest = ((Number) latest.get("version")).intValue();
         Object synced = state("synced.json").get(local);
-        if (synced == null || !synced.equals(sha256(json.write(latest.get("flow"), true))))
-            throw new OoaException("STUDIO.CR_NEWER_VERSION", repoPath + " has a newer version (v" + latest.get("version") + ") than the one your copy was made from",
-                    "Check it out first (your changes are kept), compare it with the latest version under Versions, then check it in.");
-        beforeCheckOut.run();
-        call("POST", "repo/checkout", Map.of("path", repoPath), true);
-        return ((Number) latest.get("version")).intValue();
+        if (synced != null && synced.equals(sha256(json.write(latest.get("flow"), true)))) return newest;
+        BaseVersions.Base base = baseOf(local, repoPath, json);
+        if (base != null && base.latest() == newest) return newest;
+        throw new OoaException("STUDIO.CR_NEWER_VERSION", repoPath + " has a newer version (v" + newest + ") than " + (base == null ? "the one" : "v" + base.version() + ", the one") + " your copy was made from",
+                "Check it in on its own in OneAgentStudio: it shows both versions, and you choose.");
     }
 
     /** Tests only: runs between reading the latest version and checking out, where someone else may check in. */
@@ -612,6 +654,7 @@ final class ControlRoomLink {
                     String text = json.write(got.get("flow"), true);
                     writeCopy(ws.resolve(local), text);
                     markSynced(local, text);
+                    bases.set(local, got.get("version"), null);
                     clones.put(local, got.get("version"));
                     saveState("clones.json", clones);
                     edited = false;
@@ -636,12 +679,15 @@ final class ControlRoomLink {
         return Map.of("states", out, "connected", connected());
     }
 
-    /** Revert edits: the private copy goes back to the repository's latest version, as it was checked out. */
+    /** Revert edits: the private copy goes back to the version it was checked out at. */
     Map<String, Object> revert(String local, JsonCodec json) throws IOException {
         Object repoPath = mapping().get(local);
         if (repoPath == null) throw new OoaException("STUDIO.NOT_LINKED", local + " is not a copy of an agent in the repository", "Only checked-out agents can go back to their checked-out version.");
-        Map<String, Object> r = call("GET", "repo/bot?path=" + enc(String.valueOf(repoPath)), null, true);
+        // the version it was checked out at, which need not be the latest (item 3, 23 Dec 2026)
+        BaseVersions.Base base = baseOf(local, String.valueOf(repoPath), json);
+        Map<String, Object> r = call("GET", "repo/bot?path=" + enc(String.valueOf(repoPath)) + (base == null ? "" : "&version=" + base.version()), null, true);
         String text = json.write(r.get("flow"), true);
+        if (base == null) bases.set(local, r.get("version"), null);
         Path p = ws.resolve(local), tmp = p.resolveSibling("." + p.getFileName() + ".saving");
         Files.writeString(tmp, text, StandardCharsets.UTF_8);
         Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);

@@ -81,6 +81,13 @@ New items go into the selected folder (or the folder of the selected file). Clos
   never removes a draft on a save, so one still being offered survives. Renames and moves take both along. The console
   asks before every way out of a page with unsaved work (`shell/leaveGuard.ts`); an idle sign-out or an ended session
   keeps drafts first.
+- **No unseen overwrites** (since 23 Dec 2026): reading an item returns its file's `hash`; `PUT bot|item` with `base` is
+  refused with `STUDIO.CHANGED_ELSEWHERE` when the file is another one by now (`SaveGuard.java`). A file with the same
+  content in another form is saved without a question. On return to the window, `POST files/hashes` finds changed files
+  (`studio/useFileChanges.ts`). Private copies record the repository version they were made from in `.ooa/bases.json`
+  (`BaseVersions.java`): a check-in over a newer version is refused with `STUDIO.CR_NEWER_VERSION` until the person
+  replaces that version (`replaces` in `POST cr/checkin`), and Revert edits fetches the recorded version. Dialogs:
+  `studio/Conflicts.tsx`.
 - **AGENTS.md for coding assistants** (since 3 Dec 2026): when Studio starts on a workspace without `AGENTS.md`, it
   writes one, and a short `CLAUDE.md` that points to it (`cli/AgentsMd.java`). It says where agents live
   (`*.flow.json`), describes the flow schema (`contracts/flow-schema/flow.v1.json`) in brief, because a customer's

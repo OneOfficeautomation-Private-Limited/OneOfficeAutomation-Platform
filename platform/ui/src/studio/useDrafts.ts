@@ -10,12 +10,12 @@ export type DraftTab = { path: string; content: Flow | string; dirty: boolean };
  * when the item is saved, closed without saving, or back to what was saved. A draft from before is offered, and is never
  * written over: when the person edits on without choosing, it moves to the earlier saves first.
  */
-export function useDrafts(api: StudioApi, tabs: DraftTab[], { connected, onFail, onSetAside }:
-  { connected: boolean; onFail: (e: unknown) => void; onSetAside: (d: DraftInfo) => void }) {
+export function useDrafts(api: StudioApi, tabs: DraftTab[], { connected, baseOf, onFail, onSetAside }:
+  { connected: boolean; /** the hash of the file an item was read from, so a draft knows when the file changed after that */ baseOf?: (path: string) => string | undefined; onFail: (e: unknown) => void; onSetAside: (d: DraftInfo) => void }) {
   const [seconds, setSeconds] = useState(0);
   const [offers, setOffers] = useState<Record<string, DraftInfo>>({});
   const latest = useRef(tabs); latest.current = tabs;
-  const call = useRef({ onFail, onSetAside }); call.current = { onFail, onSetAside };
+  const call = useRef({ baseOf, onFail, onSetAside }); call.current = { baseOf, onFail, onSetAside };
   const offered = useRef(offers); offered.current = offers;
   const every = useRef(seconds); every.current = seconds;
   const kept = useRef(new Map<string, Flow | string>());      // the content of each draft written here
@@ -38,7 +38,7 @@ export function useDrafts(api: StudioApi, tabs: DraftTab[], { connected, onFail,
     const t = latest.current.find((x) => x.path === path);
     if (!t?.dirty || !every.current || kept.current.get(path) === t.content || settled.current.get(path) === t.content) return;
     kept.current.set(path, t.content);
-    then(path, () => api.saveDraft(path, t.content).then(() => { failed.current = false; }));
+    then(path, () => api.saveDraft(path, t.content, call.current.baseOf?.(path)).then(() => { failed.current = false; }));
   }, [api, then]);
   const forget = useCallback((path: string) => {
     stop(path);
@@ -90,6 +90,14 @@ export function useDrafts(api: StudioApi, tabs: DraftTab[], { connected, onFail,
     seconds, offers, flush,
     /** The item was saved with this content: its draft goes. */
     saved: (path: string, content: Flow | string) => { settled.current.set(path, content); forget(path); },
+    /** Keeps content the person gave up for another version under Earlier saves; false when drafts are off. */
+    setAside: async (path: string, content: Flow | string) => {
+      if (!every.current) return false;
+      stop(path); kept.current.delete(path); settled.current.set(path, content);
+      let ok = true;
+      await then(path, () => api.saveDraft(path, content).then(() => api.setDraftAside(path)).catch((e) => { ok = false; throw e; }));
+      return ok;
+    },
     /** Reads the offered draft; the page puts it in the editor, and the draft on the disk stays until it is saved. */
     restore: async (path: string) => {
       const d = await api.draft(path);

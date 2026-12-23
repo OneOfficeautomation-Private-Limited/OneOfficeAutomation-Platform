@@ -285,11 +285,16 @@ export class StudioApi {
   async packages() { return (await this.call<{ packages: PackageManifest[] }>("GET", "packages")).packages; }
   async bot(path: string) { return (await this.call<{ flow: Flow }>("GET", "bot?path=" + encodeURIComponent(path))).flow; }
   /** Saves an agent; the server checks it and returns what it found (an empty list when nothing is wrong). */
-  async saveBot(path: string, flow: Flow) { return this.call<{ saved: string; problems: Problem[] }>("PUT", "bot?path=" + encodeURIComponent(path), flow); }
+  /** An agent with its file's hash, for a tab: the hash goes back with the save (item 3, 23 Dec 2026). */
+  openBot(path: string) { return this.call<{ flow: Flow; hash?: string }>("GET", "bot?path=" + encodeURIComponent(path)); }
+  /** The hash of each item's file now; one that is gone is left out. */
+  async fileHashes(paths: string[]) { return (await this.call<{ hashes?: Record<string, string> }>("POST", "files/hashes", { paths })).hashes ?? {}; }
+  /** With base (the hash it was read with), refused with STUDIO.CHANGED_ELSEWHERE when the file is another one by now. */
+  async saveBot(path: string, flow: Flow, base?: string) { return this.call<{ saved: string; problems: Problem[]; hash?: string }>("PUT", "bot?path=" + encodeURIComponent(path) + (base ? "&base=" + encodeURIComponent(base) : ""), flow); }
   /** Drafts of unsaved changes: how often to keep one (0: off) and those waiting from before. */
   drafts() { return this.call<{ seconds: number; drafts: DraftInfo[] }>("GET", "drafts"); }
   draft(path: string) { return this.call<DraftInfo & { content: Flow | string }>("GET", "drafts/item?path=" + encodeURIComponent(path)); }
-  saveDraft(path: string, content: Flow | string) { return this.call<{ path: string; at: string }>("PUT", "drafts/item?path=" + encodeURIComponent(path), { content }); }
+  saveDraft(path: string, content: Flow | string, base?: string) { return this.call<{ path: string; at: string }>("PUT", "drafts/item?path=" + encodeURIComponent(path), { content, base }); }
   discardDraft(path: string) { return this.call<unknown>("DELETE", "drafts/item?path=" + encodeURIComponent(path)); }
   /** Moves a draft to the earlier saves, before new changes to the item would replace it. */
   setDraftAside(path: string) { return this.call<unknown>("POST", "drafts/set-aside?path=" + encodeURIComponent(path)); }
@@ -313,8 +318,8 @@ export class StudioApi {
   runTrigger(id: string) { return this.call<{ result: RunResult }>("POST", "triggers/" + id + "/run"); }
 
   /** A form, workflow, document type, Prompt Skill or script, as its text (JSON items are checked on save). */
-  item(path: string) { return this.call<{ path: string; type: WorkspaceNode["type"]; text: string }>("GET", "item?path=" + encodeURIComponent(path)); }
-  saveItem(path: string, text: string) { return this.call<{ saved: string }>("PUT", "item?path=" + encodeURIComponent(path), { text }); }
+  item(path: string) { return this.call<{ path: string; type: WorkspaceNode["type"]; text: string; hash?: string }>("GET", "item?path=" + encodeURIComponent(path)); }
+  saveItem(path: string, text: string, base?: string) { return this.call<{ saved: string; hash?: string }>("PUT", "item?path=" + encodeURIComponent(path) + (base ? "&base=" + encodeURIComponent(base) : ""), { text }); }
 
   async builtins() { const b = await this.call<Partial<Builtins>>("GET", "builtins"); return { sys: b.sys ?? {}, global: b.global ?? {} }; }
   /** The workspace's shared clipboard: steps copied here can be pasted in any agent, in any Studio window. */
@@ -464,7 +469,7 @@ export class StudioApi {
     return this.call<{ path: string; version: number; flow: Flow }>("GET", "cr/version?path=" + encodeURIComponent(path) + "&version=" + encodeURIComponent(String(version)));
   }
   crCheckout(path: string, version?: number) {
-    return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[] }>("POST", "cr/checkout", version ? { path, version } : { path });
+    return this.call<{ local: string; path: string; version: number; kept?: boolean; cloned?: string[]; /** a kept copy older than this latest version */ behind?: number; made_from?: number }>("POST", "cr/checkout", version ? { path, version } : { path });
   }
   /** The files kept in One CommandCenter that the person may see (F1: server files). */
   async crFiles() { return (await this.call<{ files?: RepoFile[] }>("GET", "cr/files")).files ?? []; }
@@ -477,7 +482,8 @@ export class StudioApi {
   /** Revert edits: the private copy goes back to the version that was checked out. */
   crRevert(local: string) { return this.call<{ local: string; path: string; version: number }>("POST", "cr/revert", { local }); }
   crUndoCheckout(path: string) { return this.call<{ ok: boolean }>("POST", "cr/undo-checkout", { path }); }
-  crCheckin(local: string, comment: string, production: boolean) { return this.call<CheckIn>("POST", "cr/checkin", { local, comment, production }); }
+  /** Refused with STUDIO.CR_NEWER_VERSION when the copy is older than the latest version; replaces: that version, once the person chose to replace it. */
+  crCheckin(local: string, comment: string, production: boolean, replaces?: number) { return this.call<CheckIn>("POST", "cr/checkin", { local, comment, production, ...(replaces ? { replaces } : {}) }); }
 
   async createFolder(parent: string, name: string) { return (await this.call<{ path: string }>("POST", "files/folder", { parent, name })).path; }
 
