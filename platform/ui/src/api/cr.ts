@@ -479,6 +479,9 @@ export class CrFailure extends Error {
   get code() { return this.error.code; }
 }
 
+/** A renamed or moved folder: how many agents, and other things kept for the folder, went with it. */
+export type FolderMoved = { path: string; agents: number; moved?: Record<string, number> };
+
 export class CrApi {
   /** base: where the API is, "/api/" when the console is served by One CommandCenter. */
   constructor(readonly base = "/api/", readonly fetcher: typeof fetch = (...a) => fetch(...a)) {}
@@ -1089,7 +1092,7 @@ export class CrApi {
   async deletedAgents() { return (await this.call<{ bots?: RepoAgent[] }>("GET", "repo?deleted=true")).bots ?? []; }
   async repoFolders() { return (await this.call<{ folders?: RepoFolder[] }>("GET", "repo/folders")).folders ?? []; }
   createFolder(path: string, description: string) { return this.call<{ path: string }>("POST", "repo/folders", { path, description }); }
-  renameFolder(from: string, to: string) { return this.call<{ path: string; agents: number }>("POST", "repo/folders/rename", { from, to }); }
+  renameFolder(from: string, to: string) { return this.call<FolderMoved>("POST", "repo/folders/rename", { from, to }); }
   async deleteFolder(path: string) { await this.call("DELETE", "repo/folders?path=" + encodeURIComponent(path)); }
   async folderPermissions(folder: string) { return (await this.call<{ permissions?: { principal: string; access: string }[] }>("GET", "repo/permissions?folder=" + encodeURIComponent(folder))).permissions ?? []; }
   async saveFolderPermissions(folder: string, permissions: { principal: string; access: string }[]) { await this.call("PUT", "repo/permissions", { folder, permissions }); }

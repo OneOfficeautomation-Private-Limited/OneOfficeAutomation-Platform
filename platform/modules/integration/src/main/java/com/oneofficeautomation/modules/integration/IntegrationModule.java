@@ -137,6 +137,7 @@ public final class IntegrationModule implements CommandCenterModule {
         // 4.9: outside tools, /api/outside-tools: GET list, POST new; /{id}: PUT, PATCH {enabled}, DELETE; /{id}/test: POST
         OutsideTools outside = new OutsideTools(ctx);
         ctx.provide(OutsideTools.class, outside);
+        ctx.onFolderRenamed("outside_tools", outside::folderMoved);
         ctx.route("outside-tools", (ex, u, m, route, ip) -> {
             String[] seg = route.isEmpty() ? new String[0] : route.split("/");
             Object out;

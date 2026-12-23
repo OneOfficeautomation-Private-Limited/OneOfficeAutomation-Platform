@@ -247,7 +247,7 @@ public final class Folders {
     public Map<String, Object> rename(User by, String from, String to, String ip) {
         cr.require(by, "repo.checkin", "move folders");
         String f = normalize(from), t = normalize(to);
-        if (f.equals(t)) return Map.of("path", t, "agents", 0);
+        if (f.equals(t)) return Map.of("path", t, "agents", 0, "moved", Map.of());
         if (t.startsWith(f + "/")) throw new OoaException("CR.BAD_INPUT", "A folder cannot move inside itself");
         require(by, f + "/x", "manage", "move this folder");
         require(by, t, "edit", "move folders here");
@@ -266,6 +266,7 @@ public final class Folders {
         if (!refs.isEmpty()) throw new OoaException("CR.IN_USE", "Workflows name agents or forms of this folder by path: " + String.join(", ", refs),
                 "Point those workflows at the new folder after moving, or move them along.", false, Map.of("used_by", refs));
         int start = f.length() + 1;
+        Map<String, Object> along = new LinkedHashMap<>();
         int moved = db.tx(() -> {
             int n = db.update("UPDATE bots SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
             db.update("UPDATE bot_versions SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
@@ -283,12 +284,13 @@ public final class Folders {
             db.update("UPDATE folder_permissions SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ? ESCAPE '!'", t, start, likeF);
             db.update("UPDATE folder_permissions SET folder = ? WHERE folder = ?", t, f);
             db.update("UPDATE repo_files SET path = CONCAT(?, SUBSTRING(path, ?)) WHERE path LIKE ? ESCAPE '!'", t, start, likeF);
-            // what modules keep by folder (folder policies) moves in the same step; a listener that fails undoes the move
-            renameHooks.fire(f, t);
+            // what modules keep by folder (folder policies, data, outside tools) moves in the same step; a listener that fails undoes the move
+            along.clear();
+            along.putAll(renameHooks.fire(f, t));
             return n;
         });
-        cr.audit.record(by.username(), "repo.folder_rename", "folder", f, Map.of("to", t, "agents", moved), "ok", ip);
-        return Map.of("path", t, "agents", moved);
+        cr.audit.record(by.username(), "repo.folder_rename", "folder", f, Map.of("to", t, "agents", moved, "moved", along), "ok", ip);
+        return Map.of("path", t, "agents", moved, "moved", along);
     }
 
     public List<Map<String, Object>> permissions(User by, String folder) {

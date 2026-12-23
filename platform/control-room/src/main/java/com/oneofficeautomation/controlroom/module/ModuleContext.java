@@ -650,6 +650,12 @@ public interface ModuleContext {
     void onFolderRenamed(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener);
 
     /**
+     * As above, for things people know by name (entities, outside tools): the mover answers how many it moved, and the
+     * rename says so under the key given in what.
+     */
+    void onFolderRenamed(String what, com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Mover mover);
+
+    /**
      * Told inside every move or rename of an agent or of a folder, in its transaction: for what a module keeps by agent
      * path. {@link #movedPath} gives a kept path's new value.
      */

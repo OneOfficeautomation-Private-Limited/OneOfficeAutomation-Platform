@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { CrApi, CrUser, FlowVariable, ProductionRequest, RepoAgent, RepoFolder, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
+import type { CrApi, CrUser, FlowVariable, FolderMoved, ProductionRequest, RepoAgent, RepoFolder, RepoVersion, Run, Runner, RunnerPool } from "../api/cr";
 import type { FlowStep } from "../api/client";
 import { AgentInputs, agentFilesBrowse, filesOf, Button, ChoiceFilter, choiceText, choicesOf, choiceHas, Dialog, Field, HelpButton, Icon, IconTile, Menu, Select, SidePanel, TextInput, usePersistent, type HelpTopic, reportMinor, PageError, missingInputs, vaultRefsFrom, StepDiff, type DiffFlow,
   FilterSummary, GroupBy, Pager, chipsOf, groupChoice, groupedRows, pageRows, useFolded, useListState, useRowsPerPage, type GroupChoice } from "../components";
@@ -319,7 +319,7 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
       </div>
       {dialog?.kind === "run" && <RunAgent api={api} a={dialog.a} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "folder" && <NewFolder api={api} parent={dialog.parent} onClose={() => setDialog(null)} onDone={(p) => { done("Created the folder " + p + "."); setFolder(p); }} />}
-      {dialog?.kind === "rename" && <RenameFolder api={api} folder={folder} onClose={() => setDialog(null)} onDone={(p, n) => { done("Moved " + n + " agent(s) to " + p + "."); setFolder(p); }} />}
+      {dialog?.kind === "rename" && <RenameFolder api={api} folder={folder} onClose={() => setDialog(null)} onDone={(r) => { done(movedText(r)); setFolder(r.path); }} />}
       {dialog?.kind === "permissions" && <FolderPermissions api={api} folder={folder} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "deleted" && <Deleted api={api} onClose={() => setDialog(null)} onDone={(m) => { onNotice(m); load(); }} />}
       {dialog?.kind === "approvals" && <Approvals api={api} user={user} onClose={() => { setDialog(null); load(); }} onNotice={onNotice} />}
@@ -698,15 +698,25 @@ function NewFolder({ api, parent, onClose, onDone }: { api: CrApi; parent: strin
   );
 }
 
-function RenameFolder({ api, folder, onClose, onDone }: { api: CrApi; folder: string; onClose: () => void; onDone: (p: string, n: number) => void }) {
+/** What moved with a folder, [one, several] by the server's key. */
+const MOVED: Record<string, [string, string]> = { entities: ["entity", "entities"], buckets: ["storage bucket", "storage buckets"], outside_tools: ["outside tool", "outside tools"] };
+
+/** "Moved 3 agents, 1 entity and 2 outside tools to Accounts." */
+export function movedText(r: FolderMoved): string {
+  const parts = [r.agents + (r.agents === 1 ? " agent" : " agents"), ...Object.entries(r.moved ?? {}).filter(([k]) => MOVED[k]).map(([k, n]) => n + " " + MOVED[k][n === 1 ? 0 : 1])];
+  const last = parts.pop();
+  return "Moved " + (parts.length ? parts.join(", ") + " and " : "") + last + " to " + r.path + ".";
+}
+
+function RenameFolder({ api, folder, onClose, onDone }: { api: CrApi; folder: string; onClose: () => void; onDone: (r: FolderMoved) => void }) {
   const [to, setTo] = useState(folder);
   const [error, setError] = useState<string | null>(null);
   return (
     <Dialog open title={"Rename or move " + folder} onClose={onClose} footer={<><Button kind="plain" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!to.trim() || to.trim() === folder} onClick={() => api.renameFolder(folder, to.trim()).then((r) => onDone(r.path, r.agents), (e) => setError(message(e)))}>Rename</Button></>}>
+      <Button kind="primary" disabled={!to.trim() || to.trim() === folder} onClick={() => api.renameFolder(folder, to.trim()).then(onDone, (e) => setError(message(e)))}>Rename</Button></>}>
       {error && <p className="st-alert" role="alert">{error}</p>}
       <Field label="New path">{(id) => <TextInput id={id} value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
-      <p className="cc-list-hint">Everything in it moves too: agents with their versions, labels, schedules, triggers and run history.</p>
+      <p className="cc-list-hint">Everything in it moves too: agents with their versions, labels, schedules, triggers and run history, and the entities, storage buckets and outside tools kept for it.</p>
     </Dialog>
   );
 }

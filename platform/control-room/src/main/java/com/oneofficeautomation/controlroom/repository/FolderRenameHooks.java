@@ -1,6 +1,8 @@
 package com.oneofficeautomation.controlroom.repository;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -13,6 +15,14 @@ public final class FolderRenameHooks {
     /** One listener: rewrite every reference to {@code from} (and the folders below it) to {@code to}. */
     @FunctionalInterface public interface Listener { void renamed(String from, String to); }
 
+    /** As a listener, for things people know by name: answers how many moved, so the rename can say so. */
+    @FunctionalInterface public interface Mover { int moved(String from, String to); }
+
+    private final Map<String, Mover> movers = new java.util.concurrent.ConcurrentSkipListMap<>();
+
+    /** Moves one kind of thing along; what is its key in the rename's answer, such as "entities". */
+    public void addMover(String what, Mover m) { movers.put(what, m); }
+
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
 
     private final List<Listener> pathListeners = new CopyOnWriteArrayList<>();
@@ -22,10 +32,13 @@ public final class FolderRenameHooks {
     /** Told for an agent's own move as well as a folder's: for what is kept by agent path (use {@link #moved}). */
     public void addPath(Listener l) { pathListeners.add(l); }
 
-    /** A folder moved: calls every listener, in the caller's transaction. */
-    void fire(String from, String to) {
+    /** A folder moved: calls every listener, in the caller's transaction. Answers how many of each kind moved (only those that did). */
+    Map<String, Object> fire(String from, String to) {
         for (Listener l : listeners) l.renamed(from, to);
         for (Listener l : pathListeners) l.renamed(from, to);
+        Map<String, Object> counts = new LinkedHashMap<>();
+        movers.forEach((what, m) -> { int n = m.moved(from, to); if (n > 0) counts.put(what, n); });
+        return counts;
     }
 
     /** One agent moved: calls the path listeners, in the caller's transaction. */

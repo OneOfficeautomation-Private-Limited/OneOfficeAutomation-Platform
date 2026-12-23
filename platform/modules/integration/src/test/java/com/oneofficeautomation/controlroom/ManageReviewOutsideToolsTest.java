@@ -59,6 +59,21 @@ class ManageReviewOutsideToolsTest {
 
     static String code(Runnable r) { try { r.run(); return "ok"; } catch (OoaException e) { return e.code(); } }
 
+    @Test
+    void anOutsideToolMovesWithItsFolder() {
+        cr.folders.create(admin, "Support", "", null);
+        cr.folders.create(admin, "Support/Mail", "", null);
+        tools.save(admin, null, entry("desk", local, "folder", "Support"), null);
+        tools.save(admin, null, entry("post", local, "folder", "Support/Mail"), null);
+        Map<String, Object> r = cr.folders.rename(admin, "Support", "Service", null);
+        assertEquals("Service", db.one("SELECT folder FROM outside_tools WHERE name = ?", "desk").get("folder"));
+        assertEquals("Service/Mail", db.one("SELECT folder FROM outside_tools WHERE name = ?", "post").get("folder"));
+        // an agent that moved along still gets its tool
+        assertEquals("ok", code(() -> tools.forRun(Map.of("bot_path", "Service/Reply.flow.json", "id", "run_x"), "desk")));
+        assertEquals("OUTSIDE.NOT_FOR_FOLDER", code(() -> tools.forRun(Map.of("bot_path", "Support/Reply.flow.json", "id", "run_x"), "desk")));
+        assertEquals(Map.of("outside_tools", 2), r.get("moved"));
+    }
+
     static Map<String, Object> entry(String name, String url, Object... more) {
         Map<String, Object> b = new LinkedHashMap<>(Map.of("name", name, "kind", "mcp", "url", url, "folder", ""));
         for (int i = 0; i < more.length; i += 2) b.put((String) more[i], more[i + 1]);
