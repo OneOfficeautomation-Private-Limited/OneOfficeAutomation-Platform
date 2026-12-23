@@ -78,6 +78,11 @@
       "description": "Test mail server: smtp_port."
     },
     {
+      "name": "done_folder",
+      "type": "String",
+      "direction": "local"
+    },
+    {
       "name": "mail",
       "type": "Dictionary",
       "direction": "local"
@@ -567,25 +572,34 @@
     },
     {
       "id": "s32",
+      "action": "core/set",
+      "args": {
+        "variable": "done_folder",
+        "value": "Done ${sys.run_id}"
+      },
+      "description": "A mail folder name for this run"
+    },
+    {
+      "id": "s33",
       "action": "core/step",
       "args": {
         "title": "3. ooa.email/send - send through the session's outgoing server (new), then find and read it"
       },
       "children": [
         {
-          "id": "s33",
+          "id": "s34",
           "action": "core/comment",
           "args": {
             "text": "Shows ooa.email/send (send through the session's outgoing server (new), then find and read it) and checks its result."
           }
         },
         {
-          "id": "s34",
+          "id": "s35",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s56",
+              "id": "s57",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "ut_case03",
@@ -595,7 +609,40 @@
               "description": "Start with an empty case folder ut_case03"
             },
             {
-              "id": "s35",
+              "id": "s33_c1",
+              "action": "ooa.email/connect",
+              "description": "Open the test mailbox to empty it",
+              "args": {
+                "imap_host": "$mail_host$",
+                "port": "$imap_port$",
+                "user": "bot@sample.test",
+                "password": {
+                  "$credential": "unit_tests/email/password"
+                },
+                "security": "none",
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s33_c2",
+              "action": "ooa.email/delete_all",
+              "description": "Delete what other cases left",
+              "args": {
+                "folder": "INBOX",
+                "permanent": true,
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s33_c3",
+              "action": "ooa.email/disconnect",
+              "description": "Close it",
+              "args": {
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s36",
               "action": "ooa.file/write_text",
               "args": {
                 "path": "ut_case03/invoice.txt",
@@ -617,7 +664,7 @@
                 "smtp_port": "$smtp_port$",
                 "smtp_security": "none"
               },
-              "id": "s36"
+              "id": "s37"
             },
             {
               "action": "ooa.email/send",
@@ -633,7 +680,7 @@
               "out": {
                 "message_id": "mid"
               },
-              "id": "s37"
+              "id": "s38"
             },
             {
               "action": "ooa.email/list",
@@ -644,7 +691,7 @@
                 "table": "t",
                 "count": "n"
               },
-              "id": "s38"
+              "id": "s39"
             },
             {
               "action": "ooa.datatable/get_value",
@@ -656,7 +703,7 @@
               "out": {
                 "value": "id"
               },
-              "id": "s39"
+              "id": "s40"
             },
             {
               "action": "ooa.email/get",
@@ -666,7 +713,7 @@
               "out": {
                 "email": "e"
               },
-              "id": "s40"
+              "id": "s41"
             },
             {
               "action": "core/set",
@@ -676,14 +723,14 @@
                   "expr": "$e.subject"
                 }
               },
-              "id": "s41"
-            },
-            {
-              "action": "ooa.email/disconnect",
               "id": "s42"
             },
             {
-              "id": "s43",
+              "action": "ooa.email/disconnect",
+              "id": "s43"
+            },
+            {
+              "id": "s44",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -694,7 +741,7 @@
               },
               "children": [
                 {
-                  "id": "s44",
+                  "id": "s45",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -704,7 +751,7 @@
               "description": "Check n",
               "else": [
                 {
-                  "id": "s45",
+                  "id": "s46",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -715,7 +762,7 @@
               ]
             },
             {
-              "id": "s46",
+              "id": "s47",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -726,7 +773,7 @@
               },
               "children": [
                 {
-                  "id": "s47",
+                  "id": "s48",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -736,7 +783,7 @@
               "description": "Check subject",
               "else": [
                 {
-                  "id": "s48",
+                  "id": "s49",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -747,7 +794,7 @@
               ]
             },
             {
-              "id": "s53",
+              "id": "s54",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -758,7 +805,7 @@
               },
               "children": [
                 {
-                  "id": "s54",
+                  "id": "s55",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -768,7 +815,7 @@
               "description": "Check mid",
               "else": [
                 {
-                  "id": "s55",
+                  "id": "s56",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -779,7 +826,7 @@
               ]
             },
             {
-              "id": "s49",
+              "id": "s50",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -790,7 +837,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s50",
+              "id": "s51",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -807,7 +854,7 @@
               ],
               "children": [
                 {
-                  "id": "s51",
+                  "id": "s52",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -818,7 +865,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s52",
+                  "id": "s53",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -835,26 +882,26 @@
       "description": "3. ooa.email/send - send through the session's outgoing server (new), then find and read it"
     },
     {
-      "id": "s57",
+      "id": "s58",
       "action": "core/step",
       "args": {
         "title": "4. ooa.email/send - classic SMTP fields on the step"
       },
       "children": [
         {
-          "id": "s58",
+          "id": "s59",
           "action": "core/comment",
           "args": {
             "text": "Shows ooa.email/send (classic SMTP fields on the step) and checks its result."
           }
         },
         {
-          "id": "s59",
+          "id": "s60",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s70",
+              "id": "s71",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "ut_case04",
@@ -862,6 +909,39 @@
               },
               "continueOnError": true,
               "description": "Start with an empty case folder ut_case04"
+            },
+            {
+              "id": "s58_c1",
+              "action": "ooa.email/connect",
+              "description": "Open the test mailbox to empty it",
+              "args": {
+                "imap_host": "$mail_host$",
+                "port": "$imap_port$",
+                "user": "bot@sample.test",
+                "password": {
+                  "$credential": "unit_tests/email/password"
+                },
+                "security": "none",
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s58_c2",
+              "action": "ooa.email/delete_all",
+              "description": "Delete what other cases left",
+              "args": {
+                "folder": "INBOX",
+                "permanent": true,
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s58_c3",
+              "action": "ooa.email/disconnect",
+              "description": "Close it",
+              "args": {
+                "session": "clean"
+              }
             },
             {
               "action": "ooa.email/send",
@@ -876,7 +956,7 @@
                 "to": "bot@sample.test",
                 "subject": "Direct"
               },
-              "id": "s60"
+              "id": "s61"
             },
             {
               "action": "ooa.email/connect",
@@ -889,17 +969,17 @@
                 },
                 "security": "none"
               },
-              "id": "s61"
+              "id": "s62"
             },
             {
               "action": "ooa.email/list",
               "out": {
                 "count": "n"
               },
-              "id": "s62"
+              "id": "s63"
             },
             {
-              "id": "s63",
+              "id": "s64",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -910,7 +990,7 @@
               },
               "children": [
                 {
-                  "id": "s64",
+                  "id": "s65",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -920,7 +1000,7 @@
               "description": "Check n",
               "else": [
                 {
-                  "id": "s65",
+                  "id": "s66",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -931,7 +1011,7 @@
               ]
             },
             {
-              "id": "s66",
+              "id": "s67",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -942,7 +1022,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s67",
+              "id": "s68",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -959,7 +1039,7 @@
               ],
               "children": [
                 {
-                  "id": "s68",
+                  "id": "s69",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -970,7 +1050,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s69",
+                  "id": "s70",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -987,26 +1067,26 @@
       "description": "4. ooa.email/send - classic SMTP fields on the step"
     },
     {
-      "id": "s71",
+      "id": "s72",
       "action": "core/step",
       "args": {
         "title": "5. ooa.email/send - wrong password"
       },
       "children": [
         {
-          "id": "s72",
+          "id": "s73",
           "action": "core/comment",
           "args": {
             "text": "Shows ooa.email/send (wrong password) and checks its result."
           }
         },
         {
-          "id": "s73",
+          "id": "s74",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s85",
+              "id": "s86",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "ut_case05",
@@ -1016,7 +1096,7 @@
               "description": "Start with an empty case folder ut_case05"
             },
             {
-              "id": "s75",
+              "id": "s76",
               "action": "core/set",
               "args": {
                 "variable": "ut_got_error",
@@ -1024,7 +1104,7 @@
               }
             },
             {
-              "id": "s76",
+              "id": "s77",
               "action": "core/try",
               "args": {},
               "children": [
@@ -1037,7 +1117,7 @@
                     "password": "wrong",
                     "security": "none"
                   },
-                  "id": "s74"
+                  "id": "s75"
                 }
               ],
               "description": "These steps should fail with EMAIL.NO_CREDENTIAL",
@@ -1048,7 +1128,7 @@
                   ],
                   "children": [
                     {
-                      "id": "s77",
+                      "id": "s78",
                       "action": "core/set",
                       "args": {
                         "variable": "ut_got_error",
@@ -1061,7 +1141,7 @@
               ]
             },
             {
-              "id": "s78",
+              "id": "s79",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1072,7 +1152,7 @@
               },
               "children": [
                 {
-                  "id": "s79",
+                  "id": "s80",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1082,7 +1162,7 @@
               "description": "Check error EMAIL.NO_CREDENTIAL",
               "else": [
                 {
-                  "id": "s80",
+                  "id": "s81",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1093,7 +1173,7 @@
               ]
             },
             {
-              "id": "s81",
+              "id": "s82",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -1104,7 +1184,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s82",
+              "id": "s83",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -1121,7 +1201,7 @@
               ],
               "children": [
                 {
-                  "id": "s83",
+                  "id": "s84",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1132,7 +1212,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s84",
+                  "id": "s85",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -1149,26 +1229,26 @@
       "description": "5. ooa.email/send - wrong password"
     },
     {
-      "id": "s86",
+      "id": "s87",
       "action": "core/step",
       "args": {
         "title": "6. ooa.email/reply - reply, reply all, forward, mark, attachments, eml, folders, move, delete"
       },
       "children": [
         {
-          "id": "s87",
+          "id": "s88",
           "action": "core/comment",
           "args": {
             "text": "Shows ooa.email/reply (reply, reply all, forward, mark, attachments, eml, folders, move, delete) and checks its result."
           }
         },
         {
-          "id": "s88",
+          "id": "s89",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s160",
+              "id": "s161",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "ut_case06",
@@ -1178,7 +1258,40 @@
               "description": "Start with an empty case folder ut_case06"
             },
             {
-              "id": "s89",
+              "id": "s87_c1",
+              "action": "ooa.email/connect",
+              "description": "Open the test mailbox to empty it",
+              "args": {
+                "imap_host": "$mail_host$",
+                "port": "$imap_port$",
+                "user": "bot@sample.test",
+                "password": {
+                  "$credential": "unit_tests/email/password"
+                },
+                "security": "none",
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s87_c2",
+              "action": "ooa.email/delete_all",
+              "description": "Delete what other cases left",
+              "args": {
+                "folder": "INBOX",
+                "permanent": true,
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s87_c3",
+              "action": "ooa.email/disconnect",
+              "description": "Close it",
+              "args": {
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s90",
               "action": "ooa.file/write_text",
               "args": {
                 "path": "ut_case06/a.pdf",
@@ -1200,7 +1313,7 @@
                 "smtp_port": "$smtp_port$",
                 "smtp_security": "none"
               },
-              "id": "s90"
+              "id": "s91"
             },
             {
               "action": "ooa.email/send",
@@ -1213,14 +1326,14 @@
                   "ut_case06/a.pdf"
                 ]
               },
-              "id": "s91"
+              "id": "s92"
             },
             {
               "action": "ooa.email/list",
               "out": {
                 "table": "t"
               },
-              "id": "s92"
+              "id": "s93"
             },
             {
               "action": "ooa.datatable/get_value",
@@ -1232,7 +1345,7 @@
               "out": {
                 "value": "id"
               },
-              "id": "s93"
+              "id": "s94"
             },
             {
               "action": "ooa.email/reply",
@@ -1240,7 +1353,7 @@
                 "id": "$id",
                 "body": "Thanks"
               },
-              "id": "s94"
+              "id": "s95"
             },
             {
               "action": "ooa.email/reply_all",
@@ -1248,7 +1361,7 @@
                 "id": "$id",
                 "body": "Thanks all"
               },
-              "id": "s95"
+              "id": "s96"
             },
             {
               "action": "ooa.email/forward",
@@ -1257,7 +1370,7 @@
                 "to": "bot@sample.test",
                 "note": "FYI"
               },
-              "id": "s96"
+              "id": "s97"
             },
             {
               "action": "ooa.email/mark",
@@ -1266,7 +1379,7 @@
                 "read": false,
                 "flagged": true
               },
-              "id": "s97"
+              "id": "s98"
             },
             {
               "action": "ooa.email/list",
@@ -1276,7 +1389,7 @@
               "out": {
                 "count": "unread"
               },
-              "id": "s98"
+              "id": "s99"
             },
             {
               "action": "ooa.email/save_attachments",
@@ -1287,7 +1400,7 @@
               "out": {
                 "files": "files"
               },
-              "id": "s99"
+              "id": "s100"
             },
             {
               "action": "ooa.email/save_email_as_eml",
@@ -1295,43 +1408,43 @@
                 "id": "$id",
                 "local_path": "ut_case06/order.eml"
               },
-              "id": "s100"
+              "id": "s101"
             },
             {
               "action": "ooa.email/folder_exists",
               "args": {
-                "folder": "Done"
+                "folder": "$done_folder$"
               },
               "out": {
                 "exists": "before"
               },
-              "id": "s101"
+              "id": "s102"
             },
             {
               "action": "ooa.email/move",
               "args": {
                 "id": "$id",
-                "to_folder": "Done",
+                "to_folder": "$done_folder$",
                 "create_folder": true
               },
-              "id": "s102"
+              "id": "s103"
             },
             {
               "action": "ooa.email/folder_exists",
               "args": {
-                "folder": "Done"
+                "folder": "$done_folder$"
               },
               "out": {
                 "exists": "after"
               },
-              "id": "s103"
+              "id": "s104"
             },
             {
               "action": "ooa.email/get_folders",
               "out": {
                 "folders": "folders"
               },
-              "id": "s104"
+              "id": "s105"
             },
             {
               "action": "ooa.email/list",
@@ -1341,7 +1454,7 @@
               "out": {
                 "count": "replies"
               },
-              "id": "s105"
+              "id": "s106"
             },
             {
               "action": "ooa.email/list",
@@ -1351,40 +1464,40 @@
               "out": {
                 "count": "forwards"
               },
-              "id": "s106"
+              "id": "s107"
             },
             {
               "action": "ooa.email/save_all_attachments",
               "args": {
                 "target_folder": "ut_case06/all",
-                "folder": "Done"
+                "folder": "$done_folder$"
               },
               "out": {
                 "files": "allfiles"
               },
-              "id": "s107"
+              "id": "s108"
             },
             {
               "action": "ooa.email/move_all",
               "args": {
-                "to_folder": "Done",
+                "to_folder": "$done_folder$",
                 "subject_contains": "Re:"
               },
               "out": {
                 "count": "moved"
               },
-              "id": "s108"
+              "id": "s109"
             },
             {
               "action": "ooa.email/delete_all",
               "args": {
-                "folder": "Done",
+                "folder": "$done_folder$",
                 "permanent": true
               },
               "out": {
                 "count": "deleted"
               },
-              "id": "s109"
+              "id": "s110"
             },
             {
               "action": "ooa.email/list",
@@ -1392,7 +1505,7 @@
                 "table": "rest",
                 "count": "left"
               },
-              "id": "s110"
+              "id": "s111"
             },
             {
               "action": "ooa.datatable/get_value",
@@ -1404,7 +1517,7 @@
               "out": {
                 "value": "last"
               },
-              "id": "s111"
+              "id": "s112"
             },
             {
               "action": "ooa.email/delete",
@@ -1412,21 +1525,21 @@
                 "id": "$last",
                 "permanent": true
               },
-              "id": "s112"
+              "id": "s113"
             },
             {
               "action": "ooa.email/list",
               "out": {
                 "count": "empty"
               },
-              "id": "s113"
-            },
-            {
-              "action": "ooa.email/disconnect",
               "id": "s114"
             },
             {
-              "id": "s115",
+              "action": "ooa.email/disconnect",
+              "id": "s115"
+            },
+            {
+              "id": "s116",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1437,7 +1550,7 @@
               },
               "children": [
                 {
-                  "id": "s116",
+                  "id": "s117",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1447,7 +1560,7 @@
               "description": "Check unread",
               "else": [
                 {
-                  "id": "s117",
+                  "id": "s118",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1458,7 +1571,7 @@
               ]
             },
             {
-              "id": "s118",
+              "id": "s119",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1469,7 +1582,7 @@
               },
               "children": [
                 {
-                  "id": "s119",
+                  "id": "s120",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1479,7 +1592,7 @@
               "description": "Check before",
               "else": [
                 {
-                  "id": "s120",
+                  "id": "s121",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1490,7 +1603,7 @@
               ]
             },
             {
-              "id": "s121",
+              "id": "s122",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1501,7 +1614,7 @@
               },
               "children": [
                 {
-                  "id": "s122",
+                  "id": "s123",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1511,7 +1624,7 @@
               "description": "Check after",
               "else": [
                 {
-                  "id": "s123",
+                  "id": "s124",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1522,7 +1635,7 @@
               ]
             },
             {
-              "id": "s124",
+              "id": "s125",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1533,7 +1646,7 @@
               },
               "children": [
                 {
-                  "id": "s125",
+                  "id": "s126",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1543,7 +1656,7 @@
               "description": "Check replies",
               "else": [
                 {
-                  "id": "s126",
+                  "id": "s127",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1554,7 +1667,7 @@
               ]
             },
             {
-              "id": "s127",
+              "id": "s128",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1565,7 +1678,7 @@
               },
               "children": [
                 {
-                  "id": "s128",
+                  "id": "s129",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1575,7 +1688,7 @@
               "description": "Check forwards",
               "else": [
                 {
-                  "id": "s129",
+                  "id": "s130",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1586,7 +1699,7 @@
               ]
             },
             {
-              "id": "s130",
+              "id": "s131",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1597,7 +1710,7 @@
               },
               "children": [
                 {
-                  "id": "s131",
+                  "id": "s132",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1607,7 +1720,7 @@
               "description": "Check moved",
               "else": [
                 {
-                  "id": "s132",
+                  "id": "s133",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1618,7 +1731,7 @@
               ]
             },
             {
-              "id": "s133",
+              "id": "s134",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1629,7 +1742,7 @@
               },
               "children": [
                 {
-                  "id": "s134",
+                  "id": "s135",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1639,7 +1752,7 @@
               "description": "Check deleted",
               "else": [
                 {
-                  "id": "s135",
+                  "id": "s136",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1650,7 +1763,7 @@
               ]
             },
             {
-              "id": "s136",
+              "id": "s137",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1661,7 +1774,7 @@
               },
               "children": [
                 {
-                  "id": "s137",
+                  "id": "s138",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1671,7 +1784,7 @@
               "description": "Check left",
               "else": [
                 {
-                  "id": "s138",
+                  "id": "s139",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1682,7 +1795,7 @@
               ]
             },
             {
-              "id": "s139",
+              "id": "s140",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1693,7 +1806,7 @@
               },
               "children": [
                 {
-                  "id": "s140",
+                  "id": "s141",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1703,7 +1816,7 @@
               "description": "Check empty",
               "else": [
                 {
-                  "id": "s141",
+                  "id": "s142",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1714,7 +1827,7 @@
               ]
             },
             {
-              "id": "s142",
+              "id": "s143",
               "action": "ooa.file/read_text",
               "args": {
                 "path": "ut_case06/att/a.pdf"
@@ -1725,7 +1838,7 @@
               "description": "Read ut_case06/att/a.pdf"
             },
             {
-              "id": "s143",
+              "id": "s144",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1736,7 +1849,7 @@
               },
               "children": [
                 {
-                  "id": "s144",
+                  "id": "s145",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1746,7 +1859,7 @@
               "description": "Check ut_case06/att/a.pdf",
               "else": [
                 {
-                  "id": "s145",
+                  "id": "s146",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1757,7 +1870,7 @@
               ]
             },
             {
-              "id": "s150",
+              "id": "s151",
               "action": "core/set",
               "args": {
                 "variable": "ut_exists",
@@ -1765,7 +1878,7 @@
               }
             },
             {
-              "id": "s151",
+              "id": "s152",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1777,7 +1890,7 @@
               },
               "children": [
                 {
-                  "id": "s152",
+                  "id": "s153",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_exists",
@@ -1788,7 +1901,7 @@
               "description": "Is ut_case06/order.eml there?"
             },
             {
-              "id": "s153",
+              "id": "s154",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1799,7 +1912,7 @@
               },
               "children": [
                 {
-                  "id": "s154",
+                  "id": "s155",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1809,7 +1922,7 @@
               "description": "Check ut_case06/order.eml exists",
               "else": [
                 {
-                  "id": "s155",
+                  "id": "s156",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1820,7 +1933,7 @@
               ]
             },
             {
-              "id": "s156",
+              "id": "s157",
               "action": "core/set",
               "args": {
                 "variable": "ut_json",
@@ -1831,7 +1944,7 @@
               "description": "The value as JSON, to see its type"
             },
             {
-              "id": "s157",
+              "id": "s158",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -1842,7 +1955,7 @@
               },
               "children": [
                 {
-                  "id": "s158",
+                  "id": "s159",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -1852,7 +1965,7 @@
               "description": "Check files is array",
               "else": [
                 {
-                  "id": "s159",
+                  "id": "s160",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -1863,7 +1976,7 @@
               ]
             },
             {
-              "id": "s146",
+              "id": "s147",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -1874,7 +1987,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s147",
+              "id": "s148",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -1891,7 +2004,7 @@
               ],
               "children": [
                 {
-                  "id": "s148",
+                  "id": "s149",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -1902,7 +2015,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s149",
+                  "id": "s150",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -1919,26 +2032,26 @@
       "description": "6. ooa.email/reply - reply, reply all, forward, mark, attachments, eml, folders, move, delete"
     },
     {
-      "id": "s161",
+      "id": "s162",
       "action": "core/step",
       "args": {
         "title": "7. ooa.email/move - missing folder without create"
       },
       "children": [
         {
-          "id": "s162",
+          "id": "s163",
           "action": "core/comment",
           "args": {
             "text": "Shows ooa.email/move (missing folder without create) and checks its result."
           }
         },
         {
-          "id": "s163",
+          "id": "s164",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s179",
+              "id": "s180",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "ut_case07",
@@ -1948,7 +2061,7 @@
               "description": "Start with an empty case folder ut_case07"
             },
             {
-              "id": "s169",
+              "id": "s170",
               "action": "core/set",
               "args": {
                 "variable": "ut_got_error",
@@ -1956,7 +2069,7 @@
               }
             },
             {
-              "id": "s170",
+              "id": "s171",
               "action": "core/try",
               "args": {},
               "children": [
@@ -1974,7 +2087,7 @@
                     "smtp_port": "$smtp_port$",
                     "smtp_security": "none"
                   },
-                  "id": "s164"
+                  "id": "s165"
                 },
                 {
                   "action": "ooa.email/send",
@@ -1982,14 +2095,14 @@
                     "to": "bot@sample.test",
                     "subject": "x"
                   },
-                  "id": "s165"
+                  "id": "s166"
                 },
                 {
                   "action": "ooa.email/list",
                   "out": {
                     "table": "t"
                   },
-                  "id": "s166"
+                  "id": "s167"
                 },
                 {
                   "action": "ooa.datatable/get_value",
@@ -2001,7 +2114,7 @@
                   "out": {
                     "value": "id"
                   },
-                  "id": "s167"
+                  "id": "s168"
                 },
                 {
                   "action": "ooa.email/move",
@@ -2009,7 +2122,7 @@
                     "id": "$id",
                     "to_folder": "Nowhere"
                   },
-                  "id": "s168"
+                  "id": "s169"
                 }
               ],
               "description": "These steps should fail with EMAIL.NO_FOLDER",
@@ -2020,7 +2133,7 @@
                   ],
                   "children": [
                     {
-                      "id": "s171",
+                      "id": "s172",
                       "action": "core/set",
                       "args": {
                         "variable": "ut_got_error",
@@ -2033,7 +2146,7 @@
               ]
             },
             {
-              "id": "s172",
+              "id": "s173",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2044,7 +2157,7 @@
               },
               "children": [
                 {
-                  "id": "s173",
+                  "id": "s174",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2054,7 +2167,7 @@
               "description": "Check error EMAIL.NO_FOLDER",
               "else": [
                 {
-                  "id": "s174",
+                  "id": "s175",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2065,7 +2178,7 @@
               ]
             },
             {
-              "id": "s175",
+              "id": "s176",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -2076,7 +2189,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s176",
+              "id": "s177",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -2093,7 +2206,7 @@
               ],
               "children": [
                 {
-                  "id": "s177",
+                  "id": "s178",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -2104,7 +2217,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s178",
+                  "id": "s179",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -2121,26 +2234,26 @@
       "description": "7. ooa.email/move - missing folder without create"
     },
     {
-      "id": "s180",
+      "id": "s181",
       "action": "core/step",
       "args": {
         "title": "8. ooa.email/send - internal relay without sign-in (new)"
       },
       "children": [
         {
-          "id": "s181",
+          "id": "s182",
           "action": "core/comment",
           "args": {
             "text": "Shows ooa.email/send (internal relay without sign-in (new)) and checks its result."
           }
         },
         {
-          "id": "s182",
+          "id": "s183",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s193",
+              "id": "s194",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "ut_case08",
@@ -2148,6 +2261,39 @@
               },
               "continueOnError": true,
               "description": "Start with an empty case folder ut_case08"
+            },
+            {
+              "id": "s181_c1",
+              "action": "ooa.email/connect",
+              "description": "Open the test mailbox to empty it",
+              "args": {
+                "imap_host": "$mail_host$",
+                "port": "$imap_port$",
+                "user": "bot@sample.test",
+                "password": {
+                  "$credential": "unit_tests/email/password"
+                },
+                "security": "none",
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s181_c2",
+              "action": "ooa.email/delete_all",
+              "description": "Delete what other cases left",
+              "args": {
+                "folder": "INBOX",
+                "permanent": true,
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s181_c3",
+              "action": "ooa.email/disconnect",
+              "description": "Close it",
+              "args": {
+                "session": "clean"
+              }
             },
             {
               "action": "ooa.email/send",
@@ -2159,7 +2305,7 @@
                 "to": "bot@sample.test",
                 "subject": "Relay"
               },
-              "id": "s183"
+              "id": "s184"
             },
             {
               "action": "ooa.email/connect",
@@ -2172,7 +2318,7 @@
                 },
                 "security": "none"
               },
-              "id": "s184"
+              "id": "s185"
             },
             {
               "action": "ooa.email/list",
@@ -2182,10 +2328,10 @@
               "out": {
                 "count": "n"
               },
-              "id": "s185"
+              "id": "s186"
             },
             {
-              "id": "s186",
+              "id": "s187",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2196,7 +2342,7 @@
               },
               "children": [
                 {
-                  "id": "s187",
+                  "id": "s188",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2206,7 +2352,7 @@
               "description": "Check n",
               "else": [
                 {
-                  "id": "s188",
+                  "id": "s189",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2217,7 +2363,7 @@
               ]
             },
             {
-              "id": "s189",
+              "id": "s190",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -2228,7 +2374,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s190",
+              "id": "s191",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -2245,7 +2391,7 @@
               ],
               "children": [
                 {
-                  "id": "s191",
+                  "id": "s192",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -2256,7 +2402,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s192",
+                  "id": "s193",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -2273,26 +2419,26 @@
       "description": "8. ooa.email/send - internal relay without sign-in (new)"
     },
     {
-      "id": "s194",
+      "id": "s195",
       "action": "core/step",
       "args": {
         "title": "9. ooa.email/emails - loop over matching emails and mark each read by its id"
       },
       "children": [
         {
-          "id": "s195",
+          "id": "s196",
           "action": "core/comment",
           "args": {
             "text": "Shows ooa.email/emails (loop over matching emails and mark each read by its id) and checks its result."
           }
         },
         {
-          "id": "s196",
+          "id": "s197",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s218",
+              "id": "s219",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "ut_case09",
@@ -2302,7 +2448,40 @@
               "description": "Start with an empty case folder ut_case09"
             },
             {
-              "id": "s197",
+              "id": "s195_c1",
+              "action": "ooa.email/connect",
+              "description": "Open the test mailbox to empty it",
+              "args": {
+                "imap_host": "$mail_host$",
+                "port": "$imap_port$",
+                "user": "bot@sample.test",
+                "password": {
+                  "$credential": "unit_tests/email/password"
+                },
+                "security": "none",
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s195_c2",
+              "action": "ooa.email/delete_all",
+              "description": "Delete what other cases left",
+              "args": {
+                "folder": "INBOX",
+                "permanent": true,
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s195_c3",
+              "action": "ooa.email/disconnect",
+              "description": "Close it",
+              "args": {
+                "session": "clean"
+              }
+            },
+            {
+              "id": "s198",
               "action": "core/set",
               "args": {
                 "variable": "subjects",
@@ -2311,7 +2490,7 @@
               "description": "Test value for subjects"
             },
             {
-              "id": "s198",
+              "id": "s199",
               "action": "core/set",
               "args": {
                 "variable": "n",
@@ -2333,7 +2512,7 @@
                 "smtp_port": "$smtp_port$",
                 "smtp_security": "none"
               },
-              "id": "s199"
+              "id": "s200"
             },
             {
               "action": "ooa.email/send",
@@ -2342,7 +2521,7 @@
                 "subject": "Invoice 1",
                 "body": "a"
               },
-              "id": "s200"
+              "id": "s201"
             },
             {
               "action": "ooa.email/send",
@@ -2351,7 +2530,7 @@
                 "subject": "Hello",
                 "body": "b"
               },
-              "id": "s201"
+              "id": "s202"
             },
             {
               "action": "ooa.email/send",
@@ -2360,7 +2539,7 @@
                 "subject": "Invoice 2",
                 "body": "c"
               },
-              "id": "s202"
+              "id": "s203"
             },
             {
               "action": "core/loop",
@@ -2380,17 +2559,17 @@
                     "variable": "subjects",
                     "value": "${subjects}${mail.subject};"
                   },
-                  "id": "s204"
+                  "id": "s205"
                 },
                 {
                   "action": "ooa.email/mark",
                   "args": {
                     "id": "$mail.id"
                   },
-                  "id": "s205"
+                  "id": "s206"
                 }
               ],
-              "id": "s203"
+              "id": "s204"
             },
             {
               "action": "ooa.email/list",
@@ -2400,15 +2579,15 @@
               "out": {
                 "count": "n"
               },
-              "id": "s206"
+              "id": "s207"
             },
             {
               "action": "ooa.email/disconnect",
               "args": {},
-              "id": "s207"
+              "id": "s208"
             },
             {
-              "id": "s208",
+              "id": "s209",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2419,7 +2598,7 @@
               },
               "children": [
                 {
-                  "id": "s209",
+                  "id": "s210",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2429,7 +2608,7 @@
               "description": "Check subjects",
               "else": [
                 {
-                  "id": "s210",
+                  "id": "s211",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2440,7 +2619,7 @@
               ]
             },
             {
-              "id": "s211",
+              "id": "s212",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2451,7 +2630,7 @@
               },
               "children": [
                 {
-                  "id": "s212",
+                  "id": "s213",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2461,7 +2640,7 @@
               "description": "Check n",
               "else": [
                 {
-                  "id": "s213",
+                  "id": "s214",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2472,7 +2651,7 @@
               ]
             },
             {
-              "id": "s214",
+              "id": "s215",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -2483,7 +2662,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s215",
+              "id": "s216",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -2500,7 +2679,7 @@
               ],
               "children": [
                 {
-                  "id": "s216",
+                  "id": "s217",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -2511,7 +2690,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s217",
+                  "id": "s218",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -2528,26 +2707,26 @@
       "description": "9. ooa.email/emails - loop over matching emails and mark each read by its id"
     },
     {
-      "id": "s219",
+      "id": "s220",
       "action": "core/step",
       "args": {
         "title": "10. ooa.email/get_folders - the mailbox's folders"
       },
       "children": [
         {
-          "id": "s220",
+          "id": "s221",
           "action": "core/comment",
           "args": {
             "text": "Get folders lists the mailbox's folders; folder_exists tells whether one is there."
           }
         },
         {
-          "id": "s221",
+          "id": "s222",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s222",
+              "id": "s223",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -2564,7 +2743,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s223",
+              "id": "s224",
               "action": "ooa.email/get_folders",
               "args": {},
               "out": {
@@ -2573,7 +2752,7 @@
               "description": "List the folders"
             },
             {
-              "id": "s224",
+              "id": "s225",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2584,7 +2763,7 @@
               },
               "children": [
                 {
-                  "id": "s225",
+                  "id": "s226",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2594,7 +2773,7 @@
               "description": "Check folders",
               "else": [
                 {
-                  "id": "s226",
+                  "id": "s227",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2605,7 +2784,7 @@
               ]
             },
             {
-              "id": "s227",
+              "id": "s228",
               "action": "ooa.email/folder_exists",
               "args": {
                 "folder": "INBOX"
@@ -2616,7 +2795,7 @@
               "description": "Is there an INBOX?"
             },
             {
-              "id": "s228",
+              "id": "s229",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2627,7 +2806,7 @@
               },
               "children": [
                 {
-                  "id": "s229",
+                  "id": "s230",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2637,7 +2816,7 @@
               "description": "Check ut_ok",
               "else": [
                 {
-                  "id": "s230",
+                  "id": "s231",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2648,7 +2827,7 @@
               ]
             },
             {
-              "id": "s231",
+              "id": "s232",
               "action": "ooa.email/folder_exists",
               "args": {
                 "folder": "UT-Nowhere"
@@ -2659,7 +2838,7 @@
               "description": "A folder that is not there"
             },
             {
-              "id": "s232",
+              "id": "s233",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2670,7 +2849,7 @@
               },
               "children": [
                 {
-                  "id": "s233",
+                  "id": "s234",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2680,7 +2859,7 @@
               "description": "Check ut_ok",
               "else": [
                 {
-                  "id": "s234",
+                  "id": "s235",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2691,13 +2870,13 @@
               ]
             },
             {
-              "id": "s235",
+              "id": "s236",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s236",
+              "id": "s237",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -2708,7 +2887,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s237",
+              "id": "s238",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -2725,7 +2904,7 @@
               ],
               "children": [
                 {
-                  "id": "s238",
+                  "id": "s239",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -2736,7 +2915,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s239",
+                  "id": "s240",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -2753,26 +2932,26 @@
       "description": "10. ooa.email/get_folders - the mailbox's folders"
     },
     {
-      "id": "s240",
+      "id": "s241",
       "action": "core/step",
       "args": {
         "title": "11. ooa.email/get - read one email by its id"
       },
       "children": [
         {
-          "id": "s241",
+          "id": "s242",
           "action": "core/comment",
           "args": {
             "text": "Get reads one email (subject, sender, body, attachments) by its id."
           }
         },
         {
-          "id": "s242",
+          "id": "s243",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s243",
+              "id": "s244",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -2789,7 +2968,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s244",
+              "id": "s245",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -2799,7 +2978,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s245",
+              "id": "s246",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -2807,7 +2986,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s246",
+              "id": "s247",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT get 1"
@@ -2818,7 +2997,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s247",
+              "id": "s248",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -2831,7 +3010,7 @@
               "description": "Its id"
             },
             {
-              "id": "s248",
+              "id": "s249",
               "action": "ooa.email/get",
               "args": {
                 "id": "$ut_id$"
@@ -2842,7 +3021,7 @@
               "description": "Read it"
             },
             {
-              "id": "s249",
+              "id": "s250",
               "action": "core/set",
               "args": {
                 "variable": "ut_text",
@@ -2851,7 +3030,7 @@
               "description": "Its subject"
             },
             {
-              "id": "s250",
+              "id": "s251",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -2862,7 +3041,7 @@
               },
               "children": [
                 {
-                  "id": "s251",
+                  "id": "s252",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -2872,7 +3051,7 @@
               "description": "Check ut_text",
               "else": [
                 {
-                  "id": "s252",
+                  "id": "s253",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -2883,13 +3062,13 @@
               ]
             },
             {
-              "id": "s253",
+              "id": "s254",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s254",
+              "id": "s255",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -2900,7 +3079,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s255",
+              "id": "s256",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -2917,7 +3096,7 @@
               ],
               "children": [
                 {
-                  "id": "s256",
+                  "id": "s257",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -2928,7 +3107,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s257",
+                  "id": "s258",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -2945,26 +3124,26 @@
       "description": "11. ooa.email/get - read one email by its id"
     },
     {
-      "id": "s258",
+      "id": "s259",
       "action": "core/step",
       "args": {
         "title": "12. ooa.email/mark - unread again"
       },
       "children": [
         {
-          "id": "s259",
+          "id": "s260",
           "action": "core/comment",
           "args": {
             "text": "Mark sets an email read or unread (and flagged); listing the unread ones finds it again."
           }
         },
         {
-          "id": "s260",
+          "id": "s261",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s261",
+              "id": "s262",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -2981,7 +3160,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s262",
+              "id": "s263",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -2991,7 +3170,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s263",
+              "id": "s264",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -2999,7 +3178,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s264",
+              "id": "s265",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT mark 1"
@@ -3010,7 +3189,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s265",
+              "id": "s266",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -3023,7 +3202,7 @@
               "description": "Its id"
             },
             {
-              "id": "s266",
+              "id": "s267",
               "action": "ooa.email/mark",
               "args": {
                 "id": "$ut_id$",
@@ -3032,7 +3211,7 @@
               "description": "Mark it read"
             },
             {
-              "id": "s267",
+              "id": "s268",
               "action": "ooa.email/mark",
               "args": {
                 "id": "$ut_id$",
@@ -3041,7 +3220,7 @@
               "description": "Mark it unread"
             },
             {
-              "id": "s268",
+              "id": "s269",
               "action": "ooa.email/list",
               "args": {
                 "status": "unread",
@@ -3053,7 +3232,7 @@
               "description": "Unread test emails"
             },
             {
-              "id": "s269",
+              "id": "s270",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -3064,7 +3243,7 @@
               },
               "children": [
                 {
-                  "id": "s270",
+                  "id": "s271",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -3074,7 +3253,7 @@
               "description": "Check unread",
               "else": [
                 {
-                  "id": "s271",
+                  "id": "s272",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -3085,13 +3264,13 @@
               ]
             },
             {
-              "id": "s272",
+              "id": "s273",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s273",
+              "id": "s274",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -3102,7 +3281,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s274",
+              "id": "s275",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -3119,7 +3298,7 @@
               ],
               "children": [
                 {
-                  "id": "s275",
+                  "id": "s276",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -3130,7 +3309,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s276",
+                  "id": "s277",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -3147,26 +3326,26 @@
       "description": "12. ooa.email/mark - unread again"
     },
     {
-      "id": "s277",
+      "id": "s278",
       "action": "core/step",
       "args": {
         "title": "13. ooa.email/move_all - into a new folder"
       },
       "children": [
         {
-          "id": "s278",
+          "id": "s279",
           "action": "core/comment",
           "args": {
             "text": "Move all moves every matching email to a folder (created when asked) and gives how many."
           }
         },
         {
-          "id": "s279",
+          "id": "s280",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s280",
+              "id": "s281",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -3183,7 +3362,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s281",
+              "id": "s282",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -3193,7 +3372,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s282",
+              "id": "s283",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -3201,7 +3380,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s283",
+              "id": "s284",
               "action": "ooa.email/move_all",
               "args": {
                 "to_folder": "UT-Moved",
@@ -3214,7 +3393,7 @@
               "description": "Move them"
             },
             {
-              "id": "s284",
+              "id": "s285",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -3225,7 +3404,7 @@
               },
               "children": [
                 {
-                  "id": "s285",
+                  "id": "s286",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -3235,7 +3414,7 @@
               "description": "Check moved",
               "else": [
                 {
-                  "id": "s286",
+                  "id": "s287",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -3246,13 +3425,13 @@
               ]
             },
             {
-              "id": "s287",
+              "id": "s288",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s288",
+              "id": "s289",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -3263,7 +3442,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s289",
+              "id": "s290",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -3280,7 +3459,7 @@
               ],
               "children": [
                 {
-                  "id": "s290",
+                  "id": "s291",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -3291,7 +3470,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s291",
+                  "id": "s292",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -3308,26 +3487,26 @@
       "description": "13. ooa.email/move_all - into a new folder"
     },
     {
-      "id": "s292",
+      "id": "s293",
       "action": "core/step",
       "args": {
         "title": "14. ooa.email/delete_all - every test email of a subject"
       },
       "children": [
         {
-          "id": "s293",
+          "id": "s294",
           "action": "core/comment",
           "args": {
             "text": "Delete all deletes every matching email and gives how many."
           }
         },
         {
-          "id": "s294",
+          "id": "s295",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s295",
+              "id": "s296",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -3344,7 +3523,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s296",
+              "id": "s297",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -3354,7 +3533,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s297",
+              "id": "s298",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -3362,7 +3541,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s298",
+              "id": "s299",
               "action": "ooa.email/delete_all",
               "args": {
                 "subject_contains": "UT delete-all",
@@ -3374,7 +3553,7 @@
               "description": "Delete them"
             },
             {
-              "id": "s299",
+              "id": "s300",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -3385,7 +3564,7 @@
               },
               "children": [
                 {
-                  "id": "s300",
+                  "id": "s301",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -3395,7 +3574,7 @@
               "description": "Check deleted",
               "else": [
                 {
-                  "id": "s301",
+                  "id": "s302",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -3406,13 +3585,13 @@
               ]
             },
             {
-              "id": "s302",
+              "id": "s303",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s303",
+              "id": "s304",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -3423,7 +3602,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s304",
+              "id": "s305",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -3440,7 +3619,7 @@
               ],
               "children": [
                 {
-                  "id": "s305",
+                  "id": "s306",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -3451,7 +3630,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s306",
+                  "id": "s307",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -3468,26 +3647,26 @@
       "description": "14. ooa.email/delete_all - every test email of a subject"
     },
     {
-      "id": "s307",
+      "id": "s308",
       "action": "core/step",
       "args": {
         "title": "15. ooa.email/save_all_attachments - the text files of matching emails"
       },
       "children": [
         {
-          "id": "s308",
+          "id": "s309",
           "action": "core/comment",
           "args": {
             "text": "Save all attachments saves the attachments of every matching email into a folder."
           }
         },
         {
-          "id": "s309",
+          "id": "s310",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s310",
+              "id": "s311",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "em_all",
@@ -3497,7 +3676,7 @@
               "description": "Empty folders"
             },
             {
-              "id": "s311",
+              "id": "s312",
               "action": "ooa.file/write_text",
               "args": {
                 "path": "em_all/src/note.txt",
@@ -3506,7 +3685,7 @@
               "description": "A file to attach"
             },
             {
-              "id": "s312",
+              "id": "s313",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -3523,7 +3702,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s313",
+              "id": "s314",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -3536,7 +3715,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s314",
+              "id": "s315",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -3544,7 +3723,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s315",
+              "id": "s316",
               "action": "ooa.email/save_all_attachments",
               "args": {
                 "target_folder": "em_all/out",
@@ -3558,7 +3737,7 @@
               "description": "Save the attachments"
             },
             {
-              "id": "s316",
+              "id": "s317",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -3569,7 +3748,7 @@
               },
               "children": [
                 {
-                  "id": "s317",
+                  "id": "s318",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -3579,7 +3758,7 @@
               "description": "Check emails",
               "else": [
                 {
-                  "id": "s318",
+                  "id": "s319",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -3590,13 +3769,13 @@
               ]
             },
             {
-              "id": "s319",
+              "id": "s320",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s320",
+              "id": "s321",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -3607,7 +3786,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s321",
+              "id": "s322",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -3624,7 +3803,7 @@
               ],
               "children": [
                 {
-                  "id": "s322",
+                  "id": "s323",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -3635,7 +3814,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s323",
+                  "id": "s324",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -3652,26 +3831,26 @@
       "description": "15. ooa.email/save_all_attachments - the text files of matching emails"
     },
     {
-      "id": "s324",
+      "id": "s325",
       "action": "core/step",
       "args": {
         "title": "16. ooa.email/save_email_as_msg - an Outlook .msg file"
       },
       "children": [
         {
-          "id": "s325",
+          "id": "s326",
           "action": "core/comment",
           "args": {
             "text": "Save email as MSG writes one email as an Outlook .msg file."
           }
         },
         {
-          "id": "s326",
+          "id": "s327",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s327",
+              "id": "s328",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -3688,7 +3867,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s328",
+              "id": "s329",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -3698,7 +3877,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s329",
+              "id": "s330",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -3706,7 +3885,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s330",
+              "id": "s331",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT msg 1"
@@ -3717,7 +3896,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s331",
+              "id": "s332",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -3730,7 +3909,7 @@
               "description": "Its id"
             },
             {
-              "id": "s332",
+              "id": "s333",
               "action": "ooa.email/save_email_as_msg",
               "args": {
                 "id": "$ut_id$",
@@ -3743,7 +3922,7 @@
               "description": "Save it"
             },
             {
-              "id": "s333",
+              "id": "s334",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -3754,7 +3933,7 @@
               },
               "children": [
                 {
-                  "id": "s334",
+                  "id": "s335",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -3764,7 +3943,7 @@
               "description": "Check path",
               "else": [
                 {
-                  "id": "s335",
+                  "id": "s336",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -3775,13 +3954,13 @@
               ]
             },
             {
-              "id": "s336",
+              "id": "s337",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s337",
+              "id": "s338",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -3792,7 +3971,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s338",
+              "id": "s339",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -3809,7 +3988,7 @@
               ],
               "children": [
                 {
-                  "id": "s339",
+                  "id": "s340",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -3820,7 +3999,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s340",
+                  "id": "s341",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -3837,26 +4016,26 @@
       "description": "16. ooa.email/save_email_as_msg - an Outlook .msg file"
     },
     {
-      "id": "s341",
+      "id": "s342",
       "action": "core/step",
       "args": {
         "title": "17. ooa.email/save_attachments - one email's attachment"
       },
       "children": [
         {
-          "id": "s342",
+          "id": "s343",
           "action": "core/comment",
           "args": {
             "text": "Save attachments saves one email's attachments that fit a name pattern."
           }
         },
         {
-          "id": "s343",
+          "id": "s344",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s344",
+              "id": "s345",
               "action": "ooa.folder/delete",
               "args": {
                 "path": "em_one",
@@ -3866,7 +4045,7 @@
               "description": "Empty folders"
             },
             {
-              "id": "s345",
+              "id": "s346",
               "action": "ooa.file/write_text",
               "args": {
                 "path": "em_one/src/a.csv",
@@ -3875,7 +4054,7 @@
               "description": "A file to attach"
             },
             {
-              "id": "s346",
+              "id": "s347",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -3892,7 +4071,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s347",
+              "id": "s348",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -3905,7 +4084,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s348",
+              "id": "s349",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -3913,7 +4092,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s349",
+              "id": "s350",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT att 1"
@@ -3924,7 +4103,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s350",
+              "id": "s351",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -3937,7 +4116,7 @@
               "description": "Its id"
             },
             {
-              "id": "s351",
+              "id": "s352",
               "action": "ooa.email/save_attachments",
               "args": {
                 "id": "$ut_id$",
@@ -3950,7 +4129,7 @@
               "description": "Save the CSV"
             },
             {
-              "id": "s352",
+              "id": "s353",
               "action": "core/set",
               "args": {
                 "variable": "ut_n",
@@ -3961,7 +4140,7 @@
               "description": "Count them"
             },
             {
-              "id": "s353",
+              "id": "s354",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -3972,7 +4151,7 @@
               },
               "children": [
                 {
-                  "id": "s354",
+                  "id": "s355",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -3982,7 +4161,7 @@
               "description": "Check ut_n",
               "else": [
                 {
-                  "id": "s355",
+                  "id": "s356",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -3993,13 +4172,13 @@
               ]
             },
             {
-              "id": "s356",
+              "id": "s357",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s357",
+              "id": "s358",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -4010,7 +4189,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s358",
+              "id": "s359",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -4027,7 +4206,7 @@
               ],
               "children": [
                 {
-                  "id": "s359",
+                  "id": "s360",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -4038,7 +4217,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s360",
+                  "id": "s361",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -4055,26 +4234,26 @@
       "description": "17. ooa.email/save_attachments - one email's attachment"
     },
     {
-      "id": "s361",
+      "id": "s362",
       "action": "core/step",
       "args": {
         "title": "18. ooa.email/connect - sign in, and a wrong password"
       },
       "children": [
         {
-          "id": "s362",
+          "id": "s363",
           "action": "core/comment",
           "args": {
             "text": "Connect opens the mailbox over IMAP (POP3 also works) and names the outgoing server for later sends; a wrong password is refused with an error."
           }
         },
         {
-          "id": "s363",
+          "id": "s364",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s364",
+              "id": "s365",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -4091,13 +4270,13 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s365",
+              "id": "s366",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s366",
+              "id": "s367",
               "action": "core/set",
               "args": {
                 "variable": "ut_got_error",
@@ -4105,12 +4284,12 @@
               }
             },
             {
-              "id": "s367",
+              "id": "s368",
               "action": "core/try",
               "args": {},
               "children": [
                 {
-                  "id": "s368",
+                  "id": "s369",
                   "action": "ooa.email/connect",
                   "args": {
                     "imap_host": "$mail_host$",
@@ -4133,7 +4312,7 @@
                   ],
                   "children": [
                     {
-                      "id": "s369",
+                      "id": "s370",
                       "action": "core/set",
                       "args": {
                         "variable": "ut_got_error",
@@ -4146,7 +4325,7 @@
               ]
             },
             {
-              "id": "s370",
+              "id": "s371",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -4157,7 +4336,7 @@
               },
               "children": [
                 {
-                  "id": "s371",
+                  "id": "s372",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -4167,7 +4346,7 @@
               "description": "Check error *",
               "else": [
                 {
-                  "id": "s372",
+                  "id": "s373",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -4178,7 +4357,7 @@
               ]
             },
             {
-              "id": "s373",
+              "id": "s374",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -4189,7 +4368,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s374",
+              "id": "s375",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -4206,7 +4385,7 @@
               ],
               "children": [
                 {
-                  "id": "s375",
+                  "id": "s376",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -4217,7 +4396,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s376",
+                  "id": "s377",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -4234,26 +4413,26 @@
       "description": "18. ooa.email/connect - sign in, and a wrong password"
     },
     {
-      "id": "s377",
+      "id": "s378",
       "action": "core/step",
       "args": {
         "title": "19. ooa.email/disconnect - the session is gone afterwards"
       },
       "children": [
         {
-          "id": "s378",
+          "id": "s379",
           "action": "core/comment",
           "args": {
             "text": "Disconnect closes the mailbox; listing after it fails because no session is open."
           }
         },
         {
-          "id": "s379",
+          "id": "s380",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s380",
+              "id": "s381",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -4270,13 +4449,13 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s381",
+              "id": "s382",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s382",
+              "id": "s383",
               "action": "core/set",
               "args": {
                 "variable": "ut_got_error",
@@ -4284,12 +4463,12 @@
               }
             },
             {
-              "id": "s383",
+              "id": "s384",
               "action": "core/try",
               "args": {},
               "children": [
                 {
-                  "id": "s384",
+                  "id": "s385",
                   "action": "ooa.email/list",
                   "args": {},
                   "description": "List after closing"
@@ -4303,7 +4482,7 @@
                   ],
                   "children": [
                     {
-                      "id": "s385",
+                      "id": "s386",
                       "action": "core/set",
                       "args": {
                         "variable": "ut_got_error",
@@ -4316,7 +4495,7 @@
               ]
             },
             {
-              "id": "s386",
+              "id": "s387",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -4327,7 +4506,7 @@
               },
               "children": [
                 {
-                  "id": "s387",
+                  "id": "s388",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -4337,7 +4516,7 @@
               "description": "Check error SESSION.NOT_FOUND",
               "else": [
                 {
-                  "id": "s388",
+                  "id": "s389",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -4348,7 +4527,7 @@
               ]
             },
             {
-              "id": "s389",
+              "id": "s390",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -4359,7 +4538,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s390",
+              "id": "s391",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -4376,7 +4555,7 @@
               ],
               "children": [
                 {
-                  "id": "s391",
+                  "id": "s392",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -4387,7 +4566,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s392",
+                  "id": "s393",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -4404,26 +4583,26 @@
       "description": "19. ooa.email/disconnect - the session is gone afterwards"
     },
     {
-      "id": "s393",
+      "id": "s394",
       "action": "core/step",
       "args": {
         "title": "20. ooa.email/folder_exists - INBOX is there"
       },
       "children": [
         {
-          "id": "s394",
+          "id": "s395",
           "action": "core/comment",
           "args": {
             "text": "Folder exists says whether the mailbox has a folder."
           }
         },
         {
-          "id": "s395",
+          "id": "s396",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s396",
+              "id": "s397",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -4440,7 +4619,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s397",
+              "id": "s398",
               "action": "ooa.email/folder_exists",
               "args": {
                 "folder": "INBOX"
@@ -4451,7 +4630,7 @@
               "description": "Is there an INBOX?"
             },
             {
-              "id": "s398",
+              "id": "s399",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -4462,7 +4641,7 @@
               },
               "children": [
                 {
-                  "id": "s399",
+                  "id": "s400",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -4472,7 +4651,7 @@
               "description": "Check ut_ok",
               "else": [
                 {
-                  "id": "s400",
+                  "id": "s401",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -4483,13 +4662,13 @@
               ]
             },
             {
-              "id": "s401",
+              "id": "s402",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s402",
+              "id": "s403",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -4500,7 +4679,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s403",
+              "id": "s404",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -4517,7 +4696,7 @@
               ],
               "children": [
                 {
-                  "id": "s404",
+                  "id": "s405",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -4528,7 +4707,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s405",
+                  "id": "s406",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -4545,26 +4724,26 @@
       "description": "20. ooa.email/folder_exists - INBOX is there"
     },
     {
-      "id": "s406",
+      "id": "s407",
       "action": "core/step",
       "args": {
         "title": "21. ooa.email/list - test emails by subject, oldest first"
       },
       "children": [
         {
-          "id": "s407",
+          "id": "s408",
           "action": "core/comment",
           "args": {
             "text": "List gives a table of the matching emails (id, subject, from, date, ...) and how many."
           }
         },
         {
-          "id": "s408",
+          "id": "s409",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s409",
+              "id": "s410",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -4581,7 +4760,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s410",
+              "id": "s411",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -4591,7 +4770,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s411",
+              "id": "s412",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -4599,7 +4778,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s412",
+              "id": "s413",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -4609,7 +4788,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s413",
+              "id": "s414",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -4617,7 +4796,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s414",
+              "id": "s415",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT list",
@@ -4630,7 +4809,7 @@
               "description": "List them"
             },
             {
-              "id": "s415",
+              "id": "s416",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -4641,7 +4820,7 @@
               },
               "children": [
                 {
-                  "id": "s416",
+                  "id": "s417",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -4651,7 +4830,7 @@
               "description": "Check count",
               "else": [
                 {
-                  "id": "s417",
+                  "id": "s418",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -4662,13 +4841,13 @@
               ]
             },
             {
-              "id": "s418",
+              "id": "s419",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s419",
+              "id": "s420",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -4679,7 +4858,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s420",
+              "id": "s421",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -4696,7 +4875,7 @@
               ],
               "children": [
                 {
-                  "id": "s421",
+                  "id": "s422",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -4707,7 +4886,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s422",
+                  "id": "s423",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -4724,26 +4903,26 @@
       "description": "21. ooa.email/list - test emails by subject, oldest first"
     },
     {
-      "id": "s423",
+      "id": "s424",
       "action": "core/step",
       "args": {
         "title": "22. ooa.email/reply_all - to the test mailbox"
       },
       "children": [
         {
-          "id": "s424",
+          "id": "s425",
           "action": "core/comment",
           "args": {
             "text": "Reply all answers the sender and everyone in copy; the answer arrives in the test mailbox."
           }
         },
         {
-          "id": "s425",
+          "id": "s426",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s426",
+              "id": "s427",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -4760,7 +4939,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s427",
+              "id": "s428",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -4770,7 +4949,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s428",
+              "id": "s429",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -4778,7 +4957,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s429",
+              "id": "s430",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT reply-all 1"
@@ -4789,7 +4968,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s430",
+              "id": "s431",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -4802,7 +4981,7 @@
               "description": "Its id"
             },
             {
-              "id": "s431",
+              "id": "s432",
               "action": "ooa.email/reply_all",
               "args": {
                 "id": "$ut_id$",
@@ -4814,7 +4993,7 @@
               "description": "Reply to all"
             },
             {
-              "id": "s432",
+              "id": "s433",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -4825,7 +5004,7 @@
               },
               "children": [
                 {
-                  "id": "s433",
+                  "id": "s434",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -4835,7 +5014,7 @@
               "description": "Check message id",
               "else": [
                 {
-                  "id": "s434",
+                  "id": "s435",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -4846,13 +5025,13 @@
               ]
             },
             {
-              "id": "s435",
+              "id": "s436",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s436",
+              "id": "s437",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -4863,7 +5042,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s437",
+              "id": "s438",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -4880,7 +5059,7 @@
               ],
               "children": [
                 {
-                  "id": "s438",
+                  "id": "s439",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -4891,7 +5070,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s439",
+                  "id": "s440",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -4908,26 +5087,26 @@
       "description": "22. ooa.email/reply_all - to the test mailbox"
     },
     {
-      "id": "s440",
+      "id": "s441",
       "action": "core/step",
       "args": {
         "title": "23. ooa.email/forward - with a note, to the test mailbox"
       },
       "children": [
         {
-          "id": "s441",
+          "id": "s442",
           "action": "core/comment",
           "args": {
             "text": "Forward sends an email on to other people with a note above it."
           }
         },
         {
-          "id": "s442",
+          "id": "s443",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s443",
+              "id": "s444",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -4944,7 +5123,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s444",
+              "id": "s445",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -4954,7 +5133,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s445",
+              "id": "s446",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -4962,7 +5141,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s446",
+              "id": "s447",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT forward 1"
@@ -4973,7 +5152,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s447",
+              "id": "s448",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -4986,7 +5165,7 @@
               "description": "Its id"
             },
             {
-              "id": "s448",
+              "id": "s449",
               "action": "ooa.email/forward",
               "args": {
                 "id": "$ut_id$",
@@ -4999,7 +5178,7 @@
               "description": "Forward it"
             },
             {
-              "id": "s449",
+              "id": "s450",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -5010,7 +5189,7 @@
               },
               "children": [
                 {
-                  "id": "s450",
+                  "id": "s451",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -5020,7 +5199,7 @@
               "description": "Check message id",
               "else": [
                 {
-                  "id": "s451",
+                  "id": "s452",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -5031,13 +5210,13 @@
               ]
             },
             {
-              "id": "s452",
+              "id": "s453",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s453",
+              "id": "s454",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -5048,7 +5227,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s454",
+              "id": "s455",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -5065,7 +5244,7 @@
               ],
               "children": [
                 {
-                  "id": "s455",
+                  "id": "s456",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -5076,7 +5255,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s456",
+                  "id": "s457",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -5093,26 +5272,26 @@
       "description": "23. ooa.email/forward - with a note, to the test mailbox"
     },
     {
-      "id": "s457",
+      "id": "s458",
       "action": "core/step",
       "args": {
         "title": "24. ooa.email/save_email_as_eml - a whole email as .eml"
       },
       "children": [
         {
-          "id": "s458",
+          "id": "s459",
           "action": "core/comment",
           "args": {
             "text": "Save email as EML writes one email as a standard .eml file."
           }
         },
         {
-          "id": "s459",
+          "id": "s460",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s460",
+              "id": "s461",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -5129,7 +5308,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s461",
+              "id": "s462",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -5139,7 +5318,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s462",
+              "id": "s463",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -5147,7 +5326,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s463",
+              "id": "s464",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT eml 1"
@@ -5158,7 +5337,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s464",
+              "id": "s465",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -5171,7 +5350,7 @@
               "description": "Its id"
             },
             {
-              "id": "s465",
+              "id": "s466",
               "action": "ooa.email/save_email_as_eml",
               "args": {
                 "id": "$ut_id$",
@@ -5184,7 +5363,7 @@
               "description": "Save it"
             },
             {
-              "id": "s466",
+              "id": "s467",
               "action": "ooa.file/read_text",
               "args": {
                 "path": "$ut_text$"
@@ -5195,7 +5374,7 @@
               "description": "Read the file"
             },
             {
-              "id": "s467",
+              "id": "s468",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -5206,7 +5385,7 @@
               },
               "children": [
                 {
-                  "id": "s468",
+                  "id": "s469",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -5216,7 +5395,7 @@
               "description": "Check eml",
               "else": [
                 {
-                  "id": "s469",
+                  "id": "s470",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -5227,13 +5406,13 @@
               ]
             },
             {
-              "id": "s470",
+              "id": "s471",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s471",
+              "id": "s472",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -5244,7 +5423,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s472",
+              "id": "s473",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -5261,7 +5440,7 @@
               ],
               "children": [
                 {
-                  "id": "s473",
+                  "id": "s474",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -5272,7 +5451,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s474",
+                  "id": "s475",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -5289,26 +5468,26 @@
       "description": "24. ooa.email/save_email_as_eml - a whole email as .eml"
     },
     {
-      "id": "s475",
+      "id": "s476",
       "action": "core/step",
       "args": {
         "title": "25. ooa.email/delete - one email"
       },
       "children": [
         {
-          "id": "s476",
+          "id": "s477",
           "action": "core/comment",
           "args": {
             "text": "Delete removes one email by its id (to the trash, or for good with permanent)."
           }
         },
         {
-          "id": "s477",
+          "id": "s478",
           "action": "core/try",
           "args": {},
           "children": [
             {
-              "id": "s478",
+              "id": "s479",
               "action": "ooa.email/connect",
               "args": {
                 "imap_host": "$mail_host$",
@@ -5325,7 +5504,7 @@
               "description": "Open the test mailbox"
             },
             {
-              "id": "s479",
+              "id": "s480",
               "action": "ooa.email/send",
               "args": {
                 "to": "bot@sample.test",
@@ -5335,7 +5514,7 @@
               "description": "Send a test email to the mailbox itself"
             },
             {
-              "id": "s480",
+              "id": "s481",
               "action": "core/delay",
               "args": {
                 "seconds": 2
@@ -5343,7 +5522,7 @@
               "description": "Let it arrive"
             },
             {
-              "id": "s481",
+              "id": "s482",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT delete 1"
@@ -5354,7 +5533,7 @@
               "description": "Find the test email"
             },
             {
-              "id": "s482",
+              "id": "s483",
               "action": "ooa.datatable/get_value",
               "args": {
                 "table": "$ut_table$",
@@ -5367,7 +5546,7 @@
               "description": "Its id"
             },
             {
-              "id": "s483",
+              "id": "s484",
               "action": "ooa.email/delete",
               "args": {
                 "id": "$ut_id$",
@@ -5376,7 +5555,7 @@
               "description": "Delete it for good"
             },
             {
-              "id": "s484",
+              "id": "s485",
               "action": "ooa.email/list",
               "args": {
                 "subject_contains": "UT delete 1"
@@ -5387,7 +5566,7 @@
               "description": "Look for it"
             },
             {
-              "id": "s485",
+              "id": "s486",
               "action": "core/if",
               "args": {
                 "condition": {
@@ -5398,7 +5577,7 @@
               },
               "children": [
                 {
-                  "id": "s486",
+                  "id": "s487",
                   "action": "core/comment",
                   "args": {
                     "text": "As expected"
@@ -5408,7 +5587,7 @@
               "description": "Check ut_n",
               "else": [
                 {
-                  "id": "s487",
+                  "id": "s488",
                   "action": "core/throw",
                   "args": {
                     "code": "UT.CHECK_FAILED",
@@ -5419,13 +5598,13 @@
               ]
             },
             {
-              "id": "s488",
+              "id": "s489",
               "action": "ooa.email/disconnect",
               "args": {},
               "description": "Close the mailbox"
             },
             {
-              "id": "s489",
+              "id": "s490",
               "action": "core/set",
               "args": {
                 "variable": "ut_pass",
@@ -5436,7 +5615,7 @@
               "description": "Count the case as passed"
             },
             {
-              "id": "s490",
+              "id": "s491",
               "action": "core/set",
               "args": {
                 "variable": "ut_report",
@@ -5453,7 +5632,7 @@
               ],
               "children": [
                 {
-                  "id": "s491",
+                  "id": "s492",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_fail",
@@ -5464,7 +5643,7 @@
                   "description": "Count the case as failed"
                 },
                 {
-                  "id": "s492",
+                  "id": "s493",
                   "action": "core/set",
                   "args": {
                     "variable": "ut_report",
@@ -5481,21 +5660,21 @@
       "description": "25. ooa.email/delete - one email"
     },
     {
-      "id": "s493",
+      "id": "s494",
       "action": "core/step",
       "args": {
         "title": "26. Summary"
       },
       "children": [
         {
-          "id": "s494",
+          "id": "s495",
           "action": "core/comment",
           "args": {
             "text": "How many cases passed; the run fails when any case failed."
           }
         },
         {
-          "id": "s495",
+          "id": "s496",
           "action": "core/log",
           "args": {
             "message": "Unit test results: ${ut_pass} passed, ${ut_fail} failed\n${ut_report}",
@@ -5504,7 +5683,7 @@
           "description": "Write to the run log"
         },
         {
-          "id": "s496",
+          "id": "s497",
           "action": "core/if",
           "args": {
             "condition": {
@@ -5515,7 +5694,7 @@
           },
           "children": [
             {
-              "id": "s497",
+              "id": "s498",
               "action": "core/throw",
               "args": {
                 "code": "UT.FAILED",

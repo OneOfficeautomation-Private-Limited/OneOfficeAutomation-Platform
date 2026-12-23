@@ -3,7 +3,7 @@ imap_port, smtp_port; plain connections, no TLS), such as a local GreenMail; the
 so here the agent is built and validated only. Every message goes to the test mailbox itself, never outside."""
 from helpers_desktop import add_converted, cred, find, fix_samples
 
-MAIL = {'"127.0.0.1"': '"$mail_host$"', '"{imap_port}"': '"$imap_port$"', '"{smtp_port}"': '"$smtp_port$"'}
+MAIL = {'"Done"': '"$done_folder$"', '"127.0.0.1"': '"$mail_host$"', '"{imap_port}"': '"$imap_port$"', '"{smtp_port}"': '"$smtp_port$"'}
 BOX = "bot@sample.test"
 
 
@@ -18,9 +18,28 @@ def seed(f, subject, attach=None):
     f.act("core/delay", desc="Let it arrive", seconds=2)
 
 
+def empty_first(ua):
+    """The samples count the mailbox's emails, so each begins with an empty INBOX, whatever ran before."""
+    for group in ua.f.steps:
+        body = next((x["children"] for x in group.get("children") or [] if x.get("action") == "core/try"), None)
+        if not body or not str(body[0].get("description", "")).startswith("Start with an empty case folder"):
+            continue
+        if not any(x.get("action") == "ooa.email/connect" for x in body):
+            continue
+        at = dict(imap_host="$mail_host$", port="$imap_port$", user=BOX, password=cred("email"), security="none", session="clean")
+        n = str(group["id"])
+        body[1:1] = [
+            {"id": n + "_c1", "action": "ooa.email/connect", "description": "Open the test mailbox to empty it", "args": at},
+            {"id": n + "_c2", "action": "ooa.email/delete_all", "description": "Delete what other cases left",
+             "args": {"folder": "INBOX", "permanent": True, "session": "clean"}},
+            {"id": n + "_c3", "action": "ooa.email/disconnect", "description": "Close it", "args": {"session": "clean"}}]
+
+
 def add(ua):
     for k, v in (("mail_host", "mail.ut.test"), ("imap_port", 143), ("smtp_port", 25)):
         ua.f.var(k, "String" if isinstance(v, str) else "Number", "input", v, "Test mail server: " + k + ".")
+    ua.var("done_folder", "String")       # a folder of its own for each run: the sample checks that it is not there yet
+    ua.f.set("done_folder", "Done ${sys.run_id}", desc="A mail folder name for this run")
     ua.var("mail", "Dictionary")          # the loop variable of the emails sample
     fix_samples(ua, ["ooa.email"], service="email", extra=MAIL)
     for s in find("ooa.email/", requires="mail"):
@@ -184,3 +203,4 @@ def add(ua):
         f.act("ooa.email/list", desc="Look for it", subject_contains="UT delete 1", out={"count": "ut_n"})
         ua.check_eq("ut_n", 0)
         f.act("ooa.email/disconnect", desc="Close the mailbox")
+    empty_first(ua)

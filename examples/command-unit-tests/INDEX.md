@@ -1,6 +1,6 @@
 # Index: every command and its test
 
-1537 commands, 1453 with a passing case, 84 without on this computer.
+1537 commands, 1498 with a passing case, 39 without on this computer.
 
 ## Agents
 
@@ -26,14 +26,14 @@
 | 1 No sign-in/Flow/Business rules | UT Business rules | local | 4 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Coded agents | UT Coded agents | local | 4 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Communications mining | UT Communications mining | local | 2 | 0 | 2026-12-23 |
-| 1 No sign-in/Flow/Core | UT Core | local | 64 | 2 | 2026-12-23 |
+| 1 No sign-in/Flow/Core | UT Core | local | 66 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Data store | UT Data store | local | 10 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Environment locks | UT Environment locks | local | 9 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Insights | UT Insights | local | 5 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Interactive forms | UT Interactive forms | desktop | 20 | 0 | 2026-12-19 |
 | 1 No sign-in/Flow/Interrupt handlers | UT Interrupt handlers | local | 5 | 0 | 2026-12-23 |
-| 1 No sign-in/Flow/Jobs and alerts | UT Jobs and alerts | commandcenter | 0 | 0 | not run here |
-| 1 No sign-in/Flow/Long-running agents | UT Long-running agents | commandcenter | 0 | 0 | not run here |
+| 1 No sign-in/Flow/Jobs and alerts | UT Jobs and alerts | commandcenter | 6 | 0 | 2026-12-23 |
+| 1 No sign-in/Flow/Long-running agents | UT Long-running agents | commandcenter | 13 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Process mining | UT Process mining | local | 3 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Run context | UT Run context | local | 2 | 0 | 2026-12-23 |
 | 1 No sign-in/Flow/Shared values | UT Shared values | local | 10 | 0 | 2026-12-23 |
@@ -71,7 +71,7 @@
 | 1 No sign-in/Windows and web/Terminal emulator | UT Terminal emulator | standin | 19 | 0 | 2026-12-23 |
 | 1 No sign-in/Windows and web/Terminal emulator | UT Terminal emulator (viewer) | desktop | 1 | 0 | 2026-12-19 |
 | 1 No sign-in/Windows and web/Window | UT Window | desktop | 24 | 0 | 2026-12-19 |
-| 2 With sign-in/AI/AI Agents | UT AI Agents | commandcenter | 0 | 3 | 2026-11-24 |
+| 2 With sign-in/AI/AI Agents | UT AI Agents | commandcenter | 3 | 0 | 2026-12-23 |
 | 2 With sign-in/AI/AWS AI services | UT AWS AI services | standin | 15 | 0 | 2026-12-23 |
 | 2 With sign-in/AI/Agent to agent | UT Agent to agent | standin | 12 | 0 | 2026-12-23 |
 | 2 With sign-in/AI/Azure AI services | UT Azure AI services | standin | 10 | 0 | 2026-12-23 |
@@ -108,29 +108,29 @@
 | 2 With sign-in/Cloud and databases/Snowflake | UT Snowflake | standin | 18 | 0 | 2026-12-23 |
 | 2 With sign-in/Cloud files/Box | UT Box | standin | 20 | 0 | 2026-12-23 |
 | 2 With sign-in/Cloud files/FTP and SFTP | UT FTP and SFTP | standin | 22 | 0 | 2026-12-23 |
-| 2 With sign-in/Cloud files/Google Workspace Connect | UT Google Workspace Connect | commandcenter | 0 | 2 | 2026-11-23 |
+| 2 With sign-in/Cloud files/Google Workspace Connect | UT Google Workspace Connect | commandcenter | 2 | 0 | 2026-12-23 |
 | 2 With sign-in/Cloud files/Google Workspace Drive | UT Google Workspace Drive | standin | 17 | 0 | 2026-12-23 |
 | 2 With sign-in/Cloud files/Google Workspace Sheets | UT Google Workspace Sheets | standin | 35 | 0 | 2026-12-23 |
 | 2 With sign-in/Cloud files/Microsoft 365 Excel online | UT Microsoft 365 Excel online | standin | 42 | 0 | 2026-12-23 |
 | 2 With sign-in/Cloud files/Microsoft 365 OneDrive and SharePoint | UT Microsoft 365 OneDrive and SharePoint | standin | 30 | 0 | 2026-12-23 |
-| 2 With sign-in/Document Automation/Document Automation | UT Document Automation | commandcenter | 0 | 0 | not run here |
-| 2 With sign-in/Mail and calendar/Email | UT Email | mailserver | 0 | 0 | not run here |
+| 2 With sign-in/Document Automation/Document Automation | UT Document Automation | commandcenter | 27 | 0 | 2026-12-23 |
+| 2 With sign-in/Mail and calendar/Email | UT Email | mailserver | 25 | 0 | 2026-12-23 |
 | 2 With sign-in/Mail and calendar/Exchange (EWS) | UT Exchange (EWS) | standin | 30 | 0 | 2026-12-23 |
 | 2 With sign-in/Mail and calendar/Google Workspace Calendar and Docs | UT Google Workspace Calendar and Docs | standin | 8 | 0 | 2026-12-23 |
 | 2 With sign-in/Mail and calendar/Google Workspace Gmail | UT Google Workspace Gmail | standin | 18 | 0 | 2026-12-23 |
 | 2 With sign-in/Mail and calendar/Microsoft 365 Outlook mail and calendar | UT Microsoft 365 Outlook mail and calendar | standin | 31 | 0 | 2026-12-23 |
 | 2 With sign-in/Vaults/Credential Manager | UT Credential Manager | local | 7 | 0 | 2026-12-23 |
-| 2 With sign-in/Vaults/Credential vault | UT Credential vault | commandcenter | 4 | 3 | 2026-11-23 |
+| 2 With sign-in/Vaults/Credential vault | UT Credential vault | commandcenter | 7 | 0 | 2026-12-23 |
 | 3 Work queues | UT Work queues | local | 24 | 0 | 2026-12-23 |
-| 4 Item types/ai-agent | UT Item AI agent | commandcenter | 0 | 0 | not run here |
-| 4 Item types/api-agent | UT Item API agent | commandcenter | 0 | 0 | not run here |
+| 4 Item types/ai-agent | UT Item AI agent | commandcenter | 2 | 0 | 2026-12-23 |
+| 4 Item types/api-agent | UT Item API agent | commandcenter | 3 | 0 | 2026-12-23 |
 | 4 Item types/document-type | UT Item Document type | standin | 2 | 0 | 2026-12-23 |
 | 4 Item types/form | UT Item Form | desktop | 3 | 0 | 2026-12-19 |
 | 4 Item types/object-repository | UT Item Object repository | standin | 3 | 0 | 2026-12-23 |
 | 4 Item types/powershell-script | UT Item PowerShell script | local | 3 | 0 | 2026-12-23 |
 | 4 Item types/prompt-skill | UT Item Prompt Skill | standin | 3 | 0 | 2026-12-23 |
 | 4 Item types/python-script | UT Item Python script | local | 4 | 0 | 2026-12-23 |
-| 4 Item types/workflow | UT Item Workflow | commandcenter | 0 | 0 | not run here |
+| 4 Item types/workflow | UT Item Workflow | commandcenter | 2 | 0 | 2026-12-23 |
 
 ## Commands
 
@@ -178,7 +178,7 @@
 | active_directory/unlock_user | UT Active Directory | 2 | passed | 2026-12-19 |
 | active_directory/update_account_options | UT Active Directory | 2 | passed | 2026-12-19 |
 | active_directory/update_user_details | UT Active Directory | 2 | passed | 2026-12-19 |
-| ai_agent/run | UT AI Agents | 6 | NOT PASSED | 2026-11-24 |
+| ai_agent/run | UT AI Agents | 6 | passed | 2026-12-23 |
 | ai_screen/click_described | UT AI screen (vision) | 2 | passed | 2026-12-19 |
 | ai_screen/find_on_screen | UT AI screen (vision) | 2 | passed | 2026-12-19 |
 | ai_screen/read_described | UT AI screen (vision) | 2 | passed | 2026-12-19 |
@@ -408,7 +408,7 @@
 | connector/list_connectors | UT Custom Connectors | 2 | passed | 2026-12-23 |
 | connector/list_operations | UT Custom Connectors | 2 | passed | 2026-12-23 |
 | convert/convert | UT Convert | 10 | passed | 2026-12-23 |
-| core/agent_succeeded | UT Core | 2 | NOT PASSED | 2026-12-23 |
+| core/agent_succeeded | UT Core | 2 | passed | 2026-12-23 |
 | core/break | UT Core | 2 | passed | 2026-12-23 |
 | core/comment | UT Core | 2 | passed | 2026-12-23 |
 | core/continue | UT Core | 2 | passed | 2026-12-23 |
@@ -422,7 +422,7 @@
 | core/loop | UT Core | 14 | passed | 2026-12-23 |
 | core/parallel | UT Core | 2 | passed | 2026-12-23 |
 | core/pause | UT Core | 2 | passed | 2026-12-23 |
-| core/run_bot | UT Core | 12 | NOT PASSED | 2026-12-23 |
+| core/run_bot | UT Core | 12 | passed | 2026-12-23 |
 | core/run_subflow | UT Core | 8 | passed | 2026-12-23 |
 | core/session_open | UT Core | 4 | passed | 2026-12-23 |
 | core/set | UT Core | 18 | passed | 2026-12-23 |
@@ -609,13 +609,13 @@
 | dll/call | UT DLL | 2 | passed | 2026-12-23 |
 | dll/close | UT DLL | 4 | passed | 2026-12-23 |
 | dll/open | UT DLL | 2 | passed | 2026-12-23 |
-| documents/download | UT Document Automation | 10 | NOT PASSED |  |
-| documents/get_result | UT Document Automation | 6 | NOT PASSED |  |
-| documents/list_finished | UT Document Automation | 4 | NOT PASSED |  |
-| documents/mark_collected | UT Document Automation | 2 | NOT PASSED |  |
-| documents/send | UT Document Automation | 24 | NOT PASSED |  |
-| documents/update_result | UT Document Automation | 4 | NOT PASSED |  |
-| documents/wait_for_document | UT Document Automation | 4 | NOT PASSED |  |
+| documents/download | UT Document Automation | 10 | passed | 2026-12-23 |
+| documents/get_result | UT Document Automation | 6 | passed | 2026-12-23 |
+| documents/list_finished | UT Document Automation | 4 | passed | 2026-12-23 |
+| documents/mark_collected | UT Document Automation | 2 | passed | 2026-12-23 |
+| documents/send | UT Document Automation | 24 | passed | 2026-12-23 |
+| documents/update_result | UT Document Automation | 4 | passed | 2026-12-23 |
+| documents/wait_for_document | UT Document Automation | 4 | passed | 2026-12-23 |
 | docusign/add_recipients | UT DocuSign | 2 | passed | 2026-12-23 |
 | docusign/connect | UT DocuSign | 2 | passed | 2026-12-23 |
 | docusign/create_envelope | UT DocuSign | 2 | passed | 2026-12-23 |
@@ -649,26 +649,26 @@
 | dotnet/read_assembly | UT DotNet | 2 | passed | 2026-12-23 |
 | dotnet/run_csharp | UT DotNet | 4 | passed | 2026-12-23 |
 | dotnet/run_vbnet | UT DotNet | 2 | passed | 2026-12-23 |
-| email/connect | UT Email | 2 | NOT PASSED |  |
-| email/delete | UT Email | 2 | NOT PASSED |  |
-| email/delete_all | UT Email | 2 | NOT PASSED |  |
-| email/disconnect | UT Email | 2 | NOT PASSED |  |
-| email/emails | UT Email | 2 | NOT PASSED |  |
-| email/folder_exists | UT Email | 2 | NOT PASSED |  |
-| email/forward | UT Email | 2 | NOT PASSED |  |
-| email/get | UT Email | 4 | NOT PASSED |  |
-| email/get_folders | UT Email | 2 | NOT PASSED |  |
-| email/list | UT Email | 2 | NOT PASSED |  |
-| email/mark | UT Email | 2 | NOT PASSED |  |
-| email/move | UT Email | 2 | NOT PASSED |  |
-| email/move_all | UT Email | 2 | NOT PASSED |  |
-| email/reply | UT Email | 2 | NOT PASSED |  |
-| email/reply_all | UT Email | 2 | NOT PASSED |  |
-| email/save_all_attachments | UT Email | 2 | NOT PASSED |  |
-| email/save_attachments | UT Email | 2 | NOT PASSED |  |
-| email/save_email_as_eml | UT Email | 2 | NOT PASSED |  |
-| email/save_email_as_msg | UT Email | 2 | NOT PASSED |  |
-| email/send | UT Email | 10 | NOT PASSED |  |
+| email/connect | UT Email | 2 | passed | 2026-12-23 |
+| email/delete | UT Email | 2 | passed | 2026-12-23 |
+| email/delete_all | UT Email | 2 | passed | 2026-12-23 |
+| email/disconnect | UT Email | 2 | passed | 2026-12-23 |
+| email/emails | UT Email | 2 | passed | 2026-12-23 |
+| email/folder_exists | UT Email | 2 | passed | 2026-12-23 |
+| email/forward | UT Email | 2 | passed | 2026-12-23 |
+| email/get | UT Email | 4 | passed | 2026-12-23 |
+| email/get_folders | UT Email | 2 | passed | 2026-12-23 |
+| email/list | UT Email | 2 | passed | 2026-12-23 |
+| email/mark | UT Email | 2 | passed | 2026-12-23 |
+| email/move | UT Email | 2 | passed | 2026-12-23 |
+| email/move_all | UT Email | 2 | passed | 2026-12-23 |
+| email/reply | UT Email | 2 | passed | 2026-12-23 |
+| email/reply_all | UT Email | 2 | passed | 2026-12-23 |
+| email/save_all_attachments | UT Email | 2 | passed | 2026-12-23 |
+| email/save_attachments | UT Email | 2 | passed | 2026-12-23 |
+| email/save_email_as_eml | UT Email | 2 | passed | 2026-12-23 |
+| email/save_email_as_msg | UT Email | 2 | passed | 2026-12-23 |
+| email/send | UT Email | 10 | passed | 2026-12-23 |
 | excel/add_link | UT Excel Workbooks | 4 | passed | 2026-12-23 |
 | excel/add_sheet | UT Excel Workbooks | 2 | passed | 2026-12-23 |
 | excel/append_workbook | UT Excel Workbooks | 2 | passed | 2026-12-23 |
@@ -901,8 +901,8 @@
 | google/calendar_delete_event | UT Google Workspace Calendar and Docs | 2 | passed | 2026-12-23 |
 | google/calendar_list_events | UT Google Workspace Calendar and Docs | 2 | passed | 2026-12-23 |
 | google/calendar_update_event | UT Google Workspace Calendar and Docs | 2 | passed | 2026-12-23 |
-| google/connect | UT Google Workspace Connect | 2 | NOT PASSED | 2026-11-23 |
-| google/disconnect | UT Google Workspace Connect | 2 | NOT PASSED | 2026-11-23 |
+| google/connect | UT Google Workspace Connect | 2 | passed | 2026-12-23 |
+| google/disconnect | UT Google Workspace Connect | 2 | passed | 2026-12-23 |
 | google/docs_append_text | UT Google Workspace Calendar and Docs | 2 | passed | 2026-12-23 |
 | google/docs_create_document | UT Google Workspace Calendar and Docs | 2 | passed | 2026-12-23 |
 | google/docs_read_text | UT Google Workspace Calendar and Docs | 2 | passed | 2026-12-23 |
@@ -1024,10 +1024,10 @@
 | jira/update_comment | UT Jira | 2 | passed | 2026-12-23 |
 | jira/update_issue | UT Jira | 2 | passed | 2026-12-23 |
 | jira/update_project | UT Jira | 2 | passed | 2026-12-23 |
-| jobs/get_job | UT Jobs and alerts | 4 | NOT PASSED |  |
-| jobs/list_jobs | UT Jobs and alerts | 2 | NOT PASSED |  |
-| jobs/raise_alert | UT Jobs and alerts | 4 | NOT PASSED |  |
-| jobs/stop_job | UT Jobs and alerts | 2 | NOT PASSED |  |
+| jobs/get_job | UT Jobs and alerts | 4 | passed | 2026-12-23 |
+| jobs/list_jobs | UT Jobs and alerts | 2 | passed | 2026-12-23 |
+| jobs/raise_alert | UT Jobs and alerts | 4 | passed | 2026-12-23 |
+| jobs/stop_job | UT Jobs and alerts | 2 | passed | 2026-12-23 |
 | json/delete_node | UT JSON | 2 | passed | 2026-12-23 |
 | json/end_session | UT JSON | 2 | passed | 2026-12-23 |
 | json/get_node | UT JSON | 4 | passed | 2026-12-23 |
@@ -1081,14 +1081,14 @@
 | log/log_variables | UT Log to file | 2 | passed | 2026-12-23 |
 | log/remove_log_fields | UT Log to file | 2 | passed | 2026-12-23 |
 | log/write | UT Log to file | 2 | passed | 2026-12-23 |
-| longrunning/create_callback | UT Long-running agents | 2 | NOT PASSED |  |
-| longrunning/create_task | UT Long-running agents | 2 | NOT PASSED |  |
-| longrunning/resume_after | UT Long-running agents | 6 | NOT PASSED |  |
-| longrunning/suspend_until | UT Long-running agents | 4 | NOT PASSED |  |
-| longrunning/wait_for_callback | UT Long-running agents | 2 | NOT PASSED |  |
-| longrunning/wait_for_item | UT Long-running agents | 2 | NOT PASSED |  |
-| longrunning/wait_for_job | UT Long-running agents | 4 | NOT PASSED |  |
-| longrunning/wait_for_task | UT Long-running agents | 4 | NOT PASSED |  |
+| longrunning/create_callback | UT Long-running agents | 2 | passed | 2026-12-23 |
+| longrunning/create_task | UT Long-running agents | 2 | passed | 2026-12-23 |
+| longrunning/resume_after | UT Long-running agents | 6 | passed | 2026-12-23 |
+| longrunning/suspend_until | UT Long-running agents | 4 | passed | 2026-12-23 |
+| longrunning/wait_for_callback | UT Long-running agents | 2 | passed | 2026-12-23 |
+| longrunning/wait_for_item | UT Long-running agents | 2 | passed | 2026-12-23 |
+| longrunning/wait_for_job | UT Long-running agents | 4 | passed | 2026-12-23 |
+| longrunning/wait_for_task | UT Long-running agents | 4 | passed | 2026-12-23 |
 | mcp/call_tool | UT MCP tools | 2 | passed | 2026-12-23 |
 | mcp/list_tools | UT MCP tools | 2 | passed | 2026-12-23 |
 | microsoft365/add_attachment | UT Microsoft 365 OneDrive and SharePoint | 2 | passed | 2026-12-23 |
@@ -1569,9 +1569,9 @@
 | triggerloop/service_changes | UT Trigger Loop | 2 | passed | 2026-12-23 |
 | triggerloop/timer_tick | UT Trigger Loop | 2 | passed | 2026-12-23 |
 | triggerloop/window_changes | UT Trigger Loop (screen) | 2 | passed | 2026-12-19 |
-| vault/credential_expiry | UT Credential vault | 2 | NOT PASSED | 2026-11-23 |
-| vault/is_expired | UT Credential vault | 4 | a case failed | 2026-11-23 |
-| vault/save_credential | UT Credential vault | 8 | a case failed | 2026-11-23 |
+| vault/credential_expiry | UT Credential vault | 2 | passed | 2026-12-23 |
+| vault/is_expired | UT Credential vault | 4 | passed | 2026-12-23 |
+| vault/save_credential | UT Credential vault | 8 | passed | 2026-12-23 |
 | web_agent/end_session | UT Web goal agent | 2 | passed | 2026-12-23 |
 | web_agent/run | UT Web goal agent | 2 | passed | 2026-12-23 |
 | web_agent/start_session | UT Web goal agent | 2 | passed | 2026-12-23 |

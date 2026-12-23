@@ -1,8 +1,9 @@
 """Small DocFlow API client for the DA test run; reads the token from config/local.env without printing it."""
 import json, os, urllib.request, uuid, mimetypes
 ENV = r"C:\OOA\oneoffice-docauto\config\local.env"
-BASE = "http://127.0.0.1:8085/api/docs/v1"
-TOKEN = next(l.split("=", 1)[1].strip() for l in open(ENV, encoding="utf-8") if l.startswith("DOCAUTO_API_TOKEN="))
+BASE = os.environ.get("DA_URL", "http://127.0.0.1:8085") + "/api/docs/v1"        # DA_URL and DA_TOKEN_FILE: another DocFlow, such as a test one
+TOKEN = (open(os.environ["DA_TOKEN_FILE"]).read().strip() if os.environ.get("DA_TOKEN_FILE") else
+         next(l.split("=", 1)[1].strip() for l in open(ENV, encoding="utf-8") if l.startswith("DOCAUTO_API_TOKEN=")))
 
 def call(method, path, body=None, files=None, fields=None, raw=False, timeout=300):
     url = BASE + path

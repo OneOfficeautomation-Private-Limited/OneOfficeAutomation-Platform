@@ -339,6 +339,9 @@
               "args": {
                 "url": "${cr_url}/api/workflows/runs/${wf_id}/cancel",
                 "method": "POST",
+                "json": {
+                  "reason": "Unit test: tidy up"
+                },
                 "bearer_token": "$cr_token$"
               },
               "out": {

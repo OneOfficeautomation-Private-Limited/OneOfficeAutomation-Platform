@@ -4117,7 +4117,8 @@
               "catch": [
                 {
                   "codes": [
-                    "DATETIME.NO_COMMAND_CENTER"
+                    "DATETIME.NO_COMMAND_CENTER",
+                    "DATETIME.CALENDAR_NOT_FOUND"
                   ],
                   "children": [
                     {
