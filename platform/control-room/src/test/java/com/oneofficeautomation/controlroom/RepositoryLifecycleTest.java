@@ -167,6 +167,7 @@ class RepositoryLifecycleTest {
         cr.setCredential(admin, "envs", "prod", "api_key", key, null);
         Map<String, Object> req = new LinkedHashMap<>(Map.of("paths", List.of("Sales/Report.flow.json"), "version", "UAT", "target_url", "http://127.0.0.1:" + server2.port(),
                 "api_key_ref", "envs/prod/api_key", "production", true));
+        cr.platform.updateSettings(admin, Map.of("promotion_targets", req.get("target_url")), null);
         Map<String, Object> p = cr.lifecycle.promote(admin, req, null);
         assertEquals(true, p.get("ok"), String.valueOf(p));
         assertEquals(1, cr2.content("Sales/Report.flow.json", "production").get("version"));

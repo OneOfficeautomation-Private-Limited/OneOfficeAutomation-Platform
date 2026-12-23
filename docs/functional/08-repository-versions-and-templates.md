@@ -200,7 +200,7 @@ author. One CommandCenter stays the source of truth: changes made in Git are ove
 | --- | --- |
 | Export | A bundle of the ticked items at a version (production, latest, a number or a label) and optionally every agent they call. Each item's content carries its SHA-256; the bundle has a checksum. Needs `lifecycle.export` and view access. |
 | Import | First shows what the bundle holds: each agent, its version, whether it was included because another calls it, where it will go (its own folders under the folder chosen) and whether it is already here. Then checks the bundle and validates every item as check-in does, with folder permissions. Stores all of them or none. An existing item is skipped or gets a new version; history is never replaced. Can place items under another folder and make the versions live (or request approval). Needs `lifecycle.import`. |
-| Promote | Export and import in one step against another One CommandCenter, using an API key of someone allowed to import there, kept in a vault folder here; the key is read from the vault and sent only to that address |
+| Promote | Export and import in one step against another One CommandCenter, using an API key of someone allowed to import there, kept in a vault folder here; the key is read from the vault and sent only to that address. The address must be listed in Settings > Agents and repository > Promote agents only to; an empty list allows none (`CR.TARGET_NOT_ALLOWED`, recorded in the audit trail). Only https, except an address on this computer |
 
 ## 14. Templates
 

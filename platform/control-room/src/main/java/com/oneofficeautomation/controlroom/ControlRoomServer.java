@@ -927,7 +927,8 @@ public final class ControlRoomServer {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.lifecycle.importBundle(u, b.get("bundle") instanceof Map<?, ?> bm ? (Map<String, Object>) bm : null, (String) b.get("conflict"),
                             Boolean.TRUE.equals(b.get("production")), (String) b.get("target_folder"), ip));
-                } else if (m.equals("POST") && route.equals("lifecycle/promote")) sendJson(ex, 200, cr.lifecycle.promote(u, map(body(ex)), ip));
+                } else if (m.equals("GET") && route.equals("lifecycle/targets")) sendJson(ex, 200, cr.lifecycle.targets(u));
+                else if (m.equals("POST") && route.equals("lifecycle/promote")) sendJson(ex, 200, cr.lifecycle.promote(u, map(body(ex)), ip));
                 else notFound(ex);
             }
             case "templates" -> {

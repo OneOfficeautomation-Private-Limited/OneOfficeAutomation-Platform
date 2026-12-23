@@ -195,7 +195,7 @@ uploaded in the SaaS service.
 | --- | --- | --- |
 | Export | `POST /api/lifecycle/export` | A bundle of chosen agents at a version (latest, production, a number or a label) and optionally every agent they call (production, else latest), with each version's exact content and SHA-256 and a checksum over the list |
 | Import | `POST /api/lifecycle/import` | Checks format and checksums, validates every agent as check-in does, then stores all or none in one transaction; existing agents are skipped or get a new version; history is never replaced; "as production" respects production approval |
-| Promote | `POST /api/lifecycle/promote` | Exports here and imports into another One CommandCenter over its API, signing in with an API key read from the vault (never typed) |
+| Promote | `POST /api/lifecycle/promote` | Exports here and imports into another One CommandCenter over its API, signing in with an API key read from the vault (never typed). Only to an address listed in Settings (`promotion_targets`; empty: none) and over https, except on this computer. `GET /api/lifecycle/targets` gives the list to people with `lifecycle.export` |
 
 Permissions `lifecycle.export` and `lifecycle.import` are administrator-only unless a custom role grants them.
 

@@ -1,6 +1,7 @@
 package com.oneofficeautomation.controlroom.repository;
 
 import com.oneofficeautomation.controlroom.NetGuard;
+import com.oneofficeautomation.controlroom.Platform;
 import com.oneofficeautomation.controlroom.ControlRoom;
 import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.controlroom.Security;
@@ -165,20 +166,28 @@ public final class Lifecycle {
         return Map.of("ok", true, "imported", toStore.size(), "results", results);
     }
 
+    /** The addresses agents may be promoted to, for the Promote dialog. */
+    public Map<String, Object> targets(User by) {
+        cr.require(by, "lifecycle.export", "promote agents");
+        return Map.of("targets", cr.platform.promotionTargets());
+    }
+
     /**
      * Exports the agents here and imports them into another One CommandCenter. The API key for the other One CommandCenter is
-     * read from a vault folder the caller may use, and is sent only to that One CommandCenter.
+     * read from a vault folder the caller may use. It is a stored secret, so it leaves only for an address an administrator
+     * listed in Settings, and only encrypted (or to this computer).
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> promote(User by, Map<String, Object> req, String ip) {
         cr.require(by, "lifecycle.export", "promote agents");
         String target = String.valueOf(req.getOrDefault("target_url", "")).trim().replaceAll("/+$", "");
         if (!target.matches("^https?://[^\\s/]+(:\\d+)?(/\\S*)?$")) throw new OoaException("CR.BAD_INPUT", "target_url is the other One CommandCenter's address, e.g. https://cc-prod.example.com");
-        // Settings: agents go only to the One CommandCenters listed there (the promotion targets)
+        if (!Platform.encryptedOrHere(target)) throw new OoaException("CR.BAD_INPUT", "Agents are promoted only over https: the API key would travel unencrypted to " + target, "Give the https address of the other One CommandCenter.");
+        // Settings: agents go only to the One CommandCenters listed there (the promotion targets); none listed: nowhere
         List<String> allowed = cr.platform.promotionTargets();
-        if (!allowed.isEmpty() && !allowed.contains(target.toLowerCase(Locale.ROOT))) {
+        if (!allowed.contains(target.toLowerCase(Locale.ROOT))) {
             cr.audit.record(by.username(), "lifecycle.promote", "bundle", target, "not one of the promotion targets in Settings", "failed", ip);
-            throw new OoaException("CR.TARGET_NOT_ALLOWED", "Agents may be promoted only to the One CommandCenters listed in Settings", "Allowed: " + String.join(", ", allowed));
+            throw new OoaException("CR.TARGET_NOT_ALLOWED", "Agents may be promoted only to the One CommandCenters listed in Settings", allowed.isEmpty() ? "No address is listed yet. An administrator adds it in Settings > Agents and repository > Promote agents only to." : "Allowed: " + String.join(", ", allowed));
         }
         String ref = String.valueOf(req.getOrDefault("api_key_ref", ""));
         String[] p = ref.split("/");

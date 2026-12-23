@@ -118,6 +118,10 @@ export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: 
   const [q, setQ] = useState("");
   const [v, setV] = useState({ version: "production", deps: true, target: "", key: "", conflict: "skip" as "skip" | "overwrite", live: false });
   const [promoteOpen, setPromoteOpen] = useState(false);
+  const [targets, setTargets] = useState<string[] | null>(null);   // null: not read yet
+  useEffect(() => {
+    if (promoteOpen) api.promotionTargets().then((t) => { setTargets(t); setV((x) => ({ ...x, target: t.length === 1 ? t[0] : "" })); }, (e) => setError(message(e)));
+  }, [api, promoteOpen]);
   const [result, setResult] = useState<ImportResult["results"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.repo().then(setAgents, (e) => setError(message(e))); }, [api]);   // every agent, not only the open folder
@@ -151,10 +155,12 @@ export function ExportAgents({ api, onClose, onNotice }: { api: CrApi; onClose: 
         <label className="st-check-line cc-gap"><input type="checkbox" checked={v.deps} onChange={(e) => setV({ ...v, deps: e.target.checked })} /> Include the agents they call</label>
       </div>
       <button type="button" className="cc-link cc-gap" aria-expanded={promoteOpen} onClick={() => setPromoteOpen(!promoteOpen)}>Promote to another One CommandCenter</button>
-      {promoteOpen && <div className="cc-promote">
+      {promoteOpen && targets?.length === 0 && <p className="st-muted" role="status">No address is listed yet, so agents cannot be promoted from here. An administrator adds the other One CommandCenter in Settings &gt; Agents and repository &gt; Promote agents only to. You can still download a bundle and import it there.</p>}
+      {promoteOpen && !!targets?.length && <div className="cc-promote">
         <p className="st-muted">Make an API key there (as someone allowed to import) and keep it in a vault folder here; it is read from the vault and sent only to that address.</p>
         <div className="cc-grid2">
-          <Field label="Its address">{(id) => <TextInput id={id} type="url" value={v.target} placeholder="https://cc-prod.example.com" onChange={(e) => setV({ ...v, target: e.target.value })} />}</Field>
+          <Field label="Its address" hint="Listed by an administrator in Settings">{(id) => <Select id={id} value={v.target} onChange={(e) => setV({ ...v, target: e.target.value })}
+            options={[...(targets.length > 1 ? [{ value: "", label: "Choose…" }] : []), ...targets.map((t) => ({ value: t, label: t }))]} />}</Field>
           <Field label="Its API key (vault reference)">{(id) => <TextInput id={id} value={v.key} placeholder="vault folder/credential/attribute" onChange={(e) => setV({ ...v, key: e.target.value })} />}</Field>
           <Field label="If an agent is already there">{(id) => <Select id={id} value={v.conflict} onChange={(e) => setV({ ...v, conflict: e.target.value as "skip" | "overwrite" })}
             options={[{ value: "skip", label: "Skip it" }, { value: "overwrite", label: "Add a new version of it" }]} />}</Field>
