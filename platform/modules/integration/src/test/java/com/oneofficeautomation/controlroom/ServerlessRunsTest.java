@@ -49,7 +49,10 @@ class ServerlessRunsTest {
             assertEquals(ServerlessRuns.DEVICE, run.get("device_id"));
             assertTrue(cr.count("SELECT COUNT(*) AS n FROM run_events WHERE run_id = '" + done.getValue().get("run_id") + "'") > 0, "the step log is kept as for any run");
             assertEquals(Boolean.TRUE, cr.modules.service(ApiTasks.class).list(admin).get(0).get("serverless"));
-            assertFalse(Files.exists(data.resolve("serverless").resolve((String) done.getValue().get("run_id"))), "the workspace is removed afterwards");
+            // removed right after the run is marked as ended, so a moment after the answer
+            Path ws = data.resolve("serverless").resolve((String) done.getValue().get("run_id"));
+            for (int i = 0; i < 100 && Files.exists(ws); i++) Thread.sleep(100);
+            assertFalse(Files.exists(ws), "the workspace is removed afterwards");
 
             // the virtual runner takes nothing but serverless Agent APIs
             assertEquals("CR.BAD_INPUT", assertThrows(OoaException.class, () -> cr.startRun("admin", "admin", "Api/Greet.flow.json", ServerlessRuns.DEVICE, Map.of(), "manual", null)).code());
