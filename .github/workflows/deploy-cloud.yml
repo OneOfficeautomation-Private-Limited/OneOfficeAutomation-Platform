@@ -1,6 +1,8 @@
 # Deploys the product to our own hosted Dev environment (platform/deploy/cloud/README.md).
 #   After CI passes on a push to master, the setup package of that commit is built and goes live. Nothing happens when
 #   only documents changed, or when a newer commit is already on master (its own CI run deploys it).
+#   A macOS test that failed for that commit (macos.yml) stops the automatic deploy; a macOS run that got no machine at
+#   GitHub, or has not finished, does not.
 #   By hand (Actions > Deploy to the cloud (Dev) > Run workflow):
 #     deploy-master    the newest master commit
 #     try-branch       a branch, after a backup; back-to-master, or the next deploy from master, ends the try-out and
@@ -54,6 +56,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: dev-cloud
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read   # the macOS result of the commit (plan.sh)
     outputs:
       action: ${{ steps.plan.outputs.action }}
       sha: ${{ steps.plan.outputs.sha }}
@@ -75,6 +80,7 @@ jobs:
           ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy-master' }}
           BRANCH: ${{ inputs.branch }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bash platform/deploy/cloud/ci/plan.sh
 
   build:

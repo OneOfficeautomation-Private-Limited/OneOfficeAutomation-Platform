@@ -32,7 +32,8 @@ as the cloud guide asks.
 
 `.github/workflows/deploy-cloud.yml`, after CI passes on a push to `master`:
 
-1. **plan**: asks the server what is live; stops when only documents changed or a newer commit is already on master.
+1. **plan**: asks the server what is live; stops when only documents changed, a newer commit is already on master, or a
+   macOS test of the commit failed (`macos.yml`; a run that got no macOS machine at GitHub does not count).
 2. **build** (Windows): `gradlew :cli:setupDistZip`, the package with its own Java, so the console's
    **Connect to my computer** offers a working runner installer and runners update from the same files.
 3. **deploy**: uploads the package with its SHA-256 and asks the server to deploy it. `release.sh`:
