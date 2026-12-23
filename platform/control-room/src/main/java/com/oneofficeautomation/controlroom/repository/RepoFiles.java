@@ -121,14 +121,13 @@ public final class RepoFiles {
     }
 
     /**
-     * The files a run's agent requires (flow.requires.files, and the object repositories its steps use), as {path: base64}, for the job. The person the run is for
+     * The files a run's agent and the agents it calls need, as {path: base64}, for the job. The person the run is for
      * must be allowed to view each file's folder; a missing or forbidden file fails the run before it starts.
      */
     @SuppressWarnings("unchecked")
-    public Map<String, Object> forJob(Map<String, Object> flow, String username, String role) {
-        List<Object> wanted = new ArrayList<>(flow.get("requires") instanceof Map<?, ?> r && r.get("files") instanceof List<?> l ? (List<Object>) l : List.of());
-        // the shared object repositories its steps use (G42) go with it too, without listing them by hand
-        for (String repo : com.oneofficeautomation.runner.ObjectRepositories.referenced(flow)) if (!wanted.contains(repo)) wanted.add(repo);
+    public Map<String, Object> forJob(Map<String, Object> flow, Map<String, Object> bundle, String username, String role) {
+        java.util.Set<Object> wanted = new java.util.LinkedHashSet<>(needed(flow));
+        for (Object called : bundle.values()) if (called instanceof Map<?, ?> f) wanted.addAll(needed((Map<String, Object>) f));
         Map<String, Object> out = new LinkedHashMap<>();
         long total = 0;
         for (Object o : wanted) {
@@ -139,6 +138,14 @@ public final class RepoFiles {
             if (total > MAX_PER_RUN) throw new OoaException("CR.TOO_LARGE", "The files an agent requires are at most " + (MAX_PER_RUN >> 20) + " MB in all", "Keep an agent's files under the total the message names; put large data in a share the runner reads.");
             out.put(p, Base64.getEncoder().encodeToString(b));
         }
+        return out;
+    }
+
+    /** An agent's own files: "files" (Studio's Files from One CommandCenter), requires.files, and the object repositories its steps use (G42). */
+    static List<Object> needed(Map<String, Object> flow) {
+        List<Object> out = new ArrayList<>(flow.get("files") instanceof List<?> l ? l : List.of());
+        if (flow.get("requires") instanceof Map<?, ?> r && r.get("files") instanceof List<?> l) out.addAll(l);
+        out.addAll(com.oneofficeautomation.runner.ObjectRepositories.referenced(flow));
         return out;
     }
 

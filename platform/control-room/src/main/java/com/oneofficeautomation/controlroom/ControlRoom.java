@@ -1194,10 +1194,14 @@ public final class ControlRoom {
                 "Fix the problems in OneAgentStudio (Check now lists them) before checking in.", false, Map.of("problems", problems));
         // feature modules may refuse it first (governance: code analysis rules that block check-in)
         if (modules != null) for (ModuleContext.CheckinListener l : modules.checkins) l.before(path, flow);
-        String botId = workflow || form ? (workflow ? "workflow:" : "form:") + path.replaceAll("\\.(process|form)\\.json$", "") : String.valueOf(flow.get("id"));
+        boolean definition = workflow || form;
+        String ownId = definition ? FlowFiles.definitionId(path) : String.valueOf(flow.get("id"));
         return db.tx(() -> {
-            Map<String, Object> other = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", botId, path);
-            if (other != null) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + botId + "' is already used by " + (folders.mayView(by, (String) other.get("path")) ? other.get("path") : "an agent in a folder you cannot see"), "Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.");
+            Map<String, Object> other = db.one("SELECT path FROM bots WHERE bot_id = ? AND path <> ?", ownId, path);
+            // a workflow or form that was moved keeps its id: another one made where it was gets its own, nobody chose either
+            Map<String, Object> self = definition ? db.one("SELECT bot_id FROM bots WHERE path = ?", path) : null;
+            String botId = self != null ? (String) self.get("bot_id") : other != null && definition ? FlowFiles.definitionId(path + " " + java.util.UUID.randomUUID()) : ownId;
+            if (other != null && !definition) throw new OoaException("CR.DUPLICATE_ID", "Agent id '" + botId + "' is already used by " + (folders.mayView(by, (String) other.get("path")) ? other.get("path") : "an agent in a folder you cannot see"), "Give this agent its own id: in OneAgentStudio, select no step and change Agent id under Properties. Copy and Duplicate give a copy its own id.");
             Map<String, Object> b = db.one("SELECT latest_version, locked_by, production_version, deleted_at FROM bots WHERE path = ?", path);
             if (b != null && b.get("deleted_at") != null)
                 throw new OoaException("CR.DELETED", "A deleted agent is at " + path, "Recover it first (Deleted agents), or use another name.");
@@ -2305,7 +2309,7 @@ public final class ControlRoom {
                 jobInputs = inputsForJob(String.valueOf(run.get("bot_path")), (String) run.get("inputs"));
                 requireToolkits(d, main, bundle);
                 custom = customToolkits.forJob(main, bundle);
-                files = repoFiles.forJob(main, String.valueOf(principal), role);
+                files = repoFiles.forJob(main, bundle, String.valueOf(principal), role);
                 // what feature modules add to the job (Prompt skills: the skills the agent names)
                 for (Map.Entry<String, ModuleContext.JobPart> p : modules.jobParts.entrySet()) moduleParts.put(p.getKey(), p.getValue().forJob(main, bundle, String.valueOf(principal)));
             } catch (OoaException e) {

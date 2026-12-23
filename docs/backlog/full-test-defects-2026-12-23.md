@@ -163,9 +163,35 @@ a DocFlow of its own. The outside services were stand-ins; real accounts are Par
 | L6-02 | Medium | OCR commands, a file that is no picture | The text of the file came back as the error message | "Not a readable image", with the formats it takes |
 | L6-03 | Low | PowerPoint, Word and Excel: open | Inner words of a library for a wrong or damaged file | "it is an Excel workbook, not a PowerPoint presentation", "it is empty", "another program has it open" and so on |
 | L6-04 | Low | Checking in a script, prompt skill or object repository through Studio's API | "ClassCastException" or "Invalid JSON" | Says what can be checked in, and where shared files go |
+| L6-05 | Medium | Checking in a workflow or form | In a folder path over about 90 characters: "The bot id is too long". A new one made where another had been moved away was refused as a duplicate | Long paths get a short id; a moved workflow keeps its own id, and the new one gets another |
+| L6-06 | High | Studio: Files from One CommandCenter | A file listed there never went to the runner: the step ended with "not found". Only `requires.files`, written by hand, worked | Both lists go to the runner, and so do the files of the agents an agent calls |
+| L6-07 | Low | Script commands, a script only on the maker's computer | "Check the path." | Says how to keep the script in One CommandCenter and send it along with the agent |
 
 Three tests were corrected as well: Email cases now begin with an empty mailbox, the workflow test gives a reason when it
 cancels (now required), and the holiday calendar case accepts the answer of a connected runner.
 
-Result after the fixes: 141 of 141 agents pass, 1,750 cases, plus 1,377 tries with wrong input. Open: the 13 agents that
-move the mouse and keyboard, SAP (needs an SAP system), and the real accounts of Part C.
+Result after the fixes: 141 of 141 agents pass, 1,750 cases, plus 1,377 tries with wrong input. Open: SAP (needs an SAP
+system), and the real accounts of Part C.
+
+The 13 agents that move the mouse and keyboard ran one by one in the night of 23 December: 12 pass. In the 13th, 22 of 23
+cases pass; blocking the mouse and keyboard needs administrator rights on the runner.
+
+### Real use cases through One CommandCenter
+
+- **59 business processes:** all 8 main processes pass. Two steps (RW05-B6, RW07-B6) only pass inside their process,
+  because they check or undo the step before. The part of RW04-B1 that signs in to a public demo shop was not read: it needs
+  its password.
+- **292 agents that use every command in real jobs:** 280 were run, and 249 end as designed (192 succeed, 57
+  stop with the business error they are built to show). The other 31:
+
+  | Reason | Agents |
+  | --- | --- |
+  | Tools and flows that only run when another agent or a person gives the input | 5: Answer order questions, Check invoice, Classify incoming e-mail, Get order status, tool Look up order |
+  | Real account or service needed (Part C) | 9: 03.11, 05.01, 05.02, 05.03, 07.11, 09.14, 09.21, 10.29, 13.09 |
+  | Another program, folder or browser extension must be there first | 9: 04.19, 04.20, 05.08, 05.09, 06.03, 07.09, 09.16, 13.06, 13.23 |
+  | A person at the computer | 2: 06.05, 14.04 |
+  | Administrator rights or another screen | 3: 03.03, 07.10, 13.04 |
+  | The test itself: the scripted AI model gives a fixed answer (09.27), Notepad was already open (09.10), files the agent never makes (13.26) | 3 |
+
+- **Not run:** 12 other agents that need a person at the computer or an SAP system.
+
