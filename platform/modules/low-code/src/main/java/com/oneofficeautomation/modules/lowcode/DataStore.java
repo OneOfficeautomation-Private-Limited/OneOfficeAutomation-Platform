@@ -108,6 +108,18 @@ public final class DataStore {
         return out;
     }
 
+    /** A folder was renamed or moved: its entities go with it: the folder itself and those below it. In the rename's transaction; answers how many. */
+    int entitiesMoved(String from, String to) {
+        return db.update("UPDATE entities SET folder = ? WHERE folder = ?", to, from)
+                + db.update("UPDATE entities SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ? ESCAPE '!'", to, from.length() + 1, Db.likeBelow(from));
+    }
+
+    /** As above for buckets; their files stay where they are, kept by the bucket's id: the folder itself and those below it. In the rename's transaction; answers how many. */
+    int bucketsMoved(String from, String to) {
+        return db.update("UPDATE buckets SET folder = ? WHERE folder = ?", to, from)
+                + db.update("UPDATE buckets SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ? ESCAPE '!'", to, from.length() + 1, Db.likeBelow(from));
+    }
+
     // ===================== folder access for people (manage review SD1) =====================
 
     /** What the person may do in the folder an entity or bucket is kept for ("" = every folder: the root's access). */

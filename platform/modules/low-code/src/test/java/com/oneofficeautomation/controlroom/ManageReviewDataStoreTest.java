@@ -71,6 +71,31 @@ class ManageReviewDataStoreTest {
     }
 
     @Test
+    void entitiesAndBucketsMoveWithTheirFolder() {
+        cr.folders.create(admin, "Legal", "", null);
+        cr.folders.create(admin, "Legal/Cases", "", null);
+        cr.folders.create(admin, "Legal2", "", null);
+        cr.folders.setPermissions(admin, "Legal", List.of(Map.of("principal", "user:hana", "access", "edit")), null);
+        data.saveEntity(admin, null, Map.of("name", "Contracts", "folder", "Legal", "fields", List.of(field("name", false))), null);
+        data.saveEntity(admin, null, Map.of("name", "Hearings", "folder", "Legal/Cases", "fields", List.of(field("name", false))), null);
+        data.saveEntity(admin, null, Map.of("name", "Neighbour", "folder", "Legal2", "fields", List.of(field("name", false))), null);
+        data.saveBucket(admin, null, Map.of("name", "Case files", "folder", "Legal/Cases"), null);
+
+        Map<String, Object> r = cr.folders.rename(admin, "Legal", "Law/Office", null);
+
+        assertEquals("Law/Office", data.entity("Contracts").get("folder"));
+        assertEquals("Law/Office/Cases", data.entity("Hearings").get("folder"));
+        assertEquals("Legal2", data.entity("Neighbour").get("folder"), "a folder whose name only starts the same stays");
+        assertEquals("Law/Office/Cases", db.one("SELECT folder FROM buckets WHERE name = ?", "Case files").get("folder"));
+        // the folder's limits hold for its data: cara still does not see it, hana still does
+        assertEquals("CR.FORBIDDEN", assertThrows(OoaException.class, () -> data.records(cara, "Contracts", Map.of())).code());
+        assertTrue(data.entities(cara).stream().noneMatch(e -> List.of("Contracts", "Hearings").contains(e.get("name"))));
+        assertTrue(data.entities(hana).stream().anyMatch(e -> "Contracts".equals(e.get("name"))));
+        assertEquals(Map.of("entities", 2, "buckets", 1), r.get("moved"));
+        assertEquals(Map.of(), cr.folders.rename(admin, "Law/Office/Cases", "Law/Office/Cases", null).get("moved"));
+    }
+
+    @Test
     void hiddenAgentsAreCountedNotNamed() {
         Map<String, Object> e = data.saveEntity(admin, null, Map.of("name", "Parts", "fields", List.of(field("name", false))), null);
         cr.checkin(admin, "Stock/Open.flow.json", usingEntity("parts_open", "Parts"), "v1", true, null);

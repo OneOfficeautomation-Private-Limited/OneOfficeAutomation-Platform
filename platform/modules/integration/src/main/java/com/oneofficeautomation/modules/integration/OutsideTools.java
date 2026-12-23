@@ -1,6 +1,7 @@
 package com.oneofficeautomation.modules.integration;
 
 import com.oneofficeautomation.controlroom.ControlRoom.User;
+import com.oneofficeautomation.controlroom.Db;
 import com.oneofficeautomation.controlroom.module.ModuleContext;
 import com.oneofficeautomation.packages.A2aClient;
 import com.oneofficeautomation.packages.McpClient;
@@ -53,6 +54,12 @@ public final class OutsideTools {
             out.add(m);
         }
         return Map.of("tools", out, "can_manage", manager);
+    }
+
+    /** A folder was renamed or moved: its outside tools go with it: the folder itself and those below it. In the rename's transaction; answers how many. */
+    int folderMoved(String from, String to) {
+        return ctx.db().update("UPDATE outside_tools SET folder = ? WHERE folder = ?", to, from)
+                + ctx.db().update("UPDATE outside_tools SET folder = CONCAT(?, SUBSTRING(folder, ?)) WHERE folder LIKE ? ESCAPE '!'", to, from.length() + 1, Db.likeBelow(from));
     }
 
     /** Sort keys of the paged list ("-" first for the other way round). */

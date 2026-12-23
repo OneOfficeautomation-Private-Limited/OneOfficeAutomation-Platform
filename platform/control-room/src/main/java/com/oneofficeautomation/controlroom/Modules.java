@@ -330,6 +330,7 @@ public final class Modules {
         public void taskStage(String stage, TaskStage rules) { claim(taskStages, stage, rules, "the task stage " + stage); }
         public void checkinListener(CheckinListener listener) { checkins.add(listener); }
         public void onFolderRenamed(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener) { cr.folders.renameHooks.add(listener); }
+        public void onFolderRenamed(String what, com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Mover mover) { cr.folders.renameHooks.addMover(what, mover); }
         public void onPathMoved(com.oneofficeautomation.controlroom.repository.FolderRenameHooks.Listener listener) { cr.folders.renameHooks.addPath(listener); }
         public void productionGate(ProductionGate gate) {
             if (productionGate != null) throw new IllegalStateException("Module " + module + " registers a production gate, which another module has");

@@ -128,7 +128,7 @@ When **Approval before production** is on (Manage > Settings > Security, setting
 | Deleted agents / Recover | Lists deleted items and brings one back with its versions (needs `repo.delete`) |
 | Move | Moves one item to another folder with its versions, labels, analysis reports, the schedules, triggers, queues and Agent APIs that run it, its run history and workflow runs. Refused while someone else has it checked out, when an item exists at the target, or while a workflow names it by path. Needs edit access on both folders. |
 | Copy | Makes a new item from the latest version: version 1, not live, agent id = old id + `_copy` (numbered if taken), name "Copy of …". The kind of file is kept. Schedules and history are not copied. |
-| Rename folder | Renames or moves a folder with everything in it and below, including files, permissions and run history. Refused while someone else has an item in it checked out, or a workflow names an item in it by path. |
+| Rename folder | Renames or moves a folder with everything in it and below, including files, permissions, run history, folder policies, and the entities, storage buckets and outside tools kept for it or a folder below it; the message says how many moved. Refused while someone else has an item in it checked out, or a workflow names an item in it by path. |
 | Delete folder | Only an empty folder (no items, deleted ones included, and no files) |
 
 ## 9. Files in the repository

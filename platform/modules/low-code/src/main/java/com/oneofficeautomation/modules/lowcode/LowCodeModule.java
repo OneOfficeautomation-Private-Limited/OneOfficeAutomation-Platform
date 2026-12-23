@@ -86,6 +86,8 @@ public final class LowCodeModule implements CommandCenterModule {
         AppUsage usage = new AppUsage(ctx, apps);
         AppSubmissions submissions = new AppSubmissions(ctx, apps);
         ctx.provide(DataStore.class, data);
+        ctx.onFolderRenamed("entities", data::entitiesMoved);
+        ctx.onFolderRenamed("buckets", data::bucketsMoved);
         // B24 (AI building blocks): records offered to other modules (knowledge bases) through the kernel's contract
         ctx.provide(com.oneofficeautomation.controlroom.module.RecordSource.class, new com.oneofficeautomation.controlroom.module.RecordSource() {
             public java.util.List<java.util.Map<String, Object>> entities(com.oneofficeautomation.controlroom.ControlRoom.User by) { return data.entities(by); }
