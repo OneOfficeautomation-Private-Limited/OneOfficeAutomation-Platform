@@ -400,6 +400,12 @@ The Triggers panel keeps Studio's own triggers: file arrives in a folder (patter
 at HH:mm), local webhook (secret shown once). Each can be switched on or off, test-run and deleted; recent activity is
 listed. They work only while Studio runs ([document 04](04-schedules-and-triggers.md)).
 
+Since 23 Dec 2026 triggers are handled one by one (`TriggerList.java`): `PUT|DELETE triggers/{id}` changes one entry of
+`triggers.json` as it is on disk then. `GET triggers` returns every entry; one that cannot work has a `problem` (code,
+message, suggested fix), is not started, and is checked again every 20 seconds. Renames and moves update the agent paths
+and watched workspace folders; watching pauses while a folder with a watched folder inside is renamed, moved or deleted.
+`PUT triggers` (the whole list) stays for older pages.
+
 ## 19. One CommandCenter link
 
 - **Connect** at the bottom of the Explorer (One CommandCenter section) with the address, user name, password and, for
