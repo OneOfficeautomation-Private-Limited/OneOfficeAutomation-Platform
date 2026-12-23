@@ -154,7 +154,8 @@ class MonitorReviewAlertsTest {
         run("Open/Report.flow.json", "failed");
         alerts.check();
         Map<String, Object> a = list(admin, Map.of("rule", id)).get(0);
-        assertEquals("waiting to be sent", delivery(a).get("webhook"));
+        // the background sender may already have sent it
+        assertTrue(List.of("waiting to be sent", "sent (HTTP 200)").contains(String.valueOf(delivery(a).get("webhook"))), String.valueOf(delivery(a)));
         // sent in the background after the check, or here: wait until nothing is left to send
         for (int i = 0; i < 100 && cr.count("SELECT COUNT(*) AS n FROM alert_sends WHERE rule_id = ? AND status = 'pending'", id) > 0; i++) { alerts.sender().sendDue(); Thread.sleep(100); }
         assertEquals(1, posts.size());
