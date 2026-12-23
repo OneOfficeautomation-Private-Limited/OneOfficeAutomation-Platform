@@ -14,7 +14,8 @@ import java.util.function.BiFunction;
 
 /**
  * Event triggers for Studio: run a bot when a file arrives in a folder, on a schedule (every N minutes or daily at a
- * time), or when a local webhook is called. Definitions live in triggers.json in the workspace; every firing is logged.
+ * time), or when a local webhook is called. Definitions live in triggers.json in the workspace (TriggerList); every
+ * firing is logged. One that cannot work now waits, and starts working when its agent or folder is back.
  * A trigger never starts a second run while its previous run is still going. The Bot Agent takes this over for
  * unattended devices (with email, window and hotkey triggers).
  */
@@ -27,75 +28,71 @@ final class TriggerService {
     private final Set<String> running = ConcurrentHashMap.newKeySet();
     private final Map<String, Long> lastFired = new ConcurrentHashMap<>();
     private volatile List<Map<String, Object>> triggers = List.of();
+    private final TriggerList list;
+    private volatile boolean watchLost;   // a watched folder went away
     private WatchService watcher;
     private Thread watchThread;
 
-    TriggerService(Workspace ws, BiFunction<String, Map<String, Object>, RunResult> runBot) { this.ws = ws; this.runBot = runBot; }
+    TriggerService(Workspace ws, BiFunction<String, Map<String, Object>, RunResult> runBot) {
+        this.ws = ws; this.runBot = runBot;
+        list = new TriggerList(ws, why -> addLog(null, "load", "error", null, why));
+    }
 
     private static Thread daemon(Runnable r, String name) { Thread t = new Thread(r, name); t.setDaemon(true); return t; }
 
-    Path file() { return ws.root.resolve("triggers.json"); }
-
-    @SuppressWarnings("unchecked")
     void start() {
-        try { if (Files.exists(file())) triggers = validate((List<Object>) JsonLite.parse(Files.readString(file()))); }
+        try { triggers = list.read(); }
         catch (Exception e) { addLog(null, "load", "error", null, "triggers.json could not be loaded: " + e.getMessage()); }
+        for (Map<String, Object> t : triggers) logProblem(t);
         clock.scheduleAtFixedRate(this::tick, 5, 20, TimeUnit.SECONDS);
         restartWatcher();
     }
 
-    List<Map<String, Object>> list() { return triggers; }
+    private static boolean works(Map<String, Object> t) { return Boolean.TRUE.equals(t.get("enabled")) && !t.containsKey(TriggerList.PROBLEM); }
+    private void logProblem(Map<String, Object> t) {
+        if (t.get(TriggerList.PROBLEM) instanceof Map<?, ?> p) addLog(t, "check", "error", null, String.valueOf(p.get("message")));
+    }
+
+    /** The triggers as they are now: a folder that is back shows at once. */
+    List<Map<String, Object>> list() { recheck(); return triggers; }
     List<Map<String, Object>> recentLog() { return new ArrayList<>(log); }
 
-    synchronized void save(List<Object> raw) throws IOException {
-        List<Map<String, Object>> v = validate(raw);
-        Path tmp = file().resolveSibling(".triggers.json.saving");
-        Files.writeString(tmp, JsonLite.write(v), StandardCharsets.UTF_8);
-        try { Files.move(tmp, file(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
-        catch (AtomicMoveNotSupportedException e) { Files.move(tmp, file(), StandardCopyOption.REPLACE_EXISTING); }
-        triggers = v;
+    interface Change { List<Map<String, Object>> apply(TriggerList list) throws IOException; }
+    /** One change of the list in the file; the others stay as they are. */
+    synchronized List<Map<String, Object>> change(Change c) throws IOException {
+        triggers = c.apply(list);
         restartWatcher();
+        return triggers;
     }
 
-    @SuppressWarnings("unchecked")
-    List<Map<String, Object>> validate(List<Object> raw) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        Set<String> ids = new HashSet<>();
-        for (Object o : raw) {
-            if (!(o instanceof Map)) throw new OoaException("TRIGGER.INVALID", "Each trigger must be an object", "Reload the page and save the triggers again.");
-            Map<String, Object> t = new LinkedHashMap<>((Map<String, Object>) o);
-            String id = String.valueOf(t.get("id"));
-            if (!id.matches("^[A-Za-z0-9_-]{1,40}$") || !ids.add(id)) throw new OoaException("TRIGGER.BAD_ID", "Trigger ids must be unique: letters, digits, - and _", "Give every trigger its own id of letters, digits, - and _.");
-            String bot = String.valueOf(t.get("bot"));
-            if (!bot.endsWith(Workspace.BOT_SUFFIX) || !Files.isRegularFile(ws.resolve(bot))) throw new OoaException("TRIGGER.BAD_BOT", "Trigger '" + id + "': agent not found: " + bot, "Choose an agent from the workspace.");
-            String type = String.valueOf(t.get("type"));
-            switch (type) {
-                case "file" -> {
-                    Path dir = folder(t);
-                    if (!Files.isDirectory(dir)) throw new OoaException("TRIGGER.BAD_FOLDER", "Trigger '" + id + "': folder not found: " + dir, "Create the folder first.");
-                    t.putIfAbsent("pattern", "*");
-                }
-                case "schedule" -> {
-                    boolean every = t.get("every_minutes") != null, daily = t.get("daily_at") != null;
-                    if (every == daily) throw new OoaException("TRIGGER.BAD_SCHEDULE", "Trigger '" + id + "': give either every_minutes or daily_at (HH:mm)", "Fill in either every_minutes or daily_at.");
-                    if (every && Integer.parseInt(String.valueOf(t.get("every_minutes")).replaceAll("\\..*", "")) < 1) throw new OoaException("TRIGGER.BAD_SCHEDULE", "every_minutes must be at least 1", "Set every_minutes to 1 or more.");
-                    if (daily && !String.valueOf(t.get("daily_at")).matches("^([01]\\d|2[0-3]):[0-5]\\d$")) throw new OoaException("TRIGGER.BAD_SCHEDULE", "daily_at must look like 08:30", "Write the time as hours and minutes, for example 08:30.");
-                }
-                case "webhook" -> {
-                    if (!(t.get("secret") instanceof String s) || s.length() < 16) throw new OoaException("TRIGGER.WEAK_SECRET", "Trigger '" + id + "': webhook secret must be at least 16 characters", "Use a webhook secret of at least 16 characters.");
-                }
-                default -> throw new OoaException("TRIGGER.BAD_TYPE", "Trigger '" + id + "': type must be file, schedule or webhook", "Choose file, schedule or webhook.");
-            }
-            t.putIfAbsent("enabled", true);
-            out.add(t);
+    /** An agent or folder was renamed or moved. That is done already, so a failure here is only logged: the trigger then shows its problem. */
+    void moved(String from, String to) {
+        try { if (Files.exists(list.file())) change(l -> l.moved(from, to)); }
+        catch (IOException | RuntimeException e) { addLog(null, "move", "error", null, "The triggers of " + from + " still point to it: " + e.getMessage()); }
+    }
+
+    interface FileWork { String run() throws IOException; }
+    /** Renames, moves or deletes an item. Windows refuses that for a folder with a watched folder inside, so watching pauses meanwhile. */
+    synchronized String unwatched(String path, FileWork work) throws IOException {
+        Path p = ws.resolve(path);
+        boolean watched = triggers.stream().anyMatch(t -> "file".equals(t.get("type")) && works(t) && list.folder(t).startsWith(p));
+        if (!watched) return work.run();
+        try { if (watcher != null) watcher.close(); } catch (IOException ignored) { }
+        try { return work.run(); } finally { triggers = list.checked(triggers); restartWatcher(); }
+    }
+
+    /** Agents and folders come and go outside Studio: a trigger stops or starts with them. */
+    private void recheck() {
+        List<Map<String, Object>> before = triggers, now = list.checked(before);
+        boolean same = now.equals(before);
+        if (same && !watchLost) return;
+        synchronized (this) {
+            if (triggers != before) return;   // changed meanwhile; the next look is soon
+            watchLost = false;
+            triggers = now;
+            restartWatcher();
         }
-        return out;
-    }
-
-    private Path folder(Map<String, Object> t) {
-        String f = String.valueOf(t.get("folder"));
-        Path p = Path.of(f);
-        return p.isAbsolute() ? p.normalize() : ws.resolve(f);
+        for (int i = 0; i < now.size(); i++) if (!now.get(i).equals(before.get(i))) logProblem(now.get(i));
     }
 
     private synchronized void restartWatcher() {
@@ -105,9 +102,11 @@ final class TriggerService {
         try {
             watcher = FileSystems.getDefault().newWatchService();
             for (Map<String, Object> t : triggers) {
-                if (!"file".equals(t.get("type")) || !Boolean.TRUE.equals(t.get("enabled"))) continue;
-                WatchKey k = folder(t).register(watcher, StandardWatchEventKinds.ENTRY_CREATE);
-                keys.computeIfAbsent(k, x -> new ArrayList<>()).add(t);
+                if (!"file".equals(t.get("type")) || !works(t)) continue;
+                try {
+                    WatchKey k = list.folder(t).register(watcher, StandardWatchEventKinds.ENTRY_CREATE);
+                    keys.computeIfAbsent(k, x -> new ArrayList<>()).add(t);
+                } catch (IOException e) { watchLost = true; addLog(t, "watch", "error", null, "Cannot watch the folder: " + e.getMessage()); }   // tried again at the next look
             }
         } catch (IOException e) { addLog(null, "watch", "error", null, "Cannot watch folders: " + e.getMessage()); return; }
         WatchService w = watcher;
@@ -120,21 +119,27 @@ final class TriggerService {
                     for (Map<String, Object> t : keys.getOrDefault(k, List.of())) {
                         PathMatcher pm = FileSystems.getDefault().getPathMatcher("glob:" + t.get("pattern"));
                         if (pm.matches(name)) {
-                            Path full = folder(t).resolve(name);
+                            Path full = list.folder(t).resolve(name);
                             fire(t, "file " + name, Map.of("trigger_file", full.toString()), true);
                         }
                     }
                 }
-                k.reset();
+                if (!k.reset()) watchLost = true;
             }
         }, "ooa-trigger-watch");
         watchThread.start();
     }
 
     private void tick() {
+        // an exception would end the clock for every trigger
+        try { due(); } catch (RuntimeException e) { addLog(null, "schedule", "error", null, String.valueOf(e.getMessage())); }
+        try { recheck(); } catch (RuntimeException e) { addLog(null, "check", "error", null, String.valueOf(e.getMessage())); }
+    }
+
+    private void due() {
         LocalDateTime now = LocalDateTime.now();
         for (Map<String, Object> t : triggers) {
-            if (!"schedule".equals(t.get("type")) || !Boolean.TRUE.equals(t.get("enabled"))) continue;
+            if (!"schedule".equals(t.get("type")) || !works(t)) continue;
             String id = (String) t.get("id");
             long last = lastFired.getOrDefault(id, 0L);
             boolean due;
@@ -170,6 +175,7 @@ final class TriggerService {
     RunResult runNow(String id) {
         Map<String, Object> t = triggers.stream().filter(x -> id.equals(x.get("id"))).findFirst()
                 .orElseThrow(() -> new OoaException("TRIGGER.NOT_FOUND", "Trigger '" + id + "' not found", "Reload Details > Triggers; it may have been deleted."));
+        refuseBroken(t);
         RunResult r = runBot.apply((String) t.get("bot"), Map.of());
         addLog(t, "manual test", r.status(), r, r.error() == null ? null : String.valueOf(r.error().get("code")));
         return r;
@@ -181,8 +187,13 @@ final class TriggerService {
         if (!Boolean.TRUE.equals(t.get("enabled"))) throw new OoaException("TRIGGER.DISABLED", "Webhook '" + id + "' is disabled", "Enable the webhook in Details > Triggers.");
         if (secret == null || !java.security.MessageDigest.isEqual(secret.getBytes(StandardCharsets.UTF_8), String.valueOf(t.get("secret")).getBytes(StandardCharsets.UTF_8)))
             throw new OoaException("TRIGGER.FORBIDDEN", "Wrong webhook secret", "Use the webhook's current secret from Details > Triggers.");
+        refuseBroken(t);
         fire(t, "webhook", payload == null ? Map.of() : Map.of("payload", payload), false);
         return Map.of("accepted", true);
+    }
+
+    private static void refuseBroken(Map<String, Object> t) {
+        if (t.get(TriggerList.PROBLEM) instanceof Map<?, ?> p) throw new OoaException(String.valueOf(p.get("code")), String.valueOf(p.get("message")), String.valueOf(p.get("suggested_fix")));
     }
 
     private static void waitUntilStable(Path f) {

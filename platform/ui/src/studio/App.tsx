@@ -25,6 +25,7 @@ import { useDrafts } from "./useDrafts";
 import { DraftOffer, DraftsStrip, EarlierSaves, EarlierSavesButton, whenText } from "./DraftViews";
 import { setLeaveGuard } from "../shell/leaveGuard";
 import { useFileChanges } from "./useFileChanges";
+import { TriggersOf } from "./TriggersPanel";
 import { SaveConflictDialog, VersionConflictDialog, type SaveConflict, type VersionConflict } from "./Conflicts";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
 import { SnippetsPanel } from "./Snippets";
@@ -1089,6 +1090,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
             footer={<><Button kind="secondary" onClick={() => setDeleting(null)}>Cancel</Button><Button kind="danger" icon="trash" onClick={remove}>Move to trash</Button></>}>
             <p>This moves {what} to the workspace's .trash folder. To get it back, move it out of .trash in File Explorer.</p>
             {!one && <ul className="st-delete-list">{deleting.map((d) => <li key={d.path}>{d.type === "folder" ? d.name + " (folder, with everything in it)" : displayName(d)}</li>)}</ul>}
+            <TriggersOf api={api} paths={deleting.map((d) => d.path)} />
             {unsaved.length > 0 && <p className="st-error">{unsaved.map((t) => t.name).join(", ")} {unsaved.length > 1 ? "have" : "has"} unsaved changes, which will be lost.</p>}
           </Dialog>
         );

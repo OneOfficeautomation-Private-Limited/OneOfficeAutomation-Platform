@@ -37,7 +37,7 @@ class BrowserMoreOptionsTest {
                 // ten more rows each time the page is scrolled to its end, up to 30
                 window.addEventListener('scroll', () => {
                   if (busy || g.rows.length >= 31) return;
-                  if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 5) { busy = true; setTimeout(() => { add(10); busy = false; }, 50); }
+                  if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 5) { busy = true; setTimeout(() => { add(10); busy = false; }, Number(new URLSearchParams(location.search).get('delay') || 50)); }
                 });
               </script>
             </body></html>""";
@@ -70,6 +70,32 @@ class BrowserMoreOptionsTest {
         assertEquals("BROWSER.BAD_INPUT", assertThrows(ActionException.class, () -> b.extractTable(c, null, "table", 1000, "none", null, true, 501, 100)).code());
         BrowserPackage.checkLazyLoad(false, 0, -1);   // the options are not looked at without lazy_load
         assertTrue(BrowserPackage.SCROLL_TO_END_JS.contains("$T"));
+    }
+
+    /** A page slower than the wait still gives every row, whole tables and chosen columns; and stopping at the most scrolls says so. */
+    @SuppressWarnings("unchecked")
+    @Test void aSlowPageGivesEveryRow() throws Exception {
+        HttpServer s = server();
+        List<String> log = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        ActionContext c = new ActionContext("run", "s", "default", Files.createTempDirectory("ooa-browser-slow"), new HashMap<>(), new HashMap<>(), new AtomicBoolean(), List::of, (l, m) -> log.add(l + " " + m));
+        BrowserPackage b = new BrowserPackage();
+        try {
+            String slow = "http://127.0.0.1:" + s.getAddress().getPort() + "/?delay=900";
+            try { b.open(c, slow, "edge", true, null, "browser", false, "playwright", "new_window", null, 60000); }
+            catch (RuntimeException e) { System.out.println("    (no browser available: " + e.getMessage() + "; skipped)"); return; }
+            assertEquals(30, rows(b.extractTable(c, null, "#grid", 10000, "browser", null, true, 10, 500)));
+            assertTrue(log.stream().noneMatch(m -> m.contains("still coming")), log.toString());
+
+            b.navigate(c, slow + "&again=1", "browser");
+            assertEquals(30, rows(b.extractTable(c, null, "#grid", 10000, "browser", null, true, 10, 500, Map.of("Name", "td[2]"), null)));
+
+            b.navigate(c, slow + "&again=2", "browser");
+            assertEquals(20, rows(b.extractTable(c, null, "#grid", 10000, "browser", null, true, 1, 500)));
+            assertTrue(log.stream().anyMatch(m -> m.contains("still coming")), log.toString());
+        } finally {
+            try { b.close(c, "browser", "session", null); } catch (RuntimeException ignored) { }
+            s.stop(0);
+        }
     }
 
     /** Phase 2.7 "Highlight UI targets": only a run that asks for it outlines the element before acting on it. */
