@@ -1,0 +1,1295 @@
+{
+  "$schema": "https://schemas.oneofficeautomation.com/flow/v1.json",
+  "kind": "TaskBot",
+  "id": "ut_ocr_wrong_input",
+  "name": "UT OCR - wrong input",
+  "description": "Gives every command of OCR input a person could give by mistake and keeps what it answers.",
+  "tags": [
+    "unit-test",
+    "wrong-input"
+  ],
+  "variables": [
+    {
+      "name": "ut_report",
+      "type": "String",
+      "direction": "output",
+      "default": "",
+      "description": "One line per try: the command, the try and the answer."
+    },
+    {
+      "name": "ut_e",
+      "type": "Dictionary",
+      "direction": "local"
+    },
+    {
+      "name": "w_empty_str_72910",
+      "type": "Any",
+      "direction": "local",
+      "default": ""
+    },
+    {
+      "name": "w_missing_str_13241",
+      "type": "Any",
+      "direction": "local",
+      "default": "ut-none/not there.xyz"
+    },
+    {
+      "name": "w_kind_str_63840",
+      "type": "Any",
+      "direction": "local",
+      "default": "12"
+    },
+    {
+      "name": "w_odd_str_95346",
+      "type": "Any",
+      "direction": "local",
+      "default": "Größe 顧客 <>:|?*"
+    },
+    {
+      "name": "w_kind_str_47953",
+      "type": "Any",
+      "direction": "local",
+      "default": "twelve"
+    },
+    {
+      "name": "w_odd_int_65276",
+      "type": "Any",
+      "direction": "local",
+      "default": 99999999999
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/act_near_label"
+      },
+      "children": [
+        {
+          "id": "s2",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s3",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s4",
+              "action": "ooa.ocr/act_near_label",
+              "args": {
+                "label": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s5",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/act_near_label [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s6",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/act_near_label [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s7",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s8",
+              "action": "ooa.ocr/act_near_label",
+              "args": {
+                "label": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s9",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/act_near_label [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s10",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/act_near_label [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s11",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s12",
+              "action": "ooa.ocr/act_near_label",
+              "args": {
+                "label": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s13",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/act_near_label [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s14",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/act_near_label [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s15",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s16",
+              "action": "ooa.ocr/act_near_label",
+              "args": {
+                "label": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s17",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/act_near_label [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s18",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/act_near_label [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/act_near_label"
+    },
+    {
+      "id": "s19",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/add_windows_language"
+      },
+      "children": [
+        {
+          "id": "s20",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s21",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s22",
+              "action": "ooa.ocr/add_windows_language",
+              "args": {
+                "language": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s23",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/add_windows_language [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s24",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/add_windows_language [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s25",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s26",
+              "action": "ooa.ocr/add_windows_language",
+              "args": {
+                "language": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s27",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/add_windows_language [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s28",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/add_windows_language [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s29",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s30",
+              "action": "ooa.ocr/add_windows_language",
+              "args": {
+                "language": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s31",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/add_windows_language [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s32",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/add_windows_language [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s33",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s34",
+              "action": "ooa.ocr/add_windows_language",
+              "args": {
+                "language": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s35",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/add_windows_language [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s36",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/add_windows_language [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/add_windows_language"
+    },
+    {
+      "id": "s37",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/click_text"
+      },
+      "children": [
+        {
+          "id": "s38",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s39",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s40",
+              "action": "ooa.ocr/click_text",
+              "args": {
+                "text": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s41",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/click_text [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s42",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/click_text [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s43",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s44",
+              "action": "ooa.ocr/click_text",
+              "args": {
+                "text": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s45",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/click_text [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s46",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/click_text [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s47",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s48",
+              "action": "ooa.ocr/click_text",
+              "args": {
+                "text": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s49",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/click_text [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s50",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/click_text [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s51",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s52",
+              "action": "ooa.ocr/click_text",
+              "args": {
+                "text": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s53",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/click_text [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s54",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/click_text [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/click_text"
+    },
+    {
+      "id": "s55",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/find_text_in_image"
+      },
+      "children": [
+        {
+          "id": "s56",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s57",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s58",
+              "action": "ooa.ocr/find_text_in_image",
+              "args": {
+                "path": "$w_empty_str_72910$",
+                "text": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s59",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/find_text_in_image [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s60",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/find_text_in_image [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s61",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s62",
+              "action": "ooa.ocr/find_text_in_image",
+              "args": {
+                "path": "$w_missing_str_13241$",
+                "text": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s63",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/find_text_in_image [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s64",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/find_text_in_image [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s65",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s66",
+              "action": "ooa.ocr/find_text_in_image",
+              "args": {
+                "path": "$w_kind_str_63840$",
+                "text": "$w_kind_str_63840$",
+                "language": "$w_kind_str_63840$",
+                "occurrence": "$w_kind_str_47953$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s67",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/find_text_in_image [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s68",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/find_text_in_image [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s69",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s70",
+              "action": "ooa.ocr/find_text_in_image",
+              "args": {
+                "path": "$w_odd_str_95346$",
+                "text": "$w_odd_str_95346$",
+                "language": "$w_odd_str_95346$",
+                "occurrence": "$w_odd_int_65276$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s71",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/find_text_in_image [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s72",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/find_text_in_image [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/find_text_in_image"
+    },
+    {
+      "id": "s73",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/read_image"
+      },
+      "children": [
+        {
+          "id": "s74",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s75",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s76",
+              "action": "ooa.ocr/read_image",
+              "args": {
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s77",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_image [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s78",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_image [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s79",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s80",
+              "action": "ooa.ocr/read_image",
+              "args": {
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s81",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_image [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s82",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_image [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s83",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s84",
+              "action": "ooa.ocr/read_image",
+              "args": {
+                "path": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s85",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_image [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s86",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_image [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s87",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s88",
+              "action": "ooa.ocr/read_image",
+              "args": {
+                "path": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s89",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_image [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s90",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_image [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/read_image"
+    },
+    {
+      "id": "s91",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/read_screen"
+      },
+      "children": [
+        {
+          "id": "s92",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s93",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s94",
+              "action": "ooa.ocr/read_screen",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s95",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_screen [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s96",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_screen [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/read_screen"
+    },
+    {
+      "id": "s97",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/read_url"
+      },
+      "children": [
+        {
+          "id": "s98",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s99",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s100",
+              "action": "ooa.ocr/read_url",
+              "args": {
+                "url": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s101",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_url [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s102",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_url [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s103",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s104",
+              "action": "ooa.ocr/read_url",
+              "args": {
+                "url": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s105",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_url [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s106",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_url [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s107",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s108",
+              "action": "ooa.ocr/read_url",
+              "args": {
+                "url": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s109",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_url [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s110",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_url [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s111",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s112",
+              "action": "ooa.ocr/read_url",
+              "args": {
+                "url": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s113",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_url [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s114",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_url [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/read_url"
+    },
+    {
+      "id": "s115",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.ocr/read_with_cloud"
+      },
+      "children": [
+        {
+          "id": "s116",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s117",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s118",
+              "action": "ooa.ocr/read_with_cloud",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s119",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.ocr/read_with_cloud [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s120",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.ocr/read_with_cloud [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.ocr/read_with_cloud"
+    }
+  ]
+}

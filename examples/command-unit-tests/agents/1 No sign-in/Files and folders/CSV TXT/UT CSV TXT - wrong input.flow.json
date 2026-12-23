@@ -1,0 +1,590 @@
+{
+  "$schema": "https://schemas.oneofficeautomation.com/flow/v1.json",
+  "kind": "TaskBot",
+  "id": "ut_csv_wrong_input",
+  "name": "UT CSV TXT - wrong input",
+  "description": "Gives every command of CSV TXT input a person could give by mistake and keeps what it answers.",
+  "tags": [
+    "unit-test",
+    "wrong-input"
+  ],
+  "variables": [
+    {
+      "name": "ut_report",
+      "type": "String",
+      "direction": "output",
+      "default": "",
+      "description": "One line per try: the command, the try and the answer."
+    },
+    {
+      "name": "ut_e",
+      "type": "Dictionary",
+      "direction": "local"
+    },
+    {
+      "name": "w_empty_str_72910",
+      "type": "Any",
+      "direction": "local",
+      "default": ""
+    },
+    {
+      "name": "w_missing_str_13241",
+      "type": "Any",
+      "direction": "local",
+      "default": "ut-none/not there.xyz"
+    },
+    {
+      "name": "w_kind_str_63840",
+      "type": "Any",
+      "direction": "local",
+      "default": "12"
+    },
+    {
+      "name": "w_odd_str_95346",
+      "type": "Any",
+      "direction": "local",
+      "default": "Größe 顧客 <>:|?*"
+    },
+    {
+      "name": "w_empty_dict_32807",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "columns": [],
+        "rows": []
+      }
+    },
+    {
+      "name": "w_missing_dict_67970",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "columns": [
+          "a"
+        ],
+        "rows": [
+          [
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "name": "w_kind_str_52510",
+      "type": "Any",
+      "direction": "local",
+      "default": "not a table"
+    },
+    {
+      "name": "w_odd_dict_78992",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "columns": [
+          "x",
+          "x"
+        ],
+        "rows": [
+          [
+            1
+          ],
+          [
+            1,
+            2,
+            3
+          ]
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.csv/close"
+      },
+      "children": [
+        {
+          "id": "s2",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s3",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s4",
+              "action": "ooa.csv/close",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s5",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/close [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s6",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/close [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.csv/close"
+    },
+    {
+      "id": "s7",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.csv/open"
+      },
+      "children": [
+        {
+          "id": "s8",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s9",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s10",
+              "action": "ooa.csv/open",
+              "args": {
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s11",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/open [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s12",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/open [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s13",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s14",
+              "action": "ooa.csv/open",
+              "args": {
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s15",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/open [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s16",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/open [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s17",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s18",
+              "action": "ooa.csv/open",
+              "args": {
+                "path": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s19",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/open [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s20",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/open [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s21",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s22",
+              "action": "ooa.csv/open",
+              "args": {
+                "path": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s23",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/open [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s24",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/open [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.csv/open"
+    },
+    {
+      "id": "s25",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.csv/read"
+      },
+      "children": [
+        {
+          "id": "s26",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s27",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s28",
+              "action": "ooa.csv/read",
+              "args": {},
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s29",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/read [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s30",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/read [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.csv/read"
+    },
+    {
+      "id": "s31",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.csv/write"
+      },
+      "children": [
+        {
+          "id": "s32",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s33",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s34",
+              "action": "ooa.csv/write",
+              "args": {
+                "table": "$w_empty_dict_32807$",
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s35",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/write [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s36",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/write [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s37",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s38",
+              "action": "ooa.csv/write",
+              "args": {
+                "table": "$w_missing_dict_67970$",
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s39",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/write [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s40",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/write [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s41",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s42",
+              "action": "ooa.csv/write",
+              "args": {
+                "table": "$w_kind_str_52510$",
+                "path": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s43",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/write [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s44",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/write [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s45",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s46",
+              "action": "ooa.csv/write",
+              "args": {
+                "table": "$w_odd_dict_78992$",
+                "path": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s47",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.csv/write [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s48",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.csv/write [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.csv/write"
+    }
+  ]
+}

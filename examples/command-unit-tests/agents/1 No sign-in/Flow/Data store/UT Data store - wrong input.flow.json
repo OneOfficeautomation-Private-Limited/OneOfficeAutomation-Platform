@@ -1,0 +1,1796 @@
+{
+  "$schema": "https://schemas.oneofficeautomation.com/flow/v1.json",
+  "kind": "TaskBot",
+  "id": "ut_data_wrong_input",
+  "name": "UT Data store - wrong input",
+  "description": "Gives every command of Data store input a person could give by mistake and keeps what it answers.",
+  "tags": [
+    "unit-test",
+    "wrong-input"
+  ],
+  "variables": [
+    {
+      "name": "ut_report",
+      "type": "String",
+      "direction": "output",
+      "default": "",
+      "description": "One line per try: the command, the try and the answer."
+    },
+    {
+      "name": "ut_e",
+      "type": "Dictionary",
+      "direction": "local"
+    },
+    {
+      "name": "w_empty_str_72910",
+      "type": "Any",
+      "direction": "local",
+      "default": ""
+    },
+    {
+      "name": "w_empty_dict_41603",
+      "type": "Any",
+      "direction": "local",
+      "default": {}
+    },
+    {
+      "name": "w_missing_str_13241",
+      "type": "Any",
+      "direction": "local",
+      "default": "ut-none/not there.xyz"
+    },
+    {
+      "name": "w_missing_dict_24774",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "ut": null
+      }
+    },
+    {
+      "name": "w_kind_str_63840",
+      "type": "Any",
+      "direction": "local",
+      "default": "12"
+    },
+    {
+      "name": "w_kind_str_36738",
+      "type": "Any",
+      "direction": "local",
+      "default": "not a record"
+    },
+    {
+      "name": "w_odd_str_95346",
+      "type": "Any",
+      "direction": "local",
+      "default": "Größe 顧客 <>:|?*"
+    },
+    {
+      "name": "w_odd_dict_6637",
+      "type": "Any",
+      "direction": "local",
+      "default": {
+        "": ""
+      }
+    },
+    {
+      "name": "w_kind_str_32487",
+      "type": "Any",
+      "direction": "local",
+      "default": "maybe"
+    },
+    {
+      "name": "w_odd_bool_12929",
+      "type": "Any",
+      "direction": "local",
+      "default": true
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/create_record"
+      },
+      "children": [
+        {
+          "id": "s2",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s3",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s4",
+              "action": "ooa.data/create_record",
+              "args": {
+                "entity": "$w_empty_str_72910$",
+                "values": "$w_empty_dict_41603$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s5",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/create_record [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s6",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/create_record [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s7",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s8",
+              "action": "ooa.data/create_record",
+              "args": {
+                "entity": "$w_missing_str_13241$",
+                "values": "$w_missing_dict_24774$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s9",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/create_record [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s10",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/create_record [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s11",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s12",
+              "action": "ooa.data/create_record",
+              "args": {
+                "entity": "$w_kind_str_63840$",
+                "values": "$w_kind_str_36738$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s13",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/create_record [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s14",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/create_record [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s15",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s16",
+              "action": "ooa.data/create_record",
+              "args": {
+                "entity": "$w_odd_str_95346$",
+                "values": "$w_odd_dict_6637$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s17",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/create_record [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s18",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/create_record [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/create_record"
+    },
+    {
+      "id": "s19",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/delete_file"
+      },
+      "children": [
+        {
+          "id": "s20",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s21",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s22",
+              "action": "ooa.data/delete_file",
+              "args": {
+                "bucket": "$w_empty_str_72910$",
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s23",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_file [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s24",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_file [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s25",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s26",
+              "action": "ooa.data/delete_file",
+              "args": {
+                "bucket": "$w_missing_str_13241$",
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s27",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_file [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s28",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_file [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s29",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s30",
+              "action": "ooa.data/delete_file",
+              "args": {
+                "bucket": "$w_kind_str_63840$",
+                "path": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s31",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_file [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s32",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_file [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s33",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s34",
+              "action": "ooa.data/delete_file",
+              "args": {
+                "bucket": "$w_odd_str_95346$",
+                "path": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s35",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_file [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s36",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_file [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/delete_file"
+    },
+    {
+      "id": "s37",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/delete_record"
+      },
+      "children": [
+        {
+          "id": "s38",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s39",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s40",
+              "action": "ooa.data/delete_record",
+              "args": {
+                "entity": "$w_empty_str_72910$",
+                "id": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s41",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_record [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s42",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_record [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s43",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s44",
+              "action": "ooa.data/delete_record",
+              "args": {
+                "entity": "$w_missing_str_13241$",
+                "id": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s45",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_record [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s46",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_record [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s47",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s48",
+              "action": "ooa.data/delete_record",
+              "args": {
+                "entity": "$w_kind_str_63840$",
+                "id": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s49",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_record [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s50",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_record [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s51",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s52",
+              "action": "ooa.data/delete_record",
+              "args": {
+                "entity": "$w_odd_str_95346$",
+                "id": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s53",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/delete_record [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s54",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/delete_record [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/delete_record"
+    },
+    {
+      "id": "s55",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/download_file"
+      },
+      "children": [
+        {
+          "id": "s56",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s57",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s58",
+              "action": "ooa.data/download_file",
+              "args": {
+                "bucket": "$w_empty_str_72910$",
+                "path": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s59",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/download_file [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s60",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/download_file [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s61",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s62",
+              "action": "ooa.data/download_file",
+              "args": {
+                "bucket": "$w_missing_str_13241$",
+                "path": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s63",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/download_file [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s64",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/download_file [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s65",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s66",
+              "action": "ooa.data/download_file",
+              "args": {
+                "bucket": "$w_kind_str_63840$",
+                "path": "$w_kind_str_63840$",
+                "save_as": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s67",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/download_file [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s68",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/download_file [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s69",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s70",
+              "action": "ooa.data/download_file",
+              "args": {
+                "bucket": "$w_odd_str_95346$",
+                "path": "$w_odd_str_95346$",
+                "save_as": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s71",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/download_file [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s72",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/download_file [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/download_file"
+    },
+    {
+      "id": "s73",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/get_record"
+      },
+      "children": [
+        {
+          "id": "s74",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s75",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s76",
+              "action": "ooa.data/get_record",
+              "args": {
+                "entity": "$w_empty_str_72910$",
+                "id": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s77",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/get_record [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s78",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/get_record [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s79",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s80",
+              "action": "ooa.data/get_record",
+              "args": {
+                "entity": "$w_missing_str_13241$",
+                "id": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s81",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/get_record [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s82",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/get_record [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s83",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s84",
+              "action": "ooa.data/get_record",
+              "args": {
+                "entity": "$w_kind_str_63840$",
+                "id": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s85",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/get_record [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s86",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/get_record [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s87",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s88",
+              "action": "ooa.data/get_record",
+              "args": {
+                "entity": "$w_odd_str_95346$",
+                "id": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s89",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/get_record [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s90",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/get_record [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/get_record"
+    },
+    {
+      "id": "s91",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/list_files"
+      },
+      "children": [
+        {
+          "id": "s92",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s93",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s94",
+              "action": "ooa.data/list_files",
+              "args": {
+                "bucket": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s95",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/list_files [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s96",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/list_files [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s97",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s98",
+              "action": "ooa.data/list_files",
+              "args": {
+                "bucket": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s99",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/list_files [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s100",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/list_files [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s101",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s102",
+              "action": "ooa.data/list_files",
+              "args": {
+                "bucket": "$w_kind_str_63840$",
+                "prefix": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s103",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/list_files [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s104",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/list_files [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s105",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s106",
+              "action": "ooa.data/list_files",
+              "args": {
+                "bucket": "$w_odd_str_95346$",
+                "prefix": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s107",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/list_files [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s108",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/list_files [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/list_files"
+    },
+    {
+      "id": "s109",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/query_records"
+      },
+      "children": [
+        {
+          "id": "s110",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s111",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s112",
+              "action": "ooa.data/query_records",
+              "args": {
+                "entity": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s113",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/query_records [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s114",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/query_records [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s115",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s116",
+              "action": "ooa.data/query_records",
+              "args": {
+                "entity": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s117",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/query_records [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s118",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/query_records [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s119",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s120",
+              "action": "ooa.data/query_records",
+              "args": {
+                "entity": "$w_kind_str_63840$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s121",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/query_records [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s122",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/query_records [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s123",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s124",
+              "action": "ooa.data/query_records",
+              "args": {
+                "entity": "$w_odd_str_95346$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s125",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/query_records [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s126",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/query_records [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/query_records"
+    },
+    {
+      "id": "s127",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/update_record"
+      },
+      "children": [
+        {
+          "id": "s128",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s129",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s130",
+              "action": "ooa.data/update_record",
+              "args": {
+                "entity": "$w_empty_str_72910$",
+                "id": "$w_empty_str_72910$",
+                "values": "$w_empty_dict_41603$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s131",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/update_record [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s132",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/update_record [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s133",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s134",
+              "action": "ooa.data/update_record",
+              "args": {
+                "entity": "$w_missing_str_13241$",
+                "id": "$w_missing_str_13241$",
+                "values": "$w_missing_dict_24774$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s135",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/update_record [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s136",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/update_record [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s137",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s138",
+              "action": "ooa.data/update_record",
+              "args": {
+                "entity": "$w_kind_str_63840$",
+                "id": "$w_kind_str_63840$",
+                "values": "$w_kind_str_36738$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s139",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/update_record [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s140",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/update_record [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s141",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s142",
+              "action": "ooa.data/update_record",
+              "args": {
+                "entity": "$w_odd_str_95346$",
+                "id": "$w_odd_str_95346$",
+                "values": "$w_odd_dict_6637$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s143",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/update_record [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s144",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/update_record [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/update_record"
+    },
+    {
+      "id": "s145",
+      "action": "core/step",
+      "args": {
+        "title": "ooa.data/upload_file"
+      },
+      "children": [
+        {
+          "id": "s146",
+          "action": "core/comment",
+          "args": {
+            "text": "Every kind of wrong input for this command, one try each."
+          }
+        },
+        {
+          "id": "s147",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s148",
+              "action": "ooa.data/upload_file",
+              "args": {
+                "file": "$w_empty_str_72910$",
+                "bucket": "$w_empty_str_72910$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s149",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/upload_file [empty]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: empty",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s150",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/upload_file [empty]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s151",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s152",
+              "action": "ooa.data/upload_file",
+              "args": {
+                "file": "$w_missing_str_13241$",
+                "bucket": "$w_missing_str_13241$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s153",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/upload_file [missing]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: missing",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s154",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/upload_file [missing]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s155",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s156",
+              "action": "ooa.data/upload_file",
+              "args": {
+                "file": "$w_kind_str_63840$",
+                "bucket": "$w_kind_str_63840$",
+                "path": "$w_kind_str_63840$",
+                "overwrite": "$w_kind_str_32487$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s157",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/upload_file [kind]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: kind",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s158",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/upload_file [kind]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        },
+        {
+          "id": "s159",
+          "action": "core/try",
+          "args": {},
+          "children": [
+            {
+              "id": "s160",
+              "action": "ooa.data/upload_file",
+              "args": {
+                "file": "$w_odd_str_95346$",
+                "bucket": "$w_odd_str_95346$",
+                "path": "$w_odd_str_95346$",
+                "overwrite": "$w_odd_bool_12929$"
+              },
+              "timeoutSeconds": 60
+            },
+            {
+              "id": "s161",
+              "action": "core/set",
+              "args": {
+                "variable": "ut_report",
+                "value": "${ut_report}ooa.data/upload_file [odd]\tworks\t\n"
+              }
+            }
+          ],
+          "description": "Try: odd",
+          "catch": [
+            {
+              "codes": [
+                "*"
+              ],
+              "children": [
+                {
+                  "id": "s162",
+                  "action": "core/set",
+                  "args": {
+                    "variable": "ut_report",
+                    "value": "${ut_report}ooa.data/upload_file [odd]\t${ut_e.code}\t${ut_e.message}\u001f\n"
+                  }
+                }
+              ],
+              "as": "ut_e"
+            }
+          ]
+        }
+      ],
+      "description": "ooa.data/upload_file"
+    }
+  ]
+}

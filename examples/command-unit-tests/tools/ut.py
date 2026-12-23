@@ -1,4 +1,4 @@
-"""Builder for the command unit-test agents ("Commands unit testing folder" in One CommandCenter).
+"""Builder for the command unit-test agents ("Product tests" in One CommandCenter).
 
 One agent per command group (usually one toolkit). Every command gets its own numbered Step group:
   * a Comment saying what the command does and what the case checks (so the agent doubles as a usage example);
@@ -20,7 +20,7 @@ from flowlib import Flow
 
 DATA_DIR = "C:/Users/virup/OOA Unit tests"
 STANDIN = "http://127.0.0.1:8791"
-FOLDER = "Commands unit testing folder"
+FOLDER = "Product tests"          # folders below it: folders.py
 
 
 def _safe(text: str) -> str:

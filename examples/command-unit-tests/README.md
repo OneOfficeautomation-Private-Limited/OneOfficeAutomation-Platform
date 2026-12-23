@@ -1,7 +1,7 @@
 # Command unit tests
 
 One agent per command group (usually one toolkit) that uses every command of the group and checks its results. They
-live in One CommandCenter under **Agents > Commands unit testing folder**, so Agent ToolKits shows each command's usage,
+live in One CommandCenter under **Agents > Product tests**, one folder per toolkit (`tools/folders.py`), so Agent ToolKits shows each command's usage,
 and any of them can be run to see which commands work.
 
 ## Layout
@@ -16,7 +16,9 @@ and any of them can be run to see which commands work.
 | `tools/run.py` | runs agents locally: `python -I run.py "UT String"`; prints PASS/FAIL lines |
 | `standin/standin.py` + `standin/plugins/*.py` | the local stand-in for outside services on http://127.0.0.1:8791 |
 | `standin/seed-base.json` | made-up records the stand-in starts with |
-| `agents/*.flow.json` | the generated agents (checked in to One CommandCenter) |
+| `agents/<section>/<family>/<toolkit>/` | the generated agents: `UT <toolkit>` and `UT <toolkit> - wrong input` |
+| `tools/wrong_input.py` | builds and runs the wrong-input agents: up to four tries per command, and checks that every message is for people |
+| `tools/index.py` | writes `INDEX.md`: all commands, their agent and last result |
 
 Test data: `C:/Users/virup/OOA Unit tests` (input `ut_dir`), runs in its `runs` folder. Vault values for local runs:
 `secrets.env` there (OOA_SECRET_... lines, never committed). SQL Server test database `ooa_unit_test` (login `ooa_ut`,

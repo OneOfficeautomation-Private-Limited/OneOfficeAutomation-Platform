@@ -1,9 +1,9 @@
 """UT Item Workflow: starts the sample workflow UT Workflow.process.json through One CommandCenter's workflow API (no
 toolkit command starts a workflow), reads its run back and cancels it. Needs the workflow, its form and UT API agent
-published under Commands unit testing folder/items/, and a session token in the vault."""
+published under Product tests/4 Item types/, and a session token in the vault."""
 from helpers_platform import renumber, credential_var
 
-PATH = "Commands unit testing folder/items/workflow/UT Workflow.process.json"
+PATH = "Product tests/4 Item types/workflow/UT Workflow.process.json"
 REST = "ooa.rest/request"
 
 

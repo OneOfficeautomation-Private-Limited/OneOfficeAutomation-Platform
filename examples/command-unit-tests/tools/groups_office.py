@@ -2,7 +2,7 @@
 
 _BOOK = ["open", "close", "create_", "save", "append_", "add_sheet", "copy_sheet", "delete_sheet", "delete_table",
          "rename_sheet", "switch_sheet", "hide_sheet", "unhide_sheet", "unhide_all", "get_sheet", "get_current",
-         "sheet_count", "protect", "unprotect", "get_links", "change_link", "break_links", "get_sensitivity",
+         "sheet_count", "protect", "unprotect", "add_link", "get_links", "change_link", "break_links", "get_sensitivity",
          "set_sensitivity", "insert_table", "get_table", "write_table"]
 
 

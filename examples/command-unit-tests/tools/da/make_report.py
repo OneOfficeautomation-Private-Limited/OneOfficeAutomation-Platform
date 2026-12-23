@@ -103,7 +103,7 @@ def main():
          "statements, Facilities - Utility bills, Legal - Contracts (draft), HR - Identity documents (expired = reject), "
          "Mailroom - Mixed documents (recognise and split), AP - Invoices only (strict) (unknown type = reject); "
          "plus One Inbox.",
-         "- Agents in One CommandCenter: Commands unit testing folder/UT Document Automation (25 cases, all 7 commands); "
+         "- Agents in One CommandCenter: Product tests/2 With sign-in/Document Automation/Document Automation/UT Document Automation (25 cases, all 7 commands); "
          "Document Automation tests/DA Invoice delivered and DA Invoice approved (started by Document Automation).", ""]
     p = sum(x["pass"] for x in scen)
     a = sum(x[2] for x in AGENT)

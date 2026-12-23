@@ -65,7 +65,7 @@ def add(ua):
                                                             files="$files$", printer="UT printer that does not exist"))
     with cc_case(ua, "ooa.file/get_from_command_center", "a file kept in One CommandCenter",
                  "Get file from One CommandCenter copies a file kept on its Agents page (Files) to the runner; the case "
-                 "copies Commands unit testing folder/ut-sample.txt and checks its size is above 0.") as (f, d):
-        f.act("ooa.file/get_from_command_center", desc="Copy the kept file", repository_path="Commands unit testing folder/ut-sample.txt",
+                 "copies Product tests/ut-sample.txt and checks its size is above 0.") as (f, d):
+        f.act("ooa.file/get_from_command_center", desc="Copy the kept file", repository_path="Product tests/ut-sample.txt",
               save_to=d + "/ut-sample.txt", out={"path": "p", "size": "n"})
         ua.check("gt", "$n$", 0, what="size")

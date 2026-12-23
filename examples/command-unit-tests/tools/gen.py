@@ -5,7 +5,7 @@
 
 Each group's agent = the command samples for its commands (converted by ut.add_sample) + the hand-written cases in
 cases/<group>.py (a function add(ua) that adds cases for commands the samples miss). Agents are written to
-../agents/<file>.flow.json and to the Studio workspace folder given by --workspace (for check-in).
+../agents/<section>/<family>/<toolkit>/<file>.flow.json and to the Studio workspace folder given by --workspace (for check-in).
 """
 from __future__ import annotations
 
@@ -20,6 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ut import UnitAgent, add_sample, FOLDER  # noqa: E402
 from groups import GROUPS  # noqa: E402
+from folders import check, place  # noqa: E402
+
+check(GROUPS)
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 SAMPLES = os.path.join(ROOT, "platform", "cli", "src", "test", "resources", "command-samples")
@@ -80,10 +83,11 @@ def build(gid: str, samples, commands, workspace=None):
     missing = sorted(wanted - covered)
     text = ua.to_json()
     name = g["name"] + ".flow.json"
-    os.makedirs(os.path.join(HERE, "..", "agents"), exist_ok=True)
-    open(os.path.join(HERE, "..", "agents", name), "w", encoding="utf-8").write(text)
+    where = place(gid, g["name"])
+    os.makedirs(os.path.join(HERE, "..", "agents", where), exist_ok=True)
+    open(os.path.join(HERE, "..", "agents", where, name), "w", encoding="utf-8").write(text)
     if workspace:
-        d = os.path.join(workspace, FOLDER)
+        d = os.path.join(workspace, FOLDER, where)
         os.makedirs(d, exist_ok=True)
         open(os.path.join(d, name), "w", encoding="utf-8").write(text)
     return {"group": gid, "agent": name, "cases": ua.n, "commands": len(wanted), "covered": len(wanted & covered),
