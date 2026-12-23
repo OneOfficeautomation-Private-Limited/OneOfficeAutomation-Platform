@@ -32,6 +32,7 @@ public final class StudioServer {
     private final JsonCodec json = Ooa.codec();
     private final FlowSchemaValidator schema = Ooa.schemaValidator();
     private final int port;
+    private final Drafts drafts;
     private TriggerService triggers;
     private ControlRoomLink cr;
     private final Map<String, LiveRun> live = new java.util.concurrent.ConcurrentHashMap<>();
@@ -67,6 +68,7 @@ public final class StudioServer {
         this.ws = new Workspace(workspace);
         this.workspace = ws.root;
         this.port = port;
+        this.drafts = new Drafts(ws, json);
         ws.seedIfEmpty(examples);
     }
 
@@ -85,6 +87,42 @@ public final class StudioServer {
         if (commandCenter != null) AgentsMd.remember(workspace, commandCenter);
         if (commandCenter != null ? commandCenter : AgentsMd.lastKnownOn(workspace)) AgentsMd.write(workspace);
         return this;
+    }
+
+    /** Studio in One CommandCenter's own server: the browser's sign-in there is used instead of asking again. */
+    private void adoptSignIn(HttpExchange ex) {
+        if (sameServerControlRoom == null || cr.connected()) return;
+        String token = sessionCookie(ex);
+        if (token != null) try { cr.adopt(sameServerControlRoom, token); afterSignIn(); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
+    }
+
+    /**
+     * Drafts of unsaved changes and the earlier saves (see Drafts). GET drafts lists them and says how often Studio keeps
+     * one: One CommandCenter's setting while signed in, asked each time Studio opens, else its last answer.
+     */
+    @SuppressWarnings("unchecked")
+    private void drafts(HttpExchange ex, String method, String route) throws IOException {
+        Map<String, String> q = query(ex);
+        String path = q.getOrDefault("path", "");
+        if (route.equals("drafts") && method.equals("GET")) {
+            adoptSignIn(ex);
+            if (cr.connected()) try {
+                if (cr.call("GET", "auth/me", null, true).get("studio_draft_seconds") instanceof Number n) drafts.remember(n.intValue());
+            } catch (OoaException unreachable) { /* its last answer counts */ }
+            sendJson(ex, 200, Map.of("seconds", drafts.seconds(), "drafts", drafts.list()));
+        } else if (route.equals("drafts/item") && method.equals("GET")) {
+            sendJson(ex, 200, drafts.get(path));
+        } else if (route.equals("drafts/item") && method.equals("PUT")) {
+            sendJson(ex, 200, drafts.put(path, body(ex) instanceof Map<?, ?> m ? m.get("content") : null));
+        } else if (route.equals("drafts/item") && method.equals("DELETE")) {
+            drafts.discard(path);
+            sendJson(ex, 200, Map.of("discarded", path));
+        } else if (route.equals("drafts/set-aside") && method.equals("POST")) {
+            drafts.setAside(path);
+            sendJson(ex, 200, Map.of("path", path));
+        } else if (route.equals("history") && method.equals("GET")) {
+            sendJson(ex, 200, q.containsKey("id") ? drafts.saved(path, q.get("id")) : Map.of("saves", drafts.history(path), "keep", Drafts.KEEP));
+        } else send(ex, 405, "text/plain", "Method not allowed");
     }
 
     /** Just signed in to One CommandCenter: its studio_agents_md (GET auth/me) is kept, and when on the files are written. */
@@ -282,8 +320,10 @@ public final class StudioServer {
                 if (cr.isClone(rel)) throw new OoaException("STUDIO.CLONE_READ_ONLY", rel + " is a clone, which is read-only",
                         "Check it out on the Public tab to change it, or use Copy to Private for a copy of your own.");
                 Map<String, Object> flow = (Map<String, Object>) body(ex);
+                String text = json.write(flow, true);
+                drafts.beforeSave(rel, text);
                 Path tmp = p.resolveSibling("." + p.getFileName() + ".tmp");
-                Files.writeString(tmp, json.write(flow, true));
+                Files.writeString(tmp, text);
                 Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
                 List<Map<String, Object>> problems = new ArrayList<>(validator().validate(flow));
                 problems.addAll(repositoryProblems(flow));
@@ -313,6 +353,8 @@ public final class StudioServer {
                 case "delete" -> ws.delete(path);
                 default -> throw new OoaException("STUDIO.UNKNOWN", "Unknown file operation " + route, "Update the Studio page (reload it); it is older than the server.");
             };
+            if (route.equals("files/rename") || route.equals("files/move")) drafts.moved(path, result);
+            if (route.equals("files/delete")) drafts.deleted(path, result);
             sendJson(ex, 200, Map.of("path", result));
         } else if (method.equals("GET") && route.equals("objects/catalogue")) {
             sendJson(ex, 200, Map.of("repositories", objectCatalogue()));
@@ -326,8 +368,11 @@ public final class StudioServer {
             } else if (method.equals("PUT")) {
                 Object b = body(ex);
                 String text = b instanceof Map<?, ?> m && m.get("text") instanceof String t ? t : null;
+                if (text != null && Workspace.editable(ws.resolve(rel).getFileName().toString())) drafts.beforeSave(rel, text);
                 sendJson(ex, 200, Map.of("saved", ws.writeItem(rel, text, json::parse)));
             } else send(ex, 405, "text/plain", "Method not allowed");
+        } else if (route.equals("drafts") || route.startsWith("drafts/") || route.equals("history")) {
+            drafts(ex, method, route);
         } else if (route.equals("model-connections") && method.equals("GET")) {
             // Model connections (model-connections.json); "connections" are the saved connector connections below
             Path f = ws.root.resolve("model-connections.json");
@@ -403,10 +448,7 @@ public final class StudioServer {
             Map<String, String> q = query(ex);
             if (method.equals("GET") && r.equals("status")) {
                 // Same server as Control Room: reuse the browser's Control Room sign-in instead of asking again.
-                if (sameServerControlRoom != null && !cr.connected()) {
-                    String token = sessionCookie(ex);
-                    if (token != null) try { cr.adopt(sameServerControlRoom, token); afterSignIn(); } catch (OoaException ignored) { /* signed out, or a password change is pending */ }
-                }
+                adoptSignIn(ex);
                 Map<String, Object> st = new LinkedHashMap<>(cr.status());
                 st.put("sameServer", sameServerControlRoom != null);
                 sendJson(ex, 200, st);
@@ -442,7 +484,14 @@ public final class StudioServer {
             else if (method.equals("GET") && r.equals("files")) sendJson(ex, 200, Map.of("files", cr.repoFiles()));
             else if (method.equals("POST") && r.equals("clone")) sendJson(ex, 200, cr.cloneBot((String) ((Map<String, Object>) body(ex)).get("path"), json));
             else if (method.equals("POST") && r.equals("copy")) { Map<String, Object> b = (Map<String, Object>) body(ex); sendJson(ex, 200, cr.copyToPrivate((String) b.get("path"), (String) b.get("to"), json)); }
-            else if (method.equals("POST") && r.equals("revert")) sendJson(ex, 200, cr.revert((String) ((Map<String, Object>) body(ex)).get("local"), json));
+            else if (method.equals("POST") && r.equals("revert")) {
+                // the copy as it was stays under Earlier saves; unsaved changes to it are thrown away with the rest
+                String local = (String) ((Map<String, Object>) body(ex)).get("local");
+                drafts.beforeSave(local, "");
+                Map<String, Object> done = cr.revert(local, json);
+                drafts.discard(local);
+                sendJson(ex, 200, done);
+            }
             else if (method.equals("POST") && r.equals("undo-checkout")) { cr.undoCheckout((String) ((Map<String, Object>) body(ex)).get("path")); sendJson(ex, 200, Map.of("ok", true)); }
             else send(ex, 404, "text/plain", "Unknown API route");
         } else if (method.equals("POST") && route.equals("runs")) {

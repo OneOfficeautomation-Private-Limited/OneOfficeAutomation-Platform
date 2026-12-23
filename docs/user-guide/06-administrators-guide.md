@@ -560,6 +560,11 @@ The agent repository is the **Public** tab of **Build > Agents**; builders use i
   nothing. Studio reads the setting when it signs in to One CommandCenter (and at once when it runs inside One
   CommandCenter, with `ooa server`); on its own it uses the answer of its last sign-in. A builder can also start
   Studio with `ooa studio --no-agents-md`.
+- **Keep a draft of unsaved changes after** (Settings > Agents and repository > Studio; 5 seconds by default, 0 to
+  600): OneAgentStudio keeps a draft of unsaved work on the builder's own computer this long after a change, and offers
+  it when the item is opened again. **0** switches drafts off; the last 20 saves of each item are kept in any case.
+  Drafts are not encrypted, like the agents in the workspace, so switch them off only where unsaved work may not be
+  written to disk. Studio reads the setting each time it opens.
 
 ### Policies: code analysis and AI guardrails
 
@@ -724,7 +729,7 @@ from another environment: it lists the changes first, and never imports this ins
 | **Agents and repository** | Rules | **Approval before production**, **Block programs and scripts in uploads**, **Promote agents only to** (section 10) |
 | | Git copy | Section 10 |
 | | Files | **Shared folder for repository files**, for several nodes (for example `\\fileserver\ooa\repo-files`) |
-| | Studio | **AGENTS.md for coding assistants** (section 10) |
+| | Studio | **AGENTS.md for coding assistants** and **Keep a draft of unsaved changes after** (section 10) |
 | **Document Automation** | DocFlow service | **Start with One CommandCenter** (on by default: DocFlow installed on this server starts and stops with One CommandCenter), **DocFlow address** (empty: `http://127.0.0.1:8085`) and **Service token** (a vault reference). See [Document Automation](../DOCUMENT_AUTOMATION.md) |
 | **AI assistants** | Studio assistant | **Model**, **Models people may choose**, **Creativity**, **Longest answer**, **Answer language**, **Company instructions**, **Prompt skills it may use**, **People may add their own instructions**. Used while Studio is signed in to One CommandCenter. See [AI in agents](13-ai-in-agents.md#9-the-studio-assistant) |
 | | One Chat | **Engine** (**Built in**, or the separate **OneChat service** with its address and service token, and a line showing whether it works with this release), the same, plus **How chat understands requests**, **A different mode for some roles**, **Tools and permissions** (Always, Ask first or Never for reading runs, running agents, and administration look-ups, changes and high-impact changes; administration is Never at first), **Runner or runner pool id** and **Who approves high-impact (R3) requests**. See [One Chat](16-one-chat.md#6-for-administrators-set-one-chat-up). People adjust their model, language and own instructions in **My account › AI assistants** |

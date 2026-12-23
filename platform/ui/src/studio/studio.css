@@ -698,6 +698,12 @@ body.st-printing-doc .st-print-doc { display: block; color: #000; background: #f
 .st-simple-toggle { font: inherit; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); cursor: pointer; }
 .st-simple-toggle.is-on { background: var(--ui-accent); border-color: var(--ui-accent); color: #fff; }
 .st-simple-toggle:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.st-ai-note.st-draft-note { flex-wrap: wrap; background: var(--ui-offer-bg); color: var(--ui-text); }
+.st-draft-note > span span { flex: none; }
+.st-draft-note:has(> span:only-child) { margin-bottom: 8px; }   /* the strip above the Agents list */
+.st-text-diff { margin: 0; padding: 10px 12px; max-height: 420px; overflow: auto; border: 1px solid var(--ui-border); border-radius: 6px; font-size: 12px; line-height: 1.5; }
+.st-text-diff .is-removed { background: var(--ui-error-bg); color: var(--ui-error-text); }
+.st-text-diff .is-added { background: var(--ui-ok-bg); color: var(--ui-ok-text); }
 .st-ai-note.st-clone-note { flex-wrap: wrap; background: var(--ui-offer-bg); color: var(--ui-text); }
 .st-prop-about { margin: 0; padding: 8px 12px 10px; color: var(--ui-text); font-size: 13px; line-height: 1.45; border-bottom: 1px solid var(--ui-border); background: var(--ui-soft); }
 .st-action .st-alt-name { display: block; color: var(--ui-text-2); font-size: 12px; }
@@ -1184,6 +1190,9 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 /* ---- Item 2: rename from the name at the top left, the file's state beside it, a tab menu (21 Nov 2026) ---- */
 .st-crumb-edit { border: 0; background: transparent; color: var(--ui-frame-text-2); cursor: pointer; padding: 2px 4px; border-radius: 4px; display: inline-flex; align-items: center; }
 .st-crumb-edit:hover, .st-crumb-edit:focus-visible { color: var(--ui-frame-text); background: rgba(255, 255, 255, .12); outline: none; }
+/* inside the console the name sits on the light page, not on the dark bar */
+.st-embedded .st-crumb-edit { color: var(--ui-text-2); }
+.st-embedded .st-crumb-edit:hover, .st-embedded .st-crumb-edit:focus-visible { color: var(--ui-accent-text); background: var(--ui-selected); }
 .st-crumb-state { margin-left: 6px; font-size: 11px; font-weight: 600; border-radius: 9px; padding: 1px 8px; background: #fff6db; color: #7a4b00; }
 .st-tab { position: relative; }
 .st-tab-menu-anchor { position: absolute; left: 8px; bottom: 0; width: 1px; height: 1px; }

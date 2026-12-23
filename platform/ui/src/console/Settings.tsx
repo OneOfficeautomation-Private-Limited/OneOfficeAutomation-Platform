@@ -216,7 +216,8 @@ const SECTIONS: Section[] = [
     { title: "Files", settings: [
       { key: "repo_files_folder", label: "Shared folder for repository files", hint: "For several nodes. Empty: the data folder.", kind: "text" }] },
     { title: "Studio", settings: [
-      { key: "studio_agents_md", label: "AGENTS.md for coding assistants", hint: "Studio writes AGENTS.md and CLAUDE.md into a workspace that has none. It never changes or removes them.", kind: "check" }] },
+      { key: "studio_agents_md", label: "AGENTS.md for coding assistants", hint: "Studio writes AGENTS.md and CLAUDE.md into a workspace that has none. It never changes or removes them.", kind: "check" },
+      { key: "studio_draft_seconds", label: "Keep a draft of unsaved changes after", hint: "On the developer's own computer. 0 = no drafts.", unit: "seconds", kind: "number", min: 0, max: 600 }] },
   ] },
   // S2 (20 Nov 2026), layout A from the design plan: one section, a tab per assistant, each with its own Save
   { id: "mcp", title: "AI assistants", mark: "AI", colour: "#6d28d9", about: "Studio's assistant, One Chat and outside assistants (MCP). You set the company rules here; each person adjusts within them under My account › AI assistants.", groups: [], tabs: [

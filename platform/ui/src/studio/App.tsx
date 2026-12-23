@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type CrStatus, StudioApi, type AgentSummary, type Blueprint, type Breakpoint, type DebugCommand, type DebugState, type ModelConnections, type Flow, type FlowStep, type NewItemKind, type PackageManifest, type Problem, type RepoState, type RunOptions, type RunWindowSize, type StudioInfo, type WhatsNewEntry, type WorkspaceNode, errorText, runErrorText,
 } from "../api/client";
@@ -20,6 +20,9 @@ import { CommandMenu, type StudioView } from "./CommandMenu";
 import { ActionsPanel, AgentView, SHOW_PROBLEMS_EVENT, type StepsClipboard } from "./Editor";
 import { StatusBar } from "./StatusBar";
 import { UpdateNotice } from "./UpdateNotice";
+import { useDrafts } from "./useDrafts";
+import { DraftOffer, DraftsStrip, EarlierSaves, EarlierSavesButton, whenText } from "./DraftViews";
+import { setLeaveGuard } from "../shell/leaveGuard";
 import { addStep, innerLists, insertAt, insertOrAdd, locateAny, newStep, pasteSteps, spotFor, swapSubflow, type Clip, type Part, type Place } from "./flowEdit";
 import { SnippetsPanel } from "./Snippets";
 import { isFinished, type LiveRun } from "./RunPanel";
@@ -177,11 +180,24 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       return t.kind === "item" ? { ...t, path, name: displayName({ name: path.split("/").pop()!, path, type: t.itemType }) } : { ...t, path };
     }));
     setActive((a) => a === null ? a : map(a));
+    drafts.moved(map);
   };
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const patch = (path: string, change: (t: AgentTab) => AgentTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "agent" ? change(t) : t));
   const patchItem = (path: string, change: (t: ItemTab) => ItemTab) => setTabs((all) => all.map((t) => t.path === path && t.kind === "item" ? change(t) : t));
+
+  // ---- item 2 (23 Dec 2026): work is never lost: drafts of unsaved changes, and the last saves of each item ----
+  const draftTabs = useMemo(() => tabs.map((t) => ({ path: t.path, content: t.kind === "agent" ? t.flow : t.text, dirty: isDirty(t) })), [tabs]);
+  const drafts = useDrafts(api, draftTabs, { connected: cr.connected,
+    onFail: (e) => setError("Drafts of your unsaved changes cannot be kept, so save your work often. " + errorText(e)),
+    onSetAside: (d) => setNotice("You went on editing, so the unsaved changes from " + whenText(d.at) + " are now under Earlier saves.") });
+  const [earlier, setEarlier] = useState<string | null>(null);   // the item whose earlier saves are shown
+  /** Puts kept content in the editor as one change: not saved yet, and Undo goes back. */
+  const putBack = (path: string, content: Flow | string) => {
+    if (typeof content === "string") patchItem(path, (t) => ({ ...t, text: content, past: [...t.past, t.text].slice(-MAX_UNDO), future: [] }));
+    else patch(path, (t) => ({ ...t, flow: content, past: [...t.past, t.flow].slice(-MAX_UNDO), future: [], list: null, selected: content.steps[0] ? [content.steps[0].id] : [] }));
+  };
 
   // ---- Phase 1.10: the items open when Studio was left come back at the next start (Studio on its own: in the console,
   // its Agents page starts on its list). They are read-only until the toolkits are loaded and each agent's check is back.
@@ -290,6 +306,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     if (tab.kind === "item") {
       try {
         await api.saveItem(path, tab.text);
+        drafts.saved(path, tab.text);
         patchItem(path, (t) => ({ ...t, saved: tab.text }));
         setNotice(`Saved ${tab.name}.`);
         return true;
@@ -299,6 +316,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       // item F: references are saved as $name$ (the runner reads the earlier $name and ${name} too)
       const flow = upgradeRefs(tab.flow);
       const r = await api.saveBot(path, flow);
+      drafts.saved(path, tab.flow);
       patch(path, (t) => ({ ...t, flow: t.flow === tab.flow ? flow : t.flow, saved: JSON.stringify(flow), problems: r.problems ?? [], checked: true }));
       setNotice(r.problems?.length ? `Saved ${tab.name}, with ${r.problems.length} problem${r.problems.length > 1 ? "s" : ""} to check.` : `Saved ${tab.name}.`);
       return true;
@@ -377,6 +395,17 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [anyDirty]);
+
+  // inside the console, its menu, Back, Public and Sign out ask about unsaved changes first (shell/leaveGuard.ts)
+  const guard = useRef({ save, drafts });
+  guard.current = { save, drafts };
+  useEffect(() => !embedded ? undefined : setLeaveGuard({
+    unsaved: () => tabsRef.current.filter(isDirty).map((t) => t.name),
+    save: async () => {
+      for (const t of tabsRef.current.filter(isDirty)) if (!(await guard.current.save(t.path))) return false;
+      return true;
+    },
+    keep: () => guard.current.drafts.flush(), keepsDrafts: () => guard.current.drafts.seconds > 0 }), []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = async (n: WorkspaceNode, then?: { trail?: Trail[]; select?: string }) => {
     if (n.type !== "bot" && !EDITABLE.includes(n.type)) return;
@@ -749,6 +778,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           {/* item 2 (21 Nov 2026): rename, describe or move the open item from its name */}
           {current && <button type="button" className="st-crumb-edit" aria-label={"Rename " + current.name} title="File properties: name, description, folder"
             onClick={() => setPropsFor(current.path)}><Icon name="textAa" size={13} /></button>}
+          {current && <EarlierSavesButton name={current.name} onOpen={() => setEarlier(current.path)} />}
           {current && repoStates[current.path] && <span className="st-crumb-state" title={FILE_STATUS[repoStates[current.path].status]?.[1]}>{FILE_STATUS[repoStates[current.path].status]?.[0]}</span>}
           {current?.kind === "agent" && (() => {
             const callers = agents.filter((a) => a.path !== current.path && current.flow.id && (a.runs ?? []).includes(current.flow.id));
@@ -817,7 +847,8 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       {notice && !error && <Notice text={notice} onClose={() => setNotice(null)} />}
       <MinorNotices />
       {/* S1: the runner's update waits until OneAgentStudio on its own is closed */}
-      {!embedded && <UpdateNotice api={api} waitingAtStart={!!info?.update_waiting} unsaved={tabs.filter(isDirty).map((t) => t.name)} />}
+      {!embedded && <UpdateNotice api={api} waitingAtStart={!!info?.update_waiting} unsaved={tabs.filter(isDirty).map((t) => t.name)}
+        keepDrafts={drafts.seconds > 0 ? drafts.flush : undefined} />}
 
       <Wrap><div className={embedded ? "st-body st-embedded-body" : "st-body"}>
         {!embedded && <CommandMenu view={current ? null : view} editing={!!current} controlRoom={consoleAt} onView={(v) => { setView(v); setActive(null); }} />}
@@ -855,6 +886,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
                     items={[
                       { key: "rename", label: "Rename…", onSelect: () => setPropsFor(t.path) },
                       { key: "props", label: "File properties…", onSelect: () => setPropsFor(t.path) },
+                      { key: "earlier", label: "Earlier saves…", onSelect: () => setEarlier(t.path) },
                       { key: "show", label: "Show in the Agents list", onSelect: () => { showInList(api, t.path); setActive(null); } },
                       { key: "close", label: "Close", separatorBefore: true, onSelect: () => close(t.path) },
                       { key: "others", label: "Close others", onSelect: () => tabs.filter((x) => x.path !== t.path).forEach((x) => close(x.path)) },
@@ -870,6 +902,12 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
           )}
           {current?.loading && <div className="st-loading-bar" role="status">
             <span className="st-loading-line" aria-hidden="true" />Loading… {current.name} is read-only until its toolkits and checks are ready.</div>}
+          {current && drafts.offers[current.path] && (() => {
+            const saved = current.kind === "agent" ? JSON.parse(current.saved) as Flow : current.saved, path = current.path, d = drafts.offers[path];
+            return <DraftOffer key={"draft:" + path} api={api} draft={d} name={current.name} current={saved} packages={packages} disabled={locked} onError={fail}
+              onRestore={async () => { putBack(path, await drafts.restore(path)); setNotice("Your changes from " + whenText(d.at) + " are back. Save to keep them."); }}
+              onDiscard={() => drafts.discard(path)} />; })()}
+          {!current && <DraftsStrip drafts={Object.values(drafts.offers)} onOpen={openPath} />}
           {agent && isAiAgent(agent.flow) && !asSteps.includes(agent.path)
             ? <AiAgentEditor key={agent.path} api={api} flow={agent.flow} onEdit={(f) => edit(f)} agents={agents} connections={connections}
                 onNewConnection={() => setWizard(true)} run={agent.run} onTry={(request) => go(agent.path, { request }, false)}
@@ -931,7 +969,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
       </Dialog>}
       {reverting && <Dialog open onClose={() => setReverting(null)} title={"Revert edits to " + reverting + "?"} width={480}
         footer={<><Button kind="secondary" onClick={() => setReverting(null)}>Cancel</Button><Button kind="danger" onClick={() => revert(reverting)}>Revert edits</Button></>}>
-        <p>Your changes since you checked it out are thrown away, and the private copy goes back to the checked-out version. This cannot be undone.</p>
+        <p>The private copy goes back to the checked-out version. The copy as you last saved it stays under Earlier saves; changes you have not saved are lost.</p>
       </Dialog>}
       <NewFolderDialog parent={newFolderIn} onClose={() => setNewFolderIn(null)}
         onCreate={async (name) => { await api.createFolder(newFolderIn ?? "", name); await reloadTree(); setNewFolderIn(null); }} />
@@ -953,6 +991,7 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
         const remove = async () => {
           try {
             for (const d of deleting) await api.remove(d.path);
+            drafts.removed((p) => deleting.some((d) => p === d.path || p.startsWith(d.path + "/")));
             setTabs((all) => all.filter((t) => !inside(t)));
             if (active && tabs.some((t) => t.path === active && inside(t))) setActive(null);
             setNotice("Moved " + what + " to the workspace trash.");
@@ -968,6 +1007,12 @@ export function App({ api: given, embedded }: { api?: StudioApi; embedded?: Embe
             {unsaved.length > 0 && <p className="st-error">{unsaved.map((t) => t.name).join(", ")} {unsaved.length > 1 ? "have" : "has"} unsaved changes, which will be lost.</p>}
           </Dialog>
         );
+      })()}
+
+      {earlier && (() => {
+        const t = tabs.find((x) => x.path === earlier);
+        return t ? <EarlierSaves api={api} path={t.path} name={t.name} current={t.kind === "agent" ? t.flow : t.text} packages={packages} locked={lockedWhy(t)} onClose={() => setEarlier(null)}
+          onRestore={(content, from) => { putBack(t.path, content); setEarlier(null); setNotice("The save from " + from + " is back in the editor. Save to keep it, or Undo to go back."); }} /> : null;
       })()}
 
       {closingTab && (

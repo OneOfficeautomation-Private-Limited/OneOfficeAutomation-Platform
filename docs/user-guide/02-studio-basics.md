@@ -320,8 +320,25 @@ example "Delete 3 items".
 > restore button: to get an item back, open the workspace folder (right-click the top **Workspace** row >
 > **Open in File Explorer**) and move it out of `.trash` yourself.
 
-> **Tip:** Studio warns you before you leave the page with unsaved changes, and asks "Discard unsaved changes to the
-> open agent?" when you open another agent.
+### 6.1 Your work is kept, even when you did not save
+
+- **Leaving with unsaved changes.** The menu, the browser's Back button, **Public**, **Sign out** and **Change
+  password** ask first: **Save and leave**, **Leave without saving** or **Stay**. Closing the browser tab shows the
+  browser's own question.
+- **Drafts.** A few seconds after each change, Studio keeps a draft of it on this computer. The saved item does not
+  change. If the browser or the computer stops, or you left without saving, the item shows **Unsaved changes from
+  14:32** when you open it again, and the Agents page names it:
+  - **Restore** puts the changes back in the editor as one step. Save to keep them, or **Undo** to go back.
+  - **Compare** shows what differs from the saved item.
+  - **Discard** throws the changes away, after a question.
+  - When you just go on editing, the older changes move to **Earlier saves**; they are not written over.
+- **A draft goes** when you save the item, undo back to what was saved, or close the item with **Don't save**.
+- **Earlier saves.** Each save keeps the version before it, up to the last 20 of each item, on this computer. Click the
+  clock beside the item's name, or right-click its tab > **Earlier saves…**, then **Compare** or **Restore**. For
+  versions the whole team can see, check the item in and use **Versions** on the **Public** tab.
+
+Drafts and earlier saves stay in the hidden `.ooa` folder of your workspace; they are never checked in. Like the
+workspace itself, they are not encrypted. An administrator sets how soon a draft is kept, or switches drafts off.
 
 ## 7. Upload and download files
 
@@ -457,6 +474,8 @@ repository's version (**Versions** on the **Public** tab).
 | "Open or create an agent first (Explorer tab)." | You clicked an action with no agent open. Open or create one. |
 | "Select a file or folder to rename." | Select an item in the Explorer first; the top **Workspace** row cannot be renamed. |
 | An upload fails with "Uploads are limited to 50 MB per file" | Split or compress the file, or keep it on a shared drive and use its full path. |
+| "Drafts of your unsaved changes cannot be kept" | Studio could not write to the workspace folder, for example because the disk is full. Save often, and free some space. |
+| You saved over something you still need | Click the clock beside the item's name and restore an earlier save (section 6.1). |
 | A deleted item is needed again | Look in the workspace's `.trash` folder (see section 6). |
 
 ## Related guides

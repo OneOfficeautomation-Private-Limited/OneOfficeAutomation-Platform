@@ -237,6 +237,11 @@ export type ChangeOutline = {
 export type CheckIn = { path: string; version: number; local: string; production: boolean; production_request?: unknown };
 
 /** update_waiting (S1): this computer's runner has an update ready that waits until OneAgentStudio is closed. */
+/** Unsaved changes kept from before: the item, when, and whether its saved file changed since (item 2, 23 Dec 2026). */
+export type DraftInfo = { path: string; at: string; changed?: boolean };
+/** One of the last saves of an item on this computer; draft: unsaved changes that were set aside. */
+export type EarlierSave = { id: string; at: string; size: number; draft?: boolean };
+
 export type StudioInfo = { product: string; edition: string; workspace: string; controlRoom: string | null; update_waiting?: boolean };
 
 /** The kinds of item that "Create" makes, as the Studio API names them. */
@@ -281,6 +286,15 @@ export class StudioApi {
   async bot(path: string) { return (await this.call<{ flow: Flow }>("GET", "bot?path=" + encodeURIComponent(path))).flow; }
   /** Saves an agent; the server checks it and returns what it found (an empty list when nothing is wrong). */
   async saveBot(path: string, flow: Flow) { return this.call<{ saved: string; problems: Problem[] }>("PUT", "bot?path=" + encodeURIComponent(path), flow); }
+  /** Drafts of unsaved changes: how often to keep one (0: off) and those waiting from before. */
+  drafts() { return this.call<{ seconds: number; drafts: DraftInfo[] }>("GET", "drafts"); }
+  draft(path: string) { return this.call<DraftInfo & { content: Flow | string }>("GET", "drafts/item?path=" + encodeURIComponent(path)); }
+  saveDraft(path: string, content: Flow | string) { return this.call<{ path: string; at: string }>("PUT", "drafts/item?path=" + encodeURIComponent(path), { content }); }
+  discardDraft(path: string) { return this.call<unknown>("DELETE", "drafts/item?path=" + encodeURIComponent(path)); }
+  /** Moves a draft to the earlier saves, before new changes to the item would replace it. */
+  setDraftAside(path: string) { return this.call<unknown>("POST", "drafts/set-aside?path=" + encodeURIComponent(path)); }
+  earlierSaves(path: string) { return this.call<{ saves: EarlierSave[]; keep: number }>("GET", "history?path=" + encodeURIComponent(path)); }
+  async earlierSave(path: string, id: string) { return (await this.call<{ content: Flow | string }>("GET", "history?path=" + encodeURIComponent(path) + "&id=" + encodeURIComponent(id))).content; }
   /** Runs the flow as it is in the editor (saved or not), on this computer. */
   async startRun(flow: Flow, inputs: Record<string, unknown>, options: RunOptions = {}) {
     return (await this.call<{ run_id: string }>("POST", "runs", { flow, inputs, ...options })).run_id;

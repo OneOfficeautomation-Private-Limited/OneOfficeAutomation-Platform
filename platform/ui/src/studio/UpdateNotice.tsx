@@ -7,8 +7,8 @@ import { Button } from "../components";
  * from the Start menu) is closed, because the update replaces Studio's program files too. Known from the info Studio
  * loads at start, then asked again every minute; Studio never closes by itself. Update now asks first when agents have unsaved changes, then closes Studio.
  */
-export function UpdateNotice({ api, unsaved, waitingAtStart = false, every = 60_000 }:
-  { api: StudioApi; unsaved: string[]; /** update_waiting of the info Studio loaded at start (asked once only) */ waitingAtStart?: boolean; every?: number }) {
+export function UpdateNotice({ api, unsaved, keepDrafts, waitingAtStart = false, every = 60_000 }:
+  { api: StudioApi; unsaved: string[]; /** writes drafts of the unsaved changes; none when drafts are off */ keepDrafts?: () => Promise<unknown>; /** update_waiting of the info Studio loaded at start (asked once only) */ waitingAtStart?: boolean; every?: number }) {
   const [waiting, setWaiting] = useState(waitingAtStart);
   useEffect(() => { if (waitingAtStart) setWaiting(true); }, [waitingAtStart]);
   const [closed, setClosed] = useState(false);
@@ -22,8 +22,8 @@ export function UpdateNotice({ api, unsaved, waitingAtStart = false, every = 60_
   if (closed) return <p className="st-alert" role="note">OneAgentStudio is closed for the update. Reopen it from the Start menu in a minute.</p>;
   if (!waiting) return null;
   const updateNow = () => {
-    if (unsaved.length && !window.confirm("Unsaved changes in " + unsaved.join(", ") + " will be lost. Close OneAgentStudio for the update anyway?")) return;
-    api.close().then(() => setClosed(true), (e) => setError(e instanceof Error ? e.message : String(e)));
+    if (unsaved.length && !window.confirm("Unsaved changes in " + unsaved.join(", ") + (keepDrafts ? " are kept as drafts." : " will be lost.") + " Close OneAgentStudio for the update anyway?")) return;
+    (keepDrafts?.() ?? Promise.resolve()).then(() => api.close()).then(() => setClosed(true), (e) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
     <div className="st-alert" role="alert">
