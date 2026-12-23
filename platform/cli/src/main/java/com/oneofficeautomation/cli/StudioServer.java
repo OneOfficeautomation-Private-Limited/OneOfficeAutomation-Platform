@@ -362,12 +362,12 @@ public final class StudioServer {
                 case "bot" -> ws.createBot(String.valueOf(b.getOrDefault("parent", "")), String.valueOf(b.get("name")),
                         String.valueOf(b.getOrDefault("kind", "TaskBot")), v -> json.write(v, true));
                 case "item" -> ws.createItem(String.valueOf(b.getOrDefault("parent", "")), String.valueOf(b.get("name")), String.valueOf(b.get("type")), v -> json.write(v, true));
-                case "rename" -> ws.rename(path, String.valueOf(b.get("name")));
-                case "move" -> ws.move(path, String.valueOf(b.getOrDefault("to", "")));
-                case "delete" -> ws.delete(path);
+                case "rename" -> triggers.unwatched(path, () -> ws.rename(path, String.valueOf(b.get("name"))));
+                case "move" -> triggers.unwatched(path, () -> ws.move(path, String.valueOf(b.getOrDefault("to", ""))));
+                case "delete" -> triggers.unwatched(path, () -> ws.delete(path));
                 default -> throw new OoaException("STUDIO.UNKNOWN", "Unknown file operation " + route, "Update the Studio page (reload it); it is older than the server.");
             };
-            if (route.equals("files/rename") || route.equals("files/move")) drafts.moved(path, result);
+            if (route.equals("files/rename") || route.equals("files/move")) { drafts.moved(path, result); triggers.moved(path, result); }
             if (route.equals("files/delete")) drafts.deleted(path, result);
             sendJson(ex, 200, Map.of("path", result));
         } else if (method.equals("GET") && route.equals("objects/catalogue")) {
@@ -768,8 +768,12 @@ public final class StudioServer {
         } else if (method.equals("PUT") && route.equals("triggers")) {
             Object b = body(ex);
             if (!(b instanceof List)) throw new OoaException("TRIGGER.INVALID", "Send a list of triggers", "Reload the page and save the triggers again.");
-            triggers.save((List<Object>) b);
-            sendJson(ex, 200, Map.of("triggers", triggers.list()));
+            sendJson(ex, 200, Map.of("triggers", triggers.change(l -> l.replace((List<?>) b))));
+        } else if (method.equals("PUT") && route.matches("triggers/[A-Za-z0-9_-]{1,40}")) {
+            if (!(body(ex) instanceof Map<?, ?> t)) throw new OoaException("TRIGGER.INVALID", "Send one trigger", "Reload the page and save the trigger again.");
+            sendJson(ex, 200, Map.of("triggers", triggers.change(l -> l.put(route.substring(9), t))));
+        } else if (method.equals("DELETE") && route.matches("triggers/[A-Za-z0-9_-]{1,40}")) {
+            sendJson(ex, 200, Map.of("triggers", triggers.change(l -> l.remove(route.substring(9)))));
         } else if (method.equals("POST") && route.matches("triggers/[A-Za-z0-9_-]{1,40}/run")) {
             RunResult r = triggers.runNow(route.split("/")[1]);
             sendJson(ex, 200, Map.of("result", r.toMap()));

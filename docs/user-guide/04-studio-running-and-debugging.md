@@ -305,6 +305,18 @@ Workspace triggers start the open agent automatically while Studio is running, f
 3. Click **Add trigger**.
 4. Each trigger's **⋯** menu has **Run now** (test it), **Switch off** / **Switch on** and **Delete…** (asks first).
 
+**When a trigger cannot work.** If its agent or folder is gone, the trigger stays in the list, does not start anything,
+and says why. The other triggers go on. It works again by itself, within about 20 seconds, when the agent or folder is
+back.
+
+- Rename or move an agent or folder in Studio, and its triggers follow.
+- Before you delete an agent or folder, Studio lists the triggers that start it.
+- If the agent of a trigger is gone, open any other agent: under **Triggers of other agents that do not work**, its **⋯**
+  menu has **Start this agent instead** and **Delete…**.
+
+The triggers are kept in `triggers.json` in the workspace. If someone edits that file by hand and it cannot be read,
+Studio keeps a copy named `triggers-unreadable-….json` before it writes a new one.
+
 ### Triggers in the Actions panel
 
 The triggers that can start an agent are listed beside its actions: the **Actions** panel on the left has a
