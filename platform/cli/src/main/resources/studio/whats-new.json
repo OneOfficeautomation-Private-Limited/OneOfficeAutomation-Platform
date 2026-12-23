@@ -7,6 +7,12 @@
   },
   {
     "date": "2026-12-23",
+    "title": "Replacing a live version needs the right to",
+    "text": "At check-in, only people who may put versions in production can replace a live version. Others add their version, and one of them makes it live. An agent without a live version still goes live by itself.",
+    "doc": "user-guide/01-getting-started"
+  },
+  {
+    "date": "2026-12-23",
     "title": "Your work is kept",
     "text": "Studio asks before you leave with unsaved changes, keeps a draft a few seconds after each change, and keeps the last 20 saves of each item: click the clock beside its name.",
     "doc": "user-guide/02-studio-basics"

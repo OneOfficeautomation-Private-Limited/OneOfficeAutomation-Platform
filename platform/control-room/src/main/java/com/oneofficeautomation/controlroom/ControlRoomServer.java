@@ -1120,7 +1120,7 @@ public final class ControlRoomServer {
                     Map<String, Object> b = map(body(ex));
                     // base_version (RU-061, optional): the version the copy was made from; a newer one refuses the check-in
                     Integer base = b.get("base_version") instanceof Number n ? n.intValue() : null;
-                    sendJson(ex, 200, cr.checkin(u, (String) b.get("path"), map(b.get("flow")), (String) b.get("comment"), !Boolean.FALSE.equals(b.get("production")), base, ip));
+                    sendJson(ex, 200, cr.checkin(u, (String) b.get("path"), map(b.get("flow")), (String) b.get("comment"), Boolean.TRUE.equals(b.get("production")), base, ip));
                 } else if (m.equals("POST") && route.equals("repo/production")) {
                     Map<String, Object> b = map(body(ex));
                     sendJson(ex, 200, cr.setOrRequestProduction(u, (String) b.get("path"), ((Number) b.get("version")).intValue(), (String) b.get("comment"), ip));

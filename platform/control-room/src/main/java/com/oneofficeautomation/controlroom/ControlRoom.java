@@ -704,6 +704,7 @@ public final class ControlRoom {
             }
         }
         m.put("permissions", permissionsOf(u));
+        m.put("may_replace_live", approvalOn() || can(u, "repo.production"));   // Studio offers "Make this the live version" by it
         m.put("roles", rolesOf(u.username(), u.role()));
         if (tenant != null) {
             m.put("tenant", tenant);
@@ -1141,11 +1142,27 @@ public final class ControlRoom {
         return storeVersion(by, path, flow, comment, asProduction, checkedOut, null, ip);
     }
 
+    /** Whether a version goes live only after someone else approves it (governance's Approval before production). */
+    boolean approvalOn() { return modules != null && modules.productionGate != null && modules.productionGate.required(); }
+
+    /**
+     * Replacing a live version needs the go-live right, at check-in and import as under Versions. An agent without a
+     * live version may get its first one from whoever may check it in, or nothing could run it. With approval on, the
+     * version waits for a decision instead, so nothing is asked here.
+     */
+    public void requireReplaceLive(User by, String path) {
+        if (approvalOn() || can(by, "repo.production")) return;
+        Map<String, Object> b = db.one("SELECT production_version FROM bots WHERE path = ?", path);
+        if (b != null && b.get("production_version") != null)
+            throw new OoaException("CR.FORBIDDEN", "You do not have permission to replace the live version of " + path,
+                    "Add the version without making it live. Someone with the right to put versions in production can then make it live under Versions.");
+    }
+
     /** As above; a base version, when given, must still be the latest (RU-061). */
     public Map<String, Object> storeVersion(User by, String path, Map<String, Object> flow, String comment, boolean asProduction, boolean checkedOut, Integer baseVersion, String ip) {
         // with approval before production, "as production" becomes a request that someone else approves
         ModuleContext.ProductionGate gate = modules == null ? null : modules.productionGate;
-        boolean askApproval = asProduction && gate != null && gate.required(), makeProduction = asProduction && !askApproval;
+        boolean askApproval = asProduction && approvalOn(), makeProduction = asProduction && !askApproval;
         Map<String, Object> stored = storeVersionNow(by, path, flow, comment, makeProduction, checkedOut, baseVersion, ip);
         if (!askApproval) return stored;
         Map<String, Object> out = new LinkedHashMap<>(stored);
@@ -1163,6 +1180,7 @@ public final class ControlRoom {
         folders.require(by, path, "edit", "check in agents");
         if (makeProduction) folders.require(by, path, "manage", "set live production versions");
         folders.requireNewName(path);
+        if (makeProduction) requireReplaceLive(by, path);
         // Workflows and forms are checked in like agents (versions, check-out, live production version) but validated differently.
         boolean workflow = FlowFiles.isWorkflow(path), form = FlowFiles.isForm(path);
         List<Map<String, Object>> problems = problemsOf(path, flow);

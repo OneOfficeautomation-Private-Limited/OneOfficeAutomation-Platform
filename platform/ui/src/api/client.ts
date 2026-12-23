@@ -212,7 +212,7 @@ export type ModelConnections = { default: string; connections: ModelConnection[]
 export type OutsideToolEntry = { name: string; kind: string; folder: string | null; description?: string | null; enabled: boolean };
 
 /** One CommandCenter link: signed in or not, and when Studio and One CommandCenter run together, the browser's own sign-in. */
-export type CrStatus = { connected: boolean; url?: string | null; user?: { username: string } | null; sameServer?: boolean };
+export type CrStatus = { connected: boolean; url?: string | null; user?: { username: string; /** False: this person may not replace a live version (and no approval is asked for instead). */ may_replace_live?: boolean } | null; sameServer?: boolean };
 /** An agent in One CommandCenter agent repository (the public one): its latest version, and who has it checked out. */
 /** The repository's facts for a list's columns (the Public list): labels, code analysis, platform, size, who changed it last. */
 export type RepoFacts = { labels?: { label: string; version: number }[]; analysis?: { errors: number; warnings: number }; platform?: "Windows" | "Any";

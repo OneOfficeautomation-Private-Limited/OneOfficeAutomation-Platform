@@ -324,7 +324,8 @@ You will build an agent that takes a name and writes a greeting to the run log, 
    **Check in**. Studio reports "Checked in ... as version 1; it is now the live version."
 
 Without the tick, a check-in stores a new version only and the live version stays as it was (an agent's first version
-is always live). With the tick, the new version becomes the **live production version** straight away, unless your
+is always live). The tick is greyed out when your role may not replace a live version: check in without it, and ask an
+administrator to make the version live. With the tick, the new version becomes the **live production version** straight away, unless your
 administrator has turned on **Approval before production**; then the version waits for a second person to approve it
 (**Production approvals** in the **Manage ▾** menu of **Build > Agents**).
 
