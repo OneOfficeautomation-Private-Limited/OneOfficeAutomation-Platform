@@ -20,8 +20,8 @@
     + ' "' + (e.innerText || e.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 40) + '"';
   const scroller = (e, top) => { let p = e.parentElement; while (p && p !== top && !/(auto|scroll)/.test(getComputedStyle(p).overflowX)) p = p.parentElement; return p === top ? null : p; };
 
-  function measure() {
-    const main = document.querySelector("main"); if (!main) return ["no page"];
+  function measure(root) {
+    const main = root || document.querySelector("main"); if (!main) return ["no page"];
     const mr = main.getBoundingClientRect(), out = [], count = {};
     const add = (k, t) => { count[k] = (count[k] || 0) + 1; if (count[k] <= 3) out.push(k + ": " + t); };
     if (document.documentElement.scrollWidth > innerWidth + 1) add("WINDOW-X", document.documentElement.scrollWidth + " > " + innerWidth);
@@ -51,7 +51,13 @@
     }
     const controls = [...main.querySelectorAll("button, a[href], input, select, textarea")].filter(seen);
     for (const e of controls) if (!((e.innerText || "").trim() || e.getAttribute("aria-label") || e.title || e.labels?.length || e.getAttribute("aria-labelledby"))) add("NONAME", e.outerHTML.slice(0, 100));
-    const boxes = controls.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.bottom > 0 && r.top < innerHeight).slice(0, 200);
+    const inView = (e) => {   // the part of a control that its scroll boxes show
+      const r = e.getBoundingClientRect(), v = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      for (let p = e.parentElement; p; p = p.parentElement) if (/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) { const b = p.getBoundingClientRect();
+        v.left = Math.max(v.left, b.left); v.right = Math.min(v.right, b.right); v.top = Math.max(v.top, b.top); v.bottom = Math.min(v.bottom, b.bottom); }
+      return v;
+    };
+    const boxes = controls.map((e) => [e, inView(e)]).filter(([, r]) => r.bottom > Math.max(0, r.top) && r.right > r.left && r.top < innerHeight).slice(0, 200);
     boxes.forEach(([a, x], i) => boxes.slice(i + 1).forEach(([b, y]) => {
       const w = Math.min(x.right, y.right) - Math.max(x.left, y.left), h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
       if (w <= 4 || h <= 4 || a.contains(b) || b.contains(a) || a.closest(".cc-list-menu") || b.closest(".cc-list-menu")) return;
@@ -74,4 +80,74 @@
     return width + (innerWidth === width ? "" : " (the width CHANGED to " + innerWidth + ": measure again)") + "\n" + lines.join("\n") + "\nclean (" + clean.length + "): " + clean.join(" ");
   };
   window.measurePages.pages = PAGES;
+
+  /*
+   * Layers 2 and 3: opens every tab of a page, and in each every button, row menu entry and first row, and measures the
+   * dialog, menu or panel that comes. It clicks, so use it only where nothing can be saved: behind a server that refuses
+   * every request but GET. Runs by itself; read window.deep.out while it works.
+   *   DLG-SIZE a dialog larger than the window   DLG-FOCUS the focus stays outside it   DLG-ESC Esc does not close it
+   *   DLG-NAME a dialog without a name           ERR an error on the page's console     GONE the page went blank
+   */
+  const SKIP = /export|download|sign out|print|e-mail|refresh|docs|video|studio|run now|collapse|expand/i;
+  const dialogs = () => [...document.querySelectorAll('[role="dialog"], dialog[open]')].filter(seen);
+  const menus = () => [...document.querySelectorAll('[role="menu"]')].filter(seen);
+  const label = (e) => (e.getAttribute("aria-label") || e.innerText || e.title || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const esc = () => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+  /* A press as a mouse does it: menus open when the button goes down. */
+  const press = (e) => { const o = { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" };
+    e.focus(); e.dispatchEvent(new PointerEvent("pointerdown", o)); e.dispatchEvent(new MouseEvent("mousedown", o)); e.dispatchEvent(new PointerEvent("pointerup", o)); e.dispatchEvent(new MouseEvent("mouseup", o)); e.click(); };
+  window.deepPages = async (pages = PAGES) => {
+    const D = window.deep = { out: {}, n: { tabs: 0, dialogs: 0, menus: 0 }, at: "", done: false };
+    const say = (where, list) => { for (const x of list) { const k = x.replace(/\d+ > \d+ /, ""); if (!D.known.has(D.page + k)) { D.known.add(D.page + k); (D.out[where] ??= []).push(x); } } };
+    D.known = new Set();
+    let errors = []; const onErr = (e) => errors.push(String(e.message || e.reason?.message || e.reason).slice(0, 160));
+    addEventListener("error", onErr); addEventListener("unhandledrejection", onErr);
+    const settle = async (ms = 350) => { await wait(ms); for (let i = 0; i < 6 && /Loading/.test(document.querySelector("main")?.innerText || ""); i++) await wait(300); };
+    const closeAll = async (where) => {
+      for (let i = 0; i < 4 && (dialogs().length || menus().length); i++) { esc(); await wait(150); }
+      if (dialogs().length) { say(where, ["DLG-ESC: " + label(dialogs()[0])]);
+        for (const d of dialogs().reverse()) { const b = [...d.querySelectorAll("button")].find((x) => /^(cancel|close|discard|done|leave)/i.test(label(x))); b?.click(); await wait(150); } }
+    };
+    const look = async (where) => {
+      const d = dialogs().at(-1); if (!d) return false;
+      D.n.dialogs++; await settle(300);
+      const r = d.getBoundingClientRect(), f = measure(d).filter((x) => !/^(NARROW|MAIN-X)/.test(x));
+      if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.top < -1 || r.left < -1) f.push("DLG-SIZE: " + Math.round(r.width) + "x" + Math.round(r.height) + " in " + innerWidth + "x" + innerHeight);
+      if (!d.contains(document.activeElement)) f.push("DLG-FOCUS: " + label(document.activeElement || d));
+      if (!(d.getAttribute("aria-label") || d.getAttribute("aria-labelledby"))) f.push("DLG-NAME");
+      say(where, f); return true;
+    };
+    for (const p of pages) {
+      D.page = p; location.hash = "#/" + p; await settle(700);
+      const tabName = [...document.querySelectorAll("main [role=tab]")].filter(seen).map(label);
+      for (const tab of tabName.length ? [...new Set(tabName)] : [""]) {
+        if (tab) { if (!location.hash.startsWith("#/" + p)) { location.hash = "#/" + p; await settle(700); }
+          const t = [...document.querySelectorAll("main [role=tab]")].filter(seen).find((x) => label(x) === tab); if (!t) continue; t.click(); await settle(500); D.n.tabs++; }
+        const at = p + (tab ? " / " + tab : ""); D.at = at; say(at, measure());
+        const home = location.hash, back = async () => { if (location.hash !== home) { location.hash = home; await settle(600); } };
+        const names = [...new Set([...document.querySelectorAll("main button")].filter((b) => seen(b) && !b.disabled && b.getAttribute("role") !== "tab" && !b.closest("tbody tr:nth-child(n+3)")).map(label))].filter((x) => x && !SKIP.test(x)).slice(0, 25);
+        for (const nm of names) {
+          const b = [...document.querySelectorAll("main button")].filter(seen).find((x) => label(x) === nm); if (!b) continue;
+          D.at = at + " > " + nm; press(b); await wait(250);
+          if (!document.querySelector("main")?.innerText.trim()) { say(D.at, ["GONE"]); location.reload(); return; }
+          if (menus().length && !dialogs().length) {
+            D.n.menus++; const m = menus()[0], r = m.getBoundingClientRect();
+            if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1) say(D.at, ["MENU-OUT: " + Math.round(r.right) + "," + Math.round(r.bottom)]);
+            const items = [...m.querySelectorAll('[role^="menuitem"]')].filter((x) => !x.disabled && x.getAttribute("aria-disabled") !== "true").map(label).filter((x) => !SKIP.test(x));
+            for (const it of items) {
+              if (!menus().length) { const again = [...document.querySelectorAll("main button")].filter(seen).find((x) => label(x) === nm); if (!again) break; press(again); await wait(200); }
+              const e = [...(menus()[0]?.querySelectorAll('[role^="menuitem"]') ?? [])].find((x) => label(x) === it); if (!e) continue;
+              D.at = at + " > " + nm + " > " + it; e.click(); await wait(250); await look(D.at); await closeAll(D.at); await back();
+            }
+          } else await look(D.at);
+          await closeAll(D.at); await back();
+        }
+        const row = [...document.querySelectorAll("main tbody tr:not(.is-static)")].filter(seen)[0];
+        if (row) { D.at = at + " > first row"; (row.querySelector("td strong") || row.cells[1] || row).click(); await settle(500); if (!(await look(D.at))) say(D.at, measure()); await closeAll(D.at); await back(); }
+        if (errors.length) { say(at, errors.map((x) => "ERR: " + x)); errors = []; }
+      }
+    }
+    removeEventListener("error", onErr); removeEventListener("unhandledrejection", onErr);
+    delete D.known; D.at = ""; D.done = true;
+  };
 })();

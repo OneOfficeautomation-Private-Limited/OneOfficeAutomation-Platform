@@ -7,6 +7,7 @@ import { PageIntro } from "../shell/PageIntro";
 import { HelpLinks } from "../shell/HelpLinks";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { csvCell } from "../components/csv";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Credential vault (reviewed 31 Oct 2026): tabs Credentials, Vault folders (lockers)
@@ -546,7 +547,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
   useEffect(() => { if (tab === "uses" && uses === null) api.credentialUses(folder.name, name).then(setUses, (e) => setError(message(e))); }, [tab, uses, api, folder.name, name]);
   const run = async (fn: () => Promise<unknown>, done: string) => { try { await fn(); setError(null); onChanged(done); await read(); } catch (e) { setError(message(e)); } };
   const close = <CloseView onClick={onClose} to="the vault" />;
-  if (!c) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Credential " + ref}><div className="cc-agent-head"><h1>{ref}</h1><span className="ov-fill" />{close}</div>
+  if (!c) return <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Credential " + ref}><div className="cc-agent-head"><h1>{ref}</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
   const ownerEditable = writer(folder);
   const own = c.attributes.filter((a) => a.user_provided);
@@ -568,7 +569,7 @@ function CredentialPage({ api, folder, name, onClose, onChanged }: { api: CrApi;
   const tabs: ["attributes" | "details" | "mine" | "uses", string][] = [["attributes", "Attributes (" + c.attributes.length + ")"], ["details", "Details"],
     ...(own.length ? [["mine", "Your values"] as ["mine", string]] : []), ["uses", "Where used"]];
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Credential " + ref}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Credential " + ref}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Credential vault</button> ›</span>
         <h1>{ref}</h1>
@@ -674,7 +675,7 @@ function FolderPage({ api, folder: l, onClose, onOpen, onChanged }: { api: CrApi
   const close = <CloseView onClick={onClose} to="the vault" />;
   const more = [...(l.can_manage && !names.length ? [{ key: "delete", label: "Delete folder…", onSelect: () => setAsking("delete" as const) }] : [])];
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Vault folder " + l.name}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Vault folder " + l.name}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Credential vault</button> ›</span>
         <h1>{l.name}</h1>

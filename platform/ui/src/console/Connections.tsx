@@ -7,6 +7,7 @@ import { RefreshButton, RowMenu, rowClick, when } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { UsedByLine, VersionHistory } from "./VersionHistory";
+import { enumWord } from "../studio/enumWords";
 
 /**
  * Manage > Connections (a connector's sign-in is kept in the Credential vault, as all
@@ -224,13 +225,13 @@ function ConnectionForm({ api, c, kinds, onClose, onSaved }: { api: CrApi; c: Sa
       </div>
       <Field label="Description (what it is for)">{(id) => <TextInput id={id} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
       <h3 className="cc-log-title">Settings and sign-in</h3>
-      {k ? <div className="cc-grid2">{k.inputs.filter((i) => i.name !== "headers").map((i) => <Field key={i.name} label={i.name + (i.credential ? " (vault reference)" : "")}>{(id) =>
+      {k ? <div className="cc-grid2">{k.inputs.filter((i) => i.name !== "headers").map((i) => <Field key={i.name} label={enumWord(i.name) + (i.credential ? " (vault reference)" : "")}>{(id) =>
         <TextInput id={id} value={v[i.name] ?? ""} placeholder={i.credential ? "vault folder/credential/attribute" : i.description ?? ""} title={i.description} onChange={(e) => setV({ ...v, [i.name]: e.target.value })} />}</Field>)}</div>
         : <p className="st-muted">No toolkit takes a connection.</p>}
       {takesHeaders && <HeadersEditor rows={headers} onChange={setHeaders} />}
       {k?.sign_in && <><h3 className="cc-log-title">Sign-in that renews itself</h3>
         <SignInFields bags={signIn} onChange={setSignIn} />
-        <p className="cc-list-hint">With a sign-in, leave access_token empty: the runner gets the token when a step needs it and renews it before it runs out.</p></>}
+        <p className="cc-list-hint">With a sign-in, leave Access token empty: the runner gets the token when a step needs it and renews it before it runs out.</p></>}
       <p className="cc-list-hint">Leave a setting empty to set it on each step instead. Secrets are read from the vault when the agent runs, as the person it runs as.</p>
     </Dialog>
   );

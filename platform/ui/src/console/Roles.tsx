@@ -7,6 +7,7 @@ import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { csvCell } from "../components/csv";
 import { listDay } from "../components/time";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Roles (reviewed 31 Oct 2026): the roles with their kind, permissions and holders; create, copy, delete
@@ -332,7 +333,7 @@ function RolePage({ api, role, copyOf, all, roles, onClose, onCopy, onDelete, on
   const members = role?.members ?? [];
   const close = <CloseView onClick={onClose} to="the roles" />;
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={title}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={title}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Roles</button> ›</span>
         <h1>{role ? roleName(role.name) : "Create role"}</h1>

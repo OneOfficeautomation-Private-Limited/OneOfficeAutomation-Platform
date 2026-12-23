@@ -8,6 +8,7 @@ import { CodeRules, codeReportCsv, ruleText, rulesToSave } from "../../console/R
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 import { listDay, listTime } from "../../components/time";
+import { takeFocus } from "../../components/takeFocus";
 
 /**
  * Manage > Policies (item 5, drawn on the design canvas and approved 1 Nov 2026): named policies given
@@ -185,7 +186,7 @@ function PolicyPage({ api, policy, kind, edit, taken, onClose, onSaved, onDelete
   };
   const title = policy ? policy.name : kind === "code" ? "Create code analysis policy" : "Create AI guardrails policy";
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={title}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={title}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Policies</button> ›</span>
         <h1>{title}</h1>

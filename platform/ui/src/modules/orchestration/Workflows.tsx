@@ -10,6 +10,7 @@ import { PageIntro } from "../../shell/PageIntro";
 import { WorkflowDiagram, type StepState } from "./WorkflowDiagram";
 import type { Step } from "./flow";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
+import { takeFocus } from "../../components/takeFocus";
 
 /**
  * Run > Workflow runs (review round, 26 Nov 2026; until then Build > Workflow): workflows are designed in OneAgentStudio (Build), and here they are started and followed.
@@ -332,7 +333,7 @@ function RunView({ api, id, onClose, onNotice, onOpen }: { api: CrApi; id: strin
   const states = useMemo(() => r ? stepStates(r, r.steps ?? []) : {}, [r]);
   const title = r ? "Workflow run " + (r.reference || r.id) : "Workflow run";
   const panel = (body: ReactNode, foot: ReactNode) => (
-    <aside className="cc-run-panel" role="dialog" aria-modal="false" aria-label={title}>
+    <aside className="cc-run-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={title}>
       <div className="cc-run-head">
         {r && <span className={"cc-pill is-" + (PILL[r.status] ?? "pending")}><span className="cc-pill-dot" />{STATUS[r.status] ?? r.status}</span>}
         <h2>{r ? flowName(r.path) + (r.reference ? " · " + r.reference : "") : "Workflow run"}</h2>

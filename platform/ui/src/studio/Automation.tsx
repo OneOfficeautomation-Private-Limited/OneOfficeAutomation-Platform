@@ -9,6 +9,7 @@ import type { StudioView } from "./CommandMenu";
 import { ITEM_TYPES, displayName, typeLabel, type ItemType } from "./itemTypes";
 import { PageIntro } from "../shell/PageIntro";
 import { FolderReadme, readmeOf } from "./FolderReadme";
+import { listTime } from "../components/time";
 
 const VIEW_TITLE: Record<StudioView, [string, (n: WorkspaceNode) => boolean]> = {
   automation: ["Agents", (n) => n.type !== "folder"],
@@ -259,7 +260,7 @@ export function Automation({ api, view, tree, search = "", blueprints = [], publ
       case "label": return labelText(st?.labels);
       case "analysis": return <Analysis found={st?.analysis} />;
       case "size": return n.type === "folder" ? "" : sizeText(n.size);
-      case "changed": return q ? why : n.modified ? new Date(n.modified).toLocaleString() : "";
+      case "changed": return q ? why : listTime(n.modified);
       case "by": return s === "new" || s === "edited" || s === "checked_out_edited" ? "You" : st?.updated_by ?? "";
       default: return "";
     }

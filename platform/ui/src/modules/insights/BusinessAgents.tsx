@@ -7,6 +7,7 @@ import { RefreshButton, RowMenu, rowClick } from "../../console/ListParts";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 import { listTime } from "../../components/time";
+import { takeFocus } from "../../components/takeFocus";
 
 /**
  * Monitor > Business > Agents (item 7 step 2, 1 Nov 2026), Business dashboards: every agent whose
@@ -147,7 +148,7 @@ function AgentBusiness({ api, user, path, range: initialRange, onClose, onNotice
   };
   const tabs: [Tab, string][] = [["dashboard", "Dashboard"], ["profile", "Data profile"], ["compare", "Compare"]];
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Business figures of " + name(path)}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Business figures of " + name(path)}>
       <div className="cc-agent-head">
         <Button kind="plain" onClick={onClose}>‹ Business</Button>
         <h1><span className="cc-aico" aria-hidden="true">A</span>{name(path)}</h1><HelpButton topic={HELP_PAGE} />

@@ -38,7 +38,7 @@ All 16. The new screens were measured on the same data at the same five widths w
 
 - No page scrolls sideways at any width, and no list is squeezed.
 - At 1366 and 1920 every list fits. Below 1366 a wide table scrolls in its own box, with the row menu always in view.
-- To fit 1366, minor columns show above 1440 pixels only: Agents: Type; Triggers: Listens on, Times fired; Agent APIs: Waits
+- To fit 1366, minor columns show above 1440 pixels only: Triggers: Listens on, Times fired; Agent APIs: Waits
   up to; AI agents: AI steps, Tokens, Feedback; AI governance: Tools used, Fingerprint. Their
   values stay in the details or in Export CSV. Document Automation shows Today and Rejected per process above 1500 pixels.
 - L1-12: lists write times one way ("Dec 22, 9:07 AM", the year only when it is another one), in the person's own language
@@ -55,3 +55,27 @@ All 16. The new screens were measured on the same data at the same five widths w
 
 No failed request on any page. No page stuck on Loading. No `undefined` or `NaN`. No button or field without a name.
 No text paler than the accessibility rule allows. All 44 pages fit at 1920 except Apps and long folder names.
+
+## List 2: layers 2 and 3 (every tab, window and menu)
+
+`deepPages()` of `docs/research/tools/measure-pages.js` opened, at 1366 pixels and as administrator, every tab and in it
+the buttons, the menu of the first rows and the first row, on the 44 pages: about 45 tabs, 560 windows and 40 menus. The
+server in front refused every change, so nothing was saved. My account and Notifications were looked at by hand.
+
+Not covered: the editor and Studio on its own (they save when they open a file: test server), phone width, windows that
+first need a filled form, what a window does after Save (layer 4), other roles, empty and very full lists.
+
+| # | Weight | Where | What a person saw | Fixed by |
+| --- | --- | --- | --- | --- |
+| L2-01 | High | A trigger's window | No tabs: an empty strip, so History and Waiting to start could not be opened | A tab strip never folds below one row, in any window |
+| L2-02 | Medium | Agent activity > Completed, Business > Value | Sideways scroll; the error message or the money out of sight | Activity: End time and Healed start hidden on a laptop (Columns shows them). Value: minor columns above 1440 pixels |
+| L2-03 | Low | Business, AI governance, Operations | Cards stood 20 pixels further in than the figures above them; "11-26" as a date; a gap before a full stop | One edge, dates as everywhere, sentences as sentences |
+| L2-04 | Low | Agents > Public | Type column pushed others out of sight | Starts hidden on a laptop (the icon says it; Columns shows it) |
+| L2-05 | Medium | Agents > Private | "New" as a wide white box without a border | The editor's status bar used the same style name |
+| L3-01 | Medium | 22 details panels (user, role, credential, run, audit record...) | With the keyboard, one started again at the top of the page after opening a row | The panel takes the keyboard when it opens |
+| L3-02 | Medium | Edit windows whose name is locked (model connection, shared value) | No field had the cursor, so typing did nothing | The first field that can change gets it |
+| L3-03 | Medium | Filter windows | Period, Due and others did not close with Esc; a long one stuck out below the window | They take the keyboard, and stay inside the window |
+| L3-04 | Medium | Create role, a role | Tick boxes torn from their names; long names cut | Names break beside their tick box |
+| L3-05 | Low | AI governance > an AI agent | Ten columns in a panel for five | A wider panel |
+| L3-06 | Low | Create policy | What a rule checks was cut off without a hint | The text breaks |
+| L3-07 | Low | Toolkit connections, Task inbox, policy settings | `timeout_seconds`, `document_id`, `min steps` as labels | Written as words |

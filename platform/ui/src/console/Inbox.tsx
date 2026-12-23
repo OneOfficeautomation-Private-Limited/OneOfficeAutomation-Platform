@@ -5,6 +5,8 @@ import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, ch
 import { RefreshButton, RowMenu, rowClick, when, CloseView, bulkProblems } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
+import { enumWord } from "../studio/enumWords";
 
 /**
  * Run > Task inbox (reviewed 31 Oct 2026): tabs To do and Done; filters by kind, overdue and a search; administrators can see everyone's
@@ -261,7 +263,7 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
   }, [onClose]);
   const [m, c] = TILE[t.kind] ?? ["?", "#475569"];
   return (
-    <aside className="cc-run-panel cc-task-panel" role="dialog" aria-modal="false" aria-label={t.title}>
+    <aside className="cc-run-panel cc-task-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={t.title}>
       <div className="cc-run-head">
         <span className="cc-task-tile" style={{ background: c }} aria-hidden="true">{m}</span>
         <h2>{t.title}</h2>
@@ -281,7 +283,7 @@ function TaskDialog({ api, task: t, onClose, onDone }: { api: CrApi; task: Human
         {t.description && <p>{t.description}</p>}
         {data.length > 0 && <section aria-label={t.kind === "approval" ? "What to decide" : "Workflow data"}>
           <h3 className="cc-au-sec">{t.kind === "approval" ? "What to decide" : "Workflow data"}</h3>
-          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row" title={k}>{labelOf.get(k)?.label || k}</th><td>{shown(k, v)}</td></tr>)}</tbody></table>
+          <table className="cc-au-kv"><tbody>{data.map(([k, v]) => <tr key={k}><th scope="row" title={k}>{labelOf.get(k)?.label || enumWord(k)}</th><td>{shown(k, v)}</td></tr>)}</tbody></table>
         </section>}
         {fields.length > 0 && <div className="cc-taskform" role="group" aria-label="Form">
           {fields.map((x) => <FormField key={x.id || x.label} field={x} value={answers[x.id]} disabled={!act || readOnly} onChange={(v) => setAnswers({ ...answers, [x.id]: v })} />)}

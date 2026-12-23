@@ -101,4 +101,13 @@ describe("lists and pages fit the window (full product test 23 Dec 2026)", () =>
   it("hides minor columns only on small screens, where they are", () => {
     expect(css).toMatch(/@media \(max-width: 1440px\)\s*\{\s*\.cc-list-table \.cc-wide-only\s*\{\s*display:\s*none/);
   });
+  it("never folds a tab strip to nothing in a window whose content scrolls (L2-01)", () => {
+    expect(css).toMatch(/(^|\})\s*\.ov-tabs\s*\{[^}]*min-height:\s*32px/);
+  });
+  it("breaks a permission's name beside its tick box (L3-04)", () => {
+    expect(css).toMatch(/\.cc-mx-ln\s*\{[^}]*white-space:\s*normal/);
+  });
+  it("keeps the editor's status bar from styling the status pills of a list (L2-05)", () => {
+    expect(read("../studio/studio.css")).not.toMatch(/(^|\})\s*\.st-status\s*\{/);
+  });
 });

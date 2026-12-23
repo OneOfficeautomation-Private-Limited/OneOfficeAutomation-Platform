@@ -5,6 +5,7 @@ import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { FolderIcon } from "./Repository";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Platform > Templates (review round, 26 Nov 2026; until then Build > Agent Templates; reviewed
@@ -156,7 +157,7 @@ export function Templates({ api, user, onNotice }: { api: CrApi; user: CrUser; o
     const where = installedIn(open);
     return (
       <section className="st-page cc-home cc-explorer" aria-label={"Templates: " + open.name}>
-        <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"About " + open.name}>
+        <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"About " + open.name}>
           <div className="cc-agent-head">
             <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={() => { setOpen(null); setCat(""); }}>Templates</button> ›{" "}
               {folderOfT(open).split("/").filter(Boolean).map((c, i, a) => <span key={i}><button type="button" className="cc-link" onClick={() => { setOpen(null); setCat(a.slice(0, i + 1).join("/")); }}>{c}</button> › </span>)}</span>

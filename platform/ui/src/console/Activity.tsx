@@ -14,6 +14,8 @@ import { TraceWaterfall, subRunLabel } from "./RunTrace";
 import { WhyFailedAnswer, useWhyFailed } from "./WhyFailed";
 import { csvCell } from "../components/csv";
 import { RunFailures } from "./RunFailures";
+import { takeFocus } from "../components/takeFocus";
+import { onLaptop } from "../studio/columns";
 
 /**
  * Run > Agent activity (In progress, Scheduled, Historical), with job details
@@ -124,7 +126,9 @@ const COMPLETED_COLS: Col[] = [
 ];
 /** Columns hidden at first (Columns shows them); Runner kind (Phase 3.7) also for people who chose their columns before it came. */
 function hiddenAtFirst(): Record<string, string[]> {
-  const base = { progress: ["folder", "runas", "kind"], completed: ["steps", "folder", "runas", "kind"] };
+  // on a laptop End time (start and duration say it) and Healed start hidden, so the error message is in view (L2-04); Columns shows them
+  const narrow = onLaptop() ? ["ended", "healed"] : [];
+  const base = { progress: ["folder", "runas", "kind"], completed: ["steps", "folder", "runas", "kind", ...narrow] };
   try {
     const old = JSON.parse(localStorage.getItem("ooa.studio.activity.hidden.v2") ?? "null") as Record<string, string[]> | null;
     return old ? { progress: [...(old.progress ?? []), "kind"], completed: [...(old.completed ?? []), "kind"] } : base;
@@ -777,7 +781,7 @@ export function RunView({ api, user, id, names, onClose, onOpen, onNotice, onCha
   const title = run ? "Run of " + name(run.bot_path) : "Run";
 
   return (
-    <aside className="cc-run-panel" role="dialog" aria-modal="false" aria-label={title}>
+    <aside className="cc-run-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={title}>
       <div className="cc-run-head">
         {run && <span className={"cc-pill is-" + (PILL[state] ?? "pending")}><span className="cc-pill-dot" />{STATUS[state] ?? run.status}</span>}
         <h2>{run ? name(run.bot_path) : "Run"}</h2>

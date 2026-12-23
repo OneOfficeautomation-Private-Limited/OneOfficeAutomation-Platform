@@ -15,6 +15,7 @@ import { varRef } from "../studio/variables";
 import { OpenStudioHint, OpenStudioLink } from "./OpenStudio";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
 import { runtimeWarning } from "./runtimeRange";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Build > Agent repository, the public workspace (reviewed 31 Oct 2026): a folder tree beside the agents in the
@@ -302,20 +303,20 @@ export function Repository({ api, user, onNotice, studio = false, onPrivate }: {
           <FilterSummary table="Agents list" shown={listed.length} total={agents ? inFolder : null} noun={["agent", "agents"]} chips={chips} onClear={() => filters.reset(["folder", "group"])} />
           <div className="cc-list-scroll">
             <table className="cc-list-table" aria-label="Agents list">
-              <thead><tr><th scope="col">Name</th>{showFolder && <th scope="col">Folder</th>}{shownCols.map((c) => <th key={c.key} scope="col" className={c.key === "type" ? "cc-wide-only" : undefined}>{c.label}</th>)}
+              <thead><tr><th scope="col">Name</th>{showFolder && <th scope="col">Folder</th>}{shownCols.map((c) => <th key={c.key} scope="col">{c.label}</th>)}
                 <th scope="col" className="cc-list-menu"><span className="st-sr">Actions</span></th></tr></thead>
               <tbody>
                 {subfolders.map((f) => (
                   <tr key={"f:" + f.path} className="cc-folder-row" onClick={rowClick(() => setFolder(f.path))}>
                     <td title={f.access === "none" ? NAME_ONLY : f.description ?? undefined}><FolderIcon /><strong>{f.path.split("/").pop()}</strong> <span className="cc-none">({total(f.path)})</span></td>
-                    {showFolder && <td className="cc-clip cc-cap" title={folderOf(f.path) || undefined}>{folderOf(f.path) || <span className="cc-none">(top)</span>}</td>}{shownCols.map((c) => <td key={c.key} className={c.key === "type" ? "cc-wide-only" : undefined}>{c.key === "type" ? "Folder" : ""}</td>)}<td className="cc-list-menu" />
+                    {showFolder && <td className="cc-clip cc-cap" title={folderOf(f.path) || undefined}>{folderOf(f.path) || <span className="cc-none">(top)</span>}</td>}{shownCols.map((c) => <td key={c.key}>{c.key === "type" ? "Folder" : ""}</td>)}<td className="cc-list-menu" />
                   </tr>
                 ))}
                 {groupedRows({ rows: pageOf, choice: group, folded, onFold: fold, span, row: (a) => (
                   <tr key={a.path} onClick={rowClick(() => setDialog({ kind: "agent", a }))}>
                     <td title={a.description ?? undefined}><AgentIcon kind={kindOf(a.path)} /><strong>{agentName(a.path)}</strong></td>
                     {showFolder && <td className="cc-clip cc-cap" title={folderOf(a.path) || undefined}>{folderOf(a.path) || <span className="cc-none">(top)</span>}</td>}
-                    {shownCols.map((c) => <td key={c.key} className={c.key === "type" ? "cc-wide-only" : undefined}>{cellOf(c.key, a)}</td>)}
+                    {shownCols.map((c) => <td key={c.key}>{cellOf(c.key, a)}</td>)}
                     <td className="cc-list-menu"><RowMenu label={"Actions for " + agentName(a.path)} items={rowMenu(a)} /></td>
                   </tr>
                 ) })}
@@ -432,7 +433,7 @@ function AgentView({ api, user, a, folders, approvalOn, studio, onStudio, onClos
     ["versions", "Versions" + (versions ? " (" + versions.length + ")" : "")], ["runs", "Runs" + (runs.length ? " (" + runs.length + ")" : "")], ["deps", "Dependencies"],
     ...(kind !== "File" ? [["findings", "Findings"] as [typeof tab, string]] : [])];
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={agentName(a.path)}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={agentName(a.path)}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link cc-back" onClick={onClose} title="Back to the folder">‹ Back</button>
           <button type="button" className="cc-link" onClick={() => onFolder("")}>Agents</button>

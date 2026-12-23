@@ -1345,7 +1345,8 @@ button.st-menu-group-head .st-menu-label { min-width: 0; white-space: nowrap; ov
 .st-action-kit { color: var(--ui-text-2); }
 /* Phase 1.5: the status bar along the bottom of Studio on its own: white with a line above it (text --ui-text-2, problems
    --ui-error-text, both checked at 4.5:1+ on --ui-bg and --ui-row-hover); the path is cut with "…" first */
-.st-status { flex: none; display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid var(--ui-border);
+/* the editor's status bar; a status pill in a list has the same name (L2-05) */
+.st-status:not(.st-pill) { flex: none; display: flex; align-items: center; gap: 18px; height: 26px; padding: 0 12px; border-top: 1px solid var(--ui-border);
   background: var(--ui-bg); color: var(--ui-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .st-status-item { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .st-status-path { flex: 0 1 auto; min-width: 0; }

@@ -5,6 +5,7 @@ import { Button, ChoiceFilter, DateRange, Dialog, HelpButton, Select, TextInput,
 import { RefreshButton, RowMenu, rowClick, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Audit trail (reviewed 31 Oct 2026): a time range (last 24 hours, 7 or 30 days, or chosen dates), filters by area
@@ -412,7 +413,7 @@ function RecordPanel({ api, record: a, onClose, newer, older, onSearch }: { api:
     return v;
   };
   return (
-    <aside className="cc-au-panel" role="dialog" aria-modal="false" aria-label={"Audit record " + a.seq}>
+    <aside className="cc-au-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Audit record " + a.seq}>
       <div className="cc-au-panel-head">
         <AreaIcon action={a.action} />
         <h2 ref={head} tabIndex={-1}>{wordsOf(a.action)}</h2>

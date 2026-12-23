@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentBundle, CodePolicy, CodeReport, CrApi, CrUser, ImportResult, RepoAgent, RepoFile } from "../api/cr";
 import { Button, Dialog, Field, Icon, Select, TextInput, Tree, type TreeNode, reportMinor } from "../components";
 import { when } from "./ListParts";
+import { enumWord } from "../studio/enumWords";
 
 /**
  * Agent repository, part 2 (reviewed 31 Oct 2026): export agents as a bundle with
@@ -257,13 +258,13 @@ export function CodeRules({ pol, text, edit, onPol, onText }:
       <thead><tr><th scope="col">Use</th><th scope="col">Rule</th><th scope="col">Severity</th><th scope="col">Settings</th></tr></thead>
       <tbody>{Object.entries(pol.rules).map(([id, r]) => <tr key={id}>
         <td><input type="checkbox" disabled={!edit} checked={r.enabled} aria-label={"Use " + rule(id)} onChange={(e) => set(id, { enabled: e.target.checked })} /></td>
-        <td><strong>{rule(id)}</strong><div className="st-muted">{r.description}</div></td>
+        <td className="is-wrap"><strong>{rule(id)}</strong><div className="st-muted">{r.description}</div></td>
         <td><Select aria-label={"Severity of " + rule(id)} disabled={!edit} value={r.severity} onChange={(e) => set(id, { severity: e.target.value as "error" | "warning" })}
           options={[{ value: "error", label: "Error" }, { value: "warning", label: "Warning" }]} /></td>
         <td>{Object.entries(r.params ?? {}).map(([k, v]) => typeof v === "boolean"
           ? <label key={k} className="st-check-line cc-param"><input type="checkbox" disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")}
-              checked={(text[id + "." + k] ?? String(v)) === "true"} onChange={(e) => onText({ ...text, [id + "." + k]: String(e.target.checked) })} /> {k.replace(/_/g, " ")}</label>
-          : <label key={k} className="cc-param">{k.replace(/_/g, " ")}
+              checked={(text[id + "." + k] ?? String(v)) === "true"} onChange={(e) => onText({ ...text, [id + "." + k]: String(e.target.checked) })} /> {enumWord(k)}</label>
+          : <label key={k} className="cc-param">{enumWord(k)}
           <TextInput disabled={!edit} aria-label={rule(id) + ": " + k.replace(/_/g, " ")} value={text[id + "." + k] ?? ""} onChange={(e) => onText({ ...text, [id + "." + k]: e.target.value })} /></label>)}</td>
       </tr>)}</tbody>
     </table>

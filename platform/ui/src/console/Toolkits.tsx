@@ -4,6 +4,7 @@ import { Button, ChoiceFilter, Dialog, Field, HelpButton, Select, choiceText, ch
 import { RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Manage > Agent ToolKits (reviewed 31 Oct 2026): each toolkit with its versions (default first), actions, how many agents use it and
@@ -165,7 +166,7 @@ function ToolkitView({ api, t, canUpdate, onSwitch, onClose, onNotice }: { api: 
   const hidden = v?.hidden ?? 0;
   const close = <CloseView onClick={onClose} to="the toolkits" />;
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Toolkit " + t.name}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Toolkit " + t.name}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Agent ToolKits</button> ›</span>
         <h1>{t.name}</h1>

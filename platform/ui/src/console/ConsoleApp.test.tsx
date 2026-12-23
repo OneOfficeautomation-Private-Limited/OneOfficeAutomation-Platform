@@ -2718,8 +2718,8 @@ describe("rebuilt One CommandCenter console", () => {
     const c = await screen.findByRole("dialog", { name: "Create connection" });
     fireEvent.change(within(c).getByLabelText("Name"), { target: { value: "SF" } });
     fireEvent.change(within(c).getByLabelText("Toolkit"), { target: { value: "salesforce" } });
-    fireEvent.change(within(c).getByLabelText("domain"), { target: { value: "acme.my.salesforce.com" } });
-    fireEvent.change(within(c).getByLabelText("token (vault reference)"), { target: { value: "sf/api/token" } });
+    fireEvent.change(within(c).getByLabelText("Domain"), { target: { value: "acme.my.salesforce.com" } });
+    fireEvent.change(within(c).getByLabelText("Token (vault reference)"), { target: { value: "sf/api/token" } });
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Create connection" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "PUT", route: "saved-connections/SF",
       body: { package: "salesforce", description: "", values: { domain: "acme.my.salesforce.com" }, credentials: { token: "sf/api/token" }, create: true } }));   // manage review: a new name only

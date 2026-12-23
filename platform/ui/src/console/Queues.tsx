@@ -5,6 +5,7 @@ import { Button, Dialog, Field, HelpButton, PrincipalPicker, principalDirectory,
 import { RefreshButton, RowMenu, rowClick, when, CloseView } from "./ListParts";
 import { PageIntro } from "../shell/PageIntro";
 import { PageTabs, PageTitle } from "../shell/PageFrame";
+import { takeFocus } from "../components/takeFocus";
 
 /**
  * Run > Work queues (reviewed 31 Oct 2026): queues with their agent, pool, items waiting, in progress and done, service level and items past
@@ -332,7 +333,7 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
   const sortHead = (k: string, label: string, cls?: string) => <th scope="col" className={cls} aria-sort={sort === k ? "ascending" : sort === "-" + k ? "descending" : "none"}>
     <button type="button" className="cc-sort" data-dir={sort === k ? "asc" : sort === "-" + k ? "desc" : undefined} onClick={() => sortBy(k)}>{label}</button></th>;
   const close = <CloseView onClick={onClose} to="the work queues" />;
-  if (!x) return <div className="cc-agent" role="dialog" aria-modal="false" aria-label="Work queue"><div className="cc-agent-head"><h1>Work queue</h1><span className="ov-fill" />{close}</div>
+  if (!x) return <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label="Work queue"><div className="cc-agent-head"><h1>Work queue</h1><span className="ov-fill" />{close}</div>
     {error ? <p className="st-alert" role="alert">{error}</p> : <p className="cc-none cc-agent-pad" role="status">Loading…</p>}</div>;
   // run review Q11: only the actions the person's place in the queue allows (a queue without members follows the roles)
   const has = (r: string) => !x.rights || x.rights.includes(r);
@@ -370,7 +371,7 @@ function QueueView({ api, id, version, can, poolName, queueName = (q) => q, onCl
       {it.status === "deferred" && <span className="cc-none"> {it.defer_until ? "until " + when(it.defer_until) : "until Retry"}</span>}</>;
   };
   return (
-    <div className="cc-agent" role="dialog" aria-modal="false" aria-label={"Work queue " + x.name}>
+    <div className="cc-agent" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"Work queue " + x.name}>
       <div className="cc-agent-head">
         <span className="cc-crumbs-path"><button type="button" className="cc-link" onClick={onClose}>Work queues</button> ›</span>
         <h1>{x.name}</h1>

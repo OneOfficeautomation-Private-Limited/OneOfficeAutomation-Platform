@@ -16,7 +16,9 @@ export const PUBLIC_COLUMNS: Column[] = [{ key: "type", label: "Type" }, { key: 
   { key: "live", label: "Live" }, { key: "label", label: "Label" }, { key: "analysis", label: "Code analysis" }, { key: "size", label: "Size" },
   { key: "out", label: "Checked out" }, { key: "changed", label: "Last modified" }, { key: "by", label: "Modified by" }];
 export const PUBLIC_HIDDEN_KEY = "automation.public.columns.hidden";
-export const PUBLIC_HIDDEN = ["platform", "label", "analysis", "size", "by"];
+/** A laptop's window: lists start with fewer columns there; what a person chose in Columns always counts (full test 23 Dec 2026). */
+export const onLaptop = (): boolean => !!window.matchMedia?.("(max-width: 1440px)").matches;
+export const PUBLIC_HIDDEN = ["platform", "label", "analysis", "size", "by", ...(onLaptop() ? ["type"] : [])];   // the icon says the type
 export { listTime } from "../components/time";
 /** An item of the agent repository's type, from its file name. */
 export const typeOf = (path: string) => /\.process\.json$/.test(path) ? "Workflow" : /\.form\.json$/.test(path) ? "Form" : "Agent";

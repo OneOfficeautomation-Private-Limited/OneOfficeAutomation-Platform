@@ -8,7 +8,7 @@
 @media (max-width: 1250px) {
 .cc-ops-charts { grid-template-columns: 1fr 1fr; }
 }
-.cc-val-chart { margin: 10px 20px 0; padding: 10px 12px; }
+.cc-val-chart { margin: 10px 0 0; padding: 10px 12px; }
 .cc-val-chart h2 { margin-bottom: 6px; font-size: 13px; }
 .cc-cap-title { margin: 0; padding: 8px 12px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--ui-line, var(--ui-divider)); }
 .cc-scroll { overflow-x: auto; }
@@ -24,7 +24,7 @@
 /* Business (item 7 step 2): an agent's values as small chips (KPI-marked bold), figures and charts inside an agent's page, the yearly goal */
 .cc-chip-s { display: inline-block; margin-right: 4px; padding: 0 7px; border-radius: 9px; background: var(--ui-selected); color: var(--ui-pill-text); font-size: 12.5px; line-height: 18px; }
 .cc-chip-s.is-kpi { font-weight: 700; }
-.cc-goal { margin: 10px 20px 0; padding: 10px 12px; }
+.cc-goal { margin: 10px 0 0; padding: 10px 12px; }
 .cc-goal h2 { margin: 0 0 6px; font-size: 13px; }
 .cc-goal-bar { display: block; height: 12px; border-radius: 6px; background: var(--ui-soft); border: 1px solid var(--ui-divider); overflow: hidden; }
 .cc-goal-bar > span { display: block; height: 100%; background: #1d6b38; }

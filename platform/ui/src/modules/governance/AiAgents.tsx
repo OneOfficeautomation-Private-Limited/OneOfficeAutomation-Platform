@@ -8,6 +8,7 @@ import { govCost } from "./Governance";
 import { PageIntro } from "../../shell/PageIntro";
 import { PageTabs, PageTitle } from "../../shell/PageFrame";
 import { listDay, listTime } from "../../components/time";
+import { takeFocus } from "../../components/takeFocus";
 
 /**
  * Monitor > AI agents (Phase 4.13, without evaluation scores): each live agent with AI agent steps, with its folder,
@@ -153,7 +154,7 @@ function AiAgentPanel({ api, path, days, onClose }: { api: CrApi; path: string; 
   const limits = (s: AiAgentDetail["step_details"][number]) => [s.max_steps != null ? count(s.max_steps, "model turn") : "", s.max_tokens_total != null ? n(s.max_tokens_total) + " tokens" : "",
     s.max_duration_seconds ? s.max_duration_seconds + " s" : ""].filter(Boolean).join(", ") || "Defaults";
   return (
-    <aside className="cc-run-panel" role="dialog" aria-modal="false" aria-label={"AI agent " + (d?.name ?? path)}>
+    <aside className="cc-run-panel" ref={takeFocus} tabIndex={-1} role="dialog" aria-modal="false" aria-label={"AI agent " + (d?.name ?? path)}>
       <div className="cc-run-head">
         <h2>{d?.name ?? path}</h2>
         <span className="ov-fill" />
