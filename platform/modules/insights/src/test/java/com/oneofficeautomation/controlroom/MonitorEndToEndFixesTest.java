@@ -172,9 +172,10 @@ class MonitorEndToEndFixesTest {
 
     /** M-12, M-22: a save over someone else's change is refused, and so is input that means nothing. */
     @Test @Order(5)
-    void savesAreChecked() {
+    void savesAreChecked() throws Exception {
         Map<String, Object> made = alerts.saveRule(admin, null, Map.of("name", "Any", "kind", "failure_rate", "notify_to", List.of("user:admin")), null);
         String id = (String) made.get("id"), seen = (String) made.get("updated");
+        Thread.sleep(20);   // versions are told apart by their time: not two saves in one tick of the clock
         assertNotNull(alerts.saveRule(admin, id, Map.of("name", "First", "kind", "failure_rate", "notify_to", List.of("user:admin"), "updated", seen), null).get("updated"));
         assertEquals("ALERT.RULE_CHANGED", code(() -> alerts.saveRule(admin, id, Map.of("name", "Second", "kind", "failure_rate", "notify_to", List.of("user:admin"), "updated", seen), null)));
         assertEquals("First", ruleOf(id).get("name"));

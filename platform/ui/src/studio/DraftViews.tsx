@@ -76,7 +76,7 @@ export function EarlierSaves({ api, path, name, current, packages, locked, onRes
   </>;
 }
 
-function CompareDialog({ title, a, b, labels, packages, onClose }: { title: string; a: Content; b: Content; labels: [string, string]; packages: PackageManifest[]; onClose: () => void }) {
+export function CompareDialog({ title, a, b, labels, packages, onClose }: { title: string; a: Content; b: Content; labels: [string, string]; packages: PackageManifest[]; onClose: () => void }) {
   return <Dialog open onClose={onClose} title={title} width={860} footer={<Button kind="secondary" onClick={onClose}>Close</Button>}>
     {typeof a === "string" || typeof b === "string" ? <TextDiff a={String(a)} b={String(b)} labels={labels} />
       : <StepDiff a={a as DiffFlow} b={b as DiffFlow} labels={labels} nameOf={(action) => describeAction(action, packages).name} />}

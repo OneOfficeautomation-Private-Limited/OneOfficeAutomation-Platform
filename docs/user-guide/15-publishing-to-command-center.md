@@ -110,6 +110,20 @@ in checks in again without a check-out, as long as nobody else has it checked ou
 meanwhile. If the check-in is refused, Studio says why ("Not checked in: …"). For validation problems, press **Check now** on the
 **Problems** tab to list them, fix them and check in again.
 
+### 4.1 When someone checked in a newer version
+
+Studio remembers which version your copy was made from. If there is a newer one when you check in, nothing is checked in
+yet. Studio shows the newer version's number, who checked it in, when, and their comment:
+
+- **Compare** shows that version next to your copy.
+- **Replace version 5 with mine** checks your copy in as the next version. Their version stays under **Versions**.
+- **Cancel** checks nothing in. To keep both, add their changes to your copy, then check in again and replace the version.
+
+Studio does not merge the two for you. When you check in several items at once, one with a newer version is listed as
+not checked in: check it in on its own to compare and choose.
+
+**Revert edits** takes your copy back to the version you checked out, also when there is a newer one.
+
 ## 5. Check in workflows and forms
 
 Workflows and forms are checked in like agents, from the **Private** tab of the **Automation** page, once Studio is

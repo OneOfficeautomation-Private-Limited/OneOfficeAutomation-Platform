@@ -340,6 +340,21 @@ example "Delete 3 items".
 Drafts and earlier saves stay in the hidden `.ooa` folder of your workspace; they are never checked in. Like the
 workspace itself, they are not encrypted. An administrator sets how soon a draft is kept, or switches drafts off.
 
+### 6.2 When the same item was changed somewhere else
+
+An item can change while you have it open: in a second Studio window, by a coding assistant, or in a shared folder.
+
+- **You have no unsaved changes.** When you come back to the Studio window, the item is loaded again and a message says
+  so. **Undo** brings back what you had.
+- **You have unsaved changes.** Studio keeps them on screen and tells you. When you save, it asks first:
+  - **Compare** shows both versions side by side.
+  - **Keep mine** saves your version. The other one stays under **Earlier saves**.
+  - **Take theirs** loads the other version. Yours stays under **Earlier saves**, and **Undo** brings it back.
+  - **Cancel** saves nothing for now.
+
+For a colleague who checked in a newer version, see
+[Publishing to One CommandCenter](15-publishing-to-command-center.md), section 4.1.
+
 ## 7. Upload and download files
 
 Agents often need files: a workbook to read, a template letter, a list of customers. Keep them in your workspace and
@@ -476,6 +491,7 @@ repository's version (**Versions** on the **Public** tab).
 | An upload fails with "Uploads are limited to 50 MB per file" | Split or compress the file, or keep it on a shared drive and use its full path. |
 | "Drafts of your unsaved changes cannot be kept" | Studio could not write to the workspace folder, for example because the disk is full. Save often, and free some space. |
 | You saved over something you still need | Click the clock beside the item's name and restore an earlier save (section 6.1). |
+| "… was changed somewhere else" when you save | The file changed after you opened it. Compare the two versions and choose which one to keep (section 6.2). |
 | A deleted item is needed again | Look in the workspace's `.trash` folder (see section 6). |
 
 ## Related guides

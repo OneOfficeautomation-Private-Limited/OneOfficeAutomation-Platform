@@ -101,12 +101,12 @@ class DraftsTest {
 
         // off: no draft is written, whatever the page asks
         d.remember(0);
-        assertEquals("STUDIO.DRAFTS_OFF", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> d.put("a.txt", "x")).code());
+        assertEquals("STUDIO.DRAFTS_OFF", assertThrows(com.oneofficeautomation.sdk.OoaException.class, () -> d.put("a.txt", "x", null)).code());
         d.remember(9);
         assertEquals(9, new Drafts(ws, Ooa.codec()).seconds(), "remembered for the next start");
 
         // what is kept for a file that is gone goes after a while, not at once
-        d.put("a.txt", "unsaved");
+        d.put("a.txt", "unsaved", null);
         Files.delete(f);
         assertTrue(d.list().isEmpty());
         assertEquals(1, count(root.resolve(".ooa/drafts")));

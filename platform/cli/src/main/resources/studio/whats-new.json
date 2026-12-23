@@ -1,6 +1,12 @@
 [
   {
     "date": "2026-12-23",
+    "title": "No unseen overwrites",
+    "text": "If an item changed somewhere else, or a colleague checked in a newer version, Studio shows both versions and asks before yours replaces it.",
+    "doc": "user-guide/02-studio-basics"
+  },
+  {
+    "date": "2026-12-23",
     "title": "Your work is kept",
     "text": "Studio asks before you leave with unsaved changes, keeps a draft a few seconds after each change, and keeps the last 20 saves of each item: click the clock beside its name.",
     "doc": "user-guide/02-studio-basics"

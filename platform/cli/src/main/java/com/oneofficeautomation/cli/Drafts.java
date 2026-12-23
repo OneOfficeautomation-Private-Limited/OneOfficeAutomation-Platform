@@ -77,7 +77,8 @@ final class Drafts {
         return out;
     }
 
-    synchronized Map<String, Object> put(String path, Object content) throws IOException {
+    /** base: the hash of the file the changes were made to, when the page knows it. */
+    synchronized Map<String, Object> put(String path, Object content, Object base) throws IOException {
         if (seconds() == 0) throw new OoaException("STUDIO.DRAFTS_OFF", "Automatic drafts are switched off", "Save your work, or ask an administrator to switch drafts on under Settings.");
         Path item = item(path);
         if (path.endsWith(Workspace.BOT_SUFFIX) ? !(content instanceof Map) : !(content instanceof String))
@@ -85,7 +86,7 @@ final class Drafts {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("path", rel(path));
         d.put("at", Instant.now().toString());
-        d.put("base", hash(Files.readAllBytes(item)));
+        d.put("base", base instanceof String b && !b.isBlank() ? b : hash(Files.readAllBytes(item)));
         d.put("content", content);
         write(draftFile(path), json.write(d, false));
         return Map.of("path", rel(path), "at", d.get("at"));
@@ -280,7 +281,7 @@ final class Drafts {
 
     private static String key(String path) { return hash(path.getBytes(StandardCharsets.UTF_8)).substring(0, 40); }
 
-    private static String hash(byte[] b) {
+    static String hash(byte[] b) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b)); }
         catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
