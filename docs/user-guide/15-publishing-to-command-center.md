@@ -187,7 +187,8 @@ When an administrator switches on approval before production (**Manage > Setting
 2. A second person with the approval right opens **Production approvals** in the **Manage ▾** menu of **Build >
    Automation** and clicks **Approve** (the version becomes live: "vn of <agent> is live.") or **Reject**, with an
    optional **Note**. You can **Withdraw** your own request.
-3. Nobody can decide their own request. Every step is in Audit trail.
+3. Nobody can decide their own request, and the person who checked the version in leaves it to someone else too,
+   unless an administrator allows it for a small team. Every step is in Audit trail.
 
 Until then, runs keep using the version that was live before.
 

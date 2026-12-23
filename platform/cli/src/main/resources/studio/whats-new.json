@@ -1,6 +1,12 @@
 [
   {
     "date": "2026-12-23",
+    "title": "Private folders stay private",
+    "text": "Dependencies and refusals count agents in folders you cannot see instead of naming them. With approval before production, the person who checked a version in no longer approves it; a setting allows it for small teams.",
+    "doc": "user-guide/01-getting-started"
+  },
+  {
+    "date": "2026-12-23",
     "title": "Triggers that keep going",
     "text": "A trigger whose agent or folder is gone says so and no longer affects the others. Triggers follow a renamed or moved agent, and Studio names them before you delete one.",
     "doc": "user-guide/04-studio-running-and-debugging"

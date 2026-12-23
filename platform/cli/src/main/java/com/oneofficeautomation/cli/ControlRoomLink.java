@@ -190,11 +190,15 @@ final class ControlRoomLink {
 
     Map<String, Object> versions(String path) { return call("GET", "repo/versions?path=" + enc(path), null, true); }
 
+    /** The repository agents that run an agent, and how many more do in folders the person may not see. */
+    record Callers(List<String> paths, int hidden) {}
+
     /** The repository agents that run the agent at this repository path (Phase 2.11: callers listed, never changed). */
-    List<String> calledBy(String repoPath) {
+    Callers calledBy(String repoPath) {
         List<String> out = new ArrayList<>();
-        if (call("GET", "repo/dependencies?path=" + enc(repoPath), null, true).get("called_by") instanceof List<?> l) for (Object o : l) out.add(String.valueOf(o));
-        return out;
+        Map<String, Object> r = call("GET", "repo/dependencies?path=" + enc(repoPath), null, true);
+        if (r.get("called_by") instanceof List<?> l) for (Object o : l) out.add(String.valueOf(o));
+        return new Callers(out, r.get("called_by_hidden") instanceof Number n ? n.intValue() : 0);
     }
 
     /**

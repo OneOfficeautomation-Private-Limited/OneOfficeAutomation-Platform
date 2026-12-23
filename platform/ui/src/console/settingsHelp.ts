@@ -100,6 +100,7 @@ export const SETTING_HELP: Record<string, string> = {
   runner_error_screenshots: "Runners take a picture of the screen when a step fails and its Catch block asks for one. Switch it off where screens show private data; the run log then says no picture was taken.",
   runner_screen_pictures: "Lets administrators ask a runner for a picture of its screen, to see why an agent is stuck. Every picture is recorded in the Audit trail. Switch it off where screens show private data.",
   // Agents and repository
+  production_approval_author: "Off: the person who checked a version in cannot approve or reject it, also when a colleague asked for it to go live. On: they can, for teams too small to always have someone else. Nobody can approve their own request either way.",
   production_approval: "A second person must approve each new version before it becomes the live version that runs, schedules and triggers use. The request waits in Agents until someone approves it.",
   agents_write_credentials: "Lets agents save a new value of a credential in the vault, for example the new password after a reset, with the Save credential value action. The user the run runs as still needs permission to change that credential, and every save is recorded in the Audit trail without the value. Off: agents only read credentials.",
   block_executable_uploads: "Refuses programs and scripts (.exe, .dll, .ps1 and similar) as repository files and template uploads, so nobody can slip a program in through the repository.",

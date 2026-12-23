@@ -209,14 +209,15 @@ function fakeServer({ signedIn = null as typeof admin | typeof viewer | null, mf
     if (route === "repo/folders") return ok({ folders: [{ path: "Finance", agents: 2, has_permissions: true, access: "manage" }, { path: "HR", agents: 1, access: "edit" }] });
     if (route === "repo/permissions" && (init.method ?? "GET") === "GET") return ok({ folder: "Finance", permissions: [{ principal: "role:bot_runner", access: "run" }] });
     if (route === "repo/production-requests") return ok({ approval_on: true, requests: url.includes("status=pending") ? [
-      { id: "q1", path: "HR/Onboard.flow.json", version: 2, requested_by: "vic", requested: "2026-10-31T07:00:00Z", comment: "New laptop step", status: "pending", can_decide: true }] : [
+      { id: "q1", path: "HR/Onboard.flow.json", version: 2, requested_by: "vic", requested: "2026-10-31T07:00:00Z", comment: "New laptop step", status: "pending", can_decide: true },
+      { id: "q2", path: "HR/Own.flow.json", version: 4, requested_by: "vic", requested: "2026-10-31T07:00:00Z", comment: "", status: "pending", can_decide: false, own_version: true }] : [
       { id: "q0", path: "Finance/Invoice intake.flow.json", version: 3, requested_by: "vic", status: "approved", decided_by: "admin", decided: "2026-10-30T08:00:00Z" }] });
     if (route === "repo/versions") return ok({ versions: [{ version: 3, labels: ["UAT"], comment: "Faster", author: "admin", created: "2026-10-30T08:00:00Z" },
       { version: 2, labels: [], comment: "First fix", author: "vic", created: "2026-10-20T08:00:00Z" }] });
     if (route === "repo/bot") return ok({ flow: { id: "inv-1", kind: "agent", steps: url.includes("version=2") ? [{ id: "s1", action: "ooa.excel/open", args: { path: "march.xlsx" } }] : [{ id: "s1", action: "ooa.excel/open", args: { path: "march.xlsx" } },
         { id: "s2", action: "core/if", args: { condition: { op: "gt", left: "$total", right: 1000 } }, children: [{ id: "s3", action: "core/log", args: { message: "big invoice" } }] }],
       variables: [{ name: "vendor", type: "String", direction: "input", required: true, description: "Who sent it" }, { name: "total", type: "Number", direction: "output" }] } });
-    if (route === "repo/dependencies") return ok({ path: "Finance/Invoice intake.flow.json", agents: [{ bot_id: "pdf-1", path: "Shared/Read PDF.flow.json", found: true }], called_by: [], toolkits: ["ooa.excel"] });
+    if (route === "repo/dependencies") return ok({ path: "Finance/Invoice intake.flow.json", agents: [{ bot_id: "pdf-1", path: "Shared/Read PDF.flow.json", found: true }, { bot_id: "hidden-1", path: null, found: true, hidden: true }], called_by: ["Finance/Month end.flow.json"], called_by_hidden: 2, toolkits: ["ooa.excel"] });
     if (route === "repo/production") return ok({ production_request: { id: "q2" } });
     if (route === "runs" && init.method === "POST") return body?.run_as_users ? ok({ started: 1, runs: [{ run_as: "admin", run_id: "r10" }] }) : ok({ run_id: "r9", version: 3 });
     if (route === "me/profile" && (init.method ?? "GET") === "GET") return ok({ username: "admin", display_name: "Asha Admin", email: "asha@example.com", roles: ["admin"], permissions: ["users.manage", "runs.view"],
@@ -3044,6 +3045,8 @@ describe("rebuilt One CommandCenter console", () => {
     expect(await within(d).findByText("Who sent it")).toBeTruthy();
     fireEvent.click(within(d).getByRole("tab", { name: "Dependencies" }));
     expect(await within(d).findByText("ooa.excel")).toBeTruthy();
+    expect(within(d).getByText("2 agents in folders you cannot see")).toBeTruthy();
+    expect(within(d).getByText("hidden-1").title).toBe("In a folder you cannot see");
     fireEvent.click(within(d).getByRole("tab", { name: /^Versions/ }));
     const versions = within(d).getByRole("table", { name: "Versions" });
     fireEvent.click(await within(versions).findByLabelText("Select v2"));
@@ -3086,8 +3089,9 @@ describe("rebuilt One CommandCenter console", () => {
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "runs", body: { bot_path: "Finance/Invoice intake.flow.json", run_as_users: ["admin"], inputs: { vendor: "Acme" }, mode: "unattended", priority: 5, callback_url: "https://example.com/done" } }));
 
     fireEvent.keyDown(screen.getAllByRole("button", { name: "Manage" }).find((b) => !b.closest("nav"))!, { key: "Enter" });
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Production approvals (1 waiting)" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Production approvals (2 waiting)" }));
     const ap = await screen.findByRole("dialog", { name: "Production approvals" });
+    expect(await within(ap).findByText("You checked in this version; someone else decides.")).toBeTruthy();
     await act(async () => { fireEvent.click(await within(ap).findByRole("button", { name: "Approve" })); });
     expect(calls).toContainEqual(expect.objectContaining({ method: "POST", route: "repo/production-requests/q1/approve" }));
     fireEvent.click(within(ap).getByRole("button", { name: /close/i }));

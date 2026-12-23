@@ -98,13 +98,15 @@ final class RenameIo {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("callers", callers);
-        out.put("repositoryOnly", repositoryOnly(cr, rel, local));
+        int[] hidden = {0};
+        out.put("repositoryOnly", repositoryOnly(cr, rel, local, hidden));
+        out.put("hiddenCallers", hidden[0]);
         if (apply) { out.put("changed", changed); out.put("skipped", skipped); }
         return out;
     }
 
-    /** Agents in One CommandCenter's repository that run this one and have no copy in this workspace (only listed). */
-    private static List<Map<String, Object>> repositoryOnly(ControlRoomLink cr, String rel, Set<String> local) {
+    /** Agents in One CommandCenter's repository that run this one and have no copy in this workspace (only listed); hidden[0]: how many more, in folders the person may not see. */
+    private static List<Map<String, Object>> repositoryOnly(ControlRoomLink cr, String rel, Set<String> local, int[] hidden) {
         List<Map<String, Object>> out = new ArrayList<>();
         if (!cr.connected()) return out;
         Map<String, Object> mapping = cr.mapping();
@@ -112,7 +114,9 @@ final class RenameIo {
         Set<String> here = new HashSet<>(local);
         for (Map.Entry<String, Object> e : mapping.entrySet()) if (local.contains(e.getKey())) here.add(String.valueOf(e.getValue()));
         try {
-            for (String p : cr.calledBy(repoPath))
+            ControlRoomLink.Callers callers = cr.calledBy(repoPath);
+            hidden[0] = callers.hidden();
+            for (String p : callers.paths())
                 if (!here.contains(p)) out.add(Map.of("path", p, "folder", p.contains("/") ? p.substring(0, p.lastIndexOf('/')) : ""));
         } catch (OoaException notInRepository) { /* not checked in yet, or not visible to this person: nothing to list */ }
         return out;

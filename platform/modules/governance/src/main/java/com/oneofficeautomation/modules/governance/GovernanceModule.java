@@ -44,6 +44,7 @@ public final class GovernanceModule implements CommandCenterModule {
         // a renamed or moved folder keeps its policies (Manage review PO1)
         ctx.onFolderRenamed(policies::folderRenamed);
         ctx.provide(ProductionApproval.class, approvals);
+        ctx.onPathMoved(approvals::pathMoved);   // a waiting request follows its agent
         AiAgents aiAgents = new AiAgents(ctx);
         ctx.provide(AiAgents.class, aiAgents);
         ctx.onPathMoved(aiAgents::pathMoved);   // a moved agent stays in Monitor > AI agents

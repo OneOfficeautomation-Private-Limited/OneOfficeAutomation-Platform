@@ -421,7 +421,7 @@ not updated this way, and a build from source never offers updates.
 Settings live in the `settings` table with defaults in `Platform.DEFAULTS`; a new setting needs only a default there
 to appear in the API. The current defaults include: `session_hours` 8, `max_upload_mb` 25, `queue_poll_seconds` 15,
 `max_sessions_per_user` 5, `password_min_length` 12, `password_history` 0, `password_max_days` 0, `mfa_required` 0,
-`production_approval` 0, `runner_auto_update` 0, `runner_secret_days` 30, `temporary_runner_hours` 8,
+`production_approval` 0, `production_approval_author` 0, `runner_auto_update` 0, `runner_secret_days` 30, `temporary_runner_hours` 8,
 `mcp_timeout_seconds` 120, `backup_hours` 0, `backup_keep_days` 7, `syslog_protocol` udp, `mail_smtp_port` 587,
 `mail_smtp_security` starttls, `git_branch` main, and empty values for `public_url`, `ip_allow_list`, `trusted_proxies`, the SSO and SAML
 settings, `mcp_agents`, `mcp_runner`, `mcp_oauth_audience`, `mcp_oauth_scope`, `git_remote_url`, `git_token_ref`,

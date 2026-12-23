@@ -414,7 +414,7 @@ export type RepoAgent = { path: string; bot_id?: string; name?: string; descript
 export type RepoFolder = { path: string; description?: string | null; agents: number; has_permissions?: boolean; access?: string };
 export type RepoVersion = { version: number; comment?: string | null; author?: string; created?: string; labels: string[] };
 export type ProductionRequest = { id: string; path: string; version: number; requested_by: string; requested?: string; comment?: string | null; status: string;
-  can_decide?: boolean; decided_by?: string | null; decided?: string | null; note?: string | null };
+  can_decide?: boolean; own_version?: boolean; decided_by?: string | null; decided?: string | null; note?: string | null };
 export type FlowVariable = { name: string; type?: string; direction?: string; required?: boolean; description?: string; default?: unknown; enum?: unknown[]; private?: boolean };
 export type AgentTemplate = { id: string; source: string; name: string; description?: string; category: string; publisher: string; agents: string[]; folder?: string;
   /** Document Automation processes that install with it (as drafts). */
@@ -1107,7 +1107,7 @@ export class CrApi {
     return this.call<{ flow: { id?: string; kind?: string; steps?: unknown[]; variables?: FlowVariable[] } & Record<string, unknown> }>("GET", "repo/bot?path=" + encodeURIComponent(path) + "&version=" + version);
   }
   dependencies(path: string) {
-    return this.call<{ agents: { bot_id: string; path?: string | null; found: boolean }[]; called_by: string[]; toolkits: string[] }>("GET", "repo/dependencies?path=" + encodeURIComponent(path));
+    return this.call<{ agents: { bot_id: string; path?: string | null; found: boolean; hidden?: boolean }[]; called_by: string[]; called_by_hidden?: number; toolkits: string[] }>("GET", "repo/dependencies?path=" + encodeURIComponent(path));
   }
   async setLabel(path: string, label: string, version: number) { await this.call("PUT", "repo/labels", { path, label, version }); }
   async removeLabel(path: string, label: string) { await this.call("DELETE", "repo/labels?path=" + encodeURIComponent(path) + "&label=" + encodeURIComponent(label)); }
