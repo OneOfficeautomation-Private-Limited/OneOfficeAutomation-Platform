@@ -792,6 +792,9 @@ public final class ControlRoom {
         boolean mayAct = true;
         try { people.requireMayActOn(by, u, "change them"); } catch (OoaException e) { mayAct = false; }
         m.put("may_act", mayAct);
+        boolean mayUnlock = can(by, People.RESET);
+        if (mayUnlock) try { people.requireMayUnlock(by, u); } catch (OoaException e) { mayUnlock = false; }
+        m.put("may_unlock", mayUnlock);
         m.put("roles", rolesOf((String) u.get("username"), (String) u.get("role")));
         m.put("further_roles", extraRoles.getOrDefault((String) u.get("username"), List.of()));
         m.put("teams", teams.teamsOf((String) u.get("username")));
