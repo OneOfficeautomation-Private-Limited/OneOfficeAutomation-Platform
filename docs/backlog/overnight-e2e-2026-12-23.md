@@ -9,18 +9,20 @@ batches, check the four pull requests. No merges.
   monitor-review-2026-12-22.md.
 
 ## Morning summary
-All defects found are fixed with tests, except three that are the owner's to decide (N-6, G9, G16). Nothing is merged.
+All defects found are fixed with tests; the three left to decide that morning (N-6, G9, G16) are settled below.
 
 - Server tests: 4,058 on H2, none failed (full run on the final code, 03:35). Page tests: 1,059, none failed.
 - PostgreSQL 18: the main server and seven add-on modules (Monitor, AI governance, notifications, low-code,
   integration, orchestration, One Chat) pass. SQL Server is tested by GitHub, main server only.
 - Browser, final build, 1366 px: all 37 Run, Manage and Monitor pages open with nothing cut off and no error message.
 
-### For the owner to decide
-1. Merging, in the order #126, #127, #128, #129.
-2. CodeQL alert 1416 on #126 (G9): judge or dismiss it.
-3. N-6: may a role with only the reset right unlock people, and whom?
-4. G16: run the add-on modules' tests on PostgreSQL and SQL Server in the GitHub checks too (longer checks).
+### Decided after the merges (23 Dec 2026)
+#126 to #129 were merged on 23 Dec. The other points are settled in branch fix/open-items-2026-12-23:
+1. CodeQL alert 1416 (G9): the work queue filter is built from fixed texts only.
+2. N-6: the reset right unlocks everyone except administrators and people with a right to run the platform or its
+   people that the helper lacks. Resetting a password still needs every permission the person has.
+3. G16: GitHub also runs the add-on modules' tests on PostgreSQL and SQL Server.
+4. The macOS test has its own workflow, so a missing macOS machine at GitHub no longer stops the deploy to Dev.
 
 ### What people will notice after the merge
 - Handing a schedule, trigger or Agent API to someone needs the right to run as them; a run priority above 5 needs the
@@ -53,14 +55,14 @@ All defects found are fixed with tests, except three that are the owner's to dec
 | G6 | all, also master | A model call can lose its model connection when Java cleans up an equal, older call: no cost recorded, and the connection's limits and content check skipped | Fixed |
 | G7 | #128 | OutsideTools.test.tsx looks for a row before it is drawn | Fixed |
 | G8 | #127 page tests | GitHub could not download a library that time | No code fault |
-| G9 | #126 CodeQL | Alert 1416, a query built by joining text (Db.java:190) | For the owner to decide |
+| G9 | #126 CodeQL | Alert 1416, a query built by joining text (Db.java:190) | Fixed (fix/open-items-2026-12-23) |
 | G10 | #126 SQL Server | Task inbox sorted by date made: a column named twice in the sort | Fixed, pushed |
 | G11 | #129 SQL Server | AI calls sorted by time: the same | Fixed |
 | G12 | #129 PostgreSQL | Moving an agent onto a path used before fails (output names); the date of the last sent dashboard mail | Fixed |
 | G13 | also master, PostgreSQL | Changing the timing of a paused schedule; first versions of older policies | Fixed (#126, #128) |
 | G14 | Build > AI overview | Adds costs in different currencies; the audit reader sees use of agents in folders they may not open | Fixed |
 | G15 | #129 PostgreSQL | Alerts to a role, for an agent in a folder with limits, reach nobody (a zero character in a name) | Fixed |
-| G16 | GitHub checks | The PostgreSQL and SQL Server jobs run only the main server's tests, never the add-on modules' (that is how G15 stayed hidden) | For the owner: add the modules to those jobs (longer checks) |
+| G16 | GitHub checks | The PostgreSQL and SQL Server jobs run only the main server's tests, never the add-on modules' (that is how G15 stayed hidden) | Fixed (fix/open-items-2026-12-23) |
 | G17 | #128 | A Studio test put an outside tool in a folder that does not exist, which is now refused | Test fixed |
 | G18 | #129 | An alert's webhook could be sent before the alert's own record was stored, and then stay on "waiting to be sent" | Fixed |
 | G19 | #128 | The vault's Where used named agents and triggers in folders the person cannot see | Fixed |
@@ -112,7 +114,7 @@ No answer or audit record read in the test held a stored secret.
 | N-3 | Medium | Used by (shared values, entities) names agents in folders the person cannot see | Fixed (#128) |
 | N-4 | Medium | Names that differ only in upper or lower case are taken as separate people, teams, vault folders and connections | Fixed (#128) |
 | N-5 | Medium | Raw database text on a duplicate name (same as R-7) | Fixed (#128) |
-| N-6 | Medium | A role with only the reset right cannot unlock even a Viewer: the intended rule is the owner's decision | For the owner to decide |
+| N-6 | Medium | A role with only the reset right cannot unlock even a Viewer: the intended rule is the owner's decision | Fixed (fix/open-items-2026-12-23) |
 | N-7 | Medium | A data store search of only punctuation, or of a field name, finds every record | Fixed (#128) |
 | N-8 | Medium | A wrong value for enabled switches the account off | Fixed (#128) |
 | N-9 | Medium | People import reports and audits a refused duplicate line as created | Fixed (#128) |
