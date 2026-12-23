@@ -171,7 +171,6 @@ function fakeServer() {
   routes["GET builtins"] = () => ({ sys: { today: "2026-10-30" }, global: { company: "One Office" } });
   routes["GET model-connections"] = () => connections;
   routes["PUT model-connections"] = (b) => { connections = b; return b; };
-  routes["PUT triggers"] = (b) => { triggers = b.map((t: any) => ({ enabled: true, ...t })); return { triggers }; };
   // saved connections, custom connectors, checking without saving, testing a condition, files
   routes["PUT connections/snow-test"] = (b) => { created.push({ connection: b }); return { ok: true }; };
   routes["DELETE connections/sf"] = () => { created.push({ deletedConnection: "sf" }); return { ok: true }; };
@@ -191,6 +190,11 @@ function fakeServer() {
       if (init.method === "GET") return new Response(JSON.stringify({ path, ...items[path] }), { status: 200 });
       savedItems[path] = JSON.parse(init.body as string).text;
       return new Response(JSON.stringify({ saved: path }), { status: 200 });
+    }
+    if (route.startsWith("triggers/") && init.method !== "POST") {   // one trigger is saved or deleted; the others stay
+      const id = route.slice(9), rest = triggers.filter((t) => t.id !== id);
+      triggers = init.method === "PUT" ? [...rest, { enabled: true, ...JSON.parse(init.body as string) }] : rest;
+      return new Response(JSON.stringify({ triggers }), { status: 200 });
     }
     const handler = routes[`${init.method} ${route}`];
     if (!handler) return new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "No route " + route } }), { status: 404 });
