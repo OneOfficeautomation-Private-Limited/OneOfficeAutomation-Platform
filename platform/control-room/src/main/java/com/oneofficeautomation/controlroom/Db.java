@@ -20,6 +20,15 @@ public final class Db implements AutoCloseable {
     public final boolean postgres, sqlServer, h2;
     private volatile Boolean anyCase;
 
+    /**
+     * Text taken as written in a LIKE pattern: always write the condition as LIKE ? ESCAPE '!'. Without an ESCAPE the
+     * databases differ (PostgreSQL and H2 take a backslash, SQL Server nothing), and _ matches any character.
+     */
+    public static String likeText(String text) { return text.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "!["); }
+
+    /** The pattern for everything below a folder: "Finance/AP" gives "Finance/AP/%". */
+    public static String likeBelow(String folder) { return likeText(folder) + "/%"; }
+
     /** Whether this database takes "finance" and "Finance" for the same text (SQL Server's usual collation does). */
     public boolean ignoresCase() {
         Boolean b = anyCase;

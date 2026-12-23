@@ -56,6 +56,7 @@ How they apply:
 - Capital letters make no difference to permissions on a database that ignores them (SQL Server): the folder the agent is
   stored in decides, however its name is typed.
 - A new folder, agent or file whose name differs from one that is there only in capitals is refused, on every database.
+- Characters such as _ and % in a name are taken as written: renaming, moving or deleting "HR_Pay" never touches "HRxPay".
 - A folder with permissions shuts out everyone it does not name. Where no folder up to the root has permissions, the
   roles alone decide.
 - Role permissions still apply: folder access never grants what the role does not allow.

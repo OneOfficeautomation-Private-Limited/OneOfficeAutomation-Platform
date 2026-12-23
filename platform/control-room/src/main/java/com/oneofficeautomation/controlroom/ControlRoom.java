@@ -1437,7 +1437,7 @@ public final class ControlRoom {
     List<String> parentsOf(String botId) {
         List<String> out = new ArrayList<>();
         for (Map<String, Object> r : db.query("SELECT b.path, v.content FROM bots b JOIN bot_versions v ON v.path = b.path AND v.version = b.latest_version " +
-                "WHERE b.deleted_at IS NULL AND v.content LIKE ?", "%\"" + botId.replace("%", "\\%").replace("_", "\\_") + "\"%")) {
+                "WHERE b.deleted_at IS NULL AND v.content LIKE ? ESCAPE '!'", "%\"" + Db.likeText(botId) + "\"%")) {
             @SuppressWarnings("unchecked") Map<String, Object> f = (Map<String, Object>) JsonLite.parse((String) r.get("content"));
             if (childBotIds(f).contains(botId)) out.add((String) r.get("path"));
         }

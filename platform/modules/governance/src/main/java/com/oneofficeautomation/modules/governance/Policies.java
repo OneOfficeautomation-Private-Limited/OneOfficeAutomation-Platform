@@ -83,12 +83,9 @@ public final class Policies {
     /** Whether a repository folder exists: made as a folder, or holding agents or files (deleted agents too). */
     boolean folderExists(String folder) {
         if (db.one("SELECT path FROM repo_folders WHERE path = ?", folder) != null) return true;
-        String like = likeBelow(folder);
-        return db.one("SELECT path FROM bots WHERE path LIKE ? LIMIT 1", like) != null || db.one("SELECT path FROM repo_files WHERE path LIKE ? LIMIT 1", like) != null;
+        String like = Db.likeBelow(folder);
+        return db.one("SELECT path FROM bots WHERE path LIKE ? ESCAPE '!' LIMIT 1", like) != null || db.one("SELECT path FROM repo_files WHERE path LIKE ? ESCAPE '!' LIMIT 1", like) != null;
     }
-
-    /** LIKE pattern for everything below a folder, with % and _ in the name taken literally. */
-    static String likeBelow(String folder) { return folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"; }
 
     /** Every policy, the default code analysis one first. */
     public List<Map<String, Object>> list(User by) {
@@ -259,7 +256,7 @@ public final class Policies {
     @SuppressWarnings("unchecked")
     void folderRenamed(String from, String to) {
         Set<String> ids = new LinkedHashSet<>();
-        for (Map<String, Object> r : db.query("SELECT policy_id FROM policy_folders WHERE folder = ? OR folder LIKE ?", from, likeBelow(from))) ids.add((String) r.get("policy_id"));
+        for (Map<String, Object> r : db.query("SELECT policy_id FROM policy_folders WHERE folder = ? OR folder LIKE ? ESCAPE '!'", from, Db.likeBelow(from))) ids.add((String) r.get("policy_id"));
         for (String pid : ids) {
             Map<String, Object> p = db.one("SELECT name, kind, description, rules, folders FROM policies WHERE id = ?", pid);
             if (p == null) continue;
@@ -477,8 +474,8 @@ public final class Policies {
         List<Object> folderParams = new ArrayList<>();
         StringBuilder inFolders = new StringBuilder();
         for (Object f : (List<Object>) p.get("folders")) {
-            inFolders.append(inFolders.length() == 0 ? "" : " OR ").append("bot_path LIKE ?");
-            folderParams.add(likeBelow(String.valueOf(f)));
+            inFolders.append(inFolders.length() == 0 ? "" : " OR ").append("bot_path LIKE ? ESCAPE '!'");
+            folderParams.add(Db.likeBelow(String.valueOf(f)));
         }
         if (folderParams.isEmpty()) {
             Map<String, Object> out = new LinkedHashMap<>();
